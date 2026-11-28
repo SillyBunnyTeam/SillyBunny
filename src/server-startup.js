@@ -21,14 +21,11 @@ import { router as tokenizersRouter } from './endpoints/tokenizers.js';
 import { router as presetsRouter } from './endpoints/presets.js';
 import { router as secretsRouter } from './endpoints/secrets.js';
 import { router as thumbnailRouter } from './endpoints/thumbnails.js';
-import { router as novelAiRouter } from './endpoints/novelai.js';
 import { router as extensionsRouter } from './endpoints/extensions.js';
 import { router as assetsRouter } from './endpoints/assets.js';
 import { router as filesRouter } from './endpoints/files.js';
 import { router as charactersRouter } from './endpoints/characters.js';
 import { router as chatsRouter } from './endpoints/chats.js';
-// SillyBunny divergence: keep archive inventory and read-only orphan access isolated from upstream chat and Data Maid routes.
-import { router as chatArchiveRouter } from './endpoints/chat-archive.js';
 import { router as groupsRouter } from './endpoints/groups.js';
 import { router as worldInfoRouter } from './endpoints/worldinfo.js';
 import { router as statsRouter } from './endpoints/stats.js';
@@ -36,33 +33,11 @@ import { router as contentManagerRouter } from './endpoints/content-manager.js';
 import { router as settingsRouter } from './endpoints/settings.js';
 import { router as backgroundsRouter } from './endpoints/backgrounds.js';
 import { router as spritesRouter } from './endpoints/sprites.js';
-import { router as stableDiffusionRouter } from './endpoints/stable-diffusion.js';
-import { router as hordeRouter } from './endpoints/horde.js';
-import { router as vectorsRouter } from './endpoints/vectors.js';
-import { router as translateRouter } from './endpoints/translate.js';
-import { router as classifyRouter } from './endpoints/classify.js';
-import { router as captionRouter } from './endpoints/caption.js';
-import { router as searchRouter } from './endpoints/search.js';
-import { router as openRouterRouter } from './endpoints/openrouter.js';
-import { router as nanogptRouter } from './endpoints/nanogpt.js';
 import { router as chatCompletionsRouter } from './endpoints/backends/chat-completions.js';
-import { router as koboldRouter } from './endpoints/backends/kobold.js';
-import { router as textCompletionsRouter } from './endpoints/backends/text-completions.js';
-import { router as speechRouter } from './endpoints/speech.js';
-import { router as azureRouter } from './endpoints/azure.js';
-import { router as minimaxRouter } from './endpoints/minimax.js';
-import { router as dataMaidRouter } from './endpoints/data-maid.js';
 import { router as backupsRouter } from './endpoints/backups.js';
 import { router as imageMetadataRouter } from './endpoints/image-metadata.js';
-import { router as volcengineRouter } from './endpoints/volcengine.js';
 import { router as serverAdminRouter } from './endpoints/server-admin.js';
 import { router as inChatAgentsRouter } from './endpoints/in-chat-agents.js';
-// SillyBunny: storage routes of conversation mode; the router and everything behind it are fork-owned.
-import { router as sillyBunnyConversationRouter } from './endpoints/sillybunny-conversation.js';
-// SillyBunny: pinned third-party CSS themes for Bundled Extras; the router is fork-owned.
-import { router as sillyBunnyBundledThemesRouter } from './endpoints/sillybunny-bundled-themes.js';
-// SillyBunny: status, update and restore of the bundled assistant content; the router is fork-owned.
-import { router as sillyBunnyManagedContentRouter } from './endpoints/sillybunny-managed-content.js';
 import { resumableGenerationMiddleware, router as resumableGenerationsRouter } from './resumable-generations.js';
 
 /**
@@ -76,10 +51,61 @@ import { resumableGenerationMiddleware, router as resumableGenerationsRouter } f
  */
 
 /**
+ * Mounts a router whose module is imported on its first request instead of at boot.
+ * The handler takes the router's place in the stack, so mount order and the
+ * middleware that runs before it are unchanged.
+ * @param {() => Promise<{ router: import('express').Router }>} loader Dynamic import of the router module
+ * @returns {import('express').RequestHandler} Handler that forwards to the loaded router
+ */
+export function lazyRouter(loader) {
+    /** @type {import('express').Router|null} */
+    let router = null;
+    /** @type {Promise<import('express').Router>|null} */
+    let pending = null;
+
+    return function lazyRouterHandler(req, res, next) {
+        if (router) {
+            return router(req, res, next);
+        }
+
+        if (!pending) {
+            const mountPath = req.baseUrl || '/';
+            pending = Promise.resolve().then(loader).then((module) => {
+                if (typeof module?.router !== 'function') {
+                    throw new TypeError('Lazy router module did not export a router function');
+                }
+                router = module.router;
+                return router;
+            }).catch((error) => {
+                // A failed import is retried on the next request instead of being cached. The load runs once for all
+                // requests that wait for it, so this logs once per failed load. Each waiting request gets the error
+                // through next(), and the route error handler answers it with a 500.
+                console.error(`Failed to load the router mounted at ${mountPath}:`, error);
+                pending = null;
+                throw error;
+            });
+        }
+
+        pending.then((loaded) => {
+            try {
+                loaded(req, res, next);
+            } catch (error) {
+                next(error);
+            }
+        }, next);
+    };
+}
+
+// Second name for the same helper: tests and docs refer to it as createLazyRouter.
+export const createLazyRouter = lazyRouter;
+
+/**
  * Setup the routers for the endpoints.
  * @param {import('express').Express} app The Express app to use
  */
 export function setupPrivateEndpoints(app) {
+    // SillyBunny: routers for optional integrations (vectors, transformers.js, TTS, translation,
+    // image generation, Data Maid) load on first use through lazyRouter to cut boot time and memory.
     app.use('/', userDataRouter);
     // SillyBunny: resumable generations. The router is mounted first so its own requests never register as generations.
     app.use('/api/resumable-generations', resumableGenerationsRouter);
@@ -98,12 +124,13 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/presets', presetsRouter);
     app.use('/api/secrets', secretsRouter);
     app.use('/thumbnail', thumbnailRouter);
-    app.use('/api/novelai', novelAiRouter);
+    app.use('/api/novelai', lazyRouter(() => import('./endpoints/novelai.js')));
     app.use('/api/extensions', extensionsRouter);
     app.use('/api/assets', assetsRouter);
     app.use('/api/files', filesRouter);
     app.use('/api/characters', charactersRouter);
-    app.use('/api/chats/archive', chatArchiveRouter);
+    // SillyBunny divergence: keep archive inventory and read-only orphan access isolated from upstream chat and Data Maid routes.
+    app.use('/api/chats/archive', lazyRouter(() => import('./endpoints/chat-archive.js')));
     app.use('/api/chats', chatsRouter);
     app.use('/api/groups', groupsRouter);
     app.use('/api/worldinfo', worldInfoRouter);
@@ -112,33 +139,33 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/sprites', spritesRouter);
     app.use('/api/content', contentManagerRouter);
     app.use('/api/settings', settingsRouter);
-    app.use('/api/sd', stableDiffusionRouter);
-    app.use('/api/horde', hordeRouter);
-    app.use('/api/vector', vectorsRouter);
-    app.use('/api/translate', translateRouter);
-    app.use('/api/extra/classify', classifyRouter);
-    app.use('/api/extra/caption', captionRouter);
-    app.use('/api/search', searchRouter);
-    app.use('/api/backends/text-completions', textCompletionsRouter);
-    app.use('/api/openrouter', openRouterRouter);
-    app.use('/api/nanogpt', nanogptRouter);
-    app.use('/api/backends/kobold', koboldRouter);
+    app.use('/api/sd', lazyRouter(() => import('./endpoints/stable-diffusion.js')));
+    app.use('/api/horde', lazyRouter(() => import('./endpoints/horde.js')));
+    app.use('/api/vector', lazyRouter(() => import('./endpoints/vectors.js')));
+    app.use('/api/translate', lazyRouter(() => import('./endpoints/translate.js')));
+    app.use('/api/extra/classify', lazyRouter(() => import('./endpoints/classify.js')));
+    app.use('/api/extra/caption', lazyRouter(() => import('./endpoints/caption.js')));
+    app.use('/api/search', lazyRouter(() => import('./endpoints/search.js')));
+    app.use('/api/backends/text-completions', lazyRouter(() => import('./endpoints/backends/text-completions.js')));
+    app.use('/api/openrouter', lazyRouter(() => import('./endpoints/openrouter.js')));
+    app.use('/api/nanogpt', lazyRouter(() => import('./endpoints/nanogpt.js')));
+    app.use('/api/backends/kobold', lazyRouter(() => import('./endpoints/backends/kobold.js')));
     app.use('/api/backends/chat-completions', chatCompletionsRouter);
-    app.use('/api/speech', speechRouter);
-    app.use('/api/azure', azureRouter);
-    app.use('/api/volcengine', volcengineRouter);
-    app.use('/api/minimax', minimaxRouter);
-    app.use('/api/data-maid', dataMaidRouter);
+    app.use('/api/speech', lazyRouter(() => import('./endpoints/speech.js')));
+    app.use('/api/azure', lazyRouter(() => import('./endpoints/azure.js')));
+    app.use('/api/volcengine', lazyRouter(() => import('./endpoints/volcengine.js')));
+    app.use('/api/minimax', lazyRouter(() => import('./endpoints/minimax.js')));
+    app.use('/api/data-maid', lazyRouter(() => import('./endpoints/data-maid.js')));
     app.use('/api/backups', backupsRouter);
     app.use('/api/image-metadata', imageMetadataRouter);
     app.use('/api/server-admin', serverAdminRouter);
     app.use('/api/in-chat-agents', inChatAgentsRouter);
-    // SillyBunny: one mount for the conversation storage routes, behind the same login and CSRF checks as the rest.
-    app.use('/api/sillybunny-conversation', sillyBunnyConversationRouter);
-    // SillyBunny: Bundled Extras installs pinned third-party CSS themes through its own route.
-    app.use('/api/sillybunny/themes', sillyBunnyBundledThemesRouter);
-    // SillyBunny: managed bundled content has its own route, behind the same login and CSRF checks.
-    app.use('/api/sillybunny/managed-content', sillyBunnyManagedContentRouter);
+    // SillyBunny: one mount for the conversation storage routes, behind the same login and CSRF checks as the rest. The router and everything behind it are fork-owned.
+    app.use('/api/sillybunny-conversation', lazyRouter(() => import('./endpoints/sillybunny-conversation.js')));
+    // SillyBunny: Bundled Extras installs pinned third-party CSS themes through its own route; the router is fork-owned.
+    app.use('/api/sillybunny/themes', lazyRouter(() => import('./endpoints/sillybunny-bundled-themes.js')));
+    // SillyBunny: managed bundled content has its own route, behind the same login and CSRF checks; the router is fork-owned.
+    app.use('/api/sillybunny/managed-content', lazyRouter(() => import('./endpoints/sillybunny-managed-content.js')));
 }
 
 /**

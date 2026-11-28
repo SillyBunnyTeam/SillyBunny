@@ -286,6 +286,24 @@ describe('selection mode', () => {
             expect(selectAll.classList.contains('menu_button')).toBe(true);
             expect(selectAll.className).not.toMatch(/sb-editor-action--primary/);
         });
+
+        test('Ctrl+A works from Cancel inside a slotted header', () => {
+            const slots = makeSlots();
+            const root = document.createElement('section');
+            const list = document.createElement('div');
+            list.tabIndex = 0;
+            list.append(createRow('a'), createRow('b'));
+            const actionBar = document.createElement('div');
+            root.append(slots.header, list, actionBar);
+            document.body.append(root);
+            const selection = createSelectionMode({ root, list, actionBar, headerSlots: slots });
+            cleanups.push(() => selection.destroy());
+
+            selection.enter();
+            const event = keydown(slots.headerStart.querySelector('.sb-selection-cancel'), 'a', { ctrlKey: true });
+            expect(event.defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['a', 'b']);
+        });
     });
 
     test('the standalone header is marked as the shared selection header host, and a slotted header is not', () => {
@@ -900,6 +918,41 @@ describe('selection mode ranges', () => {
         click(rows[2], true);
 
         expect(selection.selectedKeys).toEqual(['c']);
+    });
+
+    test('Shift-click ranges over the rows the list shows, not over the order of getAllKeys', () => {
+        const { selection, rows } = makeSelection({ range: true, getAllKeys: () => ['c', 'off-page', 'a', 'b'] });
+        selection.enter();
+        click(rows[0]);
+        click(rows[2], true);
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'c']));
+    });
+
+    test('getRangeKeys orders the range, including rows that are not mounted', () => {
+        const { selection, list, rows } = makeSelection({
+            range: true,
+            getRangeKeys: () => ['a', 'b', 'c', 'd', 'e'],
+        });
+        selection.enter();
+        click(rows[0]);
+        // Rows b and c leave the DOM, as when a long list mounts only a window of its rows.
+        rows[1].remove();
+        rows[2].remove();
+        const last = createRow('e');
+        list.append(last);
+        click(last, true);
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'c', 'd', 'e']));
+    });
+
+    test('a key that getRangeKeys does not list is a plain toggle', () => {
+        const { selection, rows } = makeSelection({ range: true, getRangeKeys: () => ['a', 'b'] });
+        selection.enter();
+        click(rows[0]);
+        click(rows[2], true);
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'c']));
     });
 
     test('clear resets the anchor even when the selection is already empty', () => {
