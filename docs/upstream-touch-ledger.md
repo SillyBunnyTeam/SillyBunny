@@ -3021,6 +3021,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
 | Owner | `TODO(copy)` |
 
+### `public/script.js` - Continue saves stored message text
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` (`Generate()`: the `coreChat` map, both Continue prefix assignments, and the two removed `promptReasoning.removePrefix(continue_mag)` calls). |
+| Area | Continue generation persistence when prompt-only regex, attachments, media titles, or prompt reasoning alter the prompt copy. |
+| Divergence reason | The port of upstream SillyTavern PR #6130 (merge `c39479adc`, in upstream `staging` since 2026-11-15) matches upstream except for the source of `original_mes`: `chatItem.mes` instead of upstream's `message`. Upstream's `message` is the stored text before any regex. In SillyBunny the local `message` of the `coreChat` map is the prompt source: the substituted first message (`firstPromptMessage`, which SillyBunny does not write back to `chat[0].mes`), an empty string for a hidden companion history host, and the output of the in-chat agent regex scripts. Using it would save those values over the stored message on Continue. |
+| Target seam | `Generate()` in `public/script.js`. |
+| Adapter shape | One line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns, marked `SillyBunny:`. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. |
+| Protecting tests | `tests/story-mode-request-controls.test.js` (`Continue preserves stored message text`: OpenAI non-streaming, text completion non-streaming and streaming, in-chat agent regex, first message with a macro). All five fail without the change. |
+| Validation | 2026-11-28: `npx eslint public/script.js`, `npx eslint story-mode-request-controls.test.js` in `tests/`, `npm run test:unit -- story-mode-request-controls.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls in `public/script.js`, and remove the five Continue tests from `tests/story-mode-request-controls.test.js`. Stored chats are unchanged. |
+| Last reviewed | 2026-11-28, PR #1052 review (compared with upstream `c39479adc`). |
+| Owner | Core frontend and generation runtime integrator. |
+
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors
 | Field | Value |
 | --- | --- |
