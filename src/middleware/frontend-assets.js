@@ -92,6 +92,11 @@ export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {
                 return publicRelativeFallback(req, res, next);
             });
         },
+        // For a cache that sits in front of `immutableAssets`: a cache hit never reaches the route, so the cache must
+        // refuse the files that the route refuses. A file without a hash is sent with `no-cache` by the route and by
+        // the cache alike, so only a hashed name carries a claim to check. The route tests the still-encoded request
+        // path and this tests the decoded file name, so the cache refuses everything that the route refuses.
+        canServeImmutable: (filePath, stat) => !HASHED_FRONTEND_ASSET_RE.test(path.basename(filePath)) || isHashedAssetIntact(filePath, stat),
         publicAssets: express.static(distRoot, {
             fallthrough: true,
             setHeaders: setPublicAssetHeaders,

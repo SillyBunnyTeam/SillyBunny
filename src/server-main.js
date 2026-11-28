@@ -439,8 +439,11 @@ app.get('/login', loginPageMiddleware);
 const webpackMiddleware = getWebpackServeMiddleware();
 const frontendAssetMiddleware = getFrontendAssetMiddleware();
 // SillyBunny: serve pre-compressed hashed /frontend-assets/ and dist/frontend/ fallbacks from the bounded LRU ahead of express.static.
+// The /frontend-assets/ cache asks the immutable route what it may serve, so a hashed file that fails the route's integrity check is not
+// answered from the cache either. The dist/frontend/ fallback sends no immutable header and its route checks no hash, so it has no such claim.
 const compressedFrontendImmutableMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
     setHeaders: applyFrontendAssetHeaders,
+    canServe: frontendAssetMiddleware.canServeImmutable,
 });
 const compressedFrontendPublicMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
     setHeaders: setPublicAssetHeaders,

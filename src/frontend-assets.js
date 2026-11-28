@@ -500,19 +500,22 @@ export function isManifestFresh(manifest, {
  * file from another build, or a damaged disk) must not be served. A verified file is remembered by size and
  * modification time, so each file is hashed once until it changes.
  * @param {string} filePath Absolute path of a hashed asset
+ * @param {fs.Stats} [knownStat] Stat of the same path that the caller took just now; it saves a second stat on a request path
  * @returns {boolean}
  */
-export function isHashedAssetIntact(filePath) {
+export function isHashedAssetIntact(filePath, knownStat) {
     const nameMatch = HASH_IN_FILENAME_RE.exec(path.basename(filePath));
     if (!nameMatch) {
         return false;
     }
 
-    let stat;
-    try {
-        stat = fs.statSync(filePath);
-    } catch {
-        return false;
+    let stat = knownStat;
+    if (!stat) {
+        try {
+            stat = fs.statSync(filePath);
+        } catch {
+            return false;
+        }
     }
 
     if (!stat.isFile()) {

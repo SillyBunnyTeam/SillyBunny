@@ -90,10 +90,10 @@ function getRawHttp(url, headers = {}) {
     });
 }
 
-function getRawPath(port, rawPath, headers = {}) {
+function getRawPath(port, rawPath, headers = {}, method = 'GET') {
     return new Promise((resolve, reject) => {
         // `http.get(url)` would normalize dot segments and double slashes, so the request line is built by hand.
-        const req = http.request({ host: '127.0.0.1', port, path: rawPath, method: 'GET', headers });
+        const req = http.request({ host: '127.0.0.1', port, path: rawPath, method, headers });
         req.setTimeout(3000, () => req.destroy(new Error(`Timeout: ${rawPath}`)));
         req.once('error', reject);
         req.once('response', async (res) => {
@@ -1265,6 +1265,174 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
         } finally {
             await new Promise(resolve => server.close(resolve));
         }
+    });
+
+    describe('canServe option of the compressed static middleware', () => {
+        const body = `export const value = "${'can-serve-'.repeat(400)}";\n`;
+        const gzipHeaders = { 'Accept-Encoding': 'gzip' };
+
+        function makeRoot(files = { 'a.js': body }) {
+            const staticRoot = makeTempDir('sb-can-serve-');
+            for (const [relative, content] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(staticRoot, relative)), { recursive: true });
+                fs.writeFileSync(path.join(staticRoot, relative), content);
+            }
+            return staticRoot;
+        }
+
+        /** Runs `run(port)` against `app` and closes the server, kept-alive sockets included, whatever the outcome. */
+        async function withServer(app, run) {
+            const server = await new Promise(resolve => {
+                const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+            });
+            try {
+                return await run(server.address().port);
+            } finally {
+                server.closeAllConnections();
+                await new Promise(resolve => server.close(resolve));
+            }
+        }
+
+        function mountWithFallback(staticRoot, options) {
+            const app = express();
+            app.use(createCompressedStaticMiddleware(staticRoot, { loopbackBypass: false, ...options }));
+            app.use(express.static(staticRoot));
+            return app;
+        }
+
+        test('does not answer, set a header, look up or warm the cache for a file that canServe refuses, even when the cache already holds it', async () => {
+            const staticRoot = makeRoot();
+            const filePath = path.join(staticRoot, 'a.js');
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            await cache.warm(filePath, fs.statSync(filePath), 'gzip');
+            expect(cache.stats().entries).toBe(1);
+            const get = jest.spyOn(cache, 'get');
+            const warm = jest.spyOn(cache, 'warm');
+            const canServe = jest.fn(() => false);
+
+            await withServer(mountWithFallback(staticRoot, { cache, canServe }), async (port) => {
+                for (let attempt = 1; attempt <= 3; attempt += 1) {
+                    const response = await getRawPath(port, '/a.js', gzipHeaders);
+                    expect(response.statusCode).toBe(200);
+                    expect(response.headers['content-encoding']).toBeUndefined();
+                    expect(response.headers.vary).toBeUndefined();
+                    expect(response.headers.etag).not.toMatch(/-gzip"$/);
+                    expect(response.body.toString('utf8')).toBe(body);
+                }
+            });
+
+            expect(canServe).toHaveBeenCalledTimes(3);
+            expect(get).not.toHaveBeenCalled();
+            expect(warm).not.toHaveBeenCalled();
+        });
+
+        test('gives canServe the resolved absolute path and the stat, and keeps serving an allowed file from the cache', async () => {
+            const staticRoot = makeRoot();
+            const filePath = path.join(staticRoot, 'a.js');
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const canServe = jest.fn(() => true);
+
+            await withServer(mountWithFallback(staticRoot, { cache, canServe }), async (port) => {
+                const cold = await getRawPath(port, '/./a.js?cache=1', gzipHeaders);
+                expect(cold.statusCode).toBe(200);
+                expect(cold.headers['content-encoding']).toBeUndefined();
+
+                await cache.warm(filePath, fs.statSync(filePath), 'gzip');
+                const warm = await getRawPath(port, '/a.js', gzipHeaders);
+                expect(warm.headers['content-encoding']).toBe('gzip');
+                expect(gunzipSync(warm.body).toString('utf8')).toBe(body);
+            });
+
+            expect(canServe).toHaveBeenCalledTimes(2);
+            for (const [targetPath, fileStat] of canServe.mock.calls) {
+                expect(targetPath).toBe(filePath);
+                expect(fileStat.isFile()).toBe(true);
+                expect(fileStat.size).toBe(Buffer.byteLength(body));
+            }
+            expect(cache.stats().hits).toBe(1);
+        });
+
+        test('does not call canServe for a request that the middleware passes on anyway', async () => {
+            const staticRoot = makeRoot({
+                'a.js': body,
+                'raw.js': body,
+                '.dot.js': body,
+                'a.png': body,
+                'sub/index.html': body,
+            });
+            const canServe = jest.fn(() => true);
+            const setHeaders = (res, filePath) => {
+                if (filePath.endsWith('raw.js')) {
+                    res.setHeader('Cache-Control', 'public, no-transform');
+                }
+            };
+            const passedOn = [
+                ['a POST', '/a.js', gzipHeaders, 'POST'],
+                ['a Range request', '/a.js', { ...gzipHeaders, Range: 'bytes=0-9' }],
+                ['an If-Match request', '/a.js', { ...gzipHeaders, 'If-Match': '"x"' }],
+                ['an If-Unmodified-Since request', '/a.js', { ...gzipHeaders, 'If-Unmodified-Since': 'Wed, 21 Oct 2015 07:28:00 GMT' }],
+                ['a client without Accept-Encoding', '/a.js', {}],
+                ['a client that refuses both encodings', '/a.js', { 'Accept-Encoding': 'identity' }],
+                ['a missing file', '/missing.js', gzipHeaders],
+                ['a directory', '/sub', gzipHeaders],
+                ['a dotfile', '/.dot.js', gzipHeaders],
+                ['a trailing slash', '/a.js/', gzipHeaders],
+                ['a malformed escape', '/%E0%A4%A.js', gzipHeaders],
+                ['an extension that is not compressed', '/a.png', gzipHeaders],
+                ['a file that opts out with no-transform', '/raw.js', gzipHeaders],
+            ];
+
+            await withServer(mountWithFallback(staticRoot, { cache: createStaticCompressionCache(), canServe, setHeaders }), async (port) => {
+                for (const [label, requestPath, headers, method] of passedOn) {
+                    await getRawPath(port, requestPath, headers, method);
+                    expect({ label, calls: canServe.mock.calls.length }).toEqual({ label, calls: 0 });
+                }
+
+                await getRawPath(port, '/a.js', gzipHeaders);
+                expect(canServe).toHaveBeenCalledTimes(1);
+            });
+
+            const loopbackApp = mountWithFallback(staticRoot, { cache: createStaticCompressionCache(), canServe, loopbackBypass: 'auto', env: {} });
+            await withServer(loopbackApp, async (port) => {
+                await getRawPath(port, '/a.js', gzipHeaders);
+                expect(canServe).toHaveBeenCalledTimes(1);
+            });
+        });
+
+        test('treats a canServe that throws, or that does not return true, as "do not serve", and does not answer 500 itself', async () => {
+            const staticRoot = makeRoot();
+            const filePath = path.join(staticRoot, 'a.js');
+            const refusals = {
+                throws: () => {
+                    throw new Error('predicate failed');
+                },
+                returnsNothing: () => undefined,
+                returnsPromise: () => Promise.resolve(true),
+            };
+
+            for (const [label, canServe] of Object.entries(refusals)) {
+                const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+                await cache.warm(filePath, fs.statSync(filePath), 'gzip');
+                const warm = jest.spyOn(cache, 'warm');
+
+                await withServer(mountWithFallback(staticRoot, { cache, canServe }), async (port) => {
+                    for (let attempt = 1; attempt <= 2; attempt += 1) {
+                        const response = await getRawPath(port, '/a.js', gzipHeaders);
+                        expect({ label, status: response.statusCode, encoding: response.headers['content-encoding'] }).toEqual({ label, status: 200, encoding: undefined });
+                        expect(response.body.toString('utf8')).toBe(body);
+                    }
+                });
+
+                expect(warm).not.toHaveBeenCalled();
+            }
+        });
+
+        test('server-main.js hands the immutable route\'s predicate to the compressed middleware of /frontend-assets/ and to no other mount', () => {
+            const serverMainSource = fs.readFileSync(path.join(repoRoot, 'src', 'server-main.js'), 'utf8');
+            const immutableMount = /const compressedFrontendImmutableMiddleware = createCompressedStaticMiddleware\(FRONTEND_DIST_ROOT, \{[^}]*\}\);/.exec(serverMainSource);
+            expect(immutableMount?.[0]).toContain('canServe: frontendAssetMiddleware.canServeImmutable');
+            expect(serverMainSource.match(/\bcanServe:/g)).toHaveLength(1);
+        });
     });
 
     test('wires compressed static LRU ahead of /frontend-assets/, dist/frontend/ fallbacks, and /lib.js', () => {

@@ -505,6 +505,16 @@ function probeStaticHeaders(response, setHeaders, targetPath, fileStat) {
     };
 }
 
+// A predicate that fails or that answers with anything but `true` must not let the cache answer: the cache is the
+// copy that no later check sees, so the safe reading of an unclear answer is a refusal.
+function isServeAllowed(canServe, targetPath, fileStat) {
+    try {
+        return canServe(targetPath, fileStat) === true;
+    } catch {
+        return false;
+    }
+}
+
 function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
     if (typeof ifNoneMatchHeader !== 'string' || !ifNoneMatchHeader.trim()) {
         return false;
@@ -532,6 +542,10 @@ function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
  * @param {boolean} [options.preferGzip]
  * @param {NodeJS.ProcessEnv} [options.env]
  * @param {(res: import('express').Response, filePath: string, stat: fs.Stats) => void} [options.setHeaders]
+ * @param {(filePath: string, stat: fs.Stats) => boolean} [options.canServe] Called with the resolved absolute path and its
+ * stat once the middleware is about to answer or warm the cache for a file. Only `true` allows it. Any other result, or a
+ * throw, passes the request to the next handler before a header is set and before the cache is read or warmed. The route
+ * behind this middleware uses it to refuse what that route would refuse, because a cache hit never reaches the route.
  * @returns {import('express').RequestHandler}
  */
 export function createCompressedStaticMiddleware(rootDir, {
@@ -540,6 +554,7 @@ export function createCompressedStaticMiddleware(rootDir, {
     preferGzip = isBunRuntime(),
     env = process.env,
     setHeaders,
+    canServe,
 } = {}) {
     return function compressedStaticMiddleware(request, response, next) {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -585,6 +600,10 @@ export function createCompressedStaticMiddleware(rootDir, {
 
         const headerProbe = probeStaticHeaders(response, setHeaders, targetPath, fileStat);
         if (headerProbe.noTransform) {
+            return next();
+        }
+
+        if (canServe && !isServeAllowed(canServe, targetPath, fileStat)) {
             return next();
         }
 

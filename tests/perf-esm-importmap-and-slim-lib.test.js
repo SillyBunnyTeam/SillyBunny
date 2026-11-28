@@ -25,6 +25,7 @@ import {
     FRONTEND_INPUTS_STAMP_FILE,
     FRONTEND_MANIFEST_FILE,
     FRONTEND_MANIFEST_VERSION,
+    applyFrontendAssetHeaders,
     clearFrontendManifestCache,
     computeFrontendInputsHash,
     computeFrontendStatStamp,
@@ -38,7 +39,8 @@ import {
     rewriteFrontendHtml,
     writeFrontendInputsStamp,
 } from '../src/frontend-assets.js';
-import { getFrontendAssetMiddleware, shouldServeFrontendAssets } from '../src/middleware/frontend-assets.js';
+import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from '../src/middleware/frontend-assets.js';
+import { createCompressedStaticMiddleware, createStaticCompressionCache } from '../src/middleware/response-compression.js';
 import { setConfigFilePath } from '../src/util.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1022,12 +1024,13 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
 
     /**
      * Creates a dist directory whose two hashed files match the hash in their names and whose manifest is fresh for this checkout.
+     * @param {object} [contents] Bytes of the two files; a file must be at least 2048 bytes for the compressed static cache to keep it
+     * @param {string} [contents.scriptContent]
+     * @param {string} [contents.styleContent]
      * @returns {{ distDir: string, scriptOutput: string, scriptContent: string, styleOutput: string, styleContent: string }}
      */
-    function createVerifiableDist() {
+    function createVerifiableDist({ scriptContent = 'export const answer = 42;\n', styleContent = 'body{color:red}' } = {}) {
         const sha12 = content => crypto.createHash('sha256').update(content).digest('hex').slice(0, 12);
-        const scriptContent = 'export const answer = 42;\n';
-        const styleContent = 'body{color:red}';
         const scriptOutput = `scripts/answer-${sha12(scriptContent)}.js`;
         const styleOutput = `style-${sha12(styleContent)}.css`;
         const distDir = createDistFixture({
@@ -1141,6 +1144,231 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
             await new Promise(resolve => server.close(resolve));
             warn.mockRestore();
         }
+    });
+
+    describe('the compressed static cache in front of the dist routes', () => {
+        // Larger than the 2048 bytes below which the compressed static cache keeps nothing.
+        const LARGE_SCRIPT = 'export const answer = 42;\n'.repeat(400);
+        const LARGE_STYLE = 'body { background: #111; color: #eee; }\n'.repeat(120);
+
+        /** Reads the whole body, so that no response keeps a kept-alive socket busy. */
+        function getRaw(port, requestPath, headers = {}) {
+            return new Promise((resolve, reject) => {
+                const request = http.get({ host: '127.0.0.1', port, path: requestPath, headers });
+                request.setTimeout(3000, () => request.destroy(new Error(`Timeout: ${requestPath}`)));
+                request.once('error', reject);
+                request.once('response', async (response) => {
+                    try {
+                        const chunks = [];
+                        for await (const chunk of response) {
+                            chunks.push(chunk);
+                        }
+                        resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) });
+                    } catch (error) {
+                        reject(error);
+                    }
+                });
+            });
+        }
+
+        /** Runs `run(port)` against `app` and closes the server, kept-alive sockets included, whatever the outcome. */
+        async function withServer(app, run) {
+            const server = http.createServer(app);
+            await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+            try {
+                return await run(server.address().port);
+            } finally {
+                server.closeAllConnections();
+                await new Promise(resolve => server.close(resolve));
+            }
+        }
+
+        /** The mount of `/frontend-assets/` in src/server-main.js: the compressed static cache first, then the immutable route. */
+        function mountImmutableAssets(distDir, cache) {
+            const assets = getFrontendAssetMiddleware({ distRoot: distDir });
+            const app = express();
+            app.use(FRONTEND_ASSET_PREFIX, createCompressedStaticMiddleware(distDir, {
+                cache,
+                setHeaders: applyFrontendAssetHeaders,
+                canServe: assets.canServeImmutable,
+                loopbackBypass: false,
+            }), assets.immutableAssets);
+            return app;
+        }
+
+        /** Waits for the background warms that the cache has started, as a client that sends its next request later would. */
+        const settleWarms = warm => Promise.all(warm.mock.results.map(({ value }) => value));
+
+        test('(q) a damaged hashed file is refused on every request when the compressed cache sits in front of the immutable route', async () => {
+            setSbDev(undefined);
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const { distDir, scriptOutput, scriptContent } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            const filePath = path.join(distDir, ...scriptOutput.split('/'));
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const warm = jest.spyOn(cache, 'warm');
+            const forged = scriptContent.replace('42', '43');
+            expect(forged).toHaveLength(scriptContent.length);
+
+            try {
+                expect(loadFrontendManifest({ distRoot: distDir })).not.toBeNull();
+                fs.writeFileSync(filePath, forged, 'utf8');
+
+                await withServer(mountImmutableAssets(distDir, cache), async (port) => {
+                    for (const acceptEncoding of ['gzip', 'br', undefined]) {
+                        for (let request = 1; request <= 3; request += 1) {
+                            const response = await getRaw(port, `${FRONTEND_ASSET_PREFIX}${scriptOutput}`, acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {});
+                            expect({ acceptEncoding, request, status: response.status }).toEqual({ acceptEncoding, request, status: 404 });
+                            expect(response.headers['cache-control'] ?? '').not.toMatch(/immutable/);
+                            expect(response.headers['content-encoding']).toBeUndefined();
+                            expect(response.body.toString('utf8')).not.toContain('= 43');
+                            await settleWarms(warm);
+                        }
+                    }
+                });
+
+                expect(warm).not.toHaveBeenCalled();
+                expect(cache.stats().entries).toBe(0);
+                for (const encoding of ['gzip', 'br']) {
+                    expect(cache.get(filePath, fs.statSync(filePath), encoding)).toBeNull();
+                }
+
+                // The refusal, the warning and the distrust of the build still come from the route.
+                expect(loadFrontendManifest({ distRoot: distDir })).toBeNull();
+                expect(warn).toHaveBeenCalledWith(expect.stringContaining(path.basename(scriptOutput)));
+            } finally {
+                warm.mockRestore();
+                warn.mockRestore();
+            }
+        });
+
+        test('(r) an intact hashed file is still served compressed from the cache, and a cache hit costs one stat and no hashing', async () => {
+            setSbDev(undefined);
+            const { distDir, scriptOutput, scriptContent } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            const filePath = path.join(distDir, ...scriptOutput.split('/'));
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const warm = jest.spyOn(cache, 'warm');
+            const url = `${FRONTEND_ASSET_PREFIX}${scriptOutput}`;
+
+            await withServer(mountImmutableAssets(distDir, cache), async (port) => {
+                const cold = await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                expect(cold.status).toBe(200);
+                expect(cold.headers['content-encoding']).toBeUndefined();
+                expect(cold.headers['cache-control']).toMatch(/\bimmutable\b/);
+                expect(cold.body.toString('utf8')).toBe(scriptContent);
+                await settleWarms(warm);
+
+                const gzipHit = await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                expect(gzipHit.status).toBe(200);
+                expect(gzipHit.headers['content-encoding']).toBe('gzip');
+                expect(gzipHit.headers['cache-control']).toMatch(/\bimmutable\b/);
+                expect(zlib.gunzipSync(gzipHit.body).toString('utf8')).toBe(scriptContent);
+                expect(cache.stats().hits).toBe(1);
+
+                await cache.warm(filePath, fs.statSync(filePath), 'br');
+                const brotliHit = await getRaw(port, url, { 'Accept-Encoding': 'br' });
+                expect(brotliHit.headers['content-encoding']).toBe('br');
+                expect(brotliHit.headers['cache-control']).toMatch(/\bimmutable\b/);
+                expect(zlib.brotliDecompressSync(brotliHit.body).toString('utf8')).toBe(scriptContent);
+
+                // A request that the cache answers stats the file once (the cache's own stat, which the guard reuses) and hashes nothing.
+                const sha256 = jest.spyOn(crypto, 'createHash');
+                const realStatSync = fs.statSync;
+                const statTargets = [];
+                const stat = jest.spyOn(fs, 'statSync').mockImplementation((...args) => {
+                    statTargets.push(String(args[0]));
+                    return realStatSync(...args);
+                });
+                let hashings;
+                try {
+                    for (let request = 1; request <= 3; request += 1) {
+                        const hit = await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                        expect(hit.headers['content-encoding']).toBe('gzip');
+                    }
+                    hashings = sha256.mock.calls.filter(([algorithm]) => algorithm === 'sha256').length;
+                } finally {
+                    sha256.mockRestore();
+                    stat.mockRestore();
+                }
+                expect(hashings).toBe(0);
+                expect(statTargets.filter(target => target === filePath)).toHaveLength(3);
+            });
+
+            warm.mockRestore();
+        });
+
+        test('(s) a hashed file that is damaged after its compressed copy was cached is refused on every later request', async () => {
+            const damageKinds = {
+                'the same size, a later modification time': (filePath, content) => {
+                    fs.writeFileSync(filePath, content.replace('42', '43'), 'utf8');
+                    const later = new Date(Date.now() + 10_000);
+                    fs.utimesSync(filePath, later, later);
+                },
+                'another size': (filePath, content) => {
+                    fs.writeFileSync(filePath, `${content}throw new Error('forged');\n`, 'utf8');
+                },
+            };
+
+            for (const [kind, damage] of Object.entries(damageKinds)) {
+                setSbDev(undefined);
+                const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+                const { distDir, scriptOutput, scriptContent } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+                const filePath = path.join(distDir, ...scriptOutput.split('/'));
+                const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+                const warm = jest.spyOn(cache, 'warm');
+                const url = `${FRONTEND_ASSET_PREFIX}${scriptOutput}`;
+
+                try {
+                    await withServer(mountImmutableAssets(distDir, cache), async (port) => {
+                        await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                        await settleWarms(warm);
+                        const cached = await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                        expect({ kind, encoding: cached.headers['content-encoding'] }).toEqual({ kind, encoding: 'gzip' });
+
+                        const warmsBeforeDamage = warm.mock.calls.length;
+                        damage(filePath, scriptContent);
+                        for (let request = 1; request <= 3; request += 1) {
+                            const response = await getRaw(port, url, { 'Accept-Encoding': 'gzip' });
+                            expect({ kind, request, status: response.status }).toEqual({ kind, request, status: 404 });
+                            expect(response.headers['cache-control'] ?? '').not.toMatch(/immutable/);
+                            expect(response.headers['content-encoding']).toBeUndefined();
+                            await settleWarms(warm);
+                        }
+                        expect(warm.mock.calls.length).toBe(warmsBeforeDamage);
+                    });
+
+                    expect(cache.get(filePath, fs.statSync(filePath), 'gzip')).toBeNull();
+                    expect(loadFrontendManifest({ distRoot: distDir })).toBeNull();
+                } finally {
+                    warm.mockRestore();
+                    warn.mockRestore();
+                }
+            }
+        });
+
+        test('(t) the compressed cache in front of the public dist mount answers with the headers of the route behind it and adds no immutable claim', async () => {
+            setSbDev(undefined);
+            const { distDir, styleOutput, styleContent } = createVerifiableDist({ styleContent: LARGE_STYLE });
+            const assets = getFrontendAssetMiddleware({ distRoot: distDir });
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const warm = jest.spyOn(cache, 'warm');
+            const app = express();
+            app.use(createCompressedStaticMiddleware(distDir, { cache, setHeaders: setPublicAssetHeaders, loopbackBypass: false }), assets.publicAssets);
+
+            await withServer(app, async (port) => {
+                const cold = await getRaw(port, `/${styleOutput}`, { 'Accept-Encoding': 'gzip' });
+                expect(cold.status).toBe(200);
+                expect(cold.headers['content-encoding']).toBeUndefined();
+                expect(cold.headers['cache-control']).toBe('no-cache');
+                await settleWarms(warm);
+
+                const hit = await getRaw(port, `/${styleOutput}`, { 'Accept-Encoding': 'gzip' });
+                expect(hit.headers['content-encoding']).toBe('gzip');
+                expect(hit.headers['cache-control']).toBe(cold.headers['cache-control']);
+                expect(zlib.gunzipSync(hit.body).toString('utf8')).toBe(styleContent);
+            });
+
+            warm.mockRestore();
+        });
     });
 
     test('(i) no case reads or writes the repository\'s own dist/frontend', () => {
