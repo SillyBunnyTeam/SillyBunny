@@ -3468,6 +3468,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, review of the early port of ST #6129 and #6213. |
 | Owner | Server and API compatibility integrator. |
 
+### `src/endpoints/backends/chat-completions.js` - DeepSeek thinking-model detection for deepseek-flash
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` (`isThinkingModel` in `sendDeepSeekRequest()`). The DeepSeek changes in `public/index.html` and `public/scripts/openai.js` of the same PR are upstream's. |
+| Area | Forwarding of `reasoning_effort` and the tool-call `reasoning_content` for DeepSeek models. |
+| Divergence reason | Early port of upstream SillyTavern PRs #6041 and #6213, which upstream merged into `staging` on 2026-11-15. Upstream's `sendDeepSeekRequest()` has no model check, so the PR needs nothing there. SillyBunny's handler sends `reasoning_effort`, drops `logprobs` and keeps `reasoning_content` only when the model id matches `isThinkingModel`, so the new default `deepseek-flash` has to match, or none of that applies to it. |
+| Target seam | `isThinkingModel` in `sendDeepSeekRequest()`. |
+| Adapter shape | One alternative added to the regex: `/(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/deepseek-reasoning-effort.test.js` (the source check of `isThinkingModel`, and the request test that sends `deepseek-flash` with tools and `reasoning_effort`). |
+| Validation | 2026-11-28: `npx eslint` on the changed files, `npm run test:unit -- deepseek-reasoning-effort.test.js openai-static-models.test.js` in `tests/`. |
+| Rollback path | Remove `|deepseek-flash` from the regex and the matching assertions of `tests/deepseek-reasoning-effort.test.js`, only together with the `deepseek-flash` picker option and default of the same PR: a saved `deepseek-flash` selection gets no `reasoning_effort` without the alternative. `deepseek-v4-flash` selections keep matching `deepseek-v4`. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6041 and #6213. |
+| Owner | Server and API compatibility integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

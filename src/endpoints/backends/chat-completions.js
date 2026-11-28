@@ -1250,7 +1250,8 @@ async function sendDeepSeekRequest(request, response) {
 
     try {
         let bodyParams = {};
-        const isThinkingModel = /(?:^|-)reasoner$|deepseek-v4/i.test(String(request.body.model || ''));
+        // SillyBunny: this handler gates reasoning_effort and tool-call reasoning_content on the model id, so deepseek-flash has to match.
+        const isThinkingModel = /(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i.test(String(request.body.model || ''));
 
         if (request.body.logprobs > 0 && !isThinkingModel) {
             bodyParams['top_logprobs'] = request.body.logprobs;
