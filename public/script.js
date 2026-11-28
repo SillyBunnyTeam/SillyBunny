@@ -8893,6 +8893,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             return {
                 ...chatItem,
                 mes: consolidatedContextMessage,
+                // SillyBunny: use the stored text. `message` is the prompt source (substituted first message, in-chat agent regex output).
+                original_mes: chatItem.mes,
                 extra: hiddenCompanionHistory ? {} : chatItem.extra,
                 is_system: hiddenCompanionHistory ? false : chatItem.is_system,
                 ...(agentContributions.length > 0 && { agentContributions }),
@@ -9180,7 +9182,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = coreChat[j].mes;
                 if (i === 0 && isContinue) {
                     chat2[i] = chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                    continue_mag = coreChat[j].mes;
+                    continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
                 }
                 continue;
             }
@@ -9216,7 +9218,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = chat2[i].includes(FORMAT_TOKEN)
                     ? chat2[i].slice(0, chat2[i].lastIndexOf(FORMAT_TOKEN))
                     : chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                continue_mag = coreChat[j].mes;
+                continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
             }
 
             if (coreChat[j].is_user) {
@@ -9823,7 +9825,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (isStreamingEnabled() && type !== 'quiet') {
                 let startedSuccessorGeneration = false;
                 try {
-                    continue_mag = promptReasoning.removePrefix(continue_mag);
                     const activeStreamingProcessor = streamingProcessor = new StreamingProcessor(type, force_name2, generation_started, continue_mag, promptReasoning, requestControls);
                     activeStreamingProcessor.isCurrentGeneration = isCurrent;
                     activeStreamingProcessor.agentGenerationContext = agentGenerationContext;
@@ -10097,7 +10098,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             }
 
             if (isContinue) {
-                continue_mag = promptReasoning.removePrefix(continue_mag);
                 getMessage = continue_mag + getMessage;
             }
 
