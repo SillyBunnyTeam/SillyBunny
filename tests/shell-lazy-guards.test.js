@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { describe, expect, jest, test } from '@jest/globals';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLoadGate } from '../public/scripts/deferred-module.js';
@@ -189,5 +190,88 @@ describe('a chat action that waits for the chat sidebar module runs once however
 
             expect(controller.openChatById.mock.calls.map(([id]) => id)).toEqual(['chat A', 'chat B']);
         });
+    });
+});
+
+describe('the Presets page waits for the Sampling page without leaving an unhandled rejection', () => {
+    const flush = async () => {
+        for (let turn = 0; turn < 12; turn++) await Promise.resolve();
+    };
+
+    function compile(samplingTab) {
+        const toastr = { error: jest.fn() };
+        const errors = [];
+        const updatePromptingPanel = jest.fn();
+        const names = ['logHeldPageFailure', 'updatePromptingAfterSampling'];
+        const sandbox = {
+            toastr,
+            console: { error: (...args) => errors.push(args) },
+            updatePromptingPanel,
+            getShellState: () => ({ tabs: new Map([['sampling', samplingTab]]) }),
+        };
+        const functions = vm.runInNewContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        return { ...functions, toastr, errors, updatePromptingPanel };
+    }
+
+    test('brings the Presets page up to date once the Sampling page has built', async () => {
+        const shell = compile({ ensureReady: () => Promise.resolve() });
+        const panel = {};
+
+        shell.updatePromptingAfterSampling(panel);
+        await flush();
+
+        expect(shell.updatePromptingPanel.mock.calls).toEqual([[panel]]);
+        expect(shell.errors).toHaveLength(0);
+    });
+
+    test('a Sampling import that is rejected for real, with the Presets page opening, raises no unhandledrejection', () => {
+        // Jest answers an unhandled rejection by failing the test, and its `process` cannot listen for one, so a child process listens.
+        const script = `
+            import vm from 'node:vm';
+            const input = JSON.parse(await new Promise(resolve => {
+                let text = '';
+                process.stdin.on('data', chunk => { text += chunk; }).on('end', () => resolve(text));
+            }));
+            const { createDeferredPanel } = await import(input.deferredPanelUrl);
+            let unhandled = 0;
+            process.on('unhandledRejection', () => { unhandled++; });
+            const logged = [];
+            const toasts = [];
+            let updates = 0;
+            const element = () => ({ setAttribute() {}, removeAttribute() {}, replaceChildren() {} });
+            const tabs = new Map();
+            const sandbox = {
+                console: { error: (...args) => logged.push(args.map(String).join(' ')) },
+                String,
+                toastr: { error: message => toasts.push(message) },
+                createDeferredPanel,
+                createShellPanel: () => ({ panel: element(), scroller: element() }),
+                createStatusPage: () => ({ element: {} }),
+                t: strings => strings[0],
+                getShellState: () => ({ tabs }),
+                updatePromptingPanel() { updates++; },
+            };
+            const shell = vm.runInNewContext(input.sources + '\\n({ createOnDemandShellPanel, updatePromptingAfterSampling })', sandbox);
+            tabs.set('sampling', shell.createOnDemandShellPanel('left', { id: 'sampling' }, async () => {
+                throw new Error('Failed to fetch dynamically imported module: sampling-panel.js');
+            }));
+            shell.updatePromptingAfterSampling({});
+            await new Promise(resolve => setTimeout(resolve, 100));
+            process.stdout.write(JSON.stringify({ unhandled, logged, toasts, updates }));
+        `;
+        const sources = ['logHeldPageFailure', 'createOnDemandShellPanel', 'updatePromptingAfterSampling'].map(extractFunction).join('\n');
+        const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+            input: JSON.stringify({ sources, deferredPanelUrl: new URL('../public/scripts/deferred-panel.js', import.meta.url).href }),
+            encoding: 'utf8',
+            timeout: 30_000,
+        });
+
+        expect(result.stderr).toBe('');
+        const { unhandled, logged, toasts, updates } = JSON.parse(result.stdout);
+        expect(unhandled).toBe(0);
+        // The Sampling page logs its own failure and shows its error page; this chain adds one line and no toast.
+        expect(logged.filter(line => line.includes('Sampling page'))).toHaveLength(1);
+        expect(toasts).toHaveLength(0);
+        expect(updates).toBe(0);
     });
 });

@@ -7114,6 +7114,17 @@ function createShellPanel(tabConfig) {
     return { panel, scroller };
 }
 
+/**
+ * The Presets page lists the Sampling groups, so it is updated again once the Sampling page has built. The Sampling page
+ * rethrows a failed load after it has shown its own error page with Retry, so the failure is only logged here.
+ * @param {HTMLElement} panel
+ */
+function updatePromptingAfterSampling(panel) {
+    void getShellState('left')?.tabs.get('sampling')?.ensureReady?.()
+        .then(() => updatePromptingPanel(panel))
+        .catch(error => logHeldPageFailure('Sampling page', error));
+}
+
 function createOnDemandShellPanel(shellKey, tabConfig, build) {
     const { panel, scroller } = createShellPanel(tabConfig);
     const showStatus = options => scroller.replaceChildren(createStatusPage({ compact: true, ...options }).element);
@@ -8721,7 +8732,7 @@ function buildShell(shellKey) {
             promptingPanel.onActivate = () => {
                 updatePromptingPanel(promptingPanel.panel);
                 void ensureBackendPages().catch(() => {});
-                void getShellState('left')?.tabs.get('sampling')?.ensureReady?.().then(() => updatePromptingPanel(promptingPanel.panel));
+                updatePromptingAfterSampling(promptingPanel.panel);
             };
             $(document).on('change.sbPromptingPanel', '#main_api, #chat_completion_source, #textgen_type', () => {
                 if (backendPanelsController) {
