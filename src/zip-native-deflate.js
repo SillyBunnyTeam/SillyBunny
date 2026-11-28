@@ -66,6 +66,27 @@ export function getZipUnixAttributes(mode, directory = false) {
 }
 
 /**
+ * Cleans a path inside the user folder into the entry name that the earlier archiver backup wrote.
+ * A Linux file name can hold backslashes and colons, and yauzl, which reads the backup back in, refuses the whole
+ * archive for one entry name with a backslash, a drive prefix such as `C:`, a leading slash or a leading `../`.
+ * archiver turned backslashes into slashes, collapsed runs of separators, and removed a leading drive prefix, slash
+ * and `../`. It did that in three places, one after the other, so this repeats until the name stops changing.
+ * @param {string} relativePath Path below the user folder, with forward slashes; a folder ends in `/`
+ * @returns {string} Name for the ZIP entry, or an empty string when nothing is left of the path
+ */
+export function getZipEntryName(relativePath) {
+    const clean = name => name.split(/[/\\]+/).join('/').replace(/^\w+:/, '').replace(/^(\.\.\/|\/)+/, '');
+
+    let name = relativePath;
+    let cleaned = clean(name);
+    while (cleaned !== name) {
+        name = cleaned;
+        cleaned = clean(name);
+    }
+    return name;
+}
+
+/**
  * The general-purpose flag bits that tell an extractor how hard the entry was deflated (same values as fflate's own entries).
  * @param {number} level zlib level
  * @returns {number} Value for the `flag` field of an fflate ZIP entry

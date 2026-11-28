@@ -1711,6 +1711,34 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         });
     });
 
+    // A Linux file name can hold a backslash or a colon; Windows cannot create these files.
+    (process.platform === 'win32' ? describe.skip : describe)('file names that need cleaning inside the ZIP', () => {
+        test.each([
+            ['streaming path', undefined],
+            ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+        ])('are cleaned, and never take the name of an excluded file, in the %s', async (_label, options) => {
+            const handle = `zip-clean-names-${options ? 'zip64' : 'stream'}-${Date.now()}`;
+            const userRoot = path.join(global.DATA_ROOT, handle);
+            writeFiles(userRoot, {
+                'settings.json': '{"kept":true}',
+                'secrets.json': '{"api_key":"never-export"}',
+                '..\\secrets.json': '{"api_key":"also-never-export"}',
+                'backups\\secrets_migration_7.json': '{"api_key":"never-export-either"}',
+                '\\': 'nothing is left of this name',
+                'C:drive.json': '{"drive":true}',
+            });
+            fs.mkdirSync(path.join(userRoot, '..\\empty-folder'));
+
+            const zipBuffer = await backupToBuffer(handle, options);
+
+            expect(zipBuffer.includes(Buffer.from('never-export'))).toBe(false);
+            expect(zipBuffer.includes(Buffer.from('also-never-export'))).toBe(false);
+            expect(zipBuffer.includes(Buffer.from('nothing is left'))).toBe(false);
+            // yauzl is the restore's reader and refuses the whole archive for a name that keeps a backslash or a drive prefix.
+            expect([...(await readZipEntries(zipBuffer)).keys()].sort()).toEqual(['drive.json', 'empty-folder/', 'settings.json']);
+        });
+    });
+
     describe('a backup that stops in the middle', () => {
         const FAIL_AFTER_BYTES = 256 * 1024;
 

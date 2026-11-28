@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
+import archiver from 'archiver';
 import { Zip, unzipSync } from 'fflate';
 
 import {
@@ -11,6 +12,7 @@ import {
     NativeDeflateZipEntry,
     crc32,
     crc32Fallback,
+    getZipEntryName,
     getZipUnixAttributes,
 } from '../src/zip-native-deflate.js';
 
@@ -64,6 +66,82 @@ describe('getZipUnixAttributes', () => {
         expect(attrs).toBeGreaterThan(0);
         expect(attrs).toBeLessThan(2 ** 32);
         expect(Number.isInteger(attrs)).toBe(true);
+    });
+});
+
+describe('getZipEntryName', () => {
+    test.each([
+        ['settings.json', 'settings.json'],
+        ['chats/Émile/chat.jsonl', 'chats/Émile/chat.jsonl'],
+        ['..\\top-dotdot.json', 'top-dotdot.json'],
+        ['\\leading-backslash.json', 'leading-backslash.json'],
+        ['C:drive.json', 'drive.json'],
+        ['we\\ird.txt', 'we/ird.txt'],
+        ['chats/back\\slash.json', 'chats/back/slash.json'],
+        ['..\\..\\up-twice.json', 'up-twice.json'],
+        ['..\\characters\\hero.json', 'characters/hero.json'],
+        ['a//b///c.json', 'a/b/c.json'],
+        ['chats/', 'chats/'],
+        ['we\\ird/', 'we/ird/'],
+        ['C:D:two-prefixes.json', 'two-prefixes.json'],
+        ['C:D:E:F:four-prefixes.json', 'four-prefixes.json'],
+        ['\\', ''],
+        ['..\\', ''],
+        ['C:', ''],
+    ])('cleans %j to %j, as the archiver backup did', (name, expected) => {
+        expect(getZipEntryName(name)).toBe(expected);
+    });
+
+    // archiver is the oracle: its backup wrote these names, and the restore of such a backup is what has to keep working.
+    async function nameWrittenByArchiver(name) {
+        const archive = archiver('zip');
+        const chunks = [];
+        const finished = new Promise((resolve, reject) => {
+            archive.on('data', chunk => chunks.push(chunk));
+            archive.on('end', resolve);
+            archive.on('error', reject);
+        });
+        archive.append(Buffer.alloc(0), { name });
+        archive.finalize();
+        try {
+            await finished;
+        } catch {
+            return '';
+        }
+        return Object.keys(unzipSync(new Uint8Array(Buffer.concat(chunks))))[0] ?? '';
+    }
+
+    test('gives the name that archiver wrote, and always a name that the restore accepts', async () => {
+        const parts = ['a', 'b.json', '.', '..', '\\', '/', '//', 'C:', 'd:', 'x1:', '..\\', '../'];
+        let state = 12345;
+        const names = [];
+        for (let count = 0; count < 300; count++) {
+            let name = '';
+            state = (state * 1664525 + 1013904223) >>> 0;
+            const length = 1 + (state >>> 29);
+            for (let index = 0; index < length; index++) {
+                state = (state * 1664525 + 1013904223) >>> 0;
+                name += parts[(state >>> 16) % parts.length];
+            }
+            names.push(name);
+        }
+
+        const mismatches = [];
+        for (const name of names) {
+            const ours = getZipEntryName(name);
+            const theirs = await nameWrittenByArchiver(name);
+            // archiver cleans in three places, one after the other; a name that still needs cleaning after that is not compared.
+            if (getZipEntryName(theirs) === theirs && ours !== theirs) {
+                mismatches.push({ name, ours, theirs });
+            }
+
+            expect(getZipEntryName(ours)).toBe(ours);
+            expect(ours).not.toMatch(/\\/);
+            expect(ours).not.toMatch(/^\w+:/);
+            expect(ours).not.toMatch(/^\//);
+            expect(ours).not.toMatch(/^\.\.\//);
+        }
+        expect(mismatches).toEqual([]);
     });
 });
 

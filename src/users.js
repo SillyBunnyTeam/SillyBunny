@@ -24,7 +24,7 @@ import { serverDirectory } from './server-directory.js';
 import { filterValidIpPatterns, getIpFromRequest } from './express-common.js';
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
-import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate and Unix modes for the backup ZIP entries.
+import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipEntryName, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate, Unix modes and cleaned names for the backup ZIP entries.
 
 export const KEY_PREFIX = 'user:';
 const AVATAR_PREFIX = 'avatar:';
@@ -1318,8 +1318,24 @@ async function resolveBackupRoot(rootDir) {
 }
 
 /**
+ * Gives the name that a file or an empty folder has inside the backup ZIP.
+ * The ignore rules also apply to the cleaned name, so that a file such as `..\secrets.json` cannot appear under the name of an excluded file.
+ * @param {string} relativePosixPath Path below the user root, with forward slashes; an empty folder ends in `/`
+ * @returns {string | null} The entry name, or null when the file or folder is left out of the backup
+ */
+function getBackupEntryName(relativePosixPath) {
+    const name = getZipEntryName(relativePosixPath);
+    if (!name) {
+        console.warn(`Backup skipped "${relativePosixPath}": no name is left for it inside a ZIP.`);
+        return null;
+    }
+    return shouldIgnoreBackupEntry(name) ? null : name;
+}
+
+/**
  * Walks a resolved user root directory without following symlinks and yields its regular files in a stable order.
  * A folder with nothing in it is yielded as a directory entry (`directory: true`, name ending in `/`), because no file would otherwise recreate it.
+ * The `entryName` of each entry is the cleaned name that the ZIP gets, which can differ from the path on disk (see getZipEntryName()).
  * @param {string} resolvedRoot Real path of the user root directory
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
@@ -1334,12 +1350,15 @@ async function* walkBackupFiles(resolvedRoot) {
         dirents.sort((a, b) => a.name.localeCompare(b.name));
 
         if (dirents.length === 0 && relativePrefix) {
-            try {
-                const directoryStat = await fs.promises.lstat(currentDir);
-                yield { absolutePath: currentDir, entryName: `${relativePrefix}/`, size: 0, directory: true, mtime: directoryStat.mtime, mode: directoryStat.mode };
-            } catch (error) {
-                if (error?.code !== 'ENOENT') {
-                    throw error;
+            const directoryName = getBackupEntryName(`${relativePrefix}/`);
+            if (directoryName) {
+                try {
+                    const directoryStat = await fs.promises.lstat(currentDir);
+                    yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: directoryStat.mtime, mode: directoryStat.mode };
+                } catch (error) {
+                    if (error?.code !== 'ENOENT') {
+                        throw error;
+                    }
                 }
             }
             return;
@@ -1363,6 +1382,11 @@ async function* walkBackupFiles(resolvedRoot) {
             if (dirent.isDirectory()) {
                 yield* walk(absolutePath, entryName);
             } else if (dirent.isFile()) {
+                const archiveName = getBackupEntryName(entryName);
+                if (!archiveName) {
+                    continue;
+                }
+
                 let stat;
                 try {
                     stat = await fs.promises.lstat(absolutePath);
@@ -1375,7 +1399,7 @@ async function* walkBackupFiles(resolvedRoot) {
                 if (stat.isSymbolicLink() || !stat.isFile()) {
                     continue;
                 }
-                yield { absolutePath, entryName, size: stat.size };
+                yield { absolutePath, entryName: archiveName, size: stat.size };
             }
         }
     }
