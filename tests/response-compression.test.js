@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import express from 'express';
 import http from 'node:http';
+import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import getResponseCompressionMiddleware, { shouldCompressResponse } from '../src/middleware/response-compression.js';
+import getResponseCompressionMiddleware, { resolveStaticRequest, shouldCompressResponse } from '../src/middleware/response-compression.js';
 
 const LARGE_JSON = Object.freeze({
     message: 'compressible response payload '.repeat(256),
@@ -179,5 +180,69 @@ describe('response compression middleware', () => {
             expect(stream.firstEventObservedBeforeCompletion).toBe(true);
             expect(stream.body).toBe(FIRST_EVENT + SECOND_EVENT);
         });
+    });
+});
+
+describe('resolveStaticRequest', () => {
+    // The function only maps strings, so the root does not have to exist.
+    const root = path.resolve('static-root-that-need-not-exist');
+    const file = relativePath => ({ type: 'file', filePath: path.join(root, ...relativePath.split('/')) });
+    const refused = { type: 'refused' };
+    const directory = { type: 'directory' };
+
+    test.each([
+        ['a plain name', '/a.js', file('a.js')],
+        ['a nested name', '/sub/b.css', file('sub/b.css')],
+        ['a repeated slash', '//a.js', file('a.js')],
+        ['a dot segment', '/./a.js', file('a.js')],
+        ['a dot segment in a directory', '/sub/./b.css', file('sub/b.css')],
+        ['an encoded dot segment', '/sub/%2e/b.css', file('sub/b.css')],
+        ['an encoded dot before the extension', '/a%2ejs', file('a.js')],
+        ['an upper-case escape', '/a%2Ejs', file('a.js')],
+        ['an encoded letter', '/%61.js', file('a.js')],
+        ['a trailing dot segment', '/a.js/.', file('a.js')],
+        ['an encoded trailing dot segment', '/a.js/%2e', file('a.js')],
+        ['a non-ASCII letter as UTF-8 escapes', '/%C3%B6.js', file('ö.js')],
+        ['an at sign, raw and encoded', '/a@b.js', file('a@b.js')],
+        ['an at sign encoded', '/a%40b.js', file('a@b.js')],
+        ['a space', '/a%20b.js', file('a b.js')],
+        ['a dot in a directory name', '/.hidden/secret.json', file('.hidden/secret.json')],
+    ])('names the file that express.static streams: %s', (_label, requestPath, expected) => {
+        expect(resolveStaticRequest(root, requestPath)).toEqual(expected);
+    });
+
+    test.each([
+        ['the root', '/'],
+        ['an empty path', ''],
+        ['a trailing slash', '/sub/'],
+        ['a file name with a trailing slash', '/a.js/'],
+        ['a dot segment at the end', '/.'],
+    ])('names no file for a directory request: %s', (_label, requestPath) => {
+        expect(resolveStaticRequest(root, requestPath)).toEqual(directory);
+    });
+
+    test.each([
+        ['a parent segment', '/../a.js'],
+        ['an encoded parent segment', '/%2e%2e/a.js'],
+        ['a parent segment behind an encoded slash', '/sub/..%2f..%2fa.js'],
+        ['a parent segment behind a backslash', '/a%5C..%5Ca.js'],
+        ['an encoded slash', '/sub%2fb.css'],
+        ['an upper-case encoded slash', '/sub%2Fb.css'],
+        ['an encoded slash at the end', '/a.js%2F'],
+        ['an encoded backslash', '/sub%5cb.css'],
+        ['a null byte', '/a%00.js'],
+        ['a malformed escape', '/%zz'],
+        ['a lone percent sign', '/%'],
+        ['a percent sign at the end', '/a%'],
+        ['an overlong slash', '/%c0%afa.js'],
+        ['a dot file', '/.dot.js'],
+        ['an encoded dot file', '/%2edot.js'],
+        ['a dot file in a directory', '/sub/.dot.js'],
+    ])('refuses what send refuses, and encoded separators: %s', (_label, requestPath) => {
+        expect(resolveStaticRequest(root, requestPath)).toEqual(refused);
+    });
+
+    test('a double-encoded dot names a file whose name holds a percent sign', () => {
+        expect(resolveStaticRequest(root, '/a%252ejs')).toEqual(file('a%2ejs'));
     });
 });

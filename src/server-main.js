@@ -50,11 +50,13 @@ import {
 
 import getWebpackServeMiddleware from './middleware/webpack-serve.js';
 // SillyBunny: expose FRONTEND_DIST_ROOT and applyFrontendAssetHeaders so compressed static LRU sits ahead of express.static.
+// readRewrittenFrontendHtml serves the RAM-cached rewritten index.html, and isRawFrontendRequested lets a browser without import map support ask for the plain page.
 import {
     FRONTEND_ASSET_PREFIX,
     FRONTEND_DIST_ROOT,
     applyFrontendAssetHeaders,
-    rewriteFrontendHtml,
+    isRawFrontendRequested,
+    readRewrittenFrontendHtml,
 } from './frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from './middleware/frontend-assets.js';
 // SillyBunny: dynamic compression with loopback bypass plus bounded static compressed LRU.
@@ -402,12 +404,17 @@ app.get('/', restartCacheClear, cacheBuster.middleware, (request, response) => {
         return response.redirect(redirectUrl);
     }
 
-    if (isFrontendAssetServingActive()) {
+    // SillyBunny: return RAM-cached rewritten index.html (with importmap and hashed asset URLs) when active.
+    // An unreadable file falls through to sendFile() below, which answers with the usual error status.
+    // A browser without import map support asks for the plain page with a query flag.
+    if (!isRawFrontendRequested(request) && isFrontendAssetServingActive()) {
         const indexPath = path.join(serverDirectory, 'public', 'index.html');
-        const indexHtml = safeReadFileSync(indexPath);
-        response.type('html');
-        response.set('Cache-Control', 'no-cache');
-        return response.send(rewriteFrontendHtml(indexHtml));
+        const indexHtml = readRewrittenFrontendHtml(indexPath);
+        if (indexHtml !== null) {
+            response.type('html');
+            response.set('Cache-Control', 'no-cache');
+            return response.send(indexHtml);
+        }
     }
 
     response.set('Cache-Control', 'no-cache');
@@ -432,8 +439,11 @@ app.get('/login', loginPageMiddleware);
 const webpackMiddleware = getWebpackServeMiddleware();
 const frontendAssetMiddleware = getFrontendAssetMiddleware();
 // SillyBunny: serve pre-compressed hashed /frontend-assets/ and dist/frontend/ fallbacks from the bounded LRU ahead of express.static.
+// The /frontend-assets/ cache asks the immutable route what it may serve, so a hashed file that fails the route's integrity check is not
+// answered from the cache either. The dist/frontend/ fallback sends no immutable header and its route checks no hash, so it has no such claim.
 const compressedFrontendImmutableMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
     setHeaders: applyFrontendAssetHeaders,
+    canServe: frontendAssetMiddleware.canServeImmutable,
 });
 const compressedFrontendPublicMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
     setHeaders: setPublicAssetHeaders,

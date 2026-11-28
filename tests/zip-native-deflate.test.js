@@ -230,9 +230,16 @@ describe('NativeDeflateZipEntry in an fflate Zip', () => {
                 await finishEntry(entry, output);
             })();
             // The pipeline reports its end on a later tick, and a WeakRef target lives until the end of the current turn.
-            await new Promise(resolve => setTimeout(resolve, 20));
-            collectGarbage();
-            const alive = watched.map(reference => reference.deref() !== undefined);
+            // How many turns that takes depends on the machine, so collect until the streams are gone or two seconds pass.
+            let alive;
+            for (let attempt = 0; attempt < 100; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 20));
+                collectGarbage();
+                alive = watched.map(reference => reference.deref() !== undefined);
+                if (!alive.includes(true)) {
+                    break;
+                }
+            }
             zip.end();
             return alive;
         }
