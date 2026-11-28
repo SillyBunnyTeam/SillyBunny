@@ -22,3 +22,81 @@ export function createDeferredModule(url, importModule = specifier => import(spe
         return pending;
     };
 }
+
+/**
+ * Runs actions that need a lazily loaded module, one run per key. An action that is activated again while its module is
+ * still loading is dropped: the first activation runs once the module is there and the later ones do not queue a second run.
+ * The argument of the latest activation is the one that runs, because a user who picks another target while waiting has
+ * changed their mind. The key is free again as soon as the load has ended, so a failed load can be tried again, and the action
+ * itself runs outside the gate, as it did when its code was already loaded.
+ * @returns {<T, A>(
+ *     key: string,
+ *     load: () => Promise<T|undefined>,
+ *     action: (loaded: T, arg: A|undefined) => unknown,
+ *     options?: { arg?: A, hold?: () => (() => void)|undefined },
+ * ) => Promise<unknown>}
+ */
+export function createLoadGate() {
+    const waiting = new Map();
+
+    /**
+     * `load` resolves to undefined when the module failed to load and the failure was already reported; the action is skipped.
+     * `hold` runs at once, for the activation that owns the run, and returns the function that restores the control it marked.
+     * That function runs when the action has ended, when the load failed and when the action threw.
+     */
+    return async function run(key, load, action, { arg, hold } = {}) {
+        const earlier = waiting.get(key);
+        if (earlier) {
+            earlier.arg = arg;
+            return undefined;
+        }
+        const own = { arg };
+        waiting.set(key, own);
+        const release = hold?.();
+        try {
+            let loaded;
+            try {
+                loaded = await load();
+            } finally {
+                waiting.delete(key);
+            }
+            return loaded === undefined ? undefined : await action(loaded, own.arg);
+        } finally {
+            release?.();
+        }
+    };
+}
+
+/**
+ * A controller that a lazily imported module builds from the shell's dependencies. `load()` imports the module
+ * through createDeferredModule, so a failed import is retried on a new URL, and builds the controller once.
+ * `current` is the controller after it has been built and null before, for code that may use it only when it is there.
+ * @template T
+ * @param {URL} url
+ * @param {(module: any) => T} create Builds the controller from the loaded module.
+ * @param {(specifier: string) => Promise<object>} [importModule]
+ * @returns {{ readonly current: T|null, load: () => Promise<T> }}
+ */
+export function createLazyController(url, create, importModule) {
+    const loadModule = createDeferredModule(url, importModule);
+    let controller = null;
+    let pending = null;
+
+    return {
+        get current() {
+            return controller;
+        },
+        load() {
+            pending ??= loadModule()
+                .then(module => {
+                    controller = create(module);
+                    return controller;
+                })
+                .catch(error => {
+                    pending = null;
+                    throw error;
+                });
+            return pending;
+        },
+    };
+}

@@ -1,7 +1,23 @@
+import { loadStylesheetAsync } from '../../dynamic-styles.js';
 import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { createEntryRow, createPrefGroup, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
+
+// The admin user rows are shared entity rows. This sheet is a panel sheet, which the idle activation skips, so the Admin Panel has to request it itself.
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+
+/**
+ * Resolves when the entity row sheet applies. A failed load resolves too, so the Admin Panel opens unstyled instead of not at all.
+ * @returns {Promise<void>}
+ */
+export async function loadAdminPanelStyles() {
+    try {
+        await loadStylesheetAsync(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id });
+    } catch (error) {
+        console.warn('Failed to load the entity list stylesheet:', error);
+    }
+}
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
