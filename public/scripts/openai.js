@@ -645,7 +645,6 @@ const default_settings = {
     nanogpt_ignored_providers: [],
     nanogpt_payg_override: false,
     nanogpt_service_tier: '',
-    // SillyBunny: DeepSeek renamed its default flash model to deepseek-flash (ST #6041).
     deepseek_model: 'deepseek-flash',
     aimlapi_model: 'chatgpt-4o-latest',
     xai_model: 'grok-3-beta',
@@ -4490,7 +4489,6 @@ function saveModelList(data) {
         $('#model_workers_ai_select').val(oai_settings.workers_ai_model).trigger('change');
     }
 
-    // SillyBunny: keep static DeepSeek options when the API returns no models (ST #6213).
     if (oai_settings.chat_completion_source == chat_completion_sources.DEEPSEEK && model_list.length > 0) {
         $('#model_deepseek_select').empty();
         model_list.forEach((model) => {
@@ -5176,7 +5174,6 @@ export async function createGenerationParameters(settings, model, type, messages
 
     // DeepSeek only accepts image blocks in user messages. Media can also be
     // attached to system and assistant messages by the shared inlining path.
-    // SillyBunny: match both deepseek-flash and legacy deepseek-v4-flash vision ids (ST #6041 / #6213).
     const isDeepSeekVisionModel = typeof model === 'string' && /deepseek-(?:flash|v4-flash)/i.test(model);
     if (isDeepSeekVisionModel) {
         messages = messages.flatMap((message) => {
@@ -7223,6 +7220,7 @@ function migrateChatCompletionSettings(settings) {
         { oldKey: 'claude_use_sysprompt', oldValue: true, newKey: 'use_sysprompt', newValue: true },
         { oldKey: 'use_makersuite_sysprompt', oldValue: true, newKey: 'use_sysprompt', newValue: true },
         { oldKey: 'mistralai_model', oldValue: /^(mistral-medium|mistral-small)$/, newKey: 'mistralai_model', newValue: (settings.mistralai_model + '-latest') },
+        { oldKey: 'deepseek_model', oldValue: /^deepseek-(chat|reasoner|coder|v4-flash)$/, newKey: 'deepseek_model', newValue: 'deepseek-flash' },
         { oldKey: 'reasoning_effort', oldValue: 'auto', newKey: 'reasoning_effort', newValue: reasoning_effort_types.none },
     ];
 
@@ -9920,7 +9918,6 @@ export function isImageInliningSupported() {
         'kimi-latest',
         // DeepSeek
         'deepseek-v4-flash-vision-exp',
-        // SillyBunny: recognize current deepseek-flash and legacy deepseek-v4-flash ids as vision-capable (ST #6041 / #6213).
         'deepseek-flash',
         'deepseek-v4-flash',
         // Z.AI (GLM)

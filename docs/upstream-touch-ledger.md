@@ -3021,18 +3021,18 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
 | Owner | `TODO(copy)` |
 
-### `public/index.html`, `public/scripts/openai.js` and `src/endpoints/backends/chat-completions.js` - DeepSeek Flash default, vision and thinking model
+### `src/endpoints/backends/chat-completions.js` - DeepSeek thinking-model detection for deepseek-flash
 | Field | Value |
 | --- | --- |
-| File | `public/index.html`, `public/scripts/openai.js`, `src/endpoints/backends/chat-completions.js`. |
-| Area | DeepSeek default model, inline media control, vision detection and server thinking-model detection. |
-| Divergence reason | Adapted early port of upstream SillyTavern PR #6041 reconciled with upstream PR #6213 before the next full upstream sync, switching DeepSeek's default and vision model to `deepseek-flash`, enabling media inlining for DeepSeek, guarding `saveModelList()` against empty lists, and widening `isThinkingModel` in `chat-completions.js` for `deepseek-flash` reasoning content. |
-| Target seam | `sendDeepSeekRequest()` in `src/endpoints/backends/chat-completions.js` plus DeepSeek defaults/vision checks in `public/scripts/openai.js` and `public/index.html` (adapted early port of upstream SillyTavern PR #6041 / #6213, merged into upstream `staging` on 2026-11-15). |
-| Adapter shape | Switch the DeepSeek picker and default to `deepseek-flash`, add `deepseek` to the inline media `data-source`, keep both `deepseek-flash` and `deepseek-v4-flash*` vision ids, guard `saveModelList` on non-empty model lists, and widen `isThinkingModel` in `sendDeepSeekRequest()` to match `deepseek-flash`. |
-| Protecting tests | `tests/deepseek-reasoning-effort.test.js`, `tests/openai-static-models.test.js`. |
-| Validation | Root and `tests/` lint, `npm run test:unit -- deepseek-reasoning-effort.test.js openai-static-models.test.js`, `npm run check:frontend-budgets`. |
-| Rollback path | Remove `deepseek` from `#openai_media_inlining` and `deepseek-flash` from `#model_deepseek_select` in `public/index.html`, restore `deepseek_model: 'deepseek-v4-flash'`, the previous `saveModelList()`, vision regex, and vision model list in `public/scripts/openai.js`, restore `isThinkingModel` in `src/endpoints/backends/chat-completions.js`, and revert `tests/deepseek-reasoning-effort.test.js`. Existing saved DeepSeek selections remain valid. Reconcile or drop this entry on the upstream sync carrying ST #6041 / #6213. |
-| Last reviewed | 2026-11-27 (adapted early port of ST #6041 / #6213). |
+| File | `src/endpoints/backends/chat-completions.js` (`isThinkingModel` in `sendDeepSeekRequest()`). The DeepSeek changes in `public/index.html` and `public/scripts/openai.js` of the same PR are upstream's. |
+| Area | Forwarding of `reasoning_effort` and the tool-call `reasoning_content` for DeepSeek models. |
+| Divergence reason | Early port of upstream SillyTavern PRs #6041 and #6213, which upstream merged into `staging` on 2026-11-15. Upstream's `sendDeepSeekRequest()` has no model check, so the PR needs nothing there. SillyBunny's handler sends `reasoning_effort`, drops `logprobs` and keeps `reasoning_content` only when the model id matches `isThinkingModel`, so the new default `deepseek-flash` has to match, or none of that applies to it. |
+| Target seam | `isThinkingModel` in `sendDeepSeekRequest()`. |
+| Adapter shape | One alternative added to the regex: `/(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/deepseek-reasoning-effort.test.js` (the source check of `isThinkingModel`, and the request test that sends `deepseek-flash` with tools and `reasoning_effort`). |
+| Validation | 2026-11-28: `npx eslint` on the changed files, `npm run test:unit -- deepseek-reasoning-effort.test.js openai-static-models.test.js` in `tests/`. |
+| Rollback path | Remove `|deepseek-flash` from the regex and the matching assertions of `tests/deepseek-reasoning-effort.test.js`, only together with the `deepseek-flash` picker option and default of the same PR: a saved `deepseek-flash` selection gets no `reasoning_effort` without the alternative. `deepseek-v4-flash` selections keep matching `deepseek-v4`. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6041 and #6213. |
 | Owner | Server and API compatibility integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors

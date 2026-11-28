@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 import { CHAT_COMPLETION_SOURCES } from '../src/constants.js';
 import { setConfigFilePath } from '../src/util.js';
@@ -151,5 +152,34 @@ describe('DeepSeek reasoning effort', () => {
         const toolCallMsg = capturedBody.messages.find(m => Array.isArray(m.tool_calls));
         expect(toolCallMsg).toBeDefined();
         expect(Object.hasOwn(toolCallMsg, 'reasoning_content')).toBe(true);
+    });
+});
+
+describe('saved DeepSeek model migration', () => {
+    const migrate = openAiSource.match(/function migrateChatCompletionSettings\(settings\) \{[\s\S]*?\n\}/)[0];
+    const migrateSettings = settings => runInNewContext(`(${migrate})(settings); settings`, {
+        settings,
+        migrateNanoGptProviderSettings: () => {},
+        legacy_group_nudge_prompt: 'legacy',
+        default_group_nudge_prompt: 'default',
+        character_names_behavior: {},
+        chat_completion_sources: CHAT_COMPLETION_SOURCES,
+        custom_prompt_post_processing_types: {},
+        reasoning_effort_types: {},
+    });
+
+    test.each(['deepseek-chat', 'deepseek-reasoner', 'deepseek-coder', 'deepseek-v4-flash'])('moves a saved %s selection to deepseek-flash', (saved) => {
+        expect(migrateSettings({ deepseek_model: saved })).toEqual({ deepseek_model: 'deepseek-flash' });
+    });
+
+    test.each(['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash-vision-exp', 'my-proxy/deepseek-chat', 'deepseek-chat-custom', ''])('leaves a saved %p selection alone', (saved) => {
+        expect(migrateSettings({ deepseek_model: saved })).toEqual({ deepseek_model: saved });
+    });
+
+    test('does not add a DeepSeek model to settings that have none, and runs twice to the same result', () => {
+        expect(migrateSettings({})).toEqual({});
+
+        const once = migrateSettings({ deepseek_model: 'deepseek-chat' });
+        expect(migrateSettings({ ...once })).toEqual(once);
     });
 });
