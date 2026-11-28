@@ -2022,10 +2022,10 @@ This is the largest class by a wide margin.
 ### NanoGPT image download URLs and error responses
 
 - **Breaks:** Large NanoGPT image generations return `data[0].url` instead of inline `b64_json`, causing `POST /api/sd/nanogpt/generate` to fail with a bare HTTP 500; non-OK responses from NanoGPT also discarded the upstream error text (upstream ST #6107).
-- **Cause:** The route read only `data?.data?.[0]?.b64_json` and responded to `!result.ok` with `sendStatus(500)`. Fetching a provider-supplied download URL directly with bare `fetch(url)` would also bypass SillyBunny's SSRF guard when the global private request filter is disabled.
-- **Files:** `src/endpoints/stable-diffusion.js` (`nanogpt.post('/generate')`).
-- **Guards:** Validate that `choice.url` parses with `protocol === 'https:'`, fetch it through `getUntrustedRequestAgent()` with `AbortSignal.timeout(30_000)` and no `x-api-key` header, and forward upstream non-OK text with status 500.
-- **Tests:** `tests/stable-diffusion.test.js` (`NanoGPT generation`).
+- **Cause:** The route read only `data?.data?.[0]?.b64_json` and responded to `!result.ok` with `sendStatus(500)`. A download URL from a provider's answer is remote data: a bare `fetch(url)` follows redirects to any address, reads a body of any size, and bypasses SillyBunny's SSRF guard when the global private request filter is off. Passing `agent: getUntrustedRequestAgent()` to `node-fetch` is not enough on Bun, where `node-fetch` is the built-in `fetch()` and ignores `agent` (a download from `https://127.0.0.1:<port>` still opened a connection).
+- **Files:** `src/endpoints/stable-diffusion.js` (`nanogpt.post('/generate')`), `src/provider-image-download.js`, `src/external-media-import.js` (`requestWithNodeHttp()`, `readResponseBufferBounded()`).
+- **Guards:** `downloadProviderImage()` accepts an HTTPS address without credentials only, follows at most 3 redirects by hand and checks every hop the same way (a step to `http:` is refused), sends the request through `getUntrustedRequestAgent()` (through `requestWithNodeHttp()` on Bun) without the API key, reads at most 25 MiB, and gives up after 30 seconds in all. It throws `ProviderImageDownloadError`, whose message holds only the reason (invalid URL, HTTP status, too large, timed out) and never the URL or text from the host; the route sends `NanoGPT <message>.` with status 500. Upstream error text is forwarded as upstream does. The Image Generation extension shows it in a toast, which escapes HTML. The TogetherAI, BFL and fal.ai handlers in the same file still fetch a returned URL with a bare `fetch()`.
+- **Tests:** `tests/nanogpt-image-generation.test.js` (the route), `tests/provider-image-download.test.js` (redirects, size, time, the strict agent on loopback).
 
 ### Settings sync live-object fingerprinting
 

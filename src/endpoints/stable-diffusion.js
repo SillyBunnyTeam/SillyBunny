@@ -15,8 +15,8 @@ import { getFileNameValidationFunction } from '../middleware/validateFileName.js
 import { AIMLAPI_HEADERS } from '../constants.js';
 import { router as imageModelsRouter } from './image-models.js';
 import { getPollinationsImageModels } from '../../public/scripts/image-model-catalogs.js';
-// SillyBunny: enforce SSRF boundary on untrusted provider image download URLs (ST #6107).
-import { getUntrustedRequestAgent } from '../private-request-filter.js';
+// SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
+import { downloadProviderImage } from '../provider-image-download.js';
 
 /**
  * Gets the comfy workflows.
@@ -1465,7 +1465,6 @@ nanogpt.post('/generate', async (request, response) => {
         });
 
         if (!result.ok) {
-            // SillyBunny: forward upstream NanoGPT error text instead of a bare 500 (ST #6107).
             const text = await result.text();
             console.warn('NanoGPT returned an error.', text);
             return response.status(500).send(text);
@@ -1476,27 +1475,15 @@ nanogpt.post('/generate', async (request, response) => {
         const choice = data?.data?.[0];
         let image = choice?.b64_json;
 
-        // SillyBunny: download URL-based NanoGPT images over HTTPS via the untrusted-request agent without API key headers (ST #6107).
+        // Large images are returned as a download URL instead of inline base64.
         if (!image && choice?.url) {
-            let imageUrl = null;
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch(). The request carries no API key.
             try {
-                imageUrl = new URL(choice.url);
-            } catch {
-                imageUrl = null;
+                image = (await downloadProviderImage(choice.url)).toString('base64');
+            } catch (error) {
+                console.warn('NanoGPT image download failed.', error.message);
+                return response.status(500).send(`NanoGPT ${error.message}.`);
             }
-            if (!imageUrl || imageUrl.protocol !== 'https:') {
-                console.warn('NanoGPT returned an invalid image URL.');
-                return response.status(500).send('NanoGPT returned an invalid image URL.');
-            }
-            const imageResult = await fetch(imageUrl.toString(), {
-                agent: getUntrustedRequestAgent(),
-                signal: AbortSignal.timeout(30_000),
-            });
-            if (!imageResult.ok) {
-                console.warn('NanoGPT image download failed.', imageResult.status);
-                return response.status(500).send(`NanoGPT image download failed (HTTP ${imageResult.status}).`);
-            }
-            image = Buffer.from(await imageResult.arrayBuffer()).toString('base64');
         }
 
         if (!image) {
