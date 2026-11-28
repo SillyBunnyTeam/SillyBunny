@@ -3496,6 +3496,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, review of the early port of ST #6213, `57f7b22d2` and `e725a86d6`. |
 | Owner | Server and API compatibility integrator. |
 
+### `src/endpoints/characters.js` - preserve avatar when replacing from JSON or YAML
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` (`getImportAvatarPath`, `importFromYaml`, `importFromJson`). |
+| Area | Character card replacement from image-less JSON and YAML uploads. |
+| Divergence reason | Early port of upstream SillyTavern PR #6168 before the next full upstream sync, so replacing an existing character via JSON or YAML import keeps its existing avatar PNG instead of overwriting it with the default avatar. The code is the same as upstream's merged change, so it carries no `SillyBunny:` marker; the file differs from the sync base only until that sync. |
+| Target seam | `getImportAvatarPath()` in `src/endpoints/characters.js` (early port of upstream SillyTavern PR #6168, merged into upstream `staging` on 2026-11-15). |
+| Adapter shape | Resolve the existing `<characters>/<preservedFileName>.png` when replacing an existing character from YAML, V2 JSON, V1 JSON or Gradio JSON, falling back to `DEFAULT_AVATAR_PATH` for new imports. |
+| Protecting tests | `tests/character-replace-import.test.js`, `tests/character-card-metadata-preservation.test.js`, `tests/character-index.test.js`. |
+| Validation | Root and `tests/` lint, `npm run test:unit -- character-replace-import.test.js character-card-metadata-preservation.test.js character-index.test.js`. `tests/character-replace-import.test.js` is upstream's test plus a mobile thumbnail folder in the fake user directories (`invalidateThumbnail()` clears it) and the `preserved_name` path checks. |
+| Rollback path | Remove `getImportAvatarPath()` and restore `DEFAULT_AVATAR_PATH` in the four `writeCharacterData()` calls in `src/endpoints/characters.js`, then delete `tests/character-replace-import.test.js`. Existing character files and thumbnails are untouched. Drop this entry on the upstream sync that brings ST #6168. |
+| Last reviewed | 2026-11-28, PR #1053 review: `preserved_name` path handling checked (`getPreservedName()` and the `writeCharacterData()` file name guard keep reads and writes inside the characters folder). |
+| Owner | Server and data compatibility integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
