@@ -22,6 +22,9 @@ import { mountCompanionsPage } from './companions-page.js';
 import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
 
+// SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+
 let adapter = null;
 const mounts = new WeakMap();
 const controllers = new Set();
@@ -173,6 +176,7 @@ export function mountAgentsPanel(column) {
     let selection;
     let bulkBusy = false;
     let destroyed = false;
+    let dirtyWhileHidden = false;
     let frame = 0;
     let resolveReady;
     const ready = new Promise(resolve => {
@@ -202,7 +206,12 @@ export function mountAgentsPanel(column) {
     const input = searchEntry.input;
     const run = operation => Promise.resolve().then(operation).catch(error => globalThis.toastr?.error(error.message));
     const refreshSoon = () => {
-        if (frame || destroyed) return;
+        if (destroyed) return;
+        if (!controller.isVisible()) {
+            dirtyWhileHidden = true;
+            return;
+        }
+        if (frame) return;
         frame = requestAnimationFrame(() => {
             frame = 0; refresh();
         });
@@ -496,11 +505,16 @@ export function mountAgentsPanel(column) {
         return '—';
     }
 
-    function refresh() {
+    function refresh({ force = false } = {}) {
         if (!shell || !adapter || destroyed) return;
+        if (!force && !controller.isVisible()) {
+            dirtyWhileHidden = true;
+            return;
+        }
         if (shell.isNavigating || shell.pointerActive) {
             shell.deferRefresh(); return;
         }
+        dirtyWhileHidden = false;
         const state = adapter.state();
         if (['settings', 'companions', 'groups'].includes(shell.selectedKey)) pageController?.refresh?.();
         const entries = adapter.getEntries();
@@ -747,7 +761,11 @@ export function mountAgentsPanel(column) {
         },
         async connect() {
             if (!adapter || destroyed) return;
-            await loadListEditorStyles();
+            await Promise.all([
+                loadListEditorStyles(),
+                globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id })
+                    .catch(error => console.warn('Failed to load the entity list stylesheet:', error)),
+            ]);
             // The sheets share selectors of equal specificity, so they must sit in this order; a sheet that another
             // surface already loaded earlier is moved after its predecessor.
             let previous = null;
@@ -773,8 +791,11 @@ export function mountAgentsPanel(column) {
             shell.scheduleLayout();
             resolveReady();
         },
-        prepareReveal: refresh,
-        onReveal: () => shell.scheduleLayout(),
+        prepareReveal: () => refresh({ force: true }),
+        onReveal: () => {
+            if (dirtyWhileHidden) refresh({ force: true });
+            shell.scheduleLayout();
+        },
         destroy() {
             destroyed = true;
             cancelAnimationFrame(frame);
