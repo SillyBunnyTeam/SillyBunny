@@ -18720,7 +18720,7 @@ jQuery(async function () {
                 await displayPastChats();
                 if (!fromSlashCommand) {
                     // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close.
-                    openChatHistoryDialog();
+                    await openChatHistoryDialog();
                 }
             }
         } else if (id == 'option_start_new_chat') {
