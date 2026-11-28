@@ -160,6 +160,11 @@ export class TokenizerResidencyManager {
 
     /**
      * Evicts a specific tokenizer key and invokes its dispose callback once.
+     * The callback frees native memory at once, and the manager does not count the callers that hold
+     * the instance. A caller must therefore finish with an instance before it waits for anything
+     * that needs a later task (a timer, file or network I/O). During that wait another request can
+     * call `touch()`, which evicts this instance when the limit is reached, and the next call on it
+     * throws. A caller that has to wait must call `get()` again afterwards.
      * @param {string} key
      * @returns {boolean} True if an active entry was evicted
      */
@@ -505,6 +510,8 @@ class SentencePieceTokenizer {
 
     /**
      * Gets the Sentencepiece tokenizer instance.
+     * SillyBunny: the next eviction frees the instance, so use it before the caller waits for I/O or
+     * a timer (see TokenizerResidencyManager.evict()).
      * @returns {Promise<import('@agnai/sentencepiece-js').SentencePieceProcessor|null>} Sentencepiece tokenizer instance
      */
     async get() {
@@ -659,6 +666,8 @@ class WebTokenizer {
 
     /**
      * Gets the Web tokenizer instance.
+     * SillyBunny: the next eviction frees the instance, so use it before the caller waits for I/O or
+     * a timer (see TokenizerResidencyManager.evict()).
      * @returns {Promise<Tokenizer|null>} Web tokenizer instance
      */
     async get() {
@@ -778,6 +787,8 @@ class ClaudeTokenizer {
 
     /**
      * Gets the Claude tokenizer instance.
+     * SillyBunny: the next eviction frees the instance, so use it before the caller waits for I/O or
+     * a timer (see TokenizerResidencyManager.evict()).
      * @returns {Promise<ClaudeTokenizerInstance | null>}
      */
     async get() {
@@ -1094,6 +1105,8 @@ export function getTokenizerModel(requestModel) {
     return 'gpt-3.5-turbo';
 }
 
+// SillyBunny: the next eviction frees the encoder, so use it before the caller waits for I/O or a
+// timer (see TokenizerResidencyManager.evict()).
 export function getTiktokenTokenizer(model) {
     const residencyKey = `tiktoken:${model}`;
     if (tokenizersCache[model]) {

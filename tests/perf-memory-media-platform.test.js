@@ -444,6 +444,57 @@ describe('1. Tokenizer WASM Residency Manager', () => {
         expect(claudeReloaded).not.toBe(claudeFirst);
         expect(claudeReloaded.encode('hello world').length).toBeGreaterThan(0);
     }, 30_000);
+
+    // With one resident tokenizer every request for another tokenizer evicts and frees the instance
+    // that the request before it loaded. A handler that waits for a later task between get() and its
+    // last use would call a freed WASM object, which throws, and the handler turns the throw into an
+    // empty answer and a console.error. The routes start from separate tasks, so only such a wait
+    // lets the requests interleave.
+    test('concurrent requests for different tokenizers never call an instance that another request evicted', async () => {
+        jest.spyOn(console, 'info').mockImplementation(() => {});
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        tokenizerResidencyManager.configure({ maxActive: 1, idleTtlMs: 300_000 });
+
+        const app = express();
+        app.use(express.json());
+        app.use('/api/tokenizers', tokenizersRouter);
+        const server = await new Promise(resolve => {
+            const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+        });
+        const baseUrl = `http://127.0.0.1:${server.address().port}`;
+        const encode = async name => {
+            const response = await openRawHttpRequest(`${baseUrl}/api/tokenizers/${name}/encode`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: 'Residency interleaving check phrase for every tokenizer family' }),
+            });
+            return JSON.parse(response.body.toString('utf8'));
+        };
+
+        // Sentencepiece, web tokenizers (one of them the Claude wrapper) and Tiktoken.
+        const names = ['llama', 'mistral', 'claude', 'llama3', 'gpt2'];
+
+        try {
+            const expectedCounts = {};
+            for (const name of names) {
+                const answer = await encode(name);
+                expect(answer.count).toBeGreaterThan(0);
+                expectedCounts[name] = answer.count;
+            }
+
+            const rounds = 4;
+            const requested = Array.from({ length: rounds * names.length }, (_, index) => names[(index + Math.floor(index / names.length)) % names.length]);
+            const answers = await Promise.all(requested.map(name => encode(name)));
+
+            expect(answers.map((answer, index) => [requested[index], answer.count, answer.ids.length])).toEqual(
+                requested.map(name => [name, expectedCounts[name], expectedCounts[name]]),
+            );
+            expect(errorSpy.mock.calls).toEqual([]);
+            expect(getTokenizerResidencyStatus().activeCount).toBeLessThanOrEqual(1);
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+        }
+    }, 60_000);
 });
 
 describe('2. Image & Thumbnail Pipeline Modernization', () => {
