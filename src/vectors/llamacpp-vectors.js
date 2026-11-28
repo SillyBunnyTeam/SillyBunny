@@ -13,7 +13,6 @@ import { createSingleVectorFn, extractOpenAIEmbeddings } from './common.js';
  * @param {import('../users.js').UserDirectoryList} directories - The directories object for the user
  * @returns {Promise<number[][]>} - The array of vectors for the texts
  */
-// SillyBunny: accept optional model ID for llama.cpp router-mode embeddings (ST #6171).
 export async function getLlamaCppBatchVector(texts, apiUrl, model, directories) {
     const url = new URL(urlJoin(trimV1(apiUrl), '/v1/embeddings'));
 
@@ -26,7 +25,6 @@ export async function getLlamaCppBatchVector(texts, apiUrl, model, directories) 
             'Content-Type': 'application/json',
             ...headers,
         },
-        // SillyBunny: omit model key when empty so single-model llama.cpp servers stay unchanged (ST #6171).
         body: JSON.stringify({ input: texts, model: model || undefined }),
     });
 

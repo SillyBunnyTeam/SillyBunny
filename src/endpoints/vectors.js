@@ -73,7 +73,6 @@ async function getVector(source, sourceSettings, text, isQuery, directories) {
         case 'cohere':
             return getCohereVector(text, isQuery, directories, sourceSettings.model);
         case 'llamacpp':
-            // SillyBunny: pass optional llama.cpp embedding model ID (ST #6171).
             return getLlamaCppVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
         case 'vllm':
             return getVllmVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
@@ -142,7 +141,6 @@ async function getBatchVector(source, sourceSettings, texts, isQuery, directorie
                 results.push(...await getCohereBatchVector(batch, isQuery, directories, sourceSettings.model));
                 break;
             case 'llamacpp':
-                // SillyBunny: pass optional llama.cpp embedding model ID (ST #6171).
                 results.push(...await getLlamaCppBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, directories));
                 break;
             case 'vllm':
@@ -208,7 +206,6 @@ function getSourceSettings(source, request) {
         case 'llamacpp':
             return {
                 apiUrl: String(request.body.apiUrl),
-                // SillyBunny: read optional llama.cpp embedding model ID (ST #6171).
                 model: String(request.body.model || ''),
             };
         case 'vllm':
