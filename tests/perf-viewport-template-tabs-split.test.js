@@ -12,6 +12,7 @@ import {
     VIEWPORT_CSS_DELTA_THRESHOLD_PX,
 } from '../public/scripts/viewport-coordinator.js';
 import { createMobileViewportObserver } from '../public/scripts/chat-render-lifecycle/mobile-viewport.js';
+import { createLoadGate } from '../public/scripts/deferred-module.js';
 import {
     createMobileShellLifecycle,
     subscribeMobileViewportSync,
@@ -444,9 +445,10 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
                 function setUp({ context = { canBrowseChats: true, hasChat: true }, load }) {
                     const button = document.createElement('button');
                     const loader = jest.fn(load);
-                    const compiled = compileShell([name, 'runBusyChatAction', 'setButtonDisabled'], {
+                    const compiled = compileShell([name, 'runChatAction', 'holdChatButton', 'setButtonDisabled'], {
                         HTMLElement,
                         Boolean,
+                        chatActionGate: createLoadGate(),
                         loadChatActionsSearchController: loader,
                         getChatUiContext: () => context,
                         getBottomChatBarState: () => ({ [key]: button }),
@@ -521,7 +523,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
         test('picking a chat says so when the chat module cannot load, and opens nothing', async () => {
             const loadChatActionsSearchController = failingLoader();
-            const compiled = compileShell(['openChatById'], { loadChatActionsSearchController });
+            const compiled = compileShell(['openChatById', 'runChatAction'], { loadChatActionsSearchController, chatActionGate: createLoadGate() });
             await expect(compiled.functions.openChatById('chat')).resolves.toBeUndefined();
             expectReported(compiled);
         });
@@ -529,7 +531,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         test('a chat action runs on the loaded module when the import works', async () => {
             const controller = { openChatById: jest.fn(async () => 'opened') };
             const loadChatActionsSearchController = jest.fn(() => Promise.resolve(controller));
-            const compiled = compileShell(['openChatById'], { loadChatActionsSearchController });
+            const compiled = compileShell(['openChatById', 'runChatAction'], { loadChatActionsSearchController, chatActionGate: createLoadGate() });
             await expect(compiled.functions.openChatById('chat')).resolves.toBe('opened');
             expect(controller.openChatById).toHaveBeenCalledWith('chat');
             expect(compiled.toastr.error).not.toHaveBeenCalled();

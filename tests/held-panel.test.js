@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { clearPanelPage, holdPanel, isPanelHeld, releasePanel, showPanelPage } from '../public/scripts/deferred-panel.js';
+import { createLoadGate } from '../public/scripts/deferred-module.js';
 import { createStatusPage, STATUS_PAGE_LOADING_DELAY } from '../public/scripts/sillybunny-editor/status-page.js';
 
 const tabsSource = readFileSync(new URL('../public/scripts/sillybunny-tabs.js', import.meta.url), 'utf8');
@@ -406,7 +407,7 @@ describe('one failed module load is one report', () => {
 
     test('a shell action that needs a module and has no page to show the failure makes exactly one toast', async () => {
         const loadChatActionsSearchController = jest.fn(() => Promise.reject(importError()));
-        const shell = compile(['openChatById'], { loadChatActionsSearchController });
+        const shell = compile(['openChatById', 'runChatAction'], { loadChatActionsSearchController, chatActionGate: createLoadGate() });
 
         await shell.openChatById('chat');
 
@@ -417,7 +418,7 @@ describe('one failed module load is one report', () => {
     test('callers that share one failed import share one report, and a later failure is a new report', async () => {
         const failure = importError();
         const loadChatActionsSearchController = jest.fn(() => Promise.reject(failure));
-        const shell = compile(['openChatById', 'handleRenameChat'], { loadChatActionsSearchController });
+        const shell = compile(['openChatById', 'handleRenameChat', 'runChatAction'], { loadChatActionsSearchController, chatActionGate: createLoadGate() });
 
         await Promise.all([shell.openChatById('chat'), shell.handleRenameChat(), shell.openChatById('other')]);
         expect(shell.toastr.error).toHaveBeenCalledTimes(1);

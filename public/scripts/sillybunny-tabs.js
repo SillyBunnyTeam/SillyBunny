@@ -1,6 +1,6 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
-import { createDeferredModule, createLazyController } from './deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
 import {
@@ -4523,57 +4523,59 @@ async function getChatFilesForContext(chatContext = getChatUiContext()) {
         : fetchCharacterChatFiles(chatContext);
 }
 
+const chatActionGate = createLoadGate();
+
+/**
+ * Runs an action of the chat sidebar module once the module has loaded. An action that is activated again while the module
+ * loads is dropped (a second chat chosen meanwhile replaces the first), so a double click does not run it twice.
+ * @param {string} key One per action.
+ * @param {(chat: object, arg: any) => unknown} action
+ * @param {{ arg?: any, hold?: () => (() => void)|undefined }} [options]
+ */
+function runChatAction(key, action, options) {
+    return chatActionGate(key, () => loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'), action, options);
+}
+
 async function openChatById(chatId) {
-    return (await loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'))?.openChatById(chatId);
+    return runChatAction('open', (chat, id) => chat.openChatById(id), { arg: chatId });
 }
 
 async function handleRenameChat() {
-    return (await loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'))?.handleRenameChat();
+    return runChatAction('rename', chat => chat.handleRenameChat());
 }
 
 async function handleDeleteChat() {
-    return (await loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'))?.handleDeleteChat();
+    return runChatAction('delete', chat => chat.handleDeleteChat());
 }
 
 /**
- * Runs a chat action that keeps its own button disabled while it works. The Chat Actions sheet on a phone closes after a click
+ * Marks the button of a chat action that stays disabled while it works. The Chat Actions sheet on a phone closes after a click
  * unless the clicked button is already disabled (`ensureSheet()` in sillybunny-mobile-bottom-bar.js), so the button is marked in
- * the click itself, before the lazy module that holds the action has loaded. The action clears the mark when it ends; it is
- * cleared here too for a load that fails or an action that returns before it starts.
+ * the click itself, before the lazy module that holds the action has loaded.
  * @param {HTMLElement|null} button
  * @param {boolean} shouldMark whether the action will mark the button at all
- * @param {() => Promise<unknown>} action
+ * @returns {(() => void)|undefined} Clears the mark; `runChatAction` calls it when the action ends, when the load fails and when the action had nothing to do.
  */
-async function runBusyChatAction(button, shouldMark, action) {
-    const marked = Boolean(shouldMark) && button instanceof HTMLElement;
-    if (marked) {
-        button.classList.add('is-busy');
-        setButtonDisabled(button, true);
-    }
-    try {
-        return await action();
-    } finally {
-        if (marked) {
-            button.classList.remove('is-busy');
-            setButtonDisabled(button, false);
-        }
-    }
+function holdChatButton(button, shouldMark) {
+    if (!shouldMark || !(button instanceof HTMLElement)) return undefined;
+    button.classList.add('is-busy');
+    setButtonDisabled(button, true);
+    return () => {
+        button.classList.remove('is-busy');
+        setButtonDisabled(button, false);
+    };
 }
 
 async function handleAutoNameChat() {
-    return runBusyChatAction(
-        getBottomChatBarState().autoNameButton,
-        getChatUiContext().hasChat,
-        async () => (await loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'))?.handleAutoNameChat(),
-    );
+    return runChatAction('auto-name', chat => chat.handleAutoNameChat(), {
+        hold: () => holdChatButton(getBottomChatBarState().autoNameButton, getChatUiContext().hasChat),
+    });
 }
 
 async function handleMassDeleteChats() {
-    return runBusyChatAction(
-        getBottomChatBarState().massDeleteButton,
-        getChatUiContext().canBrowseChats,
-        async () => (await loadControllerOrReport(loadChatActionsSearchController, 'Chat Sidebar'))?.handleMassDeleteChats(),
-    );
+    return runChatAction('mass-delete', chat => chat.handleMassDeleteChats(), {
+        hold: () => holdChatButton(getBottomChatBarState().massDeleteButton, getChatUiContext().canBrowseChats),
+    });
 }
 
 function handleNewChat() {
