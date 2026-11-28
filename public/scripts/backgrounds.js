@@ -202,11 +202,9 @@ function sortBackgrounds(backgrounds, isCustom = false) {
     });
 }
 
-// SillyBunny: build gallery thumbnails without jQuery .clone(), and support <template> or <div> #background_template when the hover strip is kept.
+// SillyBunny: build gallery thumbnails without jQuery .clone(), from the #background_template block when the hover strip is kept.
 function cloneBackgroundTemplateWithMenu() {
-    const templateHost = document.getElementById('background_template');
-    const templateRoot = templateHost instanceof HTMLTemplateElement ? templateHost.content : templateHost;
-    const source = templateRoot?.querySelector('.bg_example');
+    const source = document.getElementById('background_template')?.querySelector('.bg_example');
     if (source instanceof HTMLElement) {
         return /** @type {HTMLElement} */ (source.cloneNode(true));
     }
