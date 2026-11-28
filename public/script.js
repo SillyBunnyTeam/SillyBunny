@@ -8893,7 +8893,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             return {
                 ...chatItem,
                 mes: consolidatedContextMessage,
-                // SillyBunny: keep the stored message text so Continue saves it instead of the prompt copy (ST #6130).
+                // SillyBunny: use the stored text. `message` is the prompt source (substituted first message, in-chat agent regex output).
                 original_mes: chatItem.mes,
                 extra: hiddenCompanionHistory ? {} : chatItem.extra,
                 is_system: hiddenCompanionHistory ? false : chatItem.is_system,
@@ -9182,7 +9182,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = coreChat[j].mes;
                 if (i === 0 && isContinue) {
                     chat2[i] = chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                    // SillyBunny: use stored text for Continue persistence instead of the prompt copy (ST #6130).
                     continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
                 }
                 continue;
@@ -9219,7 +9218,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = chat2[i].includes(FORMAT_TOKEN)
                     ? chat2[i].slice(0, chat2[i].lastIndexOf(FORMAT_TOKEN))
                     : chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                // SillyBunny: use stored text for Continue persistence instead of the prompt copy (ST #6130).
                 continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
             }
 

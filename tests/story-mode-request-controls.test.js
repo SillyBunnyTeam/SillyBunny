@@ -1403,4 +1403,32 @@ describe('Continue preserves stored message text', () => {
         expect(context.chat[0].mes).not.toContain(ATTACHMENT_PREFIX);
         expect(context.chat[0].mes).not.toContain('<think>');
     });
+
+    test('Continue saves stored text when an in-chat agent regex rewrites the prompt copy', async () => {
+        const { context, requests } = setupContinueRuntime({ api: 'openai', stream: false });
+        const stored = 'Existing prose <choices>pick one</choices>. ';
+        context.chat[0].mes = stored;
+        context.chat[0].swipes = [stored];
+        context.chat[0].extra.inChatAgents = [{ id: 'trim-choices' }];
+        context.AGENT_REGEX_PLACEMENT = { USER_INPUT: 'user', AI_OUTPUT: 'ai' };
+        context.resolveRegexScriptsForSnapshot = () => [{}];
+        context.applyRegexScriptList = message => message.replace(/<choices>.*?<\/choices>/g, '');
+        context.substituteParamsExtended = value => value;
+        await context.Generate('continue');
+        const lastPromptMsg = requests[0].body.messages[requests[0].body.messages.length - 1];
+        expect(lastPromptMsg.content).not.toContain('<choices>');
+        expect(context.chat[0].mes).toBe(stored + 'Continued text.');
+    });
+
+    test('Continue on the first message saves its stored text, not the macro-substituted prompt copy', async () => {
+        const { context, requests } = setupContinueRuntime({ api: 'openai', stream: false });
+        const stored = '{{char}} waits. ';
+        context.chat[0].mes = stored;
+        context.chat[0].swipes = [stored];
+        context.substituteParams = value => value.replaceAll('{{char}}', 'Story');
+        await context.Generate('continue');
+        const lastPromptMsg = requests[0].body.messages[requests[0].body.messages.length - 1];
+        expect(lastPromptMsg.content).toContain('Story waits. ');
+        expect(context.chat[0].mes).toBe(stored + 'Continued text.');
+    });
 });
