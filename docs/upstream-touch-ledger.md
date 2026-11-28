@@ -3510,6 +3510,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, PR #1053 review: `preserved_name` path handling checked (`getPreservedName()` and the `writeCharacterData()` file name guard keep reads and writes inside the characters folder). |
 | Owner | Server and data compatibility integrator. |
 
+### `src/endpoints/stable-diffusion.js` - NanoGPT URL image download and upstream error forwarding
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` |
+| Area | Image Generation backend: `POST /api/sd/nanogpt/generate`. |
+| Divergence reason | Adapted early port of upstream SillyTavern PR #6107 before the next full upstream sync. The error forwarding and the `choice`/`image` lines are the same as upstream's merged change. Upstream downloads the URL with a bare `fetch(choice.url)`; SillyBunny calls `downloadProviderImage()` instead, because the URL is remote data: it must be HTTPS without credentials, every redirect hop gets the same check, the request goes through `getUntrustedRequestAgent()` and carries no API key, and the download has a 30-second limit and a 25 MiB limit. Bun aliases `node-fetch` to its built-in `fetch()`, which ignores `agent`, so on Bun the helper requests through `node:https` as `src/external-media-import.js` does. |
+| Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (SillyBunny-only file, with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`) and `nanogpt.post('/generate')` in `src/endpoints/stable-diffusion.js` (adapted early port of upstream SillyTavern PR #6107, merged into upstream `staging` on 2026-11-15). |
+| Adapter shape | Forward upstream NanoGPT non-OK error text with status 500 instead of a bare 500, as upstream does. When NanoGPT returns a download `url` instead of inline `b64_json`, download it with `downloadProviderImage()` and answer 500 with `NanoGPT <message>.` on failure; the message holds only the reason (invalid URL, HTTP status, too large, timed out), never the URL or text from the remote host. The TogetherAI, BFL and fal.ai handlers in the same file still use a bare `fetch()` for a returned URL, as upstream does. |
+| Protecting tests | `tests/nanogpt-image-generation.test.js` (the route), `tests/provider-image-download.test.js` (the download helper), `tests/stable-diffusion.test.js` (unchanged from upstream), `tests/external-media-import.test.js`. |
+| Validation | Root and `tests/` lint, `npm run test:unit -- nanogpt-image-generation.test.js provider-image-download.test.js stable-diffusion.test.js external-media-import.test.js private-request-filter.test.js`. Checked by hand on Node.js 24 and Bun 1.4.4: a download from `https://127.0.0.1:<port>` opens no connection through `downloadProviderImage()`, while a bare `fetch(url, { agent })` on Bun opens one. |
+| Rollback path | Restore upstream's block in `nanogpt.post('/generate')` (a bare `fetch(choice.url)` and `sendStatus(500)` on failure), remove the `downloadProviderImage` import, delete `src/provider-image-download.js`, `tests/nanogpt-image-generation.test.js` and `tests/provider-image-download.test.js`, and drop the two `export` keywords added to `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. Saved settings and secrets are unaffected. Drop this entry on the upstream sync that brings ST #6107, keeping the `downloadProviderImage()` call. |
+| Last reviewed | 2026-11-28, PR #1061 review: the PR's `getUntrustedRequestAgent()` guard had no effect on Bun, so the download moved to `downloadProviderImage()`. |
+| Owner | Server and image-generation provider integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
