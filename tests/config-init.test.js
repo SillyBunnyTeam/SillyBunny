@@ -70,6 +70,40 @@ describe('addMissingConfigValues', () => {
         expect(fs.readFileSync(configPath, 'utf8')).toBe(firstSnapshot);
     });
 
+    test('keeps hostWhitelist.enabled=false when the section exists without the key', () => {
+        fs.writeFileSync(configPath, 'hostWhitelist:\n  hosts:\n    - example.com\n');
+
+        addMissingConfigValues(configPath);
+
+        const upgraded = yaml.parse(fs.readFileSync(configPath, 'utf8'));
+        expect(upgraded.hostWhitelist).toEqual({ enabled: false, scan: true, hosts: ['example.com'] });
+    });
+
+    test('writes the config only once when it is upgraded', () => {
+        fs.writeFileSync(configPath, 'port: 4444\n');
+        const writeSpy = jest.spyOn(fs, 'writeFileSync');
+
+        addMissingConfigValues(configPath);
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+
+        addMissingConfigValues(configPath);
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ['an empty file', ''],
+        ['a file with only a comment', '# my settings\n'],
+    ])('treats %s as a new config: the check is on and nothing is reported as preserved', (_name, text) => {
+        fs.writeFileSync(configPath, text);
+
+        addMissingConfigValues(configPath);
+
+        const created = yaml.parse(fs.readFileSync(configPath, 'utf8'));
+        expect(created.hostWhitelist.enabled).toBe(true);
+        expect(created.cors.origin).toEqual([]);
+        expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Preserving'));
+    });
+
     test('keeps existing hostWhitelist and cors.origin values untouched on upgrade', () => {
         fs.writeFileSync(configPath, 'hostWhitelist:\n  enabled: false\ncors:\n  origin:\n    - "null"\n');
 

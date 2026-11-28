@@ -195,8 +195,8 @@ export function addMissingConfigValues(configPath) {
         // Get all keys from the original config
         const originalKeys = getAllKeys(config);
 
-        // SillyBunny: keep hostWhitelist.enabled off when upgrading an existing config that predates the key (Option A rollout of ST #6162).
-        if (_.has(defaultConfig, 'hostWhitelist.enabled') && !_.has(config, 'hostWhitelist.enabled')) {
+        // SillyBunny: a config.yaml that does not set hostWhitelist.enabled ran with the check off, so keep it off. Without this, the default (on) would fill the gap below. A file that parses to nothing has no settings to keep and gets the defaults.
+        if (_.isPlainObject(config) && _.has(defaultConfig, 'hostWhitelist.enabled') && !_.has(config, 'hostWhitelist.enabled')) {
             _.set(config, 'hostWhitelist.enabled', false);
             console.log('Preserving hostWhitelist.enabled=false for existing config.yaml.');
         }
