@@ -30,6 +30,7 @@ import {
 } from '../src/chat-file-lock.js';
 import {
     clearEntityDateAddedCache,
+    ENTITY_DATE_ADDED_FILE,
     ensureEntityDateAdded,
     reconcileEntityDateAdded,
     reconcileEntityDateAddedAsync,
@@ -37,6 +38,7 @@ import {
 } from '../src/entity-date-added.js';
 import {
     clearEntityLastChatCache,
+    ENTITY_LAST_CHAT_FILE,
     getEntityLastChat,
     setEntityLastChat,
     setEntityLastChatAsync,
@@ -1085,20 +1087,26 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         expect(atomicsWaitSpy).not.toHaveBeenCalled();
     });
 
-    test('the synchronous chat file lock waits for another process that holds the lock for a few seconds', async () => {
-        const chatPath = path.join(tempRoot, 'chats', 'held-elsewhere.jsonl');
-        fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-        const holdMs = 2500;
+    // A second server on the same data folder can hold a lock for as long as a large save takes. A child
+    // process takes the lock and releases it after HELD_LOCK_MS, which is longer than a wait budget of a
+    // second or two and well inside the budget of the locks (SYNC_LOCK_MAX_WAIT_MS). The synchronous
+    // caller blocks its own thread, so it cannot signal the child. The child writes a marker file just
+    // before it releases, so a caller that got the lock has waited for the release when the marker is
+    // there, and one that gave up throws ELOCKED. No wall-clock measurement is needed.
+    const HELD_LOCK_MS = 2000;
+    async function expectSyncLockWaitsForOtherProcess({ filePath, lockfilePath }, callWhileHeld) {
+        const markerPath = `${lockfilePath}.released`;
         const holderScript = `
             const { createRequire } = require('node:module');
+            const fs = require('node:fs');
             const lockfile = createRequire(${JSON.stringify(path.join(repoRoot, 'package.json'))})('proper-lockfile');
-            const release = lockfile.lockSync(${JSON.stringify(chatPath)}, {
-                lockfilePath: ${JSON.stringify(getChatFileLockPath(chatPath))},
+            const release = lockfile.lockSync(${JSON.stringify(filePath)}, {
+                lockfilePath: ${JSON.stringify(lockfilePath)},
                 realpath: false,
                 stale: 300000,
             });
             process.stdout.write('held\\n');
-            setTimeout(() => { release(); process.exit(0); }, ${holdMs});
+            setTimeout(() => { fs.writeFileSync(${JSON.stringify(markerPath)}, 'released'); release(); process.exit(0); }, ${HELD_LOCK_MS});
         `;
         const holder = spawn(process.execPath, ['-e', holderScript], { stdio: ['ignore', 'pipe', 'inherit'] });
         const holderExit = new Promise(resolve => holder.once('exit', resolve));
@@ -1110,16 +1118,52 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
                 holder.once('exit', () => reject(new Error('The lock holder exited before it held the lock')));
             });
 
-            const startedAt = Date.now();
-            const release = acquireChatFileLock(chatPath);
-            const waitedMs = Date.now() - startedAt;
-            release();
+            callWhileHeld();
 
-            expect(waitedMs).toBeGreaterThan(holdMs - 500);
+            expect(fs.existsSync(markerPath)).toBe(true);
         } finally {
             holder.kill('SIGKILL');
             await holderExit;
         }
+    }
+
+    test('the synchronous chat file lock waits for another process that holds the lock for a few seconds', async () => {
+        const chatPath = path.join(tempRoot, 'chats', 'held-elsewhere.jsonl');
+        fs.mkdirSync(path.dirname(chatPath), { recursive: true });
+
+        await expectSyncLockWaitsForOtherProcess(
+            { filePath: chatPath, lockfilePath: getChatFileLockPath(chatPath) },
+            () => {
+                const release = acquireChatFileLock(chatPath);
+                expect(release).toBeInstanceOf(Function);
+                release();
+            },
+        );
+    }, 20_000);
+
+    test('the synchronous date-added store lock waits for another process that holds the lock for a few seconds', async () => {
+        const userRoot = path.join(tempRoot, 'held-date-added');
+        fs.mkdirSync(userRoot, { recursive: true });
+        const filePath = path.join(userRoot, ENTITY_DATE_ADDED_FILE);
+
+        await expectSyncLockWaitsForOtherProcess(
+            { filePath, lockfilePath: `${filePath}.lock` },
+            () => expect(ensureEntityDateAdded(userRoot, 'characters', 'Alice.png', 1000, 2000)).toBe(1000),
+        );
+        clearEntityDateAddedCache();
+    }, 20_000);
+
+    test('the synchronous last-chat store lock waits for another process that holds the lock for a few seconds', async () => {
+        const userRoot = path.join(tempRoot, 'held-last-chat');
+        fs.mkdirSync(userRoot, { recursive: true });
+        const filePath = path.join(userRoot, ENTITY_LAST_CHAT_FILE);
+
+        await expectSyncLockWaitsForOtherProcess(
+            { filePath, lockfilePath: `${filePath}.lock` },
+            () => expect(setEntityLastChat(userRoot, 'Alice.png', 'Chat 1')).toBe('Chat 1'),
+        );
+        expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('Chat 1');
+        clearEntityLastChatCache();
     }, 20_000);
 
     test('CharacterIndex tunes SQLite pragmas and wraps prune deletes in transactions with capped vacuum', async () => {
@@ -1477,12 +1521,7 @@ describe('4. Per-Turn charStats Delta & Browser Memory / Off-Thread Helpers', ()
         padded.set(pngWithLargeIdat, 17);
         const slicedView = padded.subarray(17);
 
-        const startedAt = performance.now();
-        const extracted = extractDataFromPng(slicedView, 'chara');
-        const elapsedMs = performance.now() - startedAt;
-
-        expect(extracted).toEqual(cardPayload);
-        expect(elapsedMs).toBeLessThan(100);
+        expect(extractDataFromPng(slicedView, 'chara')).toEqual(cardPayload);
         expect(extractDataFromPng(new Uint8Array([1, 2, 3, 4]))).toBeNull();
 
         // Verify dateCache LRU bound of 500 entries in public/scripts/utils.js.

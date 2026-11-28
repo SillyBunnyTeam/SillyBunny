@@ -9,7 +9,8 @@ const ENTITY_TYPES = new Set(['characters', 'groups']);
 const LOCK_FILENAME = `${ENTITY_DATE_ADDED_FILE}.lock`;
 const LOCK_RETRY_DELAY_MS = 25;
 const ASYNC_LOCK_RETRY_LIMIT = 200;
-const SYNC_LOCK_MAX_WAIT_MS = 1500;
+// Another process (a second server on the same data folder) can hold the store lock for the length of a slow write, so the synchronous path keeps a multi-second budget.
+const SYNC_LOCK_MAX_WAIT_MS = 5000;
 const STORE_CACHE_MAX_ENTRIES = 64;
 const storeCache = new Map();
 const inProcessMutexQueues = new Map();
