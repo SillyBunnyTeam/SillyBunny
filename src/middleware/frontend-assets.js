@@ -12,6 +12,7 @@ import {
     loadFrontendManifest,
 } from '../frontend-assets.js';
 import { serverDirectory } from '../server-directory.js';
+import { resolveStaticRequest } from './response-compression.js';
 
 export function setPublicAssetHeaders(res, requestPath) {
     if (/\.(?:m?js|css)$/i.test(requestPath)) {
@@ -30,29 +31,10 @@ export function setPublicAssetHeaders(res, requestPath) {
     res.setHeader('Cache-Control', 'public, max-age=3600');
 }
 
-/**
- * Maps a request path below /frontend-assets/ to a file inside distRoot.
- * @param {string} distRoot Absolute directory of the built files
- * @param {string} requestPath Path as Express reports it, still percent-encoded
- * @returns {string|null} Absolute file path, or null for a path that leaves distRoot or cannot be decoded
- */
-function resolveDistFilePath(distRoot, requestPath) {
-    let decodedPath;
-    try {
-        decodedPath = decodeURIComponent(requestPath);
-    } catch {
-        return null;
-    }
-
-    if (decodedPath.includes('\0')) {
-        return null;
-    }
-
-    const filePath = path.resolve(distRoot, `.${decodedPath.startsWith('/') ? decodedPath : `/${decodedPath}`}`);
-    return filePath.startsWith(`${path.resolve(distRoot)}${path.sep}`) ? filePath : null;
-}
+const isHashedName = filePath => HASHED_FRONTEND_ASSET_RE.test(path.basename(filePath));
 
 export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {}) {
+    const resolvedDistRoot = path.resolve(distRoot);
     const distImmutable = express.static(distRoot, {
         fallthrough: true,
         setHeaders: applyFrontendAssetHeaders,
@@ -62,41 +44,60 @@ export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {
         setHeaders: setPublicAssetHeaders,
     });
 
+    // A file with a hash in its name is sent with a one-year immutable cache header, so its bytes must match that hash.
+    // A file without a hash carries no such claim. The route and a cache in front of it both ask this, so they cannot
+    // disagree about a file.
+    const canServeImmutable = (filePath, stat) => !isHashedName(filePath) || isHashedAssetIntact(filePath, stat);
+
     return {
         immutableAssets: (req, res, next) => {
-            // A hashed file is sent with a one-year immutable cache header, so its bytes must match the hash in its name.
-            // A damaged one is not served, and the manifest is distrusted so that the next GET / serves raw public/.
-            if (HASHED_FRONTEND_ASSET_RE.test(req.path)) {
-                const filePath = resolveDistFilePath(distRoot, req.path);
-                if (filePath && !isHashedAssetIntact(filePath)) {
-                    if (fs.existsSync(filePath)) {
-                        console.warn(`Frontend asset ${path.basename(filePath)} does not match the hash in its name; not serving it, and falling back to raw public/ assets.`);
-                        distrustFrontendManifest({ distRoot });
-                    }
-                    return next();
-                }
+            // The file that a request names is decided once, from the decoded path, by the steps that `send` takes. The
+            // raw path is no basis for any decision: `big-<hash>%2ejs` and `big-<hash>.js/.` name the same file as
+            // `big-<hash>.js` but do not end in a hashed name.
+            const requested = resolveStaticRequest(distRoot, req.path);
+            if (requested.type === 'refused') {
+                return next();
             }
+
+            const filePath = requested.type === 'file' ? requested.filePath : null;
+            if (filePath !== null && !canServeImmutable(filePath)) {
+                // A damaged hashed file is not served, and the manifest is distrusted so that the next GET / serves raw public/.
+                if (fs.existsSync(filePath)) {
+                    console.warn(`Frontend asset ${path.basename(filePath)} does not match the hash in its name; not serving it, and falling back to raw public/ assets.`);
+                    distrustFrontendManifest({ distRoot });
+                }
+                return next();
+            }
+
+            // Both senders below get the URL of the file that was checked, spelled in the one canonical way, so that
+            // neither can resolve the request to another file. The next handler gets the URL that arrived.
+            const arrivedUrl = req.url;
+            if (filePath !== null) {
+                req.url = `/${path.relative(resolvedDistRoot, filePath).split(path.sep).map(encodeURIComponent).join('/')}`;
+            }
+            const finish = error => {
+                req.url = arrivedUrl;
+                return next(error);
+            };
 
             return distImmutable(req, res, (err) => {
                 if (err) {
-                    return next(err);
+                    return finish(err);
                 }
 
                 // Never fall back to public/ for missing fingerprinted asset URLs.
-                if (HASHED_FRONTEND_ASSET_RE.test(req.path)) {
-                    return next();
+                if (filePath !== null && isHashedName(filePath)) {
+                    return finish();
                 }
 
                 // Allow unhashed relative lookups resolved against import.meta.url (e.g. manifest.json,
                 // worker scripts) to fall back to public/ without duplicating raw files into dist/frontend/.
-                return publicRelativeFallback(req, res, next);
+                return publicRelativeFallback(req, res, finish);
             });
         },
         // For a cache that sits in front of `immutableAssets`: a cache hit never reaches the route, so the cache must
-        // refuse the files that the route refuses. A file without a hash is sent with `no-cache` by the route and by
-        // the cache alike, so only a hashed name carries a claim to check. The route tests the still-encoded request
-        // path and this tests the decoded file name, so the cache refuses everything that the route refuses.
-        canServeImmutable: (filePath, stat) => !HASHED_FRONTEND_ASSET_RE.test(path.basename(filePath)) || isHashedAssetIntact(filePath, stat),
+        // refuse the files that the route refuses.
+        canServeImmutable,
         publicAssets: express.static(distRoot, {
             fallthrough: true,
             setHeaders: setPublicAssetHeaders,

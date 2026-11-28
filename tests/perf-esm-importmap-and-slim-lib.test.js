@@ -40,7 +40,7 @@ import {
     writeFrontendInputsStamp,
 } from '../src/frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from '../src/middleware/frontend-assets.js';
-import { createCompressedStaticMiddleware, createStaticCompressionCache } from '../src/middleware/response-compression.js';
+import { createCompressedStaticMiddleware, createStaticCompressionCache, resolveStaticRequest } from '../src/middleware/response-compression.js';
 import { setConfigFilePath } from '../src/util.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1368,6 +1368,352 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
             });
 
             warm.mockRestore();
+        });
+
+        /** The four static mounts of src/server-main.js in its order, over `distDir` and the repository's `public/`. */
+        function mountProductionStatics(distDir, cache, { downstream } = {}) {
+            const assets = getFrontendAssetMiddleware({ distRoot: distDir });
+            const compressedPublicDist = createCompressedStaticMiddleware(distDir, { cache, setHeaders: setPublicAssetHeaders, loopbackBypass: false });
+            const app = express();
+            app.use(FRONTEND_ASSET_PREFIX, createCompressedStaticMiddleware(distDir, {
+                cache,
+                setHeaders: applyFrontendAssetHeaders,
+                canServe: assets.canServeImmutable,
+                loopbackBypass: false,
+            }), assets.immutableAssets);
+            app.use((request, response, next) => compressedPublicDist(request, response, error => (error ? next(error) : assets.publicAssets(request, response, next))));
+            app.use(createCompressedStaticMiddleware(publicRoot, { cache, setHeaders: setPublicAssetHeaders, loopbackBypass: false }));
+            app.use(express.static(publicRoot, { setHeaders: setPublicAssetHeaders }));
+            if (downstream) {
+                app.use(downstream);
+            }
+            return app;
+        }
+
+        /** Writes `<stem>-<12 hex digits of the intact content>.<extension>` below `distDir`; a damaged copy keeps that name and changes one digit of the bytes. */
+        function addHashedFile(distDir, stem, extension, { damaged = false } = {}) {
+            const hash = crypto.createHash('sha256').update(LARGE_SCRIPT).digest('hex').slice(0, 12);
+            const output = `${stem}-${hash}${extension}`;
+            fs.mkdirSync(path.dirname(path.join(distDir, output)), { recursive: true });
+            fs.writeFileSync(path.join(distDir, output), damaged ? LARGE_SCRIPT.replace('42', '43') : LARGE_SCRIPT, 'utf8');
+            return output;
+        }
+
+        /** The URL path that a browser sends for a file name: it encodes a space or a non-ASCII letter and leaves an at sign alone. */
+        const browserForm = output => encodeURI(output);
+
+        /**
+         * Every request path that `send` maps to the file `requestForm` names: percent escapes decode, and a `.` segment disappears.
+         * @param {string} requestForm Request path below the prefix, of the form `dir/stem-<12 hex digits>.ext`
+         * @returns {Array<[string, string]>} Label and request path
+         */
+        function spellingsOf(requestForm) {
+            const [, directory = '', stem, hash, extension] = /^(.*\/)?(.*)-([a-f0-9]{12})(\.[a-z0-9]+)$/i.exec(requestForm);
+            const escape = (character, upperCase = false) => {
+                const value = `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`;
+                return upperCase ? value.toUpperCase() : value;
+            };
+            // A name that a browser already escaped (`%20`) keeps that escape: escaping its percent sign would name another file.
+            const escapeAll = text => text.replace(/%[0-9a-f]{2}|./gis, unit => (unit.length === 3 && unit[0] === '%' ? unit : escape(unit)));
+            const name = `${stem}-${hash}${extension}`;
+            return [
+                ['the plain name', requestForm],
+                ['the dot before the extension as %2e', `${directory}${stem}-${hash}${escape('.')}${extension.slice(1)}`],
+                ['the dot before the extension as %2E', `${directory}${stem}-${hash}${escape('.', true)}${extension.slice(1)}`],
+                ['the hyphen before the hash as %2d', `${directory}${stem}${escape('-')}${hash}${extension}`],
+                ['the hyphen before the hash as %2D', `${directory}${stem}${escape('-', true)}${hash}${extension}`],
+                ['the first hash digit', `${directory}${stem}-${escape(hash[0])}${hash.slice(1)}${extension}`],
+                ['every hash digit', `${directory}${stem}-${escapeAll(hash)}${extension}`],
+                ['the first letter of the extension', `${directory}${stem}-${hash}.${escape(extension[1])}${extension.slice(2)}`],
+                ['the last letter of the extension', `${directory}${stem}-${hash}${extension.slice(0, -1)}${escape(extension.at(-1))}`],
+                ['the first letter of the name', `${directory}${escape(stem[0])}${stem.slice(1)}-${hash}${extension}`],
+                ['every character of the file name', `${directory}${escapeAll(name)}`],
+                ['a trailing dot segment', `${requestForm}/.`],
+                ['an encoded trailing dot segment', `${requestForm}/%2e`],
+                ['a dot segment before the name', `${directory}./${name}`],
+                ['an encoded dot segment before the name', `${directory}%2e/${name}`],
+                ['a doubled slash before the name', `${directory}/${name}`],
+                ['the dot as %2e and a query', `${directory}${stem}-${hash}${escape('.')}${extension.slice(1)}?v=1`],
+            ];
+        }
+
+        test('(u) a damaged hashed file is refused under every spelling of its name, also when the compressed cache holds its bytes', async () => {
+            setSbDev(undefined);
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const { distDir } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            const damaged = ['big', 'sub/deep', 'at@x', 'sp bad'].map(stem => addHashedFile(distDir, stem, '.js', { damaged: true }));
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+
+            // A copy that was cached while the file was intact would answer any spelling that skips the route.
+            for (const output of damaged) {
+                const filePath = path.join(distDir, ...output.split('/'));
+                for (const encoding of ['gzip', 'br']) {
+                    await cache.warm(filePath, fs.statSync(filePath), encoding);
+                }
+            }
+            expect(cache.stats().entries).toBe(damaged.length * 2);
+            const warm = jest.spyOn(cache, 'warm');
+
+            try {
+                await withServer(mountProductionStatics(distDir, cache), async (port) => {
+                    for (const output of damaged) {
+                        const spellings = [
+                            ...spellingsOf(browserForm(output)),
+                            ...(output.includes('@') ? [['the at sign as %40', output.replace('@', '%40')], ['the at sign as %40 and the dot as %2e', output.replace('@', '%40').replace('.js', '%2ejs')]] : []),
+                            ...(output.includes('/') ? [['the slash as %2f', output.replace('/', '%2f')], ['the slash as %2F', output.replace('/', '%2F')], ['the slash as %5c', output.replace('/', '%5c')]] : []),
+                        ];
+                        for (const [label, spelling] of spellings) {
+                            for (const acceptEncoding of ['gzip', undefined]) {
+                                for (let request = 1; request <= 3; request += 1) {
+                                    const response = await getRaw(port, `${FRONTEND_ASSET_PREFIX}${spelling}`, acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {});
+                                    expect({ output, label, acceptEncoding, request, status: response.status }).toEqual({ output, label, acceptEncoding, request, status: 404 });
+                                    expect({ label, immutable: /\bimmutable\b/.test(response.headers['cache-control'] ?? '') }).toEqual({ label, immutable: false });
+                                    expect({ label, encoding: response.headers['content-encoding'] }).toEqual({ label, encoding: undefined });
+                                    expect({ label, damagedBytes: response.body.toString('utf8').includes('= 43') }).toEqual({ label, damagedBytes: false });
+                                }
+                            }
+                        }
+                    }
+                });
+
+                expect(warm).not.toHaveBeenCalled();
+            } finally {
+                warm.mockRestore();
+                warn.mockRestore();
+            }
+        });
+
+        test('(v) an intact hashed file is served under every spelling of its name like its plain name, and an encoded slash or backslash is refused', async () => {
+            setSbDev(undefined);
+            const { distDir } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            const intact = ['ok', 'sub/okdeep', 'ok@x', 'sp ace', 'Mönch'].map(stem => addHashedFile(distDir, stem, '.js'));
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const warm = jest.spyOn(cache, 'warm');
+
+            try {
+                await withServer(mountProductionStatics(distDir, cache), async (port) => {
+                    for (const output of intact) {
+                        const plainUrl = `${FRONTEND_ASSET_PREFIX}${browserForm(output)}`;
+                        const cold = await getRaw(port, plainUrl, { 'Accept-Encoding': 'gzip' });
+                        expect({ output, status: cold.status }).toEqual({ output, status: 200 });
+                        expect(cold.headers['cache-control']).toMatch(/\bimmutable\b/);
+                        expect(cold.body.toString('utf8')).toBe(LARGE_SCRIPT);
+                        await settleWarms(warm);
+
+                        // What the plain name answers once its compressed copy exists: the other spellings must answer the same.
+                        const plainGzip = await getRaw(port, plainUrl, { 'Accept-Encoding': 'gzip' });
+                        const plainIdentity = await getRaw(port, plainUrl);
+                        expect(plainGzip.headers['content-encoding']).toBe('gzip');
+                        expect(plainIdentity.headers['content-encoding']).toBeUndefined();
+
+                        const spellings = [
+                            ...spellingsOf(browserForm(output)),
+                            ...(output.includes('@') ? [['the at sign as %40', output.replace('@', '%40')], ['the at sign as %40 and the dot as %2e', output.replace('@', '%40').replace('.js', '%2ejs')]] : []),
+                        ];
+                        for (const [label, spelling] of spellings) {
+                            const gzip = await getRaw(port, `${FRONTEND_ASSET_PREFIX}${spelling}`, { 'Accept-Encoding': 'gzip' });
+                            const identity = await getRaw(port, `${FRONTEND_ASSET_PREFIX}${spelling}`);
+                            expect({ output, label, status: gzip.status, encoding: gzip.headers['content-encoding'], cacheControl: gzip.headers['cache-control'] })
+                                .toEqual({ output, label, status: 200, encoding: 'gzip', cacheControl: plainGzip.headers['cache-control'] });
+                            expect(zlib.gunzipSync(gzip.body).toString('utf8')).toBe(LARGE_SCRIPT);
+                            expect({ output, label, status: identity.status, encoding: identity.headers['content-encoding'], cacheControl: identity.headers['cache-control'] })
+                                .toEqual({ output, label, status: 200, encoding: undefined, cacheControl: plainIdentity.headers['cache-control'] });
+                            expect(identity.body.toString('utf8')).toBe(LARGE_SCRIPT);
+                        }
+
+                        const separatorSpellings = output.includes('/')
+                            ? [['%2f', output.replace('/', '%2f')], ['%2F', output.replace('/', '%2F')], ['%5c', output.replace('/', '%5c')]]
+                            : [];
+                        for (const [label, spelling] of separatorSpellings) {
+                            for (const acceptEncoding of ['gzip', undefined]) {
+                                const response = await getRaw(port, `${FRONTEND_ASSET_PREFIX}${spelling}`, acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {});
+                                expect({ label, acceptEncoding, status: response.status }).toEqual({ label, acceptEncoding, status: 404 });
+                                expect(response.body.toString('utf8')).not.toContain('= 42');
+                            }
+                        }
+                    }
+                });
+            } finally {
+                warm.mockRestore();
+            }
+        });
+
+        test('(w) a path that climbs out of the root, a null byte, a backslash or a malformed escape names no file under any of the four mounts', async () => {
+            setSbDev(undefined);
+            const { distDir } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            // Outside dist/frontend, with a name and bytes that would pass the integrity check if the path reached it.
+            const canary = addHashedFile(path.dirname(distDir), 'secret', '.js');
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const requestTails = [
+                '..%2fpackage.json', '%2e%2e%2fpackage.json', '%2e%2e/package.json', '../package.json',
+                '..%5cpackage.json', '%5cpackage.json', '%2e%2e%5cpackage.json',
+                'package.json%00', 'x%00.js', '%00/../package.json',
+                '..%2f..%2fpackage.json', 'sub/..%2f..%2fpackage.json', 'sub%2f..%2f..%2fpackage.json',
+                `..%2f${canary}`, `%2e%2e%2f${canary}`, `../${canary}`, `sub/..%2f..%2f${canary}`, `%2e%2e/${canary}`,
+                '%c0%afpackage.json', '%e0%80%afpackage.json', '%252e%252e%252fpackage.json',
+                'big%zz-0123456789ab.js', 'ok%', '%ok-0123456789ab.js', '%', '%2',
+            ];
+
+            await withServer(mountProductionStatics(distDir, cache), async (port) => {
+                for (const prefix of [FRONTEND_ASSET_PREFIX, '/']) {
+                    for (const tail of requestTails) {
+                        for (const acceptEncoding of ['gzip', undefined]) {
+                            const request = `${prefix}${tail}`;
+                            const response = await getRaw(port, request, acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {});
+                            const body = response.body.toString('utf8');
+                            expect({ request, acceptEncoding, refused: [400, 403, 404].includes(response.status) }).toEqual({ request, acceptEncoding, refused: true });
+                            expect({ request, acceptEncoding, leaked: body.includes('"name": "sillybunny"') || body.includes('= 42') }).toEqual({ request, acceptEncoding, leaked: false });
+                        }
+                    }
+                }
+            });
+        });
+
+        test('(x) an unhashed name gets the headers of its plain name under every spelling, directory requests still reach express.static, and the next handler sees the original URL', async () => {
+            setSbDev(undefined);
+            const { distDir } = createVerifiableDist({ scriptContent: LARGE_SCRIPT });
+            fs.writeFileSync(path.join(distDir, 'plain.js'), LARGE_SCRIPT, 'utf8');
+            const damaged = addHashedFile(distDir, 'big', '.js', { damaged: true });
+            const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+            const nextHandlerSaw = [];
+            const downstream = (request, response) => {
+                nextHandlerSaw.push({ url: request.url, originalUrl: request.originalUrl, baseUrl: request.baseUrl });
+                response.status(404).end('end of the chain');
+            };
+            // The body as the client reads it: a spelling that arrives after the compressed copy exists is gzip, the first request is not.
+            const summarize = response => ({
+                status: response.status,
+                cacheControl: response.headers['cache-control'],
+                body: (response.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(response.body) : response.body).toString('utf8'),
+            });
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            try {
+                await withServer(mountProductionStatics(distDir, cache, { downstream }), async (port) => {
+                    // An unhashed file of dist/frontend, and an unhashed lookup that falls back to public/: same answer for each spelling, never immutable.
+                    for (const [plain, spellings] of [
+                        [`${FRONTEND_ASSET_PREFIX}plain.js`, ['plain%2ejs', 'pl%61in.js', 'plain.js/.', './plain.js']],
+                        [`${FRONTEND_ASSET_PREFIX}style.css`, ['style%2ecss', 'st%79le.css', 'style.css/%2e']],
+                    ]) {
+                        for (const acceptEncoding of ['gzip', undefined]) {
+                            const headers = acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {};
+                            const expected = summarize(await getRaw(port, plain, headers));
+                            expect(expected.status).toBe(200);
+                            expect(expected.cacheControl).toBe('no-cache');
+                            for (const spelling of spellings) {
+                                const actual = summarize(await getRaw(port, `${FRONTEND_ASSET_PREFIX}${spelling}`, headers));
+                                expect({ spelling, acceptEncoding, status: actual.status, cacheControl: actual.cacheControl }).toEqual({ spelling, acceptEncoding, status: 200, cacheControl: 'no-cache' });
+                                expect(actual.body === expected.body).toBe(true);
+                            }
+                        }
+                    }
+
+                    // An encoded slash is refused, so a lookup that reached public/ through one no longer does.
+                    expect((await getRaw(port, `${FRONTEND_ASSET_PREFIX}scripts/utils.js`)).status).toBe(200);
+                    expect((await getRaw(port, `${FRONTEND_ASSET_PREFIX}scripts%2futils.js`)).status).toBe(404);
+
+                    // A missing hashed name never falls back to public/, whatever its spelling.
+                    expect((await getRaw(port, `${FRONTEND_ASSET_PREFIX}scripts/answer-000000000000%2ejs`)).status).toBe(404);
+
+                    // A directory request is no file: express.static still answers it, with the URL the client sent.
+                    const redirect = await getRaw(port, `${FRONTEND_ASSET_PREFIX}scripts`);
+                    expect(redirect.status).toBe(301);
+                    expect(redirect.headers.location).toBe(`${FRONTEND_ASSET_PREFIX}scripts/`);
+
+                    // The dist/frontend mount behind the route makes no integrity claim and sends no immutable header: its answer must not depend on the spelling.
+                    const expectedPlain = summarize(await getRaw(port, `/${damaged}`));
+                    expect(expectedPlain.cacheControl).toBe('no-cache');
+                    const encodedDot = summarize(await getRaw(port, `/${damaged.replace('.js', '%2ejs')}`));
+                    expect(encodedDot).toEqual(expectedPlain);
+
+                    // After the route has handed the sender its own URL, the next handler gets the URL that arrived.
+                    nextHandlerSaw.length = 0;
+                    expect((await getRaw(port, `${FRONTEND_ASSET_PREFIX}missing%2ejs?x=1`)).status).toBe(404);
+                    expect(nextHandlerSaw).toEqual([{
+                        url: `${FRONTEND_ASSET_PREFIX}missing%2ejs?x=1`,
+                        originalUrl: `${FRONTEND_ASSET_PREFIX}missing%2ejs?x=1`,
+                        baseUrl: '',
+                    }]);
+                });
+            } finally {
+                warn.mockRestore();
+            }
+        });
+
+        test('(y) for generated request paths, the file that the resolver names is the file that express.static streams', async () => {
+            const root = path.join(tmpWorkDir, 'resolver-differential');
+            const files = ['a.js', 'sub/b.js', 'sub/.d.js', '.h/x.js', 'd/index.html', 'sub/deep/c-0123456789ab.js'];
+            for (const relativePath of files) {
+                fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+                fs.writeFileSync(path.join(root, relativePath), relativePath, 'utf8');
+            }
+            const app = express();
+            app.use(express.static(root));
+
+            // A fixed seed keeps a failure reproducible; the pieces are the ones that make `send` and a naive reader of the raw path disagree.
+            let state = 0x9e3779b9;
+            const random = (limit) => {
+                state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x297a2d39) >>> 0;
+                return state % limit;
+            };
+            const pieces = ['a', '.js', 'sub', 'b', 'deep', 'c-0123456789ab', '.', '..', '%2e', '%2E', '%2e%2e', '%61', '%2d', '-', '/', '//', 'd', 'index.html', '.d', '.h', 'x', '%00', '%zz', '%', '%c0%af', '%2f', '%5c'];
+            const escapeAt = (text, index) => `${text.slice(0, index)}%${text.charCodeAt(index).toString(16)}${text.slice(index + 1)}`;
+            const mutations = [
+                text => escapeAt(text, 1 + random(text.length - 1)),
+                text => text.replace('/', '//'),
+                text => text.replace('/', '/./'),
+                text => text.replace('/', '/%2e/'),
+                text => text.replace(/\.(?=[a-z]+$)/, '%2e'),
+                text => `${text}/`,
+                text => `${text}/.`,
+                text => `${text}/%2e`,
+                text => text.replace(/([^/]+)$/, 'sub/../$1'),
+                text => text.replace(/([^/]+)$/, '%2e%2e/$1'),
+                text => `${text}%00`,
+            ];
+            // Half of the paths are a real file name with up to three spellings applied, so that many of them are served; the rest are junk.
+            const nextRequestPath = () => {
+                if (random(2) === 0) {
+                    return `/${Array.from({ length: 1 + random(7) }, () => pieces[random(pieces.length)]).join('')}`;
+                }
+                let text = `/${files[random(files.length)]}`;
+                for (let count = random(4); count > 0; count -= 1) {
+                    text = mutations[random(mutations.length)](text);
+                }
+                return text;
+            };
+
+            await withServer(app, async (port) => {
+                const seen = { file: 0, directory: 0, refused: 0, served: 0 };
+                for (let iteration = 0; iteration < 2500; iteration += 1) {
+                    const requestPath = nextRequestPath();
+                    const response = await getRaw(port, requestPath);
+                    const served = response.status === 200 ? response.body.toString('utf8') : null;
+                    const resolved = resolveStaticRequest(root, requestPath);
+                    seen[resolved.type] += 1;
+                    seen.served += served === null ? 0 : 1;
+
+                    // An encoded separator is refused on purpose, where `send` would decode it.
+                    const refusedOnPurpose = /%(?:2f|5c)/i.test(requestPath);
+                    let consistent = response.status < 500;
+                    if (resolved.type === 'file') {
+                        const relativePath = path.relative(root, resolved.filePath).split(path.sep).join('/');
+                        const isFile = fs.existsSync(resolved.filePath) && fs.statSync(resolved.filePath).isFile();
+                        consistent &&= served === (isFile ? relativePath : null);
+                    } else if (resolved.type === 'directory') {
+                        consistent &&= served === null || served === 'd/index.html';
+                    } else {
+                        consistent &&= served === null;
+                    }
+                    expect({ requestPath, served, resolved, consistent: consistent || refusedOnPurpose }).toEqual({ requestPath, served, resolved, consistent: true });
+                }
+
+                // The generator must reach every class, and some of its requests must be served, or the loop proves nothing.
+                expect(seen.file).toBeGreaterThan(100);
+                expect(seen.directory).toBeGreaterThan(20);
+                expect(seen.refused).toBeGreaterThan(100);
+                expect(seen.served).toBeGreaterThan(50);
+            });
         });
     });
 

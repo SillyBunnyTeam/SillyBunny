@@ -404,6 +404,69 @@ export function getDefaultStaticCompressionCache() {
 // Same pattern that `send` (behind `express.static`) uses to refuse a path that climbs out of the root.
 const PARENT_SEGMENT_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
+// `send` decodes `%2f` and `%5c` into path separators. The build and browsers write `/` and never need them, and
+// each one gives a file a second name that a check on the raw path does not recognise.
+const ENCODED_SEPARATOR_RE = /%(?:2f|5c)/i;
+
+const REFUSED_REQUEST = Object.freeze({ type: 'refused' });
+const DIRECTORY_REQUEST = Object.freeze({ type: 'directory' });
+
+/**
+ * Decides which file `express.static` with default options streams for a request path, by the same steps as `send`:
+ * one percent-decoding, `.` segments dropped, `..` refused. A consumer that must agree with the sender about the
+ * file (the compressed cache, and the integrity check of the immutable route) has to take the file from here and
+ * never from the raw path, because one file has many spellings (`%2e` for a dot, a trailing `/.`).
+ * @param {string} rootDir Static root directory
+ * @param {string} requestPath Request path relative to the mount point, still percent-encoded
+ * @returns {{ type: 'file', filePath: string } | { type: 'directory' } | { type: 'refused' }} `file`: the absolute path
+ * that `send` streams. `directory`: `send` answers with an index file or a redirect, so the path names no file.
+ * `refused`: `send` answers 400, 403 or 404, or the path holds an encoded `/` or `\`.
+ */
+export function resolveStaticRequest(rootDir, requestPath) {
+    const rawPath = String(requestPath || '/');
+    if (ENCODED_SEPARATOR_RE.test(rawPath)) {
+        return REFUSED_REQUEST;
+    }
+
+    let decodedPath;
+    try {
+        decodedPath = decodeURIComponent(rawPath);
+    } catch {
+        return REFUSED_REQUEST;
+    }
+
+    if (decodedPath.includes('\0')) {
+        return REFUSED_REQUEST;
+    }
+
+    // Normalize first and refuse what is left of `..`, as `send` does. Resolving against the
+    // root and then checking containment would accept `/x/../../<root name>/file`.
+    const relativePath = path.normalize(`.${path.sep}${decodedPath}`);
+    if (PARENT_SEGMENT_RE.test(relativePath)) {
+        return REFUSED_REQUEST;
+    }
+
+    // A trailing slash asks `send` for `<path>/index.html`, never for the file itself.
+    if (relativePath === '.' || relativePath.endsWith(path.sep)) {
+        return DIRECTORY_REQUEST;
+    }
+
+    // `send` hides a file whose last segment starts with a dot (the legacy dotfile rule); a
+    // dot in a directory name is allowed.
+    if (path.basename(relativePath).startsWith('.')) {
+        return REFUSED_REQUEST;
+    }
+
+    const resolvedRoot = path.resolve(rootDir);
+    const candidate = path.normalize(path.join(resolvedRoot, relativePath));
+    const relative = path.relative(resolvedRoot, candidate);
+    if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        return REFUSED_REQUEST;
+    }
+
+    return { type: 'file', filePath: candidate };
+}
+
 /**
  * Maps a request path to a file under `rootDir`, or returns `null` for any path that
  * `express.static` with default options would not serve as that file. The cache must not
@@ -414,43 +477,8 @@ const PARENT_SEGMENT_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
  * @returns {string | null}
  */
 function resolveStaticTargetPath(rootDir, requestPath) {
-    let decodedPath;
-    try {
-        decodedPath = decodeURIComponent(String(requestPath || '/'));
-    } catch {
-        return null;
-    }
-
-    if (decodedPath.includes('\0')) {
-        return null;
-    }
-
-    // A trailing slash asks `send` for `<path>/index.html`, never for the file itself.
-    if (decodedPath.endsWith('/') || decodedPath.endsWith(path.sep)) {
-        return null;
-    }
-
-    // Normalize first and refuse what is left of `..`, as `send` does. Resolving against the
-    // root and then checking containment would accept `/x/../../<root name>/file`.
-    const relativePath = path.normalize(`.${path.sep}${decodedPath}`);
-    if (PARENT_SEGMENT_RE.test(relativePath)) {
-        return null;
-    }
-
-    // `send` hides a file whose last segment starts with a dot (the legacy dotfile rule); a
-    // dot in a directory name is allowed.
-    if (path.basename(relativePath).startsWith('.')) {
-        return null;
-    }
-
-    const resolvedRoot = path.resolve(rootDir);
-    const candidate = path.normalize(path.join(resolvedRoot, relativePath));
-    const relative = path.relative(resolvedRoot, candidate);
-    if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-        return null;
-    }
-
-    return candidate;
+    const resolved = resolveStaticRequest(rootDir, requestPath);
+    return resolved.type === 'file' ? resolved.filePath : null;
 }
 
 function probeStaticHeaders(response, setHeaders, targetPath, fileStat) {
