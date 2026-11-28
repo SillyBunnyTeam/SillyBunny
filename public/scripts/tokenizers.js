@@ -423,6 +423,22 @@ export async function resetTokenCache({ toast = true } = {}) {
     }
 }
 
+/**
+ * Drops the cached token counts of one chat.
+ * @param {string} chatId Chat file name, as the cache keys it.
+ * @returns {boolean} True when the chat had cached counts.
+ */
+export function evictTokenCacheForChat(chatId) {
+    if (!chatId) {
+        return false;
+    }
+    if (!tokenCache.delete(String(chatId))) {
+        return false;
+    }
+    markTokenCacheDirty();
+    return true;
+}
+
 export function isTokenCacheDirty() {
     return tokenCacheDirty;
 }
@@ -2097,6 +2113,12 @@ export async function initTokenizers() {
         // Clear tokenizer warning when (re)connecting to an LLM backend that supports tokenization
         if (main_api === 'textgenerationwebui' && TEXTGEN_TOKENIZERS.includes(textgen_settings.type)) {
             sessionStorage.removeItem(TOKENIZER_WARNING_KEY);
+        }
+    });
+    // SillyBunny: drop deleted chat token buckets immediately instead of leaving orphan cache entries in IndexedDB.
+    eventSource.on(event_types.CHAT_DELETED, (chatName) => {
+        if (evictTokenCacheForChat(chatName)) {
+            void saveTokenCache();
         }
     });
     await loadTokenCache();

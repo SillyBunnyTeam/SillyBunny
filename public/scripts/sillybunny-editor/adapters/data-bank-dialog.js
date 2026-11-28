@@ -5,8 +5,21 @@ import { createListSearch } from '../list-search.js';
 import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
-// The rows and their lists are shared entity rows, which this deferred sheet draws. index.html preloads it.
+// The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+
+/**
+ * Resolves when the row sheet applies. A failed load resolves too, so the manager opens unstyled instead of not at all.
+ * The caller waits for it before it opens the Window, because the rows are built before the Window exists.
+ * @returns {Promise<void>}
+ */
+export async function loadDataBankStyles() {
+    try {
+        await globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id });
+    } catch (error) {
+        console.warn('Failed to load the entity list stylesheet:', error);
+    }
+}
 
 function iconButton(label, glyph, className = '', base = 'sb-dialog__icon-button') {
     const button = document.createElement('button');
@@ -153,7 +166,6 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     };
     bulkInput?.addEventListener('change', onBulkChange);
 
-    void globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id });
     for (const list of body.querySelectorAll('.attachmentsList')) list.classList.replace('ds-pref-group', 'ds-entity-list');
     // The "No data" row is built upstream; inside a list it has to be a list item.
     const markEmptyRows = () => {
