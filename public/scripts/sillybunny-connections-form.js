@@ -1,6 +1,7 @@
 import { createEntryEditIcon, createEntryRow, prepareFloatingPlaceholder } from './sillybunny-editor/rows.js';
 import { createDetailsMapper } from './sillybunny-editor/option-details.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { NOTICE_NODES } from './sillybunny-connections-groups.js';
 
 const GATES = '[data-source], [data-tg-type], [data-tg-type-mode], [data-source-mode], [data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone';
 const TITLES = 'h4, label, .range-block-title';
@@ -60,8 +61,11 @@ export function pickerNoneLabel(select, t) {
     return SELECT2_PLACEHOLDERS.find(([selector]) => select.matches(selector))?.[1](t) ?? '';
 }
 
+// A node with data-for names the field it belongs to and keeps its place below that field's row, and a notice is a unit of its own.
+// Scripts show or hide both (the KoboldCpp model hint, the warnings), so the panel must not read one as row help just because it is
+// visible when the panel is built.
 function isHelp(node) {
-    return !node.matches(`${TITLES}, ${GATES}, button, .menu_button, .right_menu_button, .select2-container, .neutral_warning[data-for], .ds-row, .inline-drawer, .online_status, .sb-connections-status-row`)
+    return !node.matches(`${TITLES}, ${GATES}, button, .menu_button, .right_menu_button, .select2-container, [data-for], ${NOTICE_NODES}, .ds-row, .inline-drawer, .online_status, .sb-connections-status-row`)
         && !node.querySelector('input, select, button, .menu_button, .inline-drawer')
         && Boolean(node.textContent.trim() || node.querySelector('a'));
 }
