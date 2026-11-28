@@ -345,17 +345,16 @@ async function sendClaudeRequest(request, response) {
         const convertedPrompt = convertClaudeMessages(request.body.messages, request.body.assistant_prefill, useSystemPrompt, useTools, getPromptNames(request));
         // SillyBunny: claude-fable-5 support (substring match also catches router ids like 'anthropic/claude-fable-5')
         const isFableModel = /claude-fable/.test(request.body.model);
-        // SillyBunny: Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5 use native JSON output (ST #6129 / #6213).
         const useNativeJsonOutput = /claude-(fable-5-1|opus-5-5|sonnet-5-5|haiku-5-5)/.test(request.body.model);
-        // SillyBunny: Claude 5 models (Opus 5, Sonnet 5, Haiku 5) require adaptive thinking and reject sampling params and assistant prefill (ST #6129).
-        const isClaude5Model = /claude-(?:sonnet|opus|haiku)-5/.test(request.body.model);
+        const isClaude5Model = /claude-(opus-5|sonnet-5|haiku-5)/.test(request.body.model);
+        // SillyBunny: the 5.5 models of Opus and Sonnet take their own thinking type when no effort is picked (see the null-budget branch below).
         const isOpus55Model = /claude-opus-5-5(?:[-/:]|$)/.test(request.body.model);
         const isSonnet55Model = /claude-sonnet-5-5(?:[-/:]|$)/.test(request.body.model);
-        const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|sonnet-4-6)/.test(request.body.model) || isFableModel || isClaude5Model;
-        const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|sonnet-4-6)/.test(request.body.model) || isFableModel || isClaude5Model) && Boolean(request.body.enable_web_search);
+        const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model) && Boolean(request.body.enable_web_search);
         const isLimitedSampling = /^claude-(opus-4-1|sonnet-4-5|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model);
-        const useVerbosity = /^claude-(opus-4-5|opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model) || isFableModel || isClaude5Model;
-        const noPrefillModel = /^claude-(opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const useVerbosity = /^claude-(opus-4-5|opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const noPrefillModel = /^claude-(opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
         // SillyBunny: read per request so a saved config applies without a restart.
         const enableAdaptiveThinking = getConfigValue('claude.enableAdaptiveThinking', true, 'boolean');
         const isAdaptiveModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model || (enableAdaptiveThinking && /^claude-(opus-4-6|sonnet-4-6)/.test(request.body.model));
@@ -495,7 +494,8 @@ async function sendClaudeRequest(request, response) {
             delete requestBody.top_p;
             delete requestBody.top_k;
         } else if (isClaude5Model && budgetTokens === null) {
-            // SillyBunny: Opus 5.5 requires adaptive thinking and Sonnet 5.5 uses between_tools when no effort is picked; other Claude 5 models allow disabled (ST #6129).
+            // SillyBunny: with no effort picked, thinking is switched off explicitly. Opus 5.5 rejects `disabled`, so it gets adaptive thinking.
+            // Sonnet 5.5 also rejects `disabled`, and `between_tools` is its way to turn off up-front thinking. That type accepts no `display` field.
             if (isOpus55Model) {
                 requestBody.thinking = { type: 'adaptive' };
                 if (includeReasoning) {
@@ -4118,7 +4118,7 @@ async function handleChatCompletionsGenerate(request, response) {
             applyKimiK3ModelParameterConstraints(requestBody);
         }
 
-        // SillyBunny: Claude models that require adaptive thinking reject legacy thinking types supplied by Custom endpoint settings (ST #6129).
+        // SillyBunny: Claude models that require adaptive thinking reject legacy thinking types supplied by Custom endpoint settings.
         if (!isTextCompletion && request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
             const customModel = String(requestBody.model);
             if (/claude-(?:fable-5(?:-1|\.1)|opus-5-5)(?:[-/:]|$)/i.test(customModel)) {
