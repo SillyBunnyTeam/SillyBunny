@@ -1093,35 +1093,51 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
         const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
+        // Reads each body to its end. A file larger than one read chunk is still being written when its headers
+        // arrive, and a response that nobody reads keeps the client's socket busy.
+        const get = async (requestPath) => {
+            const response = await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}${requestPath}`);
+            return {
+                status: response.status,
+                cacheControl: response.headers.get('cache-control'),
+                bytes: Buffer.from(await response.arrayBuffer()),
+            };
+        };
+
         try {
             expect(loadFrontendManifest({ distRoot: distDir })).not.toBeNull();
 
-            const intact = await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}${scriptOutput}`);
+            const intact = await get(scriptOutput);
             expect(intact.status).toBe(200);
-            expect(intact.headers.get('cache-control')).toMatch(/\bimmutable\b/);
-            expect(await intact.text()).toBe(scriptContent);
+            expect(intact.cacheControl).toMatch(/\bimmutable\b/);
+            expect(intact.bytes.toString('utf8')).toBe(scriptContent);
 
             // Damage the file after the manifest was trusted: the request must not receive an immutable copy.
             fs.writeFileSync(path.join(distDir, scriptOutput), `${scriptContent}throw new Error('forged');\n`, 'utf8');
-            const damaged = await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}${scriptOutput}`);
+            const damaged = await get(scriptOutput);
             expect(damaged.status).toBe(404);
-            expect(damaged.headers.get('cache-control') ?? '').not.toMatch(/immutable/);
-            expect(await damaged.text()).not.toContain('forged');
+            expect(damaged.cacheControl ?? '').not.toMatch(/immutable/);
+            expect(damaged.bytes.toString('utf8')).not.toContain('forged');
 
             // The next page request must get the plain page, so the manifest is distrusted without a restart.
             expect(loadFrontendManifest({ distRoot: distDir })).toBeNull();
             expect(shouldServeFrontendAssets({ distRoot: distDir })).toBe(false);
 
             // Missing and malformed hashed names still end in 404 and never reach public/.
-            expect((await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}scripts/answer-000000000000.js`)).status).toBe(404);
-            expect((await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}..%2f..%2fpackage-abcdef123456.json`)).status).toBe(404);
-            expect((await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}%00-abcdef123456.js`)).status).toBe(404);
+            expect((await get('scripts/answer-000000000000.js')).status).toBe(404);
+            expect((await get('..%2f..%2fpackage-abcdef123456.json')).status).toBe(404);
+            expect((await get('%00-abcdef123456.js')).status).toBe(404);
 
             // Unhashed lookups keep their fallback to public/ and stay revalidating.
-            const unhashed = await fetch(`${baseUrl}${FRONTEND_ASSET_PREFIX}scripts/utils.js`);
+            const unhashed = await get('scripts/utils.js');
             expect(unhashed.status).toBe(200);
-            expect(unhashed.headers.get('cache-control')).toBe('no-cache');
+            expect(unhashed.cacheControl).toBe('no-cache');
+            expect(unhashed.bytes.equals(fs.readFileSync(path.join(publicRoot, 'scripts', 'utils.js')))).toBe(true);
         } finally {
+            // close() waits for every open connection, and the client's kept-alive socket would hold it until the
+            // server's own keep-alive timeout, which is longer than the test timeout. This also covers an assertion
+            // that fails while a response is still in flight.
+            server.closeAllConnections();
             await new Promise(resolve => server.close(resolve));
             warn.mockRestore();
         }
