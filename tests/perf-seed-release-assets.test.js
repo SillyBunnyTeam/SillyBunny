@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 import {
+    MAX_REDIRECT_HOPS,
     extractSafeTarGz,
+    fetchBufferWithLimit,
     parseSha256Sums,
     seedReleaseAssets,
 } from '../scripts/seed-release-assets.js';
@@ -660,6 +662,162 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(stderrLines[0]).toContain('Timed out');
             expect(fs.existsSync(noAssetsStamp(repo))).toBe(false);
             server.closeAllConnections();
+        });
+    });
+
+    describe('what a release download may do', () => {
+        // GitHub answers a release download with a redirect to an HTTPS object store. Here the release host and the
+        // object store are local servers: fetchImpl sends the object store's https URL to the second one, so the
+        // seeder's redirect rules see the real URLs.
+        const OBJECT_STORE_HOST = 'objects.example.test';
+        const extraServers = new Set();
+
+        afterEach(async () => {
+            for (const extra of extraServers) {
+                extra.closeAllConnections();
+                await new Promise(resolve => extra.close(resolve));
+            }
+            extraServers.clear();
+        });
+
+        async function startServer(handler) {
+            const extra = http.createServer(handler);
+            extraServers.add(extra);
+            await new Promise(resolve => extra.listen(0, '127.0.0.1', resolve));
+            return { port: extra.address().port, url: `http://127.0.0.1:${extra.address().port}` };
+        }
+
+        function routeObjectStoreTo(port, seenUrls = []) {
+            return (url, init) => {
+                seenUrls.push(String(url));
+                const target = new URL(String(url));
+                return target.hostname === OBJECT_STORE_HOST
+                    ? global.fetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, init)
+                    : global.fetch(url, init);
+            };
+        }
+
+        function seedOptional(repo, baseUrl, extra = {}) {
+            const stderrLines = [];
+            return seedReleaseAssets({
+                repoDir: repo,
+                tag: 'v2.3.0',
+                baseUrl,
+                optional: true,
+                helpers: NO_HELPER_MODULES,
+                env: makeGitEnv(),
+                stdout: () => {},
+                stderr: message => stderrLines.push(message),
+                ...extra,
+            }).then(result => ({ result, stderrLines }));
+        }
+
+        describe('a redirect', () => {
+            test('to an HTTPS URL is followed, and what is downloaded there is installed', async () => {
+                const libTar = makeUstarArchive([
+                    { name: 'dist/lib/lib.js', content: 'export const viaRedirect = 1;\n' },
+                    { name: 'dist/lib/lib.manifest.json', content: JSON.stringify({ schemaVersion: 1, cacheVersion: 'v1' }) },
+                ]);
+                const sums = `${sha256Hex(libTar)}  sillybunny-prebuilt-lib.tar.gz\n`;
+                const objectStore = await startServer((req, res) => {
+                    const payload = { '/v2.3.0/SHA256SUMS': sums, '/v2.3.0/sillybunny-prebuilt-lib.tar.gz': libTar }[req.url];
+                    res.writeHead(payload === undefined ? 404 : 200);
+                    res.end(payload);
+                });
+                const releaseHost = await startServer((req, res) => {
+                    res.writeHead(302, { Location: `https://${OBJECT_STORE_HOST}${req.url}` });
+                    res.end();
+                });
+                const repo = createReleaseRepo('redirect-https', '2.3.0');
+                const seenUrls = [];
+
+                const { result, stderrLines } = await seedOptional(repo, releaseHost.url, { fetchImpl: routeObjectStoreTo(objectStore.port, seenUrls) });
+
+                expect(stderrLines).toEqual([]);
+                expect(result.seeded).toEqual(['prebuiltLib']);
+                expect(fs.readFileSync(path.join(repo, 'dist', 'lib', 'lib.js'), 'utf8')).toBe('export const viaRedirect = 1;\n');
+                expect(seenUrls).toContain(`https://${OBJECT_STORE_HOST}/v2.3.0/SHA256SUMS`);
+                expect(seenUrls).toContain(`https://${OBJECT_STORE_HOST}/v2.3.0/sillybunny-prebuilt-lib.tar.gz`);
+            });
+
+            test.each([
+                ['an absolute http: URL on another server', hitsPort => `http://127.0.0.1:${hitsPort}/v2.3.0/SHA256SUMS`, 'absolute-http'],
+                ['a relative URL on the same plain-http server', () => '/elsewhere/SHA256SUMS', 'relative'],
+                ['an ftp: URL', () => 'ftp://127.0.0.1/v2.3.0/SHA256SUMS', 'ftp'],
+            ])('to %s is refused, nothing is installed, and the launch can go on', async (_label, location, id) => {
+                const hits = [];
+                const target = await startServer((req, res) => {
+                    hits.push(req.url);
+                    res.writeHead(200);
+                    res.end('# nothing\n');
+                });
+                const releaseHost = await startServer((req, res) => {
+                    res.writeHead(302, { Location: location(target.port) });
+                    res.end();
+                });
+                const repo = createReleaseRepo(`redirect-refused-${id}`, '2.3.0');
+
+                const { result, stderrLines } = await seedOptional(repo, releaseHost.url);
+
+                expect(result).toEqual({ ok: true, seeded: [], skipped: ['error'] });
+                expect(stderrLines).toHaveLength(1);
+                expect(stderrLines[0]).toMatch(/redirect/i);
+                expect(hits).toEqual([]);
+                // Not a release without assets: nothing is remembered, and nothing was written.
+                expect(fs.existsSync(path.join(repo, 'dist'))).toBe(false);
+
+                const explicit = await seedReleaseAssets({
+                    repoDir: repo,
+                    tag: 'v2.3.0',
+                    baseUrl: releaseHost.url,
+                    helpers: NO_HELPER_MODULES,
+                    env: makeGitEnv(),
+                    stdout: () => {},
+                    stderr: () => {},
+                });
+                expect(explicit.ok).toBe(false);
+            });
+
+            test('without a usable Location is refused', async () => {
+                const releaseHost = await startServer((req, res) => {
+                    res.writeHead(302);
+                    res.end();
+                });
+
+                await expect(fetchBufferWithLimit(`${releaseHost.url}/x`)).rejects.toThrow(/redirect/i);
+            });
+
+            // A chain of `hops` redirects that ends in a 200. Every hop after the first goes to the HTTPS object store.
+            async function startChain(hops) {
+                const requested = [];
+                const chain = await startServer((req, res) => {
+                    requested.push(req.url);
+                    const step = Number(req.url.split('/').pop());
+                    if (step < hops) {
+                        res.writeHead(302, { Location: `https://${OBJECT_STORE_HOST}/chain/${step + 1}` });
+                        res.end();
+                        return;
+                    }
+                    res.writeHead(200);
+                    res.end('arrived');
+                });
+                const attempt = fetchBufferWithLimit(`${chain.url}/chain/0`, { fetchImpl: routeObjectStoreTo(chain.port) });
+                return { attempt, requested };
+            }
+
+            test('as many hops as the limit allows are followed', async () => {
+                const { attempt, requested } = await startChain(MAX_REDIRECT_HOPS);
+
+                expect((await attempt).toString()).toBe('arrived');
+                expect(requested).toHaveLength(MAX_REDIRECT_HOPS + 1);
+            });
+
+            test('one hop more than the limit is refused, and the chain is not followed further', async () => {
+                const { attempt, requested } = await startChain(MAX_REDIRECT_HOPS + 1);
+
+                await expect(attempt).rejects.toThrow(/Too many redirects/);
+                expect(requested).toHaveLength(MAX_REDIRECT_HOPS + 1);
+            });
         });
     });
 

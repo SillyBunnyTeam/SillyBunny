@@ -18,6 +18,8 @@ const OPTIONAL_SEED_DEADLINE_MS = 6_000;
 // Holds the tag of a release that publishes no tarballs, so the launch path asks for it only once.
 const NO_ASSETS_STAMP_FILENAME = '.release-assets-none';
 const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
+export const MAX_REDIRECT_HOPS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_EXTRACTED_TAR_BYTES = 128 * 1024 * 1024;
 const PREBUILT_LIB_FILENAME = 'lib.js';
 const PREBUILT_LIB_MANIFEST_FILENAME = 'lib.manifest.json';
@@ -440,7 +442,60 @@ async function isTargetAlreadyFresh(target, repoDir, { currentHeadSha = '', help
     return targetOutputIsUsable(target, repoDir, { outputDir: destDir, currentHeadSha, helper });
 }
 
-async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES, fetchImpl = globalThis.fetch } = {}) {
+/**
+ * Sends a GET request and follows redirects by hand, because the built-in `redirect: 'follow'` would also follow a
+ * redirect to `http:`, and the checksums and the tarballs both travel along the redirect chain. GitHub answers a
+ * release download with a redirect to an HTTPS object store, so only `https:` targets are followed.
+ * @param {string} url
+ * @param {typeof globalThis.fetch} fetchImpl
+ * @param {AbortSignal} signal
+ * @returns {Promise<Response>} The first response that is not a redirect
+ */
+async function fetchFollowingHttpsRedirects(url, fetchImpl, signal) {
+    let currentUrl = url;
+    for (let hops = 0; ; hops += 1) {
+        const response = await fetchImpl(currentUrl, {
+            redirect: 'manual',
+            signal,
+            headers: { 'User-Agent': 'SillyBunny-Release-Asset-Seeder' },
+        });
+        if (!REDIRECT_STATUSES.has(response.status)) {
+            return response;
+        }
+
+        // A redirect has nothing that is read; cancelling its body lets the connection go.
+        await response.body?.cancel().catch(() => {});
+        if (hops >= MAX_REDIRECT_HOPS) {
+            throw new Error(`Too many redirects (more than ${MAX_REDIRECT_HOPS}) fetching ${url}`);
+        }
+
+        const location = response.headers?.get?.('location');
+        let target = null;
+        try {
+            target = location ? new URL(location, currentUrl) : null;
+        } catch {
+            // An unusable Location is refused below like a missing one.
+        }
+        if (!target) {
+            throw new Error(`Refusing a redirect without a usable Location fetching ${url}`);
+        }
+        if (target.protocol !== 'https:') {
+            throw new Error(`Refusing a redirect to ${target.protocol}//${target.host} fetching ${url}: only https: is followed.`);
+        }
+        currentUrl = target.href;
+    }
+}
+
+/**
+ * Downloads a URL into memory, with one time limit for the redirects and the body together, and a size limit.
+ * @param {string} url
+ * @param {object} [options]
+ * @param {number} [options.timeoutMs]
+ * @param {number} [options.maxBytes]
+ * @param {typeof globalThis.fetch} [options.fetchImpl]
+ * @returns {Promise<Buffer>}
+ */
+export async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES, fetchImpl = globalThis.fetch } = {}) {
     if (typeof fetchImpl !== 'function') {
         throw new Error('Global fetch is unavailable in this runtime.');
     }
@@ -448,11 +503,7 @@ async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS, maxBy
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetchImpl(url, {
-            redirect: 'follow',
-            signal: controller.signal,
-            headers: { 'User-Agent': 'SillyBunny-Release-Asset-Seeder' },
-        });
+        const response = await fetchFollowingHttpsRedirects(url, fetchImpl, controller.signal);
         if (!response.ok) {
             throw new HttpStatusError(response.status, url);
         }
