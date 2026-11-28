@@ -67,7 +67,7 @@ describe('Slice 1E: chat recovery line-streaming validation without record reten
         const chatsSource = readRepoFile('src/endpoints/chats.js');
         const scriptSource = readRepoFile('public/script.js');
 
-        expect(chatsSource).toContain('if (typeof left === \'string\' && typeof right === \'string\' && left.length > 0 && left === right)');
+        expect(chatsSource).toContain('isUnchanged = isSameChatSaveContentFast(');
         expect(scriptSource).toContain('body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName, simple: true })');
         expect(scriptSource).toContain('body: JSON.stringify({ avatar_url: character.avatar, simple: true })');
         expect(scriptSource).toContain('unobserveChatMessageResize(firstDeleted);');
