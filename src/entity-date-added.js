@@ -338,6 +338,12 @@ export function reconcileEntityDateAdded(userRoot, entityType, entities, now = D
     if (!Array.isArray(entities)) {
         throw new TypeError('Entity date-added reconciliation requires an entity array.');
     }
+    if (typeof userRoot !== 'string' || !userRoot) {
+        throw new TypeError('A user root is required for entity date-added metadata.');
+    }
+    if (!ENTITY_TYPES.has(entityType)) {
+        throw new TypeError(`Unsupported entity date-added type: ${entityType}`);
+    }
 
     // Lock-free fast path when the stat-validated cache already holds every entity and needs no mutation.
     const cachedStore = readCachedStoreIfExists(userRoot);

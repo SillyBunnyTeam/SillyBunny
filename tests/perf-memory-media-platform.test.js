@@ -323,7 +323,7 @@ describe('1. Tokenizer WASM Residency Manager', () => {
         try {
             const gpt4 = getTiktokenTokenizer('gpt-4');
             const freeSpy = jest.spyOn(gpt4, 'free');
-            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:gpt-4']);
+            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:cl100k_base']);
 
             // Count via HTTP to populate the lightweight JS count cache.
             const firstCountRes = await openRawHttpRequest(`${baseUrl}/api/tokenizers/openai/count?model=gpt-4`, {
@@ -338,7 +338,7 @@ describe('1. Tokenizer WASM Residency Manager', () => {
             // Loading a second model with maxActive=1 evicts gpt-4 and calls .free().
             getTiktokenTokenizer('gpt-4o');
             expect(freeSpy).toHaveBeenCalledTimes(1);
-            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:gpt-4o']);
+            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:o200k_base']);
 
             // Evicting all WASM instances still preserves the lightweight JS count cache.
             disposeAllTokenizers();
@@ -358,7 +358,7 @@ describe('1. Tokenizer WASM Residency Manager', () => {
             const reloaded = getTiktokenTokenizer('gpt-4');
             expect(reloaded).not.toBe(gpt4);
             expect(reloaded.encode('fresh reload').length).toBeGreaterThan(0);
-            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:gpt-4']);
+            expect(getTokenizerResidencyStatus().activeKeys).toEqual(['tiktoken:cl100k_base']);
         } finally {
             await new Promise(resolve => server.close(resolve));
         }
@@ -783,7 +783,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         fs.writeFileSync(pipedFilePath, pipedPayload);
 
         const app = express();
-        app.use(getResponseCompressionMiddleware());
+        app.use(getResponseCompressionMiddleware({ loopbackBypass: false }));
         app.get('/json', (_req, res) => res.json(largeJson));
         app.get('/stream', (_req, res) => {
             res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -961,7 +961,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
             });
         };
         const servers = [
-            await mount(getResponseCompressionMiddleware()),
+            await mount(getResponseCompressionMiddleware({ loopbackBypass: false })),
             await mount(compression({ filter: shouldCompressResponse })),
         ];
         const [ours, reference] = servers.map(srv => `http://127.0.0.1:${srv.address().port}/json`);
@@ -984,7 +984,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
     test('an oversized or hostile Accept-Encoding header gets the answer of the header without the bad segment', async () => {
         const payload = { text: 'compressible response body for the hostile header check '.repeat(150) };
         const app = express();
-        app.use(getResponseCompressionMiddleware());
+        app.use(getResponseCompressionMiddleware({ loopbackBypass: false }));
         app.get('/json', (_req, res) => res.json(payload));
         const server = await new Promise(resolve => {
             const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
@@ -1053,7 +1053,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
             });
         };
         const servers = [
-            await mount(getResponseCompressionMiddleware()),
+            await mount(getResponseCompressionMiddleware({ loopbackBypass: false })),
             await mount(compression({ filter: shouldCompressResponse })),
         ];
         const [ours, reference] = servers.map(srv => `http://127.0.0.1:${srv.address().port}/json`);

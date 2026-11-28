@@ -635,7 +635,7 @@ describe('the server mounts the routes under one prefix only', () => {
     test('src/server-startup.js mounts the router at /api/sillybunny-conversation and not at the old alias', () => {
         const source = fs.readFileSync(fileURLToPath(new URL('../src/server-startup.js', import.meta.url)), 'utf8');
 
-        expect(source).toContain('app.use(\'/api/sillybunny-conversation\', sillyBunnyConversationRouter)');
+        expect(source).toContain('app.use(\'/api/sillybunny-conversation\', lazyRouter(() => import(\'./endpoints/sillybunny-conversation.js\')))');
         expect(source).not.toContain('/api/sillybunny/conversation');
     });
 });

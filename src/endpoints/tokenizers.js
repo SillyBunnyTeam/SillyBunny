@@ -11,10 +11,6 @@ import express from 'express';
 import fetch from 'node-fetch';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
-import { Tokenizer } from '@agnai/web-tokenizers';
-import { SentencePieceProcessor } from '@agnai/sentencepiece-js';
-import tiktoken from 'tiktoken';
-
 import { convertClaudePrompt } from '../prompt-converters.js';
 import { TEXTGEN_TYPES } from '../constants.js';
 import { setAdditionalHeaders } from '../additional-headers.js';
@@ -23,26 +19,189 @@ import { getConfigValue, isValidUrl, trimV1 } from '../util.js';
 import { isNativeTermuxEnvironment } from '../runtime.js';
 
 const require = createRequire(import.meta.url);
-const { getTokenizer: getClaudeTokenizer } = require('@anthropic-ai/tokenizer');
-const WEB_TOKENIZERS_MODULE_URL = pathToFileURL(require.resolve('@agnai/web-tokenizers')).href;
+
+// SillyBunny: lazy-load heavy tokenizer packages (WASM/BPE tables) on first use so importing
+// tokenizers.js at server boot does not pay ~35 MB RSS before tokenization is requested.
+let webTokenizersModuleUrl = null;
+let tiktokenModule = null;
+let tiktokenModulePromise = null;
+let webTokenizersModulePromise = null;
+let sentencePieceModulePromise = null;
+let claudeTokenizerModulePromise = null;
+
+function getWebTokenizersModuleUrl() {
+    if (!webTokenizersModuleUrl) {
+        webTokenizersModuleUrl = pathToFileURL(require.resolve('@agnai/web-tokenizers')).href;
+    }
+    return webTokenizersModuleUrl;
+}
+
+async function loadTiktokenModule() {
+    if (tiktokenModule) {
+        return tiktokenModule;
+    }
+    if (!tiktokenModulePromise) {
+        tiktokenModulePromise = import('tiktoken')
+            .then(mod => {
+                tiktokenModule = mod.encoding_for_model ? mod : (mod.default ?? mod);
+                return tiktokenModule;
+            })
+            .catch(error => {
+                tiktokenModulePromise = null;
+                throw error;
+            });
+    }
+    return tiktokenModulePromise;
+}
+
+function loadTiktokenModuleSync() {
+    if (!tiktokenModule) {
+        tiktokenModule = require('tiktoken');
+    }
+    return tiktokenModule;
+}
+
+async function loadWebTokenizersModule() {
+    if (!webTokenizersModulePromise) {
+        webTokenizersModulePromise = import('@agnai/web-tokenizers')
+            .then(mod => (mod.Tokenizer ? mod : (mod.default ?? mod)))
+            .catch(error => {
+                webTokenizersModulePromise = null;
+                throw error;
+            });
+    }
+    return webTokenizersModulePromise;
+}
+
+async function loadSentencePieceModule() {
+    if (!sentencePieceModulePromise) {
+        sentencePieceModulePromise = import('@agnai/sentencepiece-js')
+            .then(mod => (mod.SentencePieceProcessor ? mod : (mod.default ?? mod)))
+            .catch(error => {
+                sentencePieceModulePromise = null;
+                throw error;
+            });
+    }
+    return sentencePieceModulePromise;
+}
+
+async function loadClaudeTokenizerModule() {
+    if (!claudeTokenizerModulePromise) {
+        claudeTokenizerModulePromise = import('@anthropic-ai/tokenizer')
+            .then(mod => (mod.getTokenizer ? mod : (mod.default ?? mod)))
+            .catch(error => {
+                claudeTokenizerModulePromise = null;
+                throw error;
+            });
+    }
+    return claudeTokenizerModulePromise;
+}
 
 /**
  * @typedef { (req: import('express').Request, res: import('express').Response) => Promise<any> } TokenizationHandler
  */
 
 /**
- * @type {{[key: string]: import('tiktoken').Tiktoken}} Tokenizers cache
+ * @type {{[key: string]: import('tiktoken').Tiktoken}} Tokenizers cache keyed by Tiktoken encoding name
  */
 const tokenizersCache = {};
 
+// SillyBunny: bounded LRU token-count cache keyed by (encoding/model, sha256(text)) plus in-flight dedupe.
+// The cache is shared by every user, so a key holds a digest of the text and never the text itself.
+const TOKEN_COUNT_CACHE_MAX = 4096;
+const SENTENCEPIECE_PIECE_CACHE_MAX = 65536;
+const COUNT_BATCH_MAX_TEXTS = 500;
+const COUNT_BATCH_MAX_TEXT_LENGTH = 500_000;
+const COUNT_BATCH_MAX_TOTAL_CHARS = 2_000_000;
+
+/** @type {Map<string, number>} */
+const tokenCountCache = new Map();
+/** @type {Map<string, Promise<number>>} */
+const inFlightTokenCounts = new Map();
+
+/**
+ * Builds a cache key from a canonical tokenizer namespace and SHA-256 digest of the text.
+ * @param {string} namespace Canonical encoding or tokenizer namespace
+ * @param {string} text Text to hash
+ * @returns {string}
+ */
+function getTokenCountCacheKey(namespace, text) {
+    const hash = crypto.createHash('sha256').update(text).digest('base64');
+    return `${namespace}\0${hash}`;
+}
+
+/**
+ * Stores a token count in the bounded LRU cache.
+ * @param {string} key Cache key
+ * @param {number} count Token count
+ */
+function setTokenCountCache(key, count) {
+    tokenCountCache.delete(key);
+    tokenCountCache.set(key, count);
+    if (tokenCountCache.size > TOKEN_COUNT_CACHE_MAX) {
+        tokenCountCache.delete(tokenCountCache.keys().next().value);
+    }
+}
+
+/**
+ * Returns a cached token count or computes it once with in-flight deduplication.
+ * @param {string} namespace Canonical encoding or tokenizer namespace
+ * @param {string} text Text to count
+ * @param {() => Promise<number>} compute Async token-count computation
+ * @returns {Promise<number>}
+ */
+async function getCachedTokenCount(namespace, text, compute) {
+    const key = getTokenCountCacheKey(namespace, text);
+    const cached = tokenCountCache.get(key);
+    if (cached !== undefined) {
+        tokenCountCache.delete(key);
+        tokenCountCache.set(key, cached);
+        return cached;
+    }
+
+    const inFlight = inFlightTokenCounts.get(key);
+    if (inFlight) {
+        return inFlight;
+    }
+
+    const promise = Promise.resolve()
+        .then(compute)
+        .then(count => {
+            setTokenCountCache(key, count);
+            return count;
+        })
+        .finally(() => {
+            inFlightTokenCounts.delete(key);
+        });
+
+    inFlightTokenCounts.set(key, promise);
+    return promise;
+}
+
+// SillyBunny: lets count paths answer from the LRU without calling tokenizer.get(), which would reload a disposed WASM instance.
+/**
+ * Reads a cached token count without loading a tokenizer, so a hit never reloads an evicted WASM instance.
+ * @param {string} namespace Canonical encoding or tokenizer namespace
+ * @param {string} text Text that was counted
+ * @returns {number|undefined} The cached count, or undefined on a miss
+ */
+function peekCachedTokenCount(namespace, text) {
+    const key = getTokenCountCacheKey(namespace, text);
+    const cached = tokenCountCache.get(key);
+    if (cached === undefined) {
+        return undefined;
+    }
+    tokenCountCache.delete(key);
+    tokenCountCache.set(key, cached);
+    return cached;
+}
+
 // SillyBunny: bound active off-heap WASM tokenizer instances (1 on Android/Termux, 2 on desktop)
-// and dispose idle instances via an unref'd timer while keeping lightweight JS count caches warm.
+// and dispose idle instances via an unref'd timer while the token-count LRU below stays warm.
 export const DESKTOP_MAX_ACTIVE_TOKENIZERS = 2;
 export const ANDROID_MAX_ACTIVE_TOKENIZERS = 1;
 export const DESKTOP_TOKENIZER_IDLE_TTL_MS = 300_000;
 export const ANDROID_TOKENIZER_IDLE_TTL_MS = 90_000;
-const TOKEN_COUNT_CACHE_MAX_ENTRIES = 2048;
-const TOKEN_COUNT_CACHE_MAX_TEXT_LENGTH = 8192;
 
 /**
  * Detects whether the current host is an Android/Termux low-memory environment.
@@ -255,40 +414,6 @@ export class TokenizerResidencyManager {
 
 export const tokenizerResidencyManager = new TokenizerResidencyManager();
 
-/** @type {Map<string, number>} Lightweight JS token count LRU preserved across WASM evictions. */
-const tokenCountCache = new Map();
-
-/**
- * Builds a count cache key from a namespace and a digest of the text. The cache is shared by
- * every user, so it must keep the digest and the count but never the prompt or message itself.
- * @param {string} namespace Tokenizer or model the count belongs to
- * @param {string} text Text that was counted
- * @returns {string} Cache key
- */
-function buildTokenCountCacheKey(namespace, text) {
-    return `${namespace}\0${crypto.createHash('sha256').update(text).digest('base64')}`;
-}
-
-function getCachedTokenCount(cacheKey) {
-    if (!tokenCountCache.has(cacheKey)) {
-        return undefined;
-    }
-    const count = tokenCountCache.get(cacheKey);
-    tokenCountCache.delete(cacheKey);
-    tokenCountCache.set(cacheKey, count);
-    return count;
-}
-
-function setCachedTokenCount(cacheKey, count) {
-    if (tokenCountCache.has(cacheKey)) {
-        tokenCountCache.delete(cacheKey);
-    } else if (tokenCountCache.size >= TOKEN_COUNT_CACHE_MAX_ENTRIES) {
-        const oldestKey = tokenCountCache.keys().next().value;
-        tokenCountCache.delete(oldestKey);
-    }
-    tokenCountCache.set(cacheKey, count);
-}
-
 /**
  * Returns a snapshot of active WASM tokenizer residency and JS count cache state.
  */
@@ -445,15 +570,18 @@ async function getPathToTokenizer(model, fallbackModel) {
  * Sentencepiece tokenizer for tokenizing text.
  */
 class SentencePieceTokenizer {
-    // SillyBunny: track loading state, residency key, and piece cache for bounded WASM eviction and lazy reload.
     /**
      * @type {import('@agnai/sentencepiece-js').SentencePieceProcessor|null} Sentencepiece tokenizer instance
      */
     #instance = null;
     /**
-     * @type {Promise<import('@agnai/sentencepiece-js').SentencePieceProcessor|null>|null}
+     * @type {Promise<import('@agnai/sentencepiece-js').SentencePieceProcessor|null>|null} In-flight load promise
      */
-    #loadingPromise = null;
+    #loadPromise = null;
+    /**
+     * @type {Map<string, number>} Cached piece-string -> token-id lookup for single-pass encode
+     */
+    #pieceIdCache = new Map();
     /**
      * @type {string} Path to the tokenizer model
      */
@@ -466,10 +594,6 @@ class SentencePieceTokenizer {
      * @type {string} Residency key for LRU and idle eviction
      */
     #residencyKey;
-    /**
-     * @type {Map<string, number>} Piece cache cleared on WASM disposal
-     */
-    #pieceIdCache = new Map();
 
     /**
      * Creates a new Sentencepiece tokenizer.
@@ -487,6 +611,7 @@ class SentencePieceTokenizer {
     }
 
     // SillyBunny: dispose Emscripten SentencePiece WASM heap and piece caches on residency eviction or idle TTL.
+    // The next get() loads a fresh instance.
     dispose() {
         const instance = this.#instance;
         this.#instance = null;
@@ -521,13 +646,17 @@ class SentencePieceTokenizer {
             return this.#instance;
         }
 
-        if (this.#loadingPromise) {
-            return this.#loadingPromise;
+        // SillyBunny: coalesce concurrent loads so only one SentencePiece WASM instance is allocated.
+        if (this.#loadPromise) {
+            return this.#loadPromise;
         }
 
-        this.#loadingPromise = (async () => {
+        this.#loadPromise = (async () => {
             try {
-                const pathToModel = await getPathToTokenizer(this.#model, this.#fallbackModel);
+                const [{ SentencePieceProcessor }, pathToModel] = await Promise.all([
+                    loadSentencePieceModule(),
+                    getPathToTokenizer(this.#model, this.#fallbackModel),
+                ]);
                 const instance = new SentencePieceProcessor();
                 await instance.load(pathToModel);
                 this.#instance = instance;
@@ -539,11 +668,50 @@ class SentencePieceTokenizer {
                 console.error('Sentencepiece tokenizer failed to load: ' + this.#model, error);
                 return null;
             } finally {
-                this.#loadingPromise = null;
+                this.#loadPromise = null;
             }
         })();
 
-        return this.#loadingPromise;
+        return this.#loadPromise;
+    }
+
+    /**
+     * Encodes text to both token IDs and piece strings in a single SentencePiece pass.
+     * @param {import('@agnai/sentencepiece-js').SentencePieceProcessor} instance Loaded processor
+     * @param {string} text Text to encode
+     * @returns {{ ids: number[], count: number, chunks: string[] }}
+     */
+    encodeWithChunks(instance, text) {
+        // SillyBunny: run SentencePiece segmentation once (encodePieces) and resolve token IDs
+        // via cached PieceToId instead of running full Viterbi/BPE encoding twice.
+        const chunks = instance.encodePieces(text);
+        if (instance.processor && typeof instance.processor.PieceToId === 'function' && instance.sentencepiece?.StringView) {
+            const sp = instance.sentencepiece;
+            const ids = new Array(chunks.length);
+            for (let i = 0; i < chunks.length; i++) {
+                const piece = chunks[i];
+                let id = this.#pieceIdCache.get(piece);
+                if (id === undefined) {
+                    const stringView = new sp.StringView(piece);
+                    let abslView = null;
+                    try {
+                        abslView = stringView.getView();
+                        id = instance.processor.PieceToId(abslView);
+                    } finally {
+                        abslView?.delete();
+                        stringView.delete();
+                    }
+                    if (this.#pieceIdCache.size < SENTENCEPIECE_PIECE_CACHE_MAX) {
+                        this.#pieceIdCache.set(piece, id);
+                    }
+                }
+                ids[i] = id;
+            }
+            return { ids, count: ids.length, chunks };
+        }
+
+        const ids = instance.encodeIds(text);
+        return { ids, count: ids.length, chunks };
     }
 }
 
@@ -568,37 +736,53 @@ function shouldPatchWebTokenizerRuntimeLocation() {
     }
 }
 
+let webTokenizerLocationPatchDepth = 0;
+let webTokenizerOriginalLocationDescriptor = undefined;
+
 /**
  * @template T
  * @param {() => Promise<T>} callback Initializer that may load the tokenizer WASM module
  * @returns {Promise<T>}
  */
 async function withWebTokenizerRuntimeLocation(callback) {
-    if (!shouldPatchWebTokenizerRuntimeLocation()) {
+    if (webTokenizerLocationPatchDepth === 0 && !shouldPatchWebTokenizerRuntimeLocation()) {
         return callback();
     }
 
-    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
-
-    try {
-        // SillyBunny: some Bun/ARM server surfaces expose an empty location.href,
-        // which makes @agnai/web-tokenizers pass '' to createRequire during WASM bootstrap.
-        Object.defineProperty(globalThis, 'location', {
-            value: { href: WEB_TOKENIZERS_MODULE_URL },
-            configurable: true,
-            writable: true,
-        });
-    } catch {
-        return callback();
+    let patched = false;
+    if (webTokenizerLocationPatchDepth === 0) {
+        webTokenizerOriginalLocationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
+        try {
+            // SillyBunny: some Bun/ARM server surfaces expose an empty location.href,
+            // which makes @agnai/web-tokenizers pass '' to createRequire during WASM bootstrap.
+            Object.defineProperty(globalThis, 'location', {
+                value: { href: getWebTokenizersModuleUrl() },
+                configurable: true,
+                writable: true,
+            });
+            webTokenizerLocationPatchDepth = 1;
+            patched = true;
+        } catch {
+            return callback();
+        }
+    } else {
+        webTokenizerLocationPatchDepth++;
+        patched = true;
     }
 
     try {
         return await callback();
     } finally {
-        if (originalDescriptor) {
-            Object.defineProperty(globalThis, 'location', originalDescriptor);
-        } else {
-            delete globalThis.location;
+        if (patched) {
+            webTokenizerLocationPatchDepth--;
+            if (webTokenizerLocationPatchDepth === 0) {
+                if (webTokenizerOriginalLocationDescriptor) {
+                    Object.defineProperty(globalThis, 'location', webTokenizerOriginalLocationDescriptor);
+                } else {
+                    delete globalThis.location;
+                }
+                webTokenizerOriginalLocationDescriptor = undefined;
+            }
         }
     }
 }
@@ -607,15 +791,14 @@ async function withWebTokenizerRuntimeLocation(callback) {
  * Web tokenizer for tokenizing text.
  */
 class WebTokenizer {
-    // SillyBunny: track loading state and residency key for bounded WASM eviction and lazy reload.
     /**
-     * @type {Tokenizer|null} Web tokenizer instance
+     * @type {import('@agnai/web-tokenizers').Tokenizer|null} Web tokenizer instance
      */
     #instance = null;
     /**
-     * @type {Promise<Tokenizer|null>|null}
+     * @type {Promise<import('@agnai/web-tokenizers').Tokenizer|null>|null} In-flight load promise
      */
-    #loadingPromise = null;
+    #loadPromise = null;
     /**
      * @type {string} Path to the tokenizer model
      */
@@ -646,6 +829,7 @@ class WebTokenizer {
     }
 
     // SillyBunny: free off-heap WebTokenizer WASM memory on residency eviction or idle TTL.
+    // The next get() loads a fresh instance.
     dispose() {
         const instance = this.#instance;
         this.#instance = null;
@@ -668,7 +852,7 @@ class WebTokenizer {
      * Gets the Web tokenizer instance.
      * SillyBunny: the next eviction frees the instance, so use it before the caller waits for I/O or
      * a timer (see TokenizerResidencyManager.evict()).
-     * @returns {Promise<Tokenizer|null>} Web tokenizer instance
+     * @returns {Promise<import('@agnai/web-tokenizers').Tokenizer|null>} Web tokenizer instance
      */
     async get() {
         if (this.#instance) {
@@ -677,14 +861,19 @@ class WebTokenizer {
             return this.#instance;
         }
 
-        if (this.#loadingPromise) {
-            return this.#loadingPromise;
+        // SillyBunny: coalesce concurrent loads so only one WebTokenizer WASM instance is allocated.
+        if (this.#loadPromise) {
+            return this.#loadPromise;
         }
 
-        this.#loadingPromise = (async () => {
+        this.#loadPromise = (async () => {
             let pathToModel = '';
             try {
-                pathToModel = await getPathToTokenizer(this.#model, this.#fallbackModel);
+                const [{ Tokenizer }, resolvedPath] = await Promise.all([
+                    loadWebTokenizersModule(),
+                    getPathToTokenizer(this.#model, this.#fallbackModel),
+                ]);
+                pathToModel = resolvedPath;
                 const fileBuffer = await fs.promises.readFile(pathToModel);
                 const instance = await withWebTokenizerRuntimeLocation(() => Tokenizer.fromJSON(fileBuffer.toString('utf-8')));
                 this.#instance = instance;
@@ -696,11 +885,11 @@ class WebTokenizer {
                 console.error(`Web tokenizer failed to load model '${this.#model}' from path '${pathToModel}':`, error);
                 return null;
             } finally {
-                this.#loadingPromise = null;
+                this.#loadPromise = null;
             }
         })();
 
-        return this.#loadingPromise;
+        return this.#loadPromise;
     }
 }
 
@@ -726,7 +915,7 @@ class ClaudeTokenizerInstance {
     #disposed = false;
 
     /**
-     * @param {ReturnType<typeof getClaudeTokenizer>} tokenizer
+     * @param {any} tokenizer
      */
     constructor(tokenizer) {
         this.tokenizer = tokenizer;
@@ -773,12 +962,17 @@ class ClaudeTokenizer {
      * @type {ClaudeTokenizerInstance | null}
      */
     #instance = null;
+    /**
+     * @type {Promise<ClaudeTokenizerInstance | null> | null}
+     */
+    #loadPromise = null;
 
     get residencyKey() {
         return 'web:claude';
     }
 
     // SillyBunny: dispose Claude WASM tokenizer on residency eviction or idle TTL.
+    // The next get() loads a fresh instance.
     dispose() {
         const instance = this.#instance;
         this.#instance = null;
@@ -798,16 +992,28 @@ class ClaudeTokenizer {
             return this.#instance;
         }
 
-        try {
-            this.#instance = new ClaudeTokenizerInstance(getClaudeTokenizer());
-            // SillyBunny: track resident WASM instance for LRU and idle TTL eviction.
-            tokenizerResidencyManager.touch(this.residencyKey, () => this.dispose());
-            console.info('Instantiated the tokenizer for claude');
-            return this.#instance;
-        } catch (error) {
-            console.error('Claude tokenizer failed to load', error);
-            return null;
+        // SillyBunny: lazy-load @anthropic-ai/tokenizer and coalesce concurrent loads.
+        if (this.#loadPromise) {
+            return this.#loadPromise;
         }
+
+        this.#loadPromise = (async () => {
+            try {
+                const { getTokenizer: getClaudeTokenizer } = await loadClaudeTokenizerModule();
+                this.#instance = new ClaudeTokenizerInstance(getClaudeTokenizer());
+                // SillyBunny: track resident WASM instance for LRU and idle TTL eviction.
+                tokenizerResidencyManager.touch(this.residencyKey, () => this.dispose());
+                console.info('Instantiated the tokenizer for claude');
+                return this.#instance;
+            } catch (error) {
+                console.error('Claude tokenizer failed to load', error);
+                return null;
+            } finally {
+                this.#loadPromise = null;
+            }
+        })();
+
+        return this.#loadPromise;
     }
 }
 
@@ -924,7 +1130,7 @@ export function getWebTokenizer(model) {
  * Counts the token ids for the given text using the Sentencepiece tokenizer.
  * @param {SentencePieceTokenizer} tokenizer Sentencepiece tokenizer
  * @param {string} text Text to tokenize
- * @returns { Promise<{ids: number[], count: number}> } Tokenization result
+ * @returns { Promise<{ids: number[], count: number, estimated?: boolean}> } Tokenization result. `estimated` is true when the count is a length estimate because the tokenizer is not available.
  */
 async function countSentencepieceTokens(tokenizer, text) {
     const instance = await tokenizer?.get();
@@ -934,6 +1140,7 @@ async function countSentencepieceTokens(tokenizer, text) {
         return {
             ids: [],
             count: guesstimate(text),
+            estimated: true,
         };
     }
 
@@ -947,43 +1154,64 @@ async function countSentencepieceTokens(tokenizer, text) {
 }
 
 /**
+ * Counts tokens for a text string using a Sentencepiece tokenizer with LRU caching and in-flight dedupe.
+ * Falls back to uncached guesstimate when the tokenizer cannot be loaded.
+ * @param {string} namespace Cache namespace for this tokenizer
+ * @param {SentencePieceTokenizer} tokenizer Sentencepiece tokenizer
+ * @param {string} text Text to count
+ * @returns {Promise<{count: number, estimated: boolean}>} Token count, and whether it is an estimate
+ */
+async function countCachedSentencepieceText(namespace, tokenizer, text) {
+    // A cache hit must not reload a tokenizer that residency eviction disposed.
+    const cached = peekCachedTokenCount(namespace, text);
+    if (cached !== undefined) {
+        return { count: cached, estimated: false };
+    }
+
+    const instance = await tokenizer?.get();
+    if (!instance) {
+        return { count: guesstimate(text), estimated: true };
+    }
+
+    return { count: await getCachedTokenCount(namespace, text, async () => instance.encodeIds(text).length), estimated: false };
+}
+
+/**
  * Counts the tokens in the given array of objects using the Sentencepiece tokenizer.
  * @param {SentencePieceTokenizer} tokenizer
  * @param {object[]} array Array of objects to tokenize
- * @returns {Promise<number>} Number of tokens
+ * @param {string} [namespace] Optional cache namespace for LRU token-count caching
+ * @returns {Promise<{count: number, estimated: boolean}>} Number of tokens, and whether it is an estimate
  */
-async function countSentencepieceArrayTokens(tokenizer, array) {
+async function countSentencepieceArrayTokens(tokenizer, array, namespace = undefined) {
     // SillyBunny: Use convertClaudePrompt for consistent token counting across all tokenizers.
     // The previous implementation using Object.values().join('\n\n') overcounted tokens by
     // including metadata (role, name, tool_calls) and adding separators between every value.
     // This caused false "Pre-generation intercepts exceed context" errors at large context sizes.
     const convertedPrompt = convertClaudePrompt(array, false, '', false, false, '', false);
-    // SillyBunny: serve repeat counts from the lightweight JS count cache even after WASM eviction.
-    const cacheKey = tokenizer?.residencyKey && convertedPrompt.length <= TOKEN_COUNT_CACHE_MAX_TEXT_LENGTH
-        ? buildTokenCountCacheKey(tokenizer.residencyKey, convertedPrompt)
-        : null;
-    if (cacheKey) {
-        const cached = getCachedTokenCount(cacheKey);
-        if (cached !== undefined) {
-            return cached;
-        }
+    if (namespace) {
+        return await countCachedSentencepieceText(namespace, tokenizer, convertedPrompt);
     }
     const result = await countSentencepieceTokens(tokenizer, convertedPrompt);
-    if (cacheKey && result.ids.length === result.count && (convertedPrompt.length === 0 || result.ids.length > 0)) {
-        setCachedTokenCount(cacheKey, result.count);
-    }
-    return result.count;
+    return { count: result.count, estimated: result.estimated === true };
 }
 
-async function getTiktokenChunks(tokenizer, ids) {
+/**
+ * Decodes each Tiktoken token ID into its display chunk synchronously.
+ * @param {import('tiktoken').Tiktoken} tokenizer Tiktoken instance
+ * @param {ArrayLike<number>} ids Token IDs
+ * @returns {string[]} Token chunks
+ */
+function getTiktokenChunks(tokenizer, ids) {
+    // SillyBunny: tokenizer.decode is synchronous; drop per-token await and reuse one Uint32Array(1).
     const decoder = new TextDecoder();
-    const chunks = [];
+    const chunks = new Array(ids.length);
+    const singleId = new Uint32Array(1);
 
     for (let i = 0; i < ids.length; i++) {
-        const id = ids[i];
-        const chunkTextBytes = await tokenizer.decode(new Uint32Array([id]));
-        const chunkText = decoder.decode(chunkTextBytes);
-        chunks.push(chunkText);
+        singleId[0] = ids[i];
+        const chunkTextBytes = tokenizer.decode(singleId);
+        chunks[i] = decoder.decode(chunkTextBytes);
     }
 
     return chunks;
@@ -1105,31 +1333,53 @@ export function getTokenizerModel(requestModel) {
     return 'gpt-3.5-turbo';
 }
 
-// SillyBunny: the next eviction frees the encoder, so use it before the caller waits for I/O or a
-// timer (see TokenizerResidencyManager.evict()).
-export function getTiktokenTokenizer(model) {
-    const residencyKey = `tiktoken:${model}`;
-    if (tokenizersCache[model]) {
-        // SillyBunny: refresh residency timestamp on reuse.
-        tokenizerResidencyManager.touch(residencyKey, () => disposeTiktokenModel(model));
-        return tokenizersCache[model];
+/**
+ * Resolves the canonical Tiktoken encoding name for a model when known.
+ * @param {any} tiktokenMod Loaded tiktoken module
+ * @param {string} model Model name
+ * @returns {string|null} Encoding name or null if unknown
+ */
+function resolveTiktokenEncoding(tiktokenMod, model) {
+    if (typeof tiktokenMod.get_encoding_name_for_model === 'function') {
+        try {
+            return tiktokenMod.get_encoding_name_for_model(model);
+        } catch {
+            return null;
+        }
     }
-
-    const tokenizer = tiktoken.encoding_for_model(model);
-    console.info('Instantiated the tokenizer for', model);
-    tokenizersCache[model] = tokenizer;
-    // SillyBunny: track resident Tiktoken WASM instance so eviction/idle TTL calls .free().
-    tokenizerResidencyManager.touch(residencyKey, () => disposeTiktokenModel(model));
-    return tokenizer;
+    return null;
 }
 
-// SillyBunny: release Tiktoken WASM encoder memory cleanly when evicted from residency.
-function disposeTiktokenModel(model) {
-    const tokenizer = tokenizersCache[model];
+/**
+ * Gets or instantiates a Tiktoken tokenizer keyed by its canonical encoding name.
+ * @param {any} tiktokenMod Loaded tiktoken module
+ * @param {string} model Model name
+ * @returns {{ tokenizer: import('tiktoken').Tiktoken, encoding: string }}
+ */
+function getTiktokenTokenizerWithEncoding(tiktokenMod, model) {
+    // SillyBunny: key Tiktoken cache by encoding (o200k_base, cl100k_base, ...) so models
+    // sharing an encoding reuse one instance instead of duplicating ~10 MB BPE tables per model name.
+    const encoding = resolveTiktokenEncoding(tiktokenMod, model);
+    const cacheKey = encoding ?? model;
+    if (!tokenizersCache[cacheKey]) {
+        tokenizersCache[cacheKey] = encoding
+            ? tiktokenMod.get_encoding(encoding)
+            : tiktokenMod.encoding_for_model(model);
+        console.info('Instantiated the tokenizer for', cacheKey);
+    }
+    // SillyBunny: residency is tracked per cache entry, not per model, because models that share an encoding
+    // share one WASM instance. Eviction removes the entry first, so a later lookup builds a fresh encoder.
+    tokenizerResidencyManager.touch(`tiktoken:${cacheKey}`, () => disposeTiktokenCacheEntry(cacheKey));
+    return { tokenizer: tokenizersCache[cacheKey], encoding: cacheKey };
+}
+
+// SillyBunny: release Tiktoken WASM encoder memory when it is evicted from residency.
+function disposeTiktokenCacheEntry(cacheKey) {
+    const tokenizer = tokenizersCache[cacheKey];
     if (!tokenizer) {
         return;
     }
-    delete tokenizersCache[model];
+    delete tokenizersCache[cacheKey];
     try {
         tokenizer.free?.();
     } catch {
@@ -1138,8 +1388,25 @@ function disposeTiktokenModel(model) {
 }
 
 /**
+ * Lazily loads tiktoken via dynamic import and returns the encoding-cached tokenizer.
+ * @param {string} model Model name
+ * @returns {Promise<{ tokenizer: import('tiktoken').Tiktoken, encoding: string }>}
+ */
+async function getTiktokenTokenizerAsync(model) {
+    const tiktokenMod = await loadTiktokenModule();
+    return getTiktokenTokenizerWithEncoding(tiktokenMod, model);
+}
+
+// SillyBunny: the next eviction frees the encoder, so use it before the caller waits for I/O or a
+// timer (see TokenizerResidencyManager.evict()).
+export function getTiktokenTokenizer(model) {
+    const tiktokenMod = loadTiktokenModuleSync();
+    return getTiktokenTokenizerWithEncoding(tiktokenMod, model).tokenizer;
+}
+
+/**
  * Counts the tokens for the given messages using the WebTokenizer and Claude prompt conversion.
- * @param {Tokenizer} tokenizer Web tokenizer
+ * @param {import('@agnai/web-tokenizers').Tokenizer|ClaudeTokenizerInstance} tokenizer Web tokenizer
  * @param {object[]} messages Array of messages
  * @returns {number} Number of tokens
  */
@@ -1153,6 +1420,28 @@ export function countWebTokenizerTokens(tokenizer, messages) {
 
     const count = tokenizer.encode(jsonBody).length;
     return count;
+}
+
+/**
+ * Counts tokens for messages with a WebTokenizer using the bounded LRU cache and in-flight dedupe.
+ * A cache hit never loads the tokenizer, so a disposed WASM instance stays unloaded until a miss needs it.
+ * @param {string} namespace Cache namespace for this web tokenizer
+ * @param {WebTokenizer|ClaudeTokenizer} tokenizerWrapper Lazily loaded web tokenizer
+ * @param {string} label Tokenizer name for the load failure message
+ * @param {object[]} messages Array of messages
+ * @returns {Promise<{count: number, estimated: boolean}>} Token count, and whether it is an estimate
+ */
+async function countCachedWebTokenizerTokens(namespace, tokenizerWrapper, label, messages) {
+    const jsonBody = messages.flatMap(x => Object.values(x)).join('\n\n');
+    const cached = peekCachedTokenCount(namespace, jsonBody);
+    if (cached !== undefined) {
+        return { count: cached, estimated: false };
+    }
+
+    const instance = await tokenizerWrapper.get();
+    if (!instance) throw new Error(`Failed to load the ${label} tokenizer`);
+
+    return { count: await getCachedTokenCount(namespace, jsonBody, async () => instance.encode(jsonBody).length), estimated: false };
 }
 
 /**
@@ -1174,8 +1463,11 @@ function createSentencepieceEncodingHandler(tokenizer) {
 
             const text = request.body.text || '';
             const instance = await tokenizer?.get();
-            const { ids, count } = await countSentencepieceTokens(tokenizer, text);
-            const chunks = instance?.encodePieces(text);
+            if (!instance) {
+                return response.send({ ids: [], count: guesstimate(text), chunks: undefined });
+            }
+
+            const { ids, count, chunks } = tokenizer.encodeWithChunks(instance, text);
             return response.send({ ids, count, chunks });
         } catch (error) {
             console.error(error);
@@ -1204,8 +1496,8 @@ function createSentencepieceDecodingHandler(tokenizer) {
             const ids = request.body.ids || [];
             const instance = await tokenizer?.get();
             if (!instance) throw new Error('Failed to load the Sentencepiece tokenizer');
-            const ops = ids.map(id => instance.decodeIds([id]));
-            const chunks = await Promise.all(ops);
+            // SillyBunny: decodeIds is synchronous; skip allocating per-token Promises for Promise.all.
+            const chunks = ids.map(id => instance.decodeIds([id]));
             const text = chunks.join('');
             return response.send({ text, chunks });
         } catch (error) {
@@ -1233,9 +1525,11 @@ function createTiktokenEncodingHandler(modelId) {
             }
 
             const text = request.body.text || '';
-            const tokenizer = getTiktokenTokenizer(modelId);
-            const tokens = Object.values(tokenizer.encode(text));
-            const chunks = await getTiktokenChunks(tokenizer, tokens);
+            const { tokenizer } = await getTiktokenTokenizerAsync(modelId);
+            // SillyBunny: use Array.from instead of Object.values on Uint32Array and call sync getTiktokenChunks.
+            const encoded = tokenizer.encode(text);
+            const tokens = Array.from(encoded);
+            const chunks = getTiktokenChunks(tokenizer, encoded);
             return response.send({ ids: tokens, count: tokens.length, chunks });
         } catch (error) {
             console.error(error);
@@ -1262,7 +1556,7 @@ function createTiktokenDecodingHandler(modelId) {
             }
 
             const ids = request.body.ids || [];
-            const tokenizer = getTiktokenTokenizer(modelId);
+            const { tokenizer } = await getTiktokenTokenizerAsync(modelId);
             const textBytes = tokenizer.decode(new Uint32Array(ids));
             const text = new TextDecoder().decode(textBytes);
             return response.send({ text });
@@ -1519,106 +1813,84 @@ router.post('/openai/decode', async function (req, res) {
  * @param {string} model Resolved tokenizer model
  * @param {string} queryModel Raw model string from the request query
  * @param {object[]} messages Messages to count
- * @returns {Promise<number>} Token count
+ * @returns {Promise<{count: number, estimated: boolean}>} Token count, and whether it is not an exact count: a length
+ * estimate, or a count that leaves out text that the tokenizer could not encode
  */
-// SillyBunny: reuse lightweight JS token count cache for WebTokenizer chat counts across WASM evictions.
-async function countCachedWebTokenizerMessages(tokenizerWrapper, label, messages) {
-    const jsonBody = messages.flatMap(x => Object.values(x)).join('\n\n');
-    const cacheKey = jsonBody.length <= TOKEN_COUNT_CACHE_MAX_TEXT_LENGTH
-        ? buildTokenCountCacheKey(tokenizerWrapper.residencyKey, jsonBody)
-        : null;
-    if (cacheKey) {
-        const cached = getCachedTokenCount(cacheKey);
-        if (cached !== undefined) {
-            return cached;
-        }
-    }
-    const instance = await tokenizerWrapper.get();
-    if (!instance) throw new Error(`Failed to load the ${label} tokenizer`);
-    const count = instance.encode(jsonBody).length;
-    if (cacheKey) {
-        setCachedTokenCount(cacheKey, count);
-    }
-    return count;
-}
-
 async function countOpenAIChatTokens(model, queryModel, messages) {
-    // SillyBunny: route web tokenizers through the lightweight JS count cache so evicted WASM stays cold on cache hits.
     if (model === 'claude') {
-        return await countCachedWebTokenizerMessages(claude_tokenizer, 'Claude', messages);
+        return await countCachedWebTokenizerTokens('web:claude', claude_tokenizer, 'Claude', messages);
     }
 
     if (model === 'llama3' || model === 'llama-3') {
-        return await countCachedWebTokenizerMessages(llama3_tokenizer, 'Llama3', messages);
+        return await countCachedWebTokenizerTokens('web:llama3', llama3_tokenizer, 'Llama3', messages);
     }
 
     if (model === 'llama') {
-        return await countSentencepieceArrayTokens(spp_llama, messages);
+        return await countSentencepieceArrayTokens(spp_llama, messages, 'sp:llama');
     }
 
     if (model === 'mistral') {
-        return await countSentencepieceArrayTokens(spp_mistral, messages);
+        return await countSentencepieceArrayTokens(spp_mistral, messages, 'sp:mistral');
     }
 
     if (model === 'yi') {
-        return await countSentencepieceArrayTokens(spp_yi, messages);
+        return await countSentencepieceArrayTokens(spp_yi, messages, 'sp:yi');
     }
 
     if (model === 'gemma' || model === 'gemini') {
-        return await countSentencepieceArrayTokens(spp_gemma, messages);
+        return await countSentencepieceArrayTokens(spp_gemma, messages, 'sp:gemma');
     }
 
     if (model === 'jamba') {
-        return await countSentencepieceArrayTokens(spp_jamba, messages);
+        return await countSentencepieceArrayTokens(spp_jamba, messages, 'sp:jamba');
     }
 
     if (model === 'qwen2') {
-        return await countCachedWebTokenizerMessages(qwen2Tokenizer, 'Qwen2', messages);
+        return await countCachedWebTokenizerTokens('web:qwen2', qwen2Tokenizer, 'Qwen2', messages);
     }
 
     if (model === 'command-r') {
-        return await countCachedWebTokenizerMessages(commandRTokenizer, 'Command-R', messages);
+        return await countCachedWebTokenizerTokens('web:command-r', commandRTokenizer, 'Command-R', messages);
     }
 
     if (model === 'command-a') {
-        return await countCachedWebTokenizerMessages(commandATokenizer, 'Command-A', messages);
+        return await countCachedWebTokenizerTokens('web:command-a', commandATokenizer, 'Command-A', messages);
     }
 
     if (model === 'nemo') {
-        return await countCachedWebTokenizerMessages(nemoTokenizer, 'Nemo', messages);
+        return await countCachedWebTokenizerTokens('web:nemo', nemoTokenizer, 'Nemo', messages);
     }
 
     if (model === 'deepseek') {
-        return await countCachedWebTokenizerMessages(deepseekTokenizer, 'DeepSeek', messages);
+        return await countCachedWebTokenizerTokens('web:deepseek', deepseekTokenizer, 'DeepSeek', messages);
     }
 
     const tokensPerName = queryModel.includes('gpt-3.5-turbo-0301') ? -1 : 1;
     const tokensPerMessage = queryModel.includes('gpt-3.5-turbo-0301') ? 4 : 3;
     const tokensPadding = 3;
 
-    // SillyBunny: defer instantiating Tiktoken WASM until a string misses the lightweight JS count cache.
-    let tokenizer = null;
+    const tiktokenMod = await loadTiktokenModule();
+    const cacheNamespace = `tiktoken:${resolveTiktokenEncoding(tiktokenMod, model) ?? model}`;
+
+    // A pass that only hits the count cache must not reload a WASM encoder that residency eviction disposed.
+    // Loading it here, outside the per-message try block, also keeps a failed load an error of the whole count.
+    /** @type {import('tiktoken').Tiktoken|null} */
+    let tokenizer = hasUncachedTiktokenValue(cacheNamespace, messages)
+        ? getTiktokenTokenizerWithEncoding(tiktokenMod, model).tokenizer
+        : null;
+    const getTokenizer = () => tokenizer ??= getTiktokenTokenizerWithEncoding(tiktokenMod, model).tokenizer;
 
     let num_tokens = 0;
+    let estimated = false;
 
     for (const msg of messages) {
         try {
             num_tokens += tokensPerMessage;
             for (const [key, value] of Object.entries(msg)) {
-                if (typeof value === 'string' && value.length <= TOKEN_COUNT_CACHE_MAX_TEXT_LENGTH) {
-                    const cacheKey = buildTokenCountCacheKey(`tiktoken:${model}`, value);
-                    const cached = getCachedTokenCount(cacheKey);
-                    if (cached !== undefined) {
-                        num_tokens += cached;
-                    } else {
-                        tokenizer ??= getTiktokenTokenizer(model);
-                        const encodedLength = tokenizer.encode(value).length;
-                        setCachedTokenCount(cacheKey, encodedLength);
-                        num_tokens += encodedLength;
-                    }
+                if (typeof value === 'string') {
+                    num_tokens += await getCachedTokenCount(cacheNamespace, value, async () => getTokenizer().encode(value).length);
                 } else {
-                    tokenizer ??= getTiktokenTokenizer(model);
-                    num_tokens += tokenizer.encode(value).length;
+                    num_tokens += getTokenizer().encode(value).length;
                 }
                 if (key == 'name') {
                     num_tokens += tokensPerName;
@@ -1626,6 +1898,7 @@ async function countOpenAIChatTokens(model, queryModel, messages) {
             }
         } catch {
             console.warn('Error tokenizing message:', msg);
+            estimated = true;
         }
     }
     num_tokens += tokensPadding;
@@ -1636,7 +1909,148 @@ async function countOpenAIChatTokens(model, queryModel, messages) {
         num_tokens += 9;
     }
 
-    return num_tokens;
+    // not needed for cached tokenizers
+    //tokenizer.free();
+
+    return { count: num_tokens, estimated };
+}
+
+// SillyBunny: a pass that only hits the token-count LRU must not reload a disposed Tiktoken encoder.
+/**
+ * Tells whether counting the messages needs the tokenizer itself: true when any value is not a cached string.
+ * @param {string} namespace Canonical cache namespace
+ * @param {object[]} messages Messages to count
+ * @returns {boolean}
+ */
+function hasUncachedTiktokenValue(namespace, messages) {
+    for (const msg of messages) {
+        if (!msg || typeof msg !== 'object') {
+            return true;
+        }
+        for (const value of Object.values(msg)) {
+            if (typeof value !== 'string' || peekCachedTokenCount(namespace, value) === undefined) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Counts a single batch entry with LRU caching, isolating per-entry errors (such as disallowed
+ * Tiktoken special tokens like `<|endoftext|>`) to an uncached guesstimate fallback so one entry
+ * cannot fail the rest of the batch.
+ * @param {string} namespace Canonical cache namespace
+ * @param {string} text Text to count
+ * @param {() => Promise<number>} compute Async token-count computation
+ * @returns {Promise<{count: number, estimated: boolean}>} Token count, and whether it is an estimate
+ */
+async function countBatchEntry(namespace, text, compute) {
+    try {
+        return { count: await getCachedTokenCount(namespace, text, compute), estimated: false };
+    } catch (error) {
+        console.warn('Error counting batch token entry, using fallback estimation:', error?.message ?? error);
+        return { count: guesstimate(text), estimated: true };
+    }
+}
+
+/**
+ * Estimates the count of every text, for a tokenizer that is not available.
+ * @param {string[]} texts Texts to count
+ * @returns {{count: number, estimated: boolean}[]}
+ */
+function estimateBatchTexts(texts) {
+    return texts.map(text => ({ count: guesstimate(text), estimated: true }));
+}
+
+/**
+ * Counts tokens for a batch of plain text strings for a requested model using the bounded LRU cache.
+ * @param {string} rawModel Requested model string
+ * @param {string[]} texts Texts to count
+ * @returns {Promise<{count: number, estimated: boolean}[]>} Token counts in input order, each with whether it is an estimate
+ */
+async function countBatchTexts(rawModel, texts) {
+    if (texts.length === 0) {
+        return [];
+    }
+
+    const normalizedRaw = String(rawModel || '').trim();
+    const lowerRaw = normalizedRaw.toLowerCase();
+    if (lowerRaw === 'nerdstash_v2') {
+        const instance = await spp_nerd_v2.get();
+        if (!instance) return estimateBatchTexts(texts);
+        return Promise.all(texts.map(text => countBatchEntry('sp:nerdstash_v2', text, async () => instance.encodeIds(text).length)));
+    }
+    if (lowerRaw === 'nerdstash') {
+        const instance = await spp_nerd.get();
+        if (!instance) return estimateBatchTexts(texts);
+        return Promise.all(texts.map(text => countBatchEntry('sp:nerdstash', text, async () => instance.encodeIds(text).length)));
+    }
+    if (lowerRaw === 'gpt2') {
+        const { tokenizer, encoding } = await getTiktokenTokenizerAsync('gpt2');
+        const namespace = `tiktoken:${encoding}`;
+        return Promise.all(texts.map(text => countBatchEntry(namespace, text, async () => tokenizer.encode(text).length)));
+    }
+
+    const model = getTokenizerModel(normalizedRaw);
+
+    /** @type {Record<string, SentencePieceTokenizer>} */
+    const spMap = {
+        llama: spp_llama,
+        mistral: spp_mistral,
+        yi: spp_yi,
+        gemma: spp_gemma,
+        gemini: spp_gemma,
+        jamba: spp_jamba,
+    };
+    if (Object.hasOwn(spMap, model)) {
+        const spTokenizer = spMap[model];
+        const canonical = model === 'gemini' ? 'gemma' : model;
+        const instance = await spTokenizer.get();
+        if (!instance) {
+            return estimateBatchTexts(texts);
+        }
+        const namespace = `sp:${canonical}`;
+        return Promise.all(texts.map(text => countBatchEntry(namespace, text, async () => instance.encodeIds(text).length)));
+    }
+
+    /** @type {Record<string, WebTokenizer|ClaudeTokenizer>} */
+    const webMap = {
+        claude: claude_tokenizer,
+        llama3: llama3_tokenizer,
+        'llama-3': llama3_tokenizer,
+        qwen2: qwen2Tokenizer,
+        'command-r': commandRTokenizer,
+        'command-a': commandATokenizer,
+        nemo: nemoTokenizer,
+        deepseek: deepseekTokenizer,
+    };
+    if (Object.hasOwn(webMap, model)) {
+        const webTokenizer = webMap[model];
+        const canonical = model === 'llama-3' ? 'llama3' : model;
+        const instance = await webTokenizer.get();
+        if (!instance) {
+            return estimateBatchTexts(texts);
+        }
+        const namespace = `web:${canonical}`;
+        return Promise.all(texts.map(text => countBatchEntry(namespace, text, async () => instance.encode(text).length)));
+    }
+
+    const { tokenizer, encoding } = await getTiktokenTokenizerAsync(model);
+    const namespace = `tiktoken:${encoding}`;
+    return Promise.all(texts.map(text => countBatchEntry(namespace, text, async () => tokenizer.encode(text).length)));
+}
+
+/**
+ * Builds the answer of `/openai/count?per_message=1`. `estimated` is added only when a count is an estimate.
+ * @param {{count: number, estimated: boolean}[]} results Count of each message, and whether it is an estimate
+ * @returns {{token_counts: number[], estimated?: boolean[]}}
+ */
+function createPerMessageAnswer(results) {
+    const answer = { 'token_counts': results.map(result => result.count) };
+    return results.some(result => result.estimated)
+        ? { ...answer, estimated: results.map(result => result.estimated) }
+        : answer;
 }
 
 router.post('/openai/count', async function (req, res) {
@@ -1651,25 +2065,75 @@ router.post('/openai/count', async function (req, res) {
         // history one message at a time can prime its cache in a single request. Each entry
         // is counted exactly as a single-message request would be, which keeps the values
         // interchangeable with the ones the unbatched path caches.
+        // The answer also carries `estimated`, one boolean per count, when a count is an estimate and not an exact
+        // count, so a caller does not keep it as an exact one. A caller that does not know the field ignores it.
         if (req.query.per_message) {
-            const token_counts = [];
+            const results = [];
             for (const message of req.body) {
-                token_counts.push(await countOpenAIChatTokens(model, queryModel, [message]));
+                results.push(await countOpenAIChatTokens(model, queryModel, [message]));
             }
-            return res.send({ 'token_counts': token_counts });
+            return res.send(createPerMessageAnswer(results));
         }
 
-        const num_tokens = await countOpenAIChatTokens(model, queryModel, req.body);
+        const { count: num_tokens } = await countOpenAIChatTokens(model, queryModel, req.body);
         res.send({ 'token_count': num_tokens });
     } catch (error) {
         console.error('An error counting tokens, using fallback estimation method', error);
         if (req.query.per_message && Array.isArray(req.body)) {
-            const token_counts = req.body.map(message => guesstimate(JSON.stringify(message)));
-            return res.send({ 'token_counts': token_counts });
+            return res.send(createPerMessageAnswer(req.body.map(message => ({ count: guesstimate(JSON.stringify(message)), estimated: true }))));
         }
         const jsonBody = JSON.stringify(req.body);
         const num_tokens = guesstimate(jsonBody);
         res.send({ 'token_count': num_tokens });
+    }
+});
+
+// SillyBunny: batch plain-text token counting endpoint backed by the encoding-keyed LRU cache
+// and in-flight deduplication so callers can count many strings in a single round trip.
+router.post('/count-batch', async function (req, res) {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        return res.status(400).send({ error: 'Invalid request body' });
+    }
+
+    const { model, texts } = req.body;
+    if (model !== undefined && typeof model !== 'string') {
+        return res.status(400).send({ error: 'model must be a string' });
+    }
+
+    if (!Array.isArray(texts)) {
+        return res.status(400).send({ error: 'texts must be an array of strings' });
+    }
+
+    if (texts.length > COUNT_BATCH_MAX_TEXTS) {
+        return res.status(400).send({ error: `texts exceeds maximum batch size of ${COUNT_BATCH_MAX_TEXTS}` });
+    }
+
+    let totalChars = 0;
+    for (let i = 0; i < texts.length; i++) {
+        const text = texts[i];
+        if (typeof text !== 'string') {
+            return res.status(400).send({ error: 'Each entry in texts must be a string' });
+        }
+        if (text.length > COUNT_BATCH_MAX_TEXT_LENGTH) {
+            return res.status(400).send({ error: `Text entry exceeds maximum length of ${COUNT_BATCH_MAX_TEXT_LENGTH}` });
+        }
+        totalChars += text.length;
+        if (totalChars > COUNT_BATCH_MAX_TOTAL_CHARS) {
+            return res.status(400).send({ error: `Batch exceeds maximum total size of ${COUNT_BATCH_MAX_TOTAL_CHARS} characters` });
+        }
+    }
+
+    // `estimated` holds one boolean per count and is added only when a count is an estimate and not an exact count,
+    // so a caller does not keep it as an exact one. A caller that does not know the field ignores it.
+    const createAnswer = results => results.some(result => result.estimated)
+        ? { counts: results.map(result => result.count), estimated: results.map(result => result.estimated) }
+        : { counts: results.map(result => result.count) };
+
+    try {
+        return res.send(createAnswer(await countBatchTexts(model || '', texts)));
+    } catch (error) {
+        console.error('An error counting batch tokens, using fallback estimation method', error);
+        return res.send(createAnswer(estimateBatchTexts(texts)));
     }
 });
 
