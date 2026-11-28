@@ -50,6 +50,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-26: root and tests lint, Jest unit suites (`perf-shell-css-and-large-lists.test.js`). |
 | Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `public/script.js` and `public/scripts/bookmarks.js` along with the matching listeners in `public/scripts/sillybunny-tabs.js`. No saved user data changes. |
 | Last reviewed | 2026-11-26, PR #1035 (Performance Optimization Series: PR 7). |
+
 ### Shared `ViewportCoordinator` subscription in `browser-fixes.js` and `power-user.js`
 | Field | Value |
 | --- | --- |
@@ -3021,19 +3022,19 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
 | Owner | `TODO(copy)` |
 
-### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
+### `public/script.js` - Continue saves stored message text
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` (`openFilePopup()`, `editAttachment()`, `downloadAttachment()`, `moveAttachment()`). |
-| Area | Chat and Data Bank attachment viewing, editing, downloading and moving when the attachment file cannot be fetched. |
-| Divergence reason | The port of upstream SillyTavern PR #6113 (merge `836753271`, in upstream `staging` since 2026-11-15) matches upstream in `getFileAttachment()` and `appendFileContent()`. Upstream's `getFileAttachment()` now resolves to `undefined` after a failed fetch, where the `TypeError` of `toastr.error(error)` used to reject it. Upstream's four callers above do not check the result: `moveAttachment()` deletes the original and uploads `new File([undefined])`, whose text is "undefined", and `editAttachment()` replaces the original with the edit text or a renamed "undefined". SillyBunny keeps a `typeof ... !== 'string'` return in each of the four. |
-| Target seam | The first line after each `getFileAttachment()` call in the four functions. |
-| Adapter shape | Four `if (typeof <content> !== 'string') { return; }` blocks, each marked `SillyBunny:`. The check is `typeof`, so an empty attachment still opens, downloads and moves. The other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError` of an `undefined` text and shows a toast. |
-| Protecting tests | `tests/attachment-fetch-resilience.test.js` (one test for each guard; each fails when only that guard is removed). |
-| Validation | 2026-11-28: `npx eslint public/scripts/chats.js`, `npx eslint attachment-fetch-resilience.test.js` in `tests/`, `npm run test:unit -- attachment-fetch-resilience.test.js in-chat-agents-generation-ui-wiring.test.js`, `npm run check:frontend-budgets`. |
-| Rollback path | Remove the four `typeof` blocks in `public/scripts/chats.js` and the matching tests. Stored chats and files in `user/files` are untouched. Drop this entry if a later upstream sync adds equivalent checks. |
-| Last reviewed | 2026-11-28, PR #1054 review (compared with upstream `836753271`). |
-| Owner | Core frontend and chat data integrator. |
+| File | `public/script.js` (`Generate()`: the `coreChat` map, both Continue prefix assignments, and the two removed `promptReasoning.removePrefix(continue_mag)` calls). |
+| Area | Continue generation persistence when prompt-only regex, attachments, media titles, or prompt reasoning alter the prompt copy. |
+| Divergence reason | The port of upstream SillyTavern PR #6130 (merge `c39479adc`, in upstream `staging` since 2026-11-15) matches upstream except for the source of `original_mes`: `chatItem.mes` instead of upstream's `message`. Upstream's `message` is the stored text before any regex. In SillyBunny the local `message` of the `coreChat` map is the prompt source: the substituted first message (`firstPromptMessage`, which SillyBunny does not write back to `chat[0].mes`), an empty string for a hidden companion history host, and the output of the in-chat agent regex scripts. Using it would save those values over the stored message on Continue. |
+| Target seam | `Generate()` in `public/script.js`. |
+| Adapter shape | One line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns, marked `SillyBunny:`. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. |
+| Protecting tests | `tests/story-mode-request-controls.test.js` (`Continue preserves stored message text`: OpenAI non-streaming, text completion non-streaming and streaming, in-chat agent regex, first message with a macro). All five fail without the change. |
+| Validation | 2026-11-28: `npx eslint public/script.js`, `npx eslint story-mode-request-controls.test.js` in `tests/`, `npm run test:unit -- story-mode-request-controls.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls in `public/script.js`, and remove the five Continue tests from `tests/story-mode-request-controls.test.js`. Stored chats are unchanged. |
+| Last reviewed | 2026-11-28, PR #1052 review (compared with upstream `c39479adc`). |
+| Owner | Core frontend and generation runtime integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors
 | Field | Value |
@@ -3118,6 +3119,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Remove the two `await` keywords and the marker comments in `public/script.js`, and revert `sillybunny-settings-sync.js` to a function that returns the canonical JSON string. No stored settings format or sync contract changes, because the fingerprint stays in page memory. |
 | Last reviewed | 2026-11-27, PR #1019 review fix for the settings sync fingerprint. |
 | Owner | Frontend performance integrator. |
+
 ### Lazy heavy routers, lazy heavy dependencies, and hot API scaling
 | Field | Value |
 | --- | --- |
@@ -3159,6 +3161,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked streaming reference collector, `collectConversationModeReferences()`, and mobile thumbnail directory checks in `src/endpoints/data-maid.js` to restore upstream's `#parseAllChats`/`#parseAllMetadata` scans. No saved user data formats change. |
 | Last reviewed | 2026-11-26, PR #1032 Wave-1 follow-up. |
 | Owner | Server runtime integrator. |
+
 ### `public/scripts/utils.js`, `public/scripts/dom-handlers.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/dynamic-styles.js`, and `public/index.html` - compositor scroll and deferred CSS priority
 | Field | Value |
 | --- | --- |
@@ -3171,6 +3174,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-27: `npm run lint`, `npm run lint --prefix tests`, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`, and focused Jest unit suites (`--maxWorkers=2`) after rebasing onto PR #1047. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 5 listed files and remove `tests/unit/perf-compositor-scroll-and-preload.test.js`. No persisted settings or user data formats change. |
 | Last reviewed | 2026-11-27, PR #1033 (rebased onto PR #1047). |
+
 ### Streaming, reasoning, sanitization, and `#chat` observer hot-path hardening (PR #1034)
 | Field | Value |
 | --- | --- |
@@ -3226,6 +3230,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 9 listed upstream-origin files (plus the companion SillyBunny-owned updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js`, and `in-chat-agents/index.js`) and remove `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. No persisted settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless if left behind. |
 | Last reviewed | 2026-11-26, PR #1038. |
 | Owner | Frontend runtime integrator. |
+
 ### `src/middleware/webpack-serve.js` - prebuilt vendor bundle seeding
 | Field | Value |
 | --- | --- |
@@ -3266,6 +3271,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-26 (fresh install, container startup): `bash -n scripts/self-update.sh docker/docker-entrypoint.sh`, root and `tests/` ESLint, Jest unit suites (`perf-cross-platform-launchers.test.js`, `sillybunny-launcher-smol.test.js`, `perf-seed-release-assets.test.js`). 2026-11-27 (no Docker daemon): the `RUN` step run with `/bin/sh -c` in a scratch copy of the tree, as it is (exit status 0, 2,730 files in `dist/frontend`) and with the frontend build replaced by `false` (exit status 0, one line naming exit code 1, no `dist/frontend`). |
 | Rollback path | Restore `COPY --chown=bun:bun . ./` before `bun install` and `bun "./docker/build-lib.js"` in `Dockerfile`, and restore `$PREFIX bun run init` in `docker/docker-entrypoint.sh`. No persisted user volume or config format changes. |
 | Last reviewed | 2026-11-26, PR `#1041`. |
+
 ### `webpack.config.js`, `public/scripts/dynamic-styles.js`, `public/scripts/extensions.js`, `default/config.yaml`, and `src/server-main.js` - extension-safe ESM importmap, flattened CSS, and Bun pre-minified `/lib.js` vendors
 | Field | Value |
 | --- | --- |
@@ -3279,6 +3285,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Set `performance.frontendBuild.enabled: false` or `SB_DEV=1` for immediate raw `public/` serving; for full code rollback, revert the marked `SillyBunny:` hunks in the 5 listed files, revert `scripts/build-frontend-assets.js`, `src/frontend-assets.js`, `src/middleware/frontend-assets.js`, and `.github/workflows/release.yml`, and remove `tests/perf-esm-importmap-and-slim-lib.test.js`. Generated `dist/frontend/` artifacts are gitignored and no saved user data changes. |
 | Last reviewed | 2026-11-28, PR #1042 review fixes. |
 | Owner | Runtime and release integrator. |
+
 ### `public/scripts/world-info.js`, `public/scripts/openai.js`, `public/script.js`, `public/scripts/itemized-prompts.js`, `public/scripts/macros/engine/MacroEngine.js`, `public/scripts/macros/definitions/core-macros.js` and `public/scripts/power-user.js` - client TTFT tokenization, pre-send waterfall, and macro/template caching
 | Field | Value |
 | --- | --- |
@@ -3306,6 +3313,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in `src/server-main.js`, `src/endpoints/google.js`, `src/endpoints/backends/chat-completions.js`, `src/util.js`, and the companion helpers in `src/prompt-caching.js`, `src/gemini-long-decode.js`, `src/connection-state-checker.js`, and `src/generation-journal.js`. No stored user credentials, chats, or configuration files change. |
 | Last reviewed | 2026-11-26, Wave-2 Track A (`perf/pr15-ttft-and-kv-cache`). |
 | Owner | Server runtime and provider backend integrator. |
+
 ### `src/endpoints/tokenizers.js` - bounded WASM tokenizer residency and idle disposal
 | Field | Value |
 | --- | --- |
@@ -3375,6 +3383,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 5 listed files (and remove the `/api/stats/increment` route). Legacy `/api/stats/get` and `/api/stats/update` remain intact, and `stats.json` / PNG card formats do not change. |
 | Last reviewed | 2026-11-26, Wave-2 Track B (`perf/pr16-memory-media-platform`). |
 | Owner | Runtime and memory integrator. |
+
 ### `public/scripts/slash-commands/SlashCommandParser.js` and `public/scripts/autocomplete/MacroAutoComplete.js` - O(N) STScript parsing and MacroAutoComplete parse gate
 | Field | Value |
 | --- | --- |
@@ -3416,6 +3425,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in `brands.min.css` and `extensions.js`. No saved user data, locale files, or settings keys change. |
 | Last reviewed | 2026-11-26, Wave-2 Track C (`perf/pr17-ui-smoothness-cold-load`). |
 | Owner | UI shell and performance integrator. |
+
+### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/chats.js` (`openFilePopup()`, `editAttachment()`, `downloadAttachment()`, `moveAttachment()`). |
+| Area | Chat and Data Bank attachment viewing, editing, downloading and moving when the attachment file cannot be fetched. |
+| Divergence reason | The port of upstream SillyTavern PR #6113 (merge `836753271`, in upstream `staging` since 2026-11-15) matches upstream in `getFileAttachment()` and `appendFileContent()`. Upstream's `getFileAttachment()` now resolves to `undefined` after a failed fetch, where the `TypeError` of `toastr.error(error)` used to reject it. Upstream's four callers above do not check the result: `moveAttachment()` deletes the original and uploads `new File([undefined])`, whose text is "undefined", and `editAttachment()` replaces the original with the edit text or a renamed "undefined". SillyBunny keeps a `typeof ... !== 'string'` return in each of the four. |
+| Target seam | The first line after each `getFileAttachment()` call in the four functions. |
+| Adapter shape | Four `if (typeof <content> !== 'string') { return; }` blocks, each marked `SillyBunny:`. The check is `typeof`, so an empty attachment still opens, downloads and moves. The other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError` of an `undefined` text and shows a toast. |
+| Protecting tests | `tests/attachment-fetch-resilience.test.js` (one test for each guard; each fails when only that guard is removed). |
+| Validation | 2026-11-28: `npx eslint public/scripts/chats.js`, `npx eslint attachment-fetch-resilience.test.js` in `tests/`, `npm run test:unit -- attachment-fetch-resilience.test.js in-chat-agents-generation-ui-wiring.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the four `typeof` blocks in `public/scripts/chats.js` and the matching tests. Stored chats and files in `user/files` are untouched. Drop this entry if a later upstream sync adds equivalent checks. |
+| Last reviewed | 2026-11-28, PR #1054 review (compared with upstream `836753271`). |
+| Owner | Core frontend and chat data integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
