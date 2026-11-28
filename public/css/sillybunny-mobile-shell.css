@@ -1001,6 +1001,8 @@ html.sb-ios-keyboard-inset-active #sb-settings-page .sb-shell-panel-scroller {
 @media screen and (max-width: 768px) {
     :root {
         --sb-topbar-primary-height-base: 28px;
+        /* The phone toggles are 44px, as tall as the bar would be on their own, so an active fill would touch the
+           bar's 1px bottom border. The extra height keeps an equal gap above and below the toggles. */
         --sb-topbar-primary-min-height: max(var(--sb-proxy-button-height), calc(var(--sb-mobile-toggle-size) + var(--spacing-sm, 9px)));
         --sb-topbar-stack-gap-base: 2px;
         --sb-topbar-bottom-padding-base: 2px;
