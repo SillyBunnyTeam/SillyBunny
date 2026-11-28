@@ -30,6 +30,7 @@ const markdownItEmoji = markdownItEmojiNs.full ?? markdownItEmojiNs.default ?? m
  *
  * `state.regexScript` is a function applied to the whole message text, as a regex script is, and
  * `state.regexActive` is what `hasApplicableRegexScripts` answers; keep them in step.
+ * `state.externalMediaAllowed` is what `isExternalMediaAllowed` answers, for the sanitiser and the signature.
  * @param {object} [options]
  * @param {'markdown-it' | 'showdown'} [options.engine] Markdown engine
  * @param {object} [options.powerUser] Overrides for the `power_user` settings
@@ -44,6 +45,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         regexScript: (text) => text,
         regexActive: false,
         hooks: false,
+        externalMediaAllowed: false,
         agentScripts: [],
         promptBias: '',
         nonMarkdownStrings: '',
@@ -77,7 +79,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         console,
         css: { parse: parseCss, stringify: stringifyCss },
         removeUnscopableCss,
-        isExternalMediaAllowed: () => false,
+        isExternalMediaAllowed: () => state.externalMediaAllowed,
         DOMPurify,
         HTMLUnknownElement: w.HTMLUnknownElement,
         HTMLMediaElement: w.HTMLMediaElement,
@@ -132,7 +134,8 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
     ]);
     vm.runInContext('addDOMPurifyHooks()', context);
     loadDeclarations(context, 'script.js', [
-        'getDisplayRegexPlacement', 'prepareMessageDisplayText', 'balanceStreamingMarkdown', 'sanitizeMessageHtml',
+        'STREAMING_PARSE_START_TAG_RE', 'STREAMING_INDENTED_QUOTE_RE', 'getDisplayRegexPlacement',
+        'prepareMessageDisplayText', 'balanceStreamingMarkdown', 'sanitizeMessageHtml',
         'messageFormatting', 'getStreamingBlockFormatSignature',
     ]);
 

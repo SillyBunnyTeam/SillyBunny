@@ -82,6 +82,14 @@ const STREAMS = {
     'raw html block with attributes on two lines': '<div\n  class="x">\n\ninside\n\n</div>\n\nafter\n\nlast',
     'table and entities': '| a | b |\n|---|---|\n| &amp; | &lt; |\n\n&amp;amp; &lt;b&gt;\n\nlast\n\nlast two',
     'card script in a later paragraph': 'one\n\ntwo\n\n<script>alert(1)</script>\n\nthree\n\nfour',
+    'noscript element at the start of a block': 'Intro paragraph.\n\n<noscript><p>secret text</p></noscript>\n\nafter one.\n\nafter two.\n\nend.',
+    'noscript element holding only text': 'Intro paragraph.\n\n<noscript>plain secret</noscript>\n\nafter one.\n\nafter two.\n\nend.',
+    'frameset element at the start of a block': 'Intro paragraph.\n\n<frameset><frame></frameset>\n\nafter one.\n\nafter two.\n\nend.',
+    'style element with attributes at the start of a block': 'Intro paragraph.\n\n<style class="a">.a { color: red }</style>\n\nafter one.\n\nafter two.\n\nend.',
+    'style element with a space before the bracket': 'Intro paragraph.\n\n<style >.a { color: red }</style>\n\nafter one.\n\nafter two.\n\nend.',
+    'style element without content': 'Intro paragraph.\n\n<style></style>\n\nafter one.\n\nafter two.\n\nend.',
+    'style element with content in several paragraphs': 'Intro paragraph.\n\n<style>\n.a { color: red }\n\n.b { color: blue }\n</style>\n\nafter one.\n\nafter two.\n\nend.',
+    'table element at the start of a block': 'Intro paragraph.\n\n<table><tr><td>cell</td></tr></table>\n\nafter one.\n\nafter two.\n\nend.',
     'cjk and emoji': '你好。「引用」\n\n😀 family 👨‍👩‍👧 text\n\n“curly” «guillemets»\n\nlast',
 };
 
@@ -244,6 +252,71 @@ describe('the incremental block formatter shows what the whole-message format sh
         }
     });
 
+    // Elements that the HTML parser treats differently at the start of a string than inside body content.
+    const PARSE_START_TAGS = [
+        'html', 'head', 'body', 'title', 'style', 'base', 'link', 'meta', 'noscript', 'frameset', 'frame', 'noframes',
+        'template', 'textarea', 'xmp', 'plaintext', 'tr', 'td', 'th', 'caption', 'col', 'colgroup', 'thead', 'tbody',
+        'tfoot', 'select', 'option', 'optgroup',
+    ];
+    const streamsWithTag = tag => [
+        `Intro paragraph.\n\n<${tag}>inner text here</${tag}>\n\nafter one.\n\nafter two.\n\nend.`,
+        `Intro paragraph.\n\n<${tag} class="a">inner <b>text</b> here\n\nafter one.\n\nafter two.\n\nend.`,
+        `Intro paragraph.\n\n<div><${tag}>nested</${tag}></div>\n\nafter one.\n\nafter two.\n\nend.`,
+        `Intro paragraph.\n\nsome text <${tag}>inner text here</${tag}> more text\n\nafter one.\n\nafter two.\n\nend.`,
+        `Intro paragraph.\n\n- <${tag}>item</${tag}>\n\n- second\n\nafter one.\n\nend.`,
+    ];
+
+    test.each(PARSE_START_TAGS)('<%s> at the start of a block and inside one', (tag) => {
+        const differing = streamsWithTag(tag)
+            .map(document => ({ document, differing: compareEveryTick(pipeline, document).differing }))
+            .filter(result => result.differing.length > 0);
+        expect(differing).toEqual([]);
+    });
+
+    test('formats the whole message while the text holds a noscript, frameset or unencoded style element', () => {
+        expect(pipeline.getSignature('a\n\n<noscript>x</noscript>')).toBeNull();
+        expect(pipeline.getSignature('a\n\n<FRAMESET cols="1">')).toBeNull();
+        expect(pipeline.getSignature('a\n\n< noscript >x')).toBeNull();
+        expect(pipeline.getSignature('a\n\n<style class="a">.a{}</style>')).toBeNull();
+        expect(pipeline.getSignature('a\n\n<style\n>.a{}</style>')).toBeNull();
+        expect(pipeline.getSignature('a\n\n<style></style>')).toBeNull();
+        expect(pipeline.getSignature('a\n\n<style>.a{}</style>')).not.toBeNull();
+        expect(pipeline.getSignature('a\n\n<table><tr><td>x</td></tr></table>')).not.toBeNull();
+        expect(pipeline.getSignature('a\n\nplain text about a noscript tag')).not.toBeNull();
+    });
+
+    test('formats a settled block again when the external media policy changes during the stream', () => {
+        const markdown = 'Intro.\n\n![pic](https://example.com/a.png)\n\nPara three.\n\nPara four';
+        const formatter = createIncrementalBlockFormatter(
+            (block, hooks) => pipeline.format(block, hooks),
+            { getSignature: pipeline.getSignature },
+        );
+        const tick = (text) => {
+            const incremental = pipeline.normalize(formatter.format(text, { isFinal: false }));
+            const whole = pipeline.normalize(pipeline.format(text));
+            return { incremental, whole };
+        };
+
+        try {
+            pipeline.state.externalMediaAllowed = true;
+            const allowed = tick(markdown);
+            expect(allowed.whole).toContain('<img');
+            expect(allowed.incremental).toBe(allowed.whole);
+
+            pipeline.state.externalMediaAllowed = false;
+            const forbidden = tick(`${markdown} more`);
+            expect(forbidden.whole).not.toContain('<img');
+            expect(forbidden.incremental).toBe(forbidden.whole);
+
+            pipeline.state.externalMediaAllowed = true;
+            const allowedAgain = tick(`${markdown} more text`);
+            expect(allowedAgain.whole).toContain('<img');
+            expect(allowedAgain.incremental).toBe(allowedAgain.whole);
+        } finally {
+            pipeline.state.externalMediaAllowed = false;
+        }
+    });
+
     test('uses the whole-message format for every stream with the Showdown engine', async () => {
         const showdownPipeline = await createMessageFormatPipeline({ engine: 'showdown' });
         try {
@@ -252,6 +325,52 @@ describe('the incremental block formatter shows what the whole-message format sh
         } finally {
             showdownPipeline.cleanup();
         }
+    });
+});
+
+describe('the incremental block formatter with the "encode tags" setting on', () => {
+    let pipeline;
+
+    beforeAll(async () => {
+        pipeline = await createMessageFormatPipeline({ powerUser: { encode_tags: true } });
+    });
+
+    afterAll(() => pipeline.cleanup());
+
+    test.each([
+        ['one space', ' '],
+        ['three spaces', '   '],
+        ['a tab', '\t'],
+        ['a no-break space', ' '],
+        ['a space after a line of spaces', '  \n  '],
+    ])('a block that starts with %s and then a quote marker', (_name, indent) => {
+        const document = `First paragraph here.\n\n${indent}> quoted line\n\nThird paragraph.\n\nFourth.`;
+        expect(compareEveryTick(pipeline, document).differing).toEqual([]);
+    });
+
+    test.each([
+        ['a quote marker with indentation in the last block', 'First.\n\nSecond.\n\n  > quoted line that is still going'],
+        ['a quote marker with indentation at the start of the message', '  > quoted\n\nSecond.\n\nThird.\n\nFourth.'],
+        ['an indented quote marker after a line of text in the same block', 'First.\n\nLine one\n  > quoted\n\nThird.\n\nFourth.'],
+        ['an indented quote marker in a list item', '- item\n\n  > quoted\n\n- item two\n\nEnd.'],
+        ['a closing angle bracket in the middle of a line', 'First.\n\na > b and c\n\nThird > fourth.\n\nFifth.'],
+        ['a quote marker in the first column', 'First.\n\n> quoted line\n>\n> more\n\nThird.\n\nFourth.'],
+    ])('%s', (_name, document) => {
+        expect(compareEveryTick(pipeline, document).differing).toEqual([]);
+    });
+
+    test('formats the whole message while a line starts with indentation and a quote marker', () => {
+        expect(pipeline.getSignature('First.\n\n  > quoted\n\nThird.')).toBeNull();
+        expect(pipeline.getSignature('First.\n\n\t> quoted')).toBeNull();
+        expect(pipeline.getSignature('First.\n\n > quoted')).toBeNull();
+        expect(pipeline.getSignature('First.\n\n> quoted\n\nThird. a > b')).not.toBeNull();
+    });
+
+    test('keeps reusing settled blocks for a reply without an indented quote marker', () => {
+        const document = 'The tavern was quiet.\n\n> a quote\n> that continues\n\n"You came back," she said.\n\nFinal paragraph with a > sign.\n\nEnd of the reply.';
+        const { ticks, reusedTicks, differing } = compareEveryTick(pipeline, document);
+        expect(differing).toEqual([]);
+        expect(reusedTicks / ticks).toBeGreaterThan(0.5);
     });
 });
 

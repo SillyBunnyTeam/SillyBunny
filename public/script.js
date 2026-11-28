@@ -4544,12 +4544,26 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
     return sanitizeMessageHtml(mes, sanitizerOverrides);
 }
 
+// SillyBunny: DOMPurify parses each formatted block as a document of its own. A block that starts with one of
+// these elements gets the head insertion modes: `noscript` loses its wrapper and shows its content, `frameset`
+// replaces the body while the parser still allows it, and a `style` element is dropped as head content. Inside the
+// body of the whole message the same markup is parsed as body content. `encodeStyleTags` turns `<style>` with
+// content into `custom-style`, so only a `style` that it leaves alone (attributes, or no content) is listed.
+const STREAMING_PARSE_START_TAG_RE = /<\s*(?:noscript\b|frameset\b|style(?:[\s/]|><\/style))/i;
+
+// SillyBunny: with `encode_tags` on, `messageFormatting` keeps a `>` that follows `^` or `\n\s*`. A block that
+// starts with indentation and `>` has its `\n` in the block before it, so alone its `>` is encoded and the
+// quote is lost.
+const STREAMING_INDENTED_QUOTE_RE = /\n[^\S\n]+>/;
+
 /**
  * SillyBunny: decides whether the streaming renderer may format the settled blocks of a message on their own.
  * Every step of {@link messageFormatting} that reads text outside one block makes the answer `null`: regex
  * scripts, extension hooks, prompt-bias stripping, the one-time replacement of a reasoning marker, and card
- * script capture. The result is re-read on every tick, so a change in these settings during the stream
- * switches that stream to whole-message formatting for as long as it holds.
+ * script capture. So does text whose parse or encoding depends on where its block starts: `noscript`,
+ * `frameset` and unencoded `style` elements, and an indented `>` while `encode_tags` is on. The result is
+ * re-read on every tick, so a change in these settings during the stream switches that stream to whole-message
+ * formatting for as long as it holds.
  * @param {string} source Message text that the next render formats
  * @param {number} messageId Index of the message in the chat array
  * @param {string} name Character name of the message
@@ -4560,6 +4574,9 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
  */
 function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isUser) {
     if (isSystem || isUser || messageId === 0 || MessageFormatter.hasHooks() || containsEmbeddedCardScript(source)) {
+        return null;
+    }
+    if (STREAMING_PARSE_START_TAG_RE.test(source) || (power_user.encode_tags && STREAMING_INDENTED_QUOTE_RE.test(source))) {
         return null;
     }
     // Showdown joins lists, tables and loose text across blank lines in ways that the block scan does not follow.
@@ -4589,6 +4606,7 @@ function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isU
         power_user.auto_fix_generated_markdown ? 1 : 0,
         power_user.encode_tags ? 1 : 0,
         power_user.allow_name2_display ? 1 : 0,
+        isExternalMediaAllowed() ? 1 : 0,
         power_user.markdown_escape_strings ?? '',
     ].join('\0');
 }
