@@ -585,6 +585,7 @@ describe('regex preset match', () => {
                 return Promise.resolve();
             },
             loadRegexScripts: async () => {},
+            getCurrentChatId: () => 'chat',
             reloadCurrentChat: async () => {},
         });
         scripts.set(types.GLOBAL, []);
