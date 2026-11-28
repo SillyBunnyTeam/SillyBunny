@@ -3221,11 +3221,12 @@
                 "api key storage",
                 "where are my api keys",
                 "dataroot",
-                "global mode"
+                "global mode",
+                "host whitelist"
             ],
             "keysecondary": [],
             "comment": "A66 Data folder, accounts and secrets",
-            "content": "User data is under dataRoot (default ./data), in one folder per user; single-user mode uses default-user. Conversation mode keeps its conversations in a conversations folder there. The --global flag uses OS app-data paths instead. Docker maps ./docker/data. Multi-user accounts are off by default (enableUserAccounts: false in config.yaml, editable in Customize ▸ Data & Security ▸ config.yaml Editor; restart after). With accounts on, Data & Security shows Account, Admin Panel (admins only) and Logout. API keys entered in Connections go to secrets.json in the user's folder; the field is blank after saving, and reading values back needs allowKeysExposure: true (default false). By default the server does not listen on the network (listen: false) and uses a whitelist (whitelistMode: true).",
+            "content": "User data is under dataRoot (default ./data), in one folder per user; single-user mode uses default-user. Conversation mode keeps its conversations in a conversations folder there. The --global flag uses OS app-data paths instead. Docker maps ./docker/data. Multi-user accounts are off by default (enableUserAccounts: false in config.yaml, editable in Customize ▸ Data & Security ▸ config.yaml Editor; restart after). With accounts on, Data & Security shows Account, Admin Panel (admins only) and Logout. API keys entered in Connections go to secrets.json in the user's folder; the field is blank after saving, and reading values back needs allowKeysExposure: true (default false). By default the server does not listen on the network (listen: false) and uses a whitelist (whitelistMode: true). A new install also checks the host name in the address (hostWhitelist.enabled: true): localhost, names that end in .localhost and IP addresses always pass, and any other name must be listed in hostWhitelist.hosts. A config.yaml from an older install keeps its own hostWhitelist.enabled value.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3381,11 +3382,12 @@
                 "cors",
                 "insufficient_quota",
                 "out of credits",
-                "fix a connection problem"
+                "fix a connection problem",
+                "host whitelist"
             ],
             "keysecondary": [],
             "comment": "A69 Troubleshooting: connection errors (401, 403, 404, 429, 5xx)",
-            "content": "The error toast shows the provider's own message, under titles such as \"Chat Completion API\", \"Text Completion API\" and \"Text generation error\". For a 401, 403, 404, 429 or 5xx it adds one line on what to try: for 401 or 403, check the API key in Backend ▸ Connections; for 404, check the model and address there; for 429, wait or check your credits with the provider; for 5xx, try again in a few minutes. When the provider sent no text, the toast shows the HTTP reason phrase (for example \"Unauthorized\"); the full provider text is also in Customize ▸ Logs. A 401 may appear as 400. General meanings: 401 or 403, a bad, missing or expired key, wrong permissions or a region or IP block; 404, a wrong Custom endpoint URL, missing /v1 or an unavailable model; 429, a rate limit or no credits; 5xx or 502, the provider is down or unreachable. Test Message is the best first check. A 403 \"Forbidden\" page can come from SillyBunny's own IP whitelist.",
+            "content": "The error toast shows the provider's own message, under titles such as \"Chat Completion API\", \"Text Completion API\" and \"Text generation error\". For a 401, 403, 404, 429 or 5xx it adds one line on what to try: for 401 or 403, check the API key in Backend ▸ Connections; for 404, check the model and address there; for 429, wait or check your credits with the provider; for 5xx, try again in a few minutes. When the provider sent no text, the toast shows the HTTP reason phrase (for example \"Unauthorized\"); the full provider text is also in Customize ▸ Logs. A 401 may appear as 400. General meanings: 401 or 403, a bad, missing or expired key, wrong permissions or a region or IP block; 404, a wrong Custom endpoint URL, missing /v1 or an unavailable model; 429, a rate limit or no credits; 5xx or 502, the provider is down or unreachable. Test Message is the best first check. A 403 \"Forbidden\" page can come from SillyBunny's own IP whitelist, or from its host whitelist when the address uses a host name that hostWhitelist.hosts does not list.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
