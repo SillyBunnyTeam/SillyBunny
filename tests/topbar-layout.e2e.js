@@ -587,6 +587,33 @@ test.describe('top bar on a phone', () => {
         await expect(page.locator('#sb-topbar-title')).toBeVisible();
     });
 
+    for (const compact of [false, true]) {
+        test(`${compact ? 'compact' : 'default'} density: an active toggle keeps room above and below inside the bar's bottom border`, async ({ page }) => {
+            await page.addInitScript(value => localStorage.setItem('sb-compact-mode', String(value)), compact);
+            await bootBar(page, {});
+            await page.locator('#sb-left-shell-toggle').click();
+            await expect(page.locator('#sb-left-shell-toggle')).toHaveClass(/\bis-(open|active|current)\b|sb-settings-active/);
+            // Phone portrait, then a landscape phone that is still under the 768px width of the phone bar.
+            for (const viewport of [{ width: 390, height: 844 }, { width: 667, height: 375 }]) {
+                await page.setViewportSize(viewport);
+                await expect.poll(() => page.evaluate(() => {
+                    const barElement = document.getElementById('top-bar');
+                    const bar = barElement.getBoundingClientRect();
+                    const toggle = document.getElementById('sb-left-shell-toggle').getBoundingClientRect();
+                    const border = parseFloat(getComputedStyle(barElement).borderBottomWidth) || 0;
+                    const above = toggle.top - bar.top;
+                    const below = bar.bottom - border - toggle.bottom;
+                    const problems = [];
+                    if (toggle.height < 44) problems.push(`the toggle is ${toggle.height}px tall, under the 44px touch target`);
+                    if (above < 2) problems.push(`${above}px above the toggle`);
+                    if (below < 2) problems.push(`${below}px between the toggle and the bar's bottom border`);
+                    if (Math.abs(above - (below + border)) > 1) problems.push(`the toggle is off centre (${above}px above, ${below + border}px below)`);
+                    return problems;
+                }), { message: `at ${viewport.width}x${viewport.height}` }).toEqual([]);
+            }
+        });
+    }
+
     test('hides the title when too little of it would show, at the narrowest phone', async ({ page }) => {
         await bootBar(page, { longTitle: true });
         await page.setViewportSize({ width: 320, height: 568 });
