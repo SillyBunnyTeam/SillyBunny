@@ -25,22 +25,13 @@ describe('character import', () => {
     let writeCard;
 
     beforeAll(async () => {
-        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-character-import-'));
-        const directories = {
-            root: tempDir,
-            backups: path.join(tempDir, 'backups'),
-            chats: path.join(tempDir, 'chats'),
-            characters: path.join(tempDir, 'characters'),
-            groupChats: path.join(tempDir, 'group chats'),
-            groups: path.join(tempDir, 'groups'),
-            thumbnailsAvatar: path.join(tempDir, 'thumbnails', 'avatar'),
-            thumbnailsAvatarMobile: path.join(tempDir, 'thumbnails', 'avatar', 'mobile'),
-            worlds: path.join(tempDir, 'worlds'),
-        };
-        for (const directory of Object.values(directories)) {
-            fs.mkdirSync(directory, { recursive: true });
-        }
-        charactersDir = directories.characters;
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-character-import-'));
+        charactersDir = path.join(tempDir, 'characters');
+        const thumbnailsDir = path.join(tempDir, 'thumbnails');
+        const thumbnailsMobileDir = path.join(tempDir, 'thumbnails-mobile');
+        fs.mkdirSync(charactersDir);
+        fs.mkdirSync(thumbnailsDir);
+        fs.mkdirSync(thumbnailsMobileDir);
 
         // Jimp loads its WASM codecs from file URLs, which the server's fetch patch allows
         await import('../src/fetch-patch.js');
@@ -56,8 +47,8 @@ describe('character import', () => {
         app.use(multer({ dest: path.join(tempDir, 'uploads') }).single('avatar'));
         app.use((req, _res, next) => {
             req.user = {
-                profile: { handle: 'test-user' },
-                directories,
+                // SillyBunny: invalidateThumbnail() also clears the mobile thumbnail folder.
+                directories: { characters: charactersDir, thumbnailsAvatar: thumbnailsDir, thumbnailsAvatarMobile: thumbnailsMobileDir },
             };
             next();
         });
@@ -139,5 +130,35 @@ describe('character import', () => {
 
         const imported = await Jimp.read(path.join(charactersDir, 'Newcomer.png'));
         expect(isSameImage(imported, await Jimp.read(DEFAULT_AVATAR_PATH))).toBe(true);
+    });
+    test.each([
+        ['a parent folder', () => '../outside.png'],
+        ['an absolute path', () => path.join(tempDir, 'outside.png')],
+        ['a nested parent path', () => 'nested/../../outside'],
+    ])('a preserved name with %s does not read or write a file outside the characters folder', async (_label, getPreservedName) => {
+        const outsidePath = path.join(tempDir, 'outside.png');
+        const outsideAvatar = new Jimp({ width: 400, height: 600, color: 0x00ff00ff });
+        const outsideBytes = writeCard(await outsideAvatar.getBuffer('image/png'), makeV2Card('Outside', 'Original'));
+        fs.writeFileSync(outsidePath, outsideBytes);
+        fs.rmSync(path.join(charactersDir, 'outside.png'), { force: true });
+
+        expect(await importCharacter('json', makeV2Card('Outside', 'Updated'), getPreservedName())).toBe('outside');
+
+        expect(fs.readFileSync(outsidePath).equals(outsideBytes)).toBe(true);
+        const imported = await Jimp.read(path.join(charactersDir, 'outside.png'));
+        expect(isSameImage(imported, await Jimp.read(DEFAULT_AVATAR_PATH))).toBe(true);
+    });
+
+    test('a preserved name with a null byte is rejected without writing a file', async () => {
+        const before = fs.readdirSync(charactersDir).sort();
+        const formData = new FormData();
+        formData.append('avatar', new Blob([makeV2Card('Zero', 'Updated')]), 'character.json');
+        formData.append('file_type', 'json');
+        formData.append('preserved_name', 'nul\0name');
+
+        const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: formData });
+
+        expect(response.status).toBe(400);
+        expect(fs.readdirSync(charactersDir).sort()).toEqual(before);
     });
 });

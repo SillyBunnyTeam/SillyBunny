@@ -1002,7 +1002,6 @@ function convertWorldInfoToCharacterBook(name, entries, extensions = {}) {
     return result;
 }
 
-// SillyBunny: reuse the existing character avatar when replacing a card from JSON or YAML (ST #6168).
 /**
  * Gets the avatar image for a character imported from a file without an embedded image.
  * Keeps the current avatar if an existing character is being replaced.
