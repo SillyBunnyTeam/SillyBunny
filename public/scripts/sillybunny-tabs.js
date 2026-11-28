@@ -354,18 +354,29 @@ function installSettingsSubpage(shellKey, tabId) {
 
     if (built.observe instanceof HTMLElement) {
         // Extension containers mount over the first seconds after the panel is built, so the list is
-        // rebuilt from the DOM rather than captured once.
+        // rebuilt from the DOM rather than captured once. Coalesce bursts so rapid inserts rebuild once.
+        let rebuildTimer = 0;
         const observer = new MutationObserver(() => {
-            stack.rebuild(() => spec(panel));
-            // The list just changed, so what the tab's search index holds for it is now short of a
-            // row at best. A search taken before an extension finished mounting must not stick.
-            const tab = getShellState(shellKey)?.tabs.get(tabId);
-            if (tab) {
-                tab.searchIndex = null;
+            if (rebuildTimer) {
+                return;
             }
+            rebuildTimer = window.setTimeout(() => {
+                rebuildTimer = 0;
+                stack.rebuild(() => spec(panel));
+                // The list just changed, so what the tab's search index holds for it is now short of a
+                // row at best. A search taken before an extension finished mounting must not stick.
+                const tab = getShellState(shellKey)?.tabs.get(tabId);
+                if (tab) {
+                    tab.searchIndex = null;
+                }
+            }, 50);
         });
         observer.observe(built.observe, { childList: true, subtree: true });
-        stack.observeWith(() => observer.disconnect());
+        stack.observeWith(() => {
+            window.clearTimeout(rebuildTimer);
+            rebuildTimer = 0;
+            observer.disconnect();
+        });
     }
 }
 
@@ -1578,9 +1589,21 @@ const sbState = {
 
 // The attribute is written when the module loads, before the shell exists, so a Window or a settings page that opens first is already laid out the user's way.
 applyContentClampPreference();
-// SillyBunny: the scrollbars of the browser can change while the page is open (a mouse that is plugged in), so a window that is focused again measures them once more.
-syncClassicScrollbars();
-window.addEventListener('focus', () => syncClassicScrollbars(), { passive: true });
+// Scrollbar width matters only for the desktop settings page; defer measurement until settings open and mark dirty on window focus.
+let classicScrollbarsDirty = true;
+function ensureClassicScrollbarsSynced() {
+    if (!classicScrollbarsDirty || isMobileViewport()) {
+        return;
+    }
+    classicScrollbarsDirty = false;
+    syncClassicScrollbars();
+}
+window.addEventListener('focus', () => {
+    classicScrollbarsDirty = true;
+    if (sbSettingsState.open && !isMobileViewport()) {
+        ensureClassicScrollbarsSynced();
+    }
+}, { passive: true });
 
 function normalizeTopbarLabelPart(value, fallback = '') {
     const fallbackValue = SB_TOPBAR_LABEL_PART_IDS.has(fallback) ? fallback : '';
@@ -3192,7 +3215,27 @@ function initChatAvatarVariables() {
     window.clearTimeout(sbState.chatAvatars.retryTimer);
     sbState.chatAvatars.retryTimer = 0;
 
-    const observer = new MutationObserver(() => scheduleChatAvatarVariableUpdate());
+    const observer = new MutationObserver(records => {
+        for (const record of records) {
+            if (record.type === 'attributes') {
+                if (record.target instanceof Element && record.target.closest('.avatar')) {
+                    scheduleChatAvatarVariableUpdate();
+                    return;
+                }
+                continue;
+            }
+            if (record.target === chatContainer) {
+                scheduleChatAvatarVariableUpdate();
+                return;
+            }
+            for (const node of record.addedNodes) {
+                if (node instanceof Element && (node.classList.contains('mes') || node.classList.contains('avatar') || node.closest('.avatar') || node.querySelector?.('.avatar'))) {
+                    scheduleChatAvatarVariableUpdate();
+                    return;
+                }
+            }
+        }
+    });
     observer.observe(chatContainer, {
         childList: true,
         subtree: true,
@@ -3239,6 +3282,7 @@ function applyPaperTextureOpacity() {
     const enabled = sbState.paperTextureEnabled;
     const opacity = enabled ? normalizePaperTextureOpacity(sbState.paperTextureOpacity) / 100 : 0;
     document.documentElement.style.setProperty('--sb-paper-texture-opacity', opacity.toFixed(2));
+    document.documentElement.dataset.sbPaperTexture = (enabled && opacity > 0) ? 'on' : 'off';
 }
 
 function setPaperTextureEnabled(enabled, { persist = true } = {}) {
@@ -4878,17 +4922,18 @@ function createChatFileButton(chatFile, currentChatId, onSelect) {
 
     const dateLabel = formatChatTimestamp(chatFile.lastMessage);
     button.classList.toggle('is-current', chatFile.fileName === currentChatId);
-    button.innerHTML = `
-        <div class="sb-chat-file-head">
-            <strong>${describeChatName(chatFile.fileName)}</strong>
-            <small>${dateLabel || ''}</small>
-        </div>
-        <span class="sb-chat-file-preview">${chatFile.preview}</span>
-        <div class="sb-chat-file-meta">
-            <small>${chatFile.chatItems ? `${chatFile.chatItems} msg` : ''}</small>
-            <small>${chatFile.fileSize || ''}</small>
-        </div>
-    `;
+    // The preview is raw message text from a chat file, and a chat name is user data, so neither may be parsed as markup.
+    const head = createElement('div', { className: 'sb-chat-file-head' });
+    head.append(
+        createElement('strong', { text: describeChatName(chatFile.fileName) }),
+        createElement('small', { text: dateLabel || '' }),
+    );
+    const meta = createElement('div', { className: 'sb-chat-file-meta' });
+    meta.append(
+        createElement('small', { text: chatFile.chatItems ? `${chatFile.chatItems} msg` : '' }),
+        createElement('small', { text: chatFile.fileSize || '' }),
+    );
+    button.append(head, createElement('span', { className: 'sb-chat-file-preview', text: chatFile.preview }), meta);
 
     button.addEventListener('click', () => {
         void onSelect(chatFile.fileName);
@@ -6258,7 +6303,17 @@ function revealDeferredCharacterPanel(host, content, mount, panelId) {
     return state.reveal;
 }
 
+// SillyBunny: the list's sheets start with its module and not after the module's imports have arrived, which takes one
+// request round trip out of the first open. loadCharacterListStyles() joins the same links later, reports a failure and
+// keeps the retry cleanup, so a failure here is left to it.
+function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters:characters']) {
+    for (const stylesheet of stylesheets) {
+        window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })?.catch(() => {});
+    }
+}
+
 async function mountCharacterListController() {
+    if (!characterListMountPromise) startCharacterListStyles();
     characterListMountPromise ??= import('./sillybunny-character-list.js')
         .then(module => module.mountCharacterList(undefined, { render: false, getNavigationGeneration: getCharacterListNavigationGeneration }))
         .catch(error => {
@@ -6995,6 +7050,7 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
     }
 
     if (normalizedKey === 'characters:characters' || normalizedKey === 'characters:groups') {
+        startCharacterListStyles(stylesheets);
         return import('./sillybunny-character-list.js')
             .then(module => module.loadCharacterListStyles(stylesheets))
             .catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
@@ -10501,7 +10557,7 @@ function getSearchMatchKey(shellKey, entry) {
     ].filter(Boolean).join('::');
 }
 
-function collectGlobalSearchMatches(query, { limit = Infinity, includeEntities = true } = {}) {
+function collectGlobalSearchMatches(query, { limit = Infinity, includeEntities = true, shellKeys = null, tabIds = null } = {}) {
     const normalizedQuery = normalizeText(query);
 
     if (!normalizedQuery) {
@@ -10511,11 +10567,18 @@ function collectGlobalSearchMatches(query, { limit = Infinity, includeEntities =
     const searchTerms = normalizedQuery.split(' ').filter(Boolean);
     const matches = new Map();
     const availableByEntry = new WeakMap();
+    const allowedShells = shellKeys ? new Set(shellKeys) : null;
 
     for (const [shellKey, shellState] of Object.entries(sbState.shells)) {
+        if (allowedShells && !allowedShells.has(shellKey)) {
+            continue;
+        }
         const shellLabel = getShellConfig(shellKey)?.title || shellKey;
 
         for (const tabState of shellState.tabs.values()) {
+            if (tabIds && !tabIds.has(tabState.id)) {
+                continue;
+            }
             if (!tabState.searchIndex) {
                 tabState.searchIndex = createSearchIndex(tabState);
             }
@@ -11039,7 +11102,7 @@ function setActiveTab(shellKey, tabId) {
         const isActive = currentTabId === tabId;
         tabState.panel.classList.toggle('sb-shell-panel-active', isActive);
         tabState.panel.setAttribute('aria-hidden', String(!isActive));
-        // Invalidate search index when switching to a tab so stale DOM isn't searched
+        // A row that a tab gained after its first search (a late build, an extension) is only in the DOM, so the index of the tab that opens is rebuilt on the next search.
         if (isActive) tabState.searchIndex = null;
     }
 
@@ -13313,8 +13376,8 @@ function getSettingsPage() {
 
 function clearSettingsAnimationState() {
     const page = getSettingsPage();
-    if (page?.classList.contains('sb-settings-page--opening')) {
-        page.classList.remove('sb-settings-page--opening');
+    if (page?.classList.contains('sb-settings-page--opening') || page?.classList.contains('sb-settings-page--closing')) {
+        page.classList.remove('sb-settings-page--opening', 'sb-settings-page--closing');
     }
     if (sbSettingsState.pageAnimation) {
         sbSettingsState.pageAnimation.onfinish = null;
@@ -13428,6 +13491,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeMobileSurfacesForSettingsPage(shellKey);
+    ensureClassicScrollbarsSynced();
 
     const wasOpen = sbSettingsState.open;
     const previousShell = sbSettingsState.activeShell;
@@ -13507,12 +13571,14 @@ function closeSettingsPage() {
 
     const closeGen = ++sbSettingsState.closeGen;
     clearSettingsAnimationState();
+    page.classList.add('sb-settings-page--closing');
     deactivateSettingsPageRoot(closingShell);
 
     const finishClose = () => {
         if (sbSettingsState.closeGen !== closeGen) {
             return;
         }
+        page.classList.remove('sb-settings-page--closing');
         page.hidden = true;
         syncSettingsPaneInert();
         if (sbSettingsState.closeTimer) {
@@ -13961,10 +14027,30 @@ function initSettingsPageClose() {
         searchInput.dataset.sbBound = 'true';
         // Escape clears the query before it can close the page; the clear button and Escape both send `input`.
         createSearchEntry({ input: searchInput, variant: 'bar', clearLabel: t`Clear Entry` });
-        searchInput.addEventListener('input', () => void filterSettingsSidebarTabs(searchInput.value));
+        let sidebarSearchTimer = 0;
+        searchInput.addEventListener('input', () => {
+            window.clearTimeout(sidebarSearchTimer);
+            if (!normalizeText(searchInput.value)) {
+                sidebarSearchTimer = 0;
+                void filterSettingsSidebarTabs('');
+                return;
+            }
+            sidebarSearchTimer = window.setTimeout(() => {
+                sidebarSearchTimer = 0;
+                void filterSettingsSidebarTabs(searchInput.value);
+            }, 100);
+        });
         searchInput.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
+                if (sidebarSearchTimer) {
+                    window.clearTimeout(sidebarSearchTimer);
+                    sidebarSearchTimer = 0;
+                    void filterSettingsSidebarTabs(searchInput.value).then(() => {
+                        document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                    });
+                    return;
+                }
                 const firstMatch = document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)');
                 firstMatch?.click();
             }
@@ -14008,7 +14094,10 @@ function getSettingsSearchRoots(tabId) {
 function getSettingsSearchContentMatches(rawQuery) {
     const shellKey = sbSettingsState.activeShell;
     const matches = [];
-    for (const match of collectGlobalSearchMatches(rawQuery, { limit: Infinity })) {
+    const options = shellKey === 'characters'
+        ? { limit: Infinity, includeEntities: true, shellKeys: [] }
+        : { limit: Infinity, includeEntities: false, shellKeys: [shellKey], tabIds: SB_SEARCH_ENTRY_TABS };
+    for (const match of collectGlobalSearchMatches(rawQuery, options)) {
         const matchShell = match.shellKey === 'left' && match.tabId === 'world-info' ? 'characters' : match.shellKey;
         if (matchShell !== shellKey || !match.tabId) continue;
         // A page's own name and aliases are matched by the sidebar itself.

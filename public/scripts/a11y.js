@@ -144,9 +144,15 @@ function isOrHoldsProseButton(element) {
  */
 function applyA11yRules(element) {
     try {
-        // SillyBunny: scan each added subtree once, including controls supplied by extensions.
-        const descendants = element.querySelectorAll(a11ySelector);
-        const candidates = element.matches(a11ySelector) ? [element, ...descendants] : descendants;
+        // SillyBunny: scan each added subtree once, including controls supplied by extensions. A leaf element has no
+        // descendants to query, and an element that matches no selector needs no rule loop.
+        const candidates = [];
+        if (element.matches(a11ySelector)) {
+            candidates.push(element);
+        }
+        if (element.childElementCount > 0) {
+            candidates.push(...element.querySelectorAll(a11ySelector));
+        }
         for (const candidate of candidates) {
             for (const [selector, rule] of a11yRuleEntries) {
                 if (candidate.matches(selector)) {

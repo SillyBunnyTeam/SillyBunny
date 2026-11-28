@@ -62,7 +62,7 @@ import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTI
 // SillyBunny: adopt preference radios into shared dialog rows without changing persistence.
 import { creatorStylesPreferenceOptions, externalMediaOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
 // SillyBunny: Data Bank presentation stays in a dedicated adapter so upstream attachment handlers remain source-compatible.
-import { decorateDataBankRow, frameDataBankManager } from './sillybunny-editor/adapters/data-bank-dialog.js';
+import { decorateDataBankRow, frameDataBankManager, loadDataBankStyles } from './sillybunny-editor/adapters/data-bank-dialog.js';
 // SillyBunny: the Data Bank Add menu is presented as a bottom sheet on phones, on its upstream node.
 import { presentMenuAsSheet } from './sillybunny-editor/sheet-gestures.js';
 
@@ -1614,6 +1614,8 @@ async function openAttachmentManager() {
     let sortOrder = accountStorage.getItem('DataBank_sortOrder') || 'desc';
     let filterString = '';
 
+    // SillyBunny: the rows are shared entity rows; their sheet loads while the attachments are verified and applies before the Window shows them.
+    const rowStylesReady = loadDataBankStyles();
     const template = $(await renderExtensionTemplateAsync('attachments', 'manager', {}));
     // SillyBunny: keep the shared frame handle beside the legacy template for lifecycle cleanup.
     let dataBankFrame = null;
@@ -1709,6 +1711,7 @@ async function openAttachmentManager() {
     const cleanupFn = await renderButtons();
     await verifyAttachments();
     await renderAttachments();
+    await rowStylesReady;
     // SillyBunny: make the manager an explicit Window while retaining its .popup drop target.
     // SillyBunny: move the existing Data Bank controls into shared Window chrome without changing their handlers.
     await callGenericPopup(template, POPUP_TYPE.TEXT, '', {

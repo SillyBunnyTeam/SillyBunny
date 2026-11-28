@@ -72,6 +72,164 @@ export const CUSTOM_INTERACTABLE_CONTROL_CLASS = 'custom_interactable';
 export const NOT_FOCUSABLE_CONTROL_CLASS = 'not_focusable';
 export const DISABLED_CONTROL_CLASS = 'disabled';
 
+// SillyBunny: cache one combined selector and track classes that can change descendant interactability so class toggles do not rescan full subtrees.
+let combinedInteractableSelector = null;
+/** @type {Set<string> | null} */
+let descendantAffectingClasses = null;
+let anyClassAffectsDescendants = false;
+
+/**
+ * Reads the class name that starts at `start`, with CSS escapes resolved.
+ * @param {string} text
+ * @param {number} start
+ * @returns {{ name: string, end: number }}
+ */
+function readClassName(text, start) {
+    let name = '';
+    let index = start;
+    while (index < text.length) {
+        const char = text[index];
+        if (char === '\\') {
+            const hex = /^[0-9a-fA-F]{1,6}\s?/.exec(text.slice(index + 1, index + 8));
+            if (hex) {
+                const codePoint = parseInt(hex[0], 16);
+                const invalid = codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff);
+                name += invalid ? '�' : String.fromCodePoint(codePoint);
+                index += 1 + hex[0].length;
+            } else if (index + 1 < text.length) {
+                name += text[index + 1];
+                index += 2;
+            } else {
+                break;
+            }
+        } else if (/[A-Za-z0-9_\-\u0080-￿]/.test(char)) {
+            name += char;
+            index++;
+        } else {
+            break;
+        }
+    }
+    return { name, end: index };
+}
+
+/**
+ * Collects the classes whose change on an element can change whether one of its descendants matches the selector list: the classes of every
+ * compound selector before the last combinator, and every class inside the argument of a pseudo-class such as :not(), :is(), :where() or :has().
+ * The argument can name other elements than the one that the compound selector matches, so its classes count wherever they stand.
+ * @param {string} selectorList Selector list, as `querySelectorAll()` takes it
+ * @param {Set<string>} classes Receives the class names
+ * @returns {boolean} False when the text could not be read, so that the caller must treat every class as relevant
+ */
+function collectDescendantAffectingClasses(selectorList, classes) {
+    /** @type {{ name: string, compound: number, nested: boolean }[]} */
+    let found = [];
+    let compound = 0;
+    let hasContent = false;
+    let boundaryPending = false;
+    let parenDepth = 0;
+    let inBracket = false;
+    let quote = '';
+
+    const endSelector = () => {
+        for (const entry of found) {
+            if (entry.nested || entry.compound < compound) {
+                classes.add(entry.name);
+            }
+        }
+        found = [];
+        compound = 0;
+        hasContent = false;
+        boundaryPending = false;
+    };
+
+    for (let index = 0; index < selectorList.length; index++) {
+        const char = selectorList[index];
+        if (quote) {
+            if (char === '\\') index++;
+            else if (char === quote) quote = '';
+            continue;
+        }
+        if (inBracket) {
+            if (char === '\\') index++;
+            else if (char === '"' || char === '\'') quote = char;
+            else if (char === ']') inBracket = false;
+            continue;
+        }
+        if (parenDepth === 0) {
+            if (char === ',') {
+                endSelector();
+                continue;
+            }
+            if (/[\s>+~]/.test(char)) {
+                boundaryPending = hasContent;
+                continue;
+            }
+            if (boundaryPending) {
+                compound++;
+                boundaryPending = false;
+            }
+            hasContent = true;
+        }
+        if (char === '\\') {
+            index++;
+        } else if (char === '"' || char === '\'') {
+            quote = char;
+        } else if (char === '[') {
+            inBracket = true;
+        } else if (char === '(') {
+            parenDepth++;
+        } else if (char === ')') {
+            parenDepth--;
+            if (parenDepth < 0) return false;
+        } else if (char === '.') {
+            const { name, end } = readClassName(selectorList, index + 1);
+            if (!name) return false;
+            found.push({ name, compound, nested: parenDepth > 0 });
+            index = end - 1;
+        }
+    }
+    if (quote || inBracket || parenDepth !== 0) {
+        return false;
+    }
+    endSelector();
+    return true;
+}
+
+function rebuildSelectorCaches() {
+    combinedInteractableSelector = interactableSelectors.join(', ');
+    const classes = new Set([DISABLED_CONTROL_CLASS, NOT_FOCUSABLE_CONTROL_CLASS]);
+    let readable = true;
+    for (const selectorList of interactableSelectors) {
+        readable = collectDescendantAffectingClasses(selectorList, classes) && readable;
+    }
+    descendantAffectingClasses = classes;
+    // A selector that cannot be read may depend on any class. A rescan that was not needed costs a query; a skipped one leaves a control without a tab stop.
+    anyClassAffectsDescendants = !readable;
+}
+
+function getCombinedInteractableSelector() {
+    if (combinedInteractableSelector === null) {
+        rebuildSelectorCaches();
+    }
+    return combinedInteractableSelector;
+}
+
+function classChangeAffectsDescendants(oldValue, element) {
+    if (descendantAffectingClasses === null) {
+        rebuildSelectorCaches();
+    }
+    if (anyClassAffectsDescendants) {
+        return true;
+    }
+    const previous = new Set(String(oldValue ?? '').split(/\s+/).filter(Boolean));
+    for (const name of descendantAffectingClasses) {
+        if (previous.has(name) !== element.classList.contains(name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function isProseInteractiveCandidate(node) {
     if (node.classList.contains(INTERACTABLE_CONTROL_CLASS)
         || node.classList.contains(CUSTOM_INTERACTABLE_CONTROL_CLASS)
@@ -90,7 +248,8 @@ const observer = new MutationObserver(mutations => {
     // One batch can carry thousands of records for the same subtree (a page swap adds a node and then
     // toggles classes inside it). Rescanning each one repeats full-subtree queries, so collapse the
     // batch to its unique outermost elements first.
-    const changed = new Set();
+    const subtreeChanged = new Set();
+    const selfOnlyChanged = new Set();
     for (const mutation of mutations) {
         const target = mutation.target;
         const inProse = target instanceof Element && target.closest(PROSE_SELECTOR) !== null;
@@ -103,12 +262,12 @@ const observer = new MutationObserver(mutations => {
                     // element that holds one.
                     if (isProseInteractiveCandidate(node)
                         || (node.childElementCount > 0 && node.querySelector(getProseControlSelector()) !== null)) {
-                        changed.add(node);
+                        subtreeChanged.add(node);
                     }
                     continue;
                 }
                 if (node.matches(PROSE_SELECTOR) && node.childElementCount === 0) continue;
-                changed.add(node);
+                subtreeChanged.add(node);
             }
         } else if (mutation.type === 'attributes' && mutation.attributeName === 'class' && target instanceof Element) {
             if (inProse
@@ -117,25 +276,37 @@ const observer = new MutationObserver(mutations => {
                 && !target.classList.contains(NOT_FOCUSABLE_CONTROL_CLASS)) {
                 continue;
             }
-            changed.add(target);
+            // SillyBunny: only rescan descendants when a class affecting descendant focusability or selector ancestry changed.
+            if (target.childElementCount > 0 && classChangeAffectsDescendants(mutation.oldValue, target)) {
+                subtreeChanged.add(target);
+            } else {
+                selfOnlyChanged.add(target);
+            }
         }
     }
-    for (const node of changed) {
+    for (const node of subtreeChanged) {
         if (!node.isConnected) continue;
         let ancestor = node.parentElement;
-        while (ancestor && !changed.has(ancestor)) ancestor = ancestor.parentElement;
-        if (!ancestor) handleNodeChange(node);
+        while (ancestor && !subtreeChanged.has(ancestor)) ancestor = ancestor.parentElement;
+        if (!ancestor) handleNodeChange(node, true);
+    }
+    for (const node of selfOnlyChanged) {
+        if (!node.isConnected || subtreeChanged.has(node)) continue;
+        let ancestor = node.parentElement;
+        while (ancestor && !subtreeChanged.has(ancestor)) ancestor = ancestor.parentElement;
+        if (!ancestor) handleNodeChange(node, false);
     }
 });
 
 /**
  * Function to handle node changes (added or modified nodes)
  * @param {Element} node
+ * @param {boolean} [scanDescendants=true]
  */
-function handleNodeChange(node) {
+function handleNodeChange(node, scanDescendants = true) {
     if (node.nodeType === Node.ELEMENT_NODE && node instanceof Element) {
         if (node.closest(PROSE_SELECTOR)) {
-            handleProseNodeChange(node);
+            handleProseNodeChange(node, scanDescendants);
             return;
         }
 
@@ -143,22 +314,29 @@ function handleNodeChange(node) {
         if (isKeyboardInteractable(node)) {
             makeKeyboardInteractable(node);
         }
-        initializeInteractables(node);
+        // SillyBunny: skip descendant querySelectorAll when the element has no element children or only its own class changed.
+        if (scanDescendants && node.childElementCount > 0) {
+            initializeInteractables(node);
+        }
 
         // Handle scroll reset containers
         if (node.classList.contains('scroll-reset-container')) {
             applyScrollResetBehavior(node);
         }
-        initializeScrollResetBehaviors(node);
+        if (scanDescendants && node.childElementCount > 0) {
+            initializeScrollResetBehaviors(node);
+        }
     }
 }
 
 /**
  * Cheap path for nodes inside message prose: avoids scanning leaf nodes and uses one combined query for subtrees.
+ * A node whose own class changed, in a way that cannot change its descendants, is handled like a leaf.
  * @param {Element} node
+ * @param {boolean} [scanDescendants=true]
  */
-function handleProseNodeChange(node) {
-    if (node.childElementCount === 0) {
+function handleProseNodeChange(node, scanDescendants = true) {
+    if (node.childElementCount === 0 || !scanDescendants) {
         if (node.classList.contains('scroll-reset-container')) {
             applyScrollResetBehavior(node);
         }
@@ -192,6 +370,8 @@ function handleProseNodeChange(node) {
  */
 export function registerInteractableType(interactableSelector, { disabledByDefault = false, notFocusableByDefault = false } = {}) {
     interactableSelectors.push(interactableSelector);
+    combinedInteractableSelector = null;
+    descendantAffectingClasses = null;
     proseInteractableSelector = null;
     proseControlSelector = null;
 
@@ -214,8 +394,12 @@ export function registerInteractableType(interactableSelector, { disabledByDefau
  * @returns {boolean} Returns true if the control is a keyboard interactable, false otherwise
  */
 export function isKeyboardInteractable(control) {
-    // Check if this control matches any of the selectors
-    return interactableSelectors.some(selector => control.matches(selector));
+    // SillyBunny: match once against the cached selector list instead of iterating 30 selectors per node.
+    try {
+        return control.matches(getCombinedInteractableSelector());
+    } catch {
+        return interactableSelectors.some(selector => control.matches(selector));
+    }
 }
 
 /**
@@ -284,8 +468,12 @@ function initializeInteractables(element = document) {
  * @returns {HTMLElement[]} An array containing all the interactables that match the given selectors
  */
 function getAllInteractables(element) {
-    // Query each selector individually and combine all to a big array to return
-    return [].concat(...interactableSelectors.map(selector => Array.from(element.querySelectorAll(`${selector}`))));
+    // SillyBunny: run one deduplicated querySelectorAll instead of 30 separate subtree scans.
+    try {
+        return Array.from(element.querySelectorAll(getCombinedInteractableSelector()));
+    } catch {
+        return [].concat(...interactableSelectors.map(selector => Array.from(element.querySelectorAll(`${selector}`))));
+    }
 }
 
 // SillyBunny: containers are found again on every rescan of an ancestor; bind each one only once.
@@ -364,6 +552,7 @@ export function initKeyboard() {
         childList: true,
         subtree: true,
         attributes: true,
+        attributeOldValue: true,
         attributeFilter: ['class'],
     });
 
