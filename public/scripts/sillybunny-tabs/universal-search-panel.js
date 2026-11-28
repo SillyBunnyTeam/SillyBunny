@@ -389,7 +389,7 @@ export function createUniversalSearchController({
         return available;
     }
 
-    function collectGlobalSearchMatches(query, { limit = Infinity, includeEntities = true } = {}) {
+    function collectGlobalSearchMatches(query, { limit = Infinity, includeEntities = true, shellKeys = null, tabIds = null } = {}) {
         const normalizedQuery = normalizeText(query);
 
         if (!normalizedQuery) {
@@ -399,11 +399,17 @@ export function createUniversalSearchController({
         const searchTerms = normalizedQuery.split(' ').filter(Boolean);
         const matches = new Map();
         const availableByEntry = new WeakMap();
+        const targetShells = Array.isArray(shellKeys)
+            ? shellKeys.flatMap(key => sbState.shells[key] ? [[key, sbState.shells[key]]] : [])
+            : Object.entries(sbState.shells);
 
-        for (const [shellKey, shellState] of Object.entries(sbState.shells)) {
+        for (const [shellKey, shellState] of targetShells) {
             const shellLabel = getShellConfig(shellKey)?.title || shellKey;
 
             for (const tabState of shellState.tabs.values()) {
+                if (tabIds && !tabIds.has(tabState.id)) {
+                    continue;
+                }
                 if (!tabState.searchIndex) {
                     tabState.searchIndex = createTabSearchIndex(tabState);
                 }

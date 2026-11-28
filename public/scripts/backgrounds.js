@@ -44,6 +44,42 @@ const THUMBNAIL_STORAGE = localforage.createInstance({ name: 'SillyTavern_Thumbn
  * @type {Map<string, string>}
  */
 const THUMBNAIL_BLOBS = new Map();
+// SillyBunny: bound active thumbnail blob URLs and revoke evicted entries so gallery browsing does not leak memory.
+const MAX_THUMBNAIL_BLOB_URLS = 64;
+
+function cacheThumbnailBlobUrl(bg, blobUrl) {
+    const existing = THUMBNAIL_BLOBS.get(bg);
+    if (existing && existing !== blobUrl) {
+        URL.revokeObjectURL(existing);
+    }
+    THUMBNAIL_BLOBS.delete(bg);
+    THUMBNAIL_BLOBS.set(bg, blobUrl);
+
+    if (THUMBNAIL_BLOBS.size <= MAX_THUMBNAIL_BLOB_URLS) {
+        return;
+    }
+
+    const activeName = background_settings?.name;
+    for (const [evictKey, evictUrl] of THUMBNAIL_BLOBS) {
+        if (THUMBNAIL_BLOBS.size <= MAX_THUMBNAIL_BLOB_URLS) {
+            break;
+        }
+        if (evictKey === bg || evictKey === activeName) {
+            continue;
+        }
+        THUMBNAIL_BLOBS.delete(evictKey);
+        URL.revokeObjectURL(evictUrl);
+        // Re-arm lazy loading if the evicted tile is still in the DOM so scrolling back restores it from IndexedDB.
+        if (typeof document !== 'undefined') {
+            const tile = document.querySelector(`.bg_example[bgfile="${CSS.escape(evictKey)}"] .bg_example_clipper`);
+            if (tile instanceof HTMLElement && tile.style.backgroundImage.includes(evictUrl)) {
+                tile.style.backgroundImage = '';
+                tile.classList.add('lazy-load-background');
+                lazyLoadObserver?.observe(tile);
+            }
+        }
+    }
+}
 
 const THUMBNAIL_CONFIG = {
     width: 160,
@@ -103,6 +139,9 @@ let lazyLoadObserver = null;
  * @type {Array<{filename: string, isAnimated: boolean}>}
  */
 let cachedSystemBackgrounds = [];
+let systemBackgroundsLoaded = false;
+let inFlightBackgroundsPromise = null;
+let queuedBackgroundsPromise = null;
 // SillyBunny: index system backgrounds and rendered thumbnails by filename and URL so gallery lookups and highlights stay O(1).
 const systemBackgroundsByFilename = new Map();
 const systemBackgroundsByUrl = new Map();
@@ -594,13 +633,15 @@ async function onCopyToSystemBackgroundClick(e) {
 async function getThumbnailFromStorage(bg, isCustom) {
     const cachedBlobUrl = THUMBNAIL_BLOBS.get(bg);
     if (cachedBlobUrl) {
+        THUMBNAIL_BLOBS.delete(bg);
+        THUMBNAIL_BLOBS.set(bg, cachedBlobUrl);
         return cachedBlobUrl;
     }
 
     const savedBlob = await THUMBNAIL_STORAGE.getItem(bg);
     if (savedBlob) {
         const savedBlobUrl = URL.createObjectURL(savedBlob);
-        THUMBNAIL_BLOBS.set(bg, savedBlobUrl);
+        cacheThumbnailBlobUrl(bg, savedBlobUrl);
         return savedBlobUrl;
     }
 
@@ -616,13 +657,13 @@ async function getThumbnailFromStorage(bg, isCustom) {
         const thumbnailBlob = await fetch(thumbnailBase64).then(res => res.blob());
         await THUMBNAIL_STORAGE.setItem(bg, thumbnailBlob);
         const blobUrl = URL.createObjectURL(thumbnailBlob);
-        THUMBNAIL_BLOBS.set(bg, blobUrl);
+        cacheThumbnailBlobUrl(bg, blobUrl);
         return blobUrl;
     } catch (error) {
         console.error('Error fetching thumbnail, fallback image will be used:', error);
         const fallbackBlob = PNG_PIXEL_BLOB;
         const fallbackBlobUrl = URL.createObjectURL(fallbackBlob);
-        THUMBNAIL_BLOBS.set(bg, fallbackBlobUrl);
+        cacheThumbnailBlobUrl(bg, fallbackBlobUrl);
         return fallbackBlobUrl;
     }
 }
@@ -862,6 +903,9 @@ function selectSystemBackground(file, bypassGlobalLock = false) {
 const autoBgPrompt = 'Ignore previous instructions and choose a location ONLY from the provided list that is the most suitable for the current scene. Do not output any other text:\n{0}';
 
 async function autoBackgroundCommand() {
+    if (!systemBackgroundsLoaded && cachedSystemBackgrounds.length === 0) {
+        await ensureBackgroundsLoaded();
+    }
     // SillyBunny: the choices come from the server's list, because a collapsed folder builds no thumbnails to read titles from.
     const options = cachedSystemBackgrounds
         .map(img => ({ element: { click: () => selectSystemBackground(img.filename) }, text: getFriendlyBackgroundTitle(img.filename).trim() }))
@@ -977,26 +1021,58 @@ function renderChatBackgrounds(backgrounds) {
     activateLazyLoader();
 }
 
-export async function getBackgrounds() {
-    const response = await fetch('/api/backgrounds/all', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({}),
-    });
-    if (response.ok) {
-        const { images, config } = await response.json();
-        Object.assign(THUMBNAIL_CONFIG, config);
-        cachedSystemBackgrounds = images;
-        rebuildSystemBackgroundIndex();
-
-        // SillyBunny: folders load first, so the gallery module has the index when it draws the sections.
-        await loadFolders();
-
-        await preloadImageMetadata();
-
-        renderSystemBackgrounds(cachedSystemBackgrounds);
-        highlightSelectedBackground();
+export function getBackgrounds() {
+    // SillyBunny: coalesce concurrent loads and fetch folder + image metadata in parallel.
+    if (!inFlightBackgroundsPromise) {
+        return startBackgroundsLoad();
     }
+
+    // The running load may have read the list before the change that made this caller ask for a refresh, so one more load follows it.
+    // Callers that ask meanwhile share that load. ensureBackgroundsLoaded() only needs a loaded list and joins the running load.
+    queuedBackgroundsPromise ??= inFlightBackgroundsPromise.catch(() => undefined).then(() => {
+        queuedBackgroundsPromise = null;
+        return startBackgroundsLoad();
+    });
+    return queuedBackgroundsPromise;
+}
+
+function startBackgroundsLoad() {
+    inFlightBackgroundsPromise = (async () => {
+        const response = await fetch('/api/backgrounds/all', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({}),
+        });
+        if (response.ok) {
+            const { images, config } = await response.json();
+            Object.assign(THUMBNAIL_CONFIG, config);
+            cachedSystemBackgrounds = images;
+            rebuildSystemBackgroundIndex();
+
+            await Promise.all([
+                loadFolders(),
+                preloadImageMetadata(),
+            ]);
+
+            renderSystemBackgrounds(cachedSystemBackgrounds);
+            highlightSelectedBackground();
+            systemBackgroundsLoaded = true;
+        }
+    })().finally(() => {
+        inFlightBackgroundsPromise = null;
+    });
+
+    return inFlightBackgroundsPromise;
+}
+
+export function ensureBackgroundsLoaded() {
+    if (inFlightBackgroundsPromise) {
+        return inFlightBackgroundsPromise;
+    }
+    if (systemBackgroundsLoaded) {
+        return Promise.resolve();
+    }
+    return getBackgrounds();
 }
 
 /**
@@ -1561,6 +1637,9 @@ export function initBackgrounds() {
  * @returns {Array<{bgfile: string, select: () => void}>}
  */
 export function getBackgroundTargets() {
+    if (!systemBackgroundsLoaded && cachedSystemBackgrounds.length === 0) {
+        void ensureBackgroundsLoaded();
+    }
     const built = Array.from(document.querySelectorAll('.bg_example'), element => ({ bgfile: element.getAttribute('bgfile') ?? '', select: () => element.click() }));
     const builtSystem = new Set(Array.from(document.querySelectorAll('#bg_menu_content .bg_example'), element => element.getAttribute('bgfile')));
     const unbuilt = cachedSystemBackgrounds
@@ -1577,6 +1656,9 @@ export function getBackgroundTargets() {
  */
 export function attachBackgroundGallery(host) {
     galleryHost = host;
+    if (!systemBackgroundsLoaded && cachedSystemBackgrounds.length === 0) {
+        void ensureBackgroundsLoaded();
+    }
     return {
         getImages: () => cachedSystemBackgrounds,
         getImageMap: () => systemBackgroundsByFilename,

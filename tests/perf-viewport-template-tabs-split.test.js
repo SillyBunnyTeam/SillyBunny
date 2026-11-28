@@ -319,7 +319,8 @@ describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
         expect(browserFixesSource).toContain('import { subscribeViewport } from \'./viewport-coordinator.js\';');
         expect(browserFixesSource).not.toContain('viewport?.addEventListener(');
         expect(browserFixesSource).not.toContain('window.addEventListener(\'resize\', fixFunkyPositioning');
-        expect(browserFixesSource).not.toContain('window.addEventListener(\'orientationchange\'');
+        // The one direct listener pins the root inside the rotation event; the coordinator's frame applies the fix and releases it.
+        expect(browserFixesSource.split('window.addEventListener(\'orientationchange\'').length - 1).toBe(1);
 
         expect(tabsSource).toContain('sbMobileShellLifecycle.viewportSync.subscribe((snapshot, meta) => {');
         expect(tabsSource).toContain('syncMobileViewportState(snapshot);');
@@ -368,9 +369,10 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         const byteLength = Buffer.byteLength(tabsSource, 'utf8');
         const lineCount = tabsSource.split('\n').length;
 
-        // Baseline before split was ~579,104 bytes (~565.5 KiB) / ~14,392 LOC.
-        expect(byteLength).toBeLessThan(460 * 1024);
-        expect(lineCount).toBeLessThan(12000);
+        // The eager file of the integrated series before the split was 606,970 bytes / 15,077 lines: the earlier
+        // pull requests of the series had added code to the 579,104 byte / 14,392 line monolith of the base.
+        expect(byteLength).toBeLessThan(606_970 - 115 * 1024);
+        expect(lineCount).toBeLessThan(15_077 - 2_400);
     });
 
     test('loads all extracted sub-modules lazily via dynamic import() with zero static boot imports', () => {
@@ -389,20 +391,24 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
     describe('the chat list refresh at boot', () => {
         /** Runs the shell's own refreshChatbarState with stubbed collaborators; the module loader is the one to watch. */
-        function runRefresh({ controller = null, loadModule }) {
+        function runRefresh({ controller = null, loadModule, sidebarOpen = true }) {
             const source = extractShellFunction('refreshChatbarState');
 
             const calls = [];
-            const chatbarState = { refreshToken: 0 };
+            class FakeElement {}
+            const listElement = new FakeElement();
+            const chatbarState = { refreshToken: 0, sidebarOpen };
             const files = [{ fileName: 'older' }];
             const sandbox = {
+                HTMLElement: FakeElement,
                 getChatbarState: () => chatbarState,
+                isChatSidebarOpen: () => chatbarState.sidebarOpen,
                 getChatUiContext: () => ({ chatId: 'current', canBrowseChats: true, hasChat: true }),
                 getChatFilesForContext: jest.fn(async () => { calls.push('fetch'); return files; }),
                 normalizeChatInfo: id => ({ fileName: id }),
                 loadChatActionsSearchController: jest.fn(() => { calls.push('load module'); return loadModule(); }),
                 chatActionsSearchController: controller,
-                getChatSidebarRefs: () => ({ list: 'list element' }),
+                getChatSidebarRefs: () => ({ list: listElement }),
                 openChatById: jest.fn(),
                 setChatSidebarOpenState: jest.fn(),
                 clearChatSearchHighlights: jest.fn(),
@@ -410,8 +416,15 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
                 scheduleChatSearchHighlight: jest.fn(),
             };
             const run = vm.runInNewContext(`(${source})`, sandbox);
-            return { run, calls, sandbox, files };
+            return { run, calls, sandbox, files, listElement };
         }
+
+        test('a refresh while the Recent Chats panel is closed fetches nothing and does not load the chat sidebar module', async () => {
+            const { run, calls, sandbox } = runRefresh({ sidebarOpen: false, loadModule: () => new Promise(() => {}) });
+            await run();
+            expect(calls).toEqual([]);
+            expect(sandbox.loadChatActionsSearchController).not.toHaveBeenCalled();
+        });
 
         test('fetches the chat files without waiting for the chat sidebar module', async () => {
             const { run, calls, sandbox } = runRefresh({ loadModule: () => new Promise(() => {}) });
@@ -422,11 +435,11 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
         test('fills the sidebar list, with the open chat first, once the module has built it', async () => {
             const renderChatFiles = jest.fn();
-            const { run, sandbox, files } = runRefresh({ controller: { renderChatFiles }, loadModule: () => new Promise(() => {}) });
+            const { run, sandbox, files, listElement } = runRefresh({ controller: { renderChatFiles }, loadModule: () => new Promise(() => {}) });
             await run();
             expect(renderChatFiles).toHaveBeenCalledTimes(1);
             const [list, rendered, currentChatId] = renderChatFiles.mock.calls[0];
-            expect([list, currentChatId]).toEqual(['list element', 'current']);
+            expect([list, currentChatId]).toEqual([listElement, 'current']);
             expect(rendered).toBe(files);
             expect(rendered.map(file => file.fileName)).toEqual(['current', 'older']);
             expect(sandbox.loadChatActionsSearchController).not.toHaveBeenCalled();

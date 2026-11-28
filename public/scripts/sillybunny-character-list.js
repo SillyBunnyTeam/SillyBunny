@@ -35,6 +35,8 @@ const mountingLists = new WeakMap();
 const rowFactories = new WeakMap();
 const rowPresentations = new WeakMap();
 const rowSubtitles = new WeakMap();
+/** The hidden favorite input and the active dot of a row, captured once when the row is built. */
+const rowExtras = new WeakMap();
 const pendingListRestores = new Map();
 
 /** Supplies a route's snapshot before shell activation renders the list. */
@@ -489,26 +491,32 @@ function createRowEntry(entry, actionHandlers) {
         rowFactories.set(factory.row, factory);
         return factory.row;
     }
-    const factory = createEntityRow(rowOptions(entry));
-    const { row } = factory;
-    if (entry.kind === 'character' && factory.slots.subtitle) {
-        const versionNode = factory.slots.subtitle.querySelector('.character_version');
-        const notesNode = factory.slots.subtitle.querySelector('.ch_description');
-        const avatarUrlNode = factory.slots.subtitle.querySelector('.ch_avatar_url');
-        if (versionNode && notesNode) rowSubtitles.set(row, { versionNode, notesNode, avatarUrlNode });
+    if (entry.kind !== 'character' && entry.kind !== 'group') {
+        const factory = createEntityRow(rowOptions(entry));
+        rowFactories.set(factory.row, factory);
+        return factory.row;
     }
+    // SillyBunny: the row is built bare with its action buttons. updateRow builds the presentation once, because
+    // a new row has no stored presentation signature, so building it here as well would do the work twice.
+    let row;
+    const factory = createEntityRow({
+        key: entry.key,
+        label: entry.label,
+        activation: 'activate',
+        suffix: [
+            actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row))),
+            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row))),
+        ],
+    });
+    ({ row } = factory);
     rowFactories.set(row, factory);
-    if (entry.kind !== 'character' && entry.kind !== 'group') return row;
-    factory.update({ suffix: [
-        actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row))),
-        actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row))),
-    ] });
     const favoriteInput = node('input', 'ch_fav');
     favoriteInput.type = 'hidden';
     row.append(favoriteInput);
     const indicator = node('span', 'sb-character-list__active-dot');
     indicator.setAttribute('aria-hidden', 'true');
     row.append(indicator);
+    rowExtras.set(row, { favoriteInput, indicator });
     return row;
 }
 
@@ -536,8 +544,9 @@ function updateRow(row, entry, dependencies, visible, setSizeText) {
         ? [t`Edit`, t`Actions for ${entry.label}`] : null;
     const signature = entityPresentationSignature(entry, tags, actionLabels);
     const changed = rowPresentations.get(row) !== signature;
+    const extras = rowExtras.get(row);
     if (changed) {
-        const indicator = row.querySelector('.sb-character-list__active-dot');
+        const indicator = extras?.indicator ?? row.querySelector('.sb-character-list__active-dot');
         factory.update(rowOptions(entry, row));
         if (indicator) factory.slots.title.prepend(indicator);
         if (actionLabels) {
@@ -555,7 +564,7 @@ function updateRow(row, entry, dependencies, visible, setSizeText) {
     if (entry.kind === 'character' || entry.kind === 'group') {
         if (visible) setActiveState(row, entry.active);
         row.classList.toggle('is_fav', entry.favorite);
-        const favoriteInput = row.querySelector('.ch_fav');
+        const favoriteInput = extras?.favoriteInput ?? row.querySelector('.ch_fav');
         if (favoriteInput instanceof HTMLInputElement) favoriteInput.value = textValue(valueFrom(entry.data, entry.item, 'fav', 'favorite'));
         if (changed) rowTags(row, tagKey, entry.data, dependencies.tags);
     }

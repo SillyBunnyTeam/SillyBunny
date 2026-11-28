@@ -1,5 +1,5 @@
 import { getParsedUA, isMobile } from './RossAscends-mods.js';
-import { shouldBlockMobileDocumentPan } from './mobile-shell-lifecycle/index.js';
+import { createMobileDocumentPanTouchStart, shouldBlockMobileDocumentPan } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
 import { subscribeViewport } from './viewport-coordinator.js'; // SillyBunny: share a single rAF-batched viewport listener across shell modules.
 
@@ -267,17 +267,7 @@ function applyBrowserFixes() {
         };
 
         const captureDocumentPanStart = (event) => {
-            if (event.touches?.length !== 1) {
-                documentPanTouchStart = null;
-                return;
-            }
-
-            const touch = event.touches[0];
-            documentPanTouchStart = {
-                identifier: touch.identifier,
-                clientX: touch.clientX,
-                clientY: touch.clientY,
-            };
+            documentPanTouchStart = createMobileDocumentPanTouchStart(event);
         };
 
         const clearDocumentPanStart = () => {
@@ -369,6 +359,12 @@ function applyBrowserFixes() {
             }
 
             fixFunkyPositioning(snapshot);
+        });
+        // The browser lays out the rotated viewport right after the event, so the root is pinned inside the event
+        // itself, as it was before the ViewportCoordinator took the rotation. The coordinator's frame above applies the
+        // same fix and schedules the release.
+        window.addEventListener('orientationchange', () => {
+            document.documentElement.style.position = 'fixed';
         });
         document.addEventListener('pointerdown', (event) => {
             if (event.target instanceof HTMLElement && event.target.closest('#send_but')) {

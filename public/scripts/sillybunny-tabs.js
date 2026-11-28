@@ -75,7 +75,14 @@ import {
     flattenNestedSettingsDrawers,
     splitUserSettingsContent,
 } from './sillybunny-settings-content.js';
-import { normalizeBackendSettingsRows, normalizeSettingsDetail, normalizeSettingsPresentation, setAnimatedBackgroundPresenter } from './sillybunny-settings-presentation.js';
+import {
+    disconnectExtensionSettingsObservers,
+    normalizeBackendSettingsRows,
+    normalizeSettingsDetail,
+    normalizeSettingsPresentation,
+    reconnectExtensionSettingsObservers,
+    setAnimatedBackgroundPresenter,
+} from './sillybunny-settings-presentation.js';
 import { createSubpageStack, SB_SUBPAGE_DURATION, SB_SUBPAGE_STORE_CLASS } from './sillybunny-settings-subpage.js';
 import { buildExtensionsLead, SB_SUBPAGE_BUILDERS } from './sillybunny-settings-subpage-descriptors.js';
 import { watchStrayExtensionDrawers } from './sillybunny-settings-stray-drawers.js';
@@ -94,6 +101,7 @@ import { BOTTOM_BAR_COMPACT_QUERY, LAYOUT_MOBILE_QUERY } from './sillybunny-edit
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
 const sbSearchRenderRequests = new WeakMap();
+const sbNormalizedSettingsPanels = new WeakMap();
 const loadServerToolsModule = createDeferredModule(new URL('./sillybunny-server-tools.js', import.meta.url));
 const loadDataSecurityModule = createDeferredModule(new URL('./sillybunny-data-security.js', import.meta.url));
 const loadAppearanceModule = createDeferredModule(new URL('./sillybunny-appearance.js', import.meta.url));
@@ -182,6 +190,7 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         normalizeChatFileName,
         formatChatTimestamp,
         getChatFilesForContext,
+        invalidateChatFilesCache,
         getChatUiContext,
         getBottomChatBarState,
         getChatbarState,
@@ -287,14 +296,71 @@ function isAppearancePending(tabId) {
     return tabId === 'appearance' && appearanceModule === null;
 }
 
+let backgroundGalleryMountPromise = null;
+let backgroundGalleryIdleHandle = 0;
+let backgroundGalleryObserver = null;
+
+function cancelScheduledBackgroundGalleryMount() {
+    if (!backgroundGalleryIdleHandle) return;
+    if (typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(backgroundGalleryIdleHandle);
+    } else {
+        window.clearTimeout(backgroundGalleryIdleHandle);
+    }
+    backgroundGalleryIdleHandle = 0;
+}
+
+function ensureBackgroundGalleryMounted() {
+    cancelScheduledBackgroundGalleryMount();
+    backgroundGalleryObserver?.disconnect();
+    backgroundGalleryObserver = null;
+    backgroundGalleryMountPromise ??= loadBackgroundGalleryModule()
+        .then(gallery => gallery.initBackgroundGallery())
+        .catch(error => {
+            backgroundGalleryMountPromise = null;
+            console.error('[Backgrounds] The folder gallery did not load:', error);
+        });
+    return backgroundGalleryMountPromise;
+}
+
+function isAppearanceContentVisible() {
+    if (!isSettingsPageHosting('right')) return false;
+    if (getShellState('right')?.activeTabId !== 'appearance') return false;
+    return !isMobileViewport() || Boolean(sbSettingsState.mobileContentView);
+}
+
+function scheduleBackgroundGalleryMount() {
+    if (backgroundGalleryMountPromise || backgroundGalleryIdleHandle || !isAppearanceContentVisible()) {
+        return;
+    }
+
+    const gallery = document.getElementById('backgrounds-button');
+    if (gallery instanceof HTMLElement && typeof IntersectionObserver === 'function' && !backgroundGalleryObserver) {
+        backgroundGalleryObserver = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) {
+                void ensureBackgroundGalleryMounted();
+            }
+        }, { rootMargin: '250px' });
+        backgroundGalleryObserver.observe(gallery);
+    }
+
+    const runWhenVisible = () => {
+        backgroundGalleryIdleHandle = 0;
+        if (isAppearanceContentVisible()) {
+            void ensureBackgroundGalleryMounted();
+        }
+    };
+    backgroundGalleryIdleHandle = typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(runWhenVisible, { timeout: 200 })
+        : window.setTimeout(runWhenVisible, 48);
+}
+
 async function presentAppearancePage() {
     const container = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.appearance);
     const module = await loadAppearanceModule();
     module.presentAppearance(container);
     appearanceModule = module;
     setAnimatedBackgroundPresenter(module.presentAnimatedBackgrounds);
-    // The folder gallery loads with the Appearance page, which stays held until it has taken over the Global tab, so the header does not change under a reader.
-    await loadBackgroundGalleryModule().then(gallery => gallery.initBackgroundGallery()).catch(error => console.error('[Backgrounds] The folder gallery did not load:', error));
 }
 
 function loadServerTools() {
@@ -406,7 +472,9 @@ function restoreSettingsFocus() {
 
 /** Opens the Customize pages that one build fills. A failed build shows as the error page of each of them, so it is only logged. */
 function activateHeldSettingsPages() {
-    return initializeSettingsPanel().catch(error => logHeldPageFailure('the settings pages', error));
+    return initializeSettingsPanel()
+        .then(() => scheduleBackgroundGalleryMount())
+        .catch(error => logHeldPageFailure('the settings pages', error));
 }
 
 function initializeSettingsPanel() {
@@ -551,18 +619,29 @@ function installSettingsSubpage(shellKey, tabId) {
 
     if (built.observe instanceof HTMLElement) {
         // Extension containers mount over the first seconds after the panel is built, so the list is
-        // rebuilt from the DOM rather than captured once.
+        // rebuilt from the DOM rather than captured once. Coalesce bursts so rapid inserts rebuild once.
+        let rebuildTimer = 0;
         const observer = new MutationObserver(() => {
-            stack.rebuild(() => spec(panel));
-            // The list just changed, so what the tab's search index holds for it is now short of a
-            // row at best. A search taken before an extension finished mounting must not stick.
-            const tab = getShellState(shellKey)?.tabs.get(tabId);
-            if (tab) {
-                tab.searchIndex = null;
+            if (rebuildTimer) {
+                return;
             }
+            rebuildTimer = window.setTimeout(() => {
+                rebuildTimer = 0;
+                stack.rebuild(() => spec(panel));
+                // The list just changed, so what the tab's search index holds for it is now short of a
+                // row at best. A search taken before an extension finished mounting must not stick.
+                const tab = getShellState(shellKey)?.tabs.get(tabId);
+                if (tab) {
+                    tab.searchIndex = null;
+                }
+            }, 50);
         });
         observer.observe(built.observe, { childList: true, subtree: true });
-        stack.observeWith(() => observer.disconnect());
+        stack.observeWith(() => {
+            window.clearTimeout(rebuildTimer);
+            rebuildTimer = 0;
+            observer.disconnect();
+        });
     }
 }
 
@@ -581,6 +660,7 @@ function flattenRightShellSettingsDrawers() {
             flattenNestedSettingsDrawers(tabState.panel, { includeTopLevel: true });
             applySettingsSectionOrder(tabState.panel, tabId);
             normalizeSettingsPresentation(tabState.panel, { name: tabId });
+            sbNormalizedSettingsPanels.set(tabState.panel, { tabId, childCount: tabState.panel.childElementCount });
         }
     }
 }
@@ -684,19 +764,26 @@ function flattenSettingsPanelDrawers(shellKey, tabId) {
         return;
     }
     if (panel instanceof HTMLElement) {
+        const previous = sbNormalizedSettingsPanels.get(panel);
+        if (previous && previous.tabId === tabId && previous.childCount === panel.childElementCount && !panel.querySelector('.inline-drawer')) {
+            return;
+        }
         flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
         applySettingsSectionOrder(panel, tabId);
         normalizeSettingsPresentation(panel, { name: tabId });
+        sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
     }
 }
 
-async function prepareShellSearch() {
-    // Search also discovers controls in unopened panels, without starting their polling.
+async function prepareShellSearch(shellKeys = Object.keys(sbState.shells)) {
+    // Search also discovers controls in unopened panels of the requested shells, without starting their polling.
+    const keys = Array.isArray(shellKeys) ? shellKeys : Object.keys(sbState.shells);
     await Promise.allSettled([
         loadControllerOrReport(loadUniversalSearchController, 'Universal Search'),
-        ...Object.values(sbState.shells).flatMap(shell =>
-            Array.from(shell.tabs.values(), tab => tab.ensureReady?.()),
-        ),
+        ...keys.flatMap(shellKey => {
+            const shell = sbState.shells[shellKey];
+            return shell ? Array.from(shell.tabs.values(), tab => tab.ensureReady?.()) : [];
+        }),
     ]);
 }
 
@@ -811,7 +898,7 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
         { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=20261123a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261122g', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=20261127a', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
@@ -1605,9 +1692,21 @@ const sbState = {
 
 // The attribute is written when the module loads, before the shell exists, so a Window or a settings page that opens first is already laid out the user's way.
 applyContentClampPreference();
-// SillyBunny: the scrollbars of the browser can change while the page is open (a mouse that is plugged in), so a window that is focused again measures them once more.
-syncClassicScrollbars();
-window.addEventListener('focus', () => syncClassicScrollbars(), { passive: true });
+// Scrollbar width matters only for the desktop settings page; defer measurement until settings open and mark dirty on window focus.
+let classicScrollbarsDirty = true;
+function ensureClassicScrollbarsSynced() {
+    if (!classicScrollbarsDirty || isMobileViewport()) {
+        return;
+    }
+    classicScrollbarsDirty = false;
+    syncClassicScrollbars();
+}
+window.addEventListener('focus', () => {
+    classicScrollbarsDirty = true;
+    if (sbSettingsState.open && !isMobileViewport()) {
+        ensureClassicScrollbarsSynced();
+    }
+}, { passive: true });
 
 function normalizeTopbarLabelPart(value, fallback = '') {
     const fallbackValue = SB_TOPBAR_LABEL_PART_IDS.has(fallback) ? fallback : '';
@@ -1840,8 +1939,12 @@ function setBottomBarScale(value, { persist = true } = {}) {
     const nextScale = normalizeTopbarScale(value);
     const scaleFactor = Number((nextScale / 100).toFixed(2)).toString();
 
+    const prevScale = sbState.bottomBarScale;
     sbState.bottomBarScale = nextScale;
     document.documentElement.style.setProperty('--sb-bottom-bar-scale', scaleFactor);
+    if (prevScale !== nextScale) {
+        invalidateBottomChatBarFitCache();
+    }
 
     if (persist) {
         safeSetItem(SB_STORAGE_KEYS.bottomBarScale, String(nextScale));
@@ -1854,8 +1957,12 @@ function setDesktopButtonScale(value, { persist = true } = {}) {
     const nextScale = normalizeTopbarScale(value);
     const scaleFactor = Number((nextScale / 100).toFixed(2)).toString();
 
+    const prevScale = sbState.desktopButtonScale;
     sbState.desktopButtonScale = nextScale;
     document.documentElement.style.setProperty('--sb-desktop-button-scale', scaleFactor);
+    if (prevScale !== nextScale) {
+        invalidateBottomChatBarFitCache();
+    }
 
     if (persist) {
         safeSetItem(SB_STORAGE_KEYS.desktopButtonScale, String(nextScale));
@@ -2038,6 +2145,7 @@ function setCompactMode(enabled, { persist = true } = {}) {
     }
 
     queueComposerControlPlacement();
+    invalidateBottomChatBarFitCache();
     updateThemePickerUi();
 }
 
@@ -3134,7 +3242,27 @@ function initChatAvatarVariables() {
     window.clearTimeout(sbState.chatAvatars.retryTimer);
     sbState.chatAvatars.retryTimer = 0;
 
-    const observer = new MutationObserver(() => scheduleChatAvatarVariableUpdate());
+    const observer = new MutationObserver(records => {
+        for (const record of records) {
+            if (record.type === 'attributes') {
+                if (record.target instanceof Element && record.target.closest('.avatar')) {
+                    scheduleChatAvatarVariableUpdate();
+                    return;
+                }
+                continue;
+            }
+            if (record.target === chatContainer) {
+                scheduleChatAvatarVariableUpdate();
+                return;
+            }
+            for (const node of record.addedNodes) {
+                if (node instanceof Element && (node.classList.contains('mes') || node.classList.contains('avatar') || node.closest('.avatar') || node.querySelector?.('.avatar'))) {
+                    scheduleChatAvatarVariableUpdate();
+                    return;
+                }
+            }
+        }
+    });
     observer.observe(chatContainer, {
         childList: true,
         subtree: true,
@@ -3181,6 +3309,7 @@ function applyPaperTextureOpacity() {
     const enabled = sbState.paperTextureEnabled;
     const opacity = enabled ? normalizePaperTextureOpacity(sbState.paperTextureOpacity) / 100 : 0;
     document.documentElement.style.setProperty('--sb-paper-texture-opacity', opacity.toFixed(2));
+    document.documentElement.dataset.sbPaperTexture = (enabled && opacity > 0) ? 'on' : 'off';
 }
 
 function setPaperTextureEnabled(enabled, { persist = true } = {}) {
@@ -3729,9 +3858,12 @@ function bindTopBarBrandWindowEvents() {
     }
 
     const refreshWithContext = () => {
-        window.requestAnimationFrame(updateTopBarBrand);
-        scheduleTopbarContextRefresh(0);
-        bindTopBarBrand();
+        if (sbState.topbarLabel.boundEventSource) {
+            window.requestAnimationFrame(updateTopBarBrand);
+            scheduleTopbarContextRefresh(0);
+        } else {
+            bindTopBarBrand();
+        }
     };
 
     window.addEventListener('pageshow', refreshWithContext, { passive: true });
@@ -4093,6 +4225,10 @@ function updateTopbarUtilityButtons() {
             : 'Drag to move the chat info bar. Double-click to reset.';
         setTopbarUtilityButtonIcon(dragHandleButton, 'fa-grip-lines', dragTitle);
         setButtonDisabled(dragHandleButton, false);
+        if (dragHandleButton.dataset.sbDragBound !== 'true') {
+            dragHandleButton.dataset.sbDragBound = 'true';
+            dragHandleButton.addEventListener('pointerdown', startTopbarDrag);
+        }
     }
 }
 
@@ -4176,6 +4312,53 @@ function getTopbarDragPoint(event) {
     }
 
     return null;
+}
+
+function startTopbarDrag(event) {
+    if (!(event?.currentTarget instanceof HTMLElement)) {
+        return;
+    }
+
+    if ((event.type?.startsWith?.('mouse') || event.pointerType === 'mouse') && event.button !== 0) {
+        return;
+    }
+
+    const dragKey = getTopbarDragKey(event);
+    const point = getTopbarDragPoint(event);
+    if (!dragKey || !point) {
+        return;
+    }
+
+    const state = getChatbarState();
+    if (state.dragging?.key === dragKey) {
+        event.preventDefault();
+        return;
+    }
+
+    const startOffset = getRenderedTopbarOffset();
+    state.dragging = {
+        key: dragKey,
+        pointerId: event.pointerId,
+        originX: point.clientX,
+        originY: point.clientY,
+        startX: startOffset.x,
+        startY: startOffset.y,
+    };
+
+    document.body.classList.add('sb-topbar-dragging');
+    bindTopbarDragEvents();
+
+    if (Number.isFinite(event.pointerId)) {
+        try {
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+        } catch {
+            // Touch fallback events may not have an active pointer capture target.
+        }
+    }
+
+    if (event.cancelable) {
+        event.preventDefault();
+    }
 }
 
 function updateTopbarDrag(event) {
@@ -4434,6 +4617,7 @@ function normalizeChatInfo(chatInfo) {
     };
 }
 
+// The fetchers return null for a failed request and an array for an answer, so a character with no chats is not retried.
 async function fetchCharacterChatFiles(chatContext) {
     const avatarUrl = chatContext.character?.avatar;
 
@@ -4444,7 +4628,7 @@ async function fetchCharacterChatFiles(chatContext) {
     try {
         const headers = await getAuthorizedRequestHeadersOrNull(2000, chatContext.context);
         if (!headers) {
-            return [];
+            return null;
         }
 
         const response = await fetch('/api/characters/chats', {
@@ -4454,19 +4638,19 @@ async function fetchCharacterChatFiles(chatContext) {
         });
 
         if (!response.ok) {
-            return [];
+            return null;
         }
 
         const data = await response.json();
         if (typeof data === 'object' && data?.error === true) {
-            return [];
+            return null;
         }
 
         const chats = Array.isArray(data) ? data : Object.values(data ?? {});
         return sortChatFiles(chats.map(normalizeChatInfo).filter(chat => chat.fileName));
     } catch (error) {
         console.error('Failed to fetch character chats', error);
-        return [];
+        return null;
     }
 }
 
@@ -4480,7 +4664,7 @@ async function fetchGroupChatFiles(chatContext) {
     try {
         const headers = await getAuthorizedRequestHeadersOrNull(2000, chatContext.context);
         if (!headers) {
-            return [];
+            return null;
         }
 
         const chats = await Promise.all(groupChats.map(async chatId => {
@@ -4509,18 +4693,146 @@ async function fetchGroupChatFiles(chatContext) {
         return sortChatFiles(chats.filter(chat => chat?.fileName));
     } catch (error) {
         console.error('Failed to fetch group chats', error);
-        return [];
+        return null;
     }
 }
 
-async function getChatFilesForContext(chatContext = getChatUiContext()) {
+// SillyBunny: the chat sidebar, the bottom picker and mass delete read one shared list per character or group. It is
+// fetched once however many of them ask at the same time, and fetched again only after an event that changes which chats
+// exist. A message changes only the current chat's preview and size, so it marks the list stale for the next reader that
+// opens it instead of fetching it for every reply. Another tab or device can also change the chats without an event here,
+// so a reader and the focus handler both fetch again a list older than this window.
+const SB_CHAT_FILES_FOCUS_STALE_MS = 30_000;
+const sbChatFilesCache = {
+    key: '',
+    files: null,
+    fetchedAt: 0,
+    promise: null,
+    promiseKey: '',
+    generation: 0,
+    stale: false,
+    boundEventSource: null,
+    boundWindow: null,
+};
+
+function getChatFilesCacheKey(chatContext) {
+    if (chatContext.group) {
+        const chats = Array.isArray(chatContext.group.chats) ? chatContext.group.chats : [];
+        return `group:${chatContext.group.id}:${chats.length}`;
+    }
+    return `character:${chatContext.character?.avatar ?? ''}`;
+}
+
+function invalidateChatFilesCache() {
+    sbChatFilesCache.generation += 1;
+    sbChatFilesCache.key = '';
+    sbChatFilesCache.files = null;
+    sbChatFilesCache.fetchedAt = 0;
+    sbChatFilesCache.promise = null;
+    sbChatFilesCache.promiseKey = '';
+    sbChatFilesCache.stale = false;
+}
+
+function markChatFilesCacheStale() {
+    sbChatFilesCache.stale = sbChatFilesCache.files !== null;
+}
+
+function invalidateChatFilesCacheIfOlderThan(ageMs) {
+    if (sbChatFilesCache.files !== null && Date.now() - sbChatFilesCache.fetchedAt > ageMs) {
+        invalidateChatFilesCache();
+    }
+}
+
+/**
+ * @param {ReturnType<typeof getChatUiContext>} chatContext
+ * @param {{ force?: boolean, refreshStale?: boolean }} [options] `refreshStale` fetches a list a message marked stale
+ * @returns {Promise<{ ok: boolean, files: ReturnType<typeof normalizeChatInfo>[] }>}
+ */
+async function loadChatFilesForContext(chatContext, { force = false, refreshStale = false } = {}) {
     if (!chatContext.canBrowseChats) {
-        return [];
+        return { ok: true, files: [] };
     }
 
-    return chatContext.group
-        ? fetchGroupChatFiles(chatContext)
-        : fetchCharacterChatFiles(chatContext);
+    const key = getChatFilesCacheKey(chatContext);
+    if (force || (refreshStale && sbChatFilesCache.stale)) {
+        invalidateChatFilesCache();
+    }
+
+    if (sbChatFilesCache.key === key && sbChatFilesCache.files !== null) {
+        if (Date.now() - sbChatFilesCache.fetchedAt <= SB_CHAT_FILES_FOCUS_STALE_MS) {
+            return { ok: true, files: [...sbChatFilesCache.files] };
+        }
+        invalidateChatFilesCache();
+    }
+
+    if (!sbChatFilesCache.promise || sbChatFilesCache.promiseKey !== key) {
+        const generation = sbChatFilesCache.generation;
+        const request = (chatContext.group ? fetchGroupChatFiles(chatContext) : fetchCharacterChatFiles(chatContext))
+            .then(files => {
+                if (sbChatFilesCache.generation === generation && Array.isArray(files)) {
+                    sbChatFilesCache.key = key;
+                    sbChatFilesCache.files = files;
+                    sbChatFilesCache.fetchedAt = Date.now();
+                    sbChatFilesCache.stale = false;
+                }
+                return files;
+            })
+            .finally(() => {
+                if (sbChatFilesCache.promise === request) {
+                    sbChatFilesCache.promise = null;
+                    sbChatFilesCache.promiseKey = '';
+                }
+            });
+        sbChatFilesCache.promise = request;
+        sbChatFilesCache.promiseKey = key;
+    }
+
+    const files = await sbChatFilesCache.promise;
+    return Array.isArray(files) ? { ok: true, files: [...files] } : { ok: false, files: [] };
+}
+
+async function getChatFilesForContext(chatContext = getChatUiContext(), options = {}) {
+    return (await loadChatFilesForContext(chatContext, options)).files;
+}
+
+function bindChatFilesCacheInvalidation(eventSource, eventTypes) {
+    const win = globalThis.window;
+    if (win && typeof win.addEventListener === 'function' && sbChatFilesCache.boundWindow !== win) {
+        sbChatFilesCache.boundWindow = win;
+        win.addEventListener('sb:chat-list-mutated', invalidateChatFilesCache);
+    }
+
+    if (sbChatFilesCache.boundEventSource === eventSource) {
+        return;
+    }
+    sbChatFilesCache.boundEventSource = eventSource;
+
+    const listEvents = [
+        eventTypes.CHAT_CREATED,
+        eventTypes.CHAT_DELETED,
+        eventTypes.CHAT_RENAMED,
+        eventTypes.GROUP_CHAT_CREATED,
+        eventTypes.GROUP_CHAT_DELETED,
+        eventTypes.CHAT_CHANGED,
+        eventTypes.CHAT_LOADED,
+    ].filter(Boolean);
+    const messageEvents = [
+        eventTypes.MESSAGE_SENT,
+        eventTypes.MESSAGE_RECEIVED,
+        eventTypes.MESSAGE_UPDATED,
+        eventTypes.MESSAGE_EDITED,
+        eventTypes.MESSAGE_DELETED,
+        eventTypes.MESSAGE_SWIPED,
+        eventTypes.MESSAGE_SWIPE_DELETED,
+    ].filter(Boolean);
+
+    // Registered before the refresh listeners, so a refresh that the same event schedules reads the new list.
+    for (const eventName of new Set(listEvents)) {
+        eventSource.on(eventName, invalidateChatFilesCache);
+    }
+    for (const eventName of new Set(messageEvents)) {
+        eventSource.on(eventName, markChatFilesCacheStale);
+    }
 }
 
 const chatActionGate = createLoadGate();
@@ -4661,6 +4973,10 @@ function scrollCurrentChatToBottom() {
     sbPendingBottomChatScrollCancel = jumpScrollElementToEdge(chatRoot, 'bottom', {
         settleDelays: DEFAULT_SCROLL_EDGE_SETTLE_DELAYS,
     });
+}
+
+function isChatSidebarOpen() {
+    return Boolean(getChatbarState().sidebarOpen);
 }
 
 let chatSidebarOpenRequestToken = 0;
@@ -4883,6 +5199,7 @@ function syncBottomChatBarSearchState({ focusInput = false } = {}) {
     const isMobileHidden = !isOpen && isMobileViewport();
 
     container?.classList.toggle('sb-bottom-chat-search-open', isOpen);
+    bottomChatBarState.scheduleFit?.();
 
     if (bottomChatBarState.searchField instanceof HTMLElement) {
         bottomChatBarState.searchField.hidden = isMobileHidden;
@@ -4966,31 +5283,36 @@ function initChatSearchObserver() {
     getChatbarState().chatObserver = observer;
 }
 
-async function refreshChatbarState() {
+async function refreshChatbarState({ refreshStale = false } = {}) {
     const chatbarState = getChatbarState();
     const refreshToken = ++chatbarState.refreshToken;
 
     const chatContext = getChatUiContext();
-    const files = await getChatFilesForContext(chatContext);
 
-    if (refreshToken !== chatbarState.refreshToken) {
-        return;
-    }
-
-    const chatNames = files.map(chat => chat.fileName);
-
-    if (chatContext.chatId && !chatNames.includes(chatContext.chatId)) {
-        files.unshift(normalizeChatInfo(chatContext.chatId));
-    }
-
-    // SillyBunny: the sidebar list is built by the chat sidebar module, so a refresh that runs before the module has loaded
-    // has no list to fill. Opening the sidebar loads the module and refreshes again. The fetch above never waits for it.
-    chatActionsSearchController?.renderChatFiles(getChatSidebarRefs()?.list, files, chatContext.chatId, {
-        onSelect: chatId => openChatById(chatId),
-    });
-
-    if (!chatContext.canBrowseChats) {
+    if (!chatContext.canBrowseChats && isChatSidebarOpen()) {
         setChatSidebarOpenState(false);
+    }
+
+    // The list is rendered into the Recent Chats panel only, so a closed panel neither fetches nor renders it; opening
+    // the panel schedules this refresh again.
+    const listRoot = getChatSidebarRefs()?.list;
+    if (isChatSidebarOpen() && listRoot instanceof HTMLElement) {
+        const files = await getChatFilesForContext(chatContext, { refreshStale });
+
+        if (refreshToken !== chatbarState.refreshToken) {
+            return;
+        }
+
+        const chatNames = files.map(chat => chat.fileName);
+
+        if (chatContext.chatId && !chatNames.includes(chatContext.chatId)) {
+            files.unshift(normalizeChatInfo(chatContext.chatId));
+        }
+
+        // SillyBunny: the sidebar list is built by the chat sidebar module, so the list exists only after the module has loaded.
+        chatActionsSearchController?.renderChatFiles(listRoot, files, chatContext.chatId, {
+            onSelect: chatId => openChatById(chatId),
+        });
     }
 
     if (!chatContext.hasChat) {
@@ -5000,14 +5322,17 @@ async function refreshChatbarState() {
     }
 }
 
-function scheduleChatbarRefresh(delay = 0) {
+function scheduleChatbarRefresh(delay = 0, { refreshStale = false } = {}) {
     const chatbarState = getChatbarState();
     const safeDelay = Math.max(0, Number(delay) || 0);
 
+    chatbarState.refreshStale = Boolean(chatbarState.refreshStale || refreshStale);
     window.clearTimeout(chatbarState.refreshTimer);
     chatbarState.refreshTimer = window.setTimeout(() => {
         chatbarState.refreshTimer = 0;
-        void refreshChatbarState().catch(error => {
+        const shouldRefreshStale = Boolean(chatbarState.refreshStale);
+        chatbarState.refreshStale = false;
+        void refreshChatbarState({ refreshStale: shouldRefreshStale }).catch(error => {
             console.warn('[SillyBunny] Failed to refresh chat tools state.', error);
         });
     }, safeDelay);
@@ -5022,6 +5347,12 @@ function scheduleChatbarBindingRetry(delay = 240) {
     }, delay);
 }
 
+// Returning to the tab may follow chats made or removed in another tab, so a list older than a short window is fetched
+// again; the chat bar and the bottom picker share that one fetch.
+function handleChatListWindowReturn() {
+    invalidateChatFilesCacheIfOlderThan(SB_CHAT_FILES_FOCUS_STALE_MS);
+}
+
 function bindChatbarWindowEvents() {
     const chatbarState = getChatbarState();
 
@@ -5029,13 +5360,23 @@ function bindChatbarWindowEvents() {
         return;
     }
 
+    // One refresh per return: binding is only retried while the event source is missing, and a bound source would
+    // schedule the same refresh a second time.
     const refreshWithContext = () => {
-        window.requestAnimationFrame(() => scheduleChatbarRefresh(0));
-        bindChatbarEvents();
+        handleChatListWindowReturn();
+        if (chatbarState.boundEventSource) {
+            scheduleChatbarRefresh(0);
+        } else {
+            bindChatbarEvents();
+        }
     };
 
     window.addEventListener('pageshow', refreshWithContext, { passive: true });
     window.addEventListener('focus', refreshWithContext, { passive: true });
+    window.addEventListener('sb:chat-list-mutated', () => {
+        invalidateChatFilesCache();
+        scheduleChatbarRefresh(0);
+    });
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshWithContext();
@@ -5067,32 +5408,43 @@ function bindChatbarEvents() {
         return;
     }
 
+    bindChatFilesCacheInvalidation(eventSource, eventTypes);
+
     const refresh = () => scheduleChatbarRefresh(0);
     const events = [
         eventTypes.APP_READY,
         eventTypes.CHAT_CHANGED,
         eventTypes.CHAT_LOADED,
         eventTypes.CHAT_CREATED,
+        eventTypes.CHAT_RENAMED,
         eventTypes.GROUP_CHAT_CREATED,
         eventTypes.CHAT_DELETED,
         eventTypes.GROUP_CHAT_DELETED,
+    ].filter(Boolean);
+
+    for (const eventName of new Set(events)) {
+        eventSource.on(eventName, refresh);
+    }
+
+    // A message changes the preview, the message count and the file size that an open Recent Chats list shows. The cache
+    // marks itself stale on the same events and does not fetch on its own, so an open list asks for the new one here. The
+    // refresh is debounced, so a burst of messages makes one request.
+    const refreshOpenSidebar = () => {
+        if (isChatSidebarOpen()) {
+            scheduleChatbarRefresh(0, { refreshStale: true });
+        }
+    };
+    const messageEvents = [
         eventTypes.MESSAGE_RECEIVED,
         eventTypes.MESSAGE_UPDATED,
         eventTypes.MESSAGE_EDITED,
         eventTypes.MESSAGE_DELETED,
         eventTypes.MESSAGE_SWIPED,
         eventTypes.MESSAGE_SWIPE_DELETED,
-        eventTypes.CONNECTION_PROFILE_LOADED,
-        eventTypes.CONNECTION_PROFILE_CREATED,
-        eventTypes.CONNECTION_PROFILE_UPDATED,
-        eventTypes.CONNECTION_PROFILE_DELETED,
-        eventTypes.MAIN_API_CHANGED,
-        eventTypes.ONLINE_STATUS_CHANGED,
-        eventTypes.SETTINGS_UPDATED,
     ].filter(Boolean);
 
-    for (const eventName of new Set(events)) {
-        eventSource.on(eventName, refresh);
+    for (const eventName of new Set(messageEvents)) {
+        eventSource.on(eventName, refreshOpenSidebar);
     }
 
     chatbarState.boundEventSource = eventSource;
@@ -5643,7 +5995,17 @@ function revealDeferredCharacterPanel(host, content, mount, panelId) {
     return state.reveal;
 }
 
+// SillyBunny: the list's sheets start with its module and not after the module's imports have arrived, which takes one
+// request round trip out of the first open. loadCharacterListStyles() joins the same links later, reports a failure and
+// keeps the retry cleanup, so a failure here is left to it.
+function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters:characters']) {
+    for (const stylesheet of stylesheets) {
+        window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })?.catch(() => {});
+    }
+}
+
 async function mountCharacterListController() {
+    if (!characterListMountPromise) startCharacterListStyles();
     characterListMountPromise ??= import('./sillybunny-character-list.js')
         .then(module => module.mountCharacterList(undefined, { render: false, getNavigationGeneration: getCharacterListNavigationGeneration }))
         .catch(error => {
@@ -6380,6 +6742,7 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
     }
 
     if (normalizedKey === 'characters:characters' || normalizedKey === 'characters:groups') {
+        startCharacterListStyles(stylesheets);
         return import('./sillybunny-character-list.js')
             .then(module => module.loadCharacterListStyles(stylesheets))
             .catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
@@ -7261,15 +7624,30 @@ function buildInChatAgentsPanel() {
         className: 'sb-shell-column ica-agents-column',
         attrs: { 'data-sb-presentation': 'manual' },
     });
-    const controller = mountAgentsPanel(column);
     scroller.appendChild(column);
+
+    let mountedController = null;
+    const ensureMounted = () => {
+        if (!mountedController) {
+            const controller = mountAgentsPanel(column);
+            mountedController = controller;
+        }
+        return mountedController;
+    };
 
     return {
         id: 'agents',
         panel,
         button: null,
         searchRoot: column,
-        onActivate: () => { controller.prepareReveal(); controller.onReveal(); },
+        ensureReady: async () => {
+            await ensureMounted().ready;
+        },
+        onActivate: () => {
+            const active = ensureMounted();
+            active.prepareReveal();
+            active.onReveal();
+        },
     };
 }
 
@@ -8544,7 +8922,7 @@ function setActiveTab(shellKey, tabId) {
         const isActive = currentTabId === tabId;
         tabState.panel.classList.toggle('sb-shell-panel-active', isActive);
         tabState.panel.setAttribute('aria-hidden', String(!isActive));
-        // Invalidate search index when switching to a tab so stale DOM isn't searched
+        // A row that a tab gained after its first search (a late build, an extension) is only in the DOM, so the index of the tab that opens is rebuilt on the next search.
         if (isActive) tabState.searchIndex = null;
     }
 
@@ -8654,13 +9032,25 @@ function buildShell(shellKey) {
             createElement,
             getActiveApi: getCurrentMainApiValue,
             applyPanelApiVisibility: changePanelApiVisibility,
+            deferMount: true,
         });
         basePanel.scroller.appendChild(connectionsPanel.column);
         basePanel.searchRoot = connectionsPanel.column;
-        basePanel.onActivate = () => {
+        let select2Reinited = false;
+        const activateConnections = () => {
             connectionsPanel.onActivate();
+            if (!select2Reinited) {
+                select2Reinited = true;
+                reinitSelect2AfterShell();
+            }
             normalizeBackendSettingsRows(connectionsPanel.column, { fields: false });
+            const tab = getShellState('left')?.tabs.get('connections');
+            if (tab) tab.searchIndex = null;
         };
+        basePanel.ensureReady = async () => {
+            activateConnections();
+        };
+        basePanel.onActivate = activateConnections;
         basePanel.connectionsPanel = connectionsPanel;
     } else if (shellKey === 'right') {
         // The toggle row replaces the raw select before any settings pass can turn the select into a drop-down row.
@@ -8693,6 +9083,7 @@ function buildShell(shellKey) {
         basePanel.ensureReady = initializeSettingsPanel;
         basePanel.holdUntilBuilt = true;
         basePanel.onActivate = activateHeldSettingsPages;
+        basePanel.onDeactivate = cancelScheduledBackgroundGalleryMount;
     }
 
     registerShellTab(shellKey, shellConfig.baseTab, basePanel);
@@ -9324,17 +9715,15 @@ function getInlineDrawers(root = document) {
 
 function bindInlineDrawerPersistence(root = document) {
     for (const drawer of getInlineDrawers(root)) {
-        if (!(drawer instanceof HTMLElement) || !shouldPersistInlineDrawer(drawer)) {
+        if (!(drawer instanceof HTMLElement)
+            || drawer.dataset.sbDrawerPersistenceBound === 'true'
+            || !shouldPersistInlineDrawer(drawer)) {
             continue;
         }
 
         const storedExpanded = getStoredInlineDrawerExpanded(drawer);
         if (storedExpanded !== null) {
             setInlineDrawerExpanded(drawer, storedExpanded);
-        }
-
-        if (drawer.dataset.sbDrawerPersistenceBound === 'true') {
-            continue;
         }
 
         drawer.addEventListener('inline-drawer-toggle', () => {
@@ -9385,6 +9774,7 @@ function reflattenRuntimeDrawers() {
         }
         flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
         normalizeSettingsPresentation(panel, { name: tabId });
+        sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
     }
 }
 
@@ -9644,6 +10034,13 @@ function buildBottomChatBar() {
     chatSelect.addEventListener('change', () => {
         void openChatById(chatSelect.value);
     });
+    const refreshStaleChatSelect = () => {
+        if (sbChatFilesCache.stale) {
+            scheduleBottomChatBarRefresh(0, { refreshStale: true });
+        }
+    };
+    chatSelect.addEventListener('pointerdown', refreshStaleChatSelect, { passive: true });
+    chatSelect.addEventListener('focus', refreshStaleChatSelect, { passive: true });
 
     const collapseToggleBtn = createBottomChatButton({ icon: 'fa-chevron-up', title: 'Hide Chat Actions', className: 'sb-bottom-chat-collapse-toggle' }, () => {
         setBottomChatSecondaryOpen(!getBottomChatBarState().secondaryOpen);
@@ -9742,13 +10139,126 @@ function getBottomChatFoldableButtons() {
     return [...document.querySelectorAll('.sb-bottom-chat-nav-actions > .sb-bottom-chat-btn, .sb-bottom-chat-management-actions > .sb-bottom-chat-btn')];
 }
 
+function invalidateBottomChatBarFitCache() {
+    const fitState = getBottomChatBarState();
+    fitState.widthCache = null;
+    fitState.scheduleFit?.();
+}
+
+function measureBottomChatBarThresholds(bar, buttons, overflow, cacheKey) {
+    const fitState = getBottomChatBarState();
+    bar.classList.remove('sb-bottom-chat-search-folded');
+    for (const button of buttons) {
+        button.hidden = false;
+    }
+    overflow.hidden = true;
+
+    const barStyle = getComputedStyle(bar);
+    const barGap = Number.parseFloat(barStyle.columnGap) || 0;
+    const barPad = (Number.parseFloat(barStyle.paddingInlineStart) || 0)
+        + (Number.parseFloat(barStyle.paddingInlineEnd) || 0);
+    const personaW = fitState.personaBubble?.getBoundingClientRect().width || 0;
+    const selectMinW = fitState.chatSelect instanceof HTMLElement
+        ? (Number.parseFloat(getComputedStyle(fitState.chatSelect).minWidth) || 160)
+        : 160;
+    const searchMinW = fitState.searchField instanceof HTMLElement
+        ? (Number.parseFloat(getComputedStyle(fitState.searchField).minWidth) || 140)
+        : 140;
+    const navCluster = bar.querySelector('.sb-bottom-chat-nav-actions');
+    const navCount = navCluster ? navCluster.querySelectorAll(':scope > .sb-bottom-chat-btn').length : 0;
+    const navStyle = navCluster ? getComputedStyle(navCluster) : null;
+    const clusterGap = navStyle ? (Number.parseFloat(navStyle.columnGap) || 0) : 0;
+    const navRule = navStyle
+        ? ((Number.parseFloat(navStyle.paddingInlineEnd) || 0) + (Number.parseFloat(navStyle.borderInlineEndWidth) || 0))
+        : 0;
+    const sampleBtn = buttons.find(button => !button.classList.contains('sb-bottom-chat-search-toggle'));
+    const defaultBtnW = sampleBtn?.getBoundingClientRect().width || sampleBtn?.offsetWidth || 28;
+    const buttonWidths = buttons.map(button => (
+        button.classList.contains('sb-bottom-chat-search-toggle')
+            ? defaultBtnW
+            : (button.getBoundingClientRect().width || button.offsetWidth || defaultBtnW)
+    ));
+    const searchToggleIdx = buttons.findIndex(button => button.classList.contains('sb-bottom-chat-search-toggle'));
+    const overflowW = defaultBtnW;
+
+    const widthFor = (folded, keep) => {
+        const items = [];
+        if (personaW > 0) items.push(personaW);
+        if (!folded) {
+            items.push(selectMinW, searchMinW);
+        } else {
+            items.push(fitState.searchOpen ? searchMinW : selectMinW);
+        }
+        const navKept = Math.min(keep, navCount);
+        if (navKept > 0) {
+            let navW = (navKept - 1) * clusterGap + (folded ? 0 : navRule);
+            for (let i = 0; i < navKept; i += 1) navW += buttonWidths[i];
+            items.push(navW);
+        }
+        let mgmtCount = 0;
+        let mgmtW = 0;
+        for (let i = navCount; i < keep; i += 1) {
+            if (!folded && i === searchToggleIdx) continue;
+            mgmtW += buttonWidths[i];
+            mgmtCount += 1;
+        }
+        if (mgmtCount > 1) mgmtW += (mgmtCount - 1) * clusterGap;
+        items.push(mgmtW);
+        if (keep < buttons.length) items.push(overflowW);
+        return Math.ceil(barPad + items.reduce((sum, width) => sum + width, 0) + Math.max(0, items.length - 1) * barGap);
+    };
+
+    const cache = {
+        key: cacheKey,
+        unfolded: widthFor(false, buttons.length),
+        folded: Array.from({ length: buttons.length + 1 }, (_, keep) => widthFor(true, keep)),
+    };
+    fitState.widthCache = cache;
+    return cache;
+}
+
+// The cache key holds the settings that script knows about. A theme, a custom CSS rule or a font scale can change the width
+// of a button without any of them, so the buttons report their own width changes. A button that folds reports no size, and
+// the size it has when it comes back is the one it had, so neither counts as a change.
+function observeBottomChatBarButtons(buttons) {
+    if (typeof ResizeObserver !== 'function') {
+        return;
+    }
+
+    const fitState = getBottomChatBarState();
+    if (!fitState.buttonObserver) {
+        const lastWidths = new WeakMap();
+        fitState.buttonObserver = new ResizeObserver(entries => {
+            let widthChanged = false;
+            for (const entry of entries) {
+                const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.target.offsetWidth;
+                if (!(width > 0)) {
+                    continue;
+                }
+                const previous = lastWidths.get(entry.target);
+                lastWidths.set(entry.target, width);
+                if (previous !== undefined && previous !== width) {
+                    widthChanged = true;
+                }
+            }
+            if (widthChanged) {
+                invalidateBottomChatBarFitCache();
+            }
+        });
+    }
+
+    for (const button of buttons) {
+        fitState.buttonObserver.observe(button);
+    }
+}
+
 // SillyBunny: the bottom bar keeps one row (DESIGN.md, Header Bars and Toolbars). CSS shrinks the picker to its floor; this
 // decides the next two steps from what overflows: first the search field folds into its icon, then the trailing buttons
-// move into the overflow menu one at a time. Every pass starts from the unfolded form and ends within the same task, so a
-// verdict never depends on the last one and a wider bar gets its controls back.
+// move into the overflow menu one at a time. Thresholds are measured in one read pass per scale and reused across resizes.
 function fitBottomChatBar() {
     const bar = document.getElementById('sb-bottom-chat-bar');
-    const overflow = getBottomChatBarState().overflowButton;
+    const fitState = getBottomChatBarState();
+    const overflow = fitState.overflowButton;
     if (!(bar instanceof HTMLElement) || !(overflow instanceof HTMLElement)) {
         return;
     }
@@ -9759,30 +10269,40 @@ function fitBottomChatBar() {
     const apply = () => {
         bar.classList.toggle('sb-bottom-chat-search-folded', searchFolded);
         buttons.forEach((button, index) => {
-            button.hidden = index >= keep;
+            const nextHidden = index >= keep;
+            if (button.hidden !== nextHidden) button.hidden = nextHidden;
         });
-        overflow.hidden = keep >= buttons.length;
+        const nextOverflowHidden = keep >= buttons.length;
+        if (overflow.hidden !== nextOverflowHidden) overflow.hidden = nextOverflowHidden;
     };
-    const overflows = () => bar.scrollWidth > bar.clientWidth;
 
     if (document.documentElement.dataset.sbMobileUiMode === 'mobile') {
         apply();
         return;
     }
 
-    if (bar.clientWidth <= 0) {
+    const clientWidth = bar.clientWidth;
+    if (clientWidth <= 0) {
         return;
     }
 
-    apply();
-    if (overflows()) {
+    observeBottomChatBarButtons(buttons);
+
+    const rootInlineStyle = document.documentElement.style;
+    const fontScale = rootInlineStyle?.getPropertyValue?.('--fontScale')?.trim() ?? '';
+    const mainFontSize = rootInlineStyle?.getPropertyValue?.('--mainFontSize')?.trim() ?? '';
+    const cacheKey = `${sbState.bottomBarScale}:${sbState.desktopButtonScale}:${sbState.compactMode}:${Boolean(fitState.searchOpen)}:${buttons.length}:${fontScale}:${mainFontSize}`;
+    const cache = fitState.widthCache?.key === cacheKey
+        ? fitState.widthCache
+        : measureBottomChatBarThresholds(bar, buttons, overflow, cacheKey);
+
+    if (clientWidth < cache.unfolded) {
         searchFolded = true;
-        apply();
+        while (keep > 0 && cache.folded[keep] > clientWidth) {
+            keep -= 1;
+        }
     }
-    while (overflows() && keep > 0) {
-        keep -= 1;
-        apply();
-    }
+    apply();
 }
 
 function observeBottomChatBarFit(bar) {
@@ -9800,9 +10320,10 @@ function observeBottomChatBarFit(bar) {
             fitBottomChatBar();
         });
     };
+    fitState.scheduleFit = schedule;
     fitState.fitObserver = new ResizeObserver(schedule);
     fitState.fitObserver.observe(bar);
-    new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sb-mobile-ui-mode', 'style'] });
+    new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sb-mobile-ui-mode'] });
     schedule();
 }
 
@@ -9817,11 +10338,14 @@ function openBottomChatOverflowMenu(trigger, keyboard) {
     openActionMenu({ trigger, title: getBottomChatOverflowLabel(), keyboard, alignment: 'end', sections: [{ items }] });
 }
 
-function scheduleBottomChatBarRefresh(delay = 0) {
+function scheduleBottomChatBarRefresh(delay = 0, { refreshStale = false } = {}) {
+    sbState.bottomChatBarRefreshStale = Boolean(sbState.bottomChatBarRefreshStale || refreshStale);
     window.clearTimeout(sbState.bottomChatBarRefreshTimer || 0);
     sbState.bottomChatBarRefreshTimer = window.setTimeout(() => {
         sbState.bottomChatBarRefreshTimer = 0;
-        void refreshBottomChatSelect();
+        const shouldRefreshStale = Boolean(sbState.bottomChatBarRefreshStale);
+        sbState.bottomChatBarRefreshStale = false;
+        void refreshBottomChatSelect({ refreshStale: shouldRefreshStale });
     }, delay);
 }
 
@@ -9845,7 +10369,7 @@ function writeBottomChatOptions(select, entries) {
     }));
 }
 
-async function refreshBottomChatSelect() {
+async function refreshBottomChatSelect({ refreshStale = false } = {}) {
     const chatSelect = sbState.bottomChatBar?.chatSelect;
     if (!(chatSelect instanceof HTMLSelectElement)) {
         return;
@@ -9876,11 +10400,26 @@ async function refreshBottomChatSelect() {
     }
 
     if (!chatContext.canBrowseChats) {
+        sbState.bottomChatBarRefreshAttempts = 0;
+        return;
+    }
+
+    if (!getBottomChatBarState().visible && !isMobileViewport()) {
         return;
     }
 
     try {
-        const chats = await getChatFilesForContext(chatContext);
+        const result = await loadChatFilesForContext(chatContext, { refreshStale });
+        if (!result.ok) {
+            const attempts = Number(sbState.bottomChatBarRefreshAttempts ?? 0);
+            if (attempts < 30) {
+                sbState.bottomChatBarRefreshAttempts = attempts + 1;
+                scheduleBottomChatBarRefresh(250 + Math.random() * 50);
+            }
+            return;
+        }
+
+        const chats = result.files;
         const entries = chats.filter(chat => chat.fileName).map(chat => ({
             value: chat.fileName,
             label: formatChatSelectorLabel(chat.fileName, chat.tokenEstimate),
@@ -9892,16 +10431,7 @@ async function refreshBottomChatSelect() {
         }
 
         writeBottomChatOptions(chatSelect, entries);
-
-        if (chatContext.canBrowseChats && chats.length === 0) {
-            const attempts = Number(sbState.bottomChatBarRefreshAttempts ?? 0);
-            if (attempts < 30) {
-                sbState.bottomChatBarRefreshAttempts = attempts + 1;
-                scheduleBottomChatBarRefresh(200 + Math.random() * 50);
-            }
-        } else {
-            sbState.bottomChatBarRefreshAttempts = 0;
-        }
+        sbState.bottomChatBarRefreshAttempts = 0;
     } catch {
         const attempts = Number(sbState.bottomChatBarRefreshAttempts ?? 0);
         if (attempts < 30) {
@@ -10099,6 +10629,10 @@ function setBottomChatBarVisible(shouldShow, { persist = true } = {}) {
         optionSpan.textContent = nextVisible ? 'Hide Bottom Bar' : 'Show Bottom Bar';
         optionSpan.setAttribute('data-i18n', nextVisible ? 'Hide Bottom Bar' : 'Show Bottom Bar');
     }
+
+    if (nextVisible) {
+        scheduleBottomChatBarRefresh(0);
+    }
 }
 
 function toggleBottomChatBarVisibility() {
@@ -10129,13 +10663,21 @@ function bindBottomChatBarWindowEvents() {
     };
     const refreshWithContext = () => {
         syncWithWindow();
-        scheduleBottomChatBarRefresh(0);
-        bindBottomChatBarEvents();
+        handleChatListWindowReturn();
+        if (bottomChatBarState.boundEventSource) {
+            scheduleBottomChatBarRefresh(0);
+        } else {
+            bindBottomChatBarEvents();
+        }
     };
 
     window.addEventListener('pageshow', refreshWithContext, { passive: true });
     window.addEventListener('focus', refreshWithContext, { passive: true });
     window.addEventListener('resize', syncWithWindow, { passive: true });
+    window.addEventListener('sb:chat-list-mutated', () => {
+        invalidateChatFilesCache();
+        scheduleBottomChatBarRefresh(0);
+    });
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshWithContext();
@@ -10178,6 +10720,8 @@ function bindBottomChatBarEvents() {
         return;
     }
 
+    bindChatFilesCacheInvalidation(eventSource, eventTypes);
+
     const refresh = () => scheduleBottomChatBarRefresh(0);
     const refreshPersona = () => {
         window.requestAnimationFrame(() => {
@@ -10190,13 +10734,10 @@ function bindBottomChatBarEvents() {
         eventTypes.CHAT_CHANGED,
         eventTypes.CHAT_LOADED,
         eventTypes.CHAT_CREATED,
+        eventTypes.CHAT_RENAMED,
         eventTypes.GROUP_CHAT_CREATED,
         eventTypes.CHAT_DELETED,
         eventTypes.GROUP_CHAT_DELETED,
-        eventTypes.MESSAGE_RECEIVED,
-        eventTypes.MESSAGE_UPDATED,
-        eventTypes.MESSAGE_EDITED,
-        eventTypes.MESSAGE_DELETED,
     ].filter(Boolean);
     const personaEvents = [
         eventTypes.PERSONA_CHANGED,
@@ -10546,6 +11087,61 @@ function nameChatActionsButton() {
     button.title = label;
 }
 
+function syncBodyStateClasses() {
+    const body = document.body;
+    if (!(body instanceof HTMLElement)) return;
+
+    const topHolder = document.getElementById('top-settings-holder');
+    const hasOpenFloatingDrawer = Boolean(topHolder?.querySelector('.drawer-content.openDrawer:not(.fillLeft):not(.fillRight)'));
+    const hasMaximized = hasOpenFloatingDrawer && Boolean(document.querySelector('.drawer-content.maximized'));
+    const hasOpen = hasOpenFloatingDrawer && Boolean(document.querySelector('.drawer-content.open'));
+    const hasSlideToggle = Boolean(document.querySelector('[data-slide-toggle="shown"]'));
+
+    body.classList.toggle('sb-drawer-maximized', hasMaximized);
+    body.classList.toggle('sb-drawer-open', hasOpen);
+    body.classList.toggle('sb-slide-toggle-shown', hasSlideToggle);
+}
+
+function bindBodyStateClassObservers() {
+    if (sbState.bodyStateClassObserversBound || !(document.body instanceof HTMLElement)) {
+        return;
+    }
+    sbState.bodyStateClassObserversBound = true;
+
+    let frame = 0;
+    const schedule = () => {
+        if (frame) return;
+        frame = window.requestAnimationFrame(() => {
+            frame = 0;
+            syncBodyStateClasses();
+        });
+    };
+
+    const topHolder = document.getElementById('top-settings-holder');
+    if (topHolder instanceof HTMLElement) {
+        new MutationObserver(mutations => {
+            if (mutations.some(mutation => mutation.type === 'childList'
+                || (mutation.target instanceof HTMLElement && mutation.target.classList.contains('drawer-content')))) {
+                schedule();
+            }
+        }).observe(topHolder, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+    }
+
+    // `attributeFilter: ['data-slide-toggle']` with `subtree: true` and no `childList` wakes only when
+    // an extension toggles that attribute on any descendant, never during chat streaming.
+    new MutationObserver(schedule).observe(document.body, {
+        attributes: true,
+        attributeFilter: ['data-slide-toggle'],
+        subtree: true,
+    });
+    const formSheld = document.getElementById('form_sheld');
+    if (formSheld instanceof HTMLElement) {
+        new MutationObserver(schedule).observe(formSheld, { childList: true, subtree: false });
+    }
+
+    syncBodyStateClasses();
+}
+
 function initAll() {
     if (sbState.initialized) {
         return;
@@ -10615,9 +11211,9 @@ function initAll() {
     adoptComposerMenus();
     adoptLegacyPopup();
     initChatAvatarVariables();
+    document.documentElement.dataset.sbTopbarIconsOnly = String(isTopbarIconsOnlyActive());
     buildTopBar();
-    // Must follow buildTopBar(): it rearranges the buttons that call creates.
-    applyTopbarIconsOnlyPreference();
+    queueTopbarSectionStateSync();
     initChatModeMemory();
     getSplashPreferences();
     initRetiredKeys({ eventSource, eventTypes: event_types, accountStorage, storage: window.localStorage });
@@ -10631,8 +11227,8 @@ function initAll() {
     // fired before this listener was registered, so the initial call in
     // buildBottomChatBar() may have found no active chat yet.
     scheduleBottomChatBarRefresh(0);
-    bindTopbarDragEvents();
     bindChatbarEvents();
+    bindBodyStateClassObservers();
     bindClearCookiesAndCacheButton();
     bindMessageActionExtensionEvents();
     syncMessageActionExtensionVisibility();
@@ -10685,10 +11281,6 @@ function initAll() {
         document.addEventListener('focusin', handleComposerKeyboardFocusIn);
         document.addEventListener('focusout', handleMobileKeyboardFocusOut);
     }
-
-    // Reinitialize Select2 widgets after shell reparents DOM elements.
-    // Select2 bindings break when elements are moved in the DOM.
-    reinitSelect2AfterShell();
 
     initializeMobileShellUi();
     initializeMessageActions();
@@ -10831,8 +11423,8 @@ function getSettingsPage() {
 
 function clearSettingsAnimationState() {
     const page = getSettingsPage();
-    if (page?.classList.contains('sb-settings-page--opening')) {
-        page.classList.remove('sb-settings-page--opening');
+    if (page?.classList.contains('sb-settings-page--opening') || page?.classList.contains('sb-settings-page--closing')) {
+        page.classList.remove('sb-settings-page--opening', 'sb-settings-page--closing');
     }
     if (sbSettingsState.pageAnimation) {
         sbSettingsState.pageAnimation.onfinish = null;
@@ -10946,6 +11538,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeMobileSurfacesForSettingsPage(shellKey);
+    ensureClassicScrollbarsSynced();
 
     const wasOpen = sbSettingsState.open;
     const previousShell = sbSettingsState.activeShell;
@@ -10953,6 +11546,7 @@ function openSettingsPage(shellKey, tabId = null) {
     sbSettingsState.open = true;
     sbSettingsState.activeShell = shellKey;
     sbSettingsState.closeGen++;
+    reconnectExtensionSettingsObservers();
     clearSettingsAnimationState();
     if (!wasOpen) page.classList.add('sb-settings-page--opening');
 
@@ -10980,6 +11574,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     document.documentElement.dataset.sbSettingsOpen = 'true';
+    scheduleBackgroundGalleryMount();
 
     if (wasOpen) {
         // Switching sections while open: no page-level animation, just swap content.
@@ -11022,15 +11617,19 @@ function closeSettingsPage() {
     const openerId = SB_TOPBAR_SECTIONS.find(section => section.shellKey === closingShell)?.leadId;
     sbSettingsState.activeTabId = null;
     delete document.documentElement.dataset.sbSettingsOpen;
+    cancelScheduledBackgroundGalleryMount();
 
     const closeGen = ++sbSettingsState.closeGen;
     clearSettingsAnimationState();
+    page.classList.add('sb-settings-page--closing');
     deactivateSettingsPageRoot(closingShell);
+    disconnectExtensionSettingsObservers();
 
     const finishClose = () => {
         if (sbSettingsState.closeGen !== closeGen) {
             return;
         }
+        page.classList.remove('sb-settings-page--closing');
         page.hidden = true;
         syncSettingsPaneInert();
         if (sbSettingsState.closeTimer) {
@@ -11316,6 +11915,14 @@ function setSettingsMobileContentView(showContent) {
     sbSettingsState.mobileContentView = showContent;
     page.classList.toggle('sb-settings-page--content', showContent);
     syncSettingsPaneInert();
+    if (showContent) {
+        scheduleBackgroundGalleryMount();
+        document.dispatchEvent(new CustomEvent('sb:settings-content-revealed', {
+            detail: { shellKey: sbSettingsState.activeShell, tabId: sbSettingsState.activeTabId },
+        }));
+    } else {
+        cancelScheduledBackgroundGalleryMount();
+    }
 
     if (showContent) {
         document.getElementById('sb-settings-close')?.focus({ preventScroll: true });
@@ -11479,10 +12086,30 @@ function initSettingsPageClose() {
         searchInput.dataset.sbBound = 'true';
         // Escape clears the query before it can close the page; the clear button and Escape both send `input`.
         createSearchEntry({ input: searchInput, variant: 'bar', clearLabel: t`Clear Entry` });
-        searchInput.addEventListener('input', () => void filterSettingsSidebarTabs(searchInput.value));
+        let sidebarSearchTimer = 0;
+        searchInput.addEventListener('input', () => {
+            window.clearTimeout(sidebarSearchTimer);
+            if (!normalizeText(searchInput.value)) {
+                sidebarSearchTimer = 0;
+                void filterSettingsSidebarTabs('');
+                return;
+            }
+            sidebarSearchTimer = window.setTimeout(() => {
+                sidebarSearchTimer = 0;
+                void filterSettingsSidebarTabs(searchInput.value);
+            }, 100);
+        });
         searchInput.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
+                if (sidebarSearchTimer) {
+                    window.clearTimeout(sidebarSearchTimer);
+                    sidebarSearchTimer = 0;
+                    void filterSettingsSidebarTabs(searchInput.value).then(() => {
+                        document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                    });
+                    return;
+                }
                 const firstMatch = document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)');
                 firstMatch?.click();
             }
@@ -11525,8 +12152,12 @@ function getSettingsSearchRoots(tabId) {
 
 function getSettingsSearchContentMatches(rawQuery) {
     const shellKey = sbSettingsState.activeShell;
+    if (!shellKey) return [];
     const matches = [];
-    for (const match of collectGlobalSearchMatches(rawQuery, { limit: Infinity })) {
+    const options = shellKey === 'characters'
+        ? { limit: Infinity, includeEntities: true, shellKeys: [] }
+        : { limit: Infinity, includeEntities: false, shellKeys: [shellKey], tabIds: SB_SEARCH_ENTRY_TABS };
+    for (const match of collectGlobalSearchMatches(rawQuery, options)) {
         const matchShell = match.shellKey === 'left' && match.tabId === 'world-info' ? 'characters' : match.shellKey;
         if (matchShell !== shellKey || !match.tabId) continue;
         // A page's own name and aliases are matched by the sidebar itself.
@@ -11560,7 +12191,7 @@ function createSettingsSearchAdapter() {
         // The Characters pages are marked, not filtered, except the two settings pages that open in them.
         canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings, .sb-persona-settings')),
         getContentMatches: getSettingsSearchContentMatches,
-        ensureReady: prepareShellSearch,
+        ensureReady: () => prepareShellSearch(sbSettingsState.activeShell ? [sbSettingsState.activeShell] : []),
         whenTabReady: whenSettingsTabReady,
         changeSelector: '#main_api, #chat_completion_source, #textgen_type',
         pulse: pulseSearchTarget,

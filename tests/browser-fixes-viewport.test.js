@@ -6,6 +6,7 @@ await jest.unstable_mockModule('../public/scripts/RossAscends-mods.js', () => ({
     isMobile: () => true,
 }));
 await jest.unstable_mockModule('../public/scripts/mobile-shell-lifecycle/index.js', () => ({
+    createMobileDocumentPanTouchStart: () => null,
     shouldBlockMobileDocumentPan: () => false,
 }));
 await jest.unstable_mockModule('../public/scripts/mobile-send-button.js', () => ({

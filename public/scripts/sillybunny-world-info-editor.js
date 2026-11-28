@@ -35,7 +35,7 @@ import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=20261122g', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=20261127a', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;
@@ -44,7 +44,6 @@ const WI_MAX_VIRTUAL_WINDOW = 56;
 const mountedEditors = new WeakMap();
 const rowRefs = new WeakMap();
 const itemKey = item => item.kind === 'settings' ? 'settings' : `entry:${item.uid}`;
-
 /** Builds a primitive diff key for a row without serializing entry content or toggle state. */
 export function worldInfoRowSignature(entry, reorderable = false) {
     const comment = entry?.comment ? String(entry.comment) : '';

@@ -76,7 +76,7 @@ async function mountFixture(page, { platform = 'iPhone', userAgent = safariUA } 
         'scripts/sillybunny-editor/breakpoints.js', 'scripts/viewport-coordinator.js',
     ].map(file => fs.readFile(new URL(file, publicRoot), 'utf8')));
     // The shell binds the viewport through the lifecycle seam's subscription to the ViewportCoordinator, then adds its focus listeners.
-    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribe\([\s\S]*?(?= {4}\/\/ Reinitialize Select2 widgets)/)?.[0];
+    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribe\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
     if (!bindings) throw new Error('Missing production viewport/focus bindings');
     await page.addScriptTag({ content: [
         // The coordinator has no imports, so its real source runs here once the module keywords are gone.

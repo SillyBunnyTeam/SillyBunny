@@ -12,6 +12,7 @@ const overflowWidthCache = new Map();
 let tagStripObserver = null;
 let tagStripObserverConstructor = null;
 let fontRefitFrame = 0;
+let stripPruneFrame = 0;
 let fontListenerBound = false;
 const slotClasses = {
     row: ['ds-entity-row'],
@@ -150,6 +151,18 @@ function pruneDisconnectedStrips() {
 }
 
 /**
+ * Rows replaced by a re-render leave their strips detached, and ResizeObserver does not always report that,
+ * so the observed strips are swept once per frame after a strip is registered.
+ */
+function scheduleStripPrune() {
+    if (stripPruneFrame || typeof requestAnimationFrame !== 'function') return;
+    stripPruneFrame = requestAnimationFrame(() => {
+        stripPruneFrame = 0;
+        pruneDisconnectedStrips();
+    });
+}
+
+/**
  * Releases ResizeObserver tracking for a tag strip or every tag strip inside a row.
  * @param {Element|null|undefined} root
  */
@@ -187,7 +200,9 @@ function getOverflowTypographyKey() {
         body?.classList.contains('sb-compact-mode')
         || docEl?.dataset?.sbCompactMode === 'true',
     );
-    return `${fontSize}\u001f${fontFamily}\u001f${compact ? '1' : '0'}`;
+    // SillyBunny: the density scale changes chip widths without changing the font, so it belongs to the key.
+    const density = docEl && typeof getComputedStyle === 'function' ? getComputedStyle(docEl).getPropertyValue('--sb-density-scale').trim() : '';
+    return `${fontSize}\u001f${fontFamily}\u001f${compact ? '1' : '0'}\u001f${density}`;
 }
 
 function fitTagStrips(entries) {
@@ -341,6 +356,7 @@ export function limitTagChips(container, { max = 3, fit = true, allNames } = {})
     observedStripRefs.add(ref);
     stripFinalizers?.register(container, ref, container);
     tagStripObserver.observe(container);
+    scheduleStripPrune();
 }
 
 /**

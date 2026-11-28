@@ -85,6 +85,7 @@ export function createChatActionsSearchController({
     normalizeChatFileName,
     formatChatTimestamp,
     getChatFilesForContext,
+    invalidateChatFilesCache,
     getChatUiContext,
     getBottomChatBarState,
     getChatbarState,
@@ -153,6 +154,7 @@ export function createChatActionsSearchController({
         } catch {
             return;
         }
+        invalidateChatFilesCache();
         scheduleChatbarRefresh(120);
     }
 
@@ -176,6 +178,7 @@ export function createChatActionsSearchController({
         }
 
         await chatContext.context?.executeSlashCommandsWithOptions?.('/delchat');
+        invalidateChatFilesCache();
         scheduleChatbarRefresh(150);
     }
 
@@ -204,6 +207,7 @@ export function createChatActionsSearchController({
             }
 
             await autoLabelCurrentChat();
+            invalidateChatFilesCache();
             scheduleBottomChatBarRefresh(160);
         } catch (error) {
             console.error('[SillyBunny] Failed to auto-name current chat.', error);
@@ -244,7 +248,7 @@ export function createChatActionsSearchController({
 
         setBottomChatActionBusy(button, true);
         try {
-            const files = await getChatFilesForContext(chatContext);
+            const files = await getChatFilesForContext(chatContext, { force: true });
             const deletableFiles = files.filter(chatFile => chatFile.fileName !== chatContext.chatId);
             if (!deletableFiles.length) {
                 globalThis.toastr?.info?.('No saved chats can be deleted for this character or group', 'Mass delete chats');
@@ -282,6 +286,7 @@ export function createChatActionsSearchController({
             }
 
             globalThis.toastr?.success?.(`Deleted ${names.length} chat(s)`, 'Mass delete chats');
+            invalidateChatFilesCache();
             scheduleBottomChatBarRefresh(160);
             scheduleChatbarRefresh(160);
             await chatModule.displayPastChats?.();
@@ -411,7 +416,7 @@ export function createChatActionsSearchController({
 
         if (isOpen) {
             void refs.controller.open({ opener });
-            scheduleChatbarRefresh(0);
+            scheduleChatbarRefresh(0, { refreshStale: true });
         } else {
             refs.controller.close({ restoreFocus });
         }

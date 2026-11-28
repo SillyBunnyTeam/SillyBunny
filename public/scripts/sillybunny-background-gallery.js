@@ -37,7 +37,7 @@ const STYLESHEETS = [
     { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=20261123a', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-background-gallery.css?v=20261118zo', id: 'deferred-background-gallery-css' },
+    { href: 'css/sillybunny-background-gallery.css?v=20261127a', id: 'deferred-background-gallery-css' },
 ];
 
 /** @type {ReturnType<typeof attachBackgroundGallery>|null} */
@@ -239,8 +239,6 @@ export function createBackgroundFolderAdapter() {
         getName: file => friendlyName(String(file)),
         getAvatar: file => {
             const image = document.createElement('img');
-            image.loading = 'lazy';
-            image.decoding = 'async';
             image.setAttribute('loading', 'lazy');
             image.setAttribute('decoding', 'async');
             image.src = hooks.getThumbnailUrl(file);
@@ -254,18 +252,25 @@ export function createBackgroundFolderAdapter() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Sections
 
-/** Indexes background metadata by filename and CSS URL in O(N) so thumbnail lookups are O(1). */
+/**
+ * Indexes background metadata by filename and CSS URL in O(N) so thumbnail lookups are O(1).
+ * The first entry wins when a filename repeats, as the `Array.find` lookup it replaces did.
+ * @param {Array<{ filename: string, url?: string }>} images
+ * @returns {Map<string, object>}
+ */
 export function buildBackgroundImageMap(images) {
     const map = new Map();
     if (!Array.isArray(images)) return map;
     for (const image of images) {
-        if (!image?.filename) continue;
+        if (!image?.filename || map.has(image.filename)) continue;
         map.set(image.filename, image);
         const urlKey = image.url ?? `url("backgrounds/${encodeURIComponent(image.filename)}")`;
-        map.set(urlKey, image);
+        if (!map.has(urlKey)) map.set(urlKey, image);
     }
     return map;
 }
+
+export const indexBackgroundImages = buildBackgroundImageMap;
 
 function getActiveImageMap(images) {
     const hookMap = hooks?.getImageMap?.();
@@ -329,9 +334,11 @@ function takeRecycledCell(recyclePool, file, signature) {
  * Reconciles a thumbnail grid in place by filename, batching insertions through a DocumentFragment.
  * @param {HTMLElement} grid
  * @param {string[]} files
- * @param {{ cache: Map<string, { cell: HTMLElement, sig: string }>, imageMap?: Map<string, object>, createCell?: (file: string, imageMap?: Map<string, object>) => HTMLElement, recyclePool?: Map<string, Array<{ cell: HTMLElement, sig: string, used?: boolean }>> }} options
+ * @param {{ cache: Map<string, { cell: HTMLElement, sig: string }>, imageMap?: Map<string, object>, createCell?: (file: string, imageMap?: Map<string, object>) => HTMLElement, recyclePool?: Map<string, Array<{ cell: HTMLElement, sig: string, used?: boolean }>>, retainDetached?: boolean }} options
+ * `retainDetached` keeps the cell of a file that left the list, while the file is still in `imageMap`, so a search that
+ * hides it and a later search that shows it again reuse the same node.
  */
-export function reconcileBackgroundGrid(grid, files, { cache, imageMap, createCell = makeCell, recyclePool = null }) {
+export function reconcileBackgroundGrid(grid, files, { cache, imageMap, createCell = makeCell, recyclePool = null, retainDetached = false }) {
     const nextKeys = new Set();
     // The gallery takes over a container that backgrounds.js has already drawn its own flat list into, and that list's cells are not in
     // this cache. A redraw has to replace every child, as the base did, or the same background shows twice.
@@ -378,7 +385,7 @@ export function reconcileBackgroundGrid(grid, files, { cache, imageMap, createCe
     for (const [file, cached] of cache) {
         if (nextKeys.has(file)) continue;
         if (cached.cell.parentElement === grid) cached.cell.remove();
-        cache.delete(file);
+        if (!retainDetached || !imageMap?.has(file)) cache.delete(file);
     }
 }
 
@@ -615,7 +622,6 @@ function draw() {
         unfiledGroupNode?.remove();
         if (searching && !model.hasMatches) {
             for (const cached of flatGridCache.values()) cached.cell.remove();
-            flatGridCache.clear();
             noResultsStatusNode ??= createStatusPage({
                 state: 'no-results',
                 icon: 'magnifying-glass',
@@ -630,6 +636,7 @@ function draw() {
                 cache: flatGridCache,
                 imageMap,
                 recyclePool,
+                retainDetached: true,
             });
         }
     } else {
@@ -886,6 +893,7 @@ export function initBackgroundGallery() {
 async function start() {
     container = document.getElementById('bg_menu_content');
     if (!container || !document.getElementById('bg-header-fixed')) return;
+    query = String(document.getElementById('bg-filter')?.value ?? '').trim().toLowerCase();
     stylesReady = loadStyles();
     const host = {
         render,
@@ -970,7 +978,7 @@ async function start() {
         menu.hidden = !isGlobalTab();
         syncScrollbar();
     };
-    $('#bg_tabs').on('tabsactivate', syncTab);
+    if (typeof globalThis.$ === 'function') globalThis.$('#bg_tabs').on('tabsactivate', syncTab);
     syncTab();
     syncSortState();
     await stylesReady;
