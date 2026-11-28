@@ -68,12 +68,14 @@ export async function acquireChatFileLockAsync(filePath, {
     retryLimit = ASYNC_LOCK_RETRY_LIMIT,
     retryDelayMs = LOCK_RETRY_DELAY_MS,
 } = {}) {
-    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     const lockPath = getChatFileLockPath(filePath);
+    // SillyBunny: join the queue before the first await, so that callers get the lock in the order they asked
+    // for it. With the directory made first, two callers could pass each other while they waited for the disk.
     const releaseInProcess = await acquireInProcessMutex(lockPath);
 
     let releaseFileLock;
     try {
+        await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
         for (let attempt = 0; attempt <= retryLimit; attempt++) {
             try {
                 releaseFileLock = await lockfile.lock(filePath, {

@@ -230,14 +230,16 @@ function withStoreLock(userRoot, callback) {
  * @returns {Promise<T>}
  */
 export async function withEntityLastChatLockAsync(userRoot, callback) {
-    await fs.promises.mkdir(userRoot, { recursive: true });
     const filePath = path.join(userRoot, ENTITY_LAST_CHAT_FILE);
     const lockPath = path.join(userRoot, LOCK_FILENAME);
     const mutexKey = path.resolve(lockPath);
+    // SillyBunny: join the queue before the first await, so that callers get the lock in the order they asked
+    // for it. With the directory made first, two callers could pass each other while they waited for the disk.
     const releaseInProcess = await acquireInProcessMutex(mutexKey);
     let releaseFileLock;
 
     try {
+        await fs.promises.mkdir(userRoot, { recursive: true });
         for (let attempt = 0; attempt <= ASYNC_LOCK_RETRY_LIMIT; attempt++) {
             try {
                 releaseFileLock = await lockfile.lock(filePath, {
