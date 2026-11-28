@@ -160,6 +160,7 @@ const HEAVY_PACKAGES = [
 // Routers mounted through lazyRouter, in mount order.
 const LAZY_MOUNTS = [
     ['/api/novelai', 'novelai'],
+    ['/api/chats/archive', 'chat-archive'],
     ['/api/sd', 'stable-diffusion'],
     ['/api/horde', 'horde'],
     ['/api/vector', 'vectors'],
@@ -167,11 +168,18 @@ const LAZY_MOUNTS = [
     ['/api/extra/classify', 'classify'],
     ['/api/extra/caption', 'caption'],
     ['/api/search', 'search'],
+    ['/api/backends/text-completions', 'backends/text-completions'],
+    ['/api/openrouter', 'openrouter'],
+    ['/api/nanogpt', 'nanogpt'],
+    ['/api/backends/kobold', 'backends/kobold'],
     ['/api/speech', 'speech'],
     ['/api/azure', 'azure'],
     ['/api/volcengine', 'volcengine'],
     ['/api/minimax', 'minimax'],
     ['/api/data-maid', 'data-maid'],
+    ['/api/sillybunny-conversation', 'sillybunny-conversation'],
+    ['/api/sillybunny/themes', 'sillybunny-bundled-themes'],
+    ['/api/sillybunny/managed-content', 'sillybunny-managed-content'],
 ];
 
 /**

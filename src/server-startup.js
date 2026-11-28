@@ -26,8 +26,6 @@ import { router as assetsRouter } from './endpoints/assets.js';
 import { router as filesRouter } from './endpoints/files.js';
 import { router as charactersRouter } from './endpoints/characters.js';
 import { router as chatsRouter } from './endpoints/chats.js';
-// SillyBunny divergence: keep archive inventory and read-only orphan access isolated from upstream chat and Data Maid routes.
-import { router as chatArchiveRouter } from './endpoints/chat-archive.js';
 import { router as groupsRouter } from './endpoints/groups.js';
 import { router as worldInfoRouter } from './endpoints/worldinfo.js';
 import { router as statsRouter } from './endpoints/stats.js';
@@ -35,21 +33,11 @@ import { router as contentManagerRouter } from './endpoints/content-manager.js';
 import { router as settingsRouter } from './endpoints/settings.js';
 import { router as backgroundsRouter } from './endpoints/backgrounds.js';
 import { router as spritesRouter } from './endpoints/sprites.js';
-import { router as openRouterRouter } from './endpoints/openrouter.js';
-import { router as nanogptRouter } from './endpoints/nanogpt.js';
 import { router as chatCompletionsRouter } from './endpoints/backends/chat-completions.js';
-import { router as koboldRouter } from './endpoints/backends/kobold.js';
-import { router as textCompletionsRouter } from './endpoints/backends/text-completions.js';
 import { router as backupsRouter } from './endpoints/backups.js';
 import { router as imageMetadataRouter } from './endpoints/image-metadata.js';
 import { router as serverAdminRouter } from './endpoints/server-admin.js';
 import { router as inChatAgentsRouter } from './endpoints/in-chat-agents.js';
-// SillyBunny: storage routes of conversation mode; the router and everything behind it are fork-owned.
-import { router as sillyBunnyConversationRouter } from './endpoints/sillybunny-conversation.js';
-// SillyBunny: pinned third-party CSS themes for Bundled Extras; the router is fork-owned.
-import { router as sillyBunnyBundledThemesRouter } from './endpoints/sillybunny-bundled-themes.js';
-// SillyBunny: status, update and restore of the bundled assistant content; the router is fork-owned.
-import { router as sillyBunnyManagedContentRouter } from './endpoints/sillybunny-managed-content.js';
 import { resumableGenerationMiddleware, router as resumableGenerationsRouter } from './resumable-generations.js';
 
 /**
@@ -108,6 +96,9 @@ export function lazyRouter(loader) {
     };
 }
 
+// Second name for the same helper: tests and docs refer to it as createLazyRouter.
+export const createLazyRouter = lazyRouter;
+
 /**
  * Setup the routers for the endpoints.
  * @param {import('express').Express} app The Express app to use
@@ -138,7 +129,8 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/assets', assetsRouter);
     app.use('/api/files', filesRouter);
     app.use('/api/characters', charactersRouter);
-    app.use('/api/chats/archive', chatArchiveRouter);
+    // SillyBunny divergence: keep archive inventory and read-only orphan access isolated from upstream chat and Data Maid routes.
+    app.use('/api/chats/archive', lazyRouter(() => import('./endpoints/chat-archive.js')));
     app.use('/api/chats', chatsRouter);
     app.use('/api/groups', groupsRouter);
     app.use('/api/worldinfo', worldInfoRouter);
@@ -154,10 +146,10 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/extra/classify', lazyRouter(() => import('./endpoints/classify.js')));
     app.use('/api/extra/caption', lazyRouter(() => import('./endpoints/caption.js')));
     app.use('/api/search', lazyRouter(() => import('./endpoints/search.js')));
-    app.use('/api/backends/text-completions', textCompletionsRouter);
-    app.use('/api/openrouter', openRouterRouter);
-    app.use('/api/nanogpt', nanogptRouter);
-    app.use('/api/backends/kobold', koboldRouter);
+    app.use('/api/backends/text-completions', lazyRouter(() => import('./endpoints/backends/text-completions.js')));
+    app.use('/api/openrouter', lazyRouter(() => import('./endpoints/openrouter.js')));
+    app.use('/api/nanogpt', lazyRouter(() => import('./endpoints/nanogpt.js')));
+    app.use('/api/backends/kobold', lazyRouter(() => import('./endpoints/backends/kobold.js')));
     app.use('/api/backends/chat-completions', chatCompletionsRouter);
     app.use('/api/speech', lazyRouter(() => import('./endpoints/speech.js')));
     app.use('/api/azure', lazyRouter(() => import('./endpoints/azure.js')));
@@ -168,12 +160,12 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/image-metadata', imageMetadataRouter);
     app.use('/api/server-admin', serverAdminRouter);
     app.use('/api/in-chat-agents', inChatAgentsRouter);
-    // SillyBunny: one mount for the conversation storage routes, behind the same login and CSRF checks as the rest.
-    app.use('/api/sillybunny-conversation', sillyBunnyConversationRouter);
-    // SillyBunny: Bundled Extras installs pinned third-party CSS themes through its own route.
-    app.use('/api/sillybunny/themes', sillyBunnyBundledThemesRouter);
-    // SillyBunny: managed bundled content has its own route, behind the same login and CSRF checks.
-    app.use('/api/sillybunny/managed-content', sillyBunnyManagedContentRouter);
+    // SillyBunny: one mount for the conversation storage routes, behind the same login and CSRF checks as the rest. The router and everything behind it are fork-owned.
+    app.use('/api/sillybunny-conversation', lazyRouter(() => import('./endpoints/sillybunny-conversation.js')));
+    // SillyBunny: Bundled Extras installs pinned third-party CSS themes through its own route; the router is fork-owned.
+    app.use('/api/sillybunny/themes', lazyRouter(() => import('./endpoints/sillybunny-bundled-themes.js')));
+    // SillyBunny: managed bundled content has its own route, behind the same login and CSRF checks; the router is fork-owned.
+    app.use('/api/sillybunny/managed-content', lazyRouter(() => import('./endpoints/sillybunny-managed-content.js')));
 }
 
 /**

@@ -13,15 +13,19 @@ import { getConfigValue, isPathUnderParent, uuidv4 } from '../util.js';
 import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the metadata index cache validates against a file stamp
 
 export const METADATA_FILE = 'image-metadata.json';
+// SillyBunny: cap intermediate bitmap size before average color sampling to avoid holding 4K RGBA buffers.
+export const AVERAGE_COLOR_MAX_DIMENSION = 256;
 
-// SillyBunny: Jimp and its WASM codecs load on the first dominant-color decode, not at server start.
-/** @type {Promise<typeof import('../jimp.js').Jimp>|null} */
+// SillyBunny: Jimp, its WASM codecs and the resize strategy enum load on the first dominant-color decode, not at server start.
+/** @type {Promise<{ Jimp: typeof import('../jimp.js').Jimp, ResizeStrategy: typeof import('@jimp/plugin-resize').ResizeStrategy }>|null} */
 let jimpPromise = null;
 function loadJimp() {
-    jimpPromise ??= import('../jimp.js').then(module => module.Jimp).catch(error => {
-        jimpPromise = null;
-        throw error;
-    });
+    jimpPromise ??= Promise.all([import('../jimp.js'), import('@jimp/plugin-resize')])
+        .then(([jimpModule, resizeModule]) => ({ Jimp: jimpModule.Jimp, ResizeStrategy: resizeModule.ResizeStrategy }))
+        .catch(error => {
+            jimpPromise = null;
+            throw error;
+        });
     return jimpPromise;
 }
 
@@ -199,14 +203,24 @@ export async function readIsAnimatedFromHeader(filePath) {
 
 /**
  * Calculate average color using Jimp.
- * Resizes the image to 1x1 to efficiently get the average color.
+ * Downscales large bitmaps to <= 256px before 1x1 reduction so 4K buffers are released promptly.
  * @param {Buffer} buffer The image buffer.
  * @returns {Promise<string>} The average color as a hex string (e.g., '#RRGGBB').
  */
-async function getAverageColorWithJimp(buffer) {
+export async function getAverageColorWithJimp(buffer) {
     try {
-        const Jimp = await loadJimp();
+        const { Jimp, ResizeStrategy } = await loadJimp();
         const image = await Jimp.read(buffer);
+        // SillyBunny: downscale large (>256px) decoded bitmaps first to drop multi-MB RGBA buffers promptly.
+        const maxDimension = Math.max(image.bitmap.width, image.bitmap.height);
+        if (maxDimension > AVERAGE_COLOR_MAX_DIMENSION) {
+            const scale = AVERAGE_COLOR_MAX_DIMENSION / maxDimension;
+            image.resize({
+                w: Math.max(1, Math.round(image.bitmap.width * scale)),
+                h: Math.max(1, Math.round(image.bitmap.height * scale)),
+                mode: ResizeStrategy.NEAREST_NEIGHBOR,
+            });
+        }
         image.resize({ w: 1, h: 1 });
 
         const colorInt = image.getPixelColor(0, 0);
