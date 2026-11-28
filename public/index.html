@@ -88,14 +88,14 @@
     <!-- SillyBunny: shell stylesheet cache keys track fork CSS changes without changing upstream asset URLs. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=20261126a">
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=20261112t" media="(max-width: 768px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=20261128a" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=20261127b">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-entity-list.css?v=20261118zza" data-sb-media="all">
     <!-- SillyBunny: the Characters/Groups list activates this deferred stylesheet on first mount. Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=20261122g" data-sb-media="all">
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261126a" media="(max-width: 768px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261128a" media="(max-width: 768px)">
     <!-- SillyBunny: gate mobile bottom-bar navigation styles to BOTTOM_BAR_COMPACT_QUERY so desktop skips blocking download while landscape phones stay styled. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=20261118zo" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
     <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=20261126b">
@@ -2129,7 +2129,7 @@
                                             </em>
                                         </div>
                                     </div>
-                                    <div class="range-block" data-source="openai,aimlapi,openrouter,mistralai,makersuite,vertexai,claude,custom,xai,pollinations,moonshot,cohere,cometapi,nanogpt,electronhub,azure_openai,zai,siliconflow,chutes,workers_ai,linkapi,koboldcpp">
+                                    <div class="range-block" data-source="openai,aimlapi,openrouter,mistralai,makersuite,vertexai,claude,custom,xai,pollinations,moonshot,cohere,cometapi,nanogpt,electronhub,azure_openai,zai,siliconflow,chutes,workers_ai,linkapi,koboldcpp,deepseek">
                                         <label for="openai_media_inlining" class="checkbox_label flexWrap widthFreeExpand">
                                             <input id="openai_media_inlining" type="checkbox" />
                                             <span data-i18n="Send inline media">Send inline media</span>
@@ -3271,6 +3271,8 @@
                                     <select id="model_openai_select">
                                         <!-- SillyBunny: static provider catalogs track current IDs; API-discovered models remain available through dynamic groups. -->
                                         <optgroup label="GPT-6">
+                                            <option value="gpt-6.1-sol">gpt-6.1-sol</option>
+                                            <option value="gpt-6.1-terra">gpt-6.1-terra</option>
                                             <option value="gpt-6-astra">gpt-6-astra</option>
                                             <option value="gpt-6-sol">gpt-6-sol</option>
                                             <option value="gpt-6-luna">gpt-6-luna</option>
@@ -3409,7 +3411,10 @@
                                     <optgroup label="Versions">
                                         <option value="claude-opus-5-5">claude-opus-5-5</option>
                                         <option value="claude-opus-5">claude-opus-5</option>
+                                        <option value="claude-sonnet-5-5">claude-sonnet-5-5</option>
                                         <option value="claude-sonnet-5">claude-sonnet-5</option>
+                                        <option value="claude-haiku-5-5">claude-haiku-5-5</option>
+                                        <option value="claude-fable-5-2">claude-fable-5-2</option>
                                         <option value="claude-fable-5-1">claude-fable-5-1</option><!-- SillyBunny: claude-fable-5.1 support -->
                                         <option value="claude-fable-5">claude-fable-5</option><!-- SillyBunny: claude-fable-5 support -->
                                         <option value="claude-opus-4-8">claude-opus-4-8</option>
@@ -3418,8 +3423,8 @@
                                         <option value="claude-opus-4-5">claude-opus-4-5</option>
                                         <option value="claude-opus-4-5-20251101">claude-opus-4-5-20251101</option>
                                         <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
-                                        <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
-                                        <option value="claude-sonnet-4-5-20250929">claude-sonnet-4-5-20250929</option>
+                                        <option value="claude-sonnet-4-5">claude-sonnet-4-5 (deprecated)</option>
+                                        <option value="claude-sonnet-4-5-20250929">claude-sonnet-4-5-20250929 (deprecated)</option>
                                         <option value="claude-haiku-4-5">claude-haiku-4-5</option>
                                         <option value="claude-haiku-4-5-20251001">claude-haiku-4-5-20251001</option>
                                         <option value="claude-opus-4-1">claude-opus-4-1</option>
@@ -4004,7 +4009,7 @@
                             <div>
                                 <h4 data-i18n="DeepSeek Model">DeepSeek Model</h4>
                                 <select id="model_deepseek_select">
-                                    <option value="deepseek-v4-flash">deepseek-v4-flash</option>
+                                    <option value="deepseek-flash">deepseek-flash</option>
                                     <option value="deepseek-v4-pro">deepseek-v4-pro</option>
                                 </select>
                             </div>
