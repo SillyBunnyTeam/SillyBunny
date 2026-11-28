@@ -1,7 +1,8 @@
-/** @type {CSSStyleSheet} */
-let dynamicStyleSheet = null;
-/** @type {CSSStyleSheet} */
-let dynamicExtensionStyleSheet = null;
+// SillyBunny: keep <style> elements instead of CSSStyleSheet handles so generated focus rules can be written in one batched textContent update.
+/** @type {HTMLStyleElement|null} */
+let dynamicStyleElement = null;
+/** @type {HTMLStyleElement|null} */
+let dynamicExtensionStyleElement = null;
 /** @type {Map<string, Promise<HTMLLinkElement>>} */
 const asyncStylesheetPromises = new Map();
 /** @type {Set<string>} */
@@ -15,6 +16,34 @@ function getAbsoluteAssetUrl(href) {
     }
 }
 
+function stripQueryAndFragment(absoluteHref) {
+    try {
+        const url = new URL(absoluteHref);
+        url.search = '';
+        url.hash = '';
+        return url.href;
+    } catch {
+        return absoluteHref;
+    }
+}
+
+function matchesLinkHref(link, absoluteHref) {
+    const candidates = [
+        link.getAttribute('href') ? link.href : '',
+        link.getAttribute('data-sb-href') || '',
+        link.getAttribute('data-sb-source-href') || '',
+    ];
+    // SillyBunny: the frontend build rewrites a placeholder to a hashed path and keeps only the unversioned source path in data-sb-source-href, while callers pass a ?v= key. A deferred placeholder therefore also matches with the query and fragment removed on both sides. Plain links keep the exact comparison, so a changed ?v= key still loads the new URL.
+    const ignoresQuery = link.hasAttribute('data-sb-deferred-style');
+    const wanted = stripQueryAndFragment(absoluteHref);
+    return candidates.some(candidate => {
+        if (!candidate) return false;
+        const absoluteCandidate = getAbsoluteAssetUrl(candidate);
+        return absoluteCandidate === absoluteHref
+            || (ignoresQuery && stripQueryAndFragment(absoluteCandidate) === wanted);
+    });
+}
+
 function findStylesheetLink(absoluteHref, id = '') {
     if (id) {
         const existingById = document.getElementById(id);
@@ -23,9 +52,9 @@ function findStylesheetLink(absoluteHref, id = '') {
         }
     }
 
-    // SillyBunny: adopt deferred style preloads instead of duplicating them
-    return Array.from(document.querySelectorAll('link[rel~="stylesheet"], link[rel~="preload"][as="style"][data-sb-deferred-style]'))
-        .find(link => link instanceof HTMLLinkElement && getAbsoluteAssetUrl(link.href) === absoluteHref) ?? null;
+    // SillyBunny: adopt deferred stylesheet placeholders (preload or data-sb-href/data-sb-source-href) in place to preserve <head> cascade order before user.css.
+    return Array.from(document.querySelectorAll('link[rel~="stylesheet"], link[rel~="preload"][as="style"][data-sb-deferred-style], link[data-sb-deferred-style][data-sb-href], link[data-sb-deferred-style][data-sb-source-href]'))
+        .find(link => link instanceof HTMLLinkElement && matchesLinkHref(link, absoluteHref)) ?? null;
 }
 
 function waitForStylesheetLink(link, media = 'all') {
@@ -95,9 +124,18 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
     }
 
     if (existing) {
-        // SillyBunny: identify adopted links for retry cleanup and activate them before awaiting
+        // SillyBunny: identify adopted links for retry cleanup and activate deferred placeholders in place before awaiting.
         if (id && !existing.id) existing.id = id;
-        if (existing.relList.contains('preload') && existing.hasAttribute('data-sb-deferred-style')) {
+        const isDeferredPlaceholder = existing.hasAttribute('data-sb-deferred-style')
+            && !existing.relList.contains('stylesheet');
+        if (isDeferredPlaceholder) {
+            const targetHref = existing.getAttribute('href')
+                || existing.getAttribute('data-sb-href')
+                || existing.getAttribute('data-sb-source-href')
+                || href;
+            if (!existing.getAttribute('href') && targetHref) {
+                existing.setAttribute('href', targetHref);
+            }
             existing.dataset.sbStyleActivated = 'true';
             existing.media = 'print';
             const loading = waitForStylesheetLink(existing, media);
@@ -207,6 +245,116 @@ window.SillyBunnyAssets = Object.assign(window.SillyBunnyAssets ?? {}, {
     prefetchAsset,
 });
 
+// SillyBunny: batch :focus-visible rule mirrors into one idle-time flush per burst of stylesheet loads, skipping icon/webfont sheets.
+const DYNAMIC_STYLE_ELEMENT_IDS = new Set(['dynamic-styles', 'dynamic-extension-styles']);
+// SillyBunny: icon and webfont sheets carry thousands of rules and no :hover, so walking them only costs startup time.
+const HOVER_FREE_STYLESHEET_PATTERN = /(?:^|\/)webfonts\/|fontawesome|(?:^|\/)(?:solid|brands|regular)(?:\.min)?\.css/i;
+
+/** @type {Set<CSSStyleSheet>} */
+const pendingStyleSheets = new Set();
+/** @type {WeakSet<CSSStyleSheet>} */
+const processedStyleSheets = new WeakSet();
+/** @type {{ main: string[], extension: string[] }} */
+const generatedFocusRules = { main: [], extension: [] };
+let flushHandle = null;
+let flushHandleIsIdle = false;
+let initialScanPending = false;
+
+function getStyleSheetSourceHref(styleSheet) {
+    // SillyBunny: prefer original source path when a flattened/hashed asset link records data-sb-source-href.
+    return styleSheet?.ownerNode?.dataset?.sbSourceHref || styleSheet?.href || '';
+}
+
+function isHoverFreeStyleSheet(styleSheet) {
+    const href = getStyleSheetSourceHref(styleSheet);
+    return Boolean(href) && HOVER_FREE_STYLESHEET_PATTERN.test(href);
+}
+
+function isOwnDynamicStyleNode(node) {
+    return node instanceof HTMLStyleElement && DYNAMIC_STYLE_ELEMENT_IDS.has(node.id);
+}
+
+function cancelScheduledFlush() {
+    if (flushHandle === null) return;
+    if (flushHandleIsIdle && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(flushHandle);
+    } else {
+        clearTimeout(flushHandle);
+    }
+    flushHandle = null;
+}
+
+/**
+ * Coalesces stylesheet scans into one idle-time pass, so a burst of lazily loaded sheets
+ * (e.g. while switching Settings tabs) costs one style write instead of one per sheet.
+ */
+function scheduleFlush() {
+    if (flushHandle !== null) return;
+    if (typeof window.requestIdleCallback === 'function') {
+        flushHandleIsIdle = true;
+        flushHandle = window.requestIdleCallback(() => {
+            flushHandle = null;
+            flushPendingStyleSheets();
+        }, { timeout: 2000 });
+    } else {
+        flushHandleIsIdle = false;
+        flushHandle = setTimeout(() => {
+            flushHandle = null;
+            flushPendingStyleSheets();
+        }, 200);
+    }
+}
+
+function queueStyleSheet(styleSheet) {
+    if (!styleSheet || processedStyleSheets.has(styleSheet)) return;
+    pendingStyleSheets.add(styleSheet);
+    scheduleFlush();
+}
+
+function isExtensionStyleSheet(styleSheet) {
+    return getStyleSheetSourceHref(styleSheet).toLowerCase().includes('scripts/extensions');
+}
+
+function flushPendingStyleSheets() {
+    cancelScheduledFlush();
+
+    if (initialScanPending) {
+        initialScanPending = false;
+        document.removeEventListener('keydown', onFirstKeyboardNavigation, true);
+        for (const sheet of Array.from(document.styleSheets)) {
+            if (sheet.ownerNode && isOwnDynamicStyleNode(sheet.ownerNode)) continue;
+            if (!processedStyleSheets.has(sheet)) pendingStyleSheets.add(sheet);
+        }
+    }
+
+    if (pendingStyleSheets.size === 0) return;
+
+    const sheets = Array.from(pendingStyleSheets);
+    pendingStyleSheets.clear();
+    let mainChanged = false;
+    let extensionChanged = false;
+
+    for (const sheet of sheets) {
+        if (processedStyleSheets.has(sheet)) continue;
+        processedStyleSheets.add(sheet);
+        if (isHoverFreeStyleSheet(sheet)) continue;
+
+        const fromExtension = isExtensionStyleSheet(sheet);
+        try {
+            const rules = applyDynamicFocusStyles(sheet);
+            if (rules.length === 0) continue;
+            generatedFocusRules[fromExtension ? 'extension' : 'main'].push(...rules);
+            if (fromExtension) extensionChanged = true;
+            else mainChanged = true;
+        } catch (e) {
+            console.warn('Failed to process stylesheet:', e);
+        }
+    }
+
+    if (mainChanged) writeDynamicStyleSheet({ fromExtension: false });
+    if (extensionChanged) writeDynamicStyleSheet({ fromExtension: true });
+}
+
 /**
  * An observer that will check if any new stylesheets are added to the head
  * @type {MutationObserver}
@@ -214,16 +362,17 @@ window.SillyBunnyAssets = Object.assign(window.SillyBunnyAssets ?? {}, {
 const observer = new MutationObserver(mutations => {
     mutations.forEach(mutation => {
         if (mutation.type !== 'childList') return;
+        // SillyBunny: our own generated <style> rewrites must never trigger another scan; queue added links for one batched flush.
+        if (isOwnDynamicStyleNode(mutation.target)) return;
 
         mutation.addedNodes.forEach(node => {
+            if (isOwnDynamicStyleNode(node)) return;
             if (node instanceof HTMLLinkElement && node.tagName === 'LINK' && node.rel === 'stylesheet') {
-                node.addEventListener('load', () => {
-                    try {
-                        applyDynamicFocusStyles(node.sheet);
-                    } catch (e) {
-                        console.warn('Failed to process new stylesheet:', e);
-                    }
-                });
+                node.addEventListener('load', () => queueStyleSheet(node.sheet), { once: true });
+                // Cached sheets can already have parsed rules; the processed-set dedupes any later load event.
+                if (node.sheet && (node.dataset.loaded === 'true' || (getReadableCssRules(node.sheet)?.length ?? 0) > 0)) {
+                    queueStyleSheet(node.sheet);
+                }
             }
         });
     });
@@ -269,10 +418,9 @@ function canGenerateDynamicFocusSelector(selector) {
  * Generates dynamic focus styles based on the given stylesheet, taking its hover styles as reference
  *
  * @param {CSSStyleSheet} styleSheet - The stylesheet to process
- * @param {object} [options] - Optional configuration options
- * @param {boolean} [options.fromExtension=false] - Indicates if the styles are from an extension
+ * @returns {string[]} Generated `:focus-visible` rule texts, for the caller to write in one batch
  */
-function applyDynamicFocusStyles(styleSheet, { fromExtension = false } = {}) {
+function applyDynamicFocusStyles(styleSheet) {
     /** @typedef {{ type: 'media'|'supports'|'container', conditionText: string }} WrapperCond */
     /** @type {{baseSelector: string, selector: string, styleText: string, wrappers: WrapperCond[]}[]} */
     const hoverRules = [];
@@ -355,20 +503,17 @@ function applyDynamicFocusStyles(styleSheet, { fromExtension = false } = {}) {
 
     const rules = getReadableCssRules(styleSheet);
     if (!rules) {
-        return;
+        return [];
     }
 
     processRules(rules, []);
 
-    /** @type {CSSStyleSheet} */
-    let targetStyleSheet = null;
+    /** @type {string[]} */
+    const generated = [];
 
     // Now finally create the dynamic focus rules
     hoverRules.forEach(({ baseSelector, selector, styleText, wrappers }) => {
         if (!focusRules.has(`${baseSelector}|${wrapperSignature(wrappers)}`)) {
-            // Only initialize the dynamic stylesheet if needed
-            targetStyleSheet ??= getDynamicStyleSheet({ fromExtension });
-
             // The closest keyboard-equivalent to :hover styling is utilizing the :focus-visible rule from modern browsers.
             // It let's the browser decide whether a focus highlighting is expected and makes sense.
             // So we take all :hover rules that don't have a manually defined focus rule yet, and create their
@@ -396,59 +541,58 @@ function applyDynamicFocusStyles(styleSheet, { fromExtension = false } = {}) {
                 }, focusRule);
             }
 
-            try {
-                targetStyleSheet.insertRule(focusRule, targetStyleSheet.cssRules.length);
-            } catch {
-                // insertRule rejects :has() and other complex selectors — these are
-                // cosmetic :focus-visible mirrors of :hover rules, safe to skip
-            }
+            // Written as one stylesheet text later; the CSS parser drops a rule it cannot
+            // parse on its own, as insertRule used to reject it, without affecting the rest.
+            generated.push(focusRule);
         }
     });
+
+    return generated;
 }
 
 /**
- * Retrieves the stylesheet that should be used for dynamic rules
+ * Writes every generated rule for one target in a single text update, so the browser
+ * parses and invalidates styles once per flush instead of once per inserted rule.
  *
  * @param {object} options - The options object
  * @param {boolean} [options.fromExtension=false] - Indicates whether the rules are coming from extensions
- * @return {CSSStyleSheet} The dynamic stylesheet
  */
-function getDynamicStyleSheet({ fromExtension = false } = {}) {
-    if (fromExtension) {
-        if (!dynamicExtensionStyleSheet) {
-            const styleSheetElement = document.createElement('style');
-            styleSheetElement.setAttribute('id', 'dynamic-extension-styles');
-            document.head.appendChild(styleSheetElement);
-            dynamicExtensionStyleSheet = styleSheetElement.sheet;
-        }
-        return dynamicExtensionStyleSheet;
-    } else {
-        if (!dynamicStyleSheet) {
-            const styleSheetElement = document.createElement('style');
-            styleSheetElement.setAttribute('id', 'dynamic-styles');
-            document.head.appendChild(styleSheetElement);
-            dynamicStyleSheet = styleSheetElement.sheet;
-        }
-        return dynamicStyleSheet;
+// SillyBunny: write all generated focus rules in one textContent pass instead of per-rule insertRule().
+function writeDynamicStyleSheet({ fromExtension = false } = {}) {
+    const id = fromExtension ? 'dynamic-extension-styles' : 'dynamic-styles';
+    let styleSheetElement = fromExtension ? dynamicExtensionStyleElement : dynamicStyleElement;
+
+    if (!styleSheetElement || !styleSheetElement.isConnected) {
+        styleSheetElement = document.createElement('style');
+        styleSheetElement.setAttribute('id', id);
+        document.head.appendChild(styleSheetElement);
+        if (fromExtension) dynamicExtensionStyleElement = styleSheetElement;
+        else dynamicStyleElement = styleSheetElement;
     }
+
+    styleSheetElement.textContent = generatedFocusRules[fromExtension ? 'extension' : 'main'].join('\n');
+}
+
+function onFirstKeyboardNavigation(event) {
+    if (event.key !== 'Tab') return;
+    document.removeEventListener('keydown', onFirstKeyboardNavigation, true);
+    // Keyboard users need the focus mirrors now, not at the next idle period.
+    flushPendingStyleSheets();
 }
 
 /**
  * Initializes dynamic styles for ST
  */
 export function initDynamicStyles() {
-    // Start observing the head for any new added stylesheets
+    // SillyBunny: only observe direct children of <head> so <style> textContent writes never wake the observer.
     observer.observe(document.head, {
         childList: true,
-        subtree: true,
+        subtree: false,
     });
 
-    // Process all stylesheets on initial load
-    Array.from(document.styleSheets).forEach(sheet => {
-        try {
-            applyDynamicFocusStyles(sheet, { fromExtension: sheet.href?.toLowerCase().includes('scripts/extensions') == true });
-        } catch (e) {
-            console.warn('Failed to process stylesheet on initial load:', e);
-        }
-    });
+    // SillyBunny: the initial scan walks every loaded rule, so it waits for idle time
+    // (or the first Tab press) instead of blocking startup.
+    initialScanPending = true;
+    document.addEventListener('keydown', onFirstKeyboardNavigation, true);
+    scheduleFlush();
 }

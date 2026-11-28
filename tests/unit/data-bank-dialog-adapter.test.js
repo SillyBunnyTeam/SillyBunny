@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 let menuOptions;
 const openActionMenu = jest.fn(options => { menuOptions = options; });
@@ -24,7 +24,7 @@ await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 
-const { decorateDataBankRow, frameDataBankManager } = await import('../../public/scripts/sillybunny-editor/adapters/data-bank-dialog.js');
+const { decorateDataBankRow, frameDataBankManager, loadDataBankStyles } = await import('../../public/scripts/sillybunny-editor/adapters/data-bank-dialog.js');
 
 beforeEach(() => {
     document.body.replaceChildren();
@@ -251,5 +251,61 @@ describe('Data Bank dialog adapter', () => {
             expect(clicks).toEqual(['Disable', 'Enable', 'Delete']);
             frame.destroy();
         });
+    });
+});
+
+describe('the entity row sheet of the Data Bank', () => {
+    afterEach(() => {
+        delete window.SillyBunnyAssets;
+    });
+
+    function deferred() {
+        let resolve;
+        const promise = new Promise(yes => { resolve = yes; });
+        return { promise, resolve };
+    }
+
+    test('settles only when the sheet has applied', async () => {
+        const sheet = deferred();
+        const loadStylesheetAsync = jest.fn(() => sheet.promise);
+        window.SillyBunnyAssets = { loadStylesheetAsync };
+        const settled = jest.fn();
+
+        const loading = loadDataBankStyles().then(settled);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(loadStylesheetAsync).toHaveBeenCalledTimes(1);
+        expect(loadStylesheetAsync.mock.calls[0][0]).toMatch(/^css\/sillybunny-entity-list\.css\?v=[\w.-]+$/);
+        expect(loadStylesheetAsync.mock.calls[0][1]).toEqual({ id: 'deferred-entity-list-css' });
+        expect(settled).not.toHaveBeenCalled();
+
+        sheet.resolve({});
+        await loading;
+        expect(settled).toHaveBeenCalledTimes(1);
+    });
+
+    test('a failed load resolves with a warning instead of rejecting', async () => {
+        const failure = new Error('stylesheet failed');
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(() => Promise.reject(failure)) };
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await expect(loadDataBankStyles()).resolves.toBeUndefined();
+
+        expect(warn).toHaveBeenCalledWith('Failed to load the entity list stylesheet:', failure);
+        warn.mockRestore();
+    });
+
+    test('resolves when the page has no stylesheet loader', async () => {
+        await expect(loadDataBankStyles()).resolves.toBeUndefined();
+    });
+
+    test('framing the manager requests nothing, because the caller has waited for the sheet', () => {
+        const loadStylesheetAsync = jest.fn(() => Promise.resolve({}));
+        window.SillyBunnyAssets = { loadStylesheetAsync };
+        const { popup } = makePopup();
+
+        frameDataBankManager(popup).destroy();
+
+        expect(loadStylesheetAsync).not.toHaveBeenCalled();
     });
 });

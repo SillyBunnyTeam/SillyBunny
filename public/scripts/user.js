@@ -6,7 +6,7 @@ import { ensureImageFormatSupported, getBase64Async, humanFileSize } from './uti
 // SillyBunny: account rows keep native password types, autocomplete, and upstream request handlers.
 import { accountFormOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
 // SillyBunny: account windows adopt their source content without changing route or result contracts.
-import { accountProfileOptions, adminPanelOptions, snapshotsOptions } from './sillybunny-editor/adapters/window-content-dialogs.js';
+import { accountProfileOptions, adminPanelOptions, loadAdminPanelStyles, snapshotsOptions } from './sillybunny-editor/adapters/window-content-dialogs.js';
 import { t } from './i18n.js';
 
 /**
@@ -922,7 +922,11 @@ async function openAdminPanel() {
 
     // SillyBunny: the admin view is a Window; its new-user inputs retain their source identities.
     // SillyBunny: load the list first, so that the Window opens at its final height. A failed load still opens it.
-    await renderUsers().catch(error => console.error('Error rendering users:', error));
+    // The rows are shared entity rows, so the Window also waits for their sheet, or the rows would change look when it arrives.
+    await Promise.all([
+        renderUsers().catch(error => console.error('Error rendering users:', error)),
+        loadAdminPanelStyles(),
+    ]);
     callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true, allowHorizontalScrolling: false, ...adminOptions });
 }
 
