@@ -755,6 +755,35 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
         expect(scheduleChatbarRefresh).toHaveBeenCalledTimes(messageEventNames.length - 1);
         for (const call of scheduleChatbarRefresh.mock.calls) expect(call).toEqual([0, { refreshStale: true }]);
     });
+
+    test('a read fetches a list again once it is older than the window that the focus handler uses', async () => {
+        const { harness, chatContext, mockFetch, setServerFiles } = createHarness();
+        const windowMs = Number(tabsSource.match(/const SB_CHAT_FILES_FOCUS_STALE_MS = ([\d_]+);/)[1].replaceAll('_', ''));
+        const clock = jest.spyOn(Date, 'now');
+        try {
+            clock.mockReturnValue(1_000_000);
+            expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('first');
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            // Another tab or device changed the chats: no event reached this page, so only the age can tell.
+            setServerFiles([{ file_name: 'chat-1', mes: 'changed elsewhere' }]);
+            clock.mockReturnValue(1_000_000 + windowMs);
+            expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('first');
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            clock.mockReturnValue(1_000_000 + windowMs + 1);
+            expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('changed elsewhere');
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+
+            // The new fetch starts a new window.
+            setServerFiles([{ file_name: 'chat-1', mes: 'changed again' }]);
+            clock.mockReturnValue(1_000_000 + windowMs + 1 + windowMs);
+            expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('changed elsewhere');
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+        }
+    });
 });
 
 describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll preservation', () => {
