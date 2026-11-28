@@ -3440,6 +3440,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, PR #1054 review (compared with upstream `836753271`). |
 | Owner | Core frontend and chat data integrator. |
 
+### `public/scripts/extensions/tts/index.js` - auto narration holds a job while the voice map initialises
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` (`createTtsVoiceMapInitializer()`, `processTtsQueue()`, the imports, `onChatChanged()` with `waitForVoiceMapInit()`). |
+| Area | TTS auto narration after a chat switch while a slow provider's `checkReady()` and voice list request are still running. |
+| Divergence reason | The port of upstream SillyTavern PR #6097 (commit `34c64d4ec`, in upstream `staging` since 2026-11-15) has upstream's `onChatChanged()`, `waitForVoiceMapInit()`, `VOICE_MAP_INIT_TIMEOUT` (3 s) and the removed `debounce_timeout` import. It differs in `processTtsQueue()`. Upstream awaits the in-flight voice map initialisation there, inside the segment branch. In SillyBunny `moduleWorker()` awaits `processTtsQueue()` and then `processAudioJobQueue()` under a `SimpleMutex`, which skips all calls while busy, so that await would stop the audio queue for as long as the provider takes, and `tts()` takes `ttsPlaybackEpoch` when it starts, so a chat switch during the await would narrate the old job in the new chat. SillyBunny leaves the job in `ttsJobQueue` instead (a switch clears it through `resetTtsPlayback()`) and has no `currentInitVoiceMapPromise`. |
+| Target seam | `requestVoiceMapInitialization.pending()` and the hold at the top of `processTtsQueue()`. |
+| Adapter shape | `createTtsVoiceMapInitializer()` returns a named function with a `pending()` property that reads the in-flight promise. `processTtsQueue()` returns before it shifts the head job while `pending()` is set and `hasVoiceMapForSpeaker()` is false for its speaker, for at most `VOICE_MAP_HOLD_TIMEOUT` (10 s) from the first hold, and then logs a warning and proceeds. It calls `scheduleTtsQueueWakeup()` once for each promise when the initialisation settles. The hold constant has its own name so that upstream's `VOICE_MAP_INIT_TIMEOUT` does not become a second `const` at the sync. Upstream's `if (currentInitVoiceMapPromise)` hunk in `processTtsQueue()` must be dropped at the sync: it would merge cleanly and then throw a `ReferenceError` into the `catch` of the segment branch. |
+| Protecting tests | `tests/tts-conversation-integration.test.js` (`pending()`, the hold, the wake-up and the hold timeout, `onChatChanged()` with a hung initialisation, and the first job after a chat switch narrating with the new voice map). |
+| Validation | 2026-11-28: `npx eslint public/scripts/extensions/tts/index.js`, `npx eslint tts-conversation-integration.test.js` in `tests/`, `npm run test:unit -- tts-conversation-integration.test.js tts-body-class.test.js tts-quoted-only-filtering.test.js tts-voices-dialog.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove `requestVoiceMapInitialization.pending`, `VOICE_MAP_HOLD_TIMEOUT`, `voiceMapWakeupAttachedPromises` and the hold at the top of `processTtsQueue()` in `public/scripts/extensions/tts/index.js`, restore `return function requestVoiceMapInitialization(...)` in `createTtsVoiceMapInitializer()`, and remove the hold tests from `tests/tts-conversation-integration.test.js`. Saved TTS settings and voice maps are unaffected. |
+| Last reviewed | 2026-11-28, PR #1057 review (compared with upstream `34c64d4ec`). |
+| Owner | Built-in extensions and TTS integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
