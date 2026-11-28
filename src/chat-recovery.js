@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,6 +43,8 @@ const ROOT_DIRECTORY_KEYS = Object.freeze({
 const RECOVERY_STATE_FILE_REGEXP = /^([a-f0-9]{64})\.(?:latest\.jsonl|deleted|corrupt-\d+\.jsonl)$/;
 const LATEST_SNAPSHOT_META_CACHE_MAX = 512;
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+// The validator decodes one line at a time. A decoder that strips a BOM would strip it from the start of every line, so this one keeps it, and the validator removes the BOM at the start of the file by hand. A BOM at the start of a later line then makes JSON.parse refuse that line, as in parseChatJsonl(), which decodes the whole file at once.
+const lineUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const rekeyTransactions = new WeakMap();
 /** @type {Set<string>} */
 const tombstonesMayExist = new Set();
@@ -224,7 +227,81 @@ function attachChatFastMetadata(result, { rawRows, headerFixedUp, originalHeader
     return result;
 }
 
-export function parseChatJsonl(data) {
+// Validates chat JSONL without retaining the parsed records or a decoded copy of the file, so that callers
+// which only need the status (delete, recoverability checks) stay bounded in memory on large chats.
+// It reports the same status and reason as parseChatJsonl() for every input.
+function validateChatJsonlWithoutRecords(data) {
+    const buffer = toBuffer(data);
+    // Invalid UTF-8 anywhere in the file is reported before a JSON error on an earlier line, so the reason does not depend on where the bad bytes are.
+    if (!isUtf8(buffer)) {
+        return corruptResult('invalid-utf8', data);
+    }
+    let recordCount = 0;
+    let headerRecognized = false;
+    let lineNumber = 0;
+    let offset = 0;
+
+    // Scan line slices directly from the raw Buffer so large chats do not duplicate into a full-file string and split array.
+    while (offset <= buffer.length) {
+        const newlineIndex = buffer.indexOf(0x0a, offset);
+        const end = newlineIndex === -1 ? buffer.length : newlineIndex;
+        lineNumber++;
+
+        if (end > offset) {
+            let line;
+            try {
+                line = lineUtf8Decoder.decode(buffer.subarray(offset, end));
+            } catch {
+                // Stays fatal so that a disagreement with isUtf8() cannot turn bad bytes into U+FFFD.
+                return corruptResult('invalid-utf8', data);
+            }
+            if (lineNumber === 1 && line.charCodeAt(0) === 0xfeff) {
+                line = line.slice(1);
+            }
+
+            if (line.trim() !== '') {
+                let record;
+                try {
+                    record = JSON.parse(line);
+                } catch {
+                    return corruptResult('invalid-json', data, { line: lineNumber });
+                }
+                if (!isPlainObject(record)) {
+                    return corruptResult('non-object', data, { line: lineNumber });
+                }
+                if (recordCount === 0) {
+                    // A JSON error on a later line outranks an unrecognised header, so the verdict waits for the end of the file.
+                    headerRecognized = isRecognizedChatHeader(record);
+                }
+                recordCount++;
+            }
+        }
+
+        if (newlineIndex === -1) {
+            break;
+        }
+        offset = newlineIndex + 1;
+    }
+
+    if (recordCount === 0) {
+        return corruptResult('empty', data);
+    }
+    if (!headerRecognized) {
+        return corruptResult('missing-chat-metadata', data);
+    }
+
+    return {
+        status: 'ok',
+        data,
+        records: null,
+    };
+}
+
+export function parseChatJsonl(data, { collectRecords = true } = {}) {
+    if (!collectRecords) {
+        return validateChatJsonlWithoutRecords(data);
+    }
+
     const buffer = toBuffer(data);
     const hasBom = buffer.byteLength >= 3 && buffer[0] === 0xEF && buffer[1] === 0xBB && buffer[2] === 0xBF;
     let serialized;
@@ -286,7 +363,7 @@ export function parseChatJsonl(data) {
     });
 }
 
-export function readChatJsonlStrict(filePath) {
+export function readChatJsonlStrict(filePath, options = {}) {
     recoverFileWriteSync(filePath);
     const rawResult = readRegularFile(filePath);
     if (rawResult.status !== 'ok') {
@@ -295,7 +372,7 @@ export function readChatJsonlStrict(filePath) {
             records: null,
         };
     }
-    return parseChatJsonl(rawResult.data);
+    return parseChatJsonl(rawResult.data, options);
 }
 
 function normalizeDirectory(directory, label) {
@@ -591,8 +668,17 @@ function isTombstoneAbsentFast(tombstonePath) {
 }
 
 function isStoredSnapshotCurrent(latestPath, data) {
+    const targetBuffer = toBuffer(data);
+    try {
+        const stats = fs.lstatSync(latestPath);
+        if (stats.isSymbolicLink() || !stats.isFile() || stats.size !== targetBuffer.length) {
+            return false;
+        }
+    } catch {
+        return false;
+    }
     const existing = readRegularFile(latestPath);
-    return existing.status === 'ok' && toBuffer(existing.data).equals(toBuffer(data));
+    return existing.status === 'ok' && toBuffer(existing.data).equals(targetBuffer);
 }
 
 function storeValidSnapshotInternal(target, dataBuffer, { dataSha = undefined, cachedLatestTuple = null, cachedLatestSha = null } = {}) {
@@ -781,7 +867,7 @@ export function isChatRecoverable(target) {
         }
 
         const { latestPath } = getChatRecoveryPaths(normalizedTarget);
-        return readChatJsonlStrict(latestPath).status === 'ok';
+        return readChatJsonlStrict(latestPath, { collectRecords: false }).status === 'ok';
     }, 'Failed to inspect chat recoverability; treating recovery as unavailable.');
     return inspection.ok ? inspection.value : false;
 }
@@ -1098,7 +1184,8 @@ export function loadActiveChatWithRecovery(target) {
 
 export function markChatDeleted(target) {
     const normalizedTarget = normalizeChatRecoveryTarget(target);
-    const active = readChatJsonlStrict(normalizedTarget.activePath);
+    // Validate without retaining parsed message objects so deleting large chats stays bounded in memory.
+    const active = readChatJsonlStrict(normalizedTarget.activePath, { collectRecords: false });
     let snapshotUpdated = false;
 
     if (active.status === 'ok') {

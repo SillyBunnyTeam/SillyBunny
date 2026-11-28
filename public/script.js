@@ -277,7 +277,7 @@ import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
 import { MARKDOWN_ENGINES, createMarkdownItConverter, normalizeMarkdownEngine } from './scripts/markdown-engine.js';
 import { NOTE_MODULE_NAME, getAuthorsNoteDepth, getAuthorsNotePosition, getAuthorsNoteRole, initAuthorsNote, setFloatingPrompt, shouldWIAddPrompt } from './scripts/authors-note.js';
 import { registerPromptManagerMigration } from './scripts/PromptManager.js';
-import { getRegexedString, regex_placement } from './scripts/extensions/regex/engine.js';
+import { getRegexedString, hasApplicableRegexScripts, regex_placement } from './scripts/extensions/regex/engine.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './scripts/extensions/in-chat-agents/regex-scripts.js';
 import { resolveRegexScriptsForSnapshot } from './scripts/extensions/in-chat-agents/regex-snapshot-store.js';
 import { consolidateCompanionChatHistory, hasCompanionChatHistoryForHiddenHost, selectCompanionChatHistory } from './scripts/extensions/in-chat-agents/companion/companion-shared.js';
@@ -356,7 +356,8 @@ import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMess
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
 import { initQuickContextSizeEnhancer } from './scripts/quick-context-size-enhancer.js';
-import { applyStreamDomPatch, applyStreamFadeIn } from './scripts/util/stream-fadein.js';
+// SillyBunny: wire incremental block formatter alongside stream DOM patching and tail-only fade-in.
+import { applyStreamDomPatch, applyStreamFadeIn, createIncrementalBlockFormatter } from './scripts/util/stream-fadein.js';
 import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting } from './scripts/reasoning-token-accounting.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
@@ -434,6 +435,7 @@ import {
 import {
     CARD_SCRIPT_MARKER_TAG,
     buildCardScriptToastKey,
+    containsEmbeddedCardScript,
     forgetAllCardScripts,
     getCardScriptSnapshot,
     hasCardScriptToastBeenShown,
@@ -717,6 +719,7 @@ let offscreenChatMessageTracker = null;
 const chatMessageResizeStates = new Map();
 const pendingChatMessageResizeBlocks = new Set();
 let pendingChatMessageResizeFrame = 0;
+let pendingChatMessageResizeViewportRefreshFrame = 0;
 let chatMessageResizeDeliveryViewportState = null;
 
 let dialogueResolve = null;
@@ -2089,10 +2092,11 @@ async function getExistingCharacterChats(characterId, fileName = '') {
         return [];
     }
 
+    // SillyBunny: request simple metadata so chat selection does not read and parse every chat file on the server.
     const response = await fetch('/api/characters/chats', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName }),
+        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName, simple: true }),
     });
 
     if (!response.ok) {
@@ -2198,10 +2202,11 @@ export async function deleteCharacterChatByName(characterId, fileName) {
     }
 
     if (fileName === character.chat) {
+        // SillyBunny: use simple listing so deleting one chat does not trigger parallel full-file reads of all remaining chats.
         const chatsResponse = await fetch('/api/characters/chats', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ avatar_url: character.avatar }),
+            body: JSON.stringify({ avatar_url: character.avatar, simple: true }),
         });
         const chats = Object.values(await chatsResponse.json());
         chats.sort((a, b) => sortMoments(timestampToMoment(a.last_mes), timestampToMoment(b.last_mes)));
@@ -2764,7 +2769,8 @@ function applyStreamingVisibleWrite(messageId, {
         // SillyBunny: only format the surviving frame write, after checking its message/run ownership.
         const formattedText = formatText();
         if (shouldUseStreamFadeIn) {
-            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn });
+            // SillyBunny: forward isFinal so final render collapses temporary .text_segment spans for full DOM parity.
+            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn, isFinal });
         } else if (!isFinal) {
             applyStreamDomPatch(messageTextDom, formattedText);
         } else {
@@ -2797,9 +2803,14 @@ function getObservedElementHeight(element, entry = null) {
 }
 
 function captureChatMessageResizeViewportState() {
+    const isNearBottom = isChatScrolledNearBottom();
+    // SillyBunny: skip visible anchor scanning while pinned near the bottom during active streaming.
+    const anchor = isNearBottom && streamingProcessor && !streamingProcessor.isFinished
+        ? null
+        : captureVisibleChatMessageAnchor();
     return {
-        anchor: captureVisibleChatMessageAnchor(),
-        isNearBottom: isChatScrolledNearBottom(),
+        anchor,
+        isNearBottom,
     };
 }
 
@@ -2825,7 +2836,7 @@ function captureChatMessageResizeState(element, entry = null, viewportState = ca
     };
 }
 
-function refreshChatMessageResizeState(element, metadata, entry = null, viewportState = undefined) {
+function refreshChatMessageResizeState(element, metadata, entry = null, viewportState = captureChatMessageResizeDeliveryViewportState()) {
     if (!metadata) {
         return;
     }
@@ -2838,16 +2849,28 @@ function refreshObservedChatMessageResizeViewportStates() {
         return;
     }
 
-    const viewportState = captureChatMessageResizeViewportState();
+    // SillyBunny: coalesce high-frequency scroll events to one viewport capture per animation frame.
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        return;
+    }
 
-    for (const [element, metadata] of chatMessageResizeStates) {
-        if (!element.isConnected) {
-            unobserveChatMessageResizeBlock(element);
-            continue;
+    pendingChatMessageResizeViewportRefreshFrame = requestAnimationFrame(() => {
+        pendingChatMessageResizeViewportRefreshFrame = 0;
+        if (chatMessageResizeStates.size === 0) {
+            return;
         }
 
-        Object.assign(metadata, viewportState);
-    }
+        const viewportState = captureChatMessageResizeViewportState();
+
+        for (const [element, metadata] of chatMessageResizeStates) {
+            if (!element.isConnected) {
+                unobserveChatMessageResizeBlock(element);
+                continue;
+            }
+
+            Object.assign(metadata, viewportState);
+        }
+    });
 }
 
 function isActiveStreamingMessageResizeBlock(element) {
@@ -3008,6 +3031,10 @@ function disposeChatMessageResizeObserver() {
     if (pendingChatMessageResizeFrame) {
         cancelAnimationFrame(pendingChatMessageResizeFrame);
         pendingChatMessageResizeFrame = 0;
+    }
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        cancelAnimationFrame(pendingChatMessageResizeViewportRefreshFrame);
+        pendingChatMessageResizeViewportRefreshFrame = 0;
     }
 
     pendingChatMessageResizeBlocks.clear();
@@ -4281,6 +4308,24 @@ export async function sendTextareaMessage() {
     return generation;
 }
 
+// SillyBunny: shared by prepareMessageDisplayText and the streaming block-format check, so both pick the same regex placement.
+function getDisplayRegexPlacement(messageId, isUser, isReasoning) {
+    try {
+        if (isReasoning) {
+            return regex_placement.REASONING;
+        }
+        if (isUser) {
+            return regex_placement.USER_INPUT;
+        } else if (chat[messageId]?.extra?.type === 'narrator') {
+            return regex_placement.SLASH_COMMAND;
+        } else {
+            return regex_placement.AI_OUTPUT;
+        }
+    } catch {
+        return regex_placement.AI_OUTPUT;
+    }
+}
+
 // SillyBunny: Extracted message text preparation from messageFormatting for mobile streaming performance.
 // Allows plain-text preview rendering without full markdown/sanitizer pipeline on Android.
 function prepareMessageDisplayText(mes, ch_name, isSystem, isUser, messageId, isReasoning = false) {
@@ -4318,24 +4363,7 @@ function prepareMessageDisplayText(mes, ch_name, isSystem, isUser, messageId, is
     }
 
     if (!isSystem) {
-        const getRegexPlacement = () => {
-            try {
-                if (isReasoning) {
-                    return regex_placement.REASONING;
-                }
-                if (isUser) {
-                    return regex_placement.USER_INPUT;
-                } else if (chat[messageId]?.extra?.type === 'narrator') {
-                    return regex_placement.SLASH_COMMAND;
-                } else {
-                    return regex_placement.AI_OUTPUT;
-                }
-            } catch {
-                return regex_placement.AI_OUTPUT;
-            }
-        };
-
-        const regexPlacement = getRegexPlacement();
+        const regexPlacement = getDisplayRegexPlacement(messageId, isUser, isReasoning);
         const depth = getNonSystemMessageDepth(chat, resolvedMessageId);
         const agentRegexScripts = resolveRegexScriptsForSnapshot(chatMessage?.extra?.inChatAgents);
 
@@ -4427,9 +4455,11 @@ function sanitizeMessageHtml(mes, sanitizerOverrides = {}) {
  *   overrides. Merged on top of the default config.
  * @param {boolean} [isReasoning=false] - Whether the message is reasoning/thinking
  *   output (affects regex placement and some display rules).
+ * @param {((html: string) => void) | null} [onConvertedHtml=null] - SillyBunny: receives the HTML string that
+ *   goes into the sanitizer, before it runs. The streaming renderer uses it to check that a block stands alone.
  * @returns {string} Sanitized HTML string ready to assign to `innerHTML`.
  */
-export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false) {
+export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false, onConvertedHtml = null) {
     if (!mes) {
         return '';
     }
@@ -4534,7 +4564,75 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
     mes = restoreOocBlocksForDisplay(mes, oocBlocks);
     // SillyBunny: card script detection - see #94.
     mes = markCardScriptHtml(mes, messageId, originalMessageHtml);
+    onConvertedHtml?.(mes);
     return sanitizeMessageHtml(mes, sanitizerOverrides);
+}
+
+// SillyBunny: DOMPurify parses each formatted block as a document of its own. A block that starts with one of
+// these elements gets the head insertion modes: `noscript` loses its wrapper and shows its content, `frameset`
+// replaces the body while the parser still allows it, and a `style` element is dropped as head content. Inside the
+// body of the whole message the same markup is parsed as body content. `encodeStyleTags` turns `<style>` with
+// content into `custom-style`, so only a `style` that it leaves alone (attributes, or no content) is listed.
+const STREAMING_PARSE_START_TAG_RE = /<\s*(?:noscript\b|frameset\b|style(?:[\s/]|><\/style))/i;
+
+// SillyBunny: with `encode_tags` on, `messageFormatting` keeps a `>` that follows `^` or `\n\s*`. A block that
+// starts with indentation and `>` has its `\n` in the block before it, so alone its `>` is encoded and the
+// quote is lost.
+const STREAMING_INDENTED_QUOTE_RE = /\n[^\S\n]+>/;
+
+/**
+ * SillyBunny: decides whether the streaming renderer may format the settled blocks of a message on their own.
+ * Every step of {@link messageFormatting} that reads text outside one block makes the answer `null`: regex
+ * scripts, extension hooks, prompt-bias stripping, the one-time replacement of a reasoning marker, and card
+ * script capture. So does text whose parse or encoding depends on where its block starts: `noscript`,
+ * `frameset` and unencoded `style` elements, and an indented `>` while `encode_tags` is on. The result is
+ * re-read on every tick, so a change in these settings during the stream switches that stream to whole-message
+ * formatting for as long as it holds.
+ * @param {string} source Message text that the next render formats
+ * @param {number} messageId Index of the message in the chat array
+ * @param {string} name Character name of the message
+ * @param {boolean} isSystem Whether the message is a system message
+ * @param {boolean} isUser Whether the message was sent by the user
+ * @returns {string | null} A key for everything else that shapes the formatted output (a different key means
+ *   that formatted blocks must be formatted again), or `null` when the whole message has to be formatted at once
+ */
+function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isUser) {
+    if (isSystem || isUser || messageId === 0 || MessageFormatter.hasHooks() || containsEmbeddedCardScript(source)) {
+        return null;
+    }
+    if (STREAMING_PARSE_START_TAG_RE.test(source) || (power_user.encode_tags && STREAMING_INDENTED_QUOTE_RE.test(source))) {
+        return null;
+    }
+    // Showdown joins lists, tables and loose text across blank lines in ways that the block scan does not follow.
+    if (normalizeMarkdownEngine(power_user.markdown_engine) !== MARKDOWN_ENGINES.MARKDOWN_IT) {
+        return null;
+    }
+
+    const placement = getDisplayRegexPlacement(messageId, isUser, false);
+    const depth = getNonSystemMessageDepth(chat, Number(messageId));
+    if (hasApplicableRegexScripts(placement, { isMarkdown: true, depth })) {
+        return null;
+    }
+    if (resolveRegexScriptsForSnapshot(chat[messageId]?.extra?.inChatAgents).length > 0) {
+        return null;
+    }
+    if (!power_user.show_user_prompt_bias && getEffectivePromptBias()) {
+        return null;
+    }
+    for (const marker of [power_user.reasoning?.prefix, power_user.reasoning?.suffix]) {
+        if (marker && marker.trim().length > 0 && source.includes(marker)) {
+            return null;
+        }
+    }
+
+    return [
+        messageId, name,
+        power_user.auto_fix_generated_markdown ? 1 : 0,
+        power_user.encode_tags ? 1 : 0,
+        power_user.allow_name2_display ? 1 : 0,
+        isExternalMediaAllowed() ? 1 : 0,
+        power_user.markdown_escape_strings ?? '',
+    ].join('\0');
 }
 
 function notifyCardScriptStripped(messageElement, messageId) {
@@ -5855,6 +5953,9 @@ export function substituteParamsExtended(content, additionalMacro = {}, postProc
  * @param {(x: string) => string} [postProcessFn] - Post-processing function for each substituted macro.
  * @returns {string} The string with substituted parameters.
  */
+// SillyBunny: fast check for legacy angle-bracket macros so plain strings skip environment construction and regex loops.
+const LEGACY_ANGLE_MACRO_PATTERN = /<(?:USER|BOT|CHAR|GROUP|CHARIFNOTGROUP)>/i;
+
 export function substituteParamsLegacy(content, _name1, _name2, _original, _group, _replaceCharacterCard = true, additionalMacro = {}, postProcessFn = (x) => x) {
     if (!content) {
         return '';
@@ -5871,6 +5972,11 @@ export function substituteParamsLegacy(content, _name1, _name2, _original, _grou
             dynamicMacros: additionalMacro ?? {},
             postProcessFn: postProcessFn ?? ((x) => x),
         });
+    }
+
+    // SillyBunny: plain strings with no curly or legacy angle-bracket macros cannot change during evaluation.
+    if (typeof content === 'string' && !content.includes('{{') && !(content.includes('<') && LEGACY_ANGLE_MACRO_PATTERN.test(content))) {
+        return content;
     }
 
     // Try to roughly detect experimental macro features to show the onboarding if needed.
@@ -6023,6 +6129,11 @@ export function substituteParams(content, options = {}) {
     // Keep the new macro engine behind a feature switch for now
     if (!power_user?.experimental_macro_engine) {
         return substituteParamsLegacy(content, options.name1Override, options.name2Override, options.original, options.groupOverride, options.replaceCharacterCard, options.dynamicMacros, options.postProcessFn);
+    }
+
+    // SillyBunny: skip building the macro environment and lexing plain text when no macro syntax or custom processor applies.
+    if (MacroEngine.canFastReturnPlainText(content)) {
+        return content;
     }
 
     const ctx = /** @type {import('./scripts/macros/engine/MacroEnvBuilder.js').MacroEnvRawContext} */ ({
@@ -6747,6 +6858,9 @@ class StreamingProcessor {
         /** @type {string?} Latest reasoning received from the stream, applied on UI ticks */
         this.pendingReasoning = null;
         this.streamingRenderDurationMs = 0;
+        // SillyBunny: per-stream incremental block formatting cache (cleared on finish/stop/error/context change).
+        this.incrementalBlockFormatter = null;
+        this.incrementalBlockFormatterKey = null;
     }
 
     #isCurrent(messageId = this.messageId, allowStopped = false) {
@@ -6991,11 +7105,15 @@ class StreamingProcessor {
             }
 
             const isAndroidStreamingPreview = isAndroidStreamingPlatform(globalThis.navigator);
+            // SillyBunny: with iOS WebKit reduced streaming work on, a frame that costs more than the budget gets the plain-text preview.
+            const isIOSWebKitPreview = typeof isIOSWebKitPlatform === 'function' && isIOSWebKitPlatform(globalThis.navigator);
             const shouldUseAndroidBasicMarkdown = power_user.android_streaming_basic_markdown && isAndroidStreamingPreview;
             const shouldUsePlainTextPreview = shouldUsePlainTextStreamingPreview({
                 isFinal,
                 isReducedDomWork: shouldReduceIntermediateStreamingWork,
                 isAndroidPlatform: isAndroidStreamingPreview,
+                isIOSWebKit: isIOSWebKitPreview,
+                renderDurationMs: this.streamingRenderDurationMs,
                 isImpersonate,
                 useBasicMarkdown: shouldUseAndroidBasicMarkdown,
             });
@@ -7005,6 +7123,18 @@ class StreamingProcessor {
                 && shouldUseAndroidBasicMarkdown;
 
             const { name, is_system, is_user } = chat[messageId];
+            // SillyBunny: reuse sanitized HTML of settled prefix blocks during live streaming; run full-document pass on isFinal.
+            const formatKey = `${messageId}\0${name}\0${is_system ? 1 : 0}\0${is_user ? 1 : 0}`;
+            if (this.incrementalBlockFormatterKey !== formatKey) {
+                this.incrementalBlockFormatter?.reset?.();
+                this.incrementalBlockFormatter = typeof createIncrementalBlockFormatter === 'function'
+                    ? createIncrementalBlockFormatter(
+                        (block, hooks) => messageFormatting(block, name, is_system, is_user, messageId, {}, false, hooks?.onConvertedHtml),
+                        { getSignature: source => getStreamingBlockFormatSignature(source, messageId, name, is_system, is_user) },
+                    )
+                    : null;
+                this.incrementalBlockFormatterKey = formatKey;
+            }
             const formatText = () => {
                 const preparedPreview = shouldUsePlainTextPreview || shouldUseBasicMarkdown
                     ? prepareMessageDisplayText(processedText, name, is_system, is_user, messageId, false)
@@ -7012,8 +7142,8 @@ class StreamingProcessor {
                 const previewText = preparedPreview?.mes ?? processedText;
                 const markdownText = isFinal ? processedText : balanceStreamingMarkdown(processedText);
 
-                return shouldUsePlainTextPreview || shouldUseBasicMarkdown
-                    ? formatMobileStreamingPreview(
+                if (shouldUsePlainTextPreview || shouldUseBasicMarkdown) {
+                    return formatMobileStreamingPreview(
                         shouldUseBasicMarkdown ? balanceStreamingMarkdown(previewText) : previewText,
                         {
                             useBasicMarkdown: shouldUseBasicMarkdown,
@@ -7021,8 +7151,14 @@ class StreamingProcessor {
                             converter,
                             sanitizeHtml: sanitizeMessageHtml,
                         },
-                    )
-                    : messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
+                    );
+                }
+
+                if (this.incrementalBlockFormatter) {
+                    return this.incrementalBlockFormatter.format(markdownText, { isFinal });
+                }
+
+                return messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
             };
             const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken, currentReasoningTokens);
             this.#queueStreamingVisibleWrite({
@@ -7082,6 +7218,7 @@ class StreamingProcessor {
         // SillyBunny: the reply is finished, so the server must no longer replace this message.
         delete this.message?.extra?.[GENERATION_PLACEHOLDER_KEY];
         await this.onProgressStreaming(messageId, text, true);
+        this.incrementalBlockFormatter?.reset?.();
         if (!this.#isCurrent(messageId)) return;
         const messageElement = chatElement.find(`.mes[mesid="${messageId}"]`);
         const message = chat[messageId];
@@ -7164,6 +7301,7 @@ class StreamingProcessor {
         this.abortController.abort();
         this.isStopped = true;
         this.isFinished = true;
+        this.incrementalBlockFormatter?.reset?.();
 
         this.markUIGenStopped({ emitGenerationEnded: false, emitGenerationStopped: true });
 
@@ -7179,11 +7317,16 @@ class StreamingProcessor {
         if (this.type !== 'swipe' && this.type !== 'impersonate') {
             if (Array.isArray(chat[messageId].swipes) && chat[messageId].swipes.length === 1 && chat[messageId].swipe_id === 0) {
                 chat[messageId].swipes[0] = chat[messageId].mes;
+                // SillyBunny: avoid deep-cloning message.extra on every intermediate stream tick; finalize syncs the full clone.
+                const existingSwipeInfo = chat[messageId].swipe_info[0];
+                const shouldDeepClone = !existingSwipeInfo || this.isFinished || this.isStopped || this.isCancelled;
                 chat[messageId].swipe_info[0] = {
                     'send_date': chat[messageId].send_date,
                     'gen_started': chat[messageId].gen_started,
                     'gen_finished': chat[messageId].gen_finished,
-                    'extra': structuredClone(chat[messageId].extra),
+                    'extra': shouldDeepClone
+                        ? structuredClone(chat[messageId].extra)
+                        : { ...(chat[messageId].extra ?? {}) },
                 };
             }
         }
@@ -7196,6 +7339,7 @@ class StreamingProcessor {
 
         this.isStopped = true;
         this.isCancelled = true;
+        this.incrementalBlockFormatter?.reset?.();
         this.abortController.abort();
     }
 
@@ -7207,6 +7351,7 @@ class StreamingProcessor {
      * @returns {Promise<void>}
      */
     async finalizeStoppedMessage() {
+        this.incrementalBlockFormatter?.reset?.();
         const messageId = this.messageId;
         if (this.type === 'impersonate' || messageId < 0 || !this.#isOriginMessage(messageId)) return;
         // SillyBunny: the user stopped the reply, so the server must no longer replace this message.
@@ -9231,6 +9376,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
+                // SillyBunny: keep only the latest prompt snapshots inline so extracted VM test harnesses need no extra import.
+                if (itemizedPrompts.length > 500) {
+                    itemizedPrompts.splice(0, itemizedPrompts.length - 500);
+                }
             }
 
             console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
@@ -12905,7 +13054,7 @@ export async function getSettings() {
     if (data.result != 'file not find' && data.settings) {
         settings = JSON.parse(data.settings);
         // SillyBunny: the loaded text, before the page changes the objects that it parses into.
-        settingsSync.remember(settingsSync.getFingerprint(data.settings));
+        settingsSync.remember(await settingsSync.getFingerprint(data.settings));
         lastServerSettingsVersion = normalizeSettingsVersion(settings._version);
         settingsConflictReloadRequired = false;
         settingsConflictPromptDismissed = false;
@@ -13115,7 +13264,8 @@ async function saveSettingsInner(loopCounter = 0) {
         const body = JSON.stringify(payload);
         // SillyBunny: a page that changed nothing sends no request. Every boot saves, and the server refuses that save
         // from a page whose settings another tab or device changed since this page loaded them.
-        const fingerprint = settingsSync.getFingerprint(body);
+        // The digest is of `body`, not of the live objects, so that it matches what the server receives even when the digest is awaited.
+        const fingerprint = await settingsSync.getFingerprint(body);
         if (settingsSync.isSynced(fingerprint)) {
             settings = payload;
             await eventSource.emit(event_types.SETTINGS_UPDATED);
@@ -16337,6 +16487,12 @@ export async function importCharacterChat(formData, { refresh = true } = {}) {
 
     if (fetchResult.ok) {
         const data = await fetchResult.json();
+        // SillyBunny: invalidate the shared chat-list cache when character chats are imported without emitting CHAT_CREATED.
+        if ((data.res || (Array.isArray(data?.fileNames) && data.fileNames.length > 0))
+            && typeof globalThis.window?.dispatchEvent === 'function'
+            && typeof globalThis.CustomEvent === 'function') {
+            globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-list-mutated', { detail: { reason: 'import' } }));
+        }
         if (data.res && refresh) {
             await displayPastChats();
         }
@@ -18720,7 +18876,7 @@ jQuery(async function () {
                 await displayPastChats();
                 if (!fromSlashCommand) {
                     // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close.
-                    openChatHistoryDialog();
+                    await openChatHistoryDialog();
                 }
             }
         } else if (id == 'option_start_new_chat') {
@@ -18882,8 +19038,13 @@ jQuery(async function () {
             for (let i = (chat.length - 1); i >= this_del_mes; i--) {
                 deleteItemizedPromptForMessage(i);
             }
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).nextAll('div').remove();
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).remove();
+            const firstDeleted = chatElement.find(`.mes[mesid="${this_del_mes}"]`);
+            const followingDeleted = firstDeleted.nextAll('div');
+            // SillyBunny: detach resize observers before bulk message removal so detached DOM nodes are not retained.
+            unobserveChatMessageResize(firstDeleted);
+            unobserveChatMessageResize(followingDeleted);
+            followingDeleted.remove();
+            firstDeleted.remove();
             chat.length = this_del_mes;
             chat_metadata.tainted = true;
             // SillyBunny: this shrink is the user's own deletion, not an accidental overwrite.
