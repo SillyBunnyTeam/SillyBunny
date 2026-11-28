@@ -38,15 +38,16 @@ describe('ElevenLabs TTS v4 model support (ST #6143)', () => {
 
     it('exposes Eleven v4 and Eleven v4 Turbo at the top of the model selector', () => {
         const provider = new ElevenLabsTtsProvider();
-        const html = provider.settingsHtml;
+        const select = provider.settingsHtml.match(/<select id="elevenlabs_tts_model"[^>]*>([\s\S]*?)<\/select>/);
+        expect(select).not.toBeNull();
 
-        const v4Index = html.indexOf('<option value="eleven_v4">Eleven v4</option>');
-        const v4TurboIndex = html.indexOf('<option value="eleven_v4_turbo">Eleven v4 Turbo</option>');
-        const v3Index = html.indexOf('<option value="eleven_v3">Eleven v3</option>');
+        const options = [...select[1].matchAll(/<option value="([^"]+)">([^<]*)<\/option>/g)].map(match => [match[1], match[2]]);
 
-        expect(v4Index).toBeGreaterThan(-1);
-        expect(v4TurboIndex).toBeGreaterThan(v4Index);
-        expect(v3Index).toBeGreaterThan(v4TurboIndex);
+        expect(options.slice(0, 3)).toEqual([
+            ['eleven_v4', 'Eleven v4'],
+            ['eleven_v4_turbo', 'Eleven v4 Turbo'],
+            ['eleven_v3', 'Eleven v3'],
+        ]);
     });
 
     it('keeps extended v2/v3 settings disabled for Eleven v4 and v4 Turbo while keeping v3 enabled', () => {

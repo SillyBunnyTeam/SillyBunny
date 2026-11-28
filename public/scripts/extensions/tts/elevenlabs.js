@@ -33,7 +33,6 @@ class ElevenLabsTtsProvider {
             </div>
             <label for="elevenlabs_tts_model">Model</label>
             <select id="elevenlabs_tts_model" class="text_pole">
-                <!-- SillyBunny: add ElevenLabs Eleven v4 and v4 Turbo models (ST #6143) -->
                 <option value="eleven_v4">Eleven v4</option>
                 <option value="eleven_v4_turbo">Eleven v4 Turbo</option>
                 <option value="eleven_v3">Eleven v3</option>
