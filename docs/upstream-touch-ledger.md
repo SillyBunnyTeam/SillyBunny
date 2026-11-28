@@ -3454,6 +3454,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, PR #1057 review (compared with upstream `34c64d4ec`). |
 | Owner | Built-in extensions and TTS integrator. |
 
+### `public/scripts/openai.js` and `src/endpoints/backends/chat-completions.js` - Claude Sonnet 5.5 and Haiku 5.5
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` and `public/scripts/extensions/caption/settings.html` (the `claude-sonnet-5-5` and `claude-haiku-5-5` rows, identical to upstream's), `public/scripts/openai.js` (the 1M-context regex in `onModelChange()` and the `claude-haiku-5` entry of `isImageInliningSupported()`), `src/endpoints/backends/chat-completions.js` (`sendClaudeRequest()` and the Custom endpoint thinking guard in `handleChatCompletionsGenerate()`), and the SillyBunny-owned `public/scripts/openai-model-capabilities.js`. |
+| Area | Claude 5.5 model catalog, 1M context, vision detection, native JSON output, and the thinking type that is sent for each model. |
+| Divergence reason | Early port of upstream SillyTavern PRs #6129 and #6213, which upstream merged into `staging` on 2026-11-15. The picker rows, the vision entry, the `isClaude5Model` and `useNativeJsonOutput` patterns and the `json_schema` comment are upstream's. What differs from upstream: SillyBunny keeps the Claude sampling strip in `applyClaudeModelParameterConstraints()` instead of an inline regex in `createGenerationParameters()`, so `haiku-5` is added there. SillyBunny sends an explicit thinking type when no effort is picked, which upstream does not, and Claude Sonnet 5.5 answers HTTP 400 to `thinking: { type: 'disabled' }`, so that branch sends `between_tools` for it. The Custom endpoint guard for models that reject legacy thinking types (SillyBunny-only for Fable 5.1 and Opus 5.5) now also covers Sonnet 5.5 and Haiku 5.5. The default `claude_model` stays `claude-opus-5`, unlike upstream's default. |
+| Target seam | `applyClaudeModelParameterConstraints()` in `public/scripts/openai-model-capabilities.js`; the marked null-budget branch of `sendClaudeRequest()` and the marked Custom endpoint guard in `src/endpoints/backends/chat-completions.js`. |
+| Adapter shape | `hasRestrictedSampling` and the 1M-context regex list `haiku-5`. `isClaude5Model` is `/claude-(opus-5|sonnet-5|haiku-5)/`, the name and pattern that upstream uses. `isOpus55Model` and `isSonnet55Model` choose the thinking type of the null-budget branch (`adaptive` for Opus 5.5, `between_tools` for Sonnet 5.5, `disabled` for the other Claude 5 models). The Custom guard turns a legacy `enabled` or budgeted `thinking` of a Sonnet 5.5 or Haiku 5.5 request into `adaptive`, keeps `between_tools` for Sonnet 5.5 and `disabled` for Haiku 5.5, and removes `budget_tokens`. |
+| Protecting tests | `tests/claude-sonnet5.test.js`, `tests/openai-model-capabilities.test.js`, `tests/openai-static-models.test.js`. |
+| Validation | 2026-11-28: `npx eslint` on the changed files, `npm run test:unit -- claude-sonnet5.test.js openai-model-capabilities.test.js openai-static-models.test.js` in `tests/`. |
+| Rollback path | Remove the `claude-sonnet-5-5` and `claude-haiku-5-5` rows from `public/index.html` and `public/scripts/extensions/caption/settings.html`, `haiku-5` from `public/scripts/openai-model-capabilities.js` and `public/scripts/openai.js`, and the Sonnet 5.5 and Haiku 5.5 patterns from `useNativeJsonOutput` and the Custom guard. Restore `isSonnetOrOpus5` and the Opus-only null-budget thinking branch in `src/endpoints/backends/chat-completions.js`, and revert the added cases in the three test files. Saved presets and chats are unaffected. Drop the entry that this PR adds on the upstream sync that carries ST #6129 and #6213, keeping the lines that differ from upstream. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6129 and #6213. |
+| Owner | Server and API compatibility integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
