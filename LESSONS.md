@@ -199,6 +199,17 @@ This is the largest class by a wide margin.
 - **Tests:** `tests/chat-cloning-lifecycle.test.js`, `tests/chat-save-guard.test.js`, `tests/chat-save-queue-runtime.test.js`, `tests/chat-integrity-rotation.test.js`, `tests/reload-chat-safeguard.test.js`, `tests/prove-368-differential.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/server-generation-commit.test.js`, `tests/resumable-generation-frontend.test.js`, `tests/story-mode-request-controls.test.js`.
 - **Fixes:** #819 (queued saves across swipes clone chats), #849 (staged reloads wipe chats), #373 (extra pre-write backups push older backups out), #856 (issue #706: a chat saves when opened).
 
+### Attachment text that fails to download
+
+- **Breaks:** a chat file or Data Bank attachment that is missing or cannot be fetched stops `Generate()`, or a caller of `getFileAttachment()` acts on `undefined`: it moves or edits the attachment and replaces the original with a file whose text is "undefined", or downloads such a file.
+- **Cause:** `getFileAttachment()` passed the `Error` to `toastr.error()`. With `escapeHtml: true` toastr calls `.replace()` on the message, so the `TypeError` left `appendFileContent()` and `Generate()` and the interface stayed locked (upstream issue #5828). Passing the message text fixes that, and makes the function resolve to `undefined` after its toast, where before the `TypeError` rejected it. A caller that was safe only because that rejection ended it now continues with `undefined`; `new File([undefined])` and `new Blob([undefined])` hold the text "undefined".
+- **Files:** `public/scripts/chats.js`.
+- **Guards:**
+  - `getFileAttachment()` shows `String(error?.message ?? error)`, and `appendFileContent()` returns the message text unchanged, with no `extra.fileLength`, when no attachment text could be read. These are upstream's lines (ST #6113).
+  - `openFilePopup()`, `editAttachment()`, `downloadAttachment()` and `moveAttachment()` return when the content is not a string. The check is `typeof`, not truthiness, so an empty attachment still opens and downloads. Without it `moveAttachment()` deletes the original and uploads "undefined", `editAttachment()` replaces the original with the edit text or a renamed "undefined", `downloadAttachment()` saves "undefined", and `openFilePopup()` opens an empty popup. Upstream's merged code has none of these guards.
+  - The other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError` of an `undefined` text and shows a toast, and the Data Bank slash command in `public/scripts/extensions/attachments/index.js` returns `undefined`.
+- **Tests:** `tests/attachment-fetch-resilience.test.js` (one test for each guard; each fails when only its guard is removed).
+
 ### Chat, group, file, vector and asset route input
 
 - **Breaks:** a request field, a stored group chat ID, a line in a chat file or a failed download makes a route use a path outside its folder, or makes the route throw outside its error handling.
