@@ -130,9 +130,13 @@ export class NativeDeflateZipEntry {
             },
         });
 
-        // A failure of any step destroys the others with the same error, and the reader of `deflate` receives it.
-        pipeline(source, checksum, deflate, () => {});
         this.streams = [source, checksum, deflate];
+        // A failure of any step destroys the others with the same error, and the reader of `deflate` receives it.
+        // fflate's Zip keeps every entry until the archive ends, so the streams are released as soon as this chain is
+        // over. Otherwise each entry would keep the zlib buffers of its deflate stream for the whole backup.
+        pipeline(source, checksum, deflate, () => {
+            this.streams = [];
+        });
         return deflate;
     }
 
@@ -149,7 +153,9 @@ export class NativeDeflateZipEntry {
      * @returns {void}
      */
     destroy() {
-        for (const stream of this.streams) {
+        const streams = this.streams;
+        this.streams = [];
+        for (const stream of streams) {
             stream.destroy();
         }
     }

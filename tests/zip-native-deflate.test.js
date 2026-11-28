@@ -1,6 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 import { Buffer } from 'node:buffer';
 import { Readable } from 'node:stream';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { Zip, unzipSync } from 'fflate';
 
@@ -130,5 +132,50 @@ describe('NativeDeflateZipEntry in an fflate Zip', () => {
         stopped.destroy();
         expect(output.destroyed).toBe(true);
         expect(endless.destroyed).toBe(true);
+    });
+
+    describe('after the entry is done', () => {
+        // jest does not start Node with --expose-gc; the flag can still be switched on for this process.
+        v8.setFlagsFromString('--expose-gc');
+        const collectGarbage = vm.runInNewContext('gc');
+
+        // The Zip keeps every entry until zip.end(), so a finished entry that kept its streams would keep their zlib buffers too.
+        async function streamsOfEntryAfter(finishEntry) {
+            const zip = new Zip(() => {});
+            const entry = new NativeDeflateZipEntry('chats/log.jsonl');
+            zip.add(entry);
+            const watched = [];
+            await (async () => {
+                const source = Readable.from([Buffer.from('chat line\n'.repeat(5000))]);
+                const output = entry.start(source);
+                watched.push(new global.WeakRef(source), new global.WeakRef(output));
+                await finishEntry(entry, output);
+            })();
+            // The pipeline reports its end on a later tick, and a WeakRef target lives until the end of the current turn.
+            await new Promise(resolve => setTimeout(resolve, 20));
+            collectGarbage();
+            const alive = watched.map(reference => reference.deref() !== undefined);
+            zip.end();
+            return alive;
+        }
+
+        test('a finished entry holds none of its streams, although the Zip still holds the entry', async () => {
+            const alive = await streamsOfEntryAfter(async (entry, output) => {
+                for await (const compressed of output) {
+                    entry.ondata(null, compressed, false);
+                }
+                entry.finish();
+            });
+
+            expect(alive).toEqual([false, false]);
+        });
+
+        test('a destroyed entry holds none of its streams either', async () => {
+            const alive = await streamsOfEntryAfter(async (entry) => {
+                entry.destroy();
+            });
+
+            expect(alive).toEqual([false, false]);
+        });
     });
 });
