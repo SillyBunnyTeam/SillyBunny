@@ -1046,6 +1046,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         const pendingResponses = [];
         const sandbox = {
             THUMBNAIL_CONFIG: {},
+            generateUrlParameter: filename => `url("backgrounds/${encodeURIComponent(filename)}")`,
             getRequestHeaders: () => ({}),
             loadFolders: async () => undefined,
             preloadImageMetadata: async () => undefined,

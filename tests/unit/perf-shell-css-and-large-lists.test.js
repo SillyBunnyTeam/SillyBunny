@@ -147,9 +147,10 @@ describe('PR 7 shell boot diet & topbar layout', () => {
 
     test('defers PromptEditor, ConnectionsPanel, In-Chat Agents, and BackgroundGallery at boot', () => {
         const editorSource = extractFunctionSource(tabsSource, 'buildEditorPanel');
-        expect(editorSource).toContain('let mounted = false;');
-        expect(editorSource).toContain('ensureReady: async () =>');
-        expect(editorSource).toContain('initializePromptEditor(column');
+        expect(editorSource).toContain('ensureReady: ensureEditorReady');
+        expect(editorSource).not.toContain('initializePromptEditor');
+        const backendPanelsSource = readFileSync(path.join(repoRoot, 'public', 'scripts', 'sillybunny-tabs', 'backend-panels.js'), 'utf8').replace(/\r\n/g, '\n');
+        expect(backendPanelsSource).toContain('initializePromptEditor(root');
 
         const agentsSource = extractFunctionSource(tabsSource, 'buildInChatAgentsPanel');
         expect(agentsSource).toContain('let mountedController = null;');
@@ -837,10 +838,14 @@ describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll
             },
         };
 
+        const loadControllerOrReport = async load => load();
+        const loadUniversalSearchController = async () => ({});
         const prepare = new Function(
             'sbState',
+            'loadControllerOrReport',
+            'loadUniversalSearchController',
             `${extractFunctionSource(tabsSource, 'prepareShellSearch')}\nreturn prepareShellSearch;`,
-        )(sbState);
+        )(sbState, loadControllerOrReport, loadUniversalSearchController);
 
         await prepare(['characters']);
         expect(leftReady).not.toHaveBeenCalled();

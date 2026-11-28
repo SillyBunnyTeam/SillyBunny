@@ -178,7 +178,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-mo
 }));
 
 const { worldInfoRowSignature } = await import('../../public/scripts/sillybunny-world-info-editor.js');
-const { characterRowPresentationKey, indexCharacters, groupRowData } = await import('../../public/scripts/sillybunny-character-list.js');
+const { entityPresentationSignature, buildGroupMemberIndex, resolveGroupRowData } = await import('../../public/scripts/sillybunny-character-list.js');
 const { createEntityRow, limitTagChips } = await import('../../public/scripts/sillybunny-editor/entity-row.js');
 const { indexBackgroundImages, createBackgroundFolderAdapter, initBackgroundGallery } = await import('../../public/scripts/sillybunny-background-gallery.js');
 const {
@@ -233,23 +233,25 @@ describe('Character list presentation key and O(C+G*M) group index', () => {
             active: false,
             entity: { id: 0 },
             item: { name: 'Alice', avatar: 'alice.png' },
-            avatar: { src: '/thumb/alice.png', alt: 'Alice' },
+            avatarSrc: '/thumb/alice.png',
+            auxText: 'v1',
+            notesText: longNotes,
+            showAvatar: false,
+            avatarFileText: '',
             data: {
                 chid: 0,
                 name: 'Alice',
                 avatar: 'alice.png',
                 avatarTitle: '[Character] Alice',
                 nameTitle: '[Character] Alice',
-                auxFieldValue: 'v1',
-                creatorNotes: longNotes,
                 active: false,
                 isActive: false,
-                ...overrides,
             },
+            ...overrides,
         });
-        const key1 = characterRowPresentationKey(makeEntry(), [{ id: 't1', name: 'RPG', filter_state: 'IN' }], ['Edit', 'Actions for Alice']);
-        const key2 = characterRowPresentationKey(makeEntry({ active: true, isActive: true }), [{ id: 't1', name: 'RPG', filter_state: 'OUT' }], ['Edit', 'Actions for Alice']);
-        const key3 = characterRowPresentationKey(makeEntry({ creatorNotes: `${longNotes}!` }), [{ id: 't1', name: 'RPG' }], ['Edit', 'Actions for Alice']);
+        const key1 = entityPresentationSignature(makeEntry(), [{ id: 't1', name: 'RPG', filter_state: 'IN' }], ['Edit', 'Actions for Alice']);
+        const key2 = entityPresentationSignature(makeEntry({ active: true }), [{ id: 't1', name: 'RPG', filter_state: 'OUT' }], ['Edit', 'Actions for Alice']);
+        const key3 = entityPresentationSignature(makeEntry({ notesText: `Changed ${longNotes}` }), [{ id: 't1', name: 'RPG' }], ['Edit', 'Actions for Alice']);
 
         expect(key1).toBe(key2);
         expect(key1.length).toBeLessThan(300);
@@ -263,19 +265,9 @@ describe('Character list presentation key and O(C+G*M) group index', () => {
             { name: 'Charlie', avatar: 'charlie.png' },
             { name: 'Alice Duplicate', avatar: 'alice2.png' },
         ];
-        const script = {
-            getGroupRowData: jest.fn(group => ({
-                id: group.id,
-                name: group.name,
-                active: true,
-                isActive: true,
-                avatarInfo: { custom: false, memberAvatars: [] },
-            })),
-        };
-        const index = indexCharacters(characters);
-        const data = groupRowData(script, { id: 'g1', name: 'Party', members: ['alice.png', 'Bob', 'missing.png', 'charlie.png'] }, index);
+        const index = buildGroupMemberIndex(characters);
+        const data = resolveGroupRowData({ id: 'g1', name: 'Party', members: ['alice.png', 'Bob', 'missing.png', 'charlie.png'] }, index);
 
-        expect(script.getGroupRowData).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1', members: [] }));
         expect(data.memberNames).toEqual(['Alice', 'Bob', 'Charlie']);
         expect(data.memberNamesText).toBe('Alice, Bob, Charlie');
         expect(data.memberCount).toBe(3);
