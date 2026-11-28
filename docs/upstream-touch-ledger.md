@@ -3021,18 +3021,18 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
 | Owner | `TODO(copy)` |
 
-### `public/scripts/chats.js` - missing attachment fetch resilience and caller guards
+### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` (`getFileAttachment`, `appendFileContent`, `openFilePopup`, `editAttachment`, `downloadAttachment`, `moveAttachment`). |
-| Area | Chat and Data Bank attachment loading when an attachment file is missing or fails to download. |
-| Divergence reason | Adapted early port of upstream SillyTavern PR #6113 before the next full upstream sync. Passing a string error message to `toastr.error()` and returning early in `appendFileContent()` stops missing attachment files from aborting generation, and SillyBunny additionally guards `openFilePopup()`, `editAttachment()`, `downloadAttachment()`, and `moveAttachment()` against non-string returns so a failed fetch cannot delete an attachment before it is read. |
-| Target seam | `getFileAttachment()` and its callers in `public/scripts/chats.js` (early port of upstream SillyTavern PR #6113, merged into upstream `staging` on 2026-11-15, plus SillyBunny caller guards). |
-| Adapter shape | Pass `String(error?.message ?? error)` to `toastr.error`, return `messageText` early in `appendFileContent` when `fileTexts` is empty, and guard `openFilePopup`, `editAttachment`, `downloadAttachment` and `moveAttachment` against non-string results before opening modals, downloading or deleting originals. |
-| Protecting tests | `tests/attachment-fetch-resilience.test.js`, `tests/in-chat-agents-generation-ui-wiring.test.js`. |
-| Validation | Root and `tests/` lint, `npm run test:unit -- attachment-fetch-resilience.test.js in-chat-agents-generation-ui-wiring.test.js`, `npm run check:frontend-budgets`. |
-| Rollback path | Restore the original `toastr.error(error, ...)` and `appendFileContent()` body, remove the four `typeof ... !== 'string'` caller guards in `public/scripts/chats.js`, and delete `tests/attachment-fetch-resilience.test.js`. Stored chats and files in `user/files` are untouched. On the next upstream sync carrying ST #6113, drop the ported upstream lines and keep the destructive-caller guards if upstream does not adopt them. |
-| Last reviewed | 2026-11-27 (early port of ST #6113 + SillyBunny caller guards). |
+| File | `public/scripts/chats.js` (`openFilePopup()`, `editAttachment()`, `downloadAttachment()`, `moveAttachment()`). |
+| Area | Chat and Data Bank attachment viewing, editing, downloading and moving when the attachment file cannot be fetched. |
+| Divergence reason | The port of upstream SillyTavern PR #6113 (merge `836753271`, in upstream `staging` since 2026-11-15) matches upstream in `getFileAttachment()` and `appendFileContent()`. Upstream's `getFileAttachment()` now resolves to `undefined` after a failed fetch, where the `TypeError` of `toastr.error(error)` used to reject it. Upstream's four callers above do not check the result: `moveAttachment()` deletes the original and uploads `new File([undefined])`, whose text is "undefined", and `editAttachment()` replaces the original with the edit text or a renamed "undefined". SillyBunny keeps a `typeof ... !== 'string'` return in each of the four. |
+| Target seam | The first line after each `getFileAttachment()` call in the four functions. |
+| Adapter shape | Four `if (typeof <content> !== 'string') { return; }` blocks, each marked `SillyBunny:`. The check is `typeof`, so an empty attachment still opens, downloads and moves. The other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError` of an `undefined` text and shows a toast. |
+| Protecting tests | `tests/attachment-fetch-resilience.test.js` (one test for each guard; each fails when only that guard is removed). |
+| Validation | 2026-11-28: `npx eslint public/scripts/chats.js`, `npx eslint attachment-fetch-resilience.test.js` in `tests/`, `npm run test:unit -- attachment-fetch-resilience.test.js in-chat-agents-generation-ui-wiring.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the four `typeof` blocks in `public/scripts/chats.js` and the matching tests. Stored chats and files in `user/files` are untouched. Drop this entry if a later upstream sync adds equivalent checks. |
+| Last reviewed | 2026-11-28, PR #1054 review (compared with upstream `836753271`). |
 | Owner | Core frontend and chat data integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors

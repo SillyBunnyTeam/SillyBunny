@@ -98,24 +98,67 @@ describe('attachment fetch error resilience (ST #6113)', () => {
         expect(callback).not.toHaveBeenCalled();
     });
 
-    test('editAttachment and downloadAttachment and openFilePopup abort when attachment fetch fails', async () => {
-        const callGenericPopup = jest.fn(async () => 1);
-        const deleteAttachment = jest.fn(async () => true);
-        const createObjectURL = jest.fn(() => 'blob:mock');
-        const { context } = createChatsContext({
-            fetchImpl: jest.fn(async () => ({ ok: false, text: async () => '404' })),
-            callGenericPopup,
-            deleteAttachment,
-            createObjectURL,
-        });
+    describe('a failed fetch leaves the attachment viewers and editors closed', () => {
         const attachment = { url: '/user/files/missing.txt', name: 'missing.txt' };
 
-        await context.editAttachment(attachment, 'global', jest.fn());
+        function createFailingFetchContext() {
+            const callGenericPopup = jest.fn(async () => 1);
+            const deleteAttachment = jest.fn(async () => true);
+            const uploadFileAttachmentToServer = jest.fn(async () => {});
+            const createObjectURL = jest.fn(() => 'blob:mock');
+            const { context } = createChatsContext({
+                fetchImpl: jest.fn(async () => ({ ok: false, text: async () => '404' })),
+                callGenericPopup,
+                deleteAttachment,
+                uploadFileAttachmentToServer,
+                createObjectURL,
+            });
+            return { context, callGenericPopup, deleteAttachment, uploadFileAttachmentToServer, createObjectURL };
+        }
+
+        test('editAttachment does not open the notepad or replace the original', async () => {
+            const { context, callGenericPopup, deleteAttachment, uploadFileAttachmentToServer } = createFailingFetchContext();
+            const callback = jest.fn();
+
+            await context.editAttachment(attachment, 'global', callback);
+
+            expect(callGenericPopup).not.toHaveBeenCalled();
+            expect(deleteAttachment).not.toHaveBeenCalled();
+            expect(uploadFileAttachmentToServer).not.toHaveBeenCalled();
+            expect(callback).not.toHaveBeenCalled();
+        });
+
+        test('downloadAttachment does not save a file', async () => {
+            const { context, createObjectURL } = createFailingFetchContext();
+
+            await context.downloadAttachment(attachment);
+
+            expect(createObjectURL).not.toHaveBeenCalled();
+        });
+
+        test('openFilePopup does not open an empty popup', async () => {
+            const { context, callGenericPopup } = createFailingFetchContext();
+
+            await context.openFilePopup(attachment);
+
+            expect(callGenericPopup).not.toHaveBeenCalled();
+        });
+    });
+
+    test('an attachment that downloads as an empty string is still opened and downloaded', async () => {
+        const createObjectURL = jest.fn(() => 'blob:mock');
+        const callGenericPopup = jest.fn(async () => 1);
+        const { context } = createChatsContext({
+            fetchImpl: jest.fn(async () => ({ ok: true, text: async () => '' })),
+            callGenericPopup,
+            createObjectURL,
+        });
+        const attachment = { url: '/user/files/empty.txt', name: 'empty.txt' };
+
         await context.downloadAttachment(attachment);
         await context.openFilePopup(attachment);
 
-        expect(callGenericPopup).not.toHaveBeenCalled();
-        expect(deleteAttachment).not.toHaveBeenCalled();
-        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(callGenericPopup).toHaveBeenCalledTimes(1);
     });
 });
