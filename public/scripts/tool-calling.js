@@ -620,7 +620,7 @@ export class ToolManager {
         }
 
         // GPT-6 Astra and GPT-6.1 Sol/Terra require Responses for tools. GPT-6 Sol and Luna allow Chat Completions tools only without reasoning.
-        // SillyBunny: None is the effort that turns reasoning off, because Minimum is sent as 'minimal' (adapted from ST #6213).
+        // SillyBunny: None is the effort that turns reasoning off, because Minimum is sent as 'minimal'.
         if ([chat_completion_sources.OPENAI, chat_completion_sources.AZURE_OPENAI].includes(settings.chat_completion_source)
             && (/^gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(model) || (/^gpt-6-(sol|luna)/.test(model) && settings.reasoning_effort !== 'none'))) {
             return false;

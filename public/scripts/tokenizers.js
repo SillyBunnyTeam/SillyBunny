@@ -1147,7 +1147,6 @@ export function getTokenizerModel() {
     }
 
     if (oai_settings.chat_completion_source == chat_completion_sources.ELECTRONHUB && oai_settings.electronhub_model) {
-        // SillyBunny: match GPT-6.x models on ElectronHub tokenizer selection (ST #6213).
         if (oai_settings.electronhub_model.includes('gpt-4o') || oai_settings.electronhub_model.includes('gpt-5') || /gpt-6(?:\.\d+)?-/.test(oai_settings.electronhub_model)) {
             return gpt4oTokenizer;
         } else if (oai_settings.electronhub_model.includes('gpt-4.1') || oai_settings.electronhub_model.includes('gpt-4.5')) {

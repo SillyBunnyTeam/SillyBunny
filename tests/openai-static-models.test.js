@@ -244,6 +244,8 @@ test('Claude pickers include current Claude 5 models and omit all retired Claude
     expect(claudeContextConfig).toContain('opus-5');
     expect(claudeContextConfig).toContain('attr(\'max\', max_1mil)');
     expect(visionModels).toContain('\'claude-opus-5\'');
+    expect(mainSource).toContain('<option value="claude-sonnet-4-5">claude-sonnet-4-5 (deprecated)</option>');
+    expect(mainSource).toContain('<option value="claude-sonnet-4-5-20250929">claude-sonnet-4-5-20250929 (deprecated)</option>');
 });
 
 test('Other provider pickers omit confirmed-retired model IDs', () => {
