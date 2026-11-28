@@ -1554,12 +1554,22 @@ async function createBackupArchiveWithArchiver({ files, handle, response, loadAr
                 const entryProcessed = new Promise((resolve) => {
                     releaseEntryWait = resolve;
                 });
-                activeReadStream = opened.fileHandle.createReadStream({
+                const readStream = opened.fileHandle.createReadStream({
                     highWaterMark: BACKUP_STREAM_HIGH_WATER_MARK,
                     autoClose: true,
                 });
+                activeReadStream = readStream;
+                // archiver pipes a stream source into a PassThrough of its own and forwards no error from the source.
+                // Without this listener a read error is an uncaught exception, and the server exits on those.
+                readStream.on('error', (error) => {
+                    if (activeReadStream === readStream) {
+                        onError(error);
+                    } else {
+                        console.warn('Backup read stream failed after its entry was archived:', error);
+                    }
+                });
                 const ext = path.extname(file.entryName).toLowerCase();
-                archive.append(activeReadStream, {
+                archive.append(readStream, {
                     name: file.entryName,
                     store: ZIP_STORE_EXTENSIONS.has(ext),
                     date: clampZipEntryMtime(opened.stat.mtime),

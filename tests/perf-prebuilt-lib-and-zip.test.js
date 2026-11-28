@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { Buffer } from 'node:buffer';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -1706,6 +1708,133 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
             expect(zipBuffer.includes(Buffer.from('OUTSIDE-SECRET-BYTES'))).toBe(false);
             const names = Object.keys(unzipSync(new Uint8Array(zipBuffer))).sort();
             expect(names).toEqual(['a-keep.json', 'c-after.json']);
+        });
+    });
+
+    describe('a read error in the middle of a file', () => {
+        const FAIL_AFTER_BYTES = 256 * 1024;
+
+        // The failure is injected where the backup reads: it makes the stream of one file fail with EIO once it has
+        // delivered part of the file, as a failing disk would.
+        function failReadsOfFile(victimPath) {
+            const realOpen = fs.promises.open;
+            return jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+                const fileHandle = await realOpen(targetPath, ...rest);
+                if (String(targetPath) === victimPath) {
+                    const realCreateReadStream = fileHandle.createReadStream.bind(fileHandle);
+                    fileHandle.createReadStream = (options) => {
+                        const stream = realCreateReadStream(options);
+                        const realPush = stream.push.bind(stream);
+                        let delivered = 0;
+                        stream.push = (chunk, ...args) => {
+                            delivered += chunk?.length ?? 0;
+                            if (delivered > FAIL_AFTER_BYTES) {
+                                stream.destroy(Object.assign(new Error('injected EIO'), { code: 'EIO' }));
+                                return false;
+                            }
+                            return realPush(chunk, ...args);
+                        };
+                        return stream;
+                    };
+                }
+                return fileHandle;
+            });
+        }
+
+        // The route's own shape: a failure before the first byte is a 500, and after it the connection must be cut.
+        async function downloadBackup(handle, options) {
+            const result = { backup: 'pending', uncaught: [], client: null };
+            const onUncaught = error => result.uncaught.push(error);
+            process.on('uncaughtException', onUncaught);
+            const server = http.createServer((_request, response) => {
+                response.attachment = name => response.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+                createBackupArchive(handle, response, options).then(
+                    () => {
+                        result.backup = 'resolved';
+                    },
+                    (error) => {
+                        result.backup = error;
+                        response.statusCode = 500;
+                        response.end();
+                    },
+                );
+            });
+            await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+            try {
+                result.client = await new Promise((resolve) => {
+                    const timer = setTimeout(() => resolve({ timedOut: true }), 8000);
+                    const finish = outcome => resolve({ timedOut: false, ...outcome });
+                    const request = http.get({ host: '127.0.0.1', port: server.address().port, agent: false }, (response) => {
+                        let bytes = 0;
+                        response.on('data', (chunk) => {
+                            bytes += chunk.length;
+                        });
+                        response.on('error', error => finish({ status: response.statusCode, bytes, complete: response.complete, errorCode: error.code }));
+                        response.on('close', () => finish({ status: response.statusCode, bytes, complete: response.complete }));
+                    });
+                    request.on('error', error => finish({ requestError: error.code }));
+                    request.on('close', () => clearTimeout(timer));
+                });
+                // A late uncaught exception from the dead stream would arrive after the response is gone.
+                await new Promise(resolve => setTimeout(resolve, 100));
+            } finally {
+                process.off('uncaughtException', onUncaught);
+                server.closeAllConnections();
+                await new Promise(resolve => server.close(resolve));
+            }
+            return result;
+        }
+
+        // Descriptors of this process that point into a folder. Without /proc nothing can be observed, so the list is empty.
+        function openDescriptorsUnder(folder) {
+            if (!fs.existsSync('/proc/self/fd')) {
+                return [];
+            }
+            const targets = [];
+            for (const descriptor of fs.readdirSync('/proc/self/fd')) {
+                try {
+                    targets.push(fs.readlinkSync(path.join('/proc/self/fd', descriptor)));
+                } catch {
+                    // The descriptor of the directory listing itself is already closed.
+                }
+            }
+            return targets.filter(target => target.startsWith(folder + path.sep));
+        }
+
+        test.each([
+            ['streaming path, deflated entry', undefined, 'big.bin'],
+            ['streaming path, stored entry', undefined, 'big.png'],
+            ['ZIP64 fallback, deflated entry', { zip64Thresholds: { maxTotalBytes: 1 } }, 'big.bin'],
+            ['ZIP64 fallback, stored entry', { zip64Thresholds: { maxTotalBytes: 1 } }, 'big.png'],
+        ])('cuts the connection and keeps the server running when a file cannot be read: %s', async (_label, options, victimName) => {
+            const handle = `zip-read-error-${options ? 'zip64' : 'stream'}-${victimName.replace('.', '-')}-${Date.now()}`;
+            const userRoot = path.join(global.DATA_ROOT, handle);
+            writeFiles(userRoot, {
+                'a-first.txt': 'first file\n'.repeat(1000),
+                [victimName]: crypto.randomBytes(1024 * 1024),
+                'z-last.txt': 'last file\n'.repeat(1000),
+            });
+            const rootBefore = fs.readdirSync(global.DATA_ROOT).sort();
+            const filesBefore = fs.readdirSync(userRoot).sort();
+            const spy = failReadsOfFile(path.join(fs.realpathSync(userRoot), victimName));
+
+            let result;
+            try {
+                result = await downloadBackup(handle, options);
+            } finally {
+                spy.mockRestore();
+            }
+
+            expect(result.uncaught).toEqual([]);
+            expect(result.client.timedOut).toBe(false);
+            // A truncated archive is never presented as a complete download.
+            expect(result.client.complete).toBe(false);
+            expect(result.backup).toBe('resolved');
+
+            // The backup writes no temporary file, and the failed read leaves no descriptor open.
+            expect(fs.readdirSync(userRoot).sort()).toEqual(filesBefore);
+            expect(fs.readdirSync(global.DATA_ROOT).sort()).toEqual(rootBefore);
+            expect(openDescriptorsUnder(fs.realpathSync(userRoot))).toEqual([]);
         });
     });
 });
