@@ -345,7 +345,7 @@ async function sendClaudeRequest(request, response) {
         const convertedPrompt = convertClaudeMessages(request.body.messages, request.body.assistant_prefill, useSystemPrompt, useTools, getPromptNames(request));
         // SillyBunny: claude-fable-5 support (substring match also catches router ids like 'anthropic/claude-fable-5')
         const isFableModel = /claude-fable/.test(request.body.model);
-        const useNativeJsonOutput = /claude-(fable-5-1|opus-5-5|sonnet-5-5|haiku-5-5)/.test(request.body.model);
+        const useNativeJsonOutput = /claude-(fable-5-[12]|opus-5-5|sonnet-5-5|haiku-5-5)/.test(request.body.model);
         const isClaude5Model = /claude-(opus-5|sonnet-5|haiku-5)/.test(request.body.model);
         // SillyBunny: the 5.5 models of Opus and Sonnet take their own thinking type when no effort is picked (see the null-budget branch below).
         const isOpus55Model = /claude-opus-5-5(?:[-/:]|$)/.test(request.body.model);
@@ -393,7 +393,7 @@ async function sendClaudeRequest(request, response) {
             requestBody.tools = claudeFunctionTools;
         }
 
-        // Fable 5.1, Opus 5.5 and Sonnet 5.5 reject forced tools. Haiku 5.5 accepts them, but a forced tool skips its thinking.
+        // Fable 5.1 and 5.2, Opus 5.5 and Sonnet 5.5 reject forced tools. Haiku 5.5 accepts them, but a forced tool skips its thinking.
         // All of them support native JSON outputs.
         if (request.body.json_schema) {
             if (useNativeJsonOutput) {
@@ -3556,22 +3556,26 @@ async function handleChatCompletionsGenerate(request, response) {
         // to the provider verbatim.
         applyReasoningEffortNormalization(request.body);
 
-        // SillyBunny: enforce upstream Astra constraints before dispatch so profile overrides
+        // SillyBunny: enforce upstream GPT-6 Astra and GPT-6.1 constraints before dispatch so profile overrides
         // follow the same rules as the frontend builder.
         if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, CHAT_COMPLETION_SOURCES.AZURE_OPENAI, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
-            && /gpt-6-astra/.test(request.body.model)) {
+            && /gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
             // A profile override can supply max_tokens after a preset set max_completion_tokens.
             request.body.max_completion_tokens = request.body.max_tokens ?? request.body.max_completion_tokens;
-            for (const key of ['max_tokens', 'temperature', 'top_p', 'logprobs', 'top_logprobs']) {
-                delete request.body[key];
+            delete request.body.max_tokens;
+            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model) || request.body.reasoning_effort !== 'none') {
+                for (const key of ['temperature', 'top_p', 'logprobs', 'top_logprobs']) {
+                    delete request.body[key];
+                }
             }
-            if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
+            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model)
+                && [CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
                 for (const key of ['frequency_penalty', 'presence_penalty', 'logit_bias', 'stop']) {
                     delete request.body[key];
                 }
             }
             if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.AZURE_OPENAI].includes(request.body.chat_completion_source)
-                && /^gpt-6-astra/.test(request.body.model)) {
+                && /^gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
                 delete request.body.tools;
                 delete request.body.tool_choice;
             }
