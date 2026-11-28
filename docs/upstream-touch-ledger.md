@@ -50,6 +50,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-26: root and tests lint, Jest unit suites (`perf-shell-css-and-large-lists.test.js`). |
 | Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `public/script.js` and `public/scripts/bookmarks.js` along with the matching listeners in `public/scripts/sillybunny-tabs.js`. No saved user data changes. |
 | Last reviewed | 2026-11-26, PR #1035 (Performance Optimization Series: PR 7). |
+
 ### Shared `ViewportCoordinator` subscription in `browser-fixes.js` and `power-user.js`
 | Field | Value |
 | --- | --- |
@@ -3021,19 +3022,19 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
 | Owner | `TODO(copy)` |
 
-### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
+### `public/script.js` - Continue saves stored message text
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js`, `src/vectors/llamacpp-vectors.js`. |
-| Area | Vector Storage extension and embeddings backend: optional model ID for llama.cpp router-mode servers. |
-| Divergence reason | Early port of upstream SillyTavern PR #6171 before the next full upstream sync, so router-mode llama.cpp embedding servers can receive a model ID. Every added line is the same as upstream's merged change, so the files carry no `SillyBunny:` marker. The one difference is in `src/vectors/llamacpp-vectors.js`: `getLlamaCppVector` stays SillyBunny's `createSingleVectorFn(getLlamaCppBatchVector)` export, which forwards `model` and `directories` through its rest arguments, where upstream writes the function out. |
-| Target seam | `getLlamaCppBatchVector()` / `getLlamaCppVector` (`createSingleVectorFn`) in `src/vectors/llamacpp-vectors.js`, `getSourceSettings()` in `src/endpoints/vectors.js`, and `#vectors_llamacpp_model` in `public/scripts/extensions/vectors/` (early port of upstream SillyTavern PR #6171, merged into upstream `staging` on 2026-11-15). |
-| Adapter shape | Add `llamacpp_model: ''` to vector settings, bind `#vectors_llamacpp_model` in `#llamacpp_vectorsModel`, forward `body.model` through `src/endpoints/vectors.js` into `getLlamaCppBatchVector(texts, apiUrl, model, directories)` (sending `model: model \|\| undefined`, so a blank model leaves the request body and the index folder as they were), and keep SillyBunny's `createSingleVectorFn(getLlamaCppBatchVector)` export for `getLlamaCppVector`. `tests/fixtures/settings-inventory.json` lists the new input. |
-| Protecting tests | `tests/llamacpp-vectors.test.js` (request body, index folder and route behaviour), `tests/unit/settings-inventory.test.js`. |
-| Validation | Root and `tests/` lint, `npm run test:unit -- llamacpp-vectors.test.js unit/settings-inventory.test.js unit/sillybunny-label-capitalisation.test.js unit/sillybunny-lexicon-coverage.test.js`, `npm run check:frontend-budgets`. |
-| Rollback path | Remove `llamacpp_model` and the `#vectors_llamacpp_model` binding from `public/scripts/extensions/vectors/index.js`, remove the label and input from `public/scripts/extensions/vectors/settings.html`, stop forwarding `model` in `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js`, remove `#vectors_llamacpp_model` from `tests/fixtures/settings-inventory.json`, and remove the model cases from `tests/llamacpp-vectors.test.js`. Existing saved vector settings remain compatible; an index folder that a model ID created stays on disk. Drop this entry on the upstream sync that brings ST #6171, keeping `createSingleVectorFn`. |
-| Last reviewed | 2026-11-28, PR #1062 review: markers on upstream-identical lines removed, route-level tests added. |
-| Owner | Built-in extensions and server compatibility integrator. |
+| File | `public/script.js` (`Generate()`: the `coreChat` map, both Continue prefix assignments, and the two removed `promptReasoning.removePrefix(continue_mag)` calls). |
+| Area | Continue generation persistence when prompt-only regex, attachments, media titles, or prompt reasoning alter the prompt copy. |
+| Divergence reason | The port of upstream SillyTavern PR #6130 (merge `c39479adc`, in upstream `staging` since 2026-11-15) matches upstream except for the source of `original_mes`: `chatItem.mes` instead of upstream's `message`. Upstream's `message` is the stored text before any regex. In SillyBunny the local `message` of the `coreChat` map is the prompt source: the substituted first message (`firstPromptMessage`, which SillyBunny does not write back to `chat[0].mes`), an empty string for a hidden companion history host, and the output of the in-chat agent regex scripts. Using it would save those values over the stored message on Continue. |
+| Target seam | `Generate()` in `public/script.js`. |
+| Adapter shape | One line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns, marked `SillyBunny:`. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. |
+| Protecting tests | `tests/story-mode-request-controls.test.js` (`Continue preserves stored message text`: OpenAI non-streaming, text completion non-streaming and streaming, in-chat agent regex, first message with a macro). All five fail without the change. |
+| Validation | 2026-11-28: `npx eslint public/script.js`, `npx eslint story-mode-request-controls.test.js` in `tests/`, `npm run test:unit -- story-mode-request-controls.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls in `public/script.js`, and remove the five Continue tests from `tests/story-mode-request-controls.test.js`. Stored chats are unchanged. |
+| Last reviewed | 2026-11-28, PR #1052 review (compared with upstream `c39479adc`). |
+| Owner | Core frontend and generation runtime integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors
 | Field | Value |
@@ -3118,6 +3119,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Remove the two `await` keywords and the marker comments in `public/script.js`, and revert `sillybunny-settings-sync.js` to a function that returns the canonical JSON string. No stored settings format or sync contract changes, because the fingerprint stays in page memory. |
 | Last reviewed | 2026-11-27, PR #1019 review fix for the settings sync fingerprint. |
 | Owner | Frontend performance integrator. |
+
 ### Lazy heavy routers, lazy heavy dependencies, and hot API scaling
 | Field | Value |
 | --- | --- |
@@ -3159,6 +3161,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked streaming reference collector, `collectConversationModeReferences()`, and mobile thumbnail directory checks in `src/endpoints/data-maid.js` to restore upstream's `#parseAllChats`/`#parseAllMetadata` scans. No saved user data formats change. |
 | Last reviewed | 2026-11-26, PR #1032 Wave-1 follow-up. |
 | Owner | Server runtime integrator. |
+
 ### `public/scripts/utils.js`, `public/scripts/dom-handlers.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/dynamic-styles.js`, and `public/index.html` - compositor scroll and deferred CSS priority
 | Field | Value |
 | --- | --- |
@@ -3171,6 +3174,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-27: `npm run lint`, `npm run lint --prefix tests`, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`, and focused Jest unit suites (`--maxWorkers=2`) after rebasing onto PR #1047. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 5 listed files and remove `tests/unit/perf-compositor-scroll-and-preload.test.js`. No persisted settings or user data formats change. |
 | Last reviewed | 2026-11-27, PR #1033 (rebased onto PR #1047). |
+
 ### Streaming, reasoning, sanitization, and `#chat` observer hot-path hardening (PR #1034)
 | Field | Value |
 | --- | --- |
@@ -3226,6 +3230,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 9 listed upstream-origin files (plus the companion SillyBunny-owned updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js`, and `in-chat-agents/index.js`) and remove `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. No persisted settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless if left behind. |
 | Last reviewed | 2026-11-26, PR #1038. |
 | Owner | Frontend runtime integrator. |
+
 ### `src/middleware/webpack-serve.js` - prebuilt vendor bundle seeding
 | Field | Value |
 | --- | --- |
@@ -3266,6 +3271,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Validation | 2026-11-26 (fresh install, container startup): `bash -n scripts/self-update.sh docker/docker-entrypoint.sh`, root and `tests/` ESLint, Jest unit suites (`perf-cross-platform-launchers.test.js`, `sillybunny-launcher-smol.test.js`, `perf-seed-release-assets.test.js`). 2026-11-27 (no Docker daemon): the `RUN` step run with `/bin/sh -c` in a scratch copy of the tree, as it is (exit status 0, 2,730 files in `dist/frontend`) and with the frontend build replaced by `false` (exit status 0, one line naming exit code 1, no `dist/frontend`). |
 | Rollback path | Restore `COPY --chown=bun:bun . ./` before `bun install` and `bun "./docker/build-lib.js"` in `Dockerfile`, and restore `$PREFIX bun run init` in `docker/docker-entrypoint.sh`. No persisted user volume or config format changes. |
 | Last reviewed | 2026-11-26, PR `#1041`. |
+
 ### `webpack.config.js`, `public/scripts/dynamic-styles.js`, `public/scripts/extensions.js`, `default/config.yaml`, and `src/server-main.js` - extension-safe ESM importmap, flattened CSS, and Bun pre-minified `/lib.js` vendors
 | Field | Value |
 | --- | --- |
@@ -3279,6 +3285,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Set `performance.frontendBuild.enabled: false` or `SB_DEV=1` for immediate raw `public/` serving; for full code rollback, revert the marked `SillyBunny:` hunks in the 5 listed files, revert `scripts/build-frontend-assets.js`, `src/frontend-assets.js`, `src/middleware/frontend-assets.js`, and `.github/workflows/release.yml`, and remove `tests/perf-esm-importmap-and-slim-lib.test.js`. Generated `dist/frontend/` artifacts are gitignored and no saved user data changes. |
 | Last reviewed | 2026-11-28, PR #1042 review fixes. |
 | Owner | Runtime and release integrator. |
+
 ### `public/scripts/world-info.js`, `public/scripts/openai.js`, `public/script.js`, `public/scripts/itemized-prompts.js`, `public/scripts/macros/engine/MacroEngine.js`, `public/scripts/macros/definitions/core-macros.js` and `public/scripts/power-user.js` - client TTFT tokenization, pre-send waterfall, and macro/template caching
 | Field | Value |
 | --- | --- |
@@ -3306,6 +3313,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in `src/server-main.js`, `src/endpoints/google.js`, `src/endpoints/backends/chat-completions.js`, `src/util.js`, and the companion helpers in `src/prompt-caching.js`, `src/gemini-long-decode.js`, `src/connection-state-checker.js`, and `src/generation-journal.js`. No stored user credentials, chats, or configuration files change. |
 | Last reviewed | 2026-11-26, Wave-2 Track A (`perf/pr15-ttft-and-kv-cache`). |
 | Owner | Server runtime and provider backend integrator. |
+
 ### `src/endpoints/tokenizers.js` - bounded WASM tokenizer residency and idle disposal
 | Field | Value |
 | --- | --- |
@@ -3375,6 +3383,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in the 5 listed files (and remove the `/api/stats/increment` route). Legacy `/api/stats/get` and `/api/stats/update` remain intact, and `stats.json` / PNG card formats do not change. |
 | Last reviewed | 2026-11-26, Wave-2 Track B (`perf/pr16-memory-media-platform`). |
 | Owner | Runtime and memory integrator. |
+
 ### `public/scripts/slash-commands/SlashCommandParser.js` and `public/scripts/autocomplete/MacroAutoComplete.js` - O(N) STScript parsing and MacroAutoComplete parse gate
 | Field | Value |
 | --- | --- |
@@ -3416,6 +3425,118 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Rollback path | Revert the marked `SillyBunny:` hunks in `brands.min.css` and `extensions.js`. No saved user data, locale files, or settings keys change. |
 | Last reviewed | 2026-11-26, Wave-2 Track C (`perf/pr17-ui-smoothness-cold-load`). |
 | Owner | UI shell and performance integrator. |
+
+### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/chats.js` (`openFilePopup()`, `editAttachment()`, `downloadAttachment()`, `moveAttachment()`). |
+| Area | Chat and Data Bank attachment viewing, editing, downloading and moving when the attachment file cannot be fetched. |
+| Divergence reason | The port of upstream SillyTavern PR #6113 (merge `836753271`, in upstream `staging` since 2026-11-15) matches upstream in `getFileAttachment()` and `appendFileContent()`. Upstream's `getFileAttachment()` now resolves to `undefined` after a failed fetch, where the `TypeError` of `toastr.error(error)` used to reject it. Upstream's four callers above do not check the result: `moveAttachment()` deletes the original and uploads `new File([undefined])`, whose text is "undefined", and `editAttachment()` replaces the original with the edit text or a renamed "undefined". SillyBunny keeps a `typeof ... !== 'string'` return in each of the four. |
+| Target seam | The first line after each `getFileAttachment()` call in the four functions. |
+| Adapter shape | Four `if (typeof <content> !== 'string') { return; }` blocks, each marked `SillyBunny:`. The check is `typeof`, so an empty attachment still opens, downloads and moves. The other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError` of an `undefined` text and shows a toast. |
+| Protecting tests | `tests/attachment-fetch-resilience.test.js` (one test for each guard; each fails when only that guard is removed). |
+| Validation | 2026-11-28: `npx eslint public/scripts/chats.js`, `npx eslint attachment-fetch-resilience.test.js` in `tests/`, `npm run test:unit -- attachment-fetch-resilience.test.js in-chat-agents-generation-ui-wiring.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the four `typeof` blocks in `public/scripts/chats.js` and the matching tests. Stored chats and files in `user/files` are untouched. Drop this entry if a later upstream sync adds equivalent checks. |
+| Last reviewed | 2026-11-28, PR #1054 review (compared with upstream `836753271`). |
+| Owner | Core frontend and chat data integrator. |
+
+### `public/scripts/extensions/tts/index.js` - auto narration holds a job while the voice map initialises
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` (`createTtsVoiceMapInitializer()`, `processTtsQueue()`, the imports, `onChatChanged()` with `waitForVoiceMapInit()`). |
+| Area | TTS auto narration after a chat switch while a slow provider's `checkReady()` and voice list request are still running. |
+| Divergence reason | The port of upstream SillyTavern PR #6097 (commit `34c64d4ec`, in upstream `staging` since 2026-11-15) has upstream's `onChatChanged()`, `waitForVoiceMapInit()`, `VOICE_MAP_INIT_TIMEOUT` (3 s) and the removed `debounce_timeout` import. It differs in `processTtsQueue()`. Upstream awaits the in-flight voice map initialisation there, inside the segment branch. In SillyBunny `moduleWorker()` awaits `processTtsQueue()` and then `processAudioJobQueue()` under a `SimpleMutex`, which skips all calls while busy, so that await would stop the audio queue for as long as the provider takes, and `tts()` takes `ttsPlaybackEpoch` when it starts, so a chat switch during the await would narrate the old job in the new chat. SillyBunny leaves the job in `ttsJobQueue` instead (a switch clears it through `resetTtsPlayback()`) and has no `currentInitVoiceMapPromise`. |
+| Target seam | `requestVoiceMapInitialization.pending()` and the hold at the top of `processTtsQueue()`. |
+| Adapter shape | `createTtsVoiceMapInitializer()` returns a named function with a `pending()` property that reads the in-flight promise. `processTtsQueue()` returns before it shifts the head job while `pending()` is set and `hasVoiceMapForSpeaker()` is false for its speaker, for at most `VOICE_MAP_HOLD_TIMEOUT` (10 s) from the first hold, and then logs a warning and proceeds. It calls `scheduleTtsQueueWakeup()` once for each promise when the initialisation settles. The hold constant has its own name so that upstream's `VOICE_MAP_INIT_TIMEOUT` does not become a second `const` at the sync. Upstream's `if (currentInitVoiceMapPromise)` hunk in `processTtsQueue()` must be dropped at the sync: it would merge cleanly and then throw a `ReferenceError` into the `catch` of the segment branch. |
+| Protecting tests | `tests/tts-conversation-integration.test.js` (`pending()`, the hold, the wake-up and the hold timeout, `onChatChanged()` with a hung initialisation, and the first job after a chat switch narrating with the new voice map). |
+| Validation | 2026-11-28: `npx eslint public/scripts/extensions/tts/index.js`, `npx eslint tts-conversation-integration.test.js` in `tests/`, `npm run test:unit -- tts-conversation-integration.test.js tts-body-class.test.js tts-quoted-only-filtering.test.js tts-voices-dialog.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove `requestVoiceMapInitialization.pending`, `VOICE_MAP_HOLD_TIMEOUT`, `voiceMapWakeupAttachedPromises` and the hold at the top of `processTtsQueue()` in `public/scripts/extensions/tts/index.js`, restore `return function requestVoiceMapInitialization(...)` in `createTtsVoiceMapInitializer()`, and remove the hold tests from `tests/tts-conversation-integration.test.js`. Saved TTS settings and voice maps are unaffected. |
+| Last reviewed | 2026-11-28, PR #1057 review (compared with upstream `34c64d4ec`). |
+| Owner | Built-in extensions and TTS integrator. |
+
+### `public/scripts/openai.js` and `src/endpoints/backends/chat-completions.js` - Claude Sonnet 5.5 and Haiku 5.5
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` and `public/scripts/extensions/caption/settings.html` (the `claude-sonnet-5-5` and `claude-haiku-5-5` rows, identical to upstream's), `public/scripts/openai.js` (the 1M-context regex in `onModelChange()` and the `claude-haiku-5` entry of `isImageInliningSupported()`), `src/endpoints/backends/chat-completions.js` (`sendClaudeRequest()` and the Custom endpoint thinking guard in `handleChatCompletionsGenerate()`), and the SillyBunny-owned `public/scripts/openai-model-capabilities.js`. |
+| Area | Claude 5.5 model catalog, 1M context, vision detection, native JSON output, and the thinking type that is sent for each model. |
+| Divergence reason | Early port of upstream SillyTavern PRs #6129 and #6213, which upstream merged into `staging` on 2026-11-15. The picker rows, the vision entry, the `isClaude5Model` and `useNativeJsonOutput` patterns and the `json_schema` comment are upstream's. What differs from upstream: SillyBunny keeps the Claude sampling strip in `applyClaudeModelParameterConstraints()` instead of an inline regex in `createGenerationParameters()`, so `haiku-5` is added there. SillyBunny sends an explicit thinking type when no effort is picked, which upstream does not, and Claude Sonnet 5.5 answers HTTP 400 to `thinking: { type: 'disabled' }`, so that branch sends `between_tools` for it. The Custom endpoint guard for models that reject legacy thinking types (SillyBunny-only for Fable 5.1 and Opus 5.5) now also covers Sonnet 5.5 and Haiku 5.5. The default `claude_model` stays `claude-opus-5`, unlike upstream's default. |
+| Target seam | `applyClaudeModelParameterConstraints()` in `public/scripts/openai-model-capabilities.js`; the marked null-budget branch of `sendClaudeRequest()` and the marked Custom endpoint guard in `src/endpoints/backends/chat-completions.js`. |
+| Adapter shape | `hasRestrictedSampling` and the 1M-context regex list `haiku-5`. `isClaude5Model` is `/claude-(opus-5|sonnet-5|haiku-5)/`, the name and pattern that upstream uses. `isOpus55Model` and `isSonnet55Model` choose the thinking type of the null-budget branch (`adaptive` for Opus 5.5, `between_tools` for Sonnet 5.5, `disabled` for the other Claude 5 models). The Custom guard turns a legacy `enabled` or budgeted `thinking` of a Sonnet 5.5 or Haiku 5.5 request into `adaptive`, keeps `between_tools` for Sonnet 5.5 and `disabled` for Haiku 5.5, and removes `budget_tokens`. |
+| Protecting tests | `tests/claude-sonnet5.test.js`, `tests/openai-model-capabilities.test.js`, `tests/openai-static-models.test.js`. |
+| Validation | 2026-11-28: `npx eslint` on the changed files, `npm run test:unit -- claude-sonnet5.test.js openai-model-capabilities.test.js openai-static-models.test.js` in `tests/`. |
+| Rollback path | Remove the `claude-sonnet-5-5` and `claude-haiku-5-5` rows from `public/index.html` and `public/scripts/extensions/caption/settings.html`, `haiku-5` from `public/scripts/openai-model-capabilities.js` and `public/scripts/openai.js`, and the Sonnet 5.5 and Haiku 5.5 patterns from `useNativeJsonOutput` and the Custom guard. Restore `isSonnetOrOpus5` and the Opus-only null-budget thinking branch in `src/endpoints/backends/chat-completions.js`, and revert the added cases in the three test files. Saved presets and chats are unaffected. Drop the entry that this PR adds on the upstream sync that carries ST #6129 and #6213, keeping the lines that differ from upstream. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6129 and #6213. |
+| Owner | Server and API compatibility integrator. |
+
+### `src/endpoints/backends/chat-completions.js` - DeepSeek thinking-model detection for deepseek-flash
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` (`isThinkingModel` in `sendDeepSeekRequest()`). The DeepSeek changes in `public/index.html` and `public/scripts/openai.js` of the same PR are upstream's. |
+| Area | Forwarding of `reasoning_effort` and the tool-call `reasoning_content` for DeepSeek models. |
+| Divergence reason | Early port of upstream SillyTavern PRs #6041 and #6213, which upstream merged into `staging` on 2026-11-15. Upstream's `sendDeepSeekRequest()` has no model check, so the PR needs nothing there. SillyBunny's handler sends `reasoning_effort`, drops `logprobs` and keeps `reasoning_content` only when the model id matches `isThinkingModel`, so the new default `deepseek-flash` has to match, or none of that applies to it. |
+| Target seam | `isThinkingModel` in `sendDeepSeekRequest()`. |
+| Adapter shape | One alternative added to the regex: `/(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/deepseek-reasoning-effort.test.js` (the source check of `isThinkingModel`, and the request test that sends `deepseek-flash` with tools and `reasoning_effort`). |
+| Validation | 2026-11-28: `npx eslint` on the changed files, `npm run test:unit -- deepseek-reasoning-effort.test.js openai-static-models.test.js` in `tests/`. |
+| Rollback path | Remove `|deepseek-flash` from the regex and the matching assertions of `tests/deepseek-reasoning-effort.test.js`, only together with the `deepseek-flash` picker option and default of the same PR: a saved `deepseek-flash` selection gets no `reasoning_effort` without the alternative. `deepseek-v4-flash` selections keep matching `deepseek-v4`. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6041 and #6213. |
+| Owner | Server and API compatibility integrator. |
+
+### `public/scripts/openai.js`, `public/scripts/tool-calling.js` and `src/endpoints/backends/chat-completions.js` - GPT-6.1 Sol and Terra reasoning and tool rules
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` (`getReasoningEffort()`), `public/scripts/tool-calling.js` (`ToolManager.isToolCallingSupported()`), `src/endpoints/backends/chat-completions.js` (the GPT-6 dispatch guard in `handleChatCompletionsGenerate()`), and the SillyBunny-owned `public/scripts/generation-request-controls.js`. The picker rows, `(deprecated)` labels, context, vision, verbosity, tokenizer and `OPENAI_REASONING_EFFORT_MODELS` changes of the same PR (`public/index.html`, `public/scripts/extensions/caption/settings.html`, `public/scripts/tokenizers.js`, `src/constants.js`, `src/endpoints/tokenizers.js`) and the `claude-fable-5-2` pattern in `sendClaudeRequest()` are upstream's. |
+| Area | Reasoning effort, sampling parameters and Chat Completions tool calling for `gpt-6.1-sol` and `gpt-6.1-terra`. |
+| Divergence reason | Early port of upstream SillyTavern PR #6213, commit `57f7b22d2` and commit `e725a86d6`, which upstream merged into `staging` on 2026-11-15. SillyBunny sends the effort None as `'none'` and the effort Min as `'minimal'`, where SillyTavern sends Min as `'none'` for the models that accept it. So the `gpt-6.1-terra` condition that upstream puts in its `min` branch goes in the `none` branch of SillyBunny's `getReasoningEffort()`, and `gpt-6.1-sol`, which has no `none`, sends no effort for None. SillyBunny's `isToolCallingSupported()` already tests `'none'` for GPT-6 Sol and Luna, so it only gains upstream's `gpt-6.1-sol` and `gpt-6.1-terra` alternative. SillyBunny's server dispatch guard, which upstream does not have, applies the same rules to profile overrides: GPT-6.1 Sol loses its sampling parameters, penalties, logit bias and stop sequences like GPT-6 Astra, GPT-6.1 Terra loses its sampling parameters unless the effort is `'none'`, and both lose tools on Chat Completions. `requestUsesReasoning()` treats `gpt-6.1-sol` as always reasoning and `gpt-6.1-terra` as reasoning unless the effort is none. The default `claude_model` stays `claude-opus-5`, unlike upstream's default. |
+| Target seam | `getReasoningEffort()` in `public/scripts/openai.js`; the marked dispatch guard in `src/endpoints/backends/chat-completions.js`; `requestUsesReasoning()` in `public/scripts/generation-request-controls.js`. |
+| Adapter shape | `getReasoningEffort()` lists `gpt-6\.1-terra` in its `none` case. `isToolCallingSupported()` tests `/^gpt-(?:6-astra|6\.1-(?:sol|terra))/` for Responses-only tools. The dispatch guard matches `gpt-(?:6-astra|6\.1-(?:sol|terra))`, always moves `max_tokens` to `max_completion_tokens`, keeps the sampling parameters of Terra at effort `'none'`, and removes tools for the `openai` and `azure_openai` sources. `requestUsesReasoning()` lists `gpt-6\.1-sol` among the models that always reason and `gpt-6\.1-terra` next to `gpt-5`. |
+| Protecting tests | `tests/reasoning-effort-none.test.js`, `tests/upstream-provider-parity.test.js`, `tests/openai-responses.test.js` (the direct Azure OpenAI and OpenRouter requests of GPT-6.1 Sol and Terra), `tests/story-mode-request-controls.test.js`, `tests/openai-static-models.test.js`, `tests/claude-sonnet5.test.js`. |
+| Validation | 2026-11-28: `npx eslint` on the changed files, and `npm run test:unit` in `tests/` for the six suites above and `tokenizer-cache-priming.test.js`. |
+| Rollback path | Remove `gpt-6\.1-terra` from the `none` case of `getReasoningEffort()`, the 6.1 alternatives from `isToolCallingSupported()`, the dispatch guard and `requestUsesReasoning()`, and the 6.1 cases of the suites above. Restore the other upstream-origin lines to their previous patterns together with the picker rows. Saved presets and chats are unaffected. Drop this entry on the upstream sync that carries ST #6213, keeping the lines that differ from upstream. |
+| Last reviewed | 2026-11-28, review of the early port of ST #6213, `57f7b22d2` and `e725a86d6`. |
+| Owner | Server and API compatibility integrator. |
+
+### `src/endpoints/characters.js` - preserve avatar when replacing from JSON or YAML
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` (`getImportAvatarPath`, `importFromYaml`, `importFromJson`). |
+| Area | Character card replacement from image-less JSON and YAML uploads. |
+| Divergence reason | Early port of upstream SillyTavern PR #6168 before the next full upstream sync, so replacing an existing character via JSON or YAML import keeps its existing avatar PNG instead of overwriting it with the default avatar. The code is the same as upstream's merged change, so it carries no `SillyBunny:` marker; the file differs from the sync base only until that sync. |
+| Target seam | `getImportAvatarPath()` in `src/endpoints/characters.js` (early port of upstream SillyTavern PR #6168, merged into upstream `staging` on 2026-11-15). |
+| Adapter shape | Resolve the existing `<characters>/<preservedFileName>.png` when replacing an existing character from YAML, V2 JSON, V1 JSON or Gradio JSON, falling back to `DEFAULT_AVATAR_PATH` for new imports. |
+| Protecting tests | `tests/character-replace-import.test.js`, `tests/character-card-metadata-preservation.test.js`, `tests/character-index.test.js`. |
+| Validation | Root and `tests/` lint, `npm run test:unit -- character-replace-import.test.js character-card-metadata-preservation.test.js character-index.test.js`. `tests/character-replace-import.test.js` is upstream's test plus a mobile thumbnail folder in the fake user directories (`invalidateThumbnail()` clears it) and the `preserved_name` path checks. |
+| Rollback path | Remove `getImportAvatarPath()` and restore `DEFAULT_AVATAR_PATH` in the four `writeCharacterData()` calls in `src/endpoints/characters.js`, then delete `tests/character-replace-import.test.js`. Existing character files and thumbnails are untouched. Drop this entry on the upstream sync that brings ST #6168. |
+| Last reviewed | 2026-11-28, PR #1053 review: `preserved_name` path handling checked (`getPreservedName()` and the `writeCharacterData()` file name guard keep reads and writes inside the characters folder). |
+| Owner | Server and data compatibility integrator. |
+
+### `src/endpoints/stable-diffusion.js` - NanoGPT URL image download and upstream error forwarding
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` |
+| Area | Image Generation backend: `POST /api/sd/nanogpt/generate`. |
+| Divergence reason | Adapted early port of upstream SillyTavern PR #6107 before the next full upstream sync. The error forwarding and the `choice`/`image` lines are the same as upstream's merged change. Upstream downloads the URL with a bare `fetch(choice.url)`; SillyBunny calls `downloadProviderImage()` instead, because the URL is remote data: it must be HTTPS without credentials, every redirect hop gets the same check, the request goes through `getUntrustedRequestAgent()` and carries no API key, and the download has a 30-second limit and a 25 MiB limit. Bun aliases `node-fetch` to its built-in `fetch()`, which ignores `agent`, so on Bun the helper requests through `node:https` as `src/external-media-import.js` does. |
+| Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (SillyBunny-only file, with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`) and `nanogpt.post('/generate')` in `src/endpoints/stable-diffusion.js` (adapted early port of upstream SillyTavern PR #6107, merged into upstream `staging` on 2026-11-15). |
+| Adapter shape | Forward upstream NanoGPT non-OK error text with status 500 instead of a bare 500, as upstream does. When NanoGPT returns a download `url` instead of inline `b64_json`, download it with `downloadProviderImage()` and answer 500 with `NanoGPT <message>.` on failure; the message holds only the reason (invalid URL, HTTP status, too large, timed out), never the URL or text from the remote host. The TogetherAI, BFL and fal.ai handlers in the same file still use a bare `fetch()` for a returned URL, as upstream does. |
+| Protecting tests | `tests/nanogpt-image-generation.test.js` (the route), `tests/provider-image-download.test.js` (the download helper), `tests/stable-diffusion.test.js` (unchanged from upstream), `tests/external-media-import.test.js`. |
+| Validation | Root and `tests/` lint, `npm run test:unit -- nanogpt-image-generation.test.js provider-image-download.test.js stable-diffusion.test.js external-media-import.test.js private-request-filter.test.js`. Checked by hand on Node.js 24 and Bun 1.4.4: a download from `https://127.0.0.1:<port>` opens no connection through `downloadProviderImage()`, while a bare `fetch(url, { agent })` on Bun opens one. |
+| Rollback path | Restore upstream's block in `nanogpt.post('/generate')` (a bare `fetch(choice.url)` and `sendStatus(500)` on failure), remove the `downloadProviderImage` import, delete `src/provider-image-download.js`, `tests/nanogpt-image-generation.test.js` and `tests/provider-image-download.test.js`, and drop the two `export` keywords added to `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. Saved settings and secrets are unaffected. Drop this entry on the upstream sync that brings ST #6107, keeping the `downloadProviderImage()` call. |
+| Last reviewed | 2026-11-28, PR #1061 review: the PR's `getUntrustedRequestAgent()` guard had no effect on Bun, so the download moved to `downloadProviderImage()`. |
+| Owner | Server and image-generation provider integrator. |
+
+### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js`, `src/vectors/llamacpp-vectors.js`. |
+| Area | Vector Storage extension and embeddings backend: optional model ID for llama.cpp router-mode servers. |
+| Divergence reason | Early port of upstream SillyTavern PR #6171 before the next full upstream sync, so router-mode llama.cpp embedding servers can receive a model ID. Every added line is the same as upstream's merged change, so the files carry no `SillyBunny:` marker. The one difference is in `src/vectors/llamacpp-vectors.js`: `getLlamaCppVector` stays SillyBunny's `createSingleVectorFn(getLlamaCppBatchVector)` export, which forwards `model` and `directories` through its rest arguments, where upstream writes the function out. |
+| Target seam | `getLlamaCppBatchVector()` / `getLlamaCppVector` (`createSingleVectorFn`) in `src/vectors/llamacpp-vectors.js`, `getSourceSettings()` in `src/endpoints/vectors.js`, and `#vectors_llamacpp_model` in `public/scripts/extensions/vectors/` (early port of upstream SillyTavern PR #6171, merged into upstream `staging` on 2026-11-15). |
+| Adapter shape | Add `llamacpp_model: ''` to vector settings, bind `#vectors_llamacpp_model` in `#llamacpp_vectorsModel`, forward `body.model` through `src/endpoints/vectors.js` into `getLlamaCppBatchVector(texts, apiUrl, model, directories)` (sending `model: model \|\| undefined`, so a blank model leaves the request body and the index folder as they were), and keep SillyBunny's `createSingleVectorFn(getLlamaCppBatchVector)` export for `getLlamaCppVector`. `tests/fixtures/settings-inventory.json` lists the new input. |
+| Protecting tests | `tests/llamacpp-vectors.test.js` (request body, index folder and route behaviour), `tests/unit/settings-inventory.test.js`. |
+| Validation | Root and `tests/` lint, `npm run test:unit -- llamacpp-vectors.test.js unit/settings-inventory.test.js unit/sillybunny-label-capitalisation.test.js unit/sillybunny-lexicon-coverage.test.js`, `npm run check:frontend-budgets`. |
+| Rollback path | Remove `llamacpp_model` and the `#vectors_llamacpp_model` binding from `public/scripts/extensions/vectors/index.js`, remove the label and input from `public/scripts/extensions/vectors/settings.html`, stop forwarding `model` in `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js`, remove `#vectors_llamacpp_model` from `tests/fixtures/settings-inventory.json`, and remove the model cases from `tests/llamacpp-vectors.test.js`. Existing saved vector settings remain compatible; an index folder that a model ID created stays on disk. Drop this entry on the upstream sync that brings ST #6171, keeping `createSingleVectorFn`. |
+| Last reviewed | 2026-11-28, PR #1062 review: markers on upstream-identical lines removed, route-level tests added. |
+| Owner | Built-in extensions and server compatibility integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
