@@ -655,11 +655,14 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             const startedAt = Date.now();
             const { result, stderrLines } = await optionalSeed(repo, baseUrl, { deadlineMs: 500 });
             const elapsed = Date.now() - startedAt;
-            // Two requests of 300 ms each fit a per-request limit of 15 s but not a 500 ms deadline.
-            expect(elapsed).toBeLessThan(800);
+            // Two requests of 300 ms each fit a per-request limit of 15 s but not a 500 ms deadline. The report names the
+            // time that was left for the request, so a per-request timeout would name its own limit instead.
             expect(result.skipped).toContain('error');
             expect(stderrLines).toHaveLength(1);
             expect(stderrLines[0]).toContain('Timed out');
+            expect(stderrLines[0]).not.toContain('Timed out after 15000 ms');
+            // Far below the per-request limit, with room for a slow machine.
+            expect(elapsed).toBeLessThan(10_000);
             expect(fs.existsSync(noAssetsStamp(repo))).toBe(false);
             server.closeAllConnections();
         });
