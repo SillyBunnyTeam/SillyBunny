@@ -405,6 +405,8 @@ describe('OpenAI Responses integration', () => {
         [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, 'gpt-6-astra'],
         [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, 'gpt-6-astra-snapshot'],
         [CHAT_COMPLETION_SOURCES.OPENROUTER, 'openai/gpt-6-astra'],
+        [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, 'gpt-6.1-sol'],
+        [CHAT_COMPLETION_SOURCES.OPENROUTER, 'openai/gpt-6.1-sol'],
     ])('applies upstream Astra constraints to direct %s requests for %s', async (source, model) => {
         const isAzure = source === CHAT_COMPLETION_SOURCES.AZURE_OPENAI;
         const manager = new SecretManager(userDirectories);
@@ -455,7 +457,57 @@ describe('OpenAI Responses integration', () => {
         }
     });
 
-    test.each(['gpt-6-astra', 'openai/gpt-6-astra', 'gpt-6-astra-snapshot'])('uses the GPT-5 token-count estimate for %s', async (model) => {
+    test.each([
+        [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, 'gpt-6.1-terra', 'none', true],
+        [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, 'gpt-6.1-terra', 'high', false],
+        [CHAT_COMPLETION_SOURCES.OPENROUTER, 'openai/gpt-6.1-terra', 'none', true],
+        [CHAT_COMPLETION_SOURCES.OPENROUTER, 'openai/gpt-6.1-terra', undefined, false],
+    ])('keeps GPT-6.1 Terra sampling only when reasoning is none for direct %s requests for %s (effort %s)', async (source, model, effort, keepsSampling) => {
+        const isAzure = source === CHAT_COMPLETION_SOURCES.AZURE_OPENAI;
+        const manager = new SecretManager(userDirectories);
+        manager.writeSecret(isAzure ? SECRET_KEYS.AZURE_OPENAI : SECRET_KEYS.OPENROUTER, 'terra-routing-test-key');
+        const tools = [{ type: 'function', function: { name: 'test', parameters: { type: 'object', properties: {} } } }];
+        const providerFetch = createProviderFetchSpy((_url, options) => {
+            return Promise.resolve(jsonResponse(upstream.handleChatCompletions(JSON.parse(options.body))));
+        });
+
+        try {
+            const response = await fetch('http://127.0.0.1:3010/api/backends/chat-completions/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    chat_completion_source: source,
+                    model,
+                    messages: [{ role: 'user', content: 'Hello' }],
+                    azure_base_url: 'https://azure.example',
+                    azure_deployment_name: 'terra',
+                    azure_api_version: '2025-04-01-preview',
+                    stream: false,
+                    max_tokens: 32,
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    logprobs: 5,
+                    top_logprobs: 5,
+                    reasoning_effort: effort,
+                    tools,
+                    tool_choice: 'auto',
+                }),
+            });
+
+            expect(response.status).toBe(200);
+            const body = JSON.parse(providerFetch.mock.calls.at(-1)[1].body);
+            expect(body.max_completion_tokens).toBe(32);
+            expect(body).not.toHaveProperty('max_tokens');
+            for (const key of ['temperature', 'top_p', 'logprobs', 'top_logprobs']) {
+                expect(Object.hasOwn(body, key)).toBe(keepsSampling);
+            }
+            expect(body.tools).toEqual(isAzure ? undefined : tools);
+        } finally {
+            resetNodeFetchMock();
+        }
+    });
+
+    test.each(['gpt-6-astra', 'openai/gpt-6-astra', 'gpt-6-astra-snapshot', 'gpt-6.1-sol', 'openai/gpt-6.1-terra'])('uses the GPT-5 token-count estimate for %s', async (model) => {
         const { getTokenizerModel } = await import('../src/endpoints/tokenizers.js');
         expect(getTokenizerModel(model)).toBe(getTokenizerModel('gpt-5.6-sol'));
     });
