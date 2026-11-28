@@ -18,6 +18,8 @@ const OPTIONAL_SEED_DEADLINE_MS = 6_000;
 // Holds the tag of a release that publishes no tarballs, so the launch path asks for it only once.
 const NO_ASSETS_STAMP_FILENAME = '.release-assets-none';
 const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
+// SHA256SUMS lists a few files with one line each.
+const MAX_CHECKSUMS_BYTES = 1024 * 1024;
 export const MAX_REDIRECT_HOPS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_EXTRACTED_TAR_BYTES = 128 * 1024 * 1024;
@@ -487,7 +489,36 @@ async function fetchFollowingHttpsRedirects(url, fetchImpl, signal) {
 }
 
 /**
- * Downloads a URL into memory, with one time limit for the redirects and the body together, and a size limit.
+ * Reads a response body into a buffer and stops at `maxBytes`, so that a server which sends more never gets into memory.
+ * @param {Response} response
+ * @param {number} maxBytes
+ * @returns {Promise<Buffer>}
+ */
+async function readBodyUpTo(response, maxBytes) {
+    if (!response.body) {
+        return Buffer.alloc(0);
+    }
+
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+            break;
+        }
+        received += value.byteLength;
+        if (received > maxBytes) {
+            throw new Error(`Downloaded payload exceeded maximum allowed size (${received} > ${maxBytes}).`);
+        }
+        chunks.push(value);
+    }
+    return Buffer.concat(chunks, received);
+}
+
+/**
+ * Downloads a URL into memory, with one time limit for the redirects and the body together, and a size limit that is
+ * checked against the `Content-Length` first and then while the body is read.
  * @param {string} url
  * @param {object} [options]
  * @param {number} [options.timeoutMs]
@@ -501,7 +532,11 @@ export async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, timeoutMs);
     try {
         const response = await fetchFollowingHttpsRedirects(url, fetchImpl, controller.signal);
         if (!response.ok) {
@@ -513,14 +548,11 @@ export async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS
             throw new Error(`Response exceeded maximum allowed size (${contentLength} > ${maxBytes}).`);
         }
 
-        const arrayBuffer = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        if (buffer.length > maxBytes) {
-            throw new Error(`Downloaded payload exceeded maximum allowed size (${buffer.length} > ${maxBytes}).`);
-        }
-        return buffer;
+        return await readBodyUpTo(response, maxBytes);
     } catch (error) {
-        if (controller.signal.aborted) {
+        // Whatever stopped the download, the request must not keep a server sending into a socket nobody reads.
+        controller.abort();
+        if (timedOut) {
             throw new Error(`Timed out after ${timeoutMs} ms fetching ${url}`);
         }
         throw error;
@@ -624,7 +656,7 @@ export async function seedReleaseAssets({
         const sumsUrl = `${effectiveBaseUrl}/${encodeURIComponent(resolvedTag)}/SHA256SUMS`;
         let sumsBuffer;
         try {
-            sumsBuffer = await fetchBufferWithLimit(sumsUrl, { ...requestLimits(), maxBytes: 1024 * 1024, fetchImpl });
+            sumsBuffer = await fetchBufferWithLimit(sumsUrl, { ...requestLimits(), maxBytes: MAX_CHECKSUMS_BYTES, fetchImpl });
         } catch (error) {
             // Only a 404 means "this release has no assets". A timeout or a network error says nothing about the release.
             if (optional && error instanceof HttpStatusError && error.status === 404) {

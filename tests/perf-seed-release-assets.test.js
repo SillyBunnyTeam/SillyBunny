@@ -670,6 +670,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         // object store are local servers: fetchImpl sends the object store's https URL to the second one, so the
         // seeder's redirect rules see the real URLs.
         const OBJECT_STORE_HOST = 'objects.example.test';
+        const MIB = 1024 * 1024;
         const extraServers = new Set();
 
         afterEach(async () => {
@@ -710,6 +711,32 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 stderr: message => stderrLines.push(message),
                 ...extra,
             }).then(result => ({ result, stderrLines }));
+        }
+
+        // Writes `limitBytes` of a body without a Content-Length, or until the client is gone.
+        function streamBody(response, stats, { chunkBytes = 16 * 1024, limitBytes = 100 * MIB } = {}) {
+            const chunk = Buffer.alloc(chunkBytes, 0x61);
+            response.writeHead(200);
+            response.on('close', () => {
+                stats.clientGone = !response.writableFinished;
+            });
+            const pump = () => {
+                while (!response.destroyed && stats.written < limitBytes) {
+                    stats.written += chunk.length;
+                    if (!response.write(chunk)) {
+                        response.once('drain', pump);
+                        return;
+                    }
+                }
+                if (!response.destroyed) {
+                    response.end();
+                }
+            };
+            pump();
+        }
+
+        function bytesReadFrom(error) {
+            return Number(/\((\d+) > \d+\)/.exec(error.message)?.[1]);
         }
 
         describe('a redirect', () => {
@@ -818,6 +845,117 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 await expect(attempt).rejects.toThrow(/Too many redirects/);
                 expect(requested).toHaveLength(MAX_REDIRECT_HOPS + 1);
             });
+        });
+
+        describe('a download over the size limit', () => {
+            test('is refused from its Content-Length, before the body is read, and the request is dropped', async () => {
+                const stats = { clientGone: false };
+                const lying = await startServer((req, res) => {
+                    res.on('close', () => {
+                        stats.clientGone = true;
+                    });
+                    res.writeHead(200, { 'Content-Length': String(10 * MIB) });
+                    res.write('only the start of it');
+                });
+
+                await expect(fetchBufferWithLimit(`${lying.url}/big`, { maxBytes: MIB })).rejects.toThrow(/exceeded maximum allowed size \(10485760 > 1048576\)/);
+                for (let wait = 0; wait < 100 && !stats.clientGone; wait += 1) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+                expect(stats.clientGone).toBe(true);
+            });
+
+            test('without a Content-Length is cut off at the limit, with the bytes read counted and the request dropped', async () => {
+                const stats = { written: 0, clientGone: false };
+                const endless = await startServer((req, res) => streamBody(res, stats));
+                const cap = 256 * 1024;
+
+                const error = await fetchBufferWithLimit(`${endless.url}/big`, { maxBytes: cap }).catch(caught => caught);
+
+                expect(error).toBeInstanceOf(Error);
+                expect(error.message).toMatch(/exceeded maximum allowed size/);
+                // The read stops with the chunk that crosses the limit.
+                expect(bytesReadFrom(error)).toBeGreaterThan(cap);
+                expect(bytesReadFrom(error)).toBeLessThanOrEqual(cap + MIB);
+                for (let wait = 0; wait < 100 && !stats.clientGone; wait += 1) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+                expect(stats.clientGone).toBe(true);
+                // Socket buffers hold some of what the server wrote, but not the whole of an endless body.
+                expect(stats.written).toBeLessThan(40 * MIB);
+            });
+
+            test('that is exactly the limit is accepted', async () => {
+                const exact = await startServer((req, res) => {
+                    res.writeHead(200);
+                    res.write(Buffer.alloc(100 * 1024, 0x62));
+                    res.end(Buffer.alloc(28 * 1024, 0x62));
+                });
+
+                const body = await fetchBufferWithLimit(`${exact.url}/exact`, { maxBytes: 128 * 1024 });
+
+                expect(body).toHaveLength(128 * 1024);
+            });
+
+            test('is refused for SHA256SUMS at its own limit, and nothing is remembered about the release', async () => {
+                const stats = { written: 0, clientGone: false };
+                const endless = await startServer((req, res) => streamBody(res, stats));
+                const repo = createReleaseRepo('sums-over-limit', '2.3.0');
+
+                const { result, stderrLines } = await seedOptional(repo, endless.url);
+
+                expect(result).toEqual({ ok: true, seeded: [], skipped: ['error'] });
+                expect(stderrLines).toHaveLength(1);
+                expect(stderrLines[0]).toContain('exceeded maximum allowed size');
+                expect(bytesReadFrom(new Error(stderrLines[0]))).toBeLessThanOrEqual(2 * MIB);
+                expect(fs.existsSync(path.join(repo, 'dist'))).toBe(false);
+                expect(stats.written).toBeLessThan(40 * MIB);
+            });
+
+            test('is refused for a tarball from its Content-Length, and nothing is installed', async () => {
+                const sums = `${sha256Hex('whatever')}  sillybunny-prebuilt-lib.tar.gz\n`;
+                const declared = 64 * MIB + 1;
+                const host = await startServer((req, res) => {
+                    if (req.url.endsWith('/SHA256SUMS')) {
+                        res.writeHead(200);
+                        res.end(sums);
+                        return;
+                    }
+                    res.writeHead(200, { 'Content-Length': String(declared) });
+                    res.write('the start of a tarball that never comes');
+                });
+                const repo = createReleaseRepo('tarball-declared-size', '2.3.0');
+
+                const { result, stderrLines } = await seedOptional(repo, host.url);
+
+                expect(result).toEqual({ ok: true, seeded: [], skipped: ['error'] });
+                expect(stderrLines).toHaveLength(1);
+                expect(stderrLines[0]).toContain(`(${declared} > ${64 * MIB})`);
+                expect(fs.existsSync(path.join(repo, 'dist', 'lib'))).toBe(false);
+            });
+
+            test('is cut off for a tarball at 64 MiB when it has no Content-Length', async () => {
+                const sums = `${sha256Hex('whatever')}  sillybunny-prebuilt-lib.tar.gz\n`;
+                const stats = { written: 0, clientGone: false };
+                const host = await startServer((req, res) => {
+                    if (req.url.endsWith('/SHA256SUMS')) {
+                        res.writeHead(200);
+                        res.end(sums);
+                        return;
+                    }
+                    streamBody(res, stats, { chunkBytes: 64 * 1024, limitBytes: 150 * MIB });
+                });
+                const repo = createReleaseRepo('tarball-chunked', '2.3.0');
+
+                const { result, stderrLines } = await seedOptional(repo, host.url, { timeoutMs: 60_000, deadlineMs: 0 });
+
+                expect(result).toEqual({ ok: true, seeded: [], skipped: ['error'] });
+                expect(stderrLines).toHaveLength(1);
+                expect(bytesReadFrom(new Error(stderrLines[0]))).toBeGreaterThan(64 * MIB);
+                expect(bytesReadFrom(new Error(stderrLines[0]))).toBeLessThanOrEqual(65 * MIB);
+                expect(stats.written).toBeLessThan(100 * MIB);
+                expect(fs.existsSync(path.join(repo, 'dist', 'lib'))).toBe(false);
+            }, 30_000);
         });
     });
 
