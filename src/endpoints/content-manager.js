@@ -12,11 +12,30 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl } from '../util.js';
 import { write } from '../character-card-parser.js';
 import { serverDirectory } from '../server-directory.js';
-import { Jimp, JimpMime } from '../jimp.js';
 import { DEFAULT_AVATAR_PATH } from '../constants.js';
 // SillyBunny: bundled assistant cards, sprites and worlds that nobody edited are brought up to date in the per-user pass, and a replaced card loses its cached thumbnails.
-import { reconcileManagedContent } from '../sillybunny-managed-content.js';
+import {
+    createManagedContent,
+    describePathSignature,
+    readAppVersionSignature,
+    readReconcileMarker,
+    reconcileManagedContentWithStatus,
+    writeReconcileMarker,
+} from '../sillybunny-managed-content.js';
 import { invalidateThumbnail } from './thumbnails.js';
+
+// SillyBunny: Jimp and its WASM codecs load only when converting a non-PNG Perchance avatar, not at server boot.
+/** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime}>|null} */
+let contentManagerJimpPromise = null;
+function loadContentManagerJimp() {
+    contentManagerJimpPromise ??= import('../jimp.js')
+        .then(({ Jimp, JimpMime }) => ({ Jimp, JimpMime }))
+        .catch((error) => {
+            contentManagerJimpPromise = null;
+            throw error;
+        });
+    return contentManagerJimpPromise;
+}
 
 const contentDirectory = path.join(serverDirectory, 'default/content');
 const scaffoldDirectory = path.join(serverDirectory, 'default/scaffold');
@@ -531,11 +550,13 @@ function getScopeByType(type) {
 export function getDefaultPresets(directories, { includeDeleted = true } = {}) {
     try {
         const contentIndex = getContentIndex(CONTENT_SCOPE.USER);
+        // SillyBunny: parse default-preset-deletions.json once per call instead of once per preset entry.
+        const presetDeletions = includeDeleted ? null : getDefaultPresetDeletions(directories);
         const presets = [];
 
         for (const contentItem of contentIndex) {
             if (isPresetContentType(contentItem.type)) {
-                if (!includeDeleted && isDefaultPresetDeleted(directories, contentItem)) {
+                if (!includeDeleted && Object.hasOwn(presetDeletions.deleted, getDefaultPresetDeletionKey(contentItem))) {
                     continue;
                 }
 
@@ -643,20 +664,35 @@ export function getDefaultPresetFile(filename) {
     }
 }
 
+// SillyBunny: load content.log once with raw text so unchanged seeding passes avoid rewriting it.
+/**
+ * @param {string} contentLogPath
+ * @returns {{ exists: boolean, rawText: string, entries: string[] }}
+ */
+function readContentLogState(contentLogPath) {
+    if (!fs.existsSync(contentLogPath)) {
+        return { exists: false, rawText: '', entries: [] };
+    }
+    const rawText = fs.readFileSync(contentLogPath, 'utf8');
+    return { exists: true, rawText, entries: rawText.split('\n') };
+}
+
 /**
  * Seeds content from a content index into a target location.
  * @param {ContentItem[]} contentIndex Content index
  * @param {string} contentLogPath Path to the content log file
  * @param {(type: string) => string | null} resolveTarget Function to resolve the target directory for a content type
  * @param {string[]} [forceCategories] List of categories to force check (even if content check is skipped)
+ * @param {{ exists: boolean, rawText: string, entries: string[] }} [logState] Pre-loaded content log state
  * @returns {boolean} Whether any content was added
  */
-function seedContent(contentIndex, contentLogPath, resolveTarget, forceCategories) {
+function seedContent(contentIndex, contentLogPath, resolveTarget, forceCategories, logState = readContentLogState(contentLogPath)) {
     let anyContentAdded = false;
-    const contentLog = getContentLog(contentLogPath);
+    const contentLog = logState.entries;
+    const loggedSet = new Set(contentLog);
 
     for (const contentItem of contentIndex) {
-        const hasLoggedContent = contentLog.includes(contentItem.filename);
+        const hasLoggedContent = loggedSet.has(contentItem.filename);
 
         // If the content item is already in the log, skip it
         if (hasLoggedContent && !forceCategories?.includes(contentItem.type)) {
@@ -687,6 +723,7 @@ function seedContent(contentIndex, contentLogPath, resolveTarget, forceCategorie
 
         if (!hasLoggedContent) {
             contentLog.push(contentItem.filename);
+            loggedSet.add(contentItem.filename);
         }
 
         if (fs.existsSync(targetPath)) {
@@ -703,7 +740,11 @@ function seedContent(contentIndex, contentLogPath, resolveTarget, forceCategorie
         anyContentAdded = true;
     }
 
-    writeFileAtomicSync(contentLogPath, contentLog.join('\n'));
+    // SillyBunny: rewrite content.log only when absent or when entries actually changed.
+    const nextContentLogText = contentLog.join('\n');
+    if (!logState.exists || nextContentLogText !== logState.rawText) {
+        writeFileAtomicSync(contentLogPath, nextContentLogText);
+    }
     return anyContentAdded;
 }
 
@@ -742,7 +783,7 @@ function getSha256(buffer) {
     return createHash('sha256').update(buffer).digest('hex');
 }
 
-function getJsonFilesRecursive(directory) {
+function getJsonFilesRecursive(directory, onError) {
     const files = [];
 
     try {
@@ -750,7 +791,7 @@ function getJsonFilesRecursive(directory) {
             const entryPath = path.join(directory, entry.name);
 
             if (entry.isDirectory()) {
-                files.push(...getJsonFilesRecursive(entryPath));
+                files.push(...getJsonFilesRecursive(entryPath, onError));
                 continue;
             }
 
@@ -759,6 +800,7 @@ function getJsonFilesRecursive(directory) {
             }
         }
     } catch (error) {
+        onError?.(error);
         console.warn(`Failed to scan quick replies directory ${directory}`, error);
     }
 
@@ -768,13 +810,19 @@ function getJsonFilesRecursive(directory) {
 /**
  * Reconciles managed bundled quick replies without touching user-modified files.
  * @param {import('../users.js').UserDirectoryList} directories User directories
+ * @returns {boolean} True when every inspected quick reply reconciled without caught errors
  */
 export function reconcileManagedBundledQuickReplies(directories) {
     const quickRepliesDirectory = getUserTargetByType(CONTENT_TYPES.QUICK_REPLIES, directories);
 
     if (!quickRepliesDirectory || !fs.existsSync(quickRepliesDirectory)) {
-        return;
+        return true;
     }
+
+    let clean = true;
+    const markError = () => {
+        clean = false;
+    };
 
     for (const managedQuickReply of MANAGED_BUNDLED_QUICK_REPLIES) {
         const bundledPath = path.join(contentDirectory, managedQuickReply.bundledPath);
@@ -783,6 +831,7 @@ export function reconcileManagedBundledQuickReplies(directories) {
         try {
             bundledContent = fs.readFileSync(bundledPath);
         } catch (error) {
+            clean = false;
             console.warn(`Failed to read bundled quick reply ${managedQuickReply.bundledPath}`, error);
             continue;
         }
@@ -792,7 +841,7 @@ export function reconcileManagedBundledQuickReplies(directories) {
         const currentMatches = [];
         const staleMatches = [];
 
-        for (const filePath of getJsonFilesRecursive(quickRepliesDirectory)) {
+        for (const filePath of getJsonFilesRecursive(quickRepliesDirectory, markError)) {
             try {
                 const fileHash = getSha256(fs.readFileSync(filePath));
 
@@ -802,6 +851,7 @@ export function reconcileManagedBundledQuickReplies(directories) {
                     staleMatches.push(filePath);
                 }
             } catch (error) {
+                clean = false;
                 console.warn(`Failed to inspect quick reply file ${filePath}`, error);
             }
         }
@@ -815,6 +865,7 @@ export function reconcileManagedBundledQuickReplies(directories) {
                 fs.rmSync(filePath, { force: true });
                 console.info(`Stale bundled quick reply removed from ${filePath}`);
             } catch (error) {
+                clean = false;
                 console.warn(`Failed to remove stale bundled quick reply ${filePath}`, error);
             }
         }
@@ -834,6 +885,7 @@ export function reconcileManagedBundledQuickReplies(directories) {
                     fs.rmSync(filePath, { force: true });
                     console.info(`Duplicate bundled quick reply removed from ${filePath}`);
                 } catch (error) {
+                    clean = false;
                     console.warn(`Failed to remove duplicate bundled quick reply ${filePath}`, error);
                 }
             }
@@ -846,22 +898,28 @@ export function reconcileManagedBundledQuickReplies(directories) {
                 setPermissionsSync(canonicalPath);
                 console.info(`Bundled quick reply restored to ${canonicalPath}`);
             } catch (error) {
+                clean = false;
                 console.warn(`Failed to restore bundled quick reply ${canonicalPath}`, error);
             }
         }
     }
+
+    return clean;
 }
 
 /**
  * Replaces stale pre-release copies of bundled themes and removes retired ones, without touching user-modified files.
  * @param {import('../users.js').UserDirectoryList} directories User directories
+ * @returns {boolean} True when every inspected theme reconciled without caught errors
  */
 export function reconcileManagedBundledThemes(directories) {
     const themesDirectory = getUserTargetByType(CONTENT_TYPES.THEME, directories);
 
     if (!themesDirectory || !fs.existsSync(themesDirectory)) {
-        return;
+        return true;
     }
+
+    let clean = true;
 
     for (const retiredTheme of RETIRED_BUNDLED_THEMES) {
         const targetPath = path.join(themesDirectory, retiredTheme.filename);
@@ -874,6 +932,7 @@ export function reconcileManagedBundledThemes(directories) {
             fs.rmSync(targetPath);
             console.info(`Retired bundled theme removed from ${targetPath}`);
         } catch (error) {
+            clean = false;
             console.warn(`Failed to retire bundled theme ${retiredTheme.filename}`, error);
         }
     }
@@ -891,9 +950,58 @@ export function reconcileManagedBundledThemes(directories) {
             setPermissionsSync(targetPath);
             console.info(`Stale bundled theme replaced at ${targetPath}`);
         } catch (error) {
+            clean = false;
             console.warn(`Failed to reconcile bundled theme ${managedTheme.bundledPath}`, error);
         }
     }
+
+    return clean;
+}
+
+// SillyBunny: digest managed/retired hash rules and user quick-reply/theme stat tuples so unchanged boots skip rehashing while rule or file mutations always reconcile.
+const BUNDLED_RECONCILE_RULES_DIGEST = createHash('sha256')
+    .update(JSON.stringify({
+        quickReplies: MANAGED_BUNDLED_QUICK_REPLIES,
+        retiredThemes: RETIRED_BUNDLED_THEMES,
+        managedThemes: MANAGED_BUNDLED_THEMES,
+    }))
+    .digest('hex')
+    .slice(0, 16);
+
+function computeBundledContentReconcileSignature(directories) {
+    const parts = [`rules:${BUNDLED_RECONCILE_RULES_DIGEST}`];
+    const quickRepliesDirectory = getUserTargetByType(CONTENT_TYPES.QUICK_REPLIES, directories);
+    for (const managedQuickReply of MANAGED_BUNDLED_QUICK_REPLIES) {
+        parts.push(describePathSignature(path.join(contentDirectory, managedQuickReply.bundledPath)));
+    }
+    if (quickRepliesDirectory && fs.existsSync(quickRepliesDirectory)) {
+        const qrFiles = getJsonFilesRecursive(quickRepliesDirectory).sort();
+        for (const filePath of qrFiles) {
+            const rel = path.relative(quickRepliesDirectory, filePath).split(path.sep).join('/');
+            parts.push(`qr:${rel}=${describePathSignature(filePath)}`);
+        }
+    } else {
+        parts.push('qr:absent');
+    }
+
+    const themesDirectory = getUserTargetByType(CONTENT_TYPES.THEME, directories);
+    if (themesDirectory && fs.existsSync(themesDirectory)) {
+        for (const retiredTheme of RETIRED_BUNDLED_THEMES) {
+            parts.push(`rt:${retiredTheme.filename}=${describePathSignature(path.join(themesDirectory, retiredTheme.filename))}`);
+        }
+        for (const managedTheme of MANAGED_BUNDLED_THEMES) {
+            const baseName = path.parse(managedTheme.bundledPath).base;
+            const userSig = describePathSignature(path.join(themesDirectory, baseName));
+            const bundledSig = userSig === 'absent'
+                ? 'skip'
+                : describePathSignature(path.join(contentDirectory, managedTheme.bundledPath));
+            parts.push(`mt:${baseName}=${userSig}:${bundledSig}`);
+        }
+    } else {
+        parts.push('themes:absent');
+    }
+
+    return parts.join('|');
 }
 
 // SillyBunny: exported, with a managed content directory, so seeding is testable against fixtures.
@@ -904,36 +1012,79 @@ export function reconcileManagedBundledThemes(directories) {
  * @param {string[]} forceCategories List of categories to force check (even if content check is skipped)
  * @param {object} [options]
  * @param {string} [options.managedDirectory] Where the managed content manifest is; tests point it at fixtures.
+ * @param {string} [options.appVersion] Explicit app version override for reconciliation marker checks.
  * @returns {Promise<boolean>} Whether any content was added
  */
-export async function seedContentForUser(contentIndex, directories, forceCategories, { managedDirectory = contentDirectory } = {}) {
+export async function seedContentForUser(contentIndex, directories, forceCategories, {
+    managedDirectory = contentDirectory,
+    appVersion = readAppVersionSignature(),
+} = {}) {
     if (!fs.existsSync(directories.root)) {
         fs.mkdirSync(directories.root, { recursive: true });
     }
 
     const contentLogPath = path.join(directories.root, 'content.log');
-    const contentLog = getContentLog(contentLogPath);
-    removeObsoleteContent(contentLog, directories);
-    writeFileAtomicSync(contentLogPath, contentLog.join('\n'));
-    reconcileManagedBundledQuickReplies(directories);
-    reconcileManagedBundledThemes(directories);
+    const logState = readContentLogState(contentLogPath);
+    removeObsoleteContent(logState.entries, directories);
+
+    // SillyBunny: skip rehashing bundled quick replies and themes when the persisted per-user marker matches.
+    const marker = readReconcileMarker(directories.root);
+    const beforeContentSig = computeBundledContentReconcileSignature(directories);
+    let contentClean = true;
+    if (!marker || marker.contentAppVersion !== appVersion || marker.contentSignature !== beforeContentSig) {
+        const quickRepliesClean = reconcileManagedBundledQuickReplies(directories);
+        const themesClean = reconcileManagedBundledThemes(directories);
+        contentClean = quickRepliesClean && themesClean;
+        if (contentClean) {
+            const afterContentSig = computeBundledContentReconcileSignature(directories);
+            writeReconcileMarker(directories.root, {
+                appVersion,
+                contentAppVersion: appVersion,
+                contentSignature: afterContentSig,
+            }, setPermissionsSync);
+        }
+    }
+
     // SillyBunny: managed content is reconciled per user; a content directory without a manifest manages nothing. A card
     // it replaces loses its cached thumbnails, which the thumbnail route would otherwise keep serving.
-    reconcileManagedContent({
+    const { clean: managedClean } = reconcileManagedContentWithStatus({
         bundledDirectory: managedDirectory,
         directories,
+        appVersion,
         setPermissions: setPermissionsSync,
         invalidateThumbnail: file => invalidateThumbnail(directories, 'avatar', file),
     });
+
+    // SillyBunny: read default-preset-deletions.json once per user pass instead of re-reading per preset.
+    const presetDeletions = getDefaultPresetDeletions(directories);
     const filteredContentIndex = contentIndex.filter(contentItem => {
         if (!isPresetContentType(contentItem.type)) {
             return true;
         }
 
-        return !isDefaultPresetDeleted(directories, contentItem);
+        return !Object.hasOwn(presetDeletions.deleted, getDefaultPresetDeletionKey(contentItem));
     });
 
-    return seedContent(filteredContentIndex, contentLogPath, (type) => getUserTargetByType(type, directories), forceCategories);
+    const anyAdded = seedContent(filteredContentIndex, contentLogPath, (type) => getUserTargetByType(type, directories), forceCategories, logState);
+    // SillyBunny: refresh the per-user marker after first-boot seeding copies files into place, keeping failed reconcile passes uncached.
+    if (anyAdded && (contentClean || managedClean)) {
+        const patch = { appVersion };
+        if (contentClean) {
+            patch.contentAppVersion = appVersion;
+            patch.contentSignature = computeBundledContentReconcileSignature(directories);
+        }
+        if (managedClean) {
+            patch.managedAppVersion = appVersion;
+            patch.managedSignature = createManagedContent({
+                bundledDirectory: managedDirectory,
+                directories,
+                setPermissions: setPermissionsSync,
+                invalidateThumbnail: file => invalidateThumbnail(directories, 'avatar', file),
+            }).reconcileSignature();
+        }
+        writeReconcileMarker(directories.root, patch, setPermissionsSync);
+    }
+    return anyAdded;
 }
 
 /**
@@ -986,39 +1137,52 @@ export async function checkForNewContent(directoriesList, forceCategories = []) 
     }
 }
 
+let cachedContentIndexSignature = null;
+/** @type {ContentItem[]} */
+let cachedCombinedContentIndex = [];
+
 /**
  * Gets combined content index from the content and scaffold directories.
  * @param {CONTENT_SCOPE} scope Scope of content to get
  * @returns {ContentItem[]} Array of content index
  */
 function getContentIndex(scope = CONTENT_SCOPE.USER) {
-    const result = [];
+    // SillyBunny: cache parsed index.json entries keyed by file stat signature.
+    const indexSignature = `${describePathSignature(scaffoldIndexPath)}|${describePathSignature(contentIndexPath)}`;
+    if (cachedContentIndexSignature !== indexSignature) {
+        const combined = [];
 
-    if (fs.existsSync(scaffoldIndexPath)) {
-        const scaffoldIndexText = fs.readFileSync(scaffoldIndexPath, 'utf8');
-        const scaffoldIndex = JSON.parse(scaffoldIndexText);
-        if (Array.isArray(scaffoldIndex)) {
-            scaffoldIndex.forEach((item) => {
-                item.folder = scaffoldDirectory;
-                item.scope = getScopeByType(item.type);
-            });
-            result.push(...scaffoldIndex);
+        if (fs.existsSync(scaffoldIndexPath)) {
+            const scaffoldIndexText = fs.readFileSync(scaffoldIndexPath, 'utf8');
+            const scaffoldIndex = JSON.parse(scaffoldIndexText);
+            if (Array.isArray(scaffoldIndex)) {
+                scaffoldIndex.forEach((item) => {
+                    item.folder = scaffoldDirectory;
+                    item.scope = getScopeByType(item.type);
+                });
+                combined.push(...scaffoldIndex);
+            }
         }
+
+        if (fs.existsSync(contentIndexPath)) {
+            const contentIndexText = fs.readFileSync(contentIndexPath, 'utf8');
+            const contentIndex = JSON.parse(contentIndexText);
+            if (Array.isArray(contentIndex)) {
+                contentIndex.forEach((item) => {
+                    item.folder = contentDirectory;
+                    item.scope = getScopeByType(item.type);
+                });
+                combined.push(...contentIndex);
+            }
+        }
+
+        cachedCombinedContentIndex = combined;
+        cachedContentIndexSignature = indexSignature;
     }
 
-    if (fs.existsSync(contentIndexPath)) {
-        const contentIndexText = fs.readFileSync(contentIndexPath, 'utf8');
-        const contentIndex = JSON.parse(contentIndexText);
-        if (Array.isArray(contentIndex)) {
-            contentIndex.forEach((item) => {
-                item.folder = contentDirectory;
-                item.scope = getScopeByType(item.type);
-            });
-            result.push(...contentIndex);
-        }
-    }
-
-    return result.filter((item) => item.scope === scope);
+    return cachedCombinedContentIndex
+        .filter(item => item.scope === scope)
+        .map(item => ({ ...item }));
 }
 
 /**
@@ -1123,20 +1287,6 @@ export function getGlobalTargetByType(type) {
         default:
             return null;
     }
-}
-
-/**
- * Gets the content log from the content log file.
- * @param {string} contentLogPath Path to the content log file
- * @returns {string[]} Array of content log lines
- */
-function getContentLog(contentLogPath) {
-    if (!fs.existsSync(contentLogPath)) {
-        return [];
-    }
-
-    const contentLogText = fs.readFileSync(contentLogPath, 'utf8');
-    return contentLogText.split('\n');
 }
 
 async function downloadChubLorebook(id) {
@@ -1847,6 +1997,7 @@ async function fetchPerchanceAvatar(avatarUrl, isAvatarBase64) {
         } else {
             // use jimp to convert the base64 to PNG if it's not PNG
             console.debug('Perchance character avatar is not PNG, converting to PNG...');
+            const { Jimp, JimpMime } = await loadContentManagerJimp();
             return await Jimp.read(buffer).then(image => image.getBuffer(JimpMime.png));
         }
     }
@@ -1865,6 +2016,7 @@ async function fetchPerchanceAvatar(avatarUrl, isAvatarBase64) {
             console.debug(`Perchance character avatar is not PNG: ${avatarContentType}. Converting to PNG...`);
 
             // use jimp to convert the image to PNG if it's not PNG
+            const { Jimp, JimpMime } = await loadContentManagerJimp();
             return await Jimp.read(avatarBuffer)
                 .then(image => image.getBuffer(JimpMime.png));
         }
