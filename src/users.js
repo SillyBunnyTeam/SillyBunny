@@ -1548,6 +1548,11 @@ async function createBackupArchiveWithArchiver({ files, handle, response, loadAr
                 if (!opened) {
                     continue;
                 }
+                // The client can leave while the file is being opened. Nothing reads or closes the file after that.
+                if (aborted || response.destroyed) {
+                    await opened.fileHandle.close().catch(() => {});
+                    return;
+                }
 
                 // One entry at a time: archiver queues every appended source, so appending the whole list at once
                 // would hold an open descriptor per file and a second copy of the list.

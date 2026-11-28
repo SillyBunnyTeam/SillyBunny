@@ -1711,7 +1711,7 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         });
     });
 
-    describe('a read error in the middle of a file', () => {
+    describe('a backup that stops in the middle', () => {
         const FAIL_AFTER_BYTES = 256 * 1024;
 
         // The failure is injected where the backup reads: it makes the stream of one file fail with EIO once it has
@@ -1834,6 +1834,45 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
             // The backup writes no temporary file, and the failed read leaves no descriptor open.
             expect(fs.readdirSync(userRoot).sort()).toEqual(filesBefore);
             expect(fs.readdirSync(global.DATA_ROOT).sort()).toEqual(rootBefore);
+            expect(openDescriptorsUnder(fs.realpathSync(userRoot))).toEqual([]);
+        });
+
+        test.each([
+            ['streaming path', undefined],
+            ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+        ])('closes the file that was being opened when the client left: %s', async (_label, options) => {
+            const handle = `zip-leave-while-opening-${options ? 'zip64' : 'stream'}-${Date.now()}`;
+            const userRoot = path.join(global.DATA_ROOT, handle);
+            writeFiles(userRoot, {
+                'a-first.json': '{"first":true}',
+                'b-victim.png': crypto.randomBytes(64 * 1024),
+                'c-last.json': '{"last":true}',
+            });
+            const victimPath = path.join(fs.realpathSync(userRoot), 'b-victim.png');
+
+            const output = new PassThrough();
+            output.attachment = () => {};
+            output.resume();
+
+            // The client leaves while the backup is still opening the second file.
+            const realOpen = fs.promises.open;
+            const spy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+                if (String(targetPath) === victimPath) {
+                    output.destroy();
+                    await new Promise(resolve => setImmediate(resolve));
+                }
+                return realOpen(targetPath, ...rest);
+            });
+
+            try {
+                // Whether the call resolves or rejects on a response that is already gone is not what is checked here.
+                await createBackupArchive(handle, output, options).catch(() => {});
+                await new Promise(resolve => setTimeout(resolve, 100));
+            } finally {
+                spy.mockRestore();
+            }
+
+            expect(output.destroyed).toBe(true);
             expect(openDescriptorsUnder(fs.realpathSync(userRoot))).toEqual([]);
         });
     });
