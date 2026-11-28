@@ -327,7 +327,7 @@ export async function getFileAttachment(url) {
         const text = await result.text();
         return text;
     } catch (error) {
-        toastr.error(error, t`Could not download file`);
+        toastr.error(String(error?.message ?? error), t`Could not download file`);
         console.error('Could not download file', error);
     }
 }
@@ -531,6 +531,9 @@ export async function appendFileContent(message, messageText) {
             if (fileText) {
                 fileTexts.push(fileText);
             }
+        }
+        if (!fileTexts.length) {
+            return messageText;
         }
         const mergedFileTexts = fileTexts.join('\n\n') + '\n\n';
         message.extra.fileLength = mergedFileTexts.length;
@@ -1209,6 +1212,10 @@ export async function deleteFileFromServer(url, silent = false) {
  */
 async function openFilePopup(attachment) {
     const fileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; do not open an empty file popup.
+    if (typeof fileText !== 'string') {
+        return;
+    }
 
     const modalTemplate = $('<div><pre><code></code></pre></div>');
     modalTemplate.find('code').addClass('txt').text(fileText);
@@ -1227,6 +1234,10 @@ async function openFilePopup(attachment) {
  */
 async function editAttachment(attachment, source, callback) {
     const originalFileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; saving would replace the original with an empty edit or the text "undefined".
+    if (typeof originalFileText !== 'string') {
+        return;
+    }
     const template = $(await renderExtensionTemplateAsync('attachments', 'notepad'));
 
     let editedFileText = originalFileText;
@@ -1264,6 +1275,10 @@ async function editAttachment(attachment, source, callback) {
  */
 async function downloadAttachment(attachment) {
     const fileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a Blob of [undefined] would download the text "undefined".
+    if (typeof fileText !== 'string') {
+        return;
+    }
     const blob = new Blob([fileText], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1325,6 +1340,10 @@ async function moveAttachment(attachment, source, callback) {
     }
 
     const content = await getFileAttachment(attachment.url);
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a File of [undefined] holds the text "undefined" and the original is deleted first.
+    if (typeof content !== 'string') {
+        return;
+    }
     const file = new File([content], attachment.name, { type: 'text/plain' });
     await deleteAttachment(attachment, source, () => { }, false);
     await uploadFileAttachmentToServer(file, selectedTarget);
