@@ -277,7 +277,7 @@ import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
 import { MARKDOWN_ENGINES, createMarkdownItConverter, normalizeMarkdownEngine } from './scripts/markdown-engine.js';
 import { NOTE_MODULE_NAME, getAuthorsNoteDepth, getAuthorsNotePosition, getAuthorsNoteRole, initAuthorsNote, setFloatingPrompt, shouldWIAddPrompt } from './scripts/authors-note.js';
 import { registerPromptManagerMigration } from './scripts/PromptManager.js';
-import { getRegexedString, regex_placement } from './scripts/extensions/regex/engine.js';
+import { getRegexedString, hasApplicableRegexScripts, regex_placement } from './scripts/extensions/regex/engine.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './scripts/extensions/in-chat-agents/regex-scripts.js';
 import { resolveRegexScriptsForSnapshot } from './scripts/extensions/in-chat-agents/regex-snapshot-store.js';
 import { consolidateCompanionChatHistory, hasCompanionChatHistoryForHiddenHost, selectCompanionChatHistory } from './scripts/extensions/in-chat-agents/companion/companion-shared.js';
@@ -317,7 +317,7 @@ import {
     updatePersonaConnectionsAvatarList,
     isPersonaPanelOpen,
 } from './scripts/personas.js';
-import { getBackgrounds, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
+import { ensureBackgroundsLoaded, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
 import { dismissPreloader, loader } from './scripts/action-loader.js';
 import { BulkEditOverlay } from './scripts/BulkEditOverlay.js';
 import { initTextGenModels } from './scripts/textgen-models.js';
@@ -356,7 +356,8 @@ import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMess
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
 import { initQuickContextSizeEnhancer } from './scripts/quick-context-size-enhancer.js';
-import { applyStreamDomPatch, applyStreamFadeIn } from './scripts/util/stream-fadein.js';
+// SillyBunny: wire incremental block formatter alongside stream DOM patching and tail-only fade-in.
+import { applyStreamDomPatch, applyStreamFadeIn, createIncrementalBlockFormatter } from './scripts/util/stream-fadein.js';
 import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting } from './scripts/reasoning-token-accounting.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
@@ -434,6 +435,7 @@ import {
 import {
     CARD_SCRIPT_MARKER_TAG,
     buildCardScriptToastKey,
+    containsEmbeddedCardScript,
     forgetAllCardScripts,
     getCardScriptSnapshot,
     hasCardScriptToastBeenShown,
@@ -498,16 +500,31 @@ export {
     getMaxPromptTokens as getMaxContextSize,
 };
 
+// SillyBunny: start boot on DOMContentLoaded instead of stalling on window.load (fonts, stylesheets, and splash frames).
 /**
- * Wait for page to load before continuing the app initialization.
+ * Resolves once DOMContentLoaded has fired, which is after the document is parsed and every deferred classic and module script has run.
+ * A module script already sees `readyState === 'interactive'` while that event is still pending, so `readyState` alone cannot tell.
+ * @returns {Promise<void>}
  */
-await new Promise((resolve) => {
-    if (document.readyState === 'complete') {
-        resolve();
-    } else {
-        window.addEventListener('load', resolve);
-    }
-});
+function waitForDomContentLoaded() {
+    return new Promise((resolve) => {
+        if (document.readyState === 'complete') {
+            resolve();
+            return;
+        }
+        if (document.readyState === 'interactive') {
+            // The event has started once its start time is set. Waiting for it then would never end.
+            const navigation = performance.getEntriesByType?.('navigation')?.[0];
+            if (!navigation || navigation.domContentLoadedEventStart > 0) {
+                resolve();
+                return;
+            }
+        }
+        document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+    });
+}
+
+await waitForDomContentLoaded();
 
 // Configure toast library:
 toastr.options = {
@@ -717,6 +734,7 @@ let offscreenChatMessageTracker = null;
 const chatMessageResizeStates = new Map();
 const pendingChatMessageResizeBlocks = new Set();
 let pendingChatMessageResizeFrame = 0;
+let pendingChatMessageResizeViewportRefreshFrame = 0;
 let chatMessageResizeDeliveryViewportState = null;
 
 let dialogueResolve = null;
@@ -891,9 +909,24 @@ export const extension_prompt_roles = {
 
 export const MAX_INJECTION_DEPTH = 10000;
 
+// SillyBunny: consume one-shot early <head> boot prefetches once so runtime retries always hit the server.
+function consumeBootPrefetchResponse(key) {
+    const prefetch = globalThis.__sbBootPrefetch;
+    if (!prefetch || typeof prefetch !== 'object' || !(key in prefetch)) {
+        return null;
+    }
+    const pending = prefetch[key];
+    delete prefetch[key];
+    return pending && typeof pending.then === 'function' ? pending : null;
+}
+
 async function getClientVersion() {
     try {
-        const response = await fetch('/version');
+        const prefetched = consumeBootPrefetchResponse('version');
+        const prefetchedResponse = prefetched ? await prefetched.catch(() => null) : null;
+        const response = (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed)
+            ? prefetchedResponse
+            : await fetch('/version');
         const data = await response.json();
         CLIENT_VERSION = data.agent;
         currentVersion = data.pkgVersion;
@@ -1073,8 +1106,21 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
-        // SillyBunny: recover from server restarts that rotate the CSRF secret without a full page reload.
+        // SillyBunny: recover from server restarts that rotate the CSRF secret without a full page reload,
+        // while consuming the one-shot <head> CSRF prefetch on initial startup when available.
         csrfTokenRefreshPromise = (async () => {
+            const prefetched = consumeBootPrefetchResponse('csrf');
+            if (prefetched) {
+                const prefetchedResponse = await prefetched.catch(() => null);
+                if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
+                    const prefetchedData = await prefetchedResponse.json().catch(() => null);
+                    if (prefetchedData?.token) {
+                        token = prefetchedData.token;
+                        return token;
+                    }
+                }
+            }
+
             const tokenResponse = await fetch('/csrf-token', {
                 cache: 'no-store',
                 credentials: 'same-origin',
@@ -1150,13 +1196,114 @@ export async function pingServer({ allowRecentContact = false, now = Date.now() 
     }
 }
 
+function isLoopbackOrAndroidWebView(hostname = window.location?.hostname, userAgent = navigator.userAgent) {
+    const host = String(hostname || '').trim().toLowerCase();
+    if (
+        host === '127.0.0.1'
+        || host === 'localhost'
+        || host === '::1'
+        || host === '[::1]'
+        || host.endsWith('.localhost')
+    ) {
+        return true;
+    }
+
+    // The wv token marks an Android WebView. Other Android browsers can send Version/4.0 and Chrome/ and are not WebViews.
+    const ua = String(userAgent || '');
+    return /Android/i.test(ua) && /\bwv\b|SillyBunnyAndroid/i.test(ua);
+}
+
+/**
+ * True for a registration of this app's own worker (`/sw.js`), in any state. The origin can hold registrations of other scripts, such as an extension's worker.
+ * @param {ServiceWorkerRegistration} registration
+ * @returns {boolean}
+ */
+function isSillyBunnyServiceWorkerRegistration(registration) {
+    const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+    try {
+        return new URL(worker?.scriptURL ?? '').pathname === '/sw.js';
+    } catch {
+        return false;
+    }
+}
+
+async function retireLoopbackServiceWorkerAndCaches() {
+    try {
+        const controller = navigator.serviceWorker?.controller;
+        if (controller && typeof controller.postMessage === 'function') {
+            if (typeof MessageChannel === 'function') {
+                await new Promise((resolve) => {
+                    let settled = false;
+                    const finish = () => {
+                        if (!settled) {
+                            settled = true;
+                            resolve();
+                        }
+                    };
+                    const timer = globalThis.setTimeout(finish, 1000);
+                    try {
+                        const channel = new MessageChannel();
+                        channel.port1.onmessage = () => {
+                            globalThis.clearTimeout(timer);
+                            finish();
+                        };
+                        controller.postMessage({ type: 'SB_CLEAR_CACHES' }, [channel.port2]);
+                    } catch {
+                        globalThis.clearTimeout(timer);
+                        finish();
+                    }
+                });
+            } else {
+                controller.postMessage({ type: 'SB_CLEAR_CACHES' });
+            }
+        }
+    } catch (error) {
+        console.debug('Could not request active service worker cache clear.', error);
+    }
+
+    try {
+        if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(registrations
+                .filter(isSillyBunnyServiceWorkerRegistration)
+                .map(registration => registration.unregister().catch(() => false)));
+        }
+    } catch (error) {
+        console.debug('Could not unregister loopback service worker.', error);
+    }
+
+    if ('caches' in globalThis) {
+        try {
+            const cacheNames = await caches.keys();
+            const sillyBunnyCaches = cacheNames.filter(name => String(name).startsWith('sillybunny-cache-'));
+            await Promise.all(sillyBunnyCaches.map(name => caches.delete(name).catch(() => false)));
+        } catch (error) {
+            console.debug('Could not purge loopback SillyBunny Cache Storage.', error);
+        }
+    }
+}
+
 function registerSillyBunnyServiceWorker() {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) {
         return;
     }
 
+    // SillyBunny: skip SW registration on loopback and Android WebView to avoid Cache Storage disk thrash
+    // and renderer memory overhead; silently retire any legacy SW and sillybunny-cache-* entries during idle.
+    if (isLoopbackOrAndroidWebView()) {
+        const cleanup = () => {
+            void retireLoopbackServiceWorkerAndCaches();
+        };
+        if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(cleanup, { timeout: 5000 });
+        } else {
+            window.setTimeout(cleanup, 1500);
+        }
+        return;
+    }
+
     const register = () => {
-        navigator.serviceWorker.register('/sw.js?v=20260622g', { updateViaCache: 'none' }).then((registration) => {
+        navigator.serviceWorker.register('/sw.js?v=20261124a', { updateViaCache: 'none' }).then((registration) => {
             return registration.update().catch((error) => {
                 console.warn('Failed to update SillyBunny service worker.', error);
             });
@@ -1204,6 +1351,101 @@ function rememberBootSurface() {
     }
 }
 
+let clearActiveBootApiPrefetch = null;
+
+function beginBootApiPrefetch() {
+    if (typeof globalThis.fetch !== 'function') {
+        return () => {};
+    }
+
+    const baseFetch = globalThis.fetch.bind(globalThis);
+    const pendingByRoute = new Map();
+    const registerPrefetch = (key, promise) => {
+        pendingByRoute.set(key, Promise.resolve(promise).catch(() => null));
+    };
+
+    // SillyBunny: kick off independent startup reads in parallel once CSRF resolves,
+    // while keeping exact application and event order when each subsystem awaits them.
+    const prefetchedLang = consumeBootPrefetchResponse('lang');
+    registerPrefetch('GET:/locales/lang.json', prefetchedLang ?? baseFetch('/locales/lang.json'));
+    registerPrefetch('POST:/api/secrets/read', baseFetch('/api/secrets/read', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+    registerPrefetch('POST:/api/settings/get', baseFetch('/api/settings/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({}),
+        cache: 'no-cache',
+    }));
+    registerPrefetch('POST:/api/avatars/get', baseFetch('/api/avatars/get', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+    registerPrefetch('POST:/api/characters/all', baseFetch('/api/characters/all', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({}),
+    }));
+    registerPrefetch('POST:/api/groups/all', baseFetch('/api/groups/all', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+
+    const domainInvalidators = [
+        ['/api/secrets/', '/api/secrets/read', 'POST:/api/secrets/read'],
+        ['/api/settings/', '/api/settings/get', 'POST:/api/settings/get'],
+        ['/api/avatars/', '/api/avatars/get', 'POST:/api/avatars/get'],
+        ['/api/characters/', '/api/characters/all', 'POST:/api/characters/all'],
+        ['/api/groups/', '/api/groups/all', 'POST:/api/groups/all'],
+    ];
+
+    const wrappedFetch = async (input, init) => {
+        if (pendingByRoute.size > 0 && (typeof input === 'string' || input instanceof URL)) {
+            let pathname = '';
+            try {
+                pathname = new URL(String(input), window.location?.origin || 'http://localhost').pathname;
+            } catch {
+                pathname = '';
+            }
+            const method = String(init?.method || 'GET').toUpperCase();
+            const key = `${method}:${pathname}`;
+
+            if (pendingByRoute.has(key)) {
+                const pending = pendingByRoute.get(key);
+                pendingByRoute.delete(key);
+                const prefetchedResponse = await pending;
+                if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
+                    return prefetchedResponse;
+                }
+            } else if (method !== 'GET' && pathname) {
+                for (const [prefix, readPath, cacheKey] of domainInvalidators) {
+                    if (pathname.startsWith(prefix) && pathname !== readPath) {
+                        pendingByRoute.delete(cacheKey);
+                    }
+                }
+            }
+        }
+
+        return baseFetch(input, init);
+    };
+
+    globalThis.fetch = wrappedFetch;
+    clearActiveBootApiPrefetch = () => {
+        pendingByRoute.clear();
+    };
+
+    return () => {
+        pendingByRoute.clear();
+        if (clearActiveBootApiPrefetch) {
+            clearActiveBootApiPrefetch = null;
+        }
+        if (globalThis.fetch === wrappedFetch) {
+            globalThis.fetch = baseFetch;
+        }
+    };
+}
+
 //MARK: firstLoadInit
 async function firstLoadInit() {
     // SillyBunny: boot timing mark; the other three live in sillybunny-boot-marks.js, sillybunny-splash.js and sillybunny-boot-guard.js.
@@ -1211,8 +1453,12 @@ async function firstLoadInit() {
     // SillyBunny: `.splash-screen` is the boot guard's "the app is booting" marker. It is added here
     // rather than in index.html so a bundle that never runs still surfaces the 25s boot failure.
     document.querySelector('#preloader .sb-boot-splash')?.classList.add('splash-screen');
+    let restoreBootFetch = null;
     try {
+        // SillyBunny: kick off /version alongside /csrf-token before authenticated startup fetches begin.
+        const clientVersionPromise = getClientVersion();
         await refreshCsrfToken();
+        restoreBootFetch = beginBootApiPrefetch();
 
         registerPromptManagerMigration();
         initDomHandlers();
@@ -1235,7 +1481,7 @@ async function firstLoadInit() {
         applyBrowserFixes();
         // SillyBunny: version data and localized secret controls are independent startup reads.
         await Promise.all([
-            getClientVersion(),
+            clientVersionPromise,
             (async () => {
                 await initSecrets();
                 await readSecretState();
@@ -1262,7 +1508,10 @@ async function firstLoadInit() {
         initTags();
         initBookmarks();
         scheduleDeferredStartupStylesheets();
-        await dismissPreloader();
+        // SillyBunny: start the splash fade-out without stalling getCharacters() or APP_READY on CSS transitionend.
+        void dismissPreloader();
+        // SillyBunny: /bg, the background gallery and APP_READY handlers read this list, so boot awaits it before APP_INITIALIZED; the request runs beside the avatar and character reads.
+        const backgroundsLoad = ensureBackgroundsLoaded();
         await getUserAvatars(true, user_avatar);
         await getCharacters();
         // SillyBunny: convert opt-in legacy tag folders once, after characters and groups exist to classify tag_map keys.
@@ -1277,7 +1526,7 @@ async function firstLoadInit() {
             tagFilterType: FILTER_TYPES.TAG,
             notify: () => globalThis.toastr?.info?.(t`Your tag folders are now folders. Manage them from Manage Folders in the Characters menu.`),
         });
-        await getBackgrounds();
+        await backgroundsLoad;
         await initTokenizers();
         initBackgrounds();
         initAuthorsNote();
@@ -1306,6 +1555,8 @@ async function firstLoadInit() {
         initSwipePicker();
         addDebugFunctions();
         doDailyExtensionUpdatesCheck();
+        restoreBootFetch?.();
+        restoreBootFetch = null;
         await eventSource.emit(event_types.APP_INITIALIZED);
         await fixViewport();
         await eventSource.emit(event_types.APP_READY);
@@ -1316,7 +1567,8 @@ async function firstLoadInit() {
         toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md
         throw error;
     } finally {
-        await dismissPreloader();
+        restoreBootFetch?.();
+        void dismissPreloader();
     }
 }
 
@@ -2107,10 +2359,11 @@ async function getExistingCharacterChats(characterId, fileName = '') {
         return [];
     }
 
+    // SillyBunny: request simple metadata so chat selection does not read and parse every chat file on the server.
     const response = await fetch('/api/characters/chats', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName }),
+        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName, simple: true }),
     });
 
     if (!response.ok) {
@@ -2216,10 +2469,11 @@ export async function deleteCharacterChatByName(characterId, fileName) {
     }
 
     if (fileName === character.chat) {
+        // SillyBunny: use simple listing so deleting one chat does not trigger parallel full-file reads of all remaining chats.
         const chatsResponse = await fetch('/api/characters/chats', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ avatar_url: character.avatar }),
+            body: JSON.stringify({ avatar_url: character.avatar, simple: true }),
         });
         const chats = Object.values(await chatsResponse.json());
         chats.sort((a, b) => sortMoments(timestampToMoment(a.last_mes), timestampToMoment(b.last_mes)));
@@ -2691,29 +2945,78 @@ function waitForNextFrame() {
     return new Promise(resolve => requestAnimationFrame(() => resolve()));
 }
 
-function getChatRenderLifecycleRolloutQueryValue() {
-    try {
-        return new URLSearchParams(globalThis.location?.search ?? '').get(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY);
-    } catch {
-        return null;
-    }
+let cachedLifecycleRolloutSearch = null;
+let cachedLifecycleRolloutQueryValue = null;
+let cachedLifecycleRolloutStorageLoaded = false;
+let cachedLifecycleRolloutStorageValue = null;
+const cachedLifecycleRolloutByRoute = new Map();
+
+function resetChatRenderLifecycleRolloutCache() {
+    cachedLifecycleRolloutSearch = null;
+    cachedLifecycleRolloutQueryValue = null;
+    cachedLifecycleRolloutStorageLoaded = false;
+    cachedLifecycleRolloutStorageValue = null;
+    cachedLifecycleRolloutByRoute.clear();
 }
 
-function getChatRenderLifecycleRolloutStorage() {
-    try {
-        return globalThis.localStorage ?? null;
-    } catch {
-        return null;
-    }
+globalThis.__sbResetChatRenderLifecycleRolloutCache = resetChatRenderLifecycleRolloutCache;
+if (typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('storage', (event) => {
+        if (!event || !event.key || event.key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) {
+            resetChatRenderLifecycleRolloutCache();
+        }
+    });
 }
+
+function getChatRenderLifecycleRolloutQueryValue() {
+    const search = String(globalThis.location?.search ?? '');
+    if (search === cachedLifecycleRolloutSearch) {
+        return cachedLifecycleRolloutQueryValue;
+    }
+
+    cachedLifecycleRolloutSearch = search;
+    try {
+        cachedLifecycleRolloutQueryValue = search
+            ? new URLSearchParams(search).get(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY)
+            : null;
+    } catch {
+        cachedLifecycleRolloutQueryValue = null;
+    }
+    cachedLifecycleRolloutByRoute.clear();
+    return cachedLifecycleRolloutQueryValue;
+}
+
+function getChatRenderLifecycleRolloutStorageValue() {
+    if (!cachedLifecycleRolloutStorageLoaded) {
+        cachedLifecycleRolloutStorageLoaded = true;
+        try {
+            cachedLifecycleRolloutStorageValue = globalThis.localStorage?.getItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) ?? null;
+        } catch {
+            cachedLifecycleRolloutStorageValue = null;
+        }
+    }
+    return cachedLifecycleRolloutStorageValue;
+}
+
+const cachedLifecycleRolloutStorageReader = Object.freeze({
+    getItem: (key) => (key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY ? getChatRenderLifecycleRolloutStorageValue() : null),
+});
 
 function isChatRenderLifecycleRolloutEnabled(route = null) {
-    // SillyBunny: explicit overrides remain global; defaults are per-route for one-route-at-a-time rollout.
-    return resolveChatRenderLifecycleRollout({
-        queryValue: getChatRenderLifecycleRolloutQueryValue(),
+    // SillyBunny: memoize rollout evaluation per route so scroll, stream, and resize hot paths avoid URLSearchParams and localStorage reads.
+    const queryValue = getChatRenderLifecycleRolloutQueryValue();
+    const cacheKey = route ?? '';
+    if (cachedLifecycleRolloutByRoute.has(cacheKey)) {
+        return cachedLifecycleRolloutByRoute.get(cacheKey);
+    }
+
+    const enabled = resolveChatRenderLifecycleRollout({
+        queryValue,
         route,
-        storage: getChatRenderLifecycleRolloutStorage(),
+        storage: cachedLifecycleRolloutStorageReader,
     }).enabled;
+    cachedLifecycleRolloutByRoute.set(cacheKey, enabled);
+    return enabled;
 }
 
 function captureVisibleChatMessageAnchor() {
@@ -2782,7 +3085,8 @@ function applyStreamingVisibleWrite(messageId, {
         // SillyBunny: only format the surviving frame write, after checking its message/run ownership.
         const formattedText = formatText();
         if (shouldUseStreamFadeIn) {
-            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn });
+            // SillyBunny: forward isFinal so final render collapses temporary .text_segment spans for full DOM parity.
+            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn, isFinal });
         } else if (!isFinal) {
             applyStreamDomPatch(messageTextDom, formattedText);
         } else {
@@ -2792,7 +3096,9 @@ function applyStreamingVisibleWrite(messageId, {
 
     if (messageTimerDom instanceof HTMLElement) {
         messageTimerDom.textContent = timePassed.timerValue;
-        messageTimerDom.title = timePassed.timerTitle;
+        if (isFinal || timePassed.timerTitle) {
+            messageTimerDom.title = timePassed.timerTitle;
+        }
     }
 
     onRendered?.(performance.now() - renderStartedAt);
@@ -2815,9 +3121,14 @@ function getObservedElementHeight(element, entry = null) {
 }
 
 function captureChatMessageResizeViewportState() {
+    const isNearBottom = isChatScrolledNearBottom();
+    // SillyBunny: skip visible anchor scanning while pinned near the bottom during active streaming.
+    const anchor = isNearBottom && streamingProcessor && !streamingProcessor.isFinished
+        ? null
+        : captureVisibleChatMessageAnchor();
     return {
-        anchor: captureVisibleChatMessageAnchor(),
-        isNearBottom: isChatScrolledNearBottom(),
+        anchor,
+        isNearBottom,
     };
 }
 
@@ -2843,7 +3154,7 @@ function captureChatMessageResizeState(element, entry = null, viewportState = ca
     };
 }
 
-function refreshChatMessageResizeState(element, metadata, entry = null, viewportState = undefined) {
+function refreshChatMessageResizeState(element, metadata, entry = null, viewportState = captureChatMessageResizeDeliveryViewportState()) {
     if (!metadata) {
         return;
     }
@@ -2856,16 +3167,28 @@ function refreshObservedChatMessageResizeViewportStates() {
         return;
     }
 
-    const viewportState = captureChatMessageResizeViewportState();
+    // SillyBunny: coalesce high-frequency scroll events to one viewport capture per animation frame.
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        return;
+    }
 
-    for (const [element, metadata] of chatMessageResizeStates) {
-        if (!element.isConnected) {
-            unobserveChatMessageResizeBlock(element);
-            continue;
+    pendingChatMessageResizeViewportRefreshFrame = requestAnimationFrame(() => {
+        pendingChatMessageResizeViewportRefreshFrame = 0;
+        if (chatMessageResizeStates.size === 0) {
+            return;
         }
 
-        Object.assign(metadata, viewportState);
-    }
+        const viewportState = captureChatMessageResizeViewportState();
+
+        for (const [element, metadata] of chatMessageResizeStates) {
+            if (!element.isConnected) {
+                unobserveChatMessageResizeBlock(element);
+                continue;
+            }
+
+            Object.assign(metadata, viewportState);
+        }
+    });
 }
 
 function isActiveStreamingMessageResizeBlock(element) {
@@ -3026,6 +3349,10 @@ function disposeChatMessageResizeObserver() {
     if (pendingChatMessageResizeFrame) {
         cancelAnimationFrame(pendingChatMessageResizeFrame);
         pendingChatMessageResizeFrame = 0;
+    }
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        cancelAnimationFrame(pendingChatMessageResizeViewportRefreshFrame);
+        pendingChatMessageResizeViewportRefreshFrame = 0;
     }
 
     pendingChatMessageResizeBlocks.clear();
@@ -4299,6 +4626,24 @@ export async function sendTextareaMessage() {
     return generation;
 }
 
+// SillyBunny: shared by prepareMessageDisplayText and the streaming block-format check, so both pick the same regex placement.
+function getDisplayRegexPlacement(messageId, isUser, isReasoning) {
+    try {
+        if (isReasoning) {
+            return regex_placement.REASONING;
+        }
+        if (isUser) {
+            return regex_placement.USER_INPUT;
+        } else if (chat[messageId]?.extra?.type === 'narrator') {
+            return regex_placement.SLASH_COMMAND;
+        } else {
+            return regex_placement.AI_OUTPUT;
+        }
+    } catch {
+        return regex_placement.AI_OUTPUT;
+    }
+}
+
 // SillyBunny: Extracted message text preparation from messageFormatting for mobile streaming performance.
 // Allows plain-text preview rendering without full markdown/sanitizer pipeline on Android.
 function prepareMessageDisplayText(mes, ch_name, isSystem, isUser, messageId, isReasoning = false) {
@@ -4336,24 +4681,7 @@ function prepareMessageDisplayText(mes, ch_name, isSystem, isUser, messageId, is
     }
 
     if (!isSystem) {
-        const getRegexPlacement = () => {
-            try {
-                if (isReasoning) {
-                    return regex_placement.REASONING;
-                }
-                if (isUser) {
-                    return regex_placement.USER_INPUT;
-                } else if (chat[messageId]?.extra?.type === 'narrator') {
-                    return regex_placement.SLASH_COMMAND;
-                } else {
-                    return regex_placement.AI_OUTPUT;
-                }
-            } catch {
-                return regex_placement.AI_OUTPUT;
-            }
-        };
-
-        const regexPlacement = getRegexPlacement();
+        const regexPlacement = getDisplayRegexPlacement(messageId, isUser, isReasoning);
         const depth = getNonSystemMessageDepth(chat, resolvedMessageId);
         const agentRegexScripts = resolveRegexScriptsForSnapshot(chatMessage?.extra?.inChatAgents);
 
@@ -4445,9 +4773,11 @@ function sanitizeMessageHtml(mes, sanitizerOverrides = {}) {
  *   overrides. Merged on top of the default config.
  * @param {boolean} [isReasoning=false] - Whether the message is reasoning/thinking
  *   output (affects regex placement and some display rules).
+ * @param {((html: string) => void) | null} [onConvertedHtml=null] - SillyBunny: receives the HTML string that
+ *   goes into the sanitizer, before it runs. The streaming renderer uses it to check that a block stands alone.
  * @returns {string} Sanitized HTML string ready to assign to `innerHTML`.
  */
-export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false) {
+export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false, onConvertedHtml = null) {
     if (!mes) {
         return '';
     }
@@ -4528,12 +4858,7 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
         mes = mes.replaceAll('\\begin{align*}', '$$');
         mes = mes.replaceAll('\\end{align*}', '$$');
         mes = converter.makeHtml(mes);
-
-        mes = mes.replace(/<code(.*)>[\s\S]*?<\/code>/g, function (match) {
-            // Firefox creates extra newlines from <br>s in code blocks, so we replace them before converting newlines to <br>s.
-            return match.replace(/\n/gm, '\u0000');
-        });
-        mes = mes.replace(/\u0000/g, '\n'); // Restore converted newlines
+        // SillyBunny: removed redundant \n -> \0 -> \n code-block round-trip regex.
         mes = mes.trim();
 
         mes = mes.replace(/<code(.*)>[\s\S]*?<\/code>/g, function (match) {
@@ -4552,7 +4877,75 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
     mes = restoreOocBlocksForDisplay(mes, oocBlocks);
     // SillyBunny: card script detection - see #94.
     mes = markCardScriptHtml(mes, messageId, originalMessageHtml);
+    onConvertedHtml?.(mes);
     return sanitizeMessageHtml(mes, sanitizerOverrides);
+}
+
+// SillyBunny: DOMPurify parses each formatted block as a document of its own. A block that starts with one of
+// these elements gets the head insertion modes: `noscript` loses its wrapper and shows its content, `frameset`
+// replaces the body while the parser still allows it, and a `style` element is dropped as head content. Inside the
+// body of the whole message the same markup is parsed as body content. `encodeStyleTags` turns `<style>` with
+// content into `custom-style`, so only a `style` that it leaves alone (attributes, or no content) is listed.
+const STREAMING_PARSE_START_TAG_RE = /<\s*(?:noscript\b|frameset\b|style(?:[\s/]|><\/style))/i;
+
+// SillyBunny: with `encode_tags` on, `messageFormatting` keeps a `>` that follows `^` or `\n\s*`. A block that
+// starts with indentation and `>` has its `\n` in the block before it, so alone its `>` is encoded and the
+// quote is lost.
+const STREAMING_INDENTED_QUOTE_RE = /\n[^\S\n]+>/;
+
+/**
+ * SillyBunny: decides whether the streaming renderer may format the settled blocks of a message on their own.
+ * Every step of {@link messageFormatting} that reads text outside one block makes the answer `null`: regex
+ * scripts, extension hooks, prompt-bias stripping, the one-time replacement of a reasoning marker, and card
+ * script capture. So does text whose parse or encoding depends on where its block starts: `noscript`,
+ * `frameset` and unencoded `style` elements, and an indented `>` while `encode_tags` is on. The result is
+ * re-read on every tick, so a change in these settings during the stream switches that stream to whole-message
+ * formatting for as long as it holds.
+ * @param {string} source Message text that the next render formats
+ * @param {number} messageId Index of the message in the chat array
+ * @param {string} name Character name of the message
+ * @param {boolean} isSystem Whether the message is a system message
+ * @param {boolean} isUser Whether the message was sent by the user
+ * @returns {string | null} A key for everything else that shapes the formatted output (a different key means
+ *   that formatted blocks must be formatted again), or `null` when the whole message has to be formatted at once
+ */
+function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isUser) {
+    if (isSystem || isUser || messageId === 0 || MessageFormatter.hasHooks() || containsEmbeddedCardScript(source)) {
+        return null;
+    }
+    if (STREAMING_PARSE_START_TAG_RE.test(source) || (power_user.encode_tags && STREAMING_INDENTED_QUOTE_RE.test(source))) {
+        return null;
+    }
+    // Showdown joins lists, tables and loose text across blank lines in ways that the block scan does not follow.
+    if (normalizeMarkdownEngine(power_user.markdown_engine) !== MARKDOWN_ENGINES.MARKDOWN_IT) {
+        return null;
+    }
+
+    const placement = getDisplayRegexPlacement(messageId, isUser, false);
+    const depth = getNonSystemMessageDepth(chat, Number(messageId));
+    if (hasApplicableRegexScripts(placement, { isMarkdown: true, depth })) {
+        return null;
+    }
+    if (resolveRegexScriptsForSnapshot(chat[messageId]?.extra?.inChatAgents).length > 0) {
+        return null;
+    }
+    if (!power_user.show_user_prompt_bias && getEffectivePromptBias()) {
+        return null;
+    }
+    for (const marker of [power_user.reasoning?.prefix, power_user.reasoning?.suffix]) {
+        if (marker && marker.trim().length > 0 && source.includes(marker)) {
+            return null;
+        }
+    }
+
+    return [
+        messageId, name,
+        power_user.auto_fix_generated_markdown ? 1 : 0,
+        power_user.encode_tags ? 1 : 0,
+        power_user.allow_name2_display ? 1 : 0,
+        isExternalMediaAllowed() ? 1 : 0,
+        power_user.markdown_escape_strings ?? '',
+    ].join('\0');
 }
 
 function notifyCardScriptStripped(messageElement, messageId) {
@@ -5271,26 +5664,123 @@ export function appendMediaToMessage(mes, messageElement, scrollBehavior = SCROL
     });
 }
 
+const HLJS_AUTO_LANGUAGE_CANDIDATES = Object.freeze([
+    'javascript', 'typescript', 'python', 'json', 'bash', 'xml', 'html',
+    'css', 'markdown', 'yaml', 'sql', 'c', 'cpp', 'csharp', 'java', 'go', 'rust',
+]);
+const HLJS_LARGE_UNLABELED_BLOCK_CHARS = 2048;
+let cachedHljsAutoSubset = null;
+let codeBlockHighlightObserver = null;
+const pendingCodeBlockHighlights = new Set();
+let codeBlockPrintListenerAttached = false;
+
+function getHljsAutoLanguageSubset() {
+    if (!cachedHljsAutoSubset) {
+        cachedHljsAutoSubset = typeof hljs?.getLanguage === 'function'
+            ? HLJS_AUTO_LANGUAGE_CANDIDATES.filter(lang => Boolean(hljs.getLanguage(lang)))
+            : [...HLJS_AUTO_LANGUAGE_CANDIDATES];
+    }
+    return cachedHljsAutoSubset;
+}
+
+function highlightCodeElementNow(codeEl) {
+    if (!(codeEl instanceof HTMLElement) || codeEl.dataset.sbHighlighted === 'true') {
+        return;
+    }
+    pendingCodeBlockHighlights.delete(codeEl);
+    codeEl.dataset.sbHighlighted = 'true';
+    const existingCopy = codeEl.querySelector(':scope > .code-copy');
+    existingCopy?.remove();
+    try {
+        const isNoHighlight = codeEl.classList.contains('nohighlight') || /\blang(?:uage)?-nohighlight\b/i.test(codeEl.className);
+        const hasExplicitLang = /\blang(?:uage)?-[\w-]+/i.test(codeEl.className);
+        const rawCode = codeEl.textContent ?? '';
+        if (!isNoHighlight && !hasExplicitLang && rawCode.length > HLJS_LARGE_UNLABELED_BLOCK_CHARS && typeof hljs?.highlightAuto === 'function') {
+            // SillyBunny: cap auto-detection on >2 KB unlabeled blocks to common languages instead of scanning 192 grammars.
+            const result = hljs.highlightAuto(rawCode, getHljsAutoLanguageSubset());
+            codeEl.innerHTML = result.value;
+            codeEl.classList.add('hljs');
+            if (result.language) {
+                codeEl.classList.add(`language-${result.language}`);
+            }
+        } else {
+            hljs.highlightElement(codeEl);
+        }
+    } finally {
+        if (existingCopy) {
+            codeEl.appendChild(existingCopy);
+        }
+    }
+}
+
+function flushPendingCodeBlockHighlights() {
+    for (const codeEl of Array.from(pendingCodeBlockHighlights)) {
+        pendingCodeBlockHighlights.delete(codeEl);
+        codeBlockHighlightObserver?.unobserve(codeEl);
+        if (codeEl.isConnected) {
+            highlightCodeElementNow(codeEl);
+        }
+    }
+}
+
+function scheduleCodeElementHighlight(codeEl) {
+    if (!(codeEl instanceof HTMLElement) || codeEl.dataset.sbHighlighted === 'true') {
+        return;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+        highlightCodeElementNow(codeEl);
+        return;
+    }
+    if (!codeBlockHighlightObserver) {
+        codeBlockHighlightObserver = new IntersectionObserver((entries, observer) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting && entry.target instanceof HTMLElement) {
+                    observer.unobserve(entry.target);
+                    pendingCodeBlockHighlights.delete(entry.target);
+                    highlightCodeElementNow(entry.target);
+                }
+            }
+        }, { rootMargin: '300px 0px' });
+    }
+    if (!codeBlockPrintListenerAttached && typeof window.addEventListener === 'function') {
+        codeBlockPrintListenerAttached = true;
+        window.addEventListener('beforeprint', flushPendingCodeBlockHighlights);
+    }
+    pendingCodeBlockHighlights.add(codeEl);
+    codeBlockHighlightObserver.observe(codeEl);
+    if (!codeEl.isConnected) {
+        requestAnimationFrame(() => {
+            if (!codeEl.isConnected && pendingCodeBlockHighlights.has(codeEl)) {
+                pendingCodeBlockHighlights.delete(codeEl);
+                codeBlockHighlightObserver?.unobserve(codeEl);
+                highlightCodeElementNow(codeEl);
+            }
+        });
+    }
+}
+
 export function addCopyToCodeBlocks(messageElement) {
     const codeBlocks = $(messageElement).find('pre code');
     for (let i = 0; i < codeBlocks.length; i++) {
+        const codeEl = codeBlocks.get(i);
         // SillyBunny: metadata-only refreshes keep the code node and its existing copy handler.
-        if (codeBlocks.get(i).querySelector(':scope > .code-copy')) {
+        if (codeEl.querySelector(':scope > .code-copy')) {
             continue;
         }
-        hljs.highlightElement(codeBlocks.get(i));
         const copyButton = document.createElement('i');
         copyButton.classList.add('fa-solid', 'fa-copy', 'code-copy', 'interactable');
         copyButton.title = 'Copy code';
-        codeBlocks.get(i).appendChild(copyButton);
+        codeEl.appendChild(copyButton);
         copyButton.addEventListener('click', function (e) {
             e.stopPropagation();
         });
         copyButton.addEventListener('pointerup', async function () {
-            const text = codeBlocks.get(i).textContent;
+            const text = codeEl.textContent;
             await copyText(text);
             toastr.info(t`Copied!`, '', { timeOut: 2000 });
         });
+        // SillyBunny: defer syntax highlighting for offscreen code blocks via IntersectionObserver.
+        scheduleCodeElementHighlight(codeEl);
     }
 }
 
@@ -5498,17 +5988,16 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         'type': mes.extra?.type ?? '',
     });
 
-    const viewportAvatarImg = isMobile() ? mobileAvatarImg : originalAvatarImg;
+    // SillyBunny: render viewport-sized thumbnails on both mobile and desktop chat rows while preserving originalAvatarImg for click-to-zoom.
+    const viewportAvatarImg = isMobile() ? mobileAvatarImg : avatarImg;
     const viewportThumbnailSrc = isMobile() ? mobileAvatarImg : avatarImg;
 
     if (messageElement[0] instanceof HTMLElement) {
         const avatarCssUrl = `url("${String(viewportAvatarImg).replace(/(["\\])/g, '\\$1')}")`;
         const thumbnailAvatarCssUrl = `url("${String(viewportThumbnailSrc).replace(/(["\\])/g, '\\$1')}")`;
-        const originalAvatarCssUrl = `url("${String(originalAvatarImg).replace(/(["\\])/g, '\\$1')}")`;
         messageElement[0].style.setProperty('--sb-message-avatar', avatarCssUrl);
         messageElement[0].style.setProperty('--mes-avatar-url', avatarCssUrl);
         messageElement[0].style.setProperty('--mes-avatar-thumb-url', thumbnailAvatarCssUrl);
-        messageElement[0].style.setProperty('--mes-avatar-original-url', originalAvatarCssUrl);
     }
 
     messageElement.find('.avatar img').attr({
@@ -5516,7 +6005,7 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         'data-thumbnail-src': viewportThumbnailSrc,
         'data-original-src': originalAvatarImg,
         decoding: 'async',
-        loading: messageId > 8 ? 'lazy' : 'eager',
+        loading: (chat.length - 1 - messageId) > 8 ? 'lazy' : 'eager',
     });
     messageElement.find('.ch_name .name_text').text(mes.name);
     messageElement.find('.timestamp').text(timestamp).attr('title', `${mes.extra?.api ? mes.extra.api + ' - ' : ''}${mes.extra?.model ?? ''}`);
@@ -5712,17 +6201,39 @@ export function formatCharacterAvatar(characterAvatar) {
  * console.log(timerValue); // 1.2s
  * console.log(timerTitle); // Generation queued: 12:34:56 7 Jan 2021\nReply received: 12:34:57 7 Jan 2021\nTime to generate: 1.2 seconds\nToken rate: 5 t/s
  */
-function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningDuration = null, timeToFirstToken = null, reasoningTokens = null) {
+function parseTimerEpochMs(value) {
+    if (value instanceof Date) {
+        return value.getTime();
+    }
+    if (typeof value === 'number') {
+        return value;
+    }
+    const parsed = Date.parse(String(value));
+    return Number.isNaN(parsed) ? moment(value).valueOf() : parsed;
+}
+
+function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningDuration = null, timeToFirstToken = null, reasoningTokens = null, { includeTitle = true } = {}) {
     if (!gen_started || !gen_finished) {
         return {};
     }
 
-    const dateFormat = 'HH:mm:ss D MMM YYYY';
-    const start = moment(gen_started);
-    const finish = moment(gen_finished);
-    const seconds = finish.diff(start, 'seconds', true);
-    const totalCompletionTokens = getPositiveTokenCount(tokenCount) + getPositiveTokenCount(reasoningTokens);
+    // SillyBunny: use lightweight numeric diff during live streaming and defer moment() tooltip formatting until finalization.
+    const startMs = parseTimerEpochMs(gen_started);
+    const finishMs = parseTimerEpochMs(gen_finished);
+    const seconds = (finishMs - startMs) / 1000;
+    if (isNaN(seconds) || seconds < 0) {
+        return { timerValue: '', timerTitle: '' };
+    }
+
     const timerValue = `${seconds.toFixed(1)}s`;
+    if (!includeTitle) {
+        return { timerValue, timerTitle: '' };
+    }
+
+    const dateFormat = 'HH:mm:ss D MMM YYYY';
+    const start = moment(startMs);
+    const finish = moment(finishMs);
+    const totalCompletionTokens = getPositiveTokenCount(tokenCount) + getPositiveTokenCount(reasoningTokens);
     const timerTitle = [
         `Generation queued: ${start.format(dateFormat)}`,
         `Reply received: ${finish.format(dateFormat)}`,
@@ -5731,10 +6242,6 @@ function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningD
         reasoningDuration > 0 ? `Time to think: ${reasoningDuration / 1000} seconds` : '',
         totalCompletionTokens > 0 ? `Token rate: ${Number(totalCompletionTokens / seconds).toFixed(3)} t/s` : '',
     ].filter(x => x).join('\n').trim();
-
-    if (isNaN(seconds) || seconds < 0) {
-        return { timerValue: '', timerTitle };
-    }
 
     return { timerValue, timerTitle };
 }
@@ -5873,6 +6380,9 @@ export function substituteParamsExtended(content, additionalMacro = {}, postProc
  * @param {(x: string) => string} [postProcessFn] - Post-processing function for each substituted macro.
  * @returns {string} The string with substituted parameters.
  */
+// SillyBunny: fast check for legacy angle-bracket macros so plain strings skip environment construction and regex loops.
+const LEGACY_ANGLE_MACRO_PATTERN = /<(?:USER|BOT|CHAR|GROUP|CHARIFNOTGROUP)>/i;
+
 export function substituteParamsLegacy(content, _name1, _name2, _original, _group, _replaceCharacterCard = true, additionalMacro = {}, postProcessFn = (x) => x) {
     if (!content) {
         return '';
@@ -5889,6 +6399,11 @@ export function substituteParamsLegacy(content, _name1, _name2, _original, _grou
             dynamicMacros: additionalMacro ?? {},
             postProcessFn: postProcessFn ?? ((x) => x),
         });
+    }
+
+    // SillyBunny: plain strings with no curly or legacy angle-bracket macros cannot change during evaluation.
+    if (typeof content === 'string' && !content.includes('{{') && !(content.includes('<') && LEGACY_ANGLE_MACRO_PATTERN.test(content))) {
+        return content;
     }
 
     // Try to roughly detect experimental macro features to show the onboarding if needed.
@@ -6041,6 +6556,11 @@ export function substituteParams(content, options = {}) {
     // Keep the new macro engine behind a feature switch for now
     if (!power_user?.experimental_macro_engine) {
         return substituteParamsLegacy(content, options.name1Override, options.name2Override, options.original, options.groupOverride, options.replaceCharacterCard, options.dynamicMacros, options.postProcessFn);
+    }
+
+    // SillyBunny: skip building the macro environment and lexing plain text when no macro syntax or custom processor applies.
+    if (MacroEngine.canFastReturnPlainText(content)) {
+        return content;
     }
 
     const ctx = /** @type {import('./scripts/macros/engine/MacroEnvBuilder.js').MacroEnvRawContext} */ ({
@@ -6765,6 +7285,9 @@ class StreamingProcessor {
         /** @type {string?} Latest reasoning received from the stream, applied on UI ticks */
         this.pendingReasoning = null;
         this.streamingRenderDurationMs = 0;
+        // SillyBunny: per-stream incremental block formatting cache (cleared on finish/stop/error/context change).
+        this.incrementalBlockFormatter = null;
+        this.incrementalBlockFormatterKey = null;
     }
 
     #isCurrent(messageId = this.messageId, allowStopped = false) {
@@ -7003,17 +7526,22 @@ class StreamingProcessor {
                         'send_date': chat[messageId].send_date,
                         'gen_started': chat[messageId].gen_started,
                         'gen_finished': chat[messageId].gen_finished,
-                        'extra': structuredClone(chat[messageId].extra),
+                        // SillyBunny: shallow-copy extra on intermediate streaming ticks; deep-clone once on isFinal.
+                        'extra': isFinal ? structuredClone(chat[messageId].extra) : { ...chat[messageId].extra },
                     };
                 }
             }
 
             const isAndroidStreamingPreview = isAndroidStreamingPlatform(globalThis.navigator);
+            // SillyBunny: with iOS WebKit reduced streaming work on, a frame that costs more than the budget gets the plain-text preview.
+            const isIOSWebKitPreview = typeof isIOSWebKitPlatform === 'function' && isIOSWebKitPlatform(globalThis.navigator);
             const shouldUseAndroidBasicMarkdown = power_user.android_streaming_basic_markdown && isAndroidStreamingPreview;
             const shouldUsePlainTextPreview = shouldUsePlainTextStreamingPreview({
                 isFinal,
                 isReducedDomWork: shouldReduceIntermediateStreamingWork,
                 isAndroidPlatform: isAndroidStreamingPreview,
+                isIOSWebKit: isIOSWebKitPreview,
+                renderDurationMs: this.streamingRenderDurationMs,
                 isImpersonate,
                 useBasicMarkdown: shouldUseAndroidBasicMarkdown,
             });
@@ -7023,6 +7551,18 @@ class StreamingProcessor {
                 && shouldUseAndroidBasicMarkdown;
 
             const { name, is_system, is_user } = chat[messageId];
+            // SillyBunny: reuse sanitized HTML of settled prefix blocks during live streaming; run full-document pass on isFinal.
+            const formatKey = `${messageId}\0${name}\0${is_system ? 1 : 0}\0${is_user ? 1 : 0}`;
+            if (this.incrementalBlockFormatterKey !== formatKey) {
+                this.incrementalBlockFormatter?.reset?.();
+                this.incrementalBlockFormatter = typeof createIncrementalBlockFormatter === 'function'
+                    ? createIncrementalBlockFormatter(
+                        (block, hooks) => messageFormatting(block, name, is_system, is_user, messageId, {}, false, hooks?.onConvertedHtml),
+                        { getSignature: source => getStreamingBlockFormatSignature(source, messageId, name, is_system, is_user) },
+                    )
+                    : null;
+                this.incrementalBlockFormatterKey = formatKey;
+            }
             const formatText = () => {
                 const preparedPreview = shouldUsePlainTextPreview || shouldUseBasicMarkdown
                     ? prepareMessageDisplayText(processedText, name, is_system, is_user, messageId, false)
@@ -7030,8 +7570,8 @@ class StreamingProcessor {
                 const previewText = preparedPreview?.mes ?? processedText;
                 const markdownText = isFinal ? processedText : balanceStreamingMarkdown(processedText);
 
-                return shouldUsePlainTextPreview || shouldUseBasicMarkdown
-                    ? formatMobileStreamingPreview(
+                if (shouldUsePlainTextPreview || shouldUseBasicMarkdown) {
+                    return formatMobileStreamingPreview(
                         shouldUseBasicMarkdown ? balanceStreamingMarkdown(previewText) : previewText,
                         {
                             useBasicMarkdown: shouldUseBasicMarkdown,
@@ -7039,10 +7579,16 @@ class StreamingProcessor {
                             converter,
                             sanitizeHtml: sanitizeMessageHtml,
                         },
-                    )
-                    : messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
+                    );
+                }
+
+                if (this.incrementalBlockFormatter) {
+                    return this.incrementalBlockFormatter.format(markdownText, { isFinal });
+                }
+
+                return messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
             };
-            const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken, currentReasoningTokens);
+            const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken, currentReasoningTokens, { includeTitle: isFinal });
             this.#queueStreamingVisibleWrite({
                 messageId,
                 write: {
@@ -7067,7 +7613,7 @@ class StreamingProcessor {
             });
 
             if (!shouldReduceIntermediateStreamingWork) {
-                this.setFirstSwipe(messageId);
+                this.setFirstSwipe(messageId, { isFinal });
             }
         }
 
@@ -7100,6 +7646,7 @@ class StreamingProcessor {
         // SillyBunny: the reply is finished, so the server must no longer replace this message.
         delete this.message?.extra?.[GENERATION_PLACEHOLDER_KEY];
         await this.onProgressStreaming(messageId, text, true);
+        this.incrementalBlockFormatter?.reset?.();
         if (!this.#isCurrent(messageId)) return;
         const messageElement = chatElement.find(`.mes[mesid="${messageId}"]`);
         const message = chat[messageId];
@@ -7182,6 +7729,7 @@ class StreamingProcessor {
         this.abortController.abort();
         this.isStopped = true;
         this.isFinished = true;
+        this.incrementalBlockFormatter?.reset?.();
 
         this.markUIGenStopped({ emitGenerationEnded: false, emitGenerationStopped: true });
 
@@ -7192,16 +7740,21 @@ class StreamingProcessor {
         }
     }
 
-    setFirstSwipe(messageId) {
+    setFirstSwipe(messageId, { isFinal = true } = {}) {
         if (!this.#isCurrent(messageId, true)) return;
         if (this.type !== 'swipe' && this.type !== 'impersonate') {
             if (Array.isArray(chat[messageId].swipes) && chat[messageId].swipes.length === 1 && chat[messageId].swipe_id === 0) {
                 chat[messageId].swipes[0] = chat[messageId].mes;
+                // SillyBunny: avoid deep-cloning message.extra on every intermediate stream tick; finalize syncs the full clone.
+                const existingSwipeInfo = chat[messageId].swipe_info[0];
+                const shouldDeepClone = !existingSwipeInfo || this.isFinished || this.isStopped || this.isCancelled;
                 chat[messageId].swipe_info[0] = {
                     'send_date': chat[messageId].send_date,
                     'gen_started': chat[messageId].gen_started,
                     'gen_finished': chat[messageId].gen_finished,
-                    'extra': structuredClone(chat[messageId].extra),
+                    'extra': (shouldDeepClone || isFinal)
+                        ? structuredClone(chat[messageId].extra)
+                        : { ...(chat[messageId].extra ?? {}) },
                 };
             }
         }
@@ -7214,6 +7767,7 @@ class StreamingProcessor {
 
         this.isStopped = true;
         this.isCancelled = true;
+        this.incrementalBlockFormatter?.reset?.();
         this.abortController.abort();
     }
 
@@ -7225,6 +7779,7 @@ class StreamingProcessor {
      * @returns {Promise<void>}
      */
     async finalizeStoppedMessage() {
+        this.incrementalBlockFormatter?.reset?.();
         const messageId = this.messageId;
         if (this.type === 'impersonate' || messageId < 0 || !this.#isOriginMessage(messageId)) return;
         // SillyBunny: the user stopped the reply, so the server must no longer replace this message.
@@ -9253,6 +9808,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
+                // SillyBunny: keep only the latest prompt snapshots inline so extracted VM test harnesses need no extra import.
+                if (itemizedPrompts.length > 500) {
+                    itemizedPrompts.splice(0, itemizedPrompts.length - 500);
+                }
             }
             // SillyBunny: mark itemizedPrompts dirty only when a prompt snapshot is written.
             if (typeof markItemizedPromptsDirty === 'function') {
@@ -12415,8 +12974,7 @@ export async function refreshCharacterAvatar(avatarKey) {
         refreshedImages++;
     }
 
-    const viewportAvatarCssUrl = `url("${String(isMobile() ? cacheBustedMobileThumbnailUrl : cacheBustedFullAvatarUrl).replace(/(["\\])/g, '\\$1')}")`;
-    const originalAvatarCssUrl = `url("${String(cacheBustedFullAvatarUrl).replace(/(["\\])/g, '\\$1')}")`;
+    const viewportAvatarCssUrl = `url("${String(isMobile() ? cacheBustedMobileThumbnailUrl : cacheBustedThumbnailUrl).replace(/(["\\])/g, '\\$1')}")`;
 
     for (const messageElement of document.querySelectorAll('.mes')) {
         if (!(messageElement instanceof HTMLElement)) {
@@ -12434,7 +12992,6 @@ export async function refreshCharacterAvatar(avatarKey) {
 
         messageElement.style.setProperty('--sb-message-avatar', viewportAvatarCssUrl);
         messageElement.style.setProperty('--mes-avatar-url', viewportAvatarCssUrl);
-        messageElement.style.setProperty('--mes-avatar-original-url', originalAvatarCssUrl);
     }
 
     console.debug(`Refreshed ${refreshedImages} avatar images for ${avatarKey}`);
@@ -12978,7 +13535,7 @@ export async function getSettings() {
     if (data.result != 'file not find' && data.settings) {
         settings = JSON.parse(data.settings);
         // SillyBunny: the loaded text, before the page changes the objects that it parses into.
-        settingsSync.remember(settingsSync.getFingerprint(data.settings));
+        settingsSync.remember(await settingsSync.getFingerprint(data.settings));
         lastServerSettingsVersion = normalizeSettingsVersion(settings._version);
         settingsConflictReloadRequired = false;
         settingsConflictPromptDismissed = false;
@@ -13087,7 +13644,7 @@ export async function getSettings() {
                 return;
             }
             settings.extension_settings = seedQuickImageGenFirstRun(settings.extension_settings); // SillyBunny: keep the Quick Image Gen setup wizard from stacking under the first-run dialog.
-            await loadExtensionSettings(settings, isVersionChanged, enableAutoUpdate);
+            await loadExtensionSettings(settings, isVersionChanged, enableAutoUpdate, data);
             await eventSource.emit(event_types.EXTENSION_SETTINGS_LOADED);
             applyPowerUserSettings();
         } else {
@@ -13104,6 +13661,7 @@ export async function getSettings() {
         firstRun = !!settings.firstRun;
 
         if (firstRun) {
+            clearActiveBootApiPrefetch?.();
             await dismissPreloader();
             await doOnboarding(user_avatar);
             firstRun = false;
@@ -13188,7 +13746,8 @@ async function saveSettingsInner(loopCounter = 0) {
         const body = JSON.stringify(payload);
         // SillyBunny: a page that changed nothing sends no request. Every boot saves, and the server refuses that save
         // from a page whose settings another tab or device changed since this page loaded them.
-        const fingerprint = settingsSync.getFingerprint(body);
+        // The digest is of `body`, not of the live objects, so that it matches what the server receives even when the digest is awaited.
+        const fingerprint = await settingsSync.getFingerprint(body);
         if (settingsSync.isSynced(fingerprint)) {
             settings = payload;
             await eventSource.emit(event_types.SETTINGS_UPDATED);
@@ -16416,6 +16975,12 @@ export async function importCharacterChat(formData, { refresh = true } = {}) {
 
     if (fetchResult.ok) {
         const data = await fetchResult.json();
+        // SillyBunny: invalidate the shared chat-list cache when character chats are imported without emitting CHAT_CREATED.
+        if ((data.res || (Array.isArray(data?.fileNames) && data.fileNames.length > 0))
+            && typeof globalThis.window?.dispatchEvent === 'function'
+            && typeof globalThis.CustomEvent === 'function') {
+            globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-list-mutated', { detail: { reason: 'import' } }));
+        }
         if (data.res && refresh) {
             await displayPastChats();
         }
@@ -18417,7 +18982,10 @@ jQuery(async function () {
     chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
     chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
     chatElementScroll.addEventListener('pointerup', () => { lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
-    document.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
+    // SillyBunny: attach non-passive wheel routing only to flanking shell chrome so #chat stays compositor-scrolled.
+    for (const chromeId of ['top-bar', 'form_sheld']) {
+        document.getElementById(chromeId)?.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
+    }
     setupMobileChatViewportObserver(markMobileViewportScroll);
 
     const chatScrollHandler = function () {
@@ -18799,7 +19367,7 @@ jQuery(async function () {
                 await displayPastChats();
                 if (!fromSlashCommand) {
                     // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close.
-                    openChatHistoryDialog();
+                    await openChatHistoryDialog();
                 }
             }
         } else if (id == 'option_start_new_chat') {
@@ -18961,8 +19529,13 @@ jQuery(async function () {
             for (let i = (chat.length - 1); i >= this_del_mes; i--) {
                 deleteItemizedPromptForMessage(i);
             }
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).nextAll('div').remove();
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).remove();
+            const firstDeleted = chatElement.find(`.mes[mesid="${this_del_mes}"]`);
+            const followingDeleted = firstDeleted.nextAll('div');
+            // SillyBunny: detach resize observers before bulk message removal so detached DOM nodes are not retained.
+            unobserveChatMessageResize(firstDeleted);
+            unobserveChatMessageResize(followingDeleted);
+            followingDeleted.remove();
+            firstDeleted.remove();
             chat.length = this_del_mes;
             chat_metadata.tainted = true;
             // SillyBunny: this shrink is the user's own deletion, not an accidental overwrite.

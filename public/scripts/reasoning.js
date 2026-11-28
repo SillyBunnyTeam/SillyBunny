@@ -359,6 +359,31 @@ export function isHiddenReasoningModel() {
  * @param {boolean} [options.reset=false] - Whether to reset state, and not take the current mess properties (for example when swiping)
  */
 export function updateReasoningUI(messageIdOrElement, { reset = false } = {}) {
+    // SillyBunny: skip ReasoningHandler construction, formatting and morphdom for plain messages with no reasoning.
+    if (!reset) {
+        const messageElement = typeof messageIdOrElement === 'number'
+            ? document.querySelector(`#chat [mesid="${messageIdOrElement}"]`)
+            : messageIdOrElement instanceof HTMLElement
+                ? messageIdOrElement
+                : $(messageIdOrElement)[0];
+        const messageId = Number(messageElement?.getAttribute?.('mesid'));
+        const message = !isNaN(messageId) ? chat[messageId] : null;
+        const extra = message?.extra;
+        if (message && !extra?.reasoning && !extra?.reasoning_duration && !extra?.reasoning_display_text
+            && !messageElement.classList.contains('reasoning')
+            && !messageElement.dataset.reasoningState) {
+            const details = messageElement.querySelector('.mes_reasoning_details');
+            if (details) {
+                if (details.dataset.state !== ReasoningState.None) {
+                    details.dataset.state = ReasoningState.None;
+                }
+                if (details.dataset.hasContent) {
+                    delete details.dataset.hasContent;
+                }
+            }
+            return;
+        }
+    }
     const handler = new ReasoningHandler();
     handler.initHandleMessage(messageIdOrElement, { reset });
 }
@@ -381,6 +406,9 @@ export const ReasoningState = {
  * This class is used inside the {@link StreamingProcessor} to manage reasoning states and UI updates.
  */
 export class ReasoningHandler {
+    // SillyBunny: enforce at most one active lazy-render toggle listener per <details> element across handler instances.
+    /** @type {WeakMap<HTMLDetailsElement, { handler: ReasoningHandler, listener: () => void }>} */
+    static #activeToggleListeners = new WeakMap();
     /** @type {boolean} True if the model supports reasoning, but hides the reasoning output */
     #isHiddenReasoningModel;
     /** @type {boolean} True if the handler is currently handling a manual parse of reasoning blocks */
@@ -391,6 +419,25 @@ export class ReasoningHandler {
     #activeStreamingTemplate = null;
     /** @type {number} Last time the live reasoning body was rendered */
     #lastReasoningDomRenderAt = 0;
+    /** @type {string?} Last raw reasoning text passed through regex replacement */
+    #lastRawReasoningInput = null;
+    /** @type {string?} Last regexed reasoning text produced by updateReasoning */
+    #lastRegexedReasoning = null;
+    /** @type {string?} Last reasoning text written to the DOM */
+    #lastRenderedReasoningText = null;
+    /** @type {HTMLElement?} Content element that received the last rendered reasoning text */
+    #lastRenderedReasoningDom = null;
+    /** @type {boolean} Whether the last rendered reasoning text was rendered as final */
+    #lastRenderedReasoningFinal = false;
+    // SillyBunny: track deferred closed-reasoning renders so collapsed <details> panels skip live DOM work.
+    /** @type {boolean} Whether unrendered reasoning content is waiting for expand or finish */
+    #hasPendingReasoningRender = false;
+    /** @type {number?} Message ID associated with the pending reasoning render */
+    #pendingRenderMessageId = null;
+    /** @type {HTMLDetailsElement?} Details element currently bound with a lazy-render toggle listener */
+    #boundToggleDetails = null;
+    /** @type {(() => void)?} Bound toggle listener reference */
+    #boundToggleListener = null;
 
     /**
      * @param {Date?} [timeStarted=null] - When the generation started
@@ -434,6 +481,10 @@ export class ReasoningHandler {
         this.state = promptReasoning.prefixIncomplete ? ReasoningState.None : ReasoningState.Done;
         this.startTime = this.initialTime;
         this.endTime = promptReasoning.prefixDuration ? new Date(this.initialTime.getTime() + promptReasoning.prefixDuration) : null;
+        this.#lastRawReasoningInput = null;
+        this.#lastRegexedReasoning = null;
+        this.#lastRenderedReasoningText = null;
+        this.#lastRenderedReasoningDom = null;
     }
 
     /**
@@ -502,6 +553,14 @@ export class ReasoningHandler {
             this.#isParsingReasoning = false;
             this.#parsingReasoningMesStartIndex = null;
             this.#activeStreamingTemplate = null;
+            this.#lastRawReasoningInput = null;
+            this.#lastRegexedReasoning = null;
+            this.#lastRenderedReasoningText = null;
+            this.#lastRenderedReasoningDom = null;
+            this.#lastRenderedReasoningFinal = false;
+            this.#hasPendingReasoningRender = false;
+            this.#pendingRenderMessageId = null;
+            this.#detachToggleListener();
         }
 
         this.updateDom(messageId);
@@ -552,7 +611,17 @@ export class ReasoningHandler {
         const extra = chat[messageId].extra;
 
         const reasoningChanged = extra.reasoning !== reasoning;
-        this.reasoning = getRegexedString(reasoning ?? '', regex_placement.REASONING);
+        // SillyBunny: avoid re-running reasoning regexes when the raw input is unchanged or was already regexed in this tick.
+        const rawInput = reasoning ?? '';
+        if (rawInput === this.#lastRawReasoningInput && this.#lastRegexedReasoning !== null) {
+            this.reasoning = this.#lastRegexedReasoning;
+        } else if (rawInput === this.#lastRegexedReasoning) {
+            this.reasoning = this.#lastRegexedReasoning;
+        } else {
+            this.reasoning = getRegexedString(rawInput, regex_placement.REASONING);
+            this.#lastRawReasoningInput = rawInput;
+            this.#lastRegexedReasoning = this.reasoning;
+        }
 
         this.type = (this.#isParsingReasoning || this.#parsingReasoningMesStartIndex) ? ReasoningType.Parsed : ReasoningType.Model;
 
@@ -681,7 +750,15 @@ export class ReasoningHandler {
         if (this.state === ReasoningState.Thinking) {
             this.state = this.#isHiddenReasoningModel ? ReasoningState.Hidden : ReasoningState.Done;
             this.updateReasoning(messageId, null, { persist: true });
+            // SillyBunny: a closed panel is not rendered while the reasoning streams, so the final render comes
+            // before the event, and a listener that reads `.mes_reasoning` sees the finished text.
+            this.updateDom(messageId);
+            const renderedState = this.state;
+            const renderedReasoning = this.reasoningDisplayText ?? this.reasoning;
             await eventSource.emit(event_types.STREAM_REASONING_DONE, this.reasoning, this.getDuration(), messageId, this.state);
+            if (this.state === renderedState && (this.reasoningDisplayText ?? this.reasoning) === renderedReasoning) {
+                return;
+            }
         }
 
         this.updateDom(messageId);
@@ -726,26 +803,30 @@ export class ReasoningHandler {
         const hasReasoningContent = Boolean(String(rawReasoning ?? '').trim());
         setDatasetProperty(this.messageReasoningDetailsDom, 'hasContent', hasReasoningContent ? 'true' : null);
 
-        // SillyBunny: mobile browsers can force-reload under reasoning-heavy streams if we
-        // format and morph a growing hidden reasoning block on every live tick.
+        // SillyBunny: universal zero-work closed reasoning — while <details> is collapsed during active thinking,
+        // skip messageFormatting / DOMPurify / segmentation / morphdom on all platforms and render
+        // lazily on toggle expand or once on finish(), attaching a toggle listener only while deferred.
         if (shouldRenderReasoning) {
-            // SillyBunny: throttle live reasoning DOM work on reduced platforms so large
-            // hidden reasoning blocks do not cause aggressive repaint or reload loops.
-            const reasoning = trimSpaces(this.reasoningDisplayText ?? this.reasoning);
-            const displayReasoning = messageFormatting(reasoning, '', false, false, messageId, {}, true);
-
-            if (power_user.stream_fade_in) {
-                applyStreamFadeIn(this.messageReasoningContentDom, displayReasoning, {
-                    bypassFadeIn: shouldReduceStreamingDomWork(navigatorRef, {
-                        iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
-                        androidEnabled: power_user.android_disable_stream_fade_in,
-                    }),
+            ReasoningHandler.#detachAnyToggleListener(this.messageReasoningDetailsDom);
+            this.#detachToggleListener();
+            if (hasReasoningContent || this.messageReasoningContentDom.childNodes.length > 0) {
+                this.#renderReasoningBody(messageId, now, navigatorRef, {
+                    isFinal: this.state !== ReasoningState.Thinking,
                 });
             } else {
-                applyStreamDomPatch(this.messageReasoningContentDom, displayReasoning);
+                this.#hasPendingReasoningRender = false;
+                setDatasetProperty(this.messageReasoningDetailsDom, 'reasoningPendingRender', null);
             }
-
-            this.#lastReasoningDomRenderAt = now;
+        } else if (hasReasoningContent) {
+            this.#hasPendingReasoningRender = true;
+            this.#pendingRenderMessageId = messageId;
+            setDatasetProperty(this.messageReasoningDetailsDom, 'reasoningPendingRender', 'true');
+            this.#ensureToggleListener(messageId);
+        } else {
+            this.#hasPendingReasoningRender = false;
+            setDatasetProperty(this.messageReasoningDetailsDom, 'reasoningPendingRender', null);
+            ReasoningHandler.#detachAnyToggleListener(this.messageReasoningDetailsDom);
+            this.#detachToggleListener();
         }
 
         // Update tooltip for hidden reasoning edit
@@ -764,6 +845,135 @@ export class ReasoningHandler {
     }
 
     /**
+     * Detaches any active lazy-render toggle listener currently registered on `details`.
+     * @param {HTMLDetailsElement?} details
+     */
+    static #detachAnyToggleListener(details) {
+        if (!details) {
+            return;
+        }
+        const active = ReasoningHandler.#activeToggleListeners.get(details);
+        if (active) {
+            if (typeof details.removeEventListener === 'function') {
+                details.removeEventListener('toggle', active.listener);
+            }
+            ReasoningHandler.#activeToggleListeners.delete(details);
+            if (active.handler.#boundToggleDetails === details) {
+                active.handler.#boundToggleDetails = null;
+                active.handler.#boundToggleListener = null;
+            }
+        }
+    }
+
+    /**
+     * Detaches this handler's lazy-render toggle listener if currently attached.
+     * @param {HTMLDetailsElement?} [details]
+     */
+    #detachToggleListener(details = this.#boundToggleDetails) {
+        if (!details) {
+            return;
+        }
+        const active = ReasoningHandler.#activeToggleListeners.get(details);
+        if (active && active.handler === this) {
+            if (typeof details.removeEventListener === 'function') {
+                details.removeEventListener('toggle', active.listener);
+            }
+            ReasoningHandler.#activeToggleListeners.delete(details);
+        } else if (this.#boundToggleDetails === details && this.#boundToggleListener && typeof details.removeEventListener === 'function') {
+            details.removeEventListener('toggle', this.#boundToggleListener);
+        }
+        if (this.#boundToggleDetails === details) {
+            this.#boundToggleDetails = null;
+            this.#boundToggleListener = null;
+        }
+    }
+
+    /**
+     * Renders the latest reasoning body into `.mes_reasoning` and clears any pending marker.
+     * @param {number} messageId Message ID
+     * @param {number} [now] Current timestamp
+     * @param {Navigator} [navigatorRef] Navigator reference
+     * @param {object} [options]
+     * @param {boolean} [options.isFinal=false] Whether reasoning has finished and spans should collapse
+     */
+    #renderReasoningBody(messageId, now = Date.now(), navigatorRef = globalThis.navigator, { isFinal = false } = {}) {
+        const reasoning = trimSpaces(this.reasoningDisplayText ?? this.reasoning);
+        // SillyBunny: completed reasoning must not re-format and morphdom on every subsequent prose tick.
+        // The final render stays distinct from a live render of the same text, because it collapses the fade-in spans.
+        const reasoningBodyUnchanged = this.#lastRenderedReasoningDom === this.messageReasoningContentDom
+            && this.#lastRenderedReasoningText === reasoning
+            && this.#lastRenderedReasoningFinal === isFinal;
+        if (!reasoningBodyUnchanged) {
+            const displayReasoning = messageFormatting(reasoning, '', false, false, messageId, {}, true);
+
+            if (power_user.stream_fade_in) {
+                applyStreamFadeIn(this.messageReasoningContentDom, displayReasoning, {
+                    bypassFadeIn: shouldReduceStreamingDomWork(navigatorRef, {
+                        iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
+                        androidEnabled: power_user.android_disable_stream_fade_in,
+                    }),
+                    isFinal,
+                });
+            } else {
+                applyStreamDomPatch(this.messageReasoningContentDom, displayReasoning);
+            }
+
+            this.#lastRenderedReasoningText = reasoning;
+            this.#lastRenderedReasoningDom = this.messageReasoningContentDom;
+            this.#lastRenderedReasoningFinal = isFinal;
+            this.#lastReasoningDomRenderAt = now;
+        }
+
+        this.#hasPendingReasoningRender = false;
+        setDatasetProperty(this.messageReasoningDetailsDom, 'reasoningPendingRender', null);
+        ReasoningHandler.#detachAnyToggleListener(this.messageReasoningDetailsDom);
+        this.#detachToggleListener();
+    }
+
+    /**
+     * Attaches a `toggle` listener to the current `<details>` element ONLY while deferred
+     * reasoning content is pending, superseding any stale listener from prior handlers.
+     * @param {number} messageId Message ID
+     */
+    #ensureToggleListener(messageId) {
+        const details = this.messageReasoningDetailsDom;
+        this.#pendingRenderMessageId = messageId;
+
+        if (!this.#hasPendingReasoningRender || !details || typeof details.addEventListener !== 'function') {
+            return;
+        }
+
+        const existing = ReasoningHandler.#activeToggleListeners.get(details);
+        if (existing?.handler === this) {
+            return;
+        }
+
+        ReasoningHandler.#detachAnyToggleListener(details);
+        this.#detachToggleListener();
+
+        const onToggle = () => {
+            if (!details.open || !this.#hasPendingReasoningRender) {
+                return;
+            }
+            if (ReasoningHandler.#activeToggleListeners.get(details)?.handler !== this) {
+                return;
+            }
+            const targetMessageId = this.#pendingRenderMessageId ?? Number(this.messageDom?.getAttribute('mesid'));
+            if (!Number.isFinite(targetMessageId)) {
+                return;
+            }
+            this.#renderReasoningBody(targetMessageId, Date.now(), globalThis.navigator, {
+                isFinal: this.state !== ReasoningState.Thinking,
+            });
+        };
+
+        details.addEventListener('toggle', onToggle);
+        ReasoningHandler.#activeToggleListeners.set(details, { handler: this, listener: onToggle });
+        this.#boundToggleDetails = details;
+        this.#boundToggleListener = onToggle;
+    }
+
+    /**
      * Finds and caches reasoning-related DOM elements for the given message.
      *
      * @param {number} messageId - The ID of the message to cache the DOM elements for
@@ -771,7 +981,12 @@ export class ReasoningHandler {
     #checkDomElements(messageId) {
         // Make sure we reset dom elements if we are checking for a different message (shouldn't happen, but be sure)
         if (this.messageDom !== null && this.messageDom.getAttribute('mesid') !== messageId.toString()) {
+            // SillyBunny: clear cached reasoning child references and toggle binding when switching messages.
+            this.#detachToggleListener();
             this.messageDom = null;
+            this.messageReasoningDetailsDom = null;
+            this.messageReasoningContentDom = null;
+            this.messageReasoningHeaderDom = null;
         }
 
         // Cache the DOM elements once

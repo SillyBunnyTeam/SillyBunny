@@ -13,6 +13,9 @@ let PromptArrayItemForRawPromptDisplay;
 let priorPromptArrayItemForRawPromptDisplay;
 
 const promptStorage = localforage.createInstance({ name: 'SillyTavern_Prompts' });
+// SillyBunny: bound retained prompt snapshots per chat so a chat with thousands of generations does not pin them all in memory and IndexedDB.
+// A set is kept for the Prompt Itemization button of its message, so the bound is a count that covers every generated message of a long chat.
+export const MAX_ITEMIZED_PROMPTS = 500;
 export let itemizedPrompts = [];
 // SillyBunny: track whether itemizedPrompts changed for the currently loaded chat so pre-send saves skip redundant IDB writes.
 let itemizedPromptsDirty = false;
@@ -34,6 +37,18 @@ export function isItemizedPromptsDirty() {
 }
 
 /**
+ * Keeps only the most recent itemized prompt snapshots in place.
+ * @param {Array<object>} [list=itemizedPrompts] Prompt snapshot array
+ * @returns {Array<object>} Trimmed array
+ */
+export function trimItemizedPrompts(list = itemizedPrompts) {
+    if (Array.isArray(list) && list.length > MAX_ITEMIZED_PROMPTS) {
+        list.splice(0, list.length - MAX_ITEMIZED_PROMPTS);
+    }
+    return list;
+}
+
+/**
  * Gets the itemized prompts for a chat.
  * @param {string} chatId Chat ID to load
  */
@@ -48,11 +63,17 @@ export async function loadItemizedPrompts(chatId) {
 
         itemizedPrompts = await promptStorage.getItem(chatId);
 
-        if (!itemizedPrompts) {
+        let trimmedOnLoad = false;
+        if (!Array.isArray(itemizedPrompts)) {
             itemizedPrompts = [];
+        } else {
+            const storedCount = itemizedPrompts.length;
+            trimItemizedPrompts(itemizedPrompts);
+            trimmedOnLoad = itemizedPrompts.length !== storedCount;
         }
 
-        itemizedPromptsDirty = false;
+        // A list that was cut to the bound differs from the stored one, so the next save must write it.
+        itemizedPromptsDirty = trimmedOnLoad;
         itemizedPromptsLoadedChatId = chatId;
 
         await eventSource.emit(event_types.ITEMIZED_PROMPTS_LOADED, { chatId: chatId });
@@ -80,6 +101,7 @@ export async function saveItemizedPrompts(chatId, { force = false } = {}) {
             return;
         }
 
+        trimItemizedPrompts(itemizedPrompts);
         await promptStorage.setItem(chatId, itemizedPrompts);
         if (chatId === itemizedPromptsLoadedChatId || itemizedPromptsLoadedChatId === null) {
             itemizedPromptsDirty = false;
