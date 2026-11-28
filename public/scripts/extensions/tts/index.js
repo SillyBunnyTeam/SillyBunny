@@ -6,7 +6,6 @@ import { power_user } from '../../power-user.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
-import { debounce_timeout } from '../../constants.js';
 import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashCommandEnumValue.js';
 import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
 import { POPUP_TYPE, callGenericPopup } from '../../popup.js';
@@ -93,7 +92,7 @@ function createTtsVoiceMapInitializer(initialize) {
     let currentPromise = null;
     let unrestrictedRequested = false;
     let requestedSpeakers = new Set();
-    return function requestVoiceMapInitialization(unrestricted = false, speakers = []) {
+    function requestVoiceMapInitialization(unrestricted = false, speakers = []) {
         unrestrictedRequested ||= Boolean(unrestricted);
         for (const speaker of Array.isArray(speakers) ? speakers : []) {
             const name = String(speaker || '').trim();
@@ -113,7 +112,10 @@ function createTtsVoiceMapInitializer(initialize) {
             });
         }
         return currentPromise;
-    };
+    }
+    // SillyBunny: processTtsQueue() holds a job while this promise is in flight.
+    requestVoiceMapInitialization.pending = () => currentPromise;
+    return requestVoiceMapInitialization;
 }
 
 let voiceMapEntries = [];
@@ -829,6 +831,10 @@ const ttsJobQueue = [];
 /** @type {TtsMessage|null} */
 let currentTtsJob = null; // Null if nothing is currently being processed
 
+// SillyBunny: longest time processTtsQueue() keeps a job queued for an in-flight voice map init.
+const VOICE_MAP_HOLD_TIMEOUT = 10000;
+const voiceMapWakeupAttachedPromises = new WeakSet();
+
 function scheduleTtsQueueWakeup() {
     // SimpleMutex releases isBusy inside a `finally`; a microtask can run before
     // that release and get swallowed. A macrotask is guaranteed to observe it.
@@ -1001,6 +1007,28 @@ async function processTtsQueue() {
     // Called each moduleWorker iteration to pull chat messages from queue
     if (currentTtsJob || ttsJobQueue.length <= 0 || audioPaused) {
         return;
+    }
+
+    // SillyBunny: keep a job whose speaker has no voice yet in the queue while a voice map init runs. moduleWorker() awaits
+    // this function under a SimpleMutex, so awaiting the init here would stop processAudioJobQueue(), and a chat switch
+    // during the wait would narrate the old chat's job in the new chat.
+    const nextJob = ttsJobQueue[0];
+    const pendingVoiceMapInit = requestVoiceMapInitialization.pending();
+    if (nextJob && pendingVoiceMapInit && !hasVoiceMapForSpeaker(nextJob.name)) {
+        const now = Date.now();
+        if (typeof nextJob._voiceMapWaitStartedAt !== 'number') {
+            nextJob._voiceMapWaitStartedAt = now;
+        }
+        if (now - nextJob._voiceMapWaitStartedAt < VOICE_MAP_HOLD_TIMEOUT) {
+            if (!voiceMapWakeupAttachedPromises.has(pendingVoiceMapInit)) {
+                voiceMapWakeupAttachedPromises.add(pendingVoiceMapInit);
+                pendingVoiceMapInit.catch(() => {}).finally(() => {
+                    scheduleTtsQueueWakeup();
+                });
+            }
+            return;
+        }
+        console.warn(`TTS: voice map initialisation exceeded ${VOICE_MAP_HOLD_TIMEOUT}ms; proceeding with narration`);
     }
 
     console.debug('New message found, running TTS');
@@ -1528,11 +1556,34 @@ export function saveTtsProviderSettings() {
 // voiceMap Handling //
 //###################//
 
+/**
+ * Bounded wait for a voice map re-initialisation.
+ *
+ * Chat change listeners run one after another, so this wait delays the whole chat switch when a
+ * provider is slow or unreachable. Keep it short: the initialisation keeps running afterwards,
+ * and narration waits for it before looking up a voice.
+ */
+const VOICE_MAP_INIT_TIMEOUT = 3000;
+
+/**
+ * Waits for an in-flight voice map initialisation, bounded so an unresponsive provider cannot
+ * hang a chat switch forever.
+ * @param {Promise<void>} voiceMapInit Promise returned by initVoiceMap()
+ * @returns {Promise<boolean>} True when the initialisation completed within the timeout
+ */
+async function waitForVoiceMapInit(voiceMapInit) {
+    const completed = voiceMapInit.then(() => true);
+    const timedOut = delay(VOICE_MAP_INIT_TIMEOUT).then(() => false);
+    return Promise.race([completed, timedOut]);
+}
+
 async function onChatChanged() {
     await onGenerationEnded();
     resetTtsPlayback();
     const voiceMapInit = initVoiceMap();
-    await Promise.race([voiceMapInit, delay(debounce_timeout.relaxed)]);
+    if (!await waitForVoiceMapInit(voiceMapInit)) {
+        console.warn(`TTS: voice map initialisation exceeded ${VOICE_MAP_INIT_TIMEOUT}ms, it continues in the background`);
+    }
     lastMessage = null;
 }
 
