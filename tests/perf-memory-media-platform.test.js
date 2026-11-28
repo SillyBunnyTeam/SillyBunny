@@ -45,6 +45,7 @@ import {
 import getResponseCompressionMiddleware, {
     compressZstdBuffer,
     isZstdSupported,
+    MAX_ACCEPT_ENCODING_LENGTH,
     negotiateCompressionEncoding,
     parseAcceptEncoding,
     shouldCompressResponse,
@@ -805,6 +806,187 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         expect(negotiateCompressionEncoding('br;q=0.8, zstd')).toBe('zstd');
         expect(negotiateCompressionEncoding('br;q=0.8, zstd;q=0.9, gzip;q=0.7')).toBe('zstd');
         expect(negotiateCompressionEncoding('zstd')).toBe('zstd');
+    });
+
+    // Each row: a weight parameter and the weight that parseAcceptEncoding() reads from it. A plain decimal
+    // from 0 to 1 gives the number that negotiator (`parseFloat` of the text after `=`) gives. `Q=` and
+    // spaces around `=` are read here and ignored by negotiator, which takes them as weight 1.
+    const READ_WEIGHT_ROWS = [
+        ['q=0', 0],
+        ['q=1', 1],
+        ['q=0.5', 0.5],
+        ['q=1.0', 1],
+        ['q=0.001', 0.001],
+        ['q=1.000', 1],
+        ['q=.5', 0.5],
+        ['q=0.12345', 0.12345],
+        ['q=1.0000', 1],
+        ['q=1.', 1],
+        ['q=0.', 0],
+        ['q=00.5', 0.5],
+        ['q= 0.8', 0.8],
+        ['q = 0.8', 0.8],
+        ['q =0.8', 0.8],
+        ['Q=0.3', 0.3],
+    ];
+
+    // Every other form of the weight is left to the compression package, which reads each of them as
+    // some number or as NaN (not acceptable).
+    const LEFT_TO_COMPRESSION_WEIGHTS = [
+        'q=2', 'q=1.5', 'q=10', 'q=-1', 'q=abc', 'q=', 'q', 'q=.', 'q=NaN', 'q=Infinity', 'q=1e-1', 'q=0.5x', 'q=+1', 'q=0x1', 'q=5.5.5',
+    ];
+
+    test.each(READ_WEIGHT_ROWS)('weight parameter %j is read as the number %j', (parameter, expected) => {
+        expect(parseAcceptEncoding(`gzip;${parameter}`).get('gzip')).toBe(expected);
+    });
+
+    test.each(LEFT_TO_COMPRESSION_WEIGHTS)('weight parameter %j leaves the header to the compression package', (parameter) => {
+        expect(parseAcceptEncoding(`gzip;${parameter}`).size).toBe(0);
+        expect(negotiateCompressionEncoding(`zstd;${parameter}`)).toBeNull();
+    });
+
+    // Each row: header, answer of the compression package alone (measured on `staging`), answer of this middleware.
+    // A header whose weights are all well-formed gets zstd only when zstd ranks strictly above brotli and gzip.
+    // A header with a malformed weight, or with two weights for one coding, gets the answer of the compression package.
+    const ACCEPT_ENCODING_ROWS = [
+        ['zstd', 'identity', 'zstd'],
+        ['zstd;q=0.5', 'identity', 'zstd'],
+        ['zstd;q=.5', 'identity', 'zstd'],
+        ['zstd;q=1.', 'identity', 'zstd'],
+        ['zstd;q=1.0000', 'identity', 'zstd'],
+        ['zstd;q=0.12345', 'identity', 'zstd'],
+        ['ZSTD;Q=0.3', 'identity', 'zstd'],
+        ['zstd;q = 0.8', 'identity', 'zstd'],
+        ['gzip;q=0.5, zstd', 'gzip', 'zstd'],
+        ['gzip;q=0.12345, zstd;q=0.5', 'gzip', 'zstd'],
+        ['gzip;q=0.1, zstd;q=0.12345', 'gzip', 'zstd'],
+        ['zstd;q=1.0000, gzip;q=0.5', 'gzip', 'zstd'],
+        ['zstd;x=1;q=0.9, gzip;q=0.5', 'gzip', 'zstd'],
+
+        ['gzip;q=0.5, zstd;q=0.5', 'gzip', 'gzip'],
+        ['gzip;q=1.0000, zstd', 'gzip', 'gzip'],
+        ['gzip;q=0.5, zstd;q=0.4999', 'gzip', 'gzip'],
+        ['br;q=0.5, zstd;q=0.5', 'br', 'br'],
+        ['zstd;q=0', 'identity', 'identity'],
+        ['zstd;q=0., gzip', 'gzip', 'gzip'],
+        ['gzip, zstd;q=1.0000', 'gzip', 'gzip'],
+
+        ['zstd;q=2', 'identity', 'identity'],
+        ['zstd;q=2, gzip;q=0.5', 'gzip', 'gzip'],
+        ['zstd;q=-1, gzip;q=0.5', 'gzip', 'gzip'],
+        ['gzip;q=0.1, zstd;q=abc', 'gzip', 'gzip'],
+        ['zstd;q=', 'identity', 'identity'],
+        ['zstd;q=, gzip;q=0.5', 'gzip', 'gzip'],
+        ['zstd;q', 'identity', 'identity'],
+        ['zstd;q, gzip;q=0.5', 'gzip', 'gzip'],
+        ['gzip;q=abc, zstd', 'identity', 'identity'],
+        ['gzip;q=-1, zstd', 'identity', 'identity'],
+        ['gzip;q=2, zstd', 'gzip', 'gzip'],
+        ['br;q=2, zstd', 'br', 'br'],
+        ['deflate;q=abc, zstd', 'identity', 'identity'],
+        ['gzip;q=, zstd', 'identity', 'identity'],
+        ['zstd;q=0.5x', 'identity', 'identity'],
+        ['zstd;q=1e-1', 'identity', 'identity'],
+        ['zstd;q=+1', 'identity', 'identity'],
+        ['zstd;q=0x1', 'identity', 'identity'],
+        ['zstd;q=Infinity', 'identity', 'identity'],
+        ['zstd;q=5.5.5', 'identity', 'identity'],
+        ['zstd;q=.', 'identity', 'identity'],
+        ['zstd;q=0.9;q=0.1', 'identity', 'identity'],
+        ['zstd;q=0;q=1', 'identity', 'identity'],
+        ['gzip;q=0.5;q=abc, zstd;q=0.7', 'gzip', 'gzip'],
+    ];
+
+    test('Accept-Encoding headers with odd weights get the compression package answer unless zstd is ranked first by well-formed weights', async () => {
+        const payload = { text: 'compressible response body for the weight table check '.repeat(150) };
+        const mount = middleware => {
+            const app = express();
+            app.use(middleware);
+            app.get('/json', (_req, res) => res.json(payload));
+            return new Promise(resolve => {
+                const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+            });
+        };
+        const servers = [
+            await mount(getResponseCompressionMiddleware()),
+            await mount(compression({ filter: shouldCompressResponse })),
+        ];
+        const [ours, reference] = servers.map(srv => `http://127.0.0.1:${srv.address().port}/json`);
+        const encodingOf = async (url, acceptEncoding) => {
+            const response = await openRawHttpRequest(url, { headers: { 'Accept-Encoding': acceptEncoding } });
+            expect(response.statusCode).toBe(200);
+            return response.headers['content-encoding'] ?? 'identity';
+        };
+
+        try {
+            for (const [header, staging, expected] of ACCEPT_ENCODING_ROWS) {
+                expect({ header, reference: await encodingOf(reference, header) }).toEqual({ header, reference: staging });
+                expect({ header, ours: await encodingOf(ours, header) }).toEqual({ header, ours: expected });
+            }
+        } finally {
+            await Promise.all(servers.map(srv => new Promise(resolve => srv.close(resolve))));
+        }
+    });
+
+    test('an oversized or hostile Accept-Encoding header gets the answer of the header without the bad segment', async () => {
+        const payload = { text: 'compressible response body for the hostile header check '.repeat(150) };
+        const app = express();
+        app.use(getResponseCompressionMiddleware());
+        app.get('/json', (_req, res) => res.json(payload));
+        const server = await new Promise(resolve => {
+            const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+        });
+        const url = `http://127.0.0.1:${server.address().port}/json`;
+        const request = acceptEncoding => openRawHttpRequest(url, { headers: { 'Accept-Encoding': acceptEncoding } });
+
+        try {
+            const clean = await request('gzip');
+            expect(clean.statusCode).toBe(200);
+            expect(clean.headers['content-encoding']).toBe('gzip');
+
+            // About 16 KB, the largest header block that Node.js and Bun accept by default.
+            for (const hostileSegment of [`x-hostile;q=${'1'.repeat(15000)}x`, `x-hostile;q=0.${'1'.repeat(15000)}x`, `x-hostile;q=${'1'.repeat(7500)}.${'1'.repeat(7500)}x`, `x-hostile;${' '.repeat(15000)}q=1`]) {
+                const hostile = await request(`gzip, ${hostileSegment}`);
+                expect(hostile.statusCode).toBe(clean.statusCode);
+                expect(hostile.headers['content-encoding']).toBe(clean.headers['content-encoding']);
+                expect(hostile.body.equals(clean.body)).toBe(true);
+            }
+        } finally {
+            await new Promise(resolve => server.close(resolve));
+        }
+    });
+
+    test('a header over the parse limit is left to the compression package, one at the limit is parsed', () => {
+        const withPadding = length => `gzip;q=0.5,${' '.repeat(length - 'gzip;q=0.5,zstd'.length)}zstd`;
+        expect(withPadding(MAX_ACCEPT_ENCODING_LENGTH)).toHaveLength(MAX_ACCEPT_ENCODING_LENGTH);
+        expect(negotiateCompressionEncoding(withPadding(MAX_ACCEPT_ENCODING_LENGTH))).toBe('zstd');
+        expect(negotiateCompressionEncoding(withPadding(MAX_ACCEPT_ENCODING_LENGTH + 1))).toBeNull();
+        expect(negotiateCompressionEncoding(withPadding(64 * 1024))).toBeNull();
+        expect(parseAcceptEncoding(withPadding(MAX_ACCEPT_ENCODING_LENGTH + 1)).size).toBe(0);
+    });
+
+    test('the weight of an Accept-Encoding parameter is read in linear time', () => {
+        // The limit is raised so that the weight reader itself sees the whole run of digits.
+        const options = { maxLength: 64 * 1024 };
+        const digitRun = `gzip;q=${'1'.repeat(64000)}x`;
+        const hostileValues = [
+            digitRun,
+            digitRun,
+            digitRun,
+            `gzip;q=${'1'.repeat(32000)}.${'1'.repeat(32000)}x`,
+            `gzip;q=.${'1'.repeat(64000)}x`,
+            `gzip;q=${' '.repeat(64000)}x`,
+        ];
+
+        const startedAt = Date.now();
+        const sizes = hostileValues.map(value => parseAcceptEncoding(value, options).size);
+        const elapsedMs = Date.now() - startedAt;
+
+        // Guard against quadratic backtracking, not a speed test. The linear parse needs a few
+        // milliseconds for all six values, a quadratic expression needs about three seconds for
+        // each copy of the digit run, and the bound is far above what a loaded machine adds.
+        expect(elapsedMs).toBeLessThan(5000);
+        expect(sizes).toEqual([0, 0, 0, 0, 0, 0]);
     });
 
     test('every Accept-Encoding that does not rank zstd strictly first gets the compression package answer byte for byte', async () => {

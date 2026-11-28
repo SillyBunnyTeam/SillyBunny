@@ -6,6 +6,13 @@ import compression from 'compression';
 const DEFAULT_COMPRESSION_THRESHOLD = 1024;
 const DEFAULT_ZSTD_LEVEL = 1;
 
+/**
+ * Longest Accept-Encoding value that is parsed here. Real clients send under 100 characters.
+ * A longer value is left to the `compression` package, so the work done before every request
+ * stays bounded by a constant whatever a client sends.
+ */
+export const MAX_ACCEPT_ENCODING_LENGTH = 1024;
+
 function getHeaderValue(response, headerName) {
     const value = response?.getHeader?.(headerName);
     if (Array.isArray(value)) {
@@ -46,15 +53,45 @@ export function isZstdSupported() {
         || typeof zlib.createZstdCompress === 'function';
 }
 
+// Digits with an optional fraction, or a bare fraction. The fraction starts with a literal dot, so
+// no digit can belong to two parts of the expression. An expression such as `\d*\.?\d+` can split a
+// run of digits at every position and backtracks in quadratic time when the match fails.
+const WEIGHT_NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+/**
+ * Reads the weight from one parameter of an Accept-Encoding entry.
+ * @param {string} parameter A trimmed, non-empty segment that follows the coding name
+ * @returns {number | null | undefined} The weight; null for a `q` parameter without a number from 0 to 1; undefined for any other parameter
+ */
+function readWeightParameter(parameter) {
+    const equals = parameter.indexOf('=');
+    const name = (equals === -1 ? parameter : parameter.slice(0, equals)).trim();
+    if (name !== 'q' && name !== 'Q') {
+        return undefined;
+    }
+
+    const value = equals === -1 ? '' : parameter.slice(equals + 1).trim();
+    if (!WEIGHT_NUMBER.test(value)) {
+        return null;
+    }
+    const weight = Number(value);
+    return weight <= 1 ? weight : null;
+}
+
 /**
  * Parses an HTTP Accept-Encoding header into a coding -> quality map.
+ * The map is empty when this module must not negotiate the header: it is empty, it is longer than
+ * `maxLength`, or an entry has a `q` parameter that is not a number from 0 to 1, or has two of
+ * them. The `compression` package then answers alone, so a header that it reads differently than
+ * this module does never gets zstd.
  * @param {string | string[] | undefined} headerValue
+ * @param {{ maxLength?: number }} [options] Longest header that is parsed
  * @returns {Map<string, number>}
  */
-export function parseAcceptEncoding(headerValue) {
+export function parseAcceptEncoding(headerValue, { maxLength = MAX_ACCEPT_ENCODING_LENGTH } = {}) {
     const qualities = new Map();
     const raw = Array.isArray(headerValue) ? headerValue.join(',') : String(headerValue ?? '');
-    if (!raw.trim()) {
+    if (raw.length > maxLength || !raw.trim()) {
         return qualities;
     }
 
@@ -65,14 +102,17 @@ export function parseAcceptEncoding(headerValue) {
         }
         const coding = segments[0].toLowerCase();
         let quality = 1;
+        let hasWeight = false;
         for (let i = 1; i < segments.length; i++) {
-            const match = /^q\s*=\s*([0-9]*\.?[0-9]+)$/i.exec(segments[i]);
-            if (match) {
-                const parsed = Number(match[1]);
-                if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
-                    quality = parsed;
-                }
+            const weight = readWeightParameter(segments[i]);
+            if (weight === undefined) {
+                continue;
             }
+            if (weight === null || hasWeight) {
+                return new Map();
+            }
+            hasWeight = true;
+            quality = weight;
         }
         const existing = qualities.get(coding);
         if (existing === undefined || quality > existing) {
