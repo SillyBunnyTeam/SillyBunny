@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -134,96 +134,181 @@ function updatePublicSubdirsHash(hash, rootDir) {
 }
 
 /**
- * Hashes every file of one extension folder by path, size and mtime. An extension may name any
- * script or stylesheet in its manifest, so no single file stands in for the folder. `.git` is
- * left out because `readGitHeadSignature` covers it. A symlink is followed with `statSync`,
- * as the server does when it lists and serves the extension, and a directory that a link
- * already led to is walked once so a link back to an ancestor cannot loop.
- * @param {string} extensionPath Extension folder
+ * Limits of the extension fingerprint walk. `maxEntries` counts every directory entry that the walk
+ * lists, for one extension folder, and for the list of extension folders in one extensions
+ * directory. `maxDepth` counts directory levels below an extension folder. Both sit far above any
+ * bundled or common extension, so a real extension never reaches them.
+ */
+export const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12 });
+
+// `.git` has its own signature (`readGitHeadSignature`). A `node_modules` folder is not served as part of
+// the extension, and it is the one folder that is routinely large.
+const EXTENSION_WALK_SKIPPED_NAMES = new Set(['.git', 'node_modules']);
+
+/**
+ * A value that differs on every call. Part of a fingerprint that cannot be checked takes it, so the
+ * fingerprint never equals an earlier one: the browser caches are cleared once more, which costs one
+ * reload. Reporting "unchanged" without having checked would leave a changed extension cached.
  * @returns {string}
  */
-function readExtensionTreeSignature(extensionPath) {
-    const followedDirectories = new Set();
+function createChangedToken() {
+    return randomBytes(8).toString('hex');
+}
+
+/**
+ * Lists the names in a directory and stops after `limit` of them, so the memory held does not
+ * depend on how many entries the directory has. `readdirSync` returns all of them at once.
+ * @param {string} directory Directory to list
+ * @param {number} limit Most names to return
+ * @returns {{ names: string[], status: 'ok' | 'limit' | 'error' }} `limit` when the directory has more entries
+ */
+function listDirectoryNames(directory, limit) {
+    const names = [];
+    let handle;
     try {
-        followedDirectories.add(fs.realpathSync(extensionPath));
+        handle = fs.opendirSync(directory);
     } catch {
-        return 'absent';
+        return { names, status: 'error' };
     }
 
-    const parts = [];
-    const walk = (directory, relativePrefix) => {
-        let entries;
-        try {
-            entries = fs.readdirSync(directory, { withFileTypes: true });
-        } catch {
-            parts.push(`${relativePrefix}=unreadable`);
-            return;
+    let status = 'ok';
+    try {
+        for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
+            if (names.length >= limit) {
+                status = 'limit';
+                break;
+            }
+            names.push(entry.name);
+        }
+    } catch {
+        status = 'error';
+    }
+    try {
+        handle.closeSync();
+    } catch {
+        // The descriptor is released when the process ends; nothing else depends on it.
+    }
+    return { names, status };
+}
+
+/**
+ * Hashes the files of one extension folder by path, size and mtime. An extension may name any script
+ * or stylesheet in its manifest, so no single file stands in for the folder.
+ *
+ * The walk stays inside the folder. A symbolic link, to a file or to a directory, contributes its own
+ * target string and mtime and is never opened or followed: a Git clone or a per-user install can put
+ * a link to any directory into an extension, and following it would make the start of the server walk
+ * that directory. An edit made only behind such a link is not seen. Extension scripts and
+ * stylesheets are served `no-cache`, so the browser fetches the edited file anyway. `.git` and
+ * `node_modules` are not walked.
+ *
+ * The number of entries and the depth are bounded by `limits`, and the hash is fed entry by entry, so
+ * time and memory do not grow with the folder. When a bound is hit, or an entry cannot be read, the
+ * result takes a changed token (see `createChangedToken`); the rest of the walk still runs after an
+ * unreadable entry, so that entry only affects its own part of the result.
+ * @param {string} extensionPath Extension folder, or a link to it
+ * @param {{ maxEntries: number, maxDepth: number }} limits Bounds of the walk
+ * @returns {string}
+ */
+function readExtensionTreeSignature(extensionPath, limits) {
+    const hash = createHash('sha256');
+    let entriesLeft = limits.maxEntries;
+    let stopped = false;
+
+    const markUnverified = relativePath => hash.update(`${relativePath}=unverified:${createChangedToken()};`);
+
+    const walk = (directory, relativePrefix, depth) => {
+        const { names, status } = listDirectoryNames(directory, entriesLeft);
+        entriesLeft -= names.length;
+        if (status !== 'ok') {
+            markUnverified(relativePrefix);
+            stopped = status === 'limit';
         }
 
-        entries.sort((left, right) => compareAscii(left.name, right.name));
-        for (const entry of entries) {
-            if (entry.name === '.git') {
-                continue;
+        names.sort(compareAscii);
+        for (const name of names) {
+            if (stopped) {
+                return;
             }
-            const entryPath = `${directory}${path.sep}${entry.name}`;
-            const relativePath = `${relativePrefix}/${entry.name}`;
-            if (entry.isDirectory()) {
-                walk(entryPath, relativePath);
+            if (EXTENSION_WALK_SKIPPED_NAMES.has(name)) {
                 continue;
             }
 
-            const stats = fs.statSync(entryPath, { throwIfNoEntry: false });
-            if (!stats) {
-                parts.push(`${relativePath}=absent`);
+            const entryPath = `${directory}${path.sep}${name}`;
+            const relativePath = `${relativePrefix}/${name}`;
+            let stats;
+            try {
+                stats = fs.lstatSync(entryPath);
+            } catch (error) {
+                if (error?.code === 'ENOENT') {
+                    hash.update(`${relativePath}=absent;`);
+                } else {
+                    markUnverified(relativePath);
+                }
                 continue;
             }
+
             if (stats.isDirectory()) {
-                let realPath;
+                if (depth >= limits.maxDepth) {
+                    markUnverified(relativePath);
+                    stopped = true;
+                    return;
+                }
+                walk(entryPath, relativePath, depth + 1);
+            } else if (stats.isSymbolicLink()) {
                 try {
-                    realPath = fs.realpathSync(entryPath);
+                    hash.update(`${relativePath}=link:${fs.readlinkSync(entryPath)}:${Math.trunc(stats.mtimeMs)};`);
                 } catch {
-                    parts.push(`${relativePath}=absent`);
-                    continue;
+                    markUnverified(relativePath);
                 }
-                if (!followedDirectories.has(realPath)) {
-                    followedDirectories.add(realPath);
-                    walk(entryPath, relativePath);
-                }
-                continue;
-            }
-            if (stats.isFile()) {
-                parts.push(`${relativePath}=${stats.size}:${Math.trunc(stats.mtimeMs)}`);
+            } else if (stats.isFile()) {
+                hash.update(`${relativePath}=${stats.size}:${Math.trunc(stats.mtimeMs)};`);
+            } else {
+                hash.update(`${relativePath}=other;`);
             }
         }
     };
 
-    walk(extensionPath, '');
-    return createHash('sha256').update(parts.join(';')).digest('hex').slice(0, 24);
+    walk(extensionPath, '', 0);
+    return hash.digest('hex').slice(0, 24);
 }
 
-function readExtensionsDirectorySignature(extensionsDir) {
-    try {
-        const entries = fs.readdirSync(extensionsDir, { withFileTypes: true })
-            .filter(entry => entry.isDirectory() || entry.isFile() || entry.isSymbolicLink())
-            .map(entry => entry.name)
-            .sort(compareAscii);
-        return entries.map((name) => {
-            const extPath = path.join(extensionsDir, name);
-            const statSig = readStatTuple(extPath);
-            const treeSig = statSig.startsWith('d:') ? readExtensionTreeSignature(extPath) : '';
-            const gitSig = readGitHeadSignature(extPath);
-            return `${name}=${statSig},${treeSig},${gitSig}`;
-        }).join(';');
-    } catch {
+/**
+ * Digest of every extension folder in one extensions directory, or `absent` when it cannot be listed.
+ * Each folder contributes on its own, so one that cannot be read does not change what the others add.
+ * @param {string} extensionsDir Extensions directory
+ * @param {{ maxEntries: number, maxDepth: number }} limits Bounds of the walk
+ * @returns {string}
+ */
+function readExtensionsDirectorySignature(extensionsDir, limits) {
+    const { names, status } = listDirectoryNames(extensionsDir, limits.maxEntries);
+    if (names.length === 0 && status === 'error') {
         return 'absent';
     }
+
+    const hash = createHash('sha256');
+    if (status !== 'ok') {
+        hash.update(`=unverified:${createChangedToken()};`);
+    }
+    for (const name of names.sort(compareAscii)) {
+        try {
+            const extPath = path.join(extensionsDir, name);
+            const statSig = readStatTuple(extPath);
+            const treeSig = statSig.startsWith('d:') ? readExtensionTreeSignature(extPath, limits) : '';
+            const gitSig = readGitHeadSignature(extPath);
+            hash.update(`${name}=${statSig},${treeSig},${gitSig};`);
+        } catch {
+            hash.update(`${name}=unverified:${createChangedToken()};`);
+        }
+    }
+    return hash.digest('hex').slice(0, 24);
 }
 
-function readThirdPartyExtensionsSignature(rootDir) {
-    return readExtensionsDirectorySignature(path.join(rootDir, 'public', 'scripts', 'extensions', 'third-party'));
+function readThirdPartyExtensionsSignature(rootDir, limits) {
+    return readExtensionsDirectorySignature(path.join(rootDir, 'public', 'scripts', 'extensions', 'third-party'), limits);
 }
 
-function readPerUserExtensionsSignature(dataRoot) {
+function readPerUserExtensionsSignature(dataRoot, limits) {
     if (typeof dataRoot !== 'string' || !dataRoot) {
         return 'absent';
     }
@@ -239,14 +324,16 @@ function readPerUserExtensionsSignature(dataRoot) {
         .map(entry => entry.name)
         .sort(compareAscii);
 
-    const parts = [];
+    const hash = createHash('sha256');
+    let usersWithExtensions = 0;
     for (const handle of userHandles) {
-        const sig = readExtensionsDirectorySignature(path.join(dataRoot, handle, 'extensions'));
+        const sig = readExtensionsDirectorySignature(path.join(dataRoot, handle, 'extensions'), limits);
         if (sig !== 'absent') {
-            parts.push(`${handle}:${sig}`);
+            hash.update(`${handle}:${sig}|`);
+            usersWithExtensions += 1;
         }
     }
-    return parts.length > 0 ? parts.join('|') : 'empty';
+    return usersWithExtensions > 0 ? hash.digest('hex').slice(0, 24) : 'empty';
 }
 
 /**
@@ -255,9 +342,11 @@ function readPerUserExtensionsSignature(dataRoot) {
  * @param {object} [options]
  * @param {string} [options.rootDir] Server root directory
  * @param {string} [options.dataRoot] User data root containing per-user extensions
+ * @param {Partial<typeof EXTENSION_WALK_LIMITS>} [options.extensionWalkLimits] Bounds of the extension walk
  * @returns {string}
  */
-export function computeContentBootId({ rootDir = serverDirectory, dataRoot } = {}) {
+export function computeContentBootId({ rootDir = serverDirectory, dataRoot, extensionWalkLimits } = {}) {
+    const limits = { ...EXTENSION_WALK_LIMITS, ...extensionWalkLimits };
     const effectiveDataRoot = dataRoot !== undefined
         ? dataRoot
         : (rootDir === serverDirectory && typeof globalThis.DATA_ROOT === 'string' && globalThis.DATA_ROOT
@@ -274,9 +363,9 @@ export function computeContentBootId({ rootDir = serverDirectory, dataRoot } = {
     updatePublicSubdirsHash(hash, rootDir);
     hash.update(readStatTuple(path.join(rootDir, 'dist', 'frontend', 'asset-manifest.json')));
     hash.update('\0');
-    hash.update(readThirdPartyExtensionsSignature(rootDir));
+    hash.update(readThirdPartyExtensionsSignature(rootDir, limits));
     hash.update('\0');
-    hash.update(readPerUserExtensionsSignature(effectiveDataRoot));
+    hash.update(readPerUserExtensionsSignature(effectiveDataRoot, limits));
     return `c-${hash.digest('hex').slice(0, 24)}`;
 }
 

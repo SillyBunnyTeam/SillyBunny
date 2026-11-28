@@ -384,6 +384,230 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
         expect(idOf()).not.toBe(afterAdd);
     });
 
+    describe('extension walk stays inside the extension and is bounded', () => {
+        const canCreateSymlinks = (() => {
+            const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-symlink-probe-'));
+            try {
+                fs.symlinkSync(probeDir, path.join(probeDir, 'link'), 'dir');
+                return true;
+            } catch {
+                return false;
+            } finally {
+                fs.rmSync(probeDir, { recursive: true, force: true });
+            }
+        })();
+        const describeWithSymlinks = canCreateSymlinks ? describe : describe.skip;
+
+        const earlier = new Date('2026-01-01T00:00:00Z');
+        let editCount = 0;
+        const writeFile = (filePath, content = 'x') => {
+            fs.mkdirSync(path.dirname(filePath), { recursive: true });
+            fs.writeFileSync(filePath, content);
+            editCount += 1;
+            const stamp = new Date(earlier.getTime() + editCount * 60_000);
+            fs.utimesSync(filePath, stamp, stamp);
+        };
+
+        function makeServerRoot() {
+            const root = makeTempDir('sb-boot-fp-walk-');
+            fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+            return {
+                root,
+                dataRoot: path.join(root, 'data'),
+                thirdParty: path.join(root, 'public', 'scripts', 'extensions', 'third-party'),
+            };
+        }
+
+        function writeExtension(directory, name) {
+            writeFile(path.join(directory, name, 'manifest.json'), '{"js":"main.js"}');
+            writeFile(path.join(directory, name, 'main.js'), 'export const main = 1;\n');
+            return path.join(directory, name);
+        }
+
+        /** A tree with a known size (4 x 5 x 100 files in 3 levels) and a link that loops back inside it. */
+        function makeLargeTree() {
+            const tree = makeTempDir('sb-boot-fp-large-');
+            for (const top of ['a', 'b', 'c', 'd']) {
+                for (const sub of ['s0', 's1', 's2', 's3', 's4']) {
+                    for (let index = 0; index < 100; index++) {
+                        fs.mkdirSync(path.join(tree, top, sub), { recursive: true });
+                        fs.writeFileSync(path.join(tree, top, sub, `f${index}.js`), 'x');
+                    }
+                }
+            }
+            fs.symlinkSync(tree, path.join(tree, 'a', 'loop-back'), 'dir');
+            return tree;
+        }
+
+        /** Records every fs call of the walk as `{ call, target }`; `paths` is the list of targets only. */
+        function recordFsCalls() {
+            const calls = [];
+            for (const name of ['opendirSync', 'readdirSync', 'lstatSync', 'statSync', 'realpathSync', 'readlinkSync', 'readFileSync', 'existsSync', 'accessSync']) {
+                const original = fs[name];
+                jest.spyOn(fs, name).mockImplementation((target, ...rest) => {
+                    calls.push({ call: name, target: String(target) });
+                    return original(target, ...rest);
+                });
+            }
+            Object.defineProperty(calls, 'paths', { get: () => calls.map(({ target }) => target) });
+            return calls;
+        }
+
+        const isInside = (candidate, directory) => candidate === directory || candidate.startsWith(directory + path.sep);
+
+        describeWithSymlinks('with symbolic links', () => {
+            test('never reads through a symlink found inside an extension, so a link to a large tree costs nothing', () => {
+                const { root, dataRoot, thirdParty } = makeServerRoot();
+                const outside = makeLargeTree();
+                const extension = writeExtension(thirdParty, 'linking-ext');
+                fs.symlinkSync(outside, path.join(extension, 'link'), 'dir');
+                fs.symlinkSync(path.join(outside, 'a', 's0', 'f0.js'), path.join(extension, 'linked-file.js'));
+
+                const calls = recordFsCalls();
+                const idOf = () => computeContentBootId({ rootDir: root, dataRoot });
+                const baseline = idOf();
+                jest.restoreAllMocks();
+
+                expect(calls.paths.some(candidate => candidate.endsWith(`${path.sep}linking-ext${path.sep}main.js`))).toBe(true);
+                // Nothing below a link and nothing in the target tree is touched. The link itself may only be
+                // examined without following it.
+                const linkPaths = [path.join(extension, 'link'), path.join(extension, 'linked-file.js')];
+                expect(calls.filter(({ target }) => isInside(target, outside) || target.startsWith(linkPaths[0] + path.sep))).toEqual([]);
+                const followingCalls = new Set(['opendirSync', 'readdirSync', 'statSync', 'realpathSync', 'readFileSync', 'existsSync', 'accessSync']);
+                expect(calls.filter(({ call, target }) => followingCalls.has(call) && linkPaths.includes(target))).toEqual([]);
+                expect(idOf()).toBe(baseline);
+
+                // The target's content is not read, so an edit made only there is not seen; a link that
+                // points somewhere else, and an edit to a real file of the extension, are.
+                writeFile(path.join(outside, 'a', 's0', 'f0.js'), 'edited behind the link');
+                expect(idOf()).toBe(baseline);
+
+                const otherTarget = makeTempDir('sb-boot-fp-other-');
+                fs.rmSync(path.join(extension, 'link'));
+                fs.symlinkSync(otherTarget, path.join(extension, 'link'), 'dir');
+                const afterRetarget = idOf();
+                expect(afterRetarget).not.toBe(baseline);
+
+                writeFile(path.join(extension, 'main.js'), 'export const main = 2;\n');
+                expect(idOf()).not.toBe(afterRetarget);
+            });
+
+            test('a symlink loop in one extension does not hide an edit in another extension of the same directory', () => {
+                const { root, dataRoot, thirdParty } = makeServerRoot();
+                const userExtensions = path.join(dataRoot, 'alice', 'extensions');
+                const idOf = () => computeContentBootId({ rootDir: root, dataRoot });
+
+                for (const directory of [thirdParty, userExtensions]) {
+                    const healthy = writeExtension(directory, 'aaa-healthy');
+                    const looping = writeExtension(directory, 'bbb-looping');
+                    fs.symlinkSync(path.join(looping, 'self.js'), path.join(looping, 'self.js'));
+                    fs.symlinkSync(path.join(looping, 'pong'), path.join(looping, 'ping'));
+                    fs.symlinkSync(path.join(looping, 'ping'), path.join(looping, 'pong'));
+                    fs.symlinkSync(path.join(looping, 'dir-loop'), path.join(looping, 'dir-loop'), 'dir');
+                    fs.symlinkSync(path.join(directory, 'ccc-root-loop'), path.join(directory, 'ccc-root-loop'), 'dir');
+
+                    const before = idOf();
+                    expect(idOf()).toBe(before);
+                    writeFile(path.join(healthy, 'main.js'), 'export const main = 2;\n');
+                    expect(idOf()).not.toBe(before);
+                }
+            });
+        });
+
+        test('does not walk node_modules or .git inside an extension', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            const extension = writeExtension(thirdParty, 'vendored-ext');
+            for (const skipped of ['node_modules', path.join('lib', 'node_modules'), '.git']) {
+                writeFile(path.join(extension, skipped, 'pkg', 'index.js'), 'module.exports = 1;\n');
+            }
+
+            const calls = recordFsCalls();
+            const idOf = () => computeContentBootId({ rootDir: root, dataRoot });
+            const baseline = idOf();
+            jest.restoreAllMocks();
+
+            expect(calls.paths.some(candidate => candidate.endsWith(`${path.sep}vendored-ext${path.sep}main.js`))).toBe(true);
+            expect(calls.paths.filter(candidate => candidate.includes(`${path.sep}node_modules${path.sep}pkg`))).toEqual([]);
+            writeFile(path.join(extension, 'node_modules', 'pkg', 'index.js'), 'module.exports = 2;\n');
+            expect(idOf()).toBe(baseline);
+            writeFile(path.join(extension, 'lib', 'plain.js'), 'export {};\n');
+            expect(idOf()).not.toBe(baseline);
+        });
+
+        test('fails towards changed, without throwing, when an extension exceeds the entry or depth bound', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            const extension = writeExtension(thirdParty, 'big-ext');
+            for (let index = 0; index < 10; index++) {
+                writeFile(path.join(extension, 'lib', `f${index}.js`));
+            }
+            const idWith = extensionWalkLimits => computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits });
+
+            // manifest.json, main.js, lib and its 10 files: 13 entries fit a limit of 13 exactly.
+            const exact = { maxEntries: 13, maxDepth: 4 };
+            expect(idWith(exact)).toBe(idWith(exact));
+
+            const tooFewEntries = { maxEntries: 12, maxDepth: 4 };
+            expect(() => idWith(tooFewEntries)).not.toThrow();
+            expect(idWith(tooFewEntries)).not.toBe(idWith(tooFewEntries));
+
+            writeFile(path.join(extension, 'lib', 'deeper', 'deepest.js'));
+            // The extension folder is depth 0, `lib` depth 1, `lib/deeper` depth 2.
+            const tooShallow = { maxEntries: 100, maxDepth: 1 };
+            expect(() => idWith(tooShallow)).not.toThrow();
+            expect(idWith(tooShallow)).not.toBe(idWith(tooShallow));
+            const deepEnough = { maxEntries: 100, maxDepth: 2 };
+            expect(idWith(deepEnough)).toBe(idWith(deepEnough));
+        });
+
+        test('stops listing an extension at the entry bound and still hashes the extensions after it', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            const big = writeExtension(thirdParty, 'bbb-big');
+            for (let index = 0; index < 60; index++) {
+                writeFile(path.join(big, `f${String(index).padStart(2, '0')}.js`));
+            }
+            writeExtension(thirdParty, 'ccc-after');
+            const limits = { maxEntries: 10, maxDepth: 4 };
+
+            const calls = recordFsCalls();
+            computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits: limits });
+            jest.restoreAllMocks();
+
+            const readPaths = calls.paths;
+            const bigEntriesRead = readPaths.filter(candidate => candidate.startsWith(`${big}${path.sep}f`));
+            expect(bigEntriesRead.length).toBeLessThanOrEqual(limits.maxEntries);
+            expect(readPaths.some(candidate => candidate.endsWith(`${path.sep}ccc-after${path.sep}main.js`))).toBe(true);
+        });
+
+        test('an entry that cannot be read counts as changed and leaves the rest of the walk running', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            const unreadable = writeExtension(thirdParty, 'bbb-unreadable');
+            writeFile(path.join(unreadable, 'mmm-secret.js'));
+            writeFile(path.join(unreadable, 'zzz-after.js'));
+            writeExtension(thirdParty, 'ccc-after');
+            const failing = path.join(unreadable, 'mmm-secret.js');
+
+            const readPaths = [];
+            for (const name of ['lstatSync', 'statSync']) {
+                const original = fs[name];
+                jest.spyOn(fs, name).mockImplementation((target, ...rest) => {
+                    readPaths.push(String(target));
+                    if (String(target) === failing) {
+                        throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+                    }
+                    return original(target, ...rest);
+                });
+            }
+            const idOf = () => computeContentBootId({ rootDir: root, dataRoot });
+
+            let first;
+            expect(() => { first = idOf(); }).not.toThrow();
+            expect(idOf()).not.toBe(first);
+            // The entries after the failing one, in the same extension and in the next one, are still read.
+            expect(readPaths).toContain(path.join(unreadable, 'zzz-after.js'));
+            expect(readPaths.some(candidate => candidate.endsWith(`${path.sep}ccc-after${path.sep}main.js`))).toBe(true);
+        });
+    });
+
     test('detects public/ subdirectory edits even without .git (Docker layout) and wires bumpRestartCacheGeneration in extension routes', () => {
         const dockerRoot = makeTempDir('sb-docker-fp-');
         fs.writeFileSync(path.join(dockerRoot, 'package.json'), JSON.stringify({ version: '2.0.0-dev' }));
