@@ -92,7 +92,6 @@ This is the largest class by a wide margin.
 - **Chat view header bars are 56px at every width:** `--sb-conv-headerbar-height` in `public/css/sillybunny-conversation.css` is 56px for the content, group, settings and sidebar headers. The 1px bottom shade sits inside the border box, so the block padding is `--sb-conv-headerbar-pad-block`, which shrinks to 5.5px when the buttons are 44px, to keep the bar at 56px instead of 57px.
 
 ### Scroll, streaming and cancellation
-- Never `await` a slow `initVoiceMap()` promise inside `processTtsQueue()` because `moduleWorker` runs under `SimpleMutex` and would stall `processAudioJobQueue()` and `updateUiAudioPlayState()`; hold unmapped auto-narration jobs non-blockingly at the top of `processTtsQueue()` up to `VOICE_MAP_INIT_TIMEOUT` (10 s) and wake via `.finally(scheduleTtsQueueWakeup)` while keeping the 1 s cap in `onChatChanged()` (`public/scripts/extensions/tts/index.js`, adapted from upstream ST #6097; guarded by `tests/tts-conversation-integration.test.js`).
 
 - **Breaks:** rendering or resizing moves the reader's position; cancelling leaves stream state behind.
 - **Files:** `public/script.js`, `public/scripts/chat-render-lifecycle/`, `public/scripts/chats.js`, `src/request-cancellation.js`.
@@ -1115,6 +1114,18 @@ This is the largest class by a wide margin.
   - `hostWhitelist.enabled` goes through the `'boolean'` converter, so `SILLYTAVERN_HOSTWHITELIST_ENABLED=false` turns the host check off.
 - **Tests:** `tests/forwarded-client-address.test.js`, `tests/require-https-client-address.test.js`, `tests/basic-auth-configured-credentials.test.js`, `tests/host-whitelist-enabled-switch.test.js`, `tests/middleware-whitelist.test.js`, `tests/middleware-host-whitelist.test.js`, `tests/middleware-basic-auth.test.js`, `tests/middleware-require-https.test.js`.
 - **Fixes:** `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth credentials), `30ecce06d` (host whitelist switch).
+
+### TTS auto narration after a chat switch
+
+- **Breaks:** the first auto-narrated message after a chat switch reads the voice map of the previous chat, because `initVoiceMap()` (a `checkReady()` and a voice list request to the provider) has not finished. A speaker that the old map lacks fails with "not in voicemap".
+- **Cause:** `onChatChanged()` waits for the initialisation only up to `VOICE_MAP_INIT_TIMEOUT` (3 s), and it keeps running in the background. `eventSource.emit()` awaits its listeners one after another (`public/lib/eventemitter.js`), so a longer wait delays every later `CHAT_CHANGED` listener and everything that awaits the emit. Upstream first used 10 s, found that too slow for a chat switch, and moved the wait to where narration reads the map.
+- **Files:** `public/scripts/extensions/tts/index.js`.
+- **Guards:**
+  - `processTtsQueue()` leaves the first job in `ttsJobQueue` while `requestVoiceMapInitialization.pending()` is set and `hasVoiceMapForSpeaker()` is false for its speaker, for at most `VOICE_MAP_HOLD_TIMEOUT` (10 s) from the first hold. It then proceeds and the lookup reports the missing voice. When the initialisation settles, `scheduleTtsQueueWakeup()` runs once for each promise (`voiceMapWakeupAttachedPromises`); the 1 s worker timer also polls while a job is queued.
+  - It does not `await` the initialisation, as upstream does (ST #6097, `34c64d4ec`). `moduleWorker()` awaits `processTtsQueue()` and then `processAudioJobQueue()` under a `SimpleMutex` (`ModuleWorkerWrapper`), which skips every call while it is busy, so an await there stops the audio queue for as long as the provider takes. `tts()` reads `ttsPlaybackEpoch` when it starts, so a chat switch during the await would narrate the old job in the new chat; a queued job is dropped by `resetTtsPlayback()`.
+  - `onChatChanged()`, `waitForVoiceMapInit()` and `VOICE_MAP_INIT_TIMEOUT` are upstream's. The hold has its own constant name, because a second `VOICE_MAP_INIT_TIMEOUT` would be a duplicate `const` when the sync brings upstream's.
+  - At the sync, drop upstream's `if (currentInitVoiceMapPromise) { await currentInitVoiceMapPromise; }` hunk in the segment branch of `processTtsQueue()`: SillyBunny has no `currentInitVoiceMapPromise`, so the hunk would merge cleanly and then throw a `ReferenceError` into the `catch` of that branch for every segment.
+- **Tests:** `tests/tts-conversation-integration.test.js` (`the first job after a chat switch waits for the new chat voice map and narrates with it`, and the hold and `onChatChanged` tests next to it).
 
 ### Temporary response lengths
 

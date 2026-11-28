@@ -546,7 +546,7 @@ describe('TTS Conversation integration', () => {
         expect(initialize).toHaveBeenCalledTimes(2);
     });
 
-    test('processTtsQueue holds unmapped speakers while voice map init is pending, wakes on settle, and warns after timeout', async () => {
+    test('processTtsQueue holds unmapped speakers while voice map init is pending, wakes on settle, and warns after the hold timeout', async () => {
         let nowMs = 1000;
         let resolveInit;
         let pendingPromise = new Promise(resolve => { resolveInit = resolve; });
@@ -558,7 +558,7 @@ describe('TTS Conversation integration', () => {
         const context = createTtsContext({
             Date: { now: () => nowMs },
             WeakSet,
-            VOICE_MAP_INIT_TIMEOUT: 10000,
+            VOICE_MAP_HOLD_TIMEOUT: 10000,
             voiceMapWakeupAttachedPromises: new WeakSet(),
             currentTtsJob: null,
             ttsJobQueue,
@@ -602,7 +602,7 @@ describe('TTS Conversation integration', () => {
         expect(ttsJobQueue).toHaveLength(0);
         expect(warn).not.toHaveBeenCalled();
 
-        // After VOICE_MAP_INIT_TIMEOUT elapses, an unmapped speaker proceeds with a warning.
+        // After VOICE_MAP_HOLD_TIMEOUT elapses, an unmapped speaker proceeds with a warning.
         context.currentTtsJob = null;
         ttsJobQueue.push({ name: 'StillUnmapped', mes: 'Late', segmentType: 'dialogue', segmentText: 'Late' });
         await processTtsQueue();
@@ -613,30 +613,99 @@ describe('TTS Conversation integration', () => {
         expect(ttsJobQueue).toHaveLength(0);
     });
 
-    test('onChatChanged still returns within the relaxed timeout when initVoiceMap hangs', async () => {
+    test('onChatChanged stops waiting for a hung initVoiceMap after VOICE_MAP_INIT_TIMEOUT and warns', async () => {
         jest.useFakeTimers();
         try {
+            const warn = jest.fn();
             const context = createTtsContext({
                 Promise,
                 delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
-                debounce_timeout: { relaxed: 1000 },
-                VOICE_MAP_INIT_TIMEOUT: 10000,
+                console: { debug: jest.fn(), log: jest.fn(), warn, error: jest.fn() },
                 onGenerationEnded: jest.fn(async () => {}),
                 resetTtsPlayback: jest.fn(),
                 initVoiceMap: jest.fn(() => new Promise(() => {})),
                 lastMessage: 'previous',
             });
+            context.VOICE_MAP_INIT_TIMEOUT = 3000;
             evaluateInContext('waitForVoiceMapInit', context);
             const onChatChanged = evaluateInContext('onChatChanged', context);
 
             let settled = false;
             const run = onChatChanged().then(() => { settled = true; });
-            await jest.advanceTimersByTimeAsync(999);
+            await jest.advanceTimersByTimeAsync(2999);
             expect(settled).toBe(false);
+            expect(warn).not.toHaveBeenCalled();
             await jest.advanceTimersByTimeAsync(1);
             await run;
             expect(settled).toBe(true);
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('3000ms'));
             expect(context.lastMessage).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('the first job after a chat switch waits for the new chat voice map and narrates with it', async () => {
+        jest.useFakeTimers();
+        try {
+            const narrated = [];
+            const context = createTtsContext({
+                Promise, Set, Array, Boolean, String, WeakSet,
+                Date,
+                delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
+                console: { debug: jest.fn(), log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+                extension_settings: { tts: { multi_voice_enabled: false } },
+                DEFAULT_VOICE_MARKER: '[Default Voice]',
+                DISABLED_VOICE_MARKER: 'disabled',
+                voiceMap: { OldChar: 'voice-old' },
+                ttsJobQueue: [],
+                currentTtsJob: null,
+                audioPaused: false,
+                lastMessage: 'previous',
+                onGenerationEnded: jest.fn(async () => {}),
+                resetTtsPlayback: jest.fn(),
+                scheduleTtsQueueWakeup: jest.fn(),
+                toastr: { error: jest.fn(), info: jest.fn() },
+                accountStorage: { getItem: () => null, setItem: jest.fn() },
+                ttsProvider: { getVoice: jest.fn(async entry => ({ voice_id: entry })) },
+                tts: jest.fn(async (text, voiceId) => { narrated.push({ text, voiceId }); }),
+            });
+            context.VOICE_MAP_INIT_TIMEOUT = 3000;
+            context.VOICE_MAP_HOLD_TIMEOUT = 10000;
+            context.voiceMapWakeupAttachedPromises = new WeakSet();
+            for (const name of ['createTtsVoiceMapInitializer', 'resolveSpeakerVoiceMapEntry', 'hasVoiceMapForSpeaker', 'waitForVoiceMapInit', 'onChatChanged', 'processTtsQueue']) {
+                evaluateInContext(name, context);
+            }
+            let finishInit;
+            // The provider answers after 5 s: past the chat switch wait, inside the hold timeout.
+            const initialize = jest.fn(() => new Promise(resolve => {
+                finishInit = () => {
+                    context.voiceMap = { NewChar: 'voice-new' };
+                    resolve();
+                };
+            }));
+            context.requestVoiceMapInitialization = context.createTtsVoiceMapInitializer(initialize);
+            context.initVoiceMap = () => context.requestVoiceMapInitialization();
+
+            const switching = context.onChatChanged();
+            await jest.advanceTimersByTimeAsync(3000);
+            await switching;
+            expect(context.requestVoiceMapInitialization.pending()).not.toBeNull();
+
+            // The first message of the new chat is queued while the old chat's voice map is still in place.
+            context.ttsJobQueue.push({ name: 'NewChar', mes: 'Hello', segmentType: 'dialogue', segmentText: 'Hello' });
+            await context.processTtsQueue();
+            expect(context.ttsJobQueue).toHaveLength(1);
+            expect(narrated).toEqual([]);
+
+            await jest.advanceTimersByTimeAsync(2000);
+            finishInit();
+            await jest.advanceTimersByTimeAsync(0);
+            expect(context.scheduleTtsQueueWakeup).toHaveBeenCalledTimes(1);
+
+            await context.processTtsQueue();
+            expect(context.ttsJobQueue).toHaveLength(0);
+            expect(narrated).toEqual([{ text: 'Hello', voiceId: 'voice-new' }]);
         } finally {
             jest.useRealTimers();
         }
