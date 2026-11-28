@@ -11543,7 +11543,8 @@ async function whenSettingsTabReady(tabId) {
     if (shellKey === 'characters') {
         await Promise.allSettled([characterPanelRevealPromise, characterListViewPromise]);
     } else {
-        await getShellState(shellKey)?.tabs.get(tabId)?.ensureReady?.();
+        // A page that cannot load shows its own error page, so the search that follows the open page only logs the failure and goes on.
+        await getShellState(shellKey)?.tabs.get(tabId)?.ensureReady?.().catch(error => logHeldPageFailure(`${tabId} page`, error));
     }
     // The page's own activation (drawer flatten, section order) runs before the next frame.
     await new Promise(resolve => window.requestAnimationFrame(resolve));

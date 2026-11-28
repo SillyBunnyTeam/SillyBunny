@@ -275,3 +275,40 @@ describe('the Presets page waits for the Sampling page without leaving an unhand
         expect(updates).toBe(0);
     });
 });
+
+describe('a settings search that follows the open page does not reject when that page cannot load', () => {
+    function compile(shellKey, tab) {
+        const errors = [];
+        const names = ['logHeldPageFailure', 'whenSettingsTabReady'];
+        const sandbox = {
+            Promise,
+            window: { requestAnimationFrame: callback => callback() },
+            console: { error: (...args) => errors.push(args) },
+            sbSettingsState: { activeShell: shellKey },
+            characterPanelRevealPromise: null,
+            characterListViewPromise: null,
+            getShellState: () => ({ tabs: new Map([['editor', tab]]) }),
+        };
+        const functions = vm.runInNewContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        return { ...functions, errors };
+    }
+
+    test('a page whose lazy module failed shows its own error page, so the search only logs it and goes on', async () => {
+        const shell = compile('left', { ensureReady: () => Promise.reject(new Error('Failed to fetch dynamically imported module')) });
+
+        await expect(shell.whenSettingsTabReady('editor')).resolves.toBeUndefined();
+
+        expect(shell.errors).toHaveLength(1);
+        expect(shell.errors[0][0]).toContain('editor page');
+    });
+
+    test('a page that builds, and a page with nothing to build, log nothing', async () => {
+        const built = compile('left', { ensureReady: jest.fn(() => Promise.resolve()) });
+        await built.whenSettingsTabReady('editor');
+        expect(built.errors).toHaveLength(0);
+
+        const plain = compile('left', {});
+        await plain.whenSettingsTabReady('editor');
+        expect(plain.errors).toHaveLength(0);
+    });
+});
