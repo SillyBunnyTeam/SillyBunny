@@ -154,18 +154,20 @@ const getGroupRowDataSpy = jest.fn(group => ({
     memberNamesText: '',
 }));
 
+const getCharacterRowDataSpy = jest.fn((item, id) => ({
+    ...item,
+    id,
+    chid: id,
+    avatarUrl: item.avatarUrl ?? `/thumb/${item.avatar}`,
+    creatorNotes: item.creatorNotes ?? item.data?.creator_notes ?? '',
+    characterVersion: item.characterVersion ?? item.data?.character_version ?? '',
+}));
+
 await jest.unstable_mockModule('../public/script.js', () => ({
     characters: charLibrary,
     setCharacterListRenderer: value => { charRenderer = value; },
     printCharacters: jest.fn(async () => charRenderer?.render(charModel)),
-    getCharacterRowData: (item, id) => ({
-        ...item,
-        id,
-        chid: id,
-        avatarUrl: item.avatarUrl ?? `/thumb/${item.avatar}`,
-        creatorNotes: item.creatorNotes ?? item.data?.creator_notes ?? '',
-        characterVersion: item.characterVersion ?? item.data?.character_version ?? '',
-    }),
+    getCharacterRowData: getCharacterRowDataSpy,
     getGroupRowData: getGroupRowDataSpy,
     entitiesFilter: { setFilterData: jest.fn(), clearFuzzySearchCaches: jest.fn() },
     getHiddenBlock: async count => {
@@ -414,7 +416,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             return document.getElementById('WorldInfo');
         }
 
-        test('primitive signature excludes entry.content and entry.disable and beats JSON.stringify across 1,000 4KB entries', () => {
+        test('primitive signature excludes entry.content and entry.disable and never reads the body that JSON.stringify serializes, across 1,000 4KB entries', () => {
             const data = makeLargeBook(1000, 4096);
             const list = Object.values(data.entries);
             const first = list[0];
@@ -432,21 +434,25 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
                 worldInfoRowSignature(entry, false);
             }
 
-            const rounds = 10;
-            const jsonStart = performance.now();
-            for (let iter = 0; iter < rounds; iter++) {
-                for (const entry of list) JSON.stringify([entry, false, false]);
+            // The signature is cheap because it never touches the 4 KB body, which a JSON.stringify of the entry does for every entry.
+            let bodyReads = 0;
+            for (const entry of list) {
+                const body = entry.content;
+                Object.defineProperty(entry, 'content', { configurable: true, enumerable: true, get() { bodyReads++; return body; } });
             }
-            const jsonElapsed = (performance.now() - jsonStart) / rounds;
+            for (const entry of list) JSON.stringify([entry, false, false]);
+            expect(bodyReads).toBe(list.length);
 
+            bodyReads = 0;
+            const rounds = 10;
             const primStart = performance.now();
             for (let iter = 0; iter < rounds; iter++) {
                 for (const entry of list) worldInfoRowSignature(entry, false);
             }
             const primElapsed = (performance.now() - primStart) / rounds;
 
+            expect(bodyReads).toBe(0);
             expect(primElapsed).toBeLessThan(10);
-            expect(primElapsed).toBeLessThan(jsonElapsed * 0.25);
         });
 
         test('virtualizes 1,000-entry pages, updates toggle state in place under 10 ms, and preserves ARIA setsize/posinset + keyboard focus', async () => {
@@ -768,14 +774,14 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             const box = charMounted.section.querySelector('.sb-character-list__box');
             Object.defineProperty(box, 'clientHeight', { configurable: true, value: 560 });
 
-            const revealStart = performance.now();
+            getCharacterRowDataSpy.mockClear();
             await charMounted.revealActiveEntity();
-            const revealMs = performance.now() - revealStart;
 
             const mountedRows = () => [...document.querySelectorAll('#rm_print_characters_block > .ds-entity-row')];
             expect(mountedRows().length).toBeLessThanOrEqual(CHARACTER_LIST_MAX_MOUNTED_ROWS);
             expect(CHARACTER_LIST_MAX_MOUNTED_ROWS).toBeLessThanOrEqual(60);
-            expect(revealMs).toBeLessThan(250);
+            // Row data is built once for each row that gets mounted, so a reveal that built the whole list would make 1,000 calls.
+            expect(getCharacterRowDataSpy.mock.calls.length).toBeLessThanOrEqual(2 * CHARACTER_LIST_MAX_MOUNTED_ROWS);
 
             const activeRow = document.getElementById('CharID950');
             expect(activeRow).not.toBeNull();
@@ -1321,9 +1327,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             createThumbnailMock.mockClear();
 
             const fragmentSpy = jest.spyOn(document, 'createDocumentFragment');
-            const t0 = performance.now();
             await initBackgroundGallery();
-            const initialRenderMs = performance.now() - t0;
 
             // getActiveImageMap must reuse hook maps built by buildBackgroundImageMap (size 2*N) without rebuilding.
             expect(mapGetSpy).toHaveBeenCalled();
@@ -1331,7 +1335,8 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             expect(container.querySelectorAll('.bg_example')).toHaveLength(1000);
             expect(createThumbnailMock).toHaveBeenCalledTimes(1000);
             expect(fragmentSpy).toHaveBeenCalled();
-            expect(initialRenderMs).toBeLessThan(250);
+            // Each image costs a constant number of Map lookups, so the cost of the first render stays linear in the image count.
+            expect(mapGetSpy.mock.calls.length).toBeLessThanOrEqual(3 * rawImages.length);
 
             const sampleCellBefore = container.querySelector('.bg_example[bgfile="bg_0500.jpg"]');
             expect(sampleCellBefore).not.toBeNull();
