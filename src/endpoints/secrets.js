@@ -5,7 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { color, getConfigValue, uuidv4, tryWriteFileSync } from '../util.js';
 import { encrypt, decrypt, isEncrypted, getEncryptionPassphrase } from '../encryption.js';
-import { createFileStamp, isFileStampCurrent } from '../file-stamp.js';
+import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the decrypted-secrets cache validates against a file stamp
 
 // SillyBunny: a decrypted secrets.json is cached per filePath, keyed by (file stamp, passphraseDigest), so hot LLM
 // generation calls skip the scryptSync key derivation. A plaintext file is cheap to read, so it is never cached, and

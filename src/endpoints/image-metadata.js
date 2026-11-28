@@ -10,7 +10,7 @@ import { imageSize } from 'image-size';
 import writeFileAtomic from 'write-file-atomic';
 import express from 'express';
 import { getConfigValue, isPathUnderParent, uuidv4 } from '../util.js';
-import { createFileStamp, isFileStampCurrent } from '../file-stamp.js';
+import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the metadata index cache validates against a file stamp
 
 export const METADATA_FILE = 'image-metadata.json';
 
@@ -223,7 +223,7 @@ async function getAverageColorWithJimp(buffer) {
 }
 
 /**
- * Gets the time at which a file counts as added: its creation time, or its modification time where the file system has none.
+ * SillyBunny: gets the time at which a file counts as added: its creation time, or its modification time where the file system has none.
  * @param {import('node:fs').Stats} stats Stats of the file
  * @returns {number} Milliseconds since the epoch
  */
@@ -441,7 +441,7 @@ export async function getOrGenerateMetadataBatch(userDataRoot, relativePaths, ty
 }
 
 /**
- * Records the added time of every listed image that has none in the index, so that a client that sorts by it gets
+ * SillyBunny: records the added time of every listed image that has none in the index, so that a client that sorts by it gets
  * it in the same load. The time comes from one `stat`, so this does not decode the image. An image without an entry
  * gets a stub with no `mtime`, which stays stale for `getOrGenerateMetadataBatch`, so the hash and the dominant color
  * are still generated in full later.

@@ -359,9 +359,20 @@ describe('lazyRouter import failure', () => {
     let failure = null;
     /** @type {Promise<unknown>} */
     let gate = Promise.resolve();
+    let arrivals = 0;
+    let arrivalTarget = 0;
+    /** @type {(value?: unknown) => void} */
+    let signalAllArrived = () => { };
 
     beforeAll(async () => {
         const app = express();
+        app.use('/api/broken', (_req, _res, next) => {
+            // next() runs the lazy router synchronously, so a counted request has already reached the load by the time the barrier opens.
+            next();
+            if (++arrivals === arrivalTarget) {
+                signalAllArrived();
+            }
+        });
         app.use('/api/broken', lazyRouter(async () => {
             loads++;
             await gate;
@@ -399,8 +410,14 @@ describe('lazyRouter import failure', () => {
         gate = new Promise(resolve => {
             releaseImport = () => resolve(undefined);
         });
+        arrivals = 0;
+        arrivalTarget = 3;
+        const allArrived = new Promise(resolve => {
+            signalAllArrived = resolve;
+        });
         const pendingResponses = [1, 2, 3].map(() => fetch(`${baseUrl}/api/broken/ok`));
-        await new Promise(resolve => setTimeout(resolve, 150));
+        await allArrived;
+        arrivalTarget = 0;
         releaseImport();
         const concurrent = await Promise.all(pendingResponses);
         gate = Promise.resolve();
@@ -2095,7 +2112,7 @@ describe('PR6 hot APIs media & extension optimizations', () => {
             ]);
             expect(readSpy).toHaveBeenCalledTimes(2);
 
-            // Unchanged files hit the (mtimeMs, size) cache with zero file reads.
+            // Unchanged files hit the file-stamp cache with zero file reads.
             readSpy.mockClear();
             const secondRes = await fetch(`${baseUrl}/api/worldinfo/list`, { method: 'POST' });
             expect(secondRes.status).toBe(200);

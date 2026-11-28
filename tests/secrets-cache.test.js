@@ -172,9 +172,11 @@ describe('decrypted secrets stay in memory only while they save a key derivation
         const realSetTimeout = globalThis.setTimeout;
         jest.spyOn(globalThis, 'setTimeout').mockImplementation((...args) => {
             const timer = realSetTimeout(...args);
+            const realUnref = timer.unref.bind(timer);
+            // The real unref must still run, or the 30 s timer of the cache keeps the Jest worker alive.
             timer.unref = () => {
                 unref();
-                return timer;
+                return realUnref();
             };
             return timer;
         });

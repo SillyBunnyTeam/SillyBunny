@@ -18,7 +18,7 @@ import { CONVERSATION_STORE_KEY } from '../../public/scripts/sillybunny-conversa
 const sha256 = str => crypto.createHash('sha256').update(str).digest('hex');
 
 /**
- * Lists a directory that may not exist. A missing directory holds no references, so it counts as empty.
+ * SillyBunny: lists a directory that may not exist. A missing directory holds no references, so it counts as empty.
  * Any other failure is rethrown, because a reference that cannot be read would make the file that it names look loose.
  * @param {string} directory Directory to list
  * @returns {Promise<import('node:fs').Dirent[]>}
@@ -35,7 +35,7 @@ async function readDirectoryOrEmpty(directory) {
 }
 
 /**
- * Reads a text file that may not exist. A missing file holds no references, so it reads as `null`.
+ * SillyBunny: reads a text file that may not exist. A missing file holds no references, so it reads as `null`.
  * Any other failure is rethrown, for the same reason as in `readDirectoryOrEmpty`.
  * @param {string} filePath File to read
  * @returns {Promise<string | null>}
