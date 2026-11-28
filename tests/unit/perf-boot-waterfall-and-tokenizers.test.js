@@ -836,7 +836,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         const readSlices = () => [
             extractSliceBetween(inChatAgentsSource, 'let templates = [];', 'let autoSeededTemplateIds'),
             extractSliceBetween(inChatAgentsSource, 'let bundledAgentsReconciled = false;', 'let consumedInitialSettingsSnapshot'),
-            extractSliceBetween(inChatAgentsSource, 'function ensureTemplatesLoaded() {', 'let pathfinderExtensionsMountPromise'),
+            extractSliceBetween(inChatAgentsSource, 'function warmTemplatesForAgentsUi() {', 'let pathfinderExtensionsMountPromise'),
             extractSliceBetween(inChatAgentsSource, 'function getAgentListEntries() {', 'function currentAgentListEntry('),
             extractSliceBetween(inChatAgentsSource, 'async function loadTemplates() {', '/**\n * Creates a custom group from the user\'s current agents.'),
             extractSliceBetween(inChatAgentsSource, 'async function reconcileBundledAgentsOnce() {', '(async function () {\n    const bulkEditHtml'),
@@ -847,7 +847,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
          */
         const createTemplateSandbox = (fileOk) => {
             const slices = readSlices();
-            const state = { now: 1_000_000, fetchedFiles: [], renders: 0 };
+            const state = { now: 1_000_000, fetchedFiles: [], renders: 0, surfaceOpen: true };
             const respond = (filename) => {
                 const ok = fileOk[filename];
                 return { ok, json: async () => (filename === 'index.json' ? [{ id: 'tpl-a' }] : filename === 'regex-bundles.json' ? {} : []) };
@@ -870,7 +870,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 }),
                 getTemplateAssetUrl: (filename) => `/templates/${filename}?v=dev`,
                 mergeTemplateDefaults: (template) => template,
-                isAgentsSurfaceOpen: () => true,
+                isAgentsSurfaceOpen: () => state.surfaceOpen,
                 isPathfinderSubmoduleEnabled: () => false,
                 getAgents: () => [],
                 listAgentEntries: () => [],
@@ -938,6 +938,101 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
             sandbox.getAgentListEntries();
             await settle();
             expect(attempts()).toBe(3);
+        });
+
+        describe('after a boot load that failed', () => {
+            const reconcileSteps = [
+                'ensureDefaultBundledAgents',
+                'migrateBundledRegexScriptsToSavedAgents',
+                'migrateCyoaChoiceRegexCleanupToSavedAgents',
+                'migrateBundledTemplateMetadataToSavedAgents',
+                'migrateBundledTrackerPromptPassesToSavedAgents',
+                'migrateBundledRegexPostDefaultsToSavedAgents',
+                'migrateBundledPromptTransformImpersonateToSavedAgents',
+                'migrateLegacyPromptTransformMaxTokens',
+                'purgeRemovedBundledAgents',
+                'removeRedundantBundledAgentDuplicates',
+                'migrateTrackerCompanionsToAutoLoop',
+                'migrateLevelUpStatsContextLinks',
+                'refreshBundledAgentsFromLatestTemplates',
+            ];
+            const writers = ['saveAgent', 'deleteAgent', 'persistExtensionState', 'syncToolAgentRegistrations'];
+
+            // The init function loads the templates, then runs the reconcile once, before the Agents surface exists.
+            const bootWithFailedLoad = async () => {
+                const fileOk = { 'index.json': false, 'regex-bundles.json': true, 'groups.json': true };
+                const harness = createTemplateSandbox(fileOk);
+                harness.state.surfaceOpen = false;
+                for (const name of reconcileSteps) {
+                    harness.sandbox[name] = jest.fn(async () => (name === 'refreshBundledAgentsFromLatestTemplates' ? { updatedCount: 0, removedCount: 0 } : 0));
+                }
+                for (const name of writers) {
+                    harness.sandbox[name] = jest.fn(async () => undefined);
+                }
+                // A step with templates saves the agents it seeds or rewrites.
+                harness.sandbox.ensureDefaultBundledAgents = jest.fn(async () => { await harness.sandbox.saveAgent({ id: 'seeded' }); });
+                await harness.sandbox.loadTemplates();
+                await harness.sandbox.reconcileBundledAgentsOnce();
+                await settle();
+                return { ...harness, fileOk };
+            };
+            const callsOfAll = (sandbox, names) => names.map(name => [name, sandbox[name].mock.calls.length]);
+            const clearAll = (sandbox, names) => names.forEach(name => sandbox[name].mockClear());
+
+            test('the boot reconcile still runs its steps once, as before the lazy load', async () => {
+                const { sandbox, read } = await bootWithFailedLoad();
+
+                expect(read('templatesLoaded')).toBe(false);
+                for (const [name, calls] of callsOfAll(sandbox, reconcileSteps)) {
+                    expect([name, calls]).toEqual([name, 1]);
+                }
+            });
+
+            test('an Agents render and an Agents tab click load the templates and save or migrate nothing', async () => {
+                const { sandbox, state, read, fileOk } = await bootWithFailedLoad();
+                clearAll(sandbox, [...reconcileSteps, ...writers]);
+                sandbox.toastr.success.mockClear();
+
+                // The server answers again; the user opens the Agents surface and then clicks its tab.
+                fileOk['index.json'] = true;
+                state.surfaceOpen = true;
+                state.now += 60_000;
+                sandbox.getAgentListEntries();
+                await settle();
+                state.now += 60_000;
+                await sandbox.warmTemplatesForAgentsUi();
+                await settle();
+
+                expect(read('templatesLoaded')).toBe(true);
+                expect(read('templates.length')).toBe(1);
+                expect(callsOfAll(sandbox, [...reconcileSteps, ...writers]).filter(([, calls]) => calls > 0)).toEqual([]);
+                expect(sandbox.toastr.success).not.toHaveBeenCalled();
+            });
+
+            test('a step that threw at boot is not rerun by an Agents render or tab click', async () => {
+                const fileOk = { 'index.json': true, 'regex-bundles.json': true, 'groups.json': true };
+                const harness = createTemplateSandbox(fileOk);
+                harness.state.surfaceOpen = false;
+                const { sandbox, state } = harness;
+                for (const name of reconcileSteps) {
+                    sandbox[name] = jest.fn(async () => (name === 'refreshBundledAgentsFromLatestTemplates' ? { updatedCount: 0, removedCount: 0 } : 0));
+                }
+                for (const name of writers) {
+                    sandbox[name] = jest.fn(async () => undefined);
+                }
+                sandbox.migrateBundledRegexScriptsToSavedAgents = jest.fn(async () => { throw new Error('save failed'); });
+                await sandbox.loadTemplates();
+                await sandbox.reconcileBundledAgentsOnce();
+                await settle();
+                clearAll(sandbox, [...reconcileSteps, ...writers]);
+
+                state.surfaceOpen = true;
+                sandbox.getAgentListEntries();
+                await sandbox.warmTemplatesForAgentsUi();
+                await settle();
+
+                expect(callsOfAll(sandbox, [...reconcileSteps, ...writers]).filter(([, calls]) => calls > 0)).toEqual([]);
+            });
         });
     });
 

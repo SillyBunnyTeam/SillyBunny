@@ -164,21 +164,13 @@ function isAgentsSurfaceOpen() {
     return Boolean(listRoot && listRoot.getClientRects?.().length > 0);
 }
 
-function ensureTemplatesLoaded() {
-    if (bundledAgentsReconciled && templatesLoaded) {
-        return Promise.resolve();
-    }
-    if (bundledAgentsReconcilePromise) {
-        return bundledAgentsReconcilePromise;
-    }
-    return reconcileBundledAgentsOnce();
-}
-
+// Reads the templates again after a boot load that failed, so the list and the template picker can show them.
+// It saves and migrates nothing: the reconcile runs once, in the init function.
 function warmTemplatesForAgentsUi() {
-    if ((templatesLoaded && bundledAgentsReconciled) || Date.now() < templatesRenderRetryAt) {
+    if (templatesLoaded || Date.now() < templatesRenderRetryAt) {
         return Promise.resolve();
     }
-    return ensureTemplatesLoaded().then(() => {
+    return loadTemplates().then(() => {
         if (!templatesLoaded) {
             templatesRenderRetryAt = Date.now() + TEMPLATES_RENDER_RETRY_DELAY_MS;
         }
@@ -3656,7 +3648,7 @@ async function resetBundledAgentsFromSettings() {
 }
 
 async function reconcileBundledAgentsOnce() {
-    if (bundledAgentsReconciled && templatesLoaded) {
+    if (bundledAgentsReconciled) {
         return;
     }
     if (bundledAgentsReconcilePromise) {
@@ -3664,10 +3656,9 @@ async function reconcileBundledAgentsOnce() {
     }
 
     bundledAgentsReconcilePromise = (async () => {
+        // A failed template load does not skip the steps. With no templates the template-driven steps find nothing to do,
+        // and the others still run, so a boot with a failed load saves the same as before the templates were loaded lazily.
         await loadTemplates();
-        if (!templatesLoaded) {
-            return;
-        }
 
         await ensureDefaultBundledAgents();
         const latestBundledAgentMigration = await refreshBundledAgentsFromLatestTemplates();
