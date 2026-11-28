@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import webpack from 'webpack';
 import getPublicLibConfig, {
     getPublicLibCacheInfo,
     prunePublicLibCache,
 } from '../../webpack.config.js';
+// SillyBunny: serve /lib.js from the bounded compressed static LRU for remote/proxied clients.
+import { createCompressedStaticMiddleware } from './response-compression.js';
 // SillyBunny: seed a verified prebuilt vendor bundle before falling back to local Webpack compilation.
 import {
     computePublicLibInputsHash,
@@ -18,6 +19,22 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
     let activePublicLibConfig = null;
     /** @type {Promise<void> | null} */
     let compilePromise = null;
+    /** @type {string | null} */
+    let cachedCompressedRoot = null;
+    /** @type {import('express').RequestHandler | null} */
+    let cachedCompressedHandler = null;
+
+    function getCompressedLibHandler(outputPath) {
+        if (cachedCompressedRoot !== outputPath || !cachedCompressedHandler) {
+            cachedCompressedRoot = outputPath;
+            cachedCompressedHandler = createCompressedStaticMiddleware(outputPath, {
+                setHeaders: (response) => {
+                    response.setHeader('Cache-Control', 'no-cache');
+                },
+            });
+        }
+        return cachedCompressedHandler;
+    }
 
     function getCompiledOutputPath(publicLibConfig) {
         const outputPath = publicLibConfig.output?.path;
@@ -36,27 +53,40 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
         }
     }
 
-    function sendPublicLib(publicLibConfig, res, next, { recoverMissing = true } = {}) {
+    function sendPublicLib(publicLibConfig, req, res, next, { recoverMissing = true } = {}) {
         const outputPath = publicLibConfig.output?.path;
         const outputFile = publicLibConfig.output?.filename;
 
-        res.setHeader('Cache-Control', 'no-cache');
-        return res.sendFile(outputFile, { root: outputPath }, (error) => {
-            if (!error) {
-                return;
-            }
+        const sendFallback = () => {
+            res.setHeader('Cache-Control', 'no-cache');
+            return res.sendFile(outputFile, { root: outputPath }, (error) => {
+                if (!error) {
+                    return;
+                }
 
-            if (error.code !== 'ENOENT' || !recoverMissing || res.headersSent) {
-                return next(error);
-            }
+                if (error.code !== 'ENOENT' || !recoverMissing || res.headersSent) {
+                    return next(error);
+                }
 
-            console.warn(`Frontend library bundle was missing at ${path.join(outputPath, outputFile)}. Rebuilding...`);
-            runWebpackCompiler({ forceDist, pruneCache: true })
-                .then(() => {
-                    sendPublicLib(activePublicLibConfig ?? resolvePublicLibConfig(), res, next, { recoverMissing: false });
-                })
-                .catch(next);
-        });
+                console.warn(`Frontend library bundle was missing at ${path.join(outputPath, outputFile)}. Rebuilding...`);
+                runWebpackCompiler({ forceDist, pruneCache: true })
+                    .then(() => {
+                        sendPublicLib(activePublicLibConfig ?? resolvePublicLibConfig(), req, res, next, { recoverMissing: false });
+                    })
+                    .catch(next);
+            });
+        };
+
+        if (typeof outputPath === 'string' && outputPath) {
+            return getCompressedLibHandler(outputPath)(req, res, (err) => {
+                if (err) {
+                    return next(err);
+                }
+                return sendFallback();
+            });
+        }
+
+        return sendFallback();
     }
 
     /**
@@ -67,15 +97,13 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
      * @type {import('express').RequestHandler}
      */
     function devMiddleware(req, res, next) {
-        const publicLibConfig = activePublicLibConfig ?? resolvePublicLibConfig();
-        const outputFile = publicLibConfig.output?.filename;
-        const parsedPath = path.parse(req.path);
-
-        if (req.method === 'GET' && parsedPath.dir === '/' && parsedPath.base === outputFile) {
-            return sendPublicLib(publicLibConfig, res, next);
+        // SillyBunny: fast-path non-lib.js requests without parsing path or resolving config.
+        if (req.method !== 'GET' || req.path !== '/lib.js') {
+            return next();
         }
 
-        next();
+        const publicLibConfig = activePublicLibConfig ?? resolvePublicLibConfig();
+        return sendPublicLib(publicLibConfig, req, res, next);
     }
 
     /**
@@ -85,7 +113,7 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
      * @param {boolean} [param.pruneCache=false] Whether to prune old cache directories before compiling.
      * @returns {Promise<void>}
      */
-    function compilePublicLib({ forceDist: overrideForceDist = forceDist, pruneCache = false } = {}) {
+    async function compilePublicLib({ forceDist: overrideForceDist = forceDist, pruneCache = false } = {}) {
         const cacheInfo = getPublicLibCacheInfo({ forceDist: overrideForceDist });
         const publicLibConfig = resolvePublicLibConfig({ forceDist: overrideForceDist });
         const compiledOutputPath = getCompiledOutputPath(publicLibConfig);
@@ -106,7 +134,7 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
             if (pruneCache) {
                 prunePublicLibCache({ forceDist: overrideForceDist, currentCacheVersion: cacheInfo.cacheVersion });
             }
-            return Promise.resolve();
+            return;
         }
 
         const temporaryOutputPath = path.join(cacheInfo.webpackRoot, cacheInfo.cacheVersion, 'output.tmp');
@@ -119,6 +147,8 @@ export default function getWebpackServeMiddleware({ forceDist = false } = {}) {
         console.log();
         console.log('Compiling frontend libraries...');
 
+        // SillyBunny: load webpack only on a bundle cache miss so cached startups skip CJS module evaluation.
+        const { default: webpack } = await import('webpack');
         const compiler = webpack(temporaryPublicLibConfig);
 
         return new Promise((resolve, reject) => {

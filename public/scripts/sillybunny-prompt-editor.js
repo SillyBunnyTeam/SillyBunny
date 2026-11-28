@@ -281,16 +281,47 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     let activeToast = null;
     let replayingChange = false;
     let stylesReady = false;
+    let syncPending = false;
+    let tokensPending = false;
+    let visibilityObserver = null;
+    let observedAncestors = [];
     let tokenizerKey = '';
     const contentCounts = new Map();
     const contentRequests = new Map();
     const listGroups = new Map();
+    const rowRefs = new WeakMap();
     const mobile = matchMedia(LAYOUT_MOBILE_QUERY);
+    let indexedState = null;
+    let promptsById = new Map();
+    let orderedIdSet = new Set();
 
+    function ensureStateIndex() {
+        if (indexedState === state) return;
+        indexedState = state;
+        promptsById = new Map((state?.prompts ?? []).map(prompt => [prompt.identifier, prompt]));
+        orderedIdSet = new Set((state?.order ?? []).map(entry => entry.identifier));
+    }
+
+    const isPanelVisible = () => Boolean(column.isConnected && !column.closest('[hidden], [aria-hidden="true"], [inert], .closedDrawer'));
     const dirty = () => Boolean(draft) && (unsaved || session.isDirty());
     const textCompletionView = () => state?.type === 'text-completions';
-    const promptFor = id => state.prompts.find(prompt => prompt.identifier === id);
-    const rowFor = id => id == null ? null : listBody.querySelector(`[data-prompt-id="${CSS.escape(id)}"]`);
+    const promptFor = id => {
+        ensureStateIndex();
+        return promptsById.get(id);
+    };
+    const isOrdered = id => {
+        ensureStateIndex();
+        return orderedIdSet.has(id);
+    };
+    const rowFor = id => {
+        if (id == null) return null;
+        const key = String(id);
+        for (const group of listGroups.values()) {
+            const cached = group.rows.get(key);
+            if (cached && cached.row.isConnected) return cached.row;
+        }
+        return listBody.querySelector(`[data-prompt-id="${CSS.escape(id)}"]`);
+    };
     const selectedId = () => draft?.identifier;
 
     // The session owns the saved baseline, the dirty comparison and the backup of an unsaved draft.
@@ -383,7 +414,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const pending = request.then(count => {
             if (tokenizerKey === expectedTokenizer) {
                 contentCounts.set(content, count);
-                if (contentCounts.size > 128) contentCounts.delete(contentCounts.keys().next().value);
+                // Keep enough cached prompt bodies for large 300+ prompt presets without thrashing.
+                if (contentCounts.size > 2048) contentCounts.delete(contentCounts.keys().next().value);
             }
             return count;
         }).finally(() => {
@@ -539,12 +571,13 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
 
     async function rename(prompt) {
         if (draft && !(await allowLeave())) return;
-        const row = rowFor(prompt.identifier);
-        const name = row?.querySelector('.sb-prompt-row-name');
-        if (!name || !model.permissions(prompt).rename) return;
+        const livePrompt = promptFor(prompt.identifier) ?? prompt;
+        const row = rowFor(livePrompt.identifier);
+        const name = (row && rowRefs.get(row)?.name) ?? row?.querySelector('.sb-prompt-row-name');
+        if (!name || !model.permissions(livePrompt).rename) return;
         const expectedScope = state.scope;
         const input = element('input', 'sb-prompt-rename');
-        input.value = prompt.name;
+        input.value = livePrompt.name;
         input.setAttribute('aria-label', t`Prompt Name`);
         name.replaceWith(input);
         input.focus();
@@ -554,14 +587,14 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             if (finished) return;
             finished = true;
             input.replaceWith(name);
-            if (save) run(() => model.rename(prompt.identifier, input.value, expectedScope));
-            if (draft?.identifier === prompt.identifier && save) {
+            if (save) run(() => model.rename(livePrompt.identifier, input.value, expectedScope));
+            if (draft?.identifier === livePrompt.identifier && save) {
                 draft.name = input.value;
                 session.rebase();
                 renderEditor();
             }
             synchronize();
-            rowFor(prompt.identifier)?.focus({ preventScroll: true });
+            rowFor(livePrompt.identifier)?.focus({ preventScroll: true });
         };
         input.addEventListener('keydown', event => {
             event.stopPropagation();
@@ -573,12 +606,13 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     }
 
     function promptMenu(trigger, prompt, available) {
-        const id = prompt.identifier;
-        const permission = model.permissions(prompt);
-        menu(trigger, prompt.name, [
-            [permission.edit && menuItem(t`Edit`, 'pen', () => openPrompt(prompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', () => rename(prompt)), menuItem(t`Preview`, 'eye', () => openPrompt(prompt, 'preview'))],
+        const livePrompt = promptFor(prompt.identifier) ?? prompt;
+        const id = livePrompt.identifier;
+        const permission = model.permissions(livePrompt);
+        menu(trigger, livePrompt.name, [
+            [permission.edit && menuItem(t`Edit`, 'pen', () => openPrompt(promptFor(id) ?? livePrompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', () => rename(promptFor(id) ?? livePrompt)), menuItem(t`Preview`, 'eye', () => openPrompt(promptFor(id) ?? livePrompt, 'preview'))],
             available ? [] : moveItems(id),
-            [!prompt.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(id))],
+            [!livePrompt.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(id))],
             [!available && permission.remove && menuItem(t`Remove From List`, 'minus', () => remove(id), true), permission.delete && menuItem(t`Delete`, 'trash', () => deletePrompt(id), true)],
         ]);
     }
@@ -605,11 +639,18 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             : utility ? model.readUtility(id) : describe(prompt);
         const glyph = icon(textCompletion ? 'align-left' : utility ? 'file-lines' : prompt.runtime ? 'robot' : prompt.marker ? 'thumbtack' : Number(prompt.injection_position) === 1 ? 'syringe' : prompt.role === 'system' ? 'gear' : 'comment');
         const badges = [];
-        if (textCompletion) badges.push(element('span', 'sb-prompt-token', String(knownTextCompletionCount(prompt))));
-        else if (!utility) badges.push(element('span', 'sb-prompt-token', String(knownCount(prompt))));
+        let token = null;
+        if (textCompletion) {
+            token = element('span', 'sb-prompt-token', String(knownTextCompletionCount(prompt)));
+            badges.push(token);
+        } else if (!utility) {
+            token = element('span', 'sb-prompt-token', String(knownCount(prompt)));
+            badges.push(token);
+        }
         const suffix = [];
+        let control = null;
         if (orderEntry) {
-            const control = switchControl(t`Enable ${prompt.name}`, orderEntry.enabled, () => {
+            control = switchControl(t`Enable ${prompt.name}`, orderEntry.enabled, () => {
                 run(() => model.toggle(id, state.scope));
                 synchronize();
             }, !model.permissions(prompt).toggle);
@@ -627,7 +668,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', () => openTextCompletion(prompt)), menuItem(t`Preview`, 'eye', () => openTextCompletion(prompt, 'preview'))]])
                 : utility
                     ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', () => openUtility(prompt)), model.canRestoreUtility(id) && menuItem(t`Restore Default`, 'rotate-left', () => restoreUtility(id))]])
-                    : promptMenu(trigger, prompt, available), 'sb-prompt-row-menu');
+                    : promptMenu(trigger, promptFor(id) ?? prompt, available), 'sb-prompt-row-menu');
             more.setAttribute('aria-haspopup', 'menu');
             more.setAttribute('aria-expanded', 'false');
             suffix.push(more);
@@ -639,6 +680,9 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 suffix.push(slot);
             }
         }
+        const rowClasses = ['sb-prompt-row'];
+        if (textCompletion) rowClasses.push('sb-prompt-row--template');
+        if (orderEntry) rowClasses.push('sb-prompt-row--ordered');
         const entity = createEntityRow({
             key: String(id),
             label: nameText,
@@ -648,7 +692,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             badges,
             suffix,
             activation: 'activate',
-            compatClasses: { row: textCompletion ? ['sb-prompt-row', 'sb-prompt-row--template'] : ['sb-prompt-row'], title: ['sb-prompt-row-name'], subtitle: ['sb-prompt-row-subtitle'], text: ['sb-prompt-row-text'] },
+            compatClasses: { row: rowClasses, title: ['sb-prompt-row-name'], subtitle: ['sb-prompt-row-subtitle'], text: ['sb-prompt-row-text'] },
             attributes: { 'data-prompt-id': String(id), 'data-prompt-bulk': utility || prompt.runtime || textCompletion ? 'false' : null },
         });
         const row = entity.row;
@@ -666,8 +710,9 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
         if (!utility && !textCompletion && !prompt.marker) entity.slots.title.addEventListener('dblclick', event => {
             event.stopPropagation();
-            void rename(prompt);
+            void rename(promptFor(id) ?? prompt);
         });
+        rowRefs.set(row, { grip: orderEntry ? grip : null, control, token, name: entity.slots.title });
         return row;
     }
 
@@ -704,7 +749,15 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             key: ({ prompt }) => textCompletion ? prompt.id : prompt.identifier,
             signature: ({ prompt, utility = false }) => {
                 const id = textCompletion ? prompt.id : prompt.identifier;
-                return JSON.stringify([prompt, utility ? model.readUtility(id) : textCompletion ? prompt : [model.permissions(prompt), describe(prompt)]]);
+                if (textCompletion) {
+                    const preview = Object.values(prompt.values).find(value => typeof value === 'string' && value.trim()) ?? '';
+                    return `${id}\u0000${prompt.name}\u0000${prompt.disabled ? 1 : 0}\u0000${templateSubtitle(prompt, preview, true)}`;
+                }
+                if (utility) {
+                    return `${id}\u0000${prompt.name}\u0000${templateSubtitle(prompt, model.readUtility(id), false)}\u0000${model.canRestoreUtility(id) ? 1 : 0}`;
+                }
+                const perms = model.permissions(prompt);
+                return `${id}\u0000${prompt.name}\u0000${prompt.role ?? ''}\u0000${prompt.marker ? 1 : 0}\u0000${prompt.runtime ? 1 : 0}\u0000${prompt.injection_position ?? ''}\u0000${describe(prompt)}\u0000${perms.edit ? 1 : 0}${perms.rename ? 1 : 0}${perms.toggle ? 1 : 0}${perms.remove ? 1 : 0}${perms.delete ? 1 : 0}${perms.reset ? 1 : 0}`;
             },
             create: ({ prompt, orderEntry = null, available = false, utility = false }) => makeRow(prompt, orderEntry, available, utility),
             update: (row, { prompt, orderEntry = null }) => {
@@ -713,12 +766,13 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 const disabled = textCompletion ? Boolean(prompt.disabled) : orderEntry?.enabled === false;
                 if (row.classList.contains('is-selected') !== selected) row.classList.toggle('is-selected', selected);
                 if (row.classList.contains('is-disabled') !== disabled) row.classList.toggle('is-disabled', disabled);
-                const grip = row.querySelector('.sb-prompt-grip');
+                const refs = rowRefs.get(row);
+                const grip = refs ? refs.grip : row.querySelector('.sb-prompt-grip');
                 const locked = String(reorderLocked());
                 if (grip && grip.getAttribute('aria-disabled') !== locked) grip.setAttribute('aria-disabled', locked);
-                const control = row.querySelector('input.sb-switch');
+                const control = refs ? refs.control : row.querySelector('input.sb-switch');
                 if (control && control.checked !== Boolean(orderEntry.enabled)) control.checked = Boolean(orderEntry.enabled);
-                const token = row.querySelector('.sb-prompt-token');
+                const token = refs ? refs.token : row.querySelector('.sb-prompt-token');
                 const count = String(textCompletion ? knownTextCompletionCount(prompt) : knownCount(prompt));
                 if (token && token.textContent !== count) token.textContent = count;
             },
@@ -728,7 +782,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     function openEntry({ prompt, utility = false }) {
         if (textCompletionView()) return openTextCompletion(prompt);
         if (utility) return openUtility(prompt);
-        return openPrompt(prompt, prompt.runtime ? 'inspect' : null);
+        const livePrompt = promptFor(prompt.identifier) ?? prompt;
+        return openPrompt(livePrompt, livePrompt.runtime ? 'inspect' : null);
     }
 
     bindListKeyboard(listBody, {
@@ -795,14 +850,31 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             return true;
         }
         const utilities = UTILITY_FIELDS.map(([identifier, name]) => ({ identifier, name: translate(name), content: model.readUtility(identifier) }));
-        // A token sort reads counts that arrive after the state does, so the counts it read are part of the key.
-        const tokenCounts = sortOrder.startsWith('tokens') ? state.prompts.map(knownCount) : null;
-        const nextKey = JSON.stringify([state.scope, state.prompts, state.order, state.counts, state.sources, state.error, state.runtime, state.character?.name, utilities, filter, selectedId(), tokenizerKey, sortOrder, tokenCounts]);
+        // Build a lightweight list fingerprint without serializing full prompt bodies on every render or keystroke.
+        const promptSummaries = state.prompts.map(prompt => `${prompt.identifier}\u001f${prompt.name}\u001f${prompt.role ?? ''}\u001f${prompt.marker ? 1 : 0}\u001f${prompt.runtime ? 1 : 0}\u001f${prompt.system_prompt ? 1 : 0}\u001f${prompt.injection_position ?? ''}\u001f${prompt.injection_depth ?? ''}\u001f${(prompt.injection_trigger ?? []).join(',')}\u001f${knownCount(prompt)}\u001f${state.sources?.[prompt.identifier] ?? ''}`);
+        const orderSummary = state.order.map(entry => `${entry.identifier}:${entry.enabled ? 1 : 0}`);
+        const utilitySummary = utilities.map(item => `${item.identifier}:${model.canRestoreUtility(item.identifier) ? 1 : 0}:${item.content.length}:${item.content.slice(0, 120)}`);
+        const nextKey = [
+            state.scope,
+            state.error ?? '',
+            state.runtime?.name ?? '',
+            state.runtime ? knownCount(state.runtime) : '',
+            state.runtime ? state.sources?.[state.runtime.identifier] ?? '' : '',
+            state.character?.name ?? '',
+            filter,
+            selectedId() ?? '',
+            tokenizerKey,
+            sortOrder,
+            promptSummaries.join('\u001e'),
+            orderSummary.join(','),
+            utilitySummary.join('\u001e'),
+        ].join('\u0000');
         if (nextKey === renderedListKey) return false;
         renderedListKey = nextKey;
         const focused = listBody.contains(document.activeElement) ? document.activeElement : null;
         const focusedId = focused?.closest('[data-prompt-id]')?.dataset.promptId;
-        const matches = prompt => prompt.name.toLowerCase().includes(filter.toLowerCase());
+        const normalizedFilter = filter.toLowerCase();
+        const matches = prompt => !normalizedFilter || prompt.name.toLowerCase().includes(normalizedFilter);
         const rows = sortEntries(state.order.flatMap(entry => {
             const prompt = promptFor(entry.identifier);
             return prompt && matches(prompt) ? [{ prompt, orderEntry: entry }] : [];
@@ -819,7 +891,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (!state.error) error?.remove();
         else if (!error) listBody.prepend(element('div', 'sb-prompt-error', state.error));
         else if (error.textContent !== state.error) error.textContent = state.error;
-        const available = state.prompts.filter(prompt => !state.order.some(entry => entry.identifier === prompt.identifier));
+        const available = state.prompts.filter(prompt => !isOrdered(prompt.identifier));
         const availableRows = sortEntries(available.filter(matches).map(prompt => ({ prompt, available: true })), sortOrder);
         const utilityRows = utilities.filter(matches).map(prompt => ({ prompt, utility: true }));
         renderRows(group(t`Available`, 'sb-prompt-available'), availableRows);
@@ -829,12 +901,12 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         finishList(rows.length + availableRows.length + utilityRows.length, ordered + 1 + available.length + utilities.length);
         bindSortable(box, {
             handle: '.sb-prompt-grip',
-            items: '> .sb-prompt-row:has(.sb-prompt-grip)',
+            items: '> .sb-prompt-row--ordered',
             disabled: reorderLocked(),
             touch: () => mobile.matches,
             start: () => dragScope = state.scope,
             update: (_event, ui) => {
-                const ids = [...box.children].filter(row => row.querySelector('.sb-prompt-grip')).map(row => row.dataset.promptId);
+                const ids = [...box.children].filter(row => row.classList.contains('sb-prompt-row--ordered')).map(row => row.dataset.promptId);
                 run(() => model.reorder(ids, dragScope));
                 state = model.snapshot();
                 movedByKeyboardOrDrag(ui.item[0].dataset.promptId);
@@ -884,38 +956,58 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
 
     function scheduleListTokens() {
         clearTimeout(listTokenTimer);
+        if (!isPanelVisible()) {
+            tokensPending = true;
+            return;
+        }
+        tokensPending = false;
         listTokenTimer = setTimeout(async () => {
+            if (!isPanelVisible()) { tokensPending = true; return; }
             if (shell.isNavigating) { scheduleListTokens(); return; }
             const expectedScope = state.scope;
             const expectedTokenizer = tokenizerKey;
+            const tokenNodeFor = id => {
+                const row = rowFor(id);
+                if (!row) return null;
+                const refs = rowRefs.get(row);
+                return refs ? refs.token : row.querySelector('.sb-prompt-token');
+            };
             if (textCompletionView()) {
                 for (const entry of state.textCompletionEntries) {
+                    if (!isPanelVisible()) { tokensPending = true; return; }
                     const content = textCompletionContent(entry);
                     if (!content || contentCounts.has(content)) continue;
                     try {
                         const count = await countContent(content);
                         if (state.scope !== expectedScope || tokenizerKey !== expectedTokenizer || !textCompletionView()) return;
-                        const token = rowFor(entry.id)?.querySelector('.sb-prompt-token');
+                        const token = tokenNodeFor(entry.id);
                         if (token && !shell.isNavigating && token.textContent !== String(count)) token.textContent = String(count);
                     } catch { return; }
                 }
                 return;
             }
-            const prompts = [...listBody.querySelectorAll('[data-prompt-id]')].map(row => promptFor(row.dataset.promptId)).filter(prompt => prompt && !prompt.marker && prompt.content && knownCount(prompt) === '-');
+            const prompts = [];
+            for (const group of listGroups.values()) {
+                for (const id of group.rows.keys()) {
+                    const prompt = promptFor(id);
+                    if (prompt && !prompt.marker && prompt.content && knownCount(prompt) === '-') prompts.push(prompt);
+                }
+            }
             let counted = false;
             for (const prompt of prompts) {
+                if (!isPanelVisible()) { tokensPending = true; return; }
                 if (knownCount(prompt) !== '-') continue;
                 const content = prompt.content;
                 try {
                     const count = await countContent(content);
                     if (state.scope !== expectedScope || tokenizerKey !== expectedTokenizer) return;
                     if (promptFor(prompt.identifier)?.content !== content) continue;
-                    const token = rowFor(prompt.identifier)?.querySelector('.sb-prompt-token');
+                    const token = tokenNodeFor(prompt.identifier);
                     if (token && !shell.isNavigating) token.textContent = String(count);
                     counted = true;
                 } catch { return; }
             }
-            if (shell.isNavigating) return;
+            if (shell.isNavigating || !isPanelVisible()) return;
             updateListSubtitle();
             if (counted && readSortOrder().startsWith('tokens')) {
                 // The new counts can change a token sort. The render that places them does not ask for counts again.
@@ -926,7 +1018,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     }
 
     function openAddMenu(trigger) {
-        const count = state.prompts.filter(prompt => !state.order.some(entry => entry.identifier === prompt.identifier)).length;
+        const count = state.prompts.filter(prompt => !isOrdered(prompt.identifier)).length;
         menu(trigger, t`Add Prompt`, [[
             menuItem(t`New Prompt`, 'plus', async () => {
                 if (!(await allowLeave())) return;
@@ -983,6 +1075,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         status,
         typeToSearchSelector: '.sb-prompt-row',
         closeEmptyOnBlur: true,
+        debounce: 150,
         onChange: query => {
             filter = query;
             renderList();
@@ -1094,8 +1187,9 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     async function openPrompt(prompt, requestedMode = null) {
         if (draft?.identifier === prompt.identifier && requestedMode === null) return closeEditor();
         if (!(await allowLeave())) return;
-        const nextMode = requestedMode ?? (model.permissions(prompt).edit ? 'edit' : 'preview');
-        await openDraft(prompt, 'prompt', nextMode);
+        const livePrompt = promptFor(prompt.identifier) ?? prompt;
+        const nextMode = requestedMode ?? (model.permissions(livePrompt).edit ? 'edit' : 'preview');
+        await openDraft(livePrompt, 'prompt', nextMode);
     }
 
     async function openUtility(prompt) {
@@ -1642,7 +1736,35 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (column.classList.contains('sb-prompt-detail-open') !== Boolean(draft)) column.classList.toggle('sb-prompt-detail-open', Boolean(draft));
     }
 
+    function ensureVisibilityObserver() {
+        if (!column.isConnected) return;
+        const ancestors = [];
+        for (let ancestor = column; ancestor && ancestor !== document.documentElement; ancestor = ancestor.parentElement) {
+            ancestors.push(ancestor);
+        }
+        if (visibilityObserver
+            && ancestors.length === observedAncestors.length
+            && ancestors.every((node, index) => node === observedAncestors[index])) {
+            return;
+        }
+        visibilityObserver?.disconnect();
+        visibilityObserver = new MutationObserver(() => {
+            if (!isPanelVisible()) return;
+            if (syncPending) synchronize();
+            else if (tokensPending && !placingCounts) scheduleListTokens();
+        });
+        observedAncestors = ancestors;
+        for (const ancestor of ancestors) {
+            visibilityObserver.observe(ancestor, { attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'inert', 'class'] });
+        }
+    }
+
     function scheduleSynchronize() {
+        ensureVisibilityObserver();
+        if (!isPanelVisible()) {
+            syncPending = true;
+            return;
+        }
         if (synchronizeFrame) return;
         synchronizeFrame = requestAnimationFrame(() => {
             synchronizeFrame = 0;
@@ -1653,7 +1775,13 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     function synchronize() {
         cancelAnimationFrame(synchronizeFrame);
         synchronizeFrame = 0;
+        ensureVisibilityObserver();
         if (!stylesReady || !promptManager?.serviceSettings) return;
+        if (!isPanelVisible()) {
+            syncPending = true;
+            return;
+        }
+        syncPending = false;
         model ??= createPromptEditorModel(promptManager);
         const isChatCompletion = main_api === 'openai';
         if (!isChatCompletion && !document.getElementById('sysprompt_content')) return;
@@ -1723,7 +1851,13 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         replayingChange = false;
     }, true);
     document.addEventListener('sb:shell-tab-activated', async event => {
-        if (event.detail.tabId === 'editor') { synchronize(); return; }
+        if (event?.detail?.tabId === 'editor' && (!event?.detail?.shellKey || event.detail.shellKey === 'left')) {
+            ensureVisibilityObserver();
+            promptManager?.flushDeferredRender?.({ force: true });
+            synchronize();
+            if (tokensPending && !placingCounts) scheduleListTokens();
+            return;
+        }
         shell.cancelNavigation();
         closeOverlays();
         if (!dirty()) return;
@@ -1731,6 +1865,12 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             window.SillyBunnyShell.openTab('left', 'editor');
             if (mobile.matches) document.querySelector('button[data-sb-settings-tab="editor"]')?.click();
         } else closeNow();
+    });
+    document.addEventListener('sb:settings-content-revealed', () => {
+        ensureVisibilityObserver();
+        if (!isPanelVisible()) return;
+        if (syncPending) synchronize();
+        else if (tokensPending && !placingCounts) scheduleListTokens();
     });
     document.addEventListener('change', event => {
         if (event.target instanceof HTMLSelectElement && event.target.matches('#sysprompt_select, #instruct_presets, #context_presets')) scheduleSynchronize();
