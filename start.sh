@@ -328,8 +328,11 @@ fi
 # SillyBunny: a compile cache is executable content, so only a directory that this user owns and that group and others cannot write to is used.
 compile_cache_dir_is_private() {
     local dir="$1"
+    local writable_by_others
     [[ -d "$dir" && -O "$dir" ]] || return 1
-    [[ -z "$(find -H "$dir" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]]
+    # A find that fails or rejects these options prints nothing, which must not read as "no write bit set".
+    writable_by_others="$(find -H "$dir" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" || return 1
+    [[ -z "$writable_by_others" ]]
 }
 
 configure_compile_cache() {
@@ -346,7 +349,10 @@ configure_compile_cache() {
         # A directory that an earlier start created follows the umask, so close it to group and others.
         mkdir -p "$NODE_COMPILE_CACHE" 2>/dev/null && chmod 700 "$NODE_COMPILE_CACHE" 2>/dev/null || true
         if ! compile_cache_dir_is_private "$NODE_COMPILE_CACHE"; then
-            echo "[SillyBunny] Compile cache stays off: $NODE_COMPILE_CACHE must be owned by the current user and not writable by group or others."
+            # A directory that could not be created (for example under a read-only node_modules) has no owner or mode to report, so the notice below would blame the wrong thing.
+            if [[ -d "$NODE_COMPILE_CACHE" ]]; then
+                echo "[SillyBunny] Compile cache stays off: $NODE_COMPILE_CACHE must be owned by the current user and not writable by group or others."
+            fi
             unset NODE_COMPILE_CACHE
         fi
     fi

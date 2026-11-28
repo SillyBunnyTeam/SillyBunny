@@ -104,7 +104,8 @@ export function enableNodeCompileCache({
 
     if (rejectedRequestedDir !== null) {
         warn(`[SillyBunny] Ignoring NODE_COMPILE_CACHE=${rejectedRequestedDir}: it ${PRIVATE_DIRECTORY_RULE}. Child processes use ${cacheDir ?? 'no compile cache'}.`);
-    } else if (cacheDir === null) {
+    } else if (cacheDir === null && fs.existsSync(defaultDir)) {
+        // A directory that could not be created has no owner or mode to report, so the notice would blame the wrong thing.
         warn(`[SillyBunny] Compile cache stays off: ${defaultDir} ${PRIVATE_DIRECTORY_RULE}.`);
     }
 

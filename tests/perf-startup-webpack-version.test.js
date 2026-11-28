@@ -934,6 +934,38 @@ describe('Node V8 compile cache and launcher hygiene', () => {
                 expect('NODE_COMPILE_CACHE' in env).toBe(false);
                 expect(warn).toHaveBeenCalledTimes(1);
             });
+
+            test('stays off and says so when the status of the default directory cannot be read', () => {
+                fs.mkdirSync(defaultCacheDir, { recursive: true, mode: 0o700 });
+                const realStatSync = fs.statSync;
+                jest.spyOn(fs, 'statSync').mockImplementation((candidate, ...rest) => {
+                    if (candidate === defaultCacheDir) {
+                        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+                    }
+                    return realStatSync(candidate, ...rest);
+                });
+                const moduleApi = enabledModule();
+                const warn = jest.fn();
+                const env = {};
+
+                expect(enableNodeCompileCache({ moduleApi, env, versions, repoDir, warn })).toBeNull();
+                expect(moduleApi.asked).toEqual([]);
+                expect(warn).toHaveBeenCalledTimes(1);
+            });
+
+            test('stays off without a notice when the default directory cannot be created', () => {
+                // A file in place of node_modules makes every mkdir below it fail, also for root.
+                fs.mkdirSync(repoDir);
+                fs.writeFileSync(path.join(repoDir, 'node_modules'), '');
+                const moduleApi = enabledModule();
+                const warn = jest.fn();
+                const env = {};
+
+                expect(enableNodeCompileCache({ moduleApi, env, versions, repoDir, warn })).toBeNull();
+                expect(moduleApi.asked).toEqual([]);
+                expect('NODE_COMPILE_CACHE' in env).toBe(false);
+                expect(warn).not.toHaveBeenCalled();
+            });
         });
 
         test('skips the ownership and mode check on Windows', () => {
@@ -967,11 +999,18 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             return lines.slice(start, end + 1).join('\n');
         };
 
-        const configure = (requested) => {
+        const configure = (requested, { failingFind = false } = {}) => {
             const env = { ...process.env };
             delete env.NODE_COMPILE_CACHE;
             if (requested !== undefined) {
                 env.NODE_COMPILE_CACHE = requested;
+            }
+            if (failingFind) {
+                // Stands for a missing find, or one that rejects the options the check passes.
+                const binDir = path.join(tempDir, 'failing-find-bin');
+                fs.mkdirSync(binDir, { recursive: true });
+                fs.writeFileSync(path.join(binDir, 'find'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+                env.PATH = `${binDir}${path.delimiter}${env.PATH}`;
             }
             const output = execFileSync('bash', [harnessPath, scriptDir], { encoding: 'utf8', env });
             const lines = output.trim().split('\n');
@@ -1037,6 +1076,26 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             const missing = path.join(tempDir, 'missing', 'cache');
             expect(configure(missing)).toEqual({ result: missing, notices: [] });
             expect(fs.statSync(missing).mode & 0o777).toBe(0o700);
+        });
+
+        test('treats a directory as not private when find fails, so the cache stays off', () => {
+            const external = path.join(tempDir, 'external');
+            fs.mkdirSync(external);
+            fs.chmodSync(external, 0o777);
+
+            const { result, notices } = configure(external, { failingFind: true });
+            expect(result).toBe('unset');
+            expect(notices).toHaveLength(2);
+            expect(notices[0]).toContain(external);
+            expect(notices[1]).toContain(defaultCacheDir);
+        });
+
+        test('stays silent when the default directory cannot be created', () => {
+            // A file in place of node_modules makes mkdir fail, also for root.
+            fs.rmSync(path.join(scriptDir, 'node_modules'), { recursive: true });
+            fs.writeFileSync(path.join(scriptDir, 'node_modules'), '');
+
+            expect(configure()).toEqual({ result: 'unset', notices: [] });
         });
     });
 
