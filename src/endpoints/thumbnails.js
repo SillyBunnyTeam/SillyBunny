@@ -3,7 +3,6 @@ import path from 'node:path';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import { Jimp, JimpMime } from '../jimp.js';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import { imageSize as sizeOf } from 'image-size';
 
@@ -16,8 +15,28 @@ import {
     thumbnailDimensions as dimensions,
     thumbnailMobileDimensions as mobileDimensions,
 } from './image-metadata.js';
-import { ResizeStrategy } from '@jimp/plugin-resize';
-import { safeCover } from '../jimp-safe.js';
+
+// SillyBunny: Jimp and its WASM codecs load on the first thumbnail write, not at server start.
+/** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime, ResizeStrategy: typeof import('@jimp/plugin-resize').ResizeStrategy, safeCover: typeof import('../jimp-safe.js').safeCover}>|null} */
+let jimpToolsPromise = null;
+function loadJimpTools() {
+    jimpToolsPromise ??= (async () => {
+        // Sequential imports avoid a Node --experimental-vm-modules race when multiple modules link @jimp/plugin-resize.
+        const jimp = await import('../jimp.js');
+        const resize = await import('@jimp/plugin-resize');
+        const safe = await import('../jimp-safe.js');
+        return {
+            Jimp: jimp.Jimp,
+            JimpMime: jimp.JimpMime,
+            ResizeStrategy: resize.ResizeStrategy,
+            safeCover: safe.safeCover,
+        };
+    })().catch(error => {
+        jimpToolsPromise = null;
+        throw error;
+    });
+    return jimpToolsPromise;
+}
 
 export const publicRouter = express.Router();
 export const apiRouter = express.Router();
@@ -25,36 +44,205 @@ export const apiRouter = express.Router();
 export const SKIPPED_EXTENSIONS = new Set(['.apng', '.mp4', '.webm', '.avi', '.mkv', '.flv', '.gif']);
 export const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.apng']);
 
+// SillyBunny: header read limits avoid reading multi-MB thumbnails into RAM just for dimension or animation sniffing.
+const THUMBNAIL_HEADER_INITIAL_BYTES = 4096;
+const THUMBNAIL_HEADER_FALLBACK_BYTES = 65536;
+const ANIMATION_HEADER_BYTES = 512;
+
+/**
+ * Normalizes a configured thumbnail format to one of 'png', 'webp', or 'jpg'.
+ * @param {unknown} value Configured format value
+ * @param {'png'|'jpg'|'webp'} [fallback='jpg'] Fallback format when value is nullish
+ * @returns {'png'|'jpg'|'webp'}
+ */
+// SillyBunny: support 'webp' alongside 'png' and 'jpg' in thumbnail format validation and coercion.
+export function normalizeThumbnailFormat(value, fallback = 'jpg') {
+    const normalized = String(value ?? fallback).toLowerCase().trim();
+    if (normalized === 'png' || normalized === 'webp') {
+        return normalized;
+    }
+    return 'jpg';
+}
+
+/**
+ * Reads up to maxBytes from the start of a file without loading the entire file into RAM.
+ * @param {string} filePath Path to file
+ * @param {number} maxBytes Maximum bytes to read
+ * @returns {Promise<Buffer>}
+ */
+// SillyBunny: async bounded header reader for warm thumbnail dimension checks and animation sniffing.
+export async function readFileHeader(filePath, maxBytes) {
+    const size = Math.max(1, Math.trunc(maxBytes));
+    const buffer = Buffer.allocUnsafe(size);
+    const fileHandle = await fs.promises.open(filePath, 'r');
+    try {
+        const { bytesRead } = await fileHandle.read(buffer, 0, size, 0);
+        return buffer.subarray(0, bytesRead);
+    } finally {
+        await fileHandle.close();
+    }
+}
+
+/**
+ * Reads image dimensions from a small leading header chunk first, falling back cleanly only if needed.
+ * @param {string} filePath Path to image file
+ * @param {number} [knownSize] Optional file size from an earlier stat
+ * @returns {Promise<ReturnType<typeof sizeOf>>}
+ */
+// SillyBunny: avoid full-file reads on warm thumbnail dimension checks.
+export async function readImageDimensionsHeaderFirst(filePath, knownSize) {
+    const initialSize = knownSize !== undefined && knownSize > 0
+        ? Math.min(knownSize, THUMBNAIL_HEADER_INITIAL_BYTES)
+        : THUMBNAIL_HEADER_INITIAL_BYTES;
+    const initialHeader = await readFileHeader(filePath, initialSize);
+
+    try {
+        return sizeOf(initialHeader);
+    } catch (initialError) {
+        const hasMoreBytes = knownSize === undefined
+            ? initialHeader.length >= initialSize
+            : knownSize > initialHeader.length;
+        if (!hasMoreBytes) {
+            throw initialError;
+        }
+    }
+
+    const fallbackSize = knownSize !== undefined && knownSize > 0
+        ? Math.min(knownSize, THUMBNAIL_HEADER_FALLBACK_BYTES)
+        : THUMBNAIL_HEADER_FALLBACK_BYTES;
+    const expandedHeader = await readFileHeader(filePath, fallbackSize);
+
+    try {
+        return sizeOf(expandedHeader);
+    } catch (expandedError) {
+        const hasRemainingBytes = knownSize === undefined
+            ? expandedHeader.length >= fallbackSize
+            : knownSize > expandedHeader.length;
+        if (!hasRemainingBytes) {
+            throw expandedError;
+        }
+    }
+
+    return sizeOf(await fs.promises.readFile(filePath));
+}
+
 const thumbnailRuntimeSettings = {
     enabled: !!getConfigValue('thumbnails.enabled', true, 'boolean'),
     quality: Math.min(100, Math.max(1, parseInt(getConfigValue('thumbnails.quality', 100, 'number')))),
-    format: String(getConfigValue('thumbnails.format', 'png')).toLowerCase().trim() === 'png' ? 'png' : 'jpg',
+    // SillyBunny: normalize configured thumbnail format including 'webp'.
+    format: normalizeThumbnailFormat(getConfigValue('thumbnails.format', 'png'), 'png'),
 };
 
 const thumbnailMobileRuntimeSettings = {
     enabled: !!getConfigValue('thumbnails.mobile.enabled', true, 'boolean'),
     quality: Math.min(100, Math.max(1, parseInt(getConfigValue('thumbnails.mobile.quality', 82, 'number')))),
-    format: String(getConfigValue('thumbnails.mobile.format', 'jpg')).toLowerCase().trim() === 'png' ? 'png' : 'jpg',
+    // SillyBunny: normalize configured mobile thumbnail format including 'webp'.
+    format: normalizeThumbnailFormat(getConfigValue('thumbnails.mobile.format', 'jpg'), 'jpg'),
 };
 
-async function setCachedThumbnailContentType(response, filePath) {
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const RIFF_SIGNATURE = Buffer.from('RIFF', 'ascii');
+const WEBP_SIGNATURE = Buffer.from('WEBP', 'ascii');
+const THUMBNAIL_CONTENT_TYPE_CACHE_LIMIT = 1024;
+export const THUMBNAIL_CACHE_CONTROL = 'private, max-age=86400';
+export const THUMBNAIL_REVALIDATE_CACHE_CONTROL = 'private, no-cache';
+
+// SillyBunny: a thumbnail's format only changes when the file is rewritten, so the sniffed type is
+// remembered per (path, ctime, size) instead of opening the file on every request.
+/** @type {Map<string, {ctimeMs: number, size: number, type: string|null}>} */
+const thumbnailContentTypeCache = new Map();
+
+/** @type {Map<string, { invalidated: boolean, promise: Promise<{success: boolean, skipped?: boolean, filename?: string, error?: string, aspectRatio?: number, resolution?: number}> }>} */
+const thumbnailGenerationsInFlight = new Map();
+
+async function sniffThumbnailContentType(filePath) {
     let fileHandle = null;
     try {
         fileHandle = await fs.promises.open(filePath, 'r');
         const header = Buffer.alloc(12);
         await fileHandle.read(header, 0, header.length, 0);
 
-        if (header.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
-            response.type('jpg');
-        } else if (header.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
-            response.type('png');
+        if (header.subarray(0, 3).equals(JPEG_SIGNATURE)) {
+            return 'jpg';
         }
-    } catch {
-        // Fall back to Express' extension-based content type.
+        if (header.subarray(0, 8).equals(PNG_SIGNATURE)) {
+            return 'png';
+        }
+        // SillyBunny: sniff cached WebP thumbnails served under original extensions.
+        if (header.subarray(0, 4).equals(RIFF_SIGNATURE) && header.subarray(8, 12).equals(WEBP_SIGNATURE)) {
+            return 'webp';
+        }
+        return null;
     } finally {
         if (fileHandle !== null) {
             await fileHandle.close();
         }
+    }
+}
+
+/**
+ * Gets the sniffed content type of a cached thumbnail, reading its header only when the file changed.
+ * @param {string} filePath Path to the cached thumbnail
+ * @param {fs.Stats} stat Current stats of the cached thumbnail
+ * @returns {Promise<string|null>} 'jpg', 'png', 'webp', or null to keep Express' extension-based type
+ */
+export async function getCachedThumbnailContentType(filePath, stat) {
+    const cached = thumbnailContentTypeCache.get(filePath);
+    if (cached && cached.ctimeMs === stat.ctimeMs && cached.size === stat.size) {
+        thumbnailContentTypeCache.delete(filePath);
+        thumbnailContentTypeCache.set(filePath, cached);
+        return cached.type;
+    }
+
+    let type;
+    try {
+        type = await sniffThumbnailContentType(filePath);
+    } catch {
+        // Fall back to Express' extension-based content type.
+        thumbnailContentTypeCache.delete(filePath);
+        return null;
+    }
+
+    thumbnailContentTypeCache.delete(filePath);
+    thumbnailContentTypeCache.set(filePath, { ctimeMs: stat.ctimeMs, size: stat.size, type });
+    if (thumbnailContentTypeCache.size > THUMBNAIL_CONTENT_TYPE_CACHE_LIMIT) {
+        thumbnailContentTypeCache.delete(thumbnailContentTypeCache.keys().next().value);
+    }
+    return type;
+}
+
+export function getThumbnailContentTypeCacheSize() {
+    return thumbnailContentTypeCache.size;
+}
+
+/**
+ * Sets the response type from the cached thumbnail's encoded bytes rather than the original's extension.
+ * @param {express.Response} response Express response; `response.locals.thumbnailStat` holds the file's current stats
+ * @param {string} filePath Path to the cached thumbnail
+ */
+async function setCachedThumbnailContentType(response, filePath) {
+    const stat = response.locals.thumbnailStat ?? await statIfExists(filePath);
+    if (!stat) {
+        return;
+    }
+
+    const type = await getCachedThumbnailContentType(filePath, stat);
+    if (type === 'jpg') {
+        response.type('jpg');
+    } else if (type === 'png') {
+        response.type('png');
+    } else if (type === 'webp') {
+        response.type('webp');
+    }
+}
+
+async function statIfExists(filePath) {
+    try {
+        const stat = await fs.promises.stat(filePath);
+        return stat.isFile() ? stat : null;
+    } catch {
+        return null;
     }
 }
 
@@ -177,6 +365,11 @@ export function invalidateThumbnail(directories, type, file) {
 
         const pathToThumbnail = resolveDirectChildPath(folder, file);
         if (!pathToThumbnail) continue;
+        thumbnailContentTypeCache.delete(pathToThumbnail);
+        const inFlight = thumbnailGenerationsInFlight.get(pathToThumbnail);
+        if (inFlight) {
+            inFlight.invalidated = true;
+        }
         if (fs.existsSync(pathToThumbnail)) {
             fs.unlinkSync(pathToThumbnail);
         }
@@ -186,7 +379,8 @@ export function invalidateThumbnail(directories, type, file) {
 export function setThumbnailRuntimeSettings(settings = {}) {
     thumbnailRuntimeSettings.enabled = Boolean(settings.enabled);
     thumbnailRuntimeSettings.quality = Math.min(100, Math.max(1, parseInt(settings.quality, 10) || 100));
-    thumbnailRuntimeSettings.format = String(settings.format ?? 'png').toLowerCase().trim() === 'png' ? 'png' : 'jpg';
+    // SillyBunny: support 'webp' alongside 'png' and 'jpg'.
+    thumbnailRuntimeSettings.format = normalizeThumbnailFormat(settings.format, 'png');
 }
 
 export function getThumbnailRuntimeSettings() {
@@ -196,7 +390,8 @@ export function getThumbnailRuntimeSettings() {
 export function setThumbnailMobileRuntimeSettings(settings = {}) {
     thumbnailMobileRuntimeSettings.enabled = Boolean(settings.enabled);
     thumbnailMobileRuntimeSettings.quality = Math.min(100, Math.max(1, parseInt(settings.quality, 10) || 82));
-    thumbnailMobileRuntimeSettings.format = String(settings.format ?? 'jpg').toLowerCase().trim() === 'png' ? 'png' : 'jpg';
+    // SillyBunny: support 'webp' alongside 'png' and 'jpg'.
+    thumbnailMobileRuntimeSettings.format = normalizeThumbnailFormat(settings.format, 'jpg');
 }
 
 export function getThumbnailMobileRuntimeSettings() {
@@ -242,11 +437,13 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
         // Check if thumbnail already exists and return it if not forcing regeneration
         if (!forceGenerate && fs.existsSync(pathToCachedFile)) {
             try {
+                // SillyBunny: capture cachedStat so readImageDimensionsHeaderFirst knows the cached file size.
+                let cachedStat = null;
                 // Check if original image was updated after thumbnail creation
                 const originalFileExists = fs.existsSync(pathToOriginalFile);
                 if (originalFileExists) {
                     const originalStat = fs.statSync(pathToOriginalFile);
-                    const cachedStat = fs.statSync(pathToCachedFile);
+                    cachedStat = fs.statSync(pathToCachedFile);
 
                     if (originalStat.mtimeMs > cachedStat.ctimeMs) {
                         // Original file changed, regenerate thumbnail
@@ -255,8 +452,8 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
                 }
 
                 if (!forceGenerate) {
-                    const buffer = fs.readFileSync(pathToCachedFile);
-                    const fileDimensions = sizeOf(buffer);
+                    // SillyBunny: read only the leading header bytes for image-size instead of full-file reads.
+                    const fileDimensions = await readImageDimensionsHeaderFirst(pathToCachedFile, cachedStat?.size);
                     const ratio = (fileDimensions.height > 0) ? (fileDimensions.width / fileDimensions.height) : 1.0;
                     // When a thumbnail exists, return the current resolution from config so the JSON can be updated.
                     const resolution = isMobile ? getThumbnailMobileResolution(type) : getThumbnailResolution(type);
@@ -272,34 +469,65 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
         }
 
         const fileExtension = path.extname(file).toLowerCase();
-
-        // For WebP files, we must check if they are animated, as Jimp cannot process them.
-        // If isKnownAnimated is false, we assume the caller knows it is static and skip this check.
-        if (fileExtension === '.webp' && isKnownAnimated !== false) {
-            const buffer = fs.readFileSync(pathToOriginalFile);
-            const isAnimated = isAnimatedWebP(buffer);
-            if (isAnimated) {
-                // The client is expected to handle it.
-                return { path: null, aspectRatio: null, resolution: null };
-            }
-        }
-
-        // For PNG files, check if they are actually APNGs.
-        if (fileExtension === '.png' && isKnownAnimated !== false) {
-            const buffer = fs.readFileSync(pathToOriginalFile);
-            const isAnimated = isAnimatedApng(buffer);
-            if (isAnimated) {
-                // The client is expected to handle it.
-                return { path: null, aspectRatio: null, resolution: null };
-            }
-        }
-
         if (SKIPPED_EXTENSIONS.has(fileExtension)) {
             return { path: null, aspectRatio: null, resolution: null };
         }
 
-        // Process the image to generate thumbnail
-        const result = await processSingleImage(file, originalFolder, thumbnailFolder, type, preset);
+        // SillyBunny: deduplicate concurrent generation before the first await so parallel requests
+        // for the same uncached thumbnail share one file read, animation check, decode, and write.
+        // Forced regeneration or an invalidated in-flight entry waits for the stale run to finish
+        // and starts fresh from disk so edited originals never serve stale thumbnail bytes.
+        let existing = thumbnailGenerationsInFlight.get(pathToCachedFile);
+        if (forceGenerate && existing) {
+            existing.invalidated = true;
+        }
+        while (existing && existing.invalidated) {
+            await existing.promise.catch(() => {});
+            existing = thumbnailGenerationsInFlight.get(pathToCachedFile);
+        }
+
+        let entry = existing;
+        if (!entry) {
+            /** @type {{ invalidated: boolean, promise: Promise<{success: boolean, skipped?: boolean, filename?: string, error?: string, aspectRatio?: number, resolution?: number}> }} */
+            const nextEntry = {
+                invalidated: false,
+                promise: Promise.resolve({ success: false }),
+            };
+            nextEntry.promise = (async () => {
+                // For WebP files, we must check if they are animated, as Jimp cannot process them.
+                // If isKnownAnimated is false, we assume the caller knows it is static and skip this check.
+                if (fileExtension === '.webp' && isKnownAnimated !== false) {
+                    // SillyBunny: sniff only the header bytes for animation chunks, so an animated original is never read in full.
+                    const header = await readFileHeader(pathToOriginalFile, ANIMATION_HEADER_BYTES);
+                    if (isAnimatedWebP(header)) {
+                        return { skipped: true, success: false };
+                    }
+                }
+
+                // For PNG files, check if they are actually APNGs.
+                if (fileExtension === '.png' && isKnownAnimated !== false) {
+                    // SillyBunny: sniff only the header bytes for acTL chunks, so an animated original is never read in full.
+                    const header = await readFileHeader(pathToOriginalFile, ANIMATION_HEADER_BYTES);
+                    if (isAnimatedApng(header)) {
+                        return { skipped: true, success: false };
+                    }
+                }
+
+                return processSingleImage(file, originalFolder, thumbnailFolder, type, preset, () => !nextEntry.invalidated);
+            })().finally(() => {
+                if (thumbnailGenerationsInFlight.get(pathToCachedFile) === nextEntry) {
+                    thumbnailGenerationsInFlight.delete(pathToCachedFile);
+                }
+            });
+            thumbnailGenerationsInFlight.set(pathToCachedFile, nextEntry);
+            entry = nextEntry;
+        }
+
+        const result = await entry.promise;
+        if (result.skipped) {
+            // The client is expected to handle animated formats.
+            return { path: null, aspectRatio: null, resolution: null };
+        }
         if (result.success) {
             return { path: pathToCachedFile, aspectRatio: result.aspectRatio ?? null, resolution: result.resolution ?? null };
         } else {
@@ -319,15 +547,17 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
  * @param {string} thumbnailFolder - Path to the thumbnail output folder.
  * @param {ThumbnailType} type - The type of thumbnail to generate.
  * @param {ThumbnailPreset} [preset='desktop'] - Thumbnail preset to generate.
- * @returns {Promise<{success: boolean, filename?: string, error?: string, aspectRatio?: number, resolution?: number}>} Result of the processing.
+ * @param {() => boolean} [shouldWrite] - Returns false if this generation was invalidated before writing.
+ * @returns {Promise<{success: boolean, skipped?: boolean, filename?: string, error?: string, aspectRatio?: number, resolution?: number}>} Result of the processing.
  */
-async function processSingleImage(file, originalFolder, thumbnailFolder, type, preset = 'desktop') {
+async function processSingleImage(file, originalFolder, thumbnailFolder, type, preset = 'desktop', shouldWrite = () => true) {
     const pathToOriginalFile = path.join(originalFolder, file);
     const pathToCachedFile = path.join(thumbnailFolder, file);
 
     try {
         const isMobile = preset === 'mobile';
-        const fileBuffer = fs.readFileSync(pathToOriginalFile);
+        const fileBuffer = await fs.promises.readFile(pathToOriginalFile);
+        const { Jimp, JimpMime, ResizeStrategy, safeCover } = await loadJimpTools();
         const image = await Jimp.read(fileBuffer);
 
         // Calculate aspect ratio from original image dimensions
@@ -335,7 +565,8 @@ async function processSingleImage(file, originalFolder, thumbnailFolder, type, p
         const originalHeight = image.bitmap.height;
         const aspectRatio = (originalHeight > 0) ? (originalWidth / originalHeight) : 1.0;
 
-        const thumbImage = image.clone();
+        // SillyBunny: the decoded image is not reused, so it is resized in place instead of cloned.
+        const thumbImage = image;
         const thumbnailResolution = isMobile ? getThumbnailMobileResolution(type) : getThumbnailResolution(type);
         const dimensionSource = isMobile ? mobileDimensions : dimensions;
         const settings = isMobile ? thumbnailMobileRuntimeSettings : thumbnailRuntimeSettings;
@@ -354,12 +585,23 @@ async function processSingleImage(file, originalFolder, thumbnailFolder, type, p
         } else if (type === 'avatar' || type === 'persona') {
             // Crop and resize to fixed dimensions
             const [configWidth, configHeight] = dimensionSource[type];
-            safeCover(thumbImage, { w: configWidth, h: configHeight, mode: ResizeStrategy.BILINEAR });
+            // SillyBunny: a thumbnail is a preview, so a small source is cropped to the box ratio but never enlarged.
+            safeCover(thumbImage, { w: configWidth, h: configHeight, mode: ResizeStrategy.BILINEAR, withoutEnlargement: true });
         }
 
-        const buffer = settings.format === 'png'
-            ? await thumbImage.getBuffer(JimpMime.png)
-            : await thumbImage.getBuffer(JimpMime.jpeg, { quality: settings.quality, jpegColorSpace: 'ycbcr' });
+        // SillyBunny: support WebP encoding via @jimp/wasm-webp alongside PNG and JPEG.
+        let buffer;
+        if (settings.format === 'png') {
+            buffer = await thumbImage.getBuffer(JimpMime.png);
+        } else if (settings.format === 'webp') {
+            buffer = await thumbImage.getBuffer(JimpMime.webp, { quality: settings.quality });
+        } else {
+            buffer = await thumbImage.getBuffer(JimpMime.jpeg, { quality: settings.quality, jpegColorSpace: 'ycbcr' });
+        }
+
+        if (!shouldWrite()) {
+            return { skipped: true, success: false };
+        }
 
         writeFileAtomicSync(pathToCachedFile, buffer);
 
@@ -422,17 +664,29 @@ publicRouter.get('/', async function (request, response) {
         const pathToCachedFile = resolveDirectChildPath(thumbnailFolder, file);
         if (!pathToCachedFile) return response.sendStatus(403);
 
+        // SillyBunny: one stat per request replaces the double existsSync, and feeds the content-type cache.
+        let cachedStat = await statIfExists(pathToCachedFile);
+
         // Try to generate thumbnail if it doesn't exist
-        if (!fs.existsSync(pathToCachedFile)) {
+        if (!cachedStat) {
             const thumbResult = await generateThumbnail(request.user.directories, type, file, false, null, effectivePreset);
             // If generation failed (path is null), serve the original file
             if (!thumbResult.path) {
                 return serveOriginal();
             }
+            cachedStat = await statIfExists(pathToCachedFile);
         }
 
-        if (fs.existsSync(pathToCachedFile)) {
+        if (cachedStat) {
             invalidateFirefoxCache(pathToCachedFile, request, response);
+            // SillyBunny: thumbnails belong to authenticated users, so never emit `public`.
+            // Firefox keeps the no-store that invalidateFirefoxCache set, also for a cache-busted (?t=) URL, because
+            // a caller can reuse one `t` value after the picture changed. Other browsers cache a ?t= request
+            // privately for 24h and revalidate an unversioned one via ETag/304 (`private, no-cache`).
+            if (!response.getHeader('Cache-Control')) {
+                response.setHeader('Cache-Control', request.query.t !== undefined ? THUMBNAIL_CACHE_CONTROL : THUMBNAIL_REVALIDATE_CACHE_CONTROL);
+            }
+            response.locals.thumbnailStat = cachedStat;
             await setCachedThumbnailContentType(response, pathToCachedFile);
             return response.sendFile(file, { root: thumbnailFolder, dotfiles: 'allow' });
         }

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const openDialog = jest.fn();
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
@@ -227,9 +227,9 @@ test('Chat History moves the source nodes, proxies frame search and restores its
     const source = historyMarkup();
     const searchEvents = jest.fn();
     source.search.addEventListener('input', searchEvents);
-    const frame = openChatHistoryDialog();
+    const frame = await openChatHistoryDialog();
 
-    expect(openChatHistoryDialog()).toBe(frame);
+    expect(await openChatHistoryDialog()).toBe(frame);
     expect(openDialog).toHaveBeenCalledTimes(1);
     expect(frame.options).toMatchObject({ tier: 'window', title: 'Chat History', className: 'sb-chat-history-dialog' });
     expect(frame.options.content).toBe(source.popup);
@@ -244,7 +244,7 @@ test('Chat History moves the source nodes, proxies frame search and restores its
     expect(frame.options.search.collapsed).toBe(true);
     expect(frame.search.open).not.toHaveBeenCalled();
     source.search.value = 'QA query';
-    expect(openChatHistoryDialog()).toBe(frame);
+    expect(await openChatHistoryDialog()).toBe(frame);
     expect(frame.search.setQuery).toHaveBeenLastCalledWith('QA query', { notify: false });
     expect(frame.search.open).toHaveBeenCalledTimes(1);
 
@@ -288,7 +288,7 @@ test('Chat History moves the source nodes, proxies frame search and restores its
 
 test('Chat History closes when an upstream flow hides its compatibility wrapper', async () => {
     const source = historyMarkup();
-    const frame = openChatHistoryDialog();
+    const frame = await openChatHistoryDialog();
     source.legacyHost.style.display = 'none';
     await new Promise(resolve => setTimeout(resolve, 0));
 
@@ -299,6 +299,70 @@ test('Chat History closes when an upstream flow hides its compatibility wrapper'
     expect(source.popup.parentElement).toBe(source.legacyHost);
 });
 
-test('Chat History reports incomplete required markup instead of silently returning', () => {
-    expect(() => openChatHistoryDialog()).toThrow('Chat History markup is incomplete');
+test('Chat History reports incomplete required markup instead of silently returning', async () => {
+    await expect(openChatHistoryDialog()).rejects.toThrow('Chat History markup is incomplete');
+});
+
+describe('the entity row sheet of Chat History', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    function deferred() {
+        let resolve;
+        let reject;
+        const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+        return { promise, resolve, reject };
+    }
+
+    afterEach(() => {
+        delete window.SillyBunnyAssets;
+        jest.restoreAllMocks();
+    });
+
+    test('is requested once and applied before the dialog is created', async () => {
+        historyMarkup();
+        const sheet = deferred();
+        const loadStylesheetAsync = jest.fn(() => sheet.promise);
+        window.SillyBunnyAssets = { loadStylesheetAsync };
+
+        const opening = openChatHistoryDialog();
+        await flush();
+
+        expect(loadStylesheetAsync).toHaveBeenCalledTimes(1);
+        expect(loadStylesheetAsync.mock.calls[0][0]).toMatch(/^css\/sillybunny-entity-list\.css\?v=[\w.-]+$/);
+        expect(loadStylesheetAsync.mock.calls[0][1]).toEqual({ id: 'deferred-entity-list-css' });
+        expect(openDialog).not.toHaveBeenCalled();
+
+        sheet.resolve({});
+        const frame = await opening;
+        expect(openDialog).toHaveBeenCalledTimes(1);
+        expect(frame.options.title).toBe('Chat History');
+    });
+
+    test('a second call during the wait finds the dialog of the first one', async () => {
+        historyMarkup();
+        const sheet = deferred();
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(() => sheet.promise) };
+
+        const first = openChatHistoryDialog();
+        const second = openChatHistoryDialog();
+        await flush();
+        sheet.resolve({});
+
+        const [firstFrame, secondFrame] = await Promise.all([first, second]);
+        expect(secondFrame).toBe(firstFrame);
+        expect(openDialog).toHaveBeenCalledTimes(1);
+    });
+
+    test('a failed load opens the dialog unstyled and warns instead of rejecting', async () => {
+        historyMarkup();
+        const failure = new Error('stylesheet failed');
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(() => Promise.reject(failure)) };
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        const frame = await openChatHistoryDialog();
+
+        expect(openDialog).toHaveBeenCalledTimes(1);
+        expect(frame.options.title).toBe('Chat History');
+        expect(console.warn).toHaveBeenCalledWith('Failed to load the entity list stylesheet:', failure);
+    });
 });
