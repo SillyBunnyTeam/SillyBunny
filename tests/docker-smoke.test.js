@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,15 +10,19 @@ import { parse as parseYaml } from 'yaml';
 import {
     buildCommandCheckScript,
     checkRequiredCommands,
+    DEFAULT_CONTAINER_DATA_DIR,
     DEFAULT_CONTAINER_PORT,
     EXIT,
     findFatalLogLines,
     findFreePort,
     findMissingDockerfilePackages,
+    isEntryPoint,
+    nativeTmpDir,
     parseCliArgs,
     parseDockerfileApkPackages,
     REQUIRED_IMAGE_COMMANDS,
     runDockerSmoke,
+    verifyMountedDataDir,
 } from '../scripts/docker-smoke.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,6 +55,23 @@ function makeResponse(status, body = '') {
         status,
         text: async () => body,
     };
+}
+
+function extractMountedHostDir(dockerArgs, containerDataDir = DEFAULT_CONTAINER_DATA_DIR) {
+    const flagIndex = dockerArgs.indexOf('-v');
+    if (flagIndex === -1) {
+        return null;
+    }
+    const spec = dockerArgs[flagIndex + 1] ?? '';
+    const suffix = `:${containerDataDir}`;
+    return spec.endsWith(suffix) ? spec.slice(0, -suffix.length) : null;
+}
+
+function seedMountedDataDir(hostDir) {
+    const storageDir = path.join(hostDir, '_storage');
+    fs.mkdirSync(storageDir, { recursive: true });
+    fs.writeFileSync(path.join(storageDir, 'default-user'), JSON.stringify({ handle: 'default-user' }), 'utf8');
+    fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'smoke-secret', 'utf8');
 }
 
 describe('docker smoke CLI argument parsing', () => {
@@ -193,12 +215,13 @@ describe('required command inventory checks', () => {
 });
 
 describe('runDockerSmoke orchestration', () => {
-    test('runs commands, starts container, polls readiness, verifies logs, and cleans up', async () => {
+    test('runs commands, mounts temp data volume, polls readiness, verifies persistence and logs, and cleans up', async () => {
         const dockerCalls = [];
         const fetchedUrls = [];
         const sleeps = [];
         let clock = 1000;
         let indexProbeCount = 0;
+        let mountedHostDir = null;
 
         const runDocker = async (args) => {
             dockerCalls.push(args);
@@ -206,6 +229,10 @@ describe('runDockerSmoke orchestration', () => {
                 return { status: 0, stdout: '', stderr: '', error: null };
             }
             if (args[0] === 'run' && args[1] === '-d') {
+                mountedHostDir = extractMountedHostDir(args);
+                if (mountedHostDir) {
+                    seedMountedDataDir(mountedHostDir);
+                }
                 return { status: 0, stdout: 'container-id-123\n', stderr: '', error: null };
             }
             if (args[0] === 'inspect') {
@@ -253,8 +280,15 @@ describe('runDockerSmoke orchestration', () => {
 
         expect(result.hostPort).toBe(45123);
         expect(result.containerName).toBe('sb-test');
+        expect(result.persistedData.fileCount).toBe(2);
+        expect(result.persistedData.entries).toEqual(['_storage', 'cookie-secret.txt']);
+        expect(mountedHostDir).toBeTruthy();
+        expect(mountedHostDir.startsWith(path.join(nativeTmpDir(), 'sillybunny-docker-smoke-'))).toBe(true);
         expect(dockerCalls[1]).toEqual([
-            'run', '-d', '--name', 'sb-test', '-p', `127.0.0.1:45123:${DEFAULT_CONTAINER_PORT}`, 'sillybunny:smoke',
+            'run', '-d', '--name', 'sb-test',
+            '-p', `127.0.0.1:45123:${DEFAULT_CONTAINER_PORT}`,
+            '-v', `${mountedHostDir}:${DEFAULT_CONTAINER_DATA_DIR}`,
+            'sillybunny:smoke',
         ]);
         expect(fetchedUrls).toEqual([
             'http://127.0.0.1:45123/',
@@ -264,6 +298,287 @@ describe('runDockerSmoke orchestration', () => {
         ]);
         expect(sleeps).toEqual([100, 250]);
         expect(dockerCalls.at(-1)).toEqual(['rm', '-f', 'sb-test']);
+        expect(fs.existsSync(mountedHostDir)).toBe(false);
+    });
+
+    test('fails when container writes no persistent data into the mounted volume and cleans up both', async () => {
+        const dockerCalls = [];
+        let mountedHostDir = null;
+
+        const runDocker = async (args) => {
+            dockerCalls.push(args);
+            if (args[0] === 'run' && args[1] === '-d') {
+                mountedHostDir = extractMountedHostDir(args);
+                return { status: 0, stdout: 'cid\n', stderr: '', error: null };
+            }
+            if (args[0] === 'inspect') {
+                return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
+            }
+            if (args[0] === 'logs') {
+                return { status: 0, stdout: HEALTHY_STARTUP_LOGS, stderr: '', error: null };
+            }
+            return { status: 0, stdout: '', stderr: '', error: null };
+        };
+
+        const fetchFn = async (url) => (
+            url.endsWith('/csrf-token')
+                ? makeResponse(200, JSON.stringify({ token: 'tok' }))
+                : makeResponse(200, '<html></html>')
+        );
+
+        await expect(runDockerSmoke('sillybunny:no-persist', {
+            containerName: 'sb-no-persist',
+            stabilizeMs: 0,
+            allocatePort: async () => 45128,
+            runDocker,
+            fetchFn,
+            sleep: async () => {},
+            log: () => {},
+        })).rejects.toThrow('Container did not write persistent data into mounted volume');
+
+        expect(mountedHostDir).toBeTruthy();
+        expect(dockerCalls.at(-1)).toEqual(['rm', '-f', 'sb-no-persist']);
+        expect(fs.existsSync(mountedHostDir)).toBe(false);
+    });
+
+    test('verifyMountedDataDir rejects empty directories and directories without expected persisted files', () => {
+        const tempRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sb-verify-data-'));
+        try {
+            expect(() => verifyMountedDataDir(tempRoot)).toThrow('did not write persistent data');
+            fs.mkdirSync(path.join(tempRoot, '_storage'));
+            expect(() => verifyMountedDataDir(tempRoot)).toThrow('lacks expected persistent user/data state');
+            fs.writeFileSync(path.join(tempRoot, '_storage', 'default-user'), '{}', 'utf8');
+            expect(verifyMountedDataDir(tempRoot)).toEqual({ entries: ['_storage'], fileCount: 1 });
+        } finally {
+            fs.rmSync(tempRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('SIGINT and SIGTERM tear down the active container and temp volume before exiting', async () => {
+        for (const signal of ['SIGINT', 'SIGTERM']) {
+            const dockerCalls = [];
+            const signalBus = new EventEmitter();
+            const exitSignals = [];
+            let mountedHostDir = null;
+            let enteredSleep;
+            const sleepStarted = new Promise(resolve => {
+                enteredSleep = resolve;
+            });
+
+            const runDocker = async (args) => {
+                dockerCalls.push(args);
+                if (args[0] === 'run' && args[1] === '-d') {
+                    mountedHostDir = extractMountedHostDir(args);
+                    seedMountedDataDir(mountedHostDir);
+                    return { status: 0, stdout: 'cid\n', stderr: '', error: null };
+                }
+                if (args[0] === 'inspect') {
+                    return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
+                }
+                return { status: 0, stdout: '', stderr: '', error: null };
+            };
+
+            const smokePromise = runDockerSmoke('sillybunny:signal', {
+                containerName: `sb-${signal.toLowerCase()}`,
+                startupTimeoutMs: 60_000,
+                pollIntervalMs: 5_000,
+                allocatePort: async () => 45129,
+                runDocker,
+                fetchFn: async () => {
+                    throw new Error('connect ECONNREFUSED');
+                },
+                sleep: () => {
+                    enteredSleep();
+                    return new Promise(() => {});
+                },
+                log: () => {},
+                signalTarget: signalBus,
+                onSignalExit: (receivedSignal) => {
+                    expect(dockerCalls.filter(call => call[0] === 'rm')).toEqual([['rm', '-f', `sb-${signal.toLowerCase()}`]]);
+                    expect(fs.existsSync(mountedHostDir)).toBe(false);
+                    exitSignals.push(receivedSignal);
+                },
+            });
+
+            await sleepStarted;
+            expect(signalBus.listenerCount('SIGINT')).toBe(1);
+            expect(signalBus.listenerCount('SIGTERM')).toBe(1);
+
+            signalBus.emit(signal);
+
+            await expect(smokePromise).rejects.toThrow(`Docker smoke interrupted by ${signal}.`);
+            expect(exitSignals).toEqual([signal]);
+            expect(dockerCalls.filter(call => call[0] === 'rm')).toHaveLength(1);
+            expect(fs.existsSync(mountedHostDir)).toBe(false);
+            expect(signalBus.listenerCount('SIGINT')).toBe(0);
+            expect(signalBus.listenerCount('SIGTERM')).toBe(0);
+        }
+    });
+
+    test('SIGINT arriving while docker run -d is pending waits for it to settle before docker rm -f and temp cleanup', async () => {
+        const dockerCalls = [];
+        const events = [];
+        const signalBus = new EventEmitter();
+        const exitSignals = [];
+        let mountedHostDir = null;
+        let markRunStarted;
+        const runStarted = new Promise(resolve => {
+            markRunStarted = resolve;
+        });
+        let resolveRun;
+        const pendingRun = new Promise(resolve => {
+            resolveRun = resolve;
+        });
+
+        const runDocker = async (args) => {
+            dockerCalls.push(args);
+            if (args[0] === 'run' && args[1] === '-d') {
+                events.push('run-start');
+                mountedHostDir = extractMountedHostDir(args);
+                markRunStarted();
+                const result = await pendingRun;
+                seedMountedDataDir(mountedHostDir);
+                events.push('run-resolved');
+                return result;
+            }
+            if (args[0] === 'rm') {
+                events.push('rm');
+                return { status: 0, stdout: '', stderr: '', error: null };
+            }
+            return { status: 0, stdout: '', stderr: '', error: null };
+        };
+
+        const smokePromise = runDockerSmoke('sillybunny:signal-during-run', {
+            containerName: 'sb-sigint-during-run',
+            allocatePort: async () => 45130,
+            runDocker,
+            fetchFn: async () => {
+                throw new Error('fetch should not run after SIGINT during docker run');
+            },
+            log: () => {},
+            signalTarget: signalBus,
+            onSignalExit: (receivedSignal) => {
+                expect(dockerCalls.filter(call => call[0] === 'rm')).toEqual([['rm', '-f', 'sb-sigint-during-run']]);
+                expect(fs.existsSync(mountedHostDir)).toBe(false);
+                exitSignals.push(receivedSignal);
+            },
+        });
+
+        await runStarted;
+        events.push('signal');
+        signalBus.emit('SIGINT');
+
+        // Give cleanup a turn to prove rm -f does not run while docker run -d is still pending.
+        await new Promise(resolve => setTimeout(resolve, 25));
+        expect(dockerCalls.filter(call => call[0] === 'rm')).toEqual([]);
+        expect(exitSignals).toEqual([]);
+        expect(fs.existsSync(mountedHostDir)).toBe(true);
+
+        resolveRun({ status: 0, stdout: 'cid\n', stderr: '', error: null });
+
+        await expect(smokePromise).rejects.toThrow('Docker smoke interrupted by SIGINT.');
+        expect(events).toEqual(['run-start', 'signal', 'run-resolved', 'rm']);
+        expect(exitSignals).toEqual(['SIGINT']);
+        expect(dockerCalls.filter(call => call[0] === 'rm')).toEqual([['rm', '-f', 'sb-sigint-during-run']]);
+        expect(fs.existsSync(mountedHostDir)).toBe(false);
+        expect(signalBus.listenerCount('SIGINT')).toBe(0);
+        expect(signalBus.listenerCount('SIGTERM')).toBe(0);
+    });
+
+    test('serializes follow-up cleanup and waits before onSignalExit when docker run settles mid-pass-1', async () => {
+        const signalBus = new EventEmitter();
+        const events = [];
+        let activeRmCount = 0;
+        let maxConcurrentRm = 0;
+        let mountedHostDir = null;
+        let markRunStarted;
+        const runStarted = new Promise(resolve => {
+            markRunStarted = resolve;
+        });
+        let resolveRun;
+        const pendingRun = new Promise(resolve => {
+            resolveRun = resolve;
+        });
+        let markFirstRmStarted;
+        const firstRmStarted = new Promise(resolve => {
+            markFirstRmStarted = resolve;
+        });
+        let releaseFirstRm;
+        const firstRmGate = new Promise(resolve => {
+            releaseFirstRm = resolve;
+        });
+        let rmCallIndex = 0;
+
+        const runDocker = async (args) => {
+            if (args[0] === 'run' && args[1] === '-d') {
+                events.push('run-start');
+                mountedHostDir = extractMountedHostDir(args);
+                markRunStarted();
+                const result = await pendingRun;
+                fs.mkdirSync(mountedHostDir, { recursive: true });
+                seedMountedDataDir(mountedHostDir);
+                events.push('run-resolved');
+                return result;
+            }
+            if (args[0] === 'rm') {
+                const callNum = ++rmCallIndex;
+                activeRmCount++;
+                maxConcurrentRm = Math.max(maxConcurrentRm, activeRmCount);
+                events.push(`rm-${callNum}-start`);
+                if (callNum === 1) {
+                    markFirstRmStarted();
+                    await firstRmGate;
+                }
+                activeRmCount--;
+                events.push(`rm-${callNum}-end`);
+                return { status: 0, stdout: '', stderr: '', error: null };
+            }
+            return { status: 0, stdout: '', stderr: '', error: null };
+        };
+
+        const smokePromise = runDockerSmoke('sillybunny:signal-late-run', {
+            containerName: 'sb-sigint-late-run',
+            startCleanupWaitMs: 15,
+            allocatePort: async () => 45131,
+            runDocker,
+            fetchFn: async () => {
+                throw new Error('fetch should not run after SIGINT');
+            },
+            log: () => {},
+            signalTarget: signalBus,
+            onSignalExit: (receivedSignal) => {
+                events.push(`exit:${receivedSignal}`);
+            },
+        });
+
+        await runStarted;
+        events.push('signal');
+        signalBus.emit('SIGINT');
+
+        await firstRmStarted;
+        resolveRun({ status: 0, stdout: 'cid\n', stderr: '', error: null });
+        await new Promise(resolve => setTimeout(resolve, 25));
+
+        expect(maxConcurrentRm).toBe(1);
+        expect(events).not.toContain('rm-2-start');
+        expect(events).not.toContain('exit:SIGINT');
+
+        releaseFirstRm();
+
+        await expect(smokePromise).rejects.toThrow('Docker smoke interrupted by SIGINT.');
+        expect(maxConcurrentRm).toBe(1);
+        expect(events).toEqual([
+            'run-start',
+            'signal',
+            'rm-1-start',
+            'run-resolved',
+            'rm-1-end',
+            'rm-2-start',
+            'rm-2-end',
+            'exit:SIGINT',
+        ]);
+        expect(fs.existsSync(mountedHostDir)).toBe(false);
+        expect(signalBus.listenerCount('SIGINT')).toBe(0);
     });
 
     test('fails fast when the container exits before becoming ready and still removes it', async () => {
@@ -441,6 +756,13 @@ describe('runDockerSmoke orchestration', () => {
     test('default sleep keeps top-level await alive across readiness retries and stabilization', async () => {
         let indexCalls = 0;
         const runDocker = async (args) => {
+            if (args[0] === 'run' && args[1] === '-d') {
+                const mountedDir = extractMountedHostDir(args);
+                if (mountedDir) {
+                    seedMountedDataDir(mountedDir);
+                }
+                return { status: 0, stdout: 'ok\n', stderr: '', error: null };
+            }
             if (args[0] === 'inspect') {
                 return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
             }
@@ -475,9 +797,21 @@ describe('runDockerSmoke orchestration', () => {
         // Run through a fresh ESM process with top-level await; unref'd sleep/port handles would exit 13.
         const moduleUrl = new URL('../scripts/docker-smoke.js', import.meta.url).href;
         const childScript = `
-            import { runDockerSmoke } from ${JSON.stringify(moduleUrl)};
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import { DEFAULT_CONTAINER_DATA_DIR, runDockerSmoke } from ${JSON.stringify(moduleUrl)};
             let tries = 0;
             const runDocker = async (args) => {
+                if (args[0] === 'run' && args[1] === '-d') {
+                    const idx = args.indexOf('-v');
+                    const spec = idx >= 0 ? args[idx + 1] : '';
+                    const suffix = ':' + DEFAULT_CONTAINER_DATA_DIR;
+                    if (spec.endsWith(suffix)) {
+                        const hostDir = spec.slice(0, -suffix.length);
+                        fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'secret', 'utf8');
+                    }
+                    return { status: 0, stdout: 'ok\\n', stderr: '', error: null };
+                }
                 if (args[0] === 'inspect') return { status: 0, stdout: 'true|running|0|false|0\\n', stderr: '', error: null };
                 if (args[0] === 'logs') return { status: 0, stdout: 'SillyBunny is listening', stderr: '', error: null };
                 return { status: 0, stdout: 'ok\\n', stderr: '', error: null };
@@ -506,6 +840,14 @@ describe('runDockerSmoke orchestration', () => {
             stdio: ['ignore', 'pipe', 'pipe'],
         });
         expect(JSON.parse(output.trim())).toEqual({ containerName: 'sb-tla-check', tries: 2 });
+    });
+
+    test('isEntryPoint matches the canonical docker-smoke script path', () => {
+        const scriptPath = path.join(repoRoot, 'scripts', 'docker-smoke.js');
+        const scriptUrl = new URL('../scripts/docker-smoke.js', import.meta.url).href;
+        expect(isEntryPoint(scriptPath, scriptUrl)).toBe(true);
+        expect(isEntryPoint('', scriptUrl)).toBe(false);
+        expect(isEntryPoint(path.join(repoRoot, 'scripts', 'other.js'), scriptUrl)).toBe(false);
     });
 });
 
@@ -540,6 +882,8 @@ describe('Dockerfile command inventory alignment', () => {
     test('Dockerfile installs every command listed in REQUIRED_IMAGE_COMMANDS', () => {
         const dockerfile = fs.readFileSync(dockerfilePath, 'utf8');
         expect(dockerfile).toMatch(/^FROM oven\/bun:[^\s]+-alpine$/m);
+        expect(dockerfile).toContain('ARG APP_HOME=/home/bun/app');
+        expect(DEFAULT_CONTAINER_DATA_DIR).toBe('/home/bun/app/data');
         expect(findMissingDockerfilePackages(dockerfile)).toEqual([]);
         expect(dockerfile).toContain(`EXPOSE ${DEFAULT_CONTAINER_PORT}`);
         expect(dockerfile).toContain('ENTRYPOINT ["tini", "--", "./docker-entrypoint.sh"]');
@@ -590,9 +934,16 @@ describe('Docker smoke CI workflow contracts', () => {
             '.dockerignore',
             'docker/**',
             'package.json',
+            'package-lock.json',
             'bun.lock',
             'server.js',
             'src/server-*.js',
+            'src/config-init.js',
+            'src/users.js',
+            'src/util.js',
+            'src/express-common.js',
+            'src/middleware/**',
+            'scripts/build-*.js',
             'scripts/docker-smoke*',
             '.github/workflows/docker-smoke.yml',
             '.github/workflows/docker-publish.yml',

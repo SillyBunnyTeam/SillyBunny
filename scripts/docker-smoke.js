@@ -2,18 +2,28 @@
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import net from 'node:net';
-import process from 'node:process';
+import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
 export const DEFAULT_CONTAINER_PORT = 4444;
+export const DEFAULT_CONTAINER_DATA_DIR = '/home/bun/app/data';
 export const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
 export const DEFAULT_STABILIZE_MS = 3_000;
 export const DEFAULT_POLL_INTERVAL_MS = 1_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
 export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
+const START_CLEANUP_WAIT_MS = 5_000;
+
+const EXPECTED_DATA_STATE_ENTRIES = Object.freeze([
+    '_storage',
+    'default-user',
+    'cookie-secret.txt',
+]);
 
 export const EXIT = Object.freeze({
     ok: 0,
@@ -83,8 +93,9 @@ export function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
 Verifies that a built SillyBunny Docker image contains every required runtime
-command, starts cleanly in a fresh container, answers HTTP readiness probes
-(GET / and GET /csrf-token), stays running after startup, and prints no fatal
+command, starts cleanly in a fresh container with a temporary host data volume,
+answers HTTP readiness probes (GET / and GET /csrf-token), persists user data
+into the mounted volume, stays running after startup, and prints no fatal
 errors in its logs.
 
 Options:
@@ -411,30 +422,37 @@ function parseInspectState(stdout) {
     };
 }
 
-async function fetchWithTimeout(fetchFn, url, timeoutMs) {
+async function fetchWithTimeout(fetchFn, url, timeoutMs, interruptSignal) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     timer.unref?.();
+    const onInterrupt = () => controller.abort();
+    if (interruptSignal?.aborted) {
+        controller.abort();
+    } else {
+        interruptSignal?.addEventListener('abort', onInterrupt, { once: true });
+    }
     try {
         return await fetchFn(url, { signal: controller.signal });
     } finally {
         clearTimeout(timer);
+        interruptSignal?.removeEventListener('abort', onInterrupt);
     }
 }
 
-async function probeServerReady(baseUrl, { fetchFn, requestTimeoutMs }) {
-    const indexResponse = await fetchWithTimeout(fetchFn, `${baseUrl}/`, requestTimeoutMs);
+async function probeServerReady(baseUrl, { fetchFn, requestTimeoutMs, interruptSignal }) {
+    const indexResponse = await fetchWithTimeout(fetchFn, `${baseUrl}/`, requestTimeoutMs, interruptSignal);
     const indexStatus = indexResponse.status;
     await indexResponse.text?.().catch(() => '');
     if (indexStatus !== 200) {
         return { ready: false, detail: `GET / returned HTTP ${indexStatus}` };
     }
 
-    return await probeCsrfEndpoint(baseUrl, { fetchFn, requestTimeoutMs });
+    return await probeCsrfEndpoint(baseUrl, { fetchFn, requestTimeoutMs, interruptSignal });
 }
 
-async function probeCsrfEndpoint(baseUrl, { fetchFn, requestTimeoutMs }) {
-    const csrfResponse = await fetchWithTimeout(fetchFn, `${baseUrl}/csrf-token`, requestTimeoutMs);
+async function probeCsrfEndpoint(baseUrl, { fetchFn, requestTimeoutMs, interruptSignal }) {
+    const csrfResponse = await fetchWithTimeout(fetchFn, `${baseUrl}/csrf-token`, requestTimeoutMs, interruptSignal);
     const csrfStatus = csrfResponse.status;
     const rawBody = await csrfResponse.text?.().catch(() => '');
     if (csrfStatus !== 200) {
@@ -468,46 +486,201 @@ function formatLogsAppendix(logs) {
     return logs ? `\n--- Container logs ---\n${logs}` : '\n--- Container logs ---\n(no log output captured)';
 }
 
-function defaultSleep(ms) {
+function defaultSleep(ms, abortSignal) {
     // Keep the timer ref'd so top-level `await main(...)` does not exit with code 13 while polling or stabilizing.
     return new Promise(resolve => {
-        setTimeout(resolve, ms);
+        if (abortSignal?.aborted) {
+            resolve();
+            return;
+        }
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            abortSignal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        abortSignal?.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
+function waitForSettled(promise, timeoutMs) {
+    return new Promise((resolve) => {
+        let done = false;
+        const finish = (settled) => {
+            if (done) {
+                return;
+            }
+            done = true;
+            clearTimeout(timer);
+            resolve(settled);
+        };
+        const timer = setTimeout(() => finish(false), timeoutMs);
+        timer.unref?.();
+        Promise.resolve(promise).then(() => finish(true), () => finish(true));
+    });
+}
+
+async function waitForInterruptible(promise, abortSignal) {
+    if (!abortSignal) {
+        return await promise;
+    }
+    if (abortSignal.aborted) {
+        Promise.resolve(promise).catch(() => {});
+        return undefined;
+    }
+    return await new Promise((resolve, reject) => {
+        const onAbort = () => resolve(undefined);
+        abortSignal.addEventListener('abort', onAbort, { once: true });
+        Promise.resolve(promise).then(
+            (value) => {
+                abortSignal.removeEventListener('abort', onAbort);
+                resolve(value);
+            },
+            (error) => {
+                abortSignal.removeEventListener('abort', onAbort);
+                reject(error);
+            },
+        );
     });
 }
 
 /**
- * Runs the full Docker image smoke check: required commands, container boot,
- * HTTP readiness, stabilization liveness check, fatal log scan, and cleanup.
+ * Resolves the OS temporary directory through `realpathSync.native` so Docker
+ * bind mounts receive a canonical host path on macOS, Linux, and Windows.
+ * @returns {string}
+ */
+export function nativeTmpDir() {
+    const tmpDir = os.tmpdir();
+    try {
+        return fs.realpathSync.native(tmpDir);
+    } catch {
+        return tmpDir;
+    }
+}
+
+/**
+ * Throws unless the mounted host directory contains at least one persisted file
+ * and a SillyBunny data-root entry (`_storage`, `default-user`, or `cookie-secret.txt`).
+ * @param {string} dataDir
+ * @returns {{ entries: string[], fileCount: number }}
+ */
+export function verifyMountedDataDir(dataDir) {
+    if (!dataDir || !fs.existsSync(dataDir)) {
+        throw new Error(`Mounted data directory "${dataDir}" does not exist.`);
+    }
+
+    const entries = fs.readdirSync(dataDir).sort();
+    if (entries.length === 0) {
+        throw new Error(`Container did not write persistent data into mounted volume "${dataDir}".`);
+    }
+
+    const hasExpectedState = EXPECTED_DATA_STATE_ENTRIES.some(name => entries.includes(name));
+    let fileCount = 0;
+    const stack = [dataDir];
+    while (stack.length > 0) {
+        const currentDir = stack.pop();
+        for (const dirent of fs.readdirSync(currentDir, { withFileTypes: true })) {
+            const fullPath = path.join(currentDir, dirent.name);
+            if (dirent.isDirectory()) {
+                stack.push(fullPath);
+            } else if (dirent.isFile()) {
+                fileCount++;
+            }
+        }
+    }
+
+    if (!hasExpectedState || fileCount === 0) {
+        throw new Error(
+            `Mounted data directory "${dataDir}" lacks expected persistent user/data state `
+            + `(entries: ${entries.join(', ')}; files: ${fileCount}).`,
+        );
+    }
+
+    return { entries, fileCount };
+}
+
+async function removeTempDataDir(tempDataDir, { image, runDocker }) {
+    if (!tempDataDir) {
+        return;
+    }
+    try {
+        fs.rmSync(tempDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        return;
+    } catch (error) {
+        const code = error && typeof error === 'object' ? error.code : null;
+        if (code !== 'EACCES' && code !== 'EPERM') {
+            return;
+        }
+    }
+
+    // Containers run as root by default, so non-root Linux hosts can hit EACCES
+    // removing nested directories inside the bind mount unless a helper container clears them.
+    try {
+        await runDocker([
+            'run', '--rm', '--entrypoint', 'sh',
+            '-v', `${tempDataDir}:/cleanup`,
+            image,
+            '-c', 'rm -rf /cleanup/* /cleanup/.[!.]* /cleanup/..?*',
+        ], { timeoutMs: 15_000 });
+    } catch {
+        // Ignore cleanup failure so the caller keeps the primary smoke result.
+    }
+
+    try {
+        fs.rmSync(tempDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    } catch {
+        // Ignore cleanup failure so the caller keeps the primary smoke result.
+    }
+}
+
+function signalExitCode(signal) {
+    const code = os.constants.signals[signal];
+    return typeof code === 'number' ? 128 + code : EXIT.failed;
+}
+
+/**
+ * Runs the full Docker image smoke check: required commands, container boot with
+ * a mounted temporary data volume, HTTP readiness, stabilization liveness check,
+ * fatal log scan, host-side persistence verification, and cleanup.
  * @param {string} image Docker image tag or ID to verify.
  * @param {object} [options]
  * @param {readonly { command: string }[]} [options.commands]
  * @param {number} [options.containerPort]
+ * @param {string} [options.containerDataDir]
  * @param {number} [options.startupTimeoutMs]
  * @param {number} [options.stabilizeMs]
  * @param {number} [options.pollIntervalMs]
  * @param {number} [options.requestTimeoutMs]
+ * @param {number} [options.startCleanupWaitMs]
  * @param {string} [options.containerName]
  * @param {typeof defaultRunDocker} [options.runDocker]
  * @param {typeof fetch} [options.fetchFn]
  * @param {typeof findFreePort} [options.allocatePort]
- * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @param {(ms: number, abortSignal?: AbortSignal) => Promise<void>} [options.sleep]
  * @param {() => number} [options.now]
  * @param {(message: string) => void} [options.log]
+ * @param {{ on?: Function, off?: Function, removeListener?: Function }} [options.signalTarget]
+ * @param {(signal: string) => void} [options.onSignalExit]
  * @returns {Promise<{
  *   image: string,
  *   containerName: string,
  *   hostPort: number,
  *   checkedCommands: string[],
  *   logs: string,
+ *   persistedData: { entries: string[], fileCount: number },
  * }>}
  */
 export async function runDockerSmoke(image, {
     commands = REQUIRED_IMAGE_COMMANDS,
     containerPort = DEFAULT_CONTAINER_PORT,
+    containerDataDir = DEFAULT_CONTAINER_DATA_DIR,
     startupTimeoutMs = DEFAULT_STARTUP_TIMEOUT_MS,
     stabilizeMs = DEFAULT_STABILIZE_MS,
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    startCleanupWaitMs = START_CLEANUP_WAIT_MS,
     containerName = `sillybunny-smoke-${randomBytes(6).toString('hex')}`,
     runDocker = defaultRunDocker,
     fetchFn = globalThis.fetch,
@@ -515,6 +688,10 @@ export async function runDockerSmoke(image, {
     sleep = defaultSleep,
     now = () => Date.now(),
     log = console.log,
+    signalTarget = process,
+    onSignalExit = (signal) => {
+        process.exit(signalExitCode(signal));
+    },
 } = {}) {
     if (!image || typeof image !== 'string') {
         throw new Error('A Docker image reference is required.');
@@ -526,18 +703,124 @@ export async function runDockerSmoke(image, {
 
     const hostPort = await allocatePort('127.0.0.1');
     const baseUrl = `http://127.0.0.1:${hostPort}`;
+    const tempDataDir = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-docker-smoke-'));
+    const interruptController = new AbortController();
     let containerAttempted = false;
+    let startPromise = null;
+    let startSettled = false;
+    let cleanupAttemptedBeforeStartSettled = false;
+    let interruptedSignal = null;
+    let cleanupPromise = null;
+    let followUpCleanupPromise = null;
+    let signalHandlersAttached = false;
+
+    const runCleanupPass = async () => {
+        if (containerAttempted) {
+            try {
+                await runDocker(['rm', '-f', containerName], { timeoutMs: 15_000 });
+            } catch {
+                // Ignore cleanup failure so the caller keeps the primary smoke result.
+            }
+        }
+        await removeTempDataDir(tempDataDir, { image, runDocker });
+    };
+
+    const cleanupResources = async () => {
+        if (!cleanupPromise) {
+            cleanupPromise = (async () => {
+                if (startPromise && !startSettled) {
+                    // Wait briefly for an in-flight docker run so rm -f removes the created container instead of racing ahead of it.
+                    const settled = await waitForSettled(startPromise, startCleanupWaitMs);
+                    if (!settled) {
+                        cleanupAttemptedBeforeStartSettled = true;
+                    }
+                }
+                await runCleanupPass();
+            })();
+        }
+        await cleanupPromise;
+        // Wait for follow-up cleanup when docker run settles during pass 1 so onSignalExit and finally do not finish early.
+        while (followUpCleanupPromise) {
+            const pendingFollowUp = followUpCleanupPromise;
+            await pendingFollowUp;
+            if (followUpCleanupPromise === pendingFollowUp) {
+                break;
+            }
+        }
+    };
+
+    const onSigInt = () => handleSignal('SIGINT');
+    const onSigTerm = () => handleSignal('SIGTERM');
+
+    const detachSignalHandlers = () => {
+        if (!signalHandlersAttached) {
+            return;
+        }
+        signalHandlersAttached = false;
+        const remove = signalTarget?.off ?? signalTarget?.removeListener;
+        if (typeof remove === 'function') {
+            remove.call(signalTarget, 'SIGINT', onSigInt);
+            remove.call(signalTarget, 'SIGTERM', onSigTerm);
+        }
+    };
+
+    const attachSignalHandlers = () => {
+        if (signalHandlersAttached || typeof signalTarget?.on !== 'function') {
+            return;
+        }
+        signalHandlersAttached = true;
+        signalTarget.on('SIGINT', onSigInt);
+        signalTarget.on('SIGTERM', onSigTerm);
+    };
+
+    const handleSignal = (signal) => {
+        if (interruptedSignal) {
+            return;
+        }
+        interruptedSignal = signal;
+        detachSignalHandlers();
+        log(`[docker-smoke] Received ${signal}; cleaning up container ${containerName} and temporary data directory...`);
+        const cleanup = cleanupResources();
+        cleanup.finally(() => {
+            onSignalExit(signal);
+        });
+        interruptController.abort();
+    };
+
+    const throwIfInterrupted = () => {
+        if (interruptedSignal) {
+            throw new Error(`Docker smoke interrupted by ${interruptedSignal}.`);
+        }
+    };
 
     try {
-        log(`[docker-smoke] Starting ${image} as ${containerName} on 127.0.0.1:${hostPort}->${containerPort}...`);
+        attachSignalHandlers();
+        log(`[docker-smoke] Starting ${image} as ${containerName} on 127.0.0.1:${hostPort}->${containerPort} (data: ${tempDataDir}->${containerDataDir})...`);
+        throwIfInterrupted();
         containerAttempted = true;
-        const startResult = await runDocker([
+        const pendingStart = runDocker([
             'run',
             '-d',
             '--name', containerName,
             '-p', `127.0.0.1:${hostPort}:${containerPort}`,
+            '-v', `${tempDataDir}:${containerDataDir}`,
             image,
         ]);
+        startPromise = pendingStart;
+        let startResult;
+        try {
+            startResult = await pendingStart;
+        } finally {
+            startSettled = true;
+            startPromise = null;
+            if (interruptedSignal && cleanupAttemptedBeforeStartSettled && !followUpCleanupPromise) {
+                // Chain after pass 1 so rm -f and temp-dir deletion never overlap and signal exit waits for completion.
+                const priorCleanup = cleanupPromise ?? Promise.resolve();
+                followUpCleanupPromise = priorCleanup.catch(() => {}).then(() => runCleanupPass());
+                await followUpCleanupPromise;
+            }
+        }
+        throwIfInterrupted();
 
         if (startResult.status !== 0) {
             const logs = await readContainerLogs(runDocker, containerName);
@@ -550,12 +833,14 @@ export async function runDockerSmoke(image, {
         let lastProbeDetail = 'no probe completed';
 
         while (true) {
+            throwIfInterrupted();
             const inspectResult = await runDocker([
                 'inspect',
                 '--format',
                 '{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}',
                 containerName,
             ]);
+            throwIfInterrupted();
 
             if (inspectResult.status !== 0) {
                 const detail = (inspectResult.stderr || inspectResult.stdout || 'inspect failed').trim();
@@ -573,13 +858,19 @@ export async function runDockerSmoke(image, {
             }
 
             try {
-                const probe = await probeServerReady(baseUrl, { fetchFn, requestTimeoutMs });
+                const probe = await probeServerReady(baseUrl, {
+                    fetchFn,
+                    requestTimeoutMs,
+                    interruptSignal: interruptController.signal,
+                });
+                throwIfInterrupted();
                 if (probe.ready) {
                     ready = true;
                     break;
                 }
                 lastProbeDetail = probe.detail;
             } catch (error) {
+                throwIfInterrupted();
                 lastProbeDetail = error instanceof Error ? error.message : String(error);
             }
 
@@ -587,7 +878,8 @@ export async function runDockerSmoke(image, {
                 break;
             }
 
-            await sleep(pollIntervalMs);
+            await waitForInterruptible(sleep(pollIntervalMs, interruptController.signal), interruptController.signal);
+            throwIfInterrupted();
         }
 
         if (!ready) {
@@ -601,7 +893,8 @@ export async function runDockerSmoke(image, {
 
         log(`[docker-smoke] Server answered at ${baseUrl}; waiting ${stabilizeMs} ms to confirm stability...`);
         if (stabilizeMs > 0) {
-            await sleep(stabilizeMs);
+            await waitForInterruptible(sleep(stabilizeMs, interruptController.signal), interruptController.signal);
+            throwIfInterrupted();
         }
 
         const postInspect = await runDocker([
@@ -610,6 +903,7 @@ export async function runDockerSmoke(image, {
             '{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}',
             containerName,
         ]);
+        throwIfInterrupted();
 
         if (postInspect.status !== 0) {
             const detail = (postInspect.stderr || postInspect.stdout || 'inspect failed').trim();
@@ -628,7 +922,12 @@ export async function runDockerSmoke(image, {
         }
 
         try {
-            const stabilityProbe = await probeCsrfEndpoint(baseUrl, { fetchFn, requestTimeoutMs });
+            const stabilityProbe = await probeCsrfEndpoint(baseUrl, {
+                fetchFn,
+                requestTimeoutMs,
+                interruptSignal: interruptController.signal,
+            });
+            throwIfInterrupted();
             if (!stabilityProbe.ready) {
                 const logs = await readContainerLogs(runDocker, containerName);
                 throw new Error(
@@ -637,6 +936,7 @@ export async function runDockerSmoke(image, {
                 );
             }
         } catch (error) {
+            throwIfInterrupted();
             if (error instanceof Error && error.message.includes('--- Container logs ---')) {
                 throw error;
             }
@@ -646,6 +946,7 @@ export async function runDockerSmoke(image, {
         }
 
         const logs = await readContainerLogs(runDocker, containerName);
+        throwIfInterrupted();
         const fatalLines = findFatalLogLines(logs);
         if (fatalLines.length > 0) {
             const summary = fatalLines
@@ -657,6 +958,15 @@ export async function runDockerSmoke(image, {
             );
         }
 
+        let persistedData;
+        try {
+            persistedData = verifyMountedDataDir(tempDataDir);
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            throw new Error(`${detail}${formatLogsAppendix(logs)}`);
+        }
+        log(`[docker-smoke] Verified persistent data in mounted volume (${persistedData.fileCount} file(s): ${persistedData.entries.join(', ')}).`);
+
         log(`[docker-smoke] Passed for ${image}.`);
         return {
             image,
@@ -664,16 +974,32 @@ export async function runDockerSmoke(image, {
             hostPort,
             checkedCommands,
             logs,
+            persistedData,
         };
     } finally {
-        if (containerAttempted) {
-            try {
-                await runDocker(['rm', '-f', containerName], { timeoutMs: 15_000 });
-            } catch {
-                // Ignore cleanup failure so the primary smoke result is preserved.
-            }
-        }
+        detachSignalHandlers();
+        await cleanupResources();
     }
+}
+
+function resolveEntryPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    try {
+        return fs.realpathSync.native(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
+export function isEntryPoint(entryArg, moduleUrl) {
+    if (!entryArg) {
+        return false;
+    }
+    const left = resolveEntryPath(entryArg);
+    const right = resolveEntryPath(fileURLToPath(moduleUrl));
+    return process.platform === 'win32'
+        ? left.toLowerCase() === right.toLowerCase()
+        : left === right;
 }
 
 async function main(argv) {
@@ -707,6 +1033,6 @@ async function main(argv) {
     }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     await main(process.argv.slice(2));
 }
