@@ -3881,6 +3881,13 @@ body.reduced-motion .sb-search-entry {
     transform: none !important;
 }
 
+/* Mounted shells sit inside the full-screen settings page, not as floating mobile bottom sheets. */
+#sb-settings-shell-host > .sb-settings-mounted-shell::after,
+#sb-settings-shell-host > #right-nav-panel.sb-settings-mounted-shell::after {
+    content: none;
+    display: none;
+}
+
 /* Themes set the mobile #left-nav-panel height with ID-level !important rules. That height is taller
    than the page body, so without this rule the host clips the end of every Backend section. */
 #sb-settings-shell-host > #left-nav-panel.sb-settings-mounted-shell {
@@ -6820,6 +6827,21 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 
     .sb-settings-body {
         padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    }
+
+    /* Mobile wide pages (editors and lists) fill the pane directly under the settings titlebar without outer padding. */
+    #sb-settings-body:has(> #sb-settings-shell-host > .sb-settings-active-root[data-sb-page-width='wide']),
+    #sb-settings-body:has(> #sb-settings-shell-host > .sb-settings-active-root .sb-shell-panel-active[data-sb-page-width='wide']) {
+        padding: 0;
+    }
+
+    #sb-settings-page [data-sb-page-width='wide'] > .sb-shell-panel-scroller {
+        padding: 0;
+    }
+
+    /* Keep the hidden Connections select2 host out of column flow while a wide Backend editor fills the pane. */
+    #sb-settings-shell-host > #left-nav-panel:has(.sb-shell-panel-active[data-sb-page-width='wide']) > .sb-legacy-api-drawer {
+        position: absolute;
     }
 
 }

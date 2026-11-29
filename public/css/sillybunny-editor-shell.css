@@ -25,6 +25,14 @@
     }
 }
 
+/* Mobile settings editors fill the pane edge to edge below the settings header without a card border. */
+@media (max-width: 768px) {
+    #sb-settings-page .sb-list-editor {
+        border: 0;
+        border-radius: 0;
+    }
+}
+
 :is(.sb-list-editor, .sb-list-editor *)[hidden] {
     display: none !important;
 }

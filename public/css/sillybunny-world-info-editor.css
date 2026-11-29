@@ -292,8 +292,11 @@
 
 @media (max-width: 768px) {
     #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(.sb-wi-editor-mounted) {
-        /* Side and bottom gutters match the Backend editor; its larger top offset holds source controls World Info has no equivalent of. */
-        padding: 14px 14px calc(var(--sb-mobile-safe-area-bottom, max(34px, env(safe-area-inset-bottom, 0px))) + 9px) !important;
+        padding: 0;
+    }
+
+    .sb-wi-list-body {
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     }
 
     #sb_character_world_info_panel #WorldInfo.sb-wi-editor-mounted {
@@ -805,6 +808,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 
     .sb-wi-entry-body {
         padding: 8px;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     }
 }
 

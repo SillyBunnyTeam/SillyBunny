@@ -342,17 +342,21 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                     await expect(listHeader.locator('.sb-list-header__button:visible').first()).toHaveAttribute('data-sb-editor-presets', '');
                 } else if (api === 'openai') {
                     // A bar too narrow for the title, the states and every button moves Presets into the list's ⋮ menu.
+                    // Full-bleed mobile editors now fit one state badge and all four buttons at 390px fine-pointer, so narrow to 340px to exercise the overflow state.
+                    await page.setViewportSize({ width: 340, height: 844 });
                     await expect(listHeader).toHaveAttribute('data-narrow', 'true');
                     await expect(listHeader.locator('[data-sb-editor-presets]')).toBeHidden();
                     await listHeader.getByRole('button', { name: 'Prompt List Actions', exact: true }).click();
                     await expect(page.getByRole('menuitem', { name: 'Presets', exact: true })).toHaveAttribute('data-sb-editor-presets', '');
                     await page.keyboard.press('Escape');
+                    await page.setViewportSize({ width, height: 844 });
                 }
                 /* eslint-enable playwright/no-conditional-in-test, playwright/no-conditional-expect */
-                // The list has the top space of every settings page and of the Characters window's list pages (World Info, Persona) above the phone layout, and 14px in it.
+                // The list has the top space of every settings page and of the Characters window's list pages (World Info, Persona) above the phone layout, and fills directly under the header on phone.
                 const frameTop = await editor.evaluate((panel, phone) => {
+                    if (phone) return 0;
                     const probe = document.createElement('div');
-                    probe.style.paddingTop = phone ? '14px' : 'var(--sb-settings-inset-top)';
+                    probe.style.paddingTop = 'var(--sb-settings-inset-top)';
                     panel.append(probe);
                     const top = parseFloat(getComputedStyle(probe).paddingTop);
                     probe.remove();

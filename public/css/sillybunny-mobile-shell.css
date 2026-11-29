@@ -339,6 +339,11 @@
         overflow-x: hidden !important;
         overscroll-behavior: contain !important;
         -webkit-overflow-scrolling: touch !important;
+    }
+
+    .sb-shell-root.openDrawer .sb-shell-panel:not([data-sb-page-width='wide']) > .sb-shell-panel-scroller,
+    .sb-shell-root.fillLeft.openDrawer .sb-shell-panel:not([data-sb-page-width='wide']) > .sb-shell-panel-scroller,
+    .sb-shell-root.fillRight.openDrawer .sb-shell-panel:not([data-sb-page-width='wide']) > .sb-shell-panel-scroller {
         padding-bottom: max(24px, calc(var(--sb-mobile-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--sb-ios-keyboard-bottom-inset, 0px))) !important;
     }
 
@@ -353,15 +358,19 @@
         overscroll-behavior: contain !important;
         -webkit-overflow-scrolling: touch !important;
         box-sizing: border-box !important;
+    }
+
+    #right-nav-panel.openDrawer:not([data-sb-page-width='wide']) > .scrollableInner,
+    #right-nav-panel.openDrawer:not([data-sb-page-width='wide']) > .scrollableInnerFull {
         scrollbar-gutter: stable !important;
         padding-inline-end: var(--sb-character-scroll-gutter, 8px) !important;
         padding-bottom: max(24px, calc(var(--sb-mobile-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--sb-ios-keyboard-bottom-inset, 0px))) !important;
     }
 
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"], [data-menu-type="group_edit"], [data-menu-type="group_create"]) > .scrollableInner,
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"], [data-menu-type="group_edit"], [data-menu-type="group_create"]) > .scrollableInnerFull {
-        scrollbar-gutter: auto !important;
-        padding-inline: var(--sb-character-editor-mobile-edge, 6px) !important;
+    #right-nav-panel.openDrawer[data-sb-page-width='wide'] > .scrollableInner,
+    #right-nav-panel.openDrawer[data-sb-page-width='wide'] > .scrollableInnerFull {
+        scrollbar-gutter: auto;
+        padding: 0;
     }
 
     #right-nav-panel.openDrawer #rm_ch_create_block,
@@ -918,12 +927,16 @@ html.sb-ios-keyboard-inset-active #sb-settings-page .sb-shell-panel-scroller {
         max-height: none !important;
         width: 100%;
         min-width: 0;
-        padding: 0 20px var(--sb-mobile-safe-area-bottom, max(34px, env(safe-area-inset-bottom, 0px)));
-        padding-inline-end: calc(20px + var(--sb-character-scroll-gutter, 8px));
         overflow-y: auto !important;
         overflow-x: hidden !important;
         box-sizing: border-box;
         -webkit-overflow-scrolling: touch !important;
+    }
+
+    #right-nav-panel.openDrawer:not([data-sb-page-width='wide']) > .scrollableInner,
+    #right-nav-panel.openDrawer:not([data-sb-page-width='wide']) > .scrollableInnerFull {
+        padding: 0 20px var(--sb-mobile-safe-area-bottom, max(34px, env(safe-area-inset-bottom, 0px)));
+        padding-inline-end: calc(20px + var(--sb-character-scroll-gutter, 8px));
     }
 
     #right-nav-panel.openDrawer #rm_characters_block {

@@ -15,8 +15,8 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #top-settings-holder #r
     border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
 }
 
-/* List views: one even 12px gutter instead of the asymmetric 20px/8px scroller padding. */
-html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #right-nav-panel.openDrawer:is([data-menu-type='characters'], [data-menu-type='groups']) > .scrollableInner:not(#sb-specificity) {
+/* List views: one even 12px gutter instead of the asymmetric 20px/8px scroller padding. Wide settings pages sit edge to edge. */
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #right-nav-panel.openDrawer:not([data-sb-page-width='wide']):is([data-menu-type='characters'], [data-menu-type='groups']) > .scrollableInner:not(#sb-specificity) {
     padding-inline: 12px !important;
 }
 

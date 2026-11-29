@@ -603,7 +603,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 'data-sb-deferred-style': '',
                 'data-sb-panel-style': '',
                 'data-sb-href': '/frontend-assets/css/sillybunny-character-list-abcdef123456.css',
-                'data-sb-source-href': 'css/sillybunny-character-list.css?v=20261122g',
+                'data-sb-source-href': 'css/sillybunny-character-list.css?v=20261130a',
                 'data-sb-media': 'all',
             });
             const userCss = new FakeLinkElement({ rel: 'stylesheet', href: 'css/user.css' });
@@ -648,7 +648,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(entityPlaceholder.dataset.sbStyleState).toBe('loaded');
 
             // Compatible with data-sb-source-href (rewritten frontend-assets URLs) too.
-            const listPromise = loadStylesheetAsync('css/sillybunny-character-list.css?v=20261122g', { id: 'deferred-character-list-css' });
+            const listPromise = loadStylesheetAsync('css/sillybunny-character-list.css?v=20261130a', { id: 'deferred-character-list-css' });
             expect(headChildren).toEqual([entityPlaceholder, hashedPlaceholder, userCss]);
             expect(hashedPlaceholder.getAttribute('href')).toBe('/frontend-assets/css/sillybunny-character-list-abcdef123456.css');
             expect(hashedPlaceholder.rel).toBe('stylesheet');
