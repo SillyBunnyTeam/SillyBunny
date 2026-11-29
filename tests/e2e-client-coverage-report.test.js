@@ -395,17 +395,25 @@ describe('nightly workflow and playwright config e2e coverage wiring', () => {
 
     test('nightly workflow enables e2e client coverage, runs the reporter, and uploads the report artifact', () => {
         const workflow = parse(fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'nightly.yml'), 'utf8'));
-        const steps = workflow.jobs.checks.steps;
-        const e2eStep = steps.find(step => step.name === 'Bun boot smoke and e2e');
-        const reportStep = steps.find(step => step.name === 'Report e2e client module coverage');
-        const uploadStep = steps.find(step => step.name === 'Upload e2e client coverage report');
+        const chromiumSteps = workflow.jobs['e2e-chromium'].steps;
+        const e2eStep = chromiumSteps.find(step => step.name === 'Run Chromium e2e shard');
+        const uploadShardStep = chromiumSteps.find(step => step.name === 'Upload raw e2e client coverage shard');
+        const reportJob = workflow.jobs['e2e-coverage-report'];
+        const downloadStep = reportJob.steps.find(step => step.name === 'Download raw e2e client coverage shards');
+        const reportStep = reportJob.steps.find(step => step.name === 'Report e2e client module coverage');
+        const uploadStep = reportJob.steps.find(step => step.name === 'Upload e2e client coverage report');
 
+        expect(e2eStep.env.SB_DEV).toBe('1');
         expect(e2eStep.env.SILLYBUNNY_E2E_COVERAGE_DIR).toBe('${{ runner.temp }}/e2e-coverage-raw');
+        expect(uploadShardStep.if).toBe('always()');
+        expect(uploadShardStep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
+        expect(reportJob.needs).toEqual(['gate', 'e2e-chromium']);
+        expect(reportJob.if).toBe('always() && needs.gate.outputs.run == \'true\'');
+        expect(downloadStep.uses).toMatch(/^actions\/download-artifact@[0-9a-f]{40}$/);
         expect(reportStep).toBeDefined();
-        expect(reportStep.if).toBe('always()');
         expect(reportStep.run).toContain('node scripts/report-e2e-client-coverage.js');
         expect(uploadStep).toBeDefined();
-        expect(uploadStep.if).toBe('always()');
+        expect(uploadStep.if).toBe('always() && steps.coverage.outputs.ready == \'true\'');
         expect(uploadStep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
         expect(uploadStep.with.path).toContain('e2e-client-coverage/');
     });
