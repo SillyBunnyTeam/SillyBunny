@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { cloneScriptCov, mergeProcessCovs } from '@bcoe/v8-coverage';
 import { describe, expect, test } from '@jest/globals';
 
-import V8CoverageCompactReporter from '../util/v8-coverage-compact-reporter.js';
+import V8CoverageCompactReporter, { compactV8CoverageEntries } from '../util/v8-coverage-compact-reporter.js';
+import v8CoverageCompactTestRunner, { installWorkerV8CoverageCompaction } from '../util/v8-coverage-compact-test-runner.js';
 
 const testsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -311,13 +312,151 @@ describe('V8CoverageCompactReporter', () => {
         reporter.onRunComplete();
     });
 
-    test('declares @bcoe/v8-coverage directly in tests/package.json matching tests/package-lock.json', () => {
+    test('declares @bcoe/v8-coverage and jest-circus directly in tests/package.json matching tests/package-lock.json', () => {
         const pkg = JSON.parse(fs.readFileSync(path.join(testsDir, 'package.json'), 'utf8'));
         const lock = JSON.parse(fs.readFileSync(path.join(testsDir, 'package-lock.json'), 'utf8'));
-        const installedVersion = lock.packages['node_modules/@bcoe/v8-coverage']?.version;
+        const v8Version = lock.packages['node_modules/@bcoe/v8-coverage']?.version;
+        const circusVersion = lock.packages['node_modules/jest-circus']?.version;
 
-        expect(installedVersion).toBe('0.2.3');
-        expect(pkg.devDependencies['@bcoe/v8-coverage']).toBe(`^${installedVersion}`);
-        expect(lock.packages[''].devDependencies['@bcoe/v8-coverage']).toBe(`^${installedVersion}`);
+        expect(v8Version).toBe('0.2.3');
+        expect(pkg.devDependencies['@bcoe/v8-coverage']).toBe(`^${v8Version}`);
+        expect(lock.packages[''].devDependencies['@bcoe/v8-coverage']).toBe(`^${v8Version}`);
+
+        expect(circusVersion).toBe('29.7.0');
+        expect(pkg.devDependencies['jest-circus']).toBe(`^${circusVersion}`);
+        expect(lock.packages[''].devDependencies['jest-circus']).toBe(`^${circusVersion}`);
+    });
+
+    test('compactV8CoverageEntries + reporter two-stage compaction matches batch mergeProcessCovs across non-block promotion', () => {
+        const url = 'file:///repo/public/script.js';
+        const transform = { code: 'export function branchy() {}', wrapperLength: 0 };
+        const nonBlockA = makeFunctionsScriptCov('1', url, [
+            { functionName: 'branchy', isBlockCoverage: false, ranges: [{ startOffset: 0, endOffset: 100, count: 1 }] },
+        ]);
+        const nonBlockB = makeFunctionsScriptCov('2', url, [
+            { functionName: 'branchy', isBlockCoverage: false, ranges: [{ startOffset: 0, endOffset: 100, count: 2 }] },
+        ]);
+        const nonBlockD = makeFunctionsScriptCov('3', url, [
+            { functionName: 'branchy', isBlockCoverage: false, ranges: [{ startOffset: 0, endOffset: 100, count: 4 }] },
+        ]);
+        const blockC = makeFunctionsScriptCov('4', url, [
+            {
+                functionName: 'branchy',
+                isBlockCoverage: true,
+                ranges: [
+                    { startOffset: 0, endOffset: 100, count: 1 },
+                    { startOffset: 50, endOffset: 100, count: 0 },
+                ],
+            },
+        ]);
+
+        const rawWorker1 = [
+            { codeTransformResult: transform, result: cloneScriptCov(nonBlockA) },
+            { codeTransformResult: transform, result: cloneScriptCov(nonBlockB) },
+        ];
+        const worker1Compacted = compactV8CoverageEntries(rawWorker1);
+        expect(worker1Compacted).toHaveLength(1);
+        expect(worker1Compacted[0].codeTransformResult).toBe(transform);
+        expect(worker1Compacted[0]._promotedNonBlockKeys).toEqual(['0;100']);
+
+        const runTwoStage = (rawWorkerBatches) => {
+            const reporter = new V8CoverageCompactReporter();
+            const collected = [];
+            for (const rawBatch of rawWorkerBatches) {
+                const cloned = rawBatch.map(entry => ({
+                    codeTransformResult: entry.codeTransformResult,
+                    result: entry.result ? cloneScriptCov(entry.result) : entry.result,
+                }));
+                const workerOut = compactV8CoverageEntries(cloned);
+                const testResult = { v8Coverage: workerOut };
+                reporter.onTestFileResult({}, testResult);
+                collected.push(testResult.v8Coverage);
+            }
+            reporter.onRunComplete();
+            const processCovs = collected
+                .filter(entries => entries.length > 0)
+                .map(entries => ({ result: entries.map(entry => entry.result) }));
+            return { collected, merged: mergeProcessCovs(processCovs) };
+        };
+
+        const twoNonBlockOnly = [[{ codeTransformResult: transform, result: nonBlockA }, { codeTransformResult: transform, result: nonBlockB }]];
+        const twoStageOnly = runTwoStage(twoNonBlockOnly);
+        expect(twoStageOnly.merged).toEqual(runBatch(twoNonBlockOnly));
+        expect(twoStageOnly.collected[0][0]._promotedNonBlockKeys).toBeUndefined();
+
+        const twoNonBlockThenBlock = [
+            [{ codeTransformResult: transform, result: nonBlockA }, { codeTransformResult: transform, result: nonBlockB }],
+            [{ codeTransformResult: transform, result: blockC }],
+        ];
+        expect(runTwoStage(twoNonBlockThenBlock).merged).toEqual(runBatch(twoNonBlockThenBlock));
+
+        const twoNonBlockThenMoreNonBlockThenBlock = [
+            [{ codeTransformResult: transform, result: nonBlockA }, { codeTransformResult: transform, result: nonBlockB }],
+            [{ codeTransformResult: transform, result: nonBlockD }],
+            [{ codeTransformResult: transform, result: blockC }],
+        ];
+        expect(runTwoStage(twoNonBlockThenMoreNonBlockThenBlock).merged).toEqual(runBatch(twoNonBlockThenMoreNonBlockThenBlock));
+
+        const blockZeroA = makeFunctionsScriptCov('5', url, [
+            { functionName: 'uncalled', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 50, count: 0 }] },
+        ]);
+        const blockZeroB = makeFunctionsScriptCov('6', url, [
+            { functionName: 'uncalled', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 50, count: 0 }] },
+        ]);
+        const nonBlockUncalled = makeFunctionsScriptCov('7', url, [
+            { functionName: 'uncalled', isBlockCoverage: false, ranges: [{ startOffset: 0, endOffset: 50, count: 3 }] },
+        ]);
+
+        const workerZeroBlock = compactV8CoverageEntries([
+            { codeTransformResult: transform, result: cloneScriptCov(blockZeroA) },
+            { codeTransformResult: transform, result: cloneScriptCov(blockZeroB) },
+        ]);
+        expect(workerZeroBlock).toHaveLength(1);
+        expect(workerZeroBlock[0].result.functions[0].isBlockCoverage).toBe(false);
+        expect(workerZeroBlock[0]._demotedBlockKeys).toEqual(['0;50']);
+
+        const zeroBlockAlone = [[{ codeTransformResult: transform, result: blockZeroA }, { codeTransformResult: transform, result: blockZeroB }]];
+        const twoStageZeroAlone = runTwoStage(zeroBlockAlone);
+        expect(twoStageZeroAlone.merged).toEqual(runBatch(zeroBlockAlone));
+        expect(twoStageZeroAlone.collected[0][0]._demotedBlockKeys).toBeUndefined();
+
+        const zeroBlockThenNonBlock = [
+            [{ codeTransformResult: transform, result: blockZeroA }, { codeTransformResult: transform, result: blockZeroB }],
+            [{ codeTransformResult: transform, result: nonBlockUncalled }],
+        ];
+        expect(runTwoStage(zeroBlockThenNonBlock).merged).toEqual(runBatch(zeroBlockThenNonBlock));
+
+        const nonBlockThenZeroBlock = [
+            [{ codeTransformResult: transform, result: nonBlockUncalled }],
+            [{ codeTransformResult: transform, result: blockZeroA }, { codeTransformResult: transform, result: blockZeroB }],
+        ];
+        expect(runTwoStage(nonBlockThenZeroBlock).merged).toEqual(runBatch(nonBlockThenZeroBlock));
+    });
+
+    test('jest.config.json wires v8-coverage-compact-test-runner and worker wrapper compacts only under V8 coverage', () => {
+        const jestConfig = JSON.parse(fs.readFileSync(path.join(testsDir, 'jest.config.json'), 'utf8'));
+        expect(jestConfig.testRunner).toBe('<rootDir>/tests/util/v8-coverage-compact-test-runner.js');
+        expect(typeof v8CoverageCompactTestRunner).toBe('function');
+
+        const url = 'file:///repo/public/script.js';
+        const rawEntries = [
+            { codeTransformResult: { code: 'a' }, result: makeScriptCov(url, 1, [{ startOffset: 0, endOffset: 100, count: 1 }]) },
+            { codeTransformResult: { code: 'a' }, result: makeScriptCov(url, 2, [{ startOffset: 0, endOffset: 100, count: 2 }]) },
+        ];
+
+        const originalFn = () => rawEntries.map(e => ({ codeTransformResult: e.codeTransformResult, result: cloneScriptCov(e.result) }));
+        const disabledRuntime = { getAllV8CoverageInfoCopy: originalFn };
+        expect(installWorkerV8CoverageCompaction({ collectCoverage: false, coverageProvider: 'v8' }, disabledRuntime)).toBe(false);
+        expect(disabledRuntime.getAllV8CoverageInfoCopy).toBe(originalFn);
+
+        const babelRuntime = { getAllV8CoverageInfoCopy: originalFn };
+        expect(installWorkerV8CoverageCompaction({ collectCoverage: true, coverageProvider: 'babel' }, babelRuntime)).toBe(false);
+        expect(babelRuntime.getAllV8CoverageInfoCopy).toBe(originalFn);
+
+        const v8Runtime = { getAllV8CoverageInfoCopy: originalFn };
+        expect(installWorkerV8CoverageCompaction({ collectCoverage: true, coverageProvider: 'v8' }, v8Runtime)).toBe(true);
+        const compacted = v8Runtime.getAllV8CoverageInfoCopy();
+        expect(compacted).toHaveLength(1);
+        expect(compacted[0].result.functions[0].ranges[0].count).toBe(3);
     });
 });
