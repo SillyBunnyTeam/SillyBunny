@@ -2,15 +2,43 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, test } from '@jest/globals';
+import { parse } from 'yaml';
 
 const repoRoot = path.resolve(process.cwd(), '..');
 const source = readFileSync(path.join(repoRoot, '.github', 'workflows', 'nightly.yml'), 'utf8');
+const workflow = parse(source);
 
 describe('nightly workflow', () => {
-    test('runs on a schedule but tests the staging SHA it resolved', () => {
+    test('runs on a schedule and pins every staging test job to the resolved staging commit', () => {
         expect(source).toContain('- cron: \'17 3 * * *\'');
         expect(source).toContain('gh api "repos/$REPOSITORY/commits/staging" --jq .sha');
-        expect(source).toContain('ref: ${{ needs.gate.outputs.sha }}');
+        expect(source).not.toContain('ref: ${{ needs.gate.outputs.sha }}');
+
+        const gateRun = workflow.jobs.gate.steps[0].run;
+        expect(gateRun).toContain('grep -Eq \'^[0-9a-f]{40}$\' <<< "$sha"');
+
+        for (const jobName of ['checks', 'e2e-browsers', 'e2e-foundation']) {
+            const steps = workflow.jobs[jobName].steps;
+            const checkoutIndex = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
+            const pinIndex = steps.findIndex(step => step.name === 'Pin checkout to resolved staging commit');
+            const setupNodeIndex = steps.findIndex(step => step.uses?.startsWith('actions/setup-node@'));
+
+            expect(checkoutIndex).toBeGreaterThanOrEqual(0);
+            expect(pinIndex).toBe(checkoutIndex + 1);
+            expect(setupNodeIndex).toBeGreaterThan(pinIndex);
+
+            expect(steps[checkoutIndex].with).toEqual({
+                ref: 'staging',
+                'fetch-depth': 0,
+                'persist-credentials': false,
+            });
+            expect(steps[pinIndex].env).toEqual({
+                TARGET_COMMIT: '${{ needs.gate.outputs.sha }}',
+            });
+            expect(steps[pinIndex].run).toContain('grep -Eq \'^[0-9a-f]{40}$\' <<< "$TARGET_COMMIT"');
+            expect(steps[pinIndex].run).toContain('git merge-base --is-ancestor "$TARGET_COMMIT" HEAD');
+            expect(steps[pinIndex].run).toContain('git checkout --quiet --detach "$TARGET_COMMIT"');
+        }
     });
 
     test('skips a staging SHA that already passed unless forced', () => {
