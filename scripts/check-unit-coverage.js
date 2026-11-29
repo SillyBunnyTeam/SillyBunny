@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-// Compares per-folder Jest V8 unit-test line coverage against scripts/unit-coverage-baseline.json.
-// Fails when any tracked folder drops below its baseline or disappears; improvements pass and only
-// raise the baseline when updated explicitly with --update-baseline.
 // The committed baseline uses tolerance: 0 captured on Linux CI because unprivileged Windows runs
 // skip file-symlink tests and can show minor line variance unless run with --tolerance.
 
@@ -105,9 +102,6 @@ export function normalizeCoverageFilePath(rawPath, repoRoot = defaultRepoRoot) {
     return cleaned;
 }
 
-/**
- * Groups a repository-relative POSIX source path into its stable coverage folder bucket.
- */
 export function folderForFile(relativePath) {
     const normalized = toPosix(relativePath).replace(/^\.\//, '');
     const parts = normalized.split('/').filter(Boolean);
@@ -180,9 +174,6 @@ function finalizeBucket(bucket) {
     return bucket;
 }
 
-/**
- * Aggregates Jest's `coverage-summary.json` into per-folder coverage totals.
- */
 export function aggregateCoverageSummary(summary, { repoRoot = defaultRepoRoot } = {}) {
     if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
         throw new Error('Invalid Jest coverage-summary.json payload');
@@ -277,9 +268,6 @@ export function validateBaseline(baseline) {
     return baseline;
 }
 
-/**
- * Compares aggregated per-folder coverage against a validated baseline.
- */
 export function compareToBaseline(aggregated, baseline, { tolerance } = {}) {
     validateBaseline(baseline);
     const effectiveTolerance = tolerance === undefined ? baseline.tolerance : tolerance;
@@ -383,9 +371,6 @@ export function compareToBaseline(aggregated, baseline, { tolerance } = {}) {
     };
 }
 
-/**
- * Finds folders whose baseline would drop or disappear if `next` replaced `previous`.
- */
 export function findBaselineDrops(previous, next) {
     validateBaseline(previous);
     validateBaseline(next);

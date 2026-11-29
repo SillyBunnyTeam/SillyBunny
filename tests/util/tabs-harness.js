@@ -311,17 +311,17 @@ function evaluateMediaQuery(query, viewportWidth, viewportHeight, coarsePointer)
  * listener/timer/observer teardown on `cleanup()`.
  *
  * @param {object} [options]
- * @param {string|null} [options.dom] - Full HTML for `document.body`. Pass `null` to keep existing DOM.
- * @param {string} [options.extraDom] - Additional HTML appended to `DEFAULT_TABS_DOM`.
- * @param {boolean} [options.mobile=false] - Start in a mobile viewport (390x844) instead of desktop (1440x900).
- * @param {number} [options.width] - Initial `window.innerWidth`.
- * @param {number} [options.height] - Initial `window.innerHeight`.
- * @param {Record<string, string>|Iterable<[string, string]>|null} [options.storage] - Initial localStorage entries. Pass `null` to leave `localStorage` as-is.
- * @param {object} [options.context] - Extra properties merged onto `SillyTavern.getContext()`.
- * @param {object} [options.assets] - Custom `window.SillyBunnyAssets` object.
- * @param {Iterable<string>} [options.keepReal] - Relative paths under `public/` to keep unmocked.
- * @param {Record<string, object|Function>} [options.mocks] - Per-module mock overrides keyed by path under `public/`.
- * @param {boolean} [options.autoInit=true] - Immediately trigger `initAll()` via `APP_READY`.
+ * @param {string|null} [options.dom] Full HTML for `document.body`. Pass `null` to keep existing DOM.
+ * @param {string} [options.extraDom] Additional HTML appended to `DEFAULT_TABS_DOM`.
+ * @param {boolean} [options.mobile=false] Start in a mobile viewport (390x844) instead of desktop (1440x900).
+ * @param {number} [options.width] Initial `window.innerWidth`.
+ * @param {number} [options.height] Initial `window.innerHeight`.
+ * @param {Record<string, string>|Iterable<[string, string]>|null} [options.storage] Initial localStorage entries. Pass `null` to leave `localStorage` as-is.
+ * @param {object} [options.context] Extra properties merged onto `SillyTavern.getContext()`.
+ * @param {object} [options.assets] Custom `window.SillyBunnyAssets` object.
+ * @param {Iterable<string>} [options.keepReal] Relative paths under `public/` to keep unmocked.
+ * @param {Record<string, object|Function>} [options.mocks] Per-module mock overrides keyed by path under `public/`.
+ * @param {boolean} [options.autoInit=true] Immediately trigger `initAll()` via `APP_READY`.
  */
 export async function importTabsModule(options = {}) {
     jest.resetModules();
@@ -354,7 +354,6 @@ export async function importTabsModule(options = {}) {
         globalThis.Element.prototype.scrollIntoView = () => {};
     }
 
-    // Reset root element attributes, classes, and inline styles from any prior test.
     const root = document.documentElement;
     for (const attr of [...root.attributes]) {
         if (attr.name !== 'lang') root.removeAttribute(attr.name);
@@ -416,7 +415,6 @@ export async function importTabsModule(options = {}) {
     const origVisualViewportDesc = Object.getOwnPropertyDescriptor(window, 'visualViewport');
     Object.defineProperty(window, 'visualViewport', { configurable: true, writable: true, value: visualViewport });
 
-    // Track native listeners, timers, rAFs, MutationObservers, and ResizeObservers for clean teardown.
     const trackedListeners = [];
     const origDocAdd = document.addEventListener.bind(document);
     const origWinAdd = window.addEventListener.bind(window);

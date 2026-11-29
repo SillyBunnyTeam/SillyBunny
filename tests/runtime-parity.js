@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 
 import { resolveParityRuntime, runRuntimeParitySuite } from './util/runtime-parity-harness.js';
 
-/**
- * Parses CLI flags for the standalone runtime parity runner.
- * @param {string[]} argv Command-line arguments after the script path
- * @param {NodeJS.ProcessEnv} [env] Environment variables
- * @returns {{ runtime: 'bun' | 'node', logFilePath: string }}
- */
 export function parseParityCliArgs(argv, env = process.env) {
     let runtime;
     let logFilePath = env.SILLYBUNNY_PARITY_SERVER_LOG || '';

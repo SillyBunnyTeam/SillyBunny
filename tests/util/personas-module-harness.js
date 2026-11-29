@@ -104,10 +104,6 @@ const DEFAULT_EVENT_TYPES = {
     SETTINGS_UPDATED: 'settings_updated',
 };
 
-/**
- * Imports the real `public/scripts/personas.js` inside jsdom with mocked peer dependencies.
- * @param {object} [options]
- */
 export async function importPersonasModule(options = {}) {
     jest.resetModules();
     ensureJsdomGlobals();

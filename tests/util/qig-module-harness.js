@@ -403,7 +403,7 @@ export async function loadQigModule(options = {}) {
         try {
             qigModule.deactivate?.();
         } catch {
-            // Ignore deactivate errors.
+            // Ignore errors because module state or DOM may already be torn down.
         }
         globalThis.fetch = originalFetch;
         globalThis.jQuery = originalJQuery;

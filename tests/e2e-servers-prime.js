@@ -30,10 +30,6 @@ export const PRIMED_WORLD_INFO_ALERT_FLAGS = Object.freeze([
 const currentFile = fileURLToPath(import.meta.url);
 const repositoryDirectory = path.resolve(path.dirname(currentFile), '..');
 
-/**
- * Resolves the Playwright browser launcher for priming.
- * @param {string} browserName
- */
 export function resolvePrimeBrowser(browserName = 'chromium') {
     const launcher = LAUNCHERS[browserName];
     if (!launcher) {
@@ -42,22 +38,11 @@ export function resolvePrimeBrowser(browserName = 'chromium') {
     return launcher;
 }
 
-/**
- * Merges two cookie lists, keeping the first occurrence of each cookie name.
- * @param {import('@playwright/test').Cookie[]} primary
- * @param {import('@playwright/test').Cookie[]} secondary
- * @returns {import('@playwright/test').Cookie[]}
- */
 function mergeCookies(primary, secondary) {
     const seen = new Set(primary.map(cookie => cookie.name));
     return [...primary, ...secondary.filter(cookie => !seen.has(cookie.name))];
 }
 
-/**
- * Signs into a passwordless account on a managed server and returns its API client, fresh CSRF token, and cookies.
- * @param {string} baseURL
- * @param {string} handle
- */
 async function loginAccount(baseURL, handle) {
     const client = await playwrightRequest.newContext({ baseURL });
     try {
@@ -224,10 +209,6 @@ export async function primeServerList(servers, browserName = 'chromium', options
     }
 }
 
-/**
- * Playwright `globalSetup` entry point for managed test servers.
- * @param {import('@playwright/test').FullConfig} [config]
- */
 export default async function primeServers(config) {
     const servers = JSON.parse(process.env[SERVER_LIST_VARIABLE]);
     const browserName = config?.projects?.[0]?.use?.browserName || 'chromium';
@@ -240,11 +221,6 @@ export default async function primeServers(config) {
     });
 }
 
-/**
- * Parses CLI options for standalone priming in CI (`node tests/e2e-servers-prime.js --browser=webkit`).
- * @param {string[]} argv
- * @param {NodeJS.ProcessEnv} [env]
- */
 export function parsePrimeCliArgs(argv, env = process.env) {
     let browserName = 'chromium';
     let url = env.SILLYBUNNY_TEST_BASE_URL || env.ST_BASE_URL || env.PLAYWRIGHT_BASE_URL || '';

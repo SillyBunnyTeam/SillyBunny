@@ -484,12 +484,6 @@ function buildDeterministicTextGenSettings(overrides = {}) {
     };
 }
 
-/**
- * Boots SillyBunny with fixed clock, mocked persistence routes, and deterministic settings,
- * then opens the fixture character or group and returns the captured generation buffer.
- * @param {import('@playwright/test').Page} page
- * @param {object} config
- */
 async function bootGoldenPage(page, config) {
     const {
         mainApi,
@@ -991,13 +985,6 @@ async function runGoldenScenario(page, config) {
     return assertCapturedScenario(config.caseId, captured);
 }
 
-/**
- * Resets chat, metadata, and baseline power_user settings on a booted Text Completion page,
- * then applies the requested context and instruct presets through the real select handlers.
- * @param {import('@playwright/test').Page} page
- * @param {{ instructPresetName: string, contextPresetName: string }} target
- * @param {Array<Record<string, any>>} captured
- */
 async function runBatchedInstructTemplate(page, target, captured) {
     captured.length = 0;
 

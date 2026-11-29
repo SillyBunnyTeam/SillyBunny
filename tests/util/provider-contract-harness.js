@@ -26,20 +26,10 @@ export function ensureDefaultConfigLoaded() {
     }
 }
 
-/**
- * Returns a distinct deterministic secret value for each SECRET_KEYS entry.
- * @param {string} secretKey Entry from SECRET_KEYS
- * @returns {string} Secret value used in contract tests
- */
 export function testSecretFor(secretKey) {
     return `contract-secret-${secretKey}`;
 }
 
-/**
- * Seeds every provider API key into an isolated user secrets file.
- * @param {{ root: string, backups: string }} directories User directories
- * @returns {Promise<Record<string, string>>} Map of SECRET_KEYS values to seeded secret strings
- */
 export async function seedAllProviderSecrets(directories) {
     ensureDefaultConfigLoaded();
     const { SECRET_KEYS, SecretManager } = await import('../../src/endpoints/secrets.js');
@@ -57,11 +47,6 @@ export async function seedAllProviderSecrets(directories) {
     return seeded;
 }
 
-/**
- * Clones fetch headers into a plain object without mutating the caller's map.
- * @param {any} headers Headers object, Headers instance, or entries array
- * @returns {Record<string, string>} Plain header dictionary
- */
 function cloneHeaders(headers) {
     /** @type {Record<string, string>} */
     const result = {};
@@ -131,11 +116,6 @@ export function createLoopbackFetch(actualFetch, getUpstreamPort, { allowRedirec
     return /** @type {typeof import('node-fetch').default} */ (wrappedFetch);
 }
 
-/**
- * Reads an incoming Node HTTP stream into a UTF-8 string.
- * @param {import('node:http').IncomingMessage} req Incoming request
- * @returns {Promise<string>} Raw request body
- */
 function readRequestBody(req) {
     return new Promise((resolve, reject) => {
         const chunks = [];
@@ -269,42 +249,21 @@ export async function startFakeUpstream() {
         get requests() {
             return requests;
         },
-        /**
-         * Installs a custom handler for subsequent upstream requests.
-         * @param {(record: any, res: import('node:http').ServerResponse, req: import('node:http').IncomingMessage) => void | Promise<void>} nextHandler
-         */
         setHandler(nextHandler) {
             handler = nextHandler;
         },
-        /**
-         * Configures a static JSON response for every incoming request.
-         * @param {number} status HTTP status code
-         * @param {any} payload JSON payload
-         * @param {Record<string, string>} [extraHeaders] Extra response headers
-         */
         replyJson(status, payload, extraHeaders = {}) {
             this.setHandler((_record, res) => {
                 res.writeHead(status, { 'Content-Type': 'application/json', ...extraHeaders });
                 res.end(JSON.stringify(payload));
             });
         },
-        /**
-         * Configures a static raw text response (useful for non-JSON error bodies).
-         * @param {number} status HTTP status code
-         * @param {string} text Response body text
-         * @param {Record<string, string>} [extraHeaders] Extra response headers
-         */
         replyText(status, text, extraHeaders = {}) {
             this.setHandler((_record, res) => {
                 res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', ...extraHeaders });
                 res.end(text);
             });
         },
-        /**
-         * Configures a chunked streaming response that flushes each chunk separately.
-         * @param {string[]} chunks Ordered stream chunks
-         * @param {{ status?: number, contentType?: string, extraHeaders?: Record<string, string>, chunkDelayMs?: number }} [options]
-         */
         replyStream(chunks, { status = 200, contentType = 'text/event-stream', extraHeaders = {}, chunkDelayMs = 5 } = {}) {
             this.setHandler(async (_record, res) => {
                 res.writeHead(status, {
@@ -358,10 +317,6 @@ export async function startFakeUpstream() {
                 res.once('close', () => pendingReleases.delete(release));
             });
         },
-        /**
-         * Holds the upstream request open before sending response headers until client abort or cleanup.
-         * @returns {{ waitUntilReceived: (timeoutMs?: number) => Promise<any> }} Helper that resolves with the recorded request once received
-         */
         replyHangingBeforeHeaders() {
             let receivedResolve;
             let receivedRecord = null;
@@ -408,20 +363,11 @@ export async function startFakeUpstream() {
                 },
             };
         },
-        /**
-         * Clears recorded requests and closes any open hanging streams.
-         */
         reset() {
             releasePendingStreams();
             requests.length = 0;
             handler = null;
         },
-        /**
-         * Waits until the recorded upstream request detects a premature client disconnect.
-         * @param {any} record Recorded request entry
-         * @param {number} [timeoutMs] Maximum wait duration in milliseconds
-         * @returns {Promise<boolean>} True if upstream observed abort before timeout
-         */
         async waitForAbort(record, timeoutMs = 3000) {
             if (record.aborted) {
                 return true;
@@ -435,12 +381,6 @@ export async function startFakeUpstream() {
                 });
             });
         },
-        /**
-         * Waits until a predicate matches a recorded upstream request.
-         * @param {(requests: any[]) => boolean} predicate Condition to wait for
-         * @param {number} [timeoutMs] Maximum wait duration in milliseconds
-         * @returns {Promise<boolean>} True if condition matched before timeout
-         */
         async waitForRequests(predicate, timeoutMs = 3000) {
             const deadline = Date.now() + timeoutMs;
             while (Date.now() < deadline) {

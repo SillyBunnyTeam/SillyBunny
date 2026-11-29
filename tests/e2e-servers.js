@@ -65,12 +65,6 @@ export function getServerCount(env) {
     return Number(value);
 }
 
-/**
- * Checks whether managed test servers isolate parallel workers in separate user accounts.
- * @param {NodeJS.ProcessEnv} env Environment variables
- * @param {boolean} startsServers Whether the config starts the servers
- * @returns {boolean}
- */
 export function isAccountIsolationEnabled(env, startsServers) {
     if (!startsServers) {
         return false;
@@ -85,22 +79,10 @@ export function isAccountIsolationEnabled(env, startsServers) {
     throw new Error(`${ACCOUNT_ISOLATION_VARIABLE} must be "0" or "1", not "${value}".`);
 }
 
-/**
- * Gets the user account handle assigned to a parallel worker index.
- * @param {number} parallelIndex Parallel index of the worker
- * @returns {string}
- */
 export function getWorkerAccountHandle(parallelIndex) {
     return `worker-${parallelIndex}`;
 }
 
-/**
- * Gets the storage-state JSON path inside a managed server's scratch data root.
- * @param {{ dataRoot: string }} server Managed server entry
- * @param {number} parallelIndex Parallel index of the worker
- * @param {{ isolateAccounts?: boolean }} [options]
- * @returns {string}
- */
 export function getWorkerStorageStatePath(server, parallelIndex, { isolateAccounts = true } = {}) {
     const fileName = isolateAccounts ? `${getWorkerAccountHandle(parallelIndex)}.json` : `${DEFAULT_USER_HANDLE}.json`;
     return path.join(server.dataRoot, STORAGE_DIRECTORY, fileName);
@@ -226,12 +208,6 @@ export function getProjects(sequentialSpecs) {
     ];
 }
 
-/**
- * Checks whether the first run of a server account is over and Welcome will not reopen on the next boot.
- * @param {string} dataRoot Data root of the server
- * @param {string} [handle] User account handle
- * @returns {boolean}
- */
 export function isFirstRunOver(dataRoot, handle = DEFAULT_USER_HANDLE) {
     try {
         const settings = JSON.parse(fs.readFileSync(path.join(dataRoot, handle, 'settings.json'), 'utf8'));
@@ -242,12 +218,6 @@ export function isFirstRunOver(dataRoot, handle = DEFAULT_USER_HANDLE) {
     }
 }
 
-/**
- * Waits until the first run of a server account is over, and fails when the time limit ends first.
- * @param {string} dataRoot Data root of the server
- * @param {{ handle?: string, timeoutMs?: number, intervalMs?: number }} [options] Account handle, time limit, and poll interval
- * @returns {Promise<void>}
- */
 export async function waitUntilFirstRunIsOver(dataRoot, { handle = DEFAULT_USER_HANDLE, timeoutMs = 60_000, intervalMs = 100 } = {}) {
     const deadline = Date.now() + timeoutMs;
     while (!isFirstRunOver(dataRoot, handle)) {
@@ -276,10 +246,6 @@ export function removeStorageDirectories(servers) {
     }
 }
 
-/**
- * Removes the throwaway data root of each managed server.
- * @param {{ dataRoot: string }[]} servers Managed servers
- */
 export function cleanupServerDataRoots(servers) {
     for (const server of servers) {
         if (!fs.existsSync(server.dataRoot)) {

@@ -174,12 +174,12 @@ const DEFAULT_SCRIPT_DOM = `
  * live ESM bindings for every downstream module that imports `script.js`.
  *
  * @param {object} [options]
- * @param {string|null} [options.dom] - HTML mounted in `document.body` before import. Pass `null` to keep existing DOM.
- * @param {Iterable<string>} [options.keepReal] - Relative paths under `public/` (e.g. `'scripts/utils.js'`) to import unmodified.
- * @param {Record<string, object|Function>} [options.mocks] - Per-module mock overrides keyed by path under `public/`.
- * @param {Function} [options.fetch] - Custom `globalThis.fetch` implementation.
- * @param {object} [options.toastr] - Custom toastr overrides.
- * @param {EventEmitter} [options.eventSource] - Custom EventEmitter instance.
+ * @param {string|null} [options.dom] HTML mounted in `document.body` before import. Pass `null` to keep existing DOM.
+ * @param {Iterable<string>} [options.keepReal] Relative paths under `public/` (e.g. `'scripts/utils.js'`) to import unmodified.
+ * @param {Record<string, object|Function>} [options.mocks] Per-module mock overrides keyed by path under `public/`.
+ * @param {Function} [options.fetch] Custom `globalThis.fetch` implementation.
+ * @param {object} [options.toastr] Custom toastr overrides.
+ * @param {EventEmitter} [options.eventSource] Custom EventEmitter instance.
  */
 export async function importScriptModule(options = {}) {
     jest.resetModules();
@@ -1195,7 +1195,7 @@ export async function importScriptModule(options = {}) {
                 try {
                     target.removeEventListener(type, listener, listenerOptions);
                 } catch {
-                    // Ignore teardown errors.
+                    // Ignore errors because jsdom targets may already be detached during teardown.
                 }
             }
             trackedNativeListeners.length = 0;

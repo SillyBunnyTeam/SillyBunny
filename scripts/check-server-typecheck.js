@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-// Runs TypeScript typechecking for server code against a per-(file, TS code) baseline.
-// Keying by (file, code) count prevents line-number shifts from causing false failures
+// Keying baseline counts by (file, TS code) prevents line-number shifts from causing false failures
 // while catching any new error or new error code in any server file.
 
 import { spawnSync } from 'node:child_process';
@@ -38,11 +37,6 @@ const BENIGN_NODE_WARNING_HEADER_PATTERNS = [
 ];
 const BENIGN_NODE_WARNING_HINT_PATTERN = /^\(Use `[^`]+` to show where the warning was created\)$/;
 
-/**
- * Filters out benign Node warning and NODE_OPTIONS notice lines from stderr.
- * @param {string} stderr
- * @returns {string[]}
- */
 export function extractNonBenignStderrLines(stderr) {
     const nonBenign = [];
     let inBenignWarningTrace = false;
@@ -81,12 +75,6 @@ function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * Normalizes a diagnostic file path to a POSIX relative path from `repoRoot`.
- * @param {string} rawPath
- * @param {string} [repoRoot]
- * @returns {string}
- */
 export function normalizeDiagnosticPath(rawPath, repoRoot = defaultRepoRoot) {
     const trimmed = String(rawPath).trim();
     if (!trimmed || trimmed === GLOBAL_DIAGNOSTIC_FILE) {
@@ -113,12 +101,7 @@ export function normalizeDiagnosticPath(rawPath, repoRoot = defaultRepoRoot) {
     return slashPath.replace(/^(?:\.\/)+/, '');
 }
 
-/**
- * Returns true when a normalized diagnostic path belongs to the ratcheted server surface.
- * Transitive imports into `public/**` (for example JSDoc type references) are outside server scope.
- * @param {string} normalizedPath
- * @returns {boolean}
- */
+// Exclude transitive public/** imports (such as JSDoc type references) from the ratcheted server surface.
 export function isServerScopeFile(normalizedPath) {
     if (normalizedPath === GLOBAL_DIAGNOSTIC_FILE) {
         return true;
@@ -195,19 +178,10 @@ export function parseTscDiagnostics(output, { repoRoot = defaultRepoRoot } = {})
     return diagnostics;
 }
 
-/**
- * Filters parsed diagnostics to errors within the server scope.
- * @param {Array<{ file: string, line: number | null, column: number | null, severity: string, code: string, message: string }>} diagnostics
- * @param {(file: string) => boolean} [includeFile]
- */
 export function filterServerDiagnostics(diagnostics, includeFile = isServerScopeFile) {
     return diagnostics.filter(diagnostic => diagnostic.severity === 'error' && includeFile(diagnostic.file));
 }
 
-/**
- * Builds a deterministic baseline object from server diagnostics.
- * @param {Array<{ file: string, code: string }>} diagnostics
- */
 export function buildBaseline(diagnostics) {
     const countsByFile = new Map();
 
@@ -241,10 +215,6 @@ export function buildBaseline(diagnostics) {
     };
 }
 
-/**
- * Validates a parsed baseline JSON object.
- * @param {unknown} baseline
- */
 export function validateBaseline(baseline) {
     if (!isPlainObject(baseline) || baseline.version !== BASELINE_VERSION || !isPlainObject(baseline.files)) {
         throw new Error('Invalid server typecheck baseline: expected { version: 1, totalErrors, files }.');
@@ -276,11 +246,6 @@ export function validateBaseline(baseline) {
     return baseline;
 }
 
-/**
- * Compares server diagnostics against a validated baseline.
- * @param {Array<{ file: string, line: number | null, column: number | null, severity: string, code: string, message: string }>} diagnostics
- * @param {object} baseline
- */
 export function compareDiagnosticsToBaseline(diagnostics, baseline) {
     const validated = validateBaseline(baseline);
     const grouped = new Map();
@@ -418,10 +383,6 @@ export function runTsc({
     };
 }
 
-/**
- * Writes an updated baseline file unless regressions exist and `allowIncrease` is false.
- * @param {{ diagnostics: Array<any>, baselinePath: string, allowIncrease?: boolean }} options
- */
 export function updateBaseline({ diagnostics, baselinePath, allowIncrease = false }) {
     const next = buildBaseline(diagnostics);
     let previous = null;

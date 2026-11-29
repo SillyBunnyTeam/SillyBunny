@@ -16,12 +16,6 @@ const baseUrlAtLoad = process.env.SILLYBUNNY_TEST_BASE_URL;
 const workerHandleAtLoad = process.env[WORKER_HANDLE_VARIABLE];
 const accountIsolation = Boolean(servers) && isAccountIsolationEnabled(process.env, true);
 
-/**
- * Mutates an account-scoped setting on the server through the real CSRF-protected endpoints and reads it back.
- * @param {import('@playwright/test').APIRequestContext} request
- * @param {string} key
- * @param {string} value
- */
 async function saveAndVerifyAccountMarker(request, key, value) {
     const csrfResponse = await request.get('/csrf-token');
     expect(csrfResponse.ok()).toBe(true);
@@ -130,7 +124,6 @@ test.describe('managed e2e server and worker isolation', () => {
             const defaultSettings = JSON.parse(fs.readFileSync(path.join(dataRoot, DEFAULT_USER_HANDLE, 'settings.json'), 'utf8'));
             expect(defaultSettings.accountStorage?.[markerKey]).toBeUndefined();
 
-            // Other worker accounts in the same scratch data root must never receive this worker's write.
             expect(readOtherWorkerMarkers(dataRoot, expectedHandle, markerKey)).not.toContain(markerValue);
         });
     }

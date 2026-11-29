@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-// Aggregates raw Chromium V8 JS coverage files written during an e2e run into a per-folder and
-// per-module report showing which browser modules under public/ the e2e suite reached.
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +15,7 @@ export const defaultRawDir = path.join(defaultRepoRoot, 'coverage', 'e2e-raw');
 export const defaultJsonOutPath = path.join(defaultRepoRoot, 'coverage', 'e2e-client-coverage.json');
 export const defaultMarkdownOutPath = path.join(defaultRepoRoot, 'coverage', 'e2e-client-coverage.md');
 
-// Matches the vendored browser exclusions in .eslintrc.cjs and tests/jest.config.json.
+// Exclude vendored, third-party, and minified bundles so reach metrics cover only first-party client modules.
 const EXCLUDED_CLIENT_PATTERNS = [
     /^public\/lib\//,
     /^public\/scripts\/extensions\/quick-image-gen\//,
@@ -142,9 +139,6 @@ function walkJsFiles(directory, repoRoot, files) {
     }
 }
 
-/**
- * Lists all first-party browser JS modules under `public/script.js` and `public/scripts/**`.
- */
 export function listClientModules(repoRoot = defaultRepoRoot) {
     const files = [];
     const rootScript = path.join(repoRoot, 'public', 'script.js');
@@ -155,9 +149,6 @@ export function listClientModules(repoRoot = defaultRepoRoot) {
     return files.sort(compareCodeUnits);
 }
 
-/**
- * Reads all worker coverage JSON files from `rawDir`.
- */
 export function readRawCoverageFiles(rawDir) {
     if (!rawDir || !fs.existsSync(rawDir)) {
         return [];
@@ -173,9 +164,6 @@ export function readRawCoverageFiles(rawDir) {
     }));
 }
 
-/**
- * Aggregates worker coverage records against the repository's browser JS module inventory.
- */
 export function aggregateE2eClientCoverage({ repoRoot = defaultRepoRoot, rawRecords = [], clientModules } = {}) {
     const modulesList = clientModules ? [...clientModules].sort(compareCodeUnits) : listClientModules(repoRoot);
     const knownModules = new Set(modulesList);

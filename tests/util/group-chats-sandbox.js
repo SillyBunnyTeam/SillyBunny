@@ -122,7 +122,6 @@ export async function createGroupChatsRuntime({
 
     if (openInitialGroup) {
         await groupChats.openGroupById('group-1', { switchMenu: false });
-        // Ensure Bob's last message is present in chat and speaker bar is rendered.
         if (!state.chat.length) {
             state.chat.push({ name: 'Bob', original_avatar: 'bob.png', mes: 'Hello there.', is_user: false });
         }

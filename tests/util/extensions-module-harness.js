@@ -61,10 +61,6 @@ class HarnessEventEmitter {
     }
 }
 
-/**
- * Imports the real `public/scripts/extensions.js` inside jsdom with configurable peer mocks.
- * @param {object} [options]
- */
 export async function importExtensionsModule(options = {}) {
     jest.resetModules();
     ensureJsdomGlobals();

@@ -1,25 +1,22 @@
 import { compareFunctionCovs, mergeFunctionCovs } from '@bcoe/v8-coverage';
 
 /**
- * Compact Jest V8 coverage incrementally per source URL before Jest's built-in
+ * Compacts Jest V8 coverage incrementally per source URL before Jest's built-in
  * `CoverageReporter` stores `testResult.v8Coverage`.
  *
- * Jest 29's `CoverageReporter` pushes every test file's raw `v8Coverage` array
- * into `_v8CoverageResults` and only merges them once all suites finish. Under
- * `--experimental-vm-modules`, suites that reset and re-import large frontend
- * modules (such as `public/script.js` and `public/scripts/sillybunny-tabs.js`)
- * emit hundreds of unmerged `ScriptCov` snapshots, exhausting the 4 GB main
- * process heap before the run completes.
+ * Jest 29's `CoverageReporter` buffers every test file's raw `v8Coverage` array
+ * in `_v8CoverageResults` and merges them only after all suites finish. Under
+ * `--experimental-vm-modules`, suites that reset and re-import large modules emit
+ * repeated unmerged `ScriptCov` snapshots and exhaust the default Node main-process
+ * heap before the run completes.
  *
- * Registered in `jest.config.json`'s `reporters` list (which Jest dispatches
- * before its internal `CoverageReporter`), this reporter merges each URL's
- * coverage incrementally into the first-seen entry holder and trims duplicate
- * URLs out of subsequent `testResult.v8Coverage` arrays, keeping main-process
- * coverage memory bounded by the number of unique source files while matching
- * batch `mergeProcessCovs` output.
+ * Because Jest dispatches configured reporters before its internal `CoverageReporter`,
+ * this reporter merges each URL into the first-seen entry holder and drops duplicate
+ * URLs from subsequent `testResult.v8Coverage` arrays. That keeps coverage memory
+ * bounded by the unique source file count while matching batch `mergeProcessCovs`.
  *
- * Caveat: passing `--reporters=...` on the Jest CLI replaces `jest.config.json`'s
- * `reporters` list and disables this compaction unless this reporter is included
+ * Caveat: passing `--reporters=...` on the Jest CLI overrides the configured
+ * `reporters` list and disables compaction unless this reporter is included
  * explicitly alongside `"default"`.
  */
 

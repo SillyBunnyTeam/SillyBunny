@@ -33,10 +33,7 @@ export const EXIT = Object.freeze({
 
 const SAFE_COMMAND_NAME = /^[a-zA-Z0-9._-]+$/;
 
-/**
- * Runtime commands that must exist on PATH inside the SillyBunny Docker image.
- * Keep apkPackage aligned with Dockerfile so unit tests detect drift.
- */
+// Runtime commands required on PATH inside the Docker image; apkPackage names the Alpine package installed in Dockerfile.
 export const REQUIRED_IMAGE_COMMANDS = Object.freeze([
     // Runs init, server.js, healthcheck.js, and dependency installs.
     Object.freeze({ command: 'bun', source: 'base-image' }),
@@ -86,9 +83,6 @@ export const FATAL_LOG_PATTERNS = Object.freeze([
     Object.freeze({ reason: 'listen address error', pattern: /\b(?:EADDRINUSE|EADDRNOTAVAIL)\b/ }),
 ]);
 
-/**
- * Prints CLI usage instructions.
- */
 export function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
@@ -123,18 +117,6 @@ function parsePositiveInt(flag, rawValue, { allowZero = false } = {}) {
     return parsed;
 }
 
-/**
- * Parses CLI arguments for the Docker smoke runner.
- * @param {string[]} argv Arguments after the script path.
- * @returns {{
- *   help: boolean,
- *   image: string | null,
- *   startupTimeoutMs: number,
- *   stabilizeMs: number,
- *   pollIntervalMs: number,
- *   containerPort: number,
- * }}
- */
 export function parseCliArgs(argv) {
     const parsed = {
         help: false,
@@ -187,20 +169,10 @@ export function parseCliArgs(argv) {
     return parsed;
 }
 
-/**
- * Removes ANSI escape sequences from a log string.
- * @param {string} text Raw text.
- * @returns {string} Plain text.
- */
 export function stripAnsi(text) {
     return stripVTControlCharacters(String(text ?? ''));
 }
 
-/**
- * Scans container logs for lines that match known fatal error patterns.
- * @param {string} logs Combined stdout and stderr logs.
- * @returns {{ lineNumber: number, line: string, reason: string }[]}
- */
 export function findFatalLogLines(logs) {
     const matches = [];
     const lines = String(logs ?? '').split(/\r?\n/);
@@ -226,11 +198,6 @@ export function findFatalLogLines(logs) {
     return matches;
 }
 
-/**
- * Builds a POSIX sh script that verifies every required command exists on PATH.
- * @param {readonly { command: string }[]} [commands]
- * @returns {string}
- */
 export function buildCommandCheckScript(commands = REQUIRED_IMAGE_COMMANDS) {
     const names = commands.map(entry => entry.command);
     for (const name of names) {
@@ -253,14 +220,9 @@ export function buildCommandCheckScript(commands = REQUIRED_IMAGE_COMMANDS) {
     ].join('\n');
 }
 
-/**
- * Extracts alpine apk package names installed by RUN apk add instructions.
- * @param {string} dockerfileContent Raw Dockerfile text.
- * @returns {Set<string>}
- */
 export function parseDockerfileApkPackages(dockerfileContent) {
     const packages = new Set();
-    // Collapse Dockerfile line continuations before scanning shell statements.
+    // Join Dockerfile backslash continuations so multi-line RUN apk add blocks parse as one statement.
     const joined = String(dockerfileContent ?? '').replace(/\\\r?\n/g, ' ');
 
     for (const rawLine of joined.split(/\r?\n/)) {
@@ -298,12 +260,6 @@ export function parseDockerfileApkPackages(dockerfileContent) {
     return packages;
 }
 
-/**
- * Lists required apk-installed commands whose package is absent from Dockerfile.
- * @param {string} dockerfileContent Raw Dockerfile text.
- * @param {readonly { command: string, source: string, apkPackage?: string }[]} [commands]
- * @returns {{ command: string, apkPackage: string }[]}
- */
 export function findMissingDockerfilePackages(dockerfileContent, commands = REQUIRED_IMAGE_COMMANDS) {
     const installedPackages = parseDockerfileApkPackages(dockerfileContent);
     const missing = [];
@@ -317,12 +273,6 @@ export function findMissingDockerfilePackages(dockerfileContent, commands = REQU
     return missing;
 }
 
-/**
- * Runs the Docker CLI without a shell and returns structured output.
- * @param {string[]} args Docker CLI arguments.
- * @param {{ timeoutMs?: number }} [options]
- * @returns {Promise<{ status: number | null, stdout: string, stderr: string, error: Error | null }>}
- */
 export function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
     return new Promise((resolve, reject) => {
         execFile('docker', args, {
@@ -351,11 +301,6 @@ export function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS 
     });
 }
 
-/**
- * Allocates an ephemeral free TCP port on the loopback interface.
- * @param {string} [host]
- * @returns {Promise<number>}
- */
 export function findFreePort(host = '127.0.0.1') {
     return new Promise((resolve, reject) => {
         const server = net.createServer();
@@ -378,16 +323,6 @@ export function findFreePort(host = '127.0.0.1') {
     });
 }
 
-/**
- * Verifies every command in the inventory resolves via `command -v` inside the image.
- * @param {string} image Docker image reference.
- * @param {{
- *   commands?: readonly { command: string }[],
- *   runDocker?: typeof defaultRunDocker,
- *   timeoutMs?: number,
- * }} [options]
- * @returns {Promise<{ ok: true, checked: string[] }>}
- */
 export async function checkRequiredCommands(image, {
     commands = REQUIRED_IMAGE_COMMANDS,
     runDocker = defaultRunDocker,
@@ -560,12 +495,6 @@ export function nativeTmpDir() {
     }
 }
 
-/**
- * Throws unless the mounted host directory contains at least one persisted file
- * and a SillyBunny data-root entry (`_storage`, `default-user`, or `cookie-secret.txt`).
- * @param {string} dataDir
- * @returns {{ entries: string[], fileCount: number }}
- */
 export function verifyMountedDataDir(dataDir) {
     if (!dataDir || !fs.existsSync(dataDir)) {
         throw new Error(`Mounted data directory "${dataDir}" does not exist.`);
@@ -640,38 +569,6 @@ function signalExitCode(signal) {
     return typeof code === 'number' ? 128 + code : EXIT.failed;
 }
 
-/**
- * Runs the full Docker image smoke check: required commands, container boot with
- * a mounted temporary data volume, HTTP readiness, stabilization liveness check,
- * fatal log scan, host-side persistence verification, and cleanup.
- * @param {string} image Docker image tag or ID to verify.
- * @param {object} [options]
- * @param {readonly { command: string }[]} [options.commands]
- * @param {number} [options.containerPort]
- * @param {string} [options.containerDataDir]
- * @param {number} [options.startupTimeoutMs]
- * @param {number} [options.stabilizeMs]
- * @param {number} [options.pollIntervalMs]
- * @param {number} [options.requestTimeoutMs]
- * @param {number} [options.startCleanupWaitMs]
- * @param {string} [options.containerName]
- * @param {typeof defaultRunDocker} [options.runDocker]
- * @param {typeof fetch} [options.fetchFn]
- * @param {typeof findFreePort} [options.allocatePort]
- * @param {(ms: number, abortSignal?: AbortSignal) => Promise<void>} [options.sleep]
- * @param {() => number} [options.now]
- * @param {(message: string) => void} [options.log]
- * @param {{ on?: Function, off?: Function, removeListener?: Function }} [options.signalTarget]
- * @param {(signal: string) => void} [options.onSignalExit]
- * @returns {Promise<{
- *   image: string,
- *   containerName: string,
- *   hostPort: number,
- *   checkedCommands: string[],
- *   logs: string,
- *   persistedData: { entries: string[], fileCount: number },
- * }>}
- */
 export async function runDockerSmoke(image, {
     commands = REQUIRED_IMAGE_COMMANDS,
     containerPort = DEFAULT_CONTAINER_PORT,

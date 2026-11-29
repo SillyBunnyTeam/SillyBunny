@@ -20,20 +20,10 @@ const MINIMAL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlE
 
 export const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/**
- * Returns a valid 1x1 PNG image buffer for upload checks.
- * @returns {Buffer}
- */
 export function createMinimalPngBuffer() {
     return Buffer.from(MINIMAL_PNG_BASE64, 'base64');
 }
 
-/**
- * Normalizes and validates the requested server runtime.
- * @param {string | undefined} runtime Explicit runtime name
- * @param {NodeJS.ProcessEnv} [env] Environment fallback
- * @returns {'bun' | 'node'}
- */
 export function resolveParityRuntime(runtime, env = process.env) {
     const candidate = String(runtime || env.SILLYBUNNY_PARITY_RUNTIME || (process.versions?.bun ? 'bun' : 'node'))
         .trim()
@@ -44,12 +34,6 @@ export function resolveParityRuntime(runtime, env = process.env) {
     return /** @type {'bun' | 'node'} */ (candidate);
 }
 
-/**
- * Builds the executable and argv used to boot the real server with an isolated temp data root and config.
- * @param {'bun' | 'node'} runtime Target runtime
- * @param {{ port: number, dataRoot: string, configPath?: string, nodePath?: string, bunPath?: string }} options Boot options
- * @returns {{ command: string, args: string[], configPath: string }}
- */
 export function buildServerLaunchSpec(runtime, {
     port,
     dataRoot,
@@ -81,10 +65,6 @@ export function buildServerLaunchSpec(runtime, {
     };
 }
 
-/**
- * Finds an available loopback TCP port on 127.0.0.1.
- * @returns {Promise<number>}
- */
 export function findFreePort() {
     return new Promise((resolve, reject) => {
         const listener = net.createServer();
@@ -97,11 +77,6 @@ export function findFreePort() {
     });
 }
 
-/**
- * Extracts a request Cookie header value from a Fetch Response's Set-Cookie headers.
- * @param {Response} response Fetch response
- * @returns {string}
- */
 export function extractCookieHeader(response) {
     const rawCookies = typeof response.headers.getSetCookie === 'function'
         ? response.headers.getSetCookie()
@@ -138,11 +113,6 @@ export function buildMultipartFileBody({
     };
 }
 
-/**
- * Serializes a JSON payload and compresses it with gzip for Content-Encoding: gzip checks.
- * @param {unknown} payload JSON-serializable request payload
- * @returns {{ body: Buffer, rawBytes: Buffer, headers: Record<string, string> }}
- */
 export function buildGzipJsonBody(payload) {
     const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8');
     const body = gzipSync(rawBytes);
@@ -156,11 +126,6 @@ export function buildGzipJsonBody(payload) {
     };
 }
 
-/**
- * Parses OpenAI-style SSE text into reconstructed assistant text and whether [DONE] arrived.
- * @param {string} rawText Raw SSE payload
- * @returns {{ text: string, done: boolean, chunks: string[] }}
- */
 export function parseSseStreamText(rawText) {
     const chunks = [];
     let done = false;
@@ -191,12 +156,6 @@ export function parseSseStreamText(rawText) {
     };
 }
 
-/**
- * Formats the trailing lines of a server log for diagnostic output.
- * @param {string[]} lines Captured output lines
- * @param {number} [maxLines] Maximum lines to return
- * @returns {string}
- */
 export function formatLogTail(lines, maxLines = LOG_LINES_KEPT) {
     if (!Array.isArray(lines) || lines.length === 0) {
         return '(no server output captured)';
@@ -204,12 +163,6 @@ export function formatLogTail(lines, maxLines = LOG_LINES_KEPT) {
     return lines.slice(-maxLines).join('\n');
 }
 
-/**
- * Checks that a target path is strictly contained within a parent directory.
- * @param {string} parentDir Expected parent directory
- * @param {string} targetPath Path to verify
- * @returns {boolean}
- */
 export function isPathInsideDirectory(parentDir, targetPath) {
     const relative = path.relative(path.resolve(parentDir), path.resolve(targetPath));
     return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -254,12 +207,6 @@ async function raceWithTimeout(promise, timeoutMs, onTimeout) {
     }
 }
 
-/**
- * Stops a spawned server process tree cleanly across Windows and POSIX platforms.
- * @param {import('node:child_process').ChildProcess | null} child Spawned process
- * @param {number} [graceTimeoutMs] Grace period before SIGKILL on POSIX
- * @returns {Promise<void>}
- */
 async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
     if (!child?.pid || child.exitCode !== null || child.signalCode !== null) {
         return;
@@ -597,11 +544,6 @@ export async function startFakeUpstreamServer() {
     };
 }
 
-/**
- * Fetches a fresh CSRF token and session cookie header from a running parity server.
- * @param {string} baseUrl Server base URL
- * @returns {Promise<{ token: string, cookie: string, cacheControl: string }>}
- */
 async function fetchCsrfSession(baseUrl) {
     const response = await fetch(`${baseUrl}/csrf-token`);
     assert.equal(response.status, 200, `GET /csrf-token returned ${response.status}`);
@@ -615,13 +557,6 @@ async function fetchCsrfSession(baseUrl) {
     return { token, cookie, cacheControl };
 }
 
-/**
- * Reads from a ReadableStream until the accumulated text satisfies a predicate.
- * @param {ReadableStreamDefaultReader<Uint8Array>} reader Stream reader
- * @param {(text: string) => boolean} predicate Stop condition
- * @param {number} [timeoutMs] Read timeout
- * @returns {Promise<string>}
- */
 async function readUntil(reader, predicate, timeoutMs = 5_000) {
     const decoder = new TextDecoder();
     let collected = '';
@@ -644,12 +579,6 @@ async function readUntil(reader, predicate, timeoutMs = 5_000) {
     return collected;
 }
 
-/**
- * Runs the runtime parity checks against a booted server and local fake upstream.
- * @param {{ baseUrl: string, dataRoot: string }} server Running parity server
- * @param {{ baseUrl: string, requests: Array<{ method: string, url: string, body: any }>, waitForNextSilentClose: () => Promise<{ closed: boolean }> }} upstream Local fake upstream
- * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
- */
 export async function runParityChecks(server, upstream, { onCheckPass = null } = {}) {
     /** @type {{ token: string, cookie: string } | null} */
     let session = null;
@@ -890,7 +819,7 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                         character_name: characterName,
                         create_date: '2026-11-27@00h00m00s',
                         chat_metadata: {
-                            parity_marker: 'ws9-chat-save',
+                            parity_marker: 'parity-chat-save',
                             note: 'café-テスト',
                         },
                     },
@@ -946,7 +875,7 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                 assert.equal(reloaded.length, initialChat.length);
                 assert.equal(reloaded[0].user_name, 'ParityUser');
                 assert.equal(reloaded[0].character_name, characterName);
-                assert.equal(reloaded[0].chat_metadata.parity_marker, 'ws9-chat-save');
+                assert.equal(reloaded[0].chat_metadata.parity_marker, 'parity-chat-save');
                 assert.equal(reloaded[0].chat_metadata.note, 'café-テスト');
                 assert.equal(reloaded[0].chat_metadata.integrity, saveResult.integrity);
                 assert.equal(reloaded[1].mes, initialChat[1].mes);
@@ -1064,7 +993,6 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
             id: 'cancelled-generation',
             title: 'Cancelled generation',
             run: async () => {
-                // 1. Plain streamed generation cancelled by dropping the client connection mid-stream.
                 const directClosedPromise = upstream.waitForNextSilentClose();
                 const abortController = new AbortController();
                 const directResponse = await fetch(`${server.baseUrl}/api/backends/chat-completions/generate`, {
@@ -1093,7 +1021,6 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                 );
                 assert.equal(directCloseOutcome.closed, true, 'Client disconnect did not propagate abort to upstream within 5s');
 
-                // 2. Resumable streamed generation cancelled explicitly through /api/resumable-generations/cancel.
                 const resumableClosedPromise = upstream.waitForNextSilentClose();
                 const generationId = 'parity_cancel_resumable_001';
                 const resumableResponse = await fetch(`${server.baseUrl}/api/backends/chat-completions/generate`, {
@@ -1129,7 +1056,6 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                 );
                 assert.equal(resumableCloseOutcome.closed, true, 'Resumable cancel did not propagate abort to upstream within 5s');
 
-                // Confirm the server finished the cancelled client response stream cleanly.
                 const tailRead = await raceWithTimeout(
                     resumableReader.read().then(result => result.done),
                     DEFAULT_CANCEL_TIMEOUT_MS,

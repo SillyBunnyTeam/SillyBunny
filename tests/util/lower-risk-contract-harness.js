@@ -26,12 +26,6 @@ export const SAMPLE_PNG_BUFFER = Buffer.from(
 
 export const SAMPLE_AUDIO_BUFFER = Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00contract-audio-bytes', 'binary');
 
-/**
- * Builds a minimal valid ZIP buffer containing one file.
- * @param {string} fileName Entry name inside the archive
- * @param {Buffer} fileBuffer Entry bytes
- * @returns {Promise<Buffer>}
- */
 export function createZipWithFile(fileName, fileBuffer) {
     return new Promise((resolve, reject) => {
         const archive = archiver('zip');
@@ -112,9 +106,6 @@ function parseQuery(searchParams) {
     return query;
 }
 
-/**
- * Starts a local loopback HTTP server that records requests and replays scripted replies.
- */
 export async function createFakeUpstreamServer() {
     /** @type {Array<object>} */
     const requests = [];
@@ -467,10 +458,6 @@ export function createLoopbackNetworkGuard({ getFakeServer, getAllowedPorts = ()
     };
 }
 
-/**
- * Creates a fresh ephemeral user directory layout under the OS temp directory.
- * @param {string} prefix Temp directory prefix
- */
 export function createEphemeralUserDirs(prefix = 'sillybunny-lower-risk-') {
     const tempRoot = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), prefix));
     const userRoot = path.join(tempRoot, 'user');

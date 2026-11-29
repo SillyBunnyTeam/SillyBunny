@@ -34,12 +34,6 @@ export function ensureWebStreamGlobals() {
     }
 }
 
-/**
- * Returns the shared peer mocks required to run `importScriptModule` with real
- * `scripts/openai.js` (and optionally real `scripts/textgen-settings.js`,
- * `scripts/reasoning.js`, `scripts/sse-stream.js`, and `scripts/group-chats.js`).
- * @param {object} [options]
- */
 export function buildStoryModeMocks({
     keepReal = [],
     promptManagerMocks = null,

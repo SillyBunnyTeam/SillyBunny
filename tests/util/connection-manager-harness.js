@@ -70,11 +70,6 @@ class HarnessEventEmitter {
     }
 }
 
-/**
- * Renders a real Connection Manager Handlebars template from `public/scripts/extensions/connection-manager/`.
- * @param {string} templateName
- * @param {object} [data]
- */
 function renderConnectionManagerTemplate(templateName, data = {}) {
     const filePath = pub(`scripts/extensions/connection-manager/${templateName}.html`);
     // Strip HTML comments and surrounding whitespace like DOMPurify in renderTemplateAsync so $(html)[0] is the root element.

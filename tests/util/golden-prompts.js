@@ -505,11 +505,6 @@ function compareKeysAscii(left, right) {
     return 0;
 }
 
-/**
- * Returns whether golden fixture regeneration is enabled via `UPDATE_GOLDEN_PROMPTS` or `UPDATE_PROMPT_GOLDEN`.
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {boolean}
- */
 export function shouldUpdateGoldenPrompts(env = process.env) {
     for (const key of [UPDATE_GOLDEN_ENV_VAR, UPDATE_GOLDEN_ENV_ALIAS]) {
         const raw = String(env?.[key] ?? '').trim().toLowerCase();
@@ -582,22 +577,10 @@ export function canonicalizeGoldenRequest(value, options = {}) {
     return visit(value);
 }
 
-/**
- * Formats a request payload as 2-space indented canonical JSON with a trailing LF newline.
- * @param {unknown} payload
- * @param {{ volatileKeys?: Record<string, unknown> }} [options]
- * @returns {string}
- */
 export function formatGoldenJson(payload, options = {}) {
     return `${JSON.stringify(canonicalizeGoldenRequest(payload, options), null, 2)}\n`;
 }
 
-/**
- * Loads a committed golden fixture; throws with regeneration instructions if missing.
- * @param {string} caseId
- * @param {string} [dir]
- * @returns {Record<string, any>}
- */
 export function loadGoldenFixture(caseId, dir = GOLDEN_PROMPTS_DIR) {
     const filePath = getGoldenFixturePath(caseId, dir);
     if (!fs.existsSync(filePath)) {
@@ -610,12 +593,6 @@ export function loadGoldenFixture(caseId, dir = GOLDEN_PROMPTS_DIR) {
     return JSON.parse(raw);
 }
 
-/**
- * Computes line operations between two arrays of lines using longest common subsequence.
- * @param {string[]} expectedLines
- * @param {string[]} actualLines
- * @returns {{ type: 'equal' | 'delete' | 'insert', line: string, oldLine: number, newLine: number }[]}
- */
 function diffLinesLcs(expectedLines, actualLines) {
     const m = expectedLines.length;
     const n = actualLines.length;
@@ -686,13 +663,6 @@ function diffLinesLcs(expectedLines, actualLines) {
     return ops;
 }
 
-/**
- * Formats a unified diff between expected and actual text; returns an empty string when identical.
- * @param {string} expectedText
- * @param {string} actualText
- * @param {{ expectedLabel?: string, actualLabel?: string, contextLines?: number }} [options]
- * @returns {string}
- */
 export function buildUnifiedLineDiff(
     expectedText,
     actualText,
@@ -800,11 +770,6 @@ export function assertGoldenPrompt(caseId, actualPayload, { dir = GOLDEN_PROMPTS
     return { updated: false, matched: true, path: filePath, actualText, expectedText };
 }
 
-/**
- * Extracts concatenated prompt text from either a Chat Completion or Text Completion request body.
- * @param {Record<string, any>} payload
- * @returns {string}
- */
 export function extractPromptText(payload) {
     if (Array.isArray(payload?.messages)) {
         return payload.messages
@@ -834,11 +799,6 @@ const VOLATILE_PATTERNS = [
     { label: 'ISO timestamp with milliseconds', pattern: /\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\b/ },
 ];
 
-/**
- * Scans serialized fixture text for volatile tokens or machine-local paths.
- * @param {string} serializedFixture
- * @returns {string[]}
- */
 export function findVolatileArtifacts(serializedFixture) {
     const findings = [];
     for (const { label, pattern } of VOLATILE_PATTERNS) {

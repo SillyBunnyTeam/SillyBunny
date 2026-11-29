@@ -8,11 +8,6 @@ const INSTALLED_SYMBOL = Symbol.for('sillybunny.e2eClientCoverageInstalled');
 const PAGE_CLOSE_WRAPPED_SYMBOL = Symbol.for('sillybunny.e2eClientCoveragePageCloseWrapped');
 const STOP_COVERAGE_TIMEOUT_MS = 5_000;
 
-/**
- * Merges `[start, end]` byte intervals into minimal sorted non-overlapping pairs.
- * @param {[number, number][]} intervals Byte intervals
- * @returns {[number, number][]}
- */
 export function mergeIntervals(intervals) {
     const valid = intervals
         .filter(pair => Array.isArray(pair) && pair.length >= 2
@@ -41,11 +36,6 @@ export function mergeIntervals(intervals) {
     return merged;
 }
 
-/**
- * Sums covered byte counts across merged `[start, end]` intervals.
- * @param {[number, number][]} intervals Byte intervals
- * @returns {number}
- */
 export function countCoveredBytes(intervals) {
     let total = 0;
     for (const [start, end] of mergeIntervals(intervals)) {
@@ -180,10 +170,6 @@ export function extractCoveredIntervals(entry) {
     };
 }
 
-/**
- * In-memory per-worker client coverage accumulator that flushes a compact JSON file without source text.
- * @param {{ outputDir: string, workerId?: string, pid?: number }} options Collector options
- */
 export function createCoverageCollector({ outputDir, workerId = '0', pid = process.pid }) {
     const scripts = new Map();
     const outputFile = path.join(outputDir, `worker-${String(workerId).replace(/[^\w.-]/g, '_')}-${pid}.json`);

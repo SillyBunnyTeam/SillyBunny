@@ -221,13 +221,6 @@ function createFakeFuse() {
     };
 }
 
-/**
- * Imports the real `public/scripts/world-info.js` (and optionally real `authors-note.js`)
- * with mocked peer browser modules so tests execute genuine SillyBunny ESM logic.
- *
- * @param {object} [options]
- * @returns {Promise<{ worldInfo: any, authorsNote: any, mocks: any, state: any, $: any }>}
- */
 export async function importWorldInfoModule(options = {}) {
     jest.resetModules();
 
