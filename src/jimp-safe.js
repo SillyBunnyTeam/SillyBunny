@@ -1,7 +1,48 @@
 import { ResizeStrategy } from '@jimp/plugin-resize';
 
+// Cap cover targets and intermediate resizes at ~128 MiB RGBA so extreme aspect ratios or hostile crop
+// requests cannot force multi-gigabyte allocations before the final crop.
+export const MAX_SAFE_COVER_DIMENSION = 8192;
+export const MAX_SAFE_COVER_PIXELS = 33_554_432;
+
+function exceedsSafeCoverBounds(width, height) {
+    return (
+        width > MAX_SAFE_COVER_DIMENSION
+        || height > MAX_SAFE_COVER_DIMENSION
+        || width * height > MAX_SAFE_COVER_PIXELS
+    );
+}
+
+function assertValidTargetDimensions(w, h) {
+    if (typeof w !== 'number' || typeof h !== 'number' || !Number.isFinite(w) || !Number.isFinite(h)) {
+        throw new RangeError('safeCover target dimensions must be finite numbers');
+    }
+
+    const targetWidth = Math.round(w);
+    const targetHeight = Math.round(h);
+    if (targetWidth < 1 || targetHeight < 1) {
+        throw new RangeError(`safeCover target dimensions (${targetWidth}x${targetHeight}) must be positive`);
+    }
+
+    if (exceedsSafeCoverBounds(targetWidth, targetHeight)) {
+        throw new RangeError(
+            `safeCover target dimensions (${targetWidth}x${targetHeight}) exceed limit (${MAX_SAFE_COVER_DIMENSION}px max side, ${MAX_SAFE_COVER_PIXELS} max pixels)`,
+        );
+    }
+
+    return { targetWidth, targetHeight };
+}
+
 function assertJimpLikeImage(image) {
-    if (!image?.bitmap || typeof image.bitmap.width !== 'number' || typeof image.bitmap.height !== 'number') {
+    if (
+        !image?.bitmap
+        || typeof image.bitmap.width !== 'number'
+        || typeof image.bitmap.height !== 'number'
+        || !Number.isFinite(image.bitmap.width)
+        || !Number.isFinite(image.bitmap.height)
+        || image.bitmap.width <= 0
+        || image.bitmap.height <= 0
+    ) {
         throw new TypeError('Expected a Jimp-like image instance');
     }
 }
@@ -72,8 +113,7 @@ export function safeCrop(image, options = {}) {
 export function safeCover(image, { w, h, mode = ResizeStrategy.BILINEAR, withoutEnlargement = false }) {
     assertJimpLikeImage(image);
 
-    const targetWidth = Math.max(1, Math.round(Number(w) || 0));
-    const targetHeight = Math.max(1, Math.round(Number(h) || 0));
+    const { targetWidth, targetHeight } = assertValidTargetDimensions(w, h);
     const sourceWidth = Math.max(1, image.bitmap.width);
     const sourceHeight = Math.max(1, image.bitmap.height);
     const rawScale = targetWidth / targetHeight > sourceWidth / sourceHeight
@@ -90,9 +130,32 @@ export function safeCover(image, { w, h, mode = ResizeStrategy.BILINEAR, without
         cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(targetWidth * downscaleFactor)));
         cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(targetHeight * downscaleFactor)));
     } else {
-        const resizedWidth = Math.max(targetWidth, Math.round(sourceWidth * scale));
-        const resizedHeight = Math.max(targetHeight, Math.round(sourceHeight * scale));
-        if (resizedWidth !== sourceWidth || resizedHeight !== sourceHeight) {
+        let resizedWidth = Math.max(targetWidth, Math.round(sourceWidth * scale));
+        let resizedHeight = Math.max(targetHeight, Math.round(sourceHeight * scale));
+
+        if (exceedsSafeCoverBounds(resizedWidth, resizedHeight)) {
+            // Center pre-crop the source to the span that projects onto the target box so extreme aspect
+            // ratios never materialize an oversized intermediate bitmap before cropping.
+            const preCropWidth = Math.min(sourceWidth, Math.max(1, Math.ceil(targetWidth / scale)));
+            const preCropHeight = Math.min(sourceHeight, Math.max(1, Math.ceil(targetHeight / scale)));
+            if (preCropWidth < sourceWidth || preCropHeight < sourceHeight) {
+                safeCrop(image, {
+                    x: Math.floor((sourceWidth - preCropWidth) / 2),
+                    y: Math.floor((sourceHeight - preCropHeight) / 2),
+                    w: preCropWidth,
+                    h: preCropHeight,
+                });
+            }
+
+            resizedWidth = Math.max(targetWidth, Math.round(image.bitmap.width * scale));
+            resizedHeight = Math.max(targetHeight, Math.round(image.bitmap.height * scale));
+            if (exceedsSafeCoverBounds(resizedWidth, resizedHeight)) {
+                resizedWidth = targetWidth;
+                resizedHeight = targetHeight;
+            }
+        }
+
+        if (resizedWidth !== image.bitmap.width || resizedHeight !== image.bitmap.height) {
             image.resize({
                 w: resizedWidth,
                 h: resizedHeight,
