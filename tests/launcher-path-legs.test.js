@@ -190,6 +190,7 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
         markerToken = 'sb-win-marker-7391';
 
         mkdirSync(path.join(appDir, 'scripts'), { recursive: true });
+        mkdirSync(path.join(appDir, 'src'), { recursive: true });
         mkdirSync(path.join(appDir, 'node_modules'), { recursive: true });
         mkdirSync(callerDir, { recursive: true });
 
@@ -201,9 +202,7 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
         writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
             name: 'sillybunny',
             version: '0.0.0',
-            scripts: {
-                init: 'node scripts/stub-init.js',
-            },
+            type: 'module',
         }, null, 2));
         writeFileSync(path.join(appDir, 'package-lock.json'), JSON.stringify({
             name: 'sillybunny',
@@ -231,12 +230,13 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
             '',
         ].join('\n'));
 
-        writeFileSync(path.join(appDir, 'scripts', 'stub-init.js'), [
+        writeFileSync(path.join(appDir, 'src', 'server-init.js'), [
             'import fs from \'node:fs\';',
+            'const runtime = globalThis.Bun ? \'bun\' : \'node\';',
             'if (process.env.TEST_LOG_FILE) {',
-            '    fs.appendFileSync(process.env.TEST_LOG_FILE, `INIT_RUN cwd=${process.cwd()}\\n`);',
+            '    fs.appendFileSync(process.env.TEST_LOG_FILE, `SERVER_INIT runtime=${runtime} cwd=${process.cwd()}\\n`);',
             '}',
-            'console.log(`STUB_INIT_OK ${process.cwd()}`);',
+            'console.log(`STUB_SERVER_INIT_OK ${runtime} ${process.cwd()}`);',
             '',
         ].join('\n'));
 
@@ -260,12 +260,25 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
             '',
         ].join('\n'));
 
+        writeFileSync(path.join(appDir, 'scripts', 'self-update.js'), [
+            'import fs from \'node:fs\';',
+            'import path from \'node:path\';',
+            'import { fileURLToPath } from \'node:url\';',
+            'const scriptDir = path.dirname(fileURLToPath(import.meta.url));',
+            'const runtime = globalThis.Bun ? \'bun\' : \'node\';',
+            'if (process.env.TEST_LOG_FILE) {',
+            '    fs.appendFileSync(process.env.TEST_LOG_FILE, `SELF_UPDATE_JS runtime=${runtime} args=${process.argv.slice(2).join(\' \')} root=${scriptDir}\\n`);',
+            '}',
+            'console.log(`SELF_UPDATE_JS_OK ${scriptDir}`);',
+            '',
+        ].join('\n'));
+
         writeFileSync(path.join(appDir, 'scripts', 'Self-Update.ps1'), [
             'param([switch]$Optional)',
             'if ($env:TEST_LOG_FILE) {',
-            '    Add-Content -LiteralPath $env:TEST_LOG_FILE -Value "SELF_UPDATE optional=$($Optional.IsPresent) root=$PSScriptRoot"',
+            '    Add-Content -LiteralPath $env:TEST_LOG_FILE -Value "SELF_UPDATE_PS1 optional=$($Optional.IsPresent) root=$PSScriptRoot"',
             '}',
-            'Write-Host "SELF_UPDATE_OK $PSScriptRoot"',
+            'Write-Host "SELF_UPDATE_PS1_OK $PSScriptRoot"',
             '',
         ].join('\r\n'));
     });
@@ -336,7 +349,7 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
         expect(run.stdout).toContain('Dependencies are up to date.');
         expect(run.stdout).toContain('Entering SillyBunny (Node.js mode)...');
         expect(run.events).toContain('DEP_STATE check node-production');
-        expect(run.events).toContain(`INIT_RUN cwd=${appDir}`);
+        expect(run.events).toContain(`SERVER_INIT runtime=node cwd=${appDir}`);
         expect(run.payload).toEqual({
             runtime: 'node',
             cwd: appDir,
@@ -358,15 +371,16 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
         expect(run.stdout).toContain('Installing packages via npm (Node.js mode)...');
         expect(run.events).toContain('DEP_STATE check node-production');
         expect(run.events).toContain('DEP_STATE mark node-production');
-        expect(run.events).toContain(`INIT_RUN cwd=${appDir}`);
+        expect(run.events).toContain(`SERVER_INIT runtime=node cwd=${appDir}`);
         expect(run.payload?.runtime).toBe('node');
         expect(run.payload?.marker).toBe(markerToken);
         expect(run.payload?.args).toEqual(['--port', '14445']);
     });
 
-    test('Start.bat in Node mode handles spaced/parenthesized paths, install block and Self-Update.ps1', () => {
+    test('Start.bat in Node mode handles spaced/parenthesized paths, install block and self-update.js', () => {
         const gitMarkerDir = path.join(appDir, '.git');
         mkdirSync(gitMarkerDir, { recursive: true });
+        writeFileSync(path.join(gitMarkerDir, 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n');
         try {
             const dataArg = path.join(workRoot, SPACED_PAREN_ARG);
             const run = runBatLauncher('Start.bat', {
@@ -381,11 +395,13 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
             expect(run.status).toBe(0);
             expect(run.stderr).not.toMatch(/unexpected at this time/i);
             expect(run.stdout).toContain('Installing packages via npm (Node.js mode)...');
-            expect(run.events).toContain('SELF_UPDATE optional=True');
-            expect(run.events).toContain(SPACED_PAREN_DIR);
+            expect(run.stdout).not.toContain('Skipping self-update:');
+            expect(run.events).toContain('SELF_UPDATE_JS runtime=node args=--optional');
+            expect(run.events).toContain(path.join(appDir, 'scripts'));
+            expect(run.events).not.toContain('SELF_UPDATE_PS1');
             expect(run.events).toContain('DEP_STATE check node-production');
             expect(run.events).toContain('DEP_STATE mark node-production');
-            expect(run.events).toContain(`INIT_RUN cwd=${appDir}`);
+            expect(run.events).toContain(`SERVER_INIT runtime=node cwd=${appDir}`);
             expect(run.payload).toEqual({
                 runtime: 'node',
                 cwd: appDir,
@@ -410,7 +426,7 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
             expect(run.stderr).not.toMatch(/unexpected at this time/i);
             expect(run.stdout).toContain('Dependencies are up to date.');
             expect(run.events).toContain('DEP_STATE check bun-production');
-            expect(run.events).toContain(`INIT_RUN cwd=${appDir}`);
+            expect(run.events).toContain(`SERVER_INIT runtime=bun cwd=${appDir}`);
             expect(run.payload).toEqual({
                 runtime: 'bun',
                 cwd: appDir,
@@ -432,6 +448,7 @@ describeWindows('Windows batch launchers in a path with spaces and parentheses',
             expect(run.stderr).not.toMatch(/unexpected at this time/i);
             expect(run.stdout).toContain('Dependencies are up to date.');
             expect(run.events).toContain('DEP_STATE check bun-production');
+            expect(run.events).toContain(`SERVER_INIT runtime=bun cwd=${appDir}`);
             expect(run.payload).toEqual({
                 runtime: 'bun',
                 cwd: appDir,
@@ -466,6 +483,7 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
         markerToken = 'sb-posix-marker-8421';
 
         mkdirSync(path.join(appDir, 'scripts'), { recursive: true });
+        mkdirSync(path.join(appDir, 'src'), { recursive: true });
         mkdirSync(callerDir, { recursive: true });
         mkdirSync(fakeBinDir, { recursive: true });
         mkdirSync(fakeHomeDir, { recursive: true });
@@ -485,11 +503,17 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
 
         writeFileSync(path.join(appDir, '.launcher-cwd-marker'), markerToken);
         writeFileSync(path.join(appDir, 'package-lock.json'), '{}\n');
+        writeFileSync(path.join(appDir, 'src', 'server-init.js'), 'export {};\n');
 
         writeExecutable(path.join(appDir, 'scripts', 'install-prerequisites.sh'), [
             '#!/usr/bin/env bash',
             'set -euo pipefail',
             'printf \'PREREQ %s\\n\' "$*" >> "$TEST_LOG_FILE"',
+            'if [[ -n "${TEST_INSTALL_BUN_FROM:-}" ]]; then',
+            '    mkdir -p "$BUN_INSTALL/bin"',
+            '    cp "$TEST_INSTALL_BUN_FROM" "$BUN_INSTALL/bin/bun"',
+            '    chmod 755 "$BUN_INSTALL/bin/bun"',
+            'fi',
             '',
         ].join('\n'));
 
@@ -514,16 +538,25 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
             '    printf \'BUN_INSTALL %s\\n\' "$*" >> "$TEST_LOG_FILE"',
             '    exit 0',
             'fi',
-            'if [[ "${1:-}" == "run" ]]; then',
-            '    printf \'BUN_RUN %s cwd=%s\\n\' "$*" "$(basename "$PWD")" >> "$TEST_LOG_FILE"',
+            'if [[ "${1:-}" == *"src/server-init.js" ]]; then',
+            '    if [[ ! -f "${1:-}" ]]; then',
+            '        printf \'MISSING_SERVER_INIT %s\\n\' "${1:-}" >&2',
+            '        exit 1',
+            '    fi',
+            '    printf \'BUN_INIT dir=%s cwd=%s\\n\' "$(basename "$(dirname "$(dirname "$1")")")" "$(basename "$PWD")" >> "$TEST_LOG_FILE"',
             '    exit 0',
             'fi',
-            'marker="$(cat ./.launcher-cwd-marker 2>/dev/null || true)"',
-            'printf \'SERVER runtime=bun cwd=%s marker=%s launcher=%s node_env=%s\' "$(basename "$PWD")" "$marker" "${SILLYBUNNY_LAUNCHER:-}" "${NODE_ENV:-}" > "$TEST_RESULT_FILE"',
-            'for arg in "$@"; do',
-            '    printf \'|%s\' "$arg" >> "$TEST_RESULT_FILE"',
-            'done',
-            'printf \'\\n\' >> "$TEST_RESULT_FILE"',
+            'if [[ "${1:-}" == "server.js" || ( "${1:-}" == "--smol" && "${2:-}" == "server.js" ) ]]; then',
+            '    marker="$(cat ./.launcher-cwd-marker 2>/dev/null || true)"',
+            '    printf \'SERVER runtime=bun cwd=%s marker=%s launcher=%s node_env=%s\' "$(basename "$PWD")" "$marker" "${SILLYBUNNY_LAUNCHER:-}" "${NODE_ENV:-}" > "$TEST_RESULT_FILE"',
+            '    for arg in "$@"; do',
+            '        printf \'|%s\' "$arg" >> "$TEST_RESULT_FILE"',
+            '    done',
+            '    printf \'\\n\' >> "$TEST_RESULT_FILE"',
+            '    exit 0',
+            'fi',
+            'printf \'UNEXPECTED_BUN_CALL %s\\n\' "$*" >&2',
+            'exit 99',
             '',
         ].join('\n'));
 
@@ -532,17 +565,34 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
             'set -euo pipefail',
             'if [[ "${1:-}" == *"dependency-state.js" ]]; then',
             '    printf \'NODE_DEP %s %s\\n\' "${2:-}" "${3:-}" >> "$TEST_LOG_FILE"',
+            '    if [[ "${2:-}" == "check" && -n "${TEST_DEP_CHECK_EXIT_ONCE:-}" && -n "${TEST_DEP_CHECK_EXIT_ONCE_FILE:-}" && ! -e "${TEST_DEP_CHECK_EXIT_ONCE_FILE}" ]]; then',
+            '        : > "${TEST_DEP_CHECK_EXIT_ONCE_FILE}"',
+            '        exit "$TEST_DEP_CHECK_EXIT_ONCE"',
+            '    fi',
             '    if [[ "${2:-}" == "check" && -n "${TEST_DEP_CHECK_EXIT:-}" ]]; then',
             '        exit "$TEST_DEP_CHECK_EXIT"',
             '    fi',
             '    exit 0',
             'fi',
-            'marker="$(cat ./.launcher-cwd-marker 2>/dev/null || true)"',
-            'printf \'SERVER runtime=node cwd=%s marker=%s launcher=%s node_env=%s\' "$(basename "$PWD")" "$marker" "${SILLYBUNNY_LAUNCHER:-}" "${NODE_ENV:-}" > "$TEST_RESULT_FILE"',
-            'for arg in "$@"; do',
-            '    printf \'|%s\' "$arg" >> "$TEST_RESULT_FILE"',
-            'done',
-            'printf \'\\n\' >> "$TEST_RESULT_FILE"',
+            'if [[ "${1:-}" == *"src/server-init.js" ]]; then',
+            '    if [[ ! -f "${1:-}" ]]; then',
+            '        printf \'MISSING_SERVER_INIT %s\\n\' "${1:-}" >&2',
+            '        exit 1',
+            '    fi',
+            '    printf \'NODE_INIT dir=%s cwd=%s\\n\' "$(basename "$(dirname "$(dirname "$1")")")" "$(basename "$PWD")" >> "$TEST_LOG_FILE"',
+            '    exit 0',
+            'fi',
+            'if [[ "${1:-}" == "server.js" || ( "${1:-}" == "--no-warnings" && "${2:-}" == "server.js" ) ]]; then',
+            '    marker="$(cat ./.launcher-cwd-marker 2>/dev/null || true)"',
+            '    printf \'SERVER runtime=node cwd=%s marker=%s launcher=%s node_env=%s\' "$(basename "$PWD")" "$marker" "${SILLYBUNNY_LAUNCHER:-}" "${NODE_ENV:-}" > "$TEST_RESULT_FILE"',
+            '    for arg in "$@"; do',
+            '        printf \'|%s\' "$arg" >> "$TEST_RESULT_FILE"',
+            '    done',
+            '    printf \'\\n\' >> "$TEST_RESULT_FILE"',
+            '    exit 0',
+            'fi',
+            'printf \'UNEXPECTED_NODE_CALL %s\\n\' "$*" >&2',
+            'exit 99',
             '',
         ].join('\n'));
 
@@ -558,7 +608,7 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
         rmSync(workRoot, { recursive: true, force: true });
     });
 
-    function runPosixLauncher(scriptName, { args = [], extraEnv = {} } = {}) {
+    function runPosixLauncher(scriptName, { args = [], extraEnv = {}, prependFakeBin = true, stripBinaries = [] } = {}) {
         const runId = `${scriptName.replace(/[^a-z0-9]/gi, '-')}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
         const resultFile = path.join(workRoot, `${runId}.result.txt`);
         const logFile = path.join(workRoot, `${runId}.events.log`);
@@ -571,8 +621,27 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
         setEnvCaseInsensitive(env, 'TERMUX_VERSION', undefined);
         setEnvCaseInsensitive(env, 'PREFIX', undefined);
         setEnvCaseInsensitive(env, 'TEST_DEP_CHECK_EXIT', undefined);
+        setEnvCaseInsensitive(env, 'TEST_DEP_CHECK_EXIT_ONCE', undefined);
+        setEnvCaseInsensitive(env, 'TEST_DEP_CHECK_EXIT_ONCE_FILE', undefined);
+        setEnvCaseInsensitive(env, 'TEST_INSTALL_BUN_FROM', undefined);
 
         const currentPath = process.env.PATH || process.env.Path || '';
+        const filteredPath = stripBinaries.length === 0
+            ? currentPath
+            : currentPath
+                .split(path.delimiter)
+                .filter((entry) => {
+                    const cleanEntry = entry.trim().replace(/^"|"$/g, '');
+                    if (!cleanEntry) {
+                        return false;
+                    }
+                    return !stripBinaries.some(bin => existsSync(path.join(cleanEntry, bin)) || existsSync(path.join(cleanEntry, `${bin}.exe`)));
+                })
+                .join(path.delimiter);
+        const launchPath = prependFakeBin
+            ? `${fakeBinDir}${path.delimiter}${filteredPath}`
+            : filteredPath;
+
         setEnvCaseInsensitive(env, 'HOME', fakeHomeDir);
         setEnvCaseInsensitive(env, 'BUN_INSTALL', path.join(fakeHomeDir, 'empty-bun'));
         setEnvCaseInsensitive(env, 'SILLYBUNNY_NODE_INSTALL', path.join(fakeHomeDir, 'empty-node'));
@@ -580,7 +649,7 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
         setEnvCaseInsensitive(env, 'SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH', '1');
         setEnvCaseInsensitive(env, 'TEST_RESULT_FILE', resultFile);
         setEnvCaseInsensitive(env, 'TEST_LOG_FILE', logFile);
-        setEnvCaseInsensitive(env, 'PATH', `${fakeBinDir}${path.delimiter}${currentPath}`);
+        setEnvCaseInsensitive(env, 'PATH', launchPath);
 
         for (const [key, value] of Object.entries(extraEnv)) {
             setEnvCaseInsensitive(env, key, value);
@@ -615,8 +684,9 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
         expect(run.status).toBe(0);
         expect(run.stdout).toContain('Dependencies are up to date.');
         expect(run.stdout).toContain('Entering SillyBunny...');
+        expect(run.events).not.toContain('PREREQ');
         expect(run.events).toContain('BUN_DEP check bun-production');
-        expect(run.events).toContain(`BUN_RUN run init cwd=${SPACED_PAREN_DIR}`);
+        expect(run.events).toContain(`BUN_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
         expect(run.serverLine).toBe(
             `SERVER runtime=bun cwd=${SPACED_PAREN_DIR} marker=${markerToken} launcher=1 node_env=production|server.js|--port|14444|--dataRoot|${dataArg}`,
         );
@@ -631,6 +701,8 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
 
         expect(run.status).toBe(0);
         expect(run.stdout).toContain('Entering SillyBunny...');
+        expect(run.events).not.toContain('PREREQ');
+        expect(run.events).toContain(`BUN_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
         expect(run.serverLine).toBe(
             `SERVER runtime=bun cwd=${SPACED_PAREN_DIR} marker=${markerToken} launcher=1 node_env=production|server.js|--port|14445|--dataRoot|${dataArg}`,
         );
@@ -645,9 +717,10 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
 
         expect(run.status).toBe(0);
         expect(run.stdout).toContain('Entering SillyBunny...');
-        expect(run.events).toContain('PREREQ --require-node-runtime --skip-bun');
+        expect(run.events).not.toContain('PREREQ');
         expect(run.events).toContain('NODE_DEP check node-production');
-        expect(run.events).toContain(`NPM run init cwd=${SPACED_PAREN_DIR}`);
+        expect(run.events).toContain(`NODE_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
+        expect(run.events).not.toContain('NPM run init');
         expect(run.serverLine).toBe(
             `SERVER runtime=node cwd=${SPACED_PAREN_DIR} marker=${markerToken} launcher=1 node_env=production|--no-warnings|server.js|--port|14446|--dataRoot|${dataArg}`,
         );
@@ -656,6 +729,7 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
     test('start.sh exercises its install and optional self-update branches inside Silly Bunny (test)', () => {
         const gitMarkerDir = path.join(appDir, '.git');
         mkdirSync(gitMarkerDir, { recursive: true });
+        writeFileSync(path.join(gitMarkerDir, 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n');
         try {
             const bunRun = runPosixLauncher('start.sh', {
                 args: ['--port', '14447'],
@@ -667,10 +741,11 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
             });
 
             expect(bunRun.status).toBe(0);
-            expect(bunRun.events).toContain('PREREQ --require-git');
+            expect(bunRun.events).not.toContain('PREREQ');
             expect(bunRun.events).toContain(`SELF_UPDATE --optional cwd=${SPACED_PAREN_DIR}`);
             expect(bunRun.events).toContain('BUN_INSTALL install --frozen-lockfile --no-progress --no-summary --production');
             expect(bunRun.events).toContain('BUN_DEP mark bun-production');
+            expect(bunRun.events).toContain(`BUN_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
 
             const nodeRun = runPosixLauncher('start-node.sh', {
                 args: ['--port', '14448'],
@@ -681,11 +756,55 @@ describePosix('POSIX launchers in a path with spaces and parentheses', () => {
             });
 
             expect(nodeRun.status).toBe(0);
+            expect(nodeRun.events).not.toContain('PREREQ');
             expect(nodeRun.events).toContain(`NPM ci --no-audit --no-fund --omit=dev cwd=${SPACED_PAREN_DIR}`);
             expect(nodeRun.events).toContain('NODE_DEP mark node-production');
+            expect(nodeRun.events).toContain(`NODE_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
         } finally {
             rmSync(gitMarkerDir, { recursive: true, force: true });
         }
+    });
+
+    test('start.sh runs install-prerequisites.sh when bun is absent or a runtime check exits with a repairable error', () => {
+        const freshBunInstall = path.join(workRoot, 'fresh-bun-install');
+        const gitMarkerDir = path.join(appDir, '.git');
+        mkdirSync(gitMarkerDir, { recursive: true });
+        writeFileSync(path.join(gitMarkerDir, 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n');
+        try {
+            const missingBunRun = runPosixLauncher('start.sh', {
+                args: ['--port', '14452'],
+                prependFakeBin: false,
+                stripBinaries: ['bun'],
+                extraEnv: {
+                    SILLYBUNNY_USE_BUN: '1',
+                    SILLYBUNNY_AUTO_UPDATE: '1',
+                    BUN_INSTALL: freshBunInstall,
+                    TEST_INSTALL_BUN_FROM: path.join(fakeBinDir, 'bun'),
+                },
+            });
+
+            expect(missingBunRun.status).toBe(0);
+            expect(missingBunRun.events).toContain('PREREQ --require-git');
+            expect(missingBunRun.events).toContain(`BUN_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
+            expect(missingBunRun.serverLine).toContain(`runtime=bun cwd=${SPACED_PAREN_DIR} marker=${markerToken}`);
+        } finally {
+            rmSync(gitMarkerDir, { recursive: true, force: true });
+            rmSync(freshBunInstall, { recursive: true, force: true });
+        }
+
+        const onceFile = path.join(workRoot, 'node-repair-once.flag');
+        const repairNodeRun = runPosixLauncher('start-node.sh', {
+            args: ['--port', '14453'],
+            extraEnv: {
+                TEST_DEP_CHECK_EXIT_ONCE: '2',
+                TEST_DEP_CHECK_EXIT_ONCE_FILE: onceFile,
+            },
+        });
+
+        expect(repairNodeRun.status).toBe(0);
+        expect(repairNodeRun.events).toContain('PREREQ --require-node-runtime --skip-bun');
+        expect(repairNodeRun.events).toContain(`NODE_INIT dir=${SPACED_PAREN_DIR} cwd=${SPACED_PAREN_DIR}`);
+        expect(repairNodeRun.serverLine).toContain(`runtime=node cwd=${SPACED_PAREN_DIR} marker=${markerToken}`);
     });
 
     test('macOS .command wrappers delegate across spaces and parentheses', () => {

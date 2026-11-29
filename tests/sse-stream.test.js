@@ -30,6 +30,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/utils.js'), () => ({
 const {
     default: EventSourceStream,
     SmoothEventSourceStream,
+    StreamPacer,
     getEventSourceStream,
 } = await import('../public/scripts/sse-stream.js');
 
@@ -347,14 +348,16 @@ describe('EventSourceStream', () => {
 });
 
 /**
- * Feeds one JSON payload through SmoothEventSourceStream with smooth_streaming_no_think enabled so
- * reasoning chunks skip delay() while non-reasoning chunks call delay().
+ * Feeds one JSON payload through SmoothEventSourceStream and records emitted payloads,
+ * delay() arguments, and console.debug calls.
  * @param {unknown} json Parsed payload to stream as one SSE event
+ * @param {object} [options]
+ * @param {boolean} [options.noThink=true] Whether smooth_streaming_no_think is enabled
  */
-async function collectSmooth(json) {
+async function collectSmooth(json, { noThink = true } = {}) {
     delayCalls.length = 0;
     delayMock.mockClear();
-    powerUser.smooth_streaming_no_think = true;
+    powerUser.smooth_streaming_no_think = noThink;
     const debugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {});
     try {
         const events = await readSmoothEvents(`data: ${JSON.stringify(json)}\n\n`);
@@ -376,7 +379,7 @@ describe('SmoothEventSourceStream parsing', () => {
             { type: 'content-delta', index: 0, delta: { message: { content: { text: 'H' } } } },
             { type: 'content-delta', index: 0, delta: { message: { content: { text: 'é' } } } },
         ]);
-        expect(result.delays).toEqual([0, 20]);
+        expect(result.delays).toEqual([20]);
     });
 
     test('splits text_delta events into one chunk per character and keeps the event fields', async () => {
@@ -387,17 +390,34 @@ describe('SmoothEventSourceStream parsing', () => {
             { type: 'content_block_delta', index: 2, delta: { text: 'e' } },
             { type: 'content_block_delta', index: 2, delta: { text: 'y' } },
         ]);
-        expect(result.delays).toEqual([0, 20, 20]);
+        expect(result.delays).toEqual([20, 20]);
     });
 
-    test('marks thinking_delta characters as reasoning so smooth_streaming_no_think skips delays', async () => {
-        const json = { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Hm' } };
-        const result = await collectSmooth(json);
+    test('splits by grapheme clusters so astral code points and ZWJ sequences stay whole', async () => {
+        const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+        const result = await collectSmooth({ token: `A\u{1F600}${family}` });
         expect(result.payloads).toEqual([
+            { token: 'A' },
+            { token: '\u{1F600}' },
+            { token: family },
+        ]);
+        expect(result.delays).toEqual([20, 20]);
+    });
+
+    test('marks thinking_delta characters as reasoning so smooth_streaming_no_think sends them whole without delays', async () => {
+        const json = { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Hm' } };
+        const unpaced = await collectSmooth(json, { noThink: true });
+        expect(unpaced.payloads).toEqual([
+            { type: 'content_block_delta', index: 0, delta: { thinking: 'Hm' } },
+        ]);
+        expect(unpaced.delays).toEqual([]);
+
+        const paced = await collectSmooth(json, { noThink: false });
+        expect(paced.payloads).toEqual([
             { type: 'content_block_delta', index: 0, delta: { thinking: 'H' } },
             { type: 'content_block_delta', index: 0, delta: { thinking: 'm' } },
         ]);
-        expect(result.delays).toEqual([]);
+        expect(paced.delays).toEqual([20]);
     });
 
     describe('Google candidates', () => {
@@ -411,20 +431,27 @@ describe('SmoothEventSourceStream parsing', () => {
                 { candidates: [candidate([{ text: 'a' }], { safetyRatings: [] })], usageMetadata },
                 { candidates: [candidate([{ text: 'b' }], { safetyRatings: [] })], usageMetadata },
             ]);
-            expect(result.delays).toEqual([0, 20]);
+            expect(result.delays).toEqual([20]);
         });
 
         test('marks thought parts as reasoning and separates the parts with a blank line', async () => {
             const json = { candidates: [candidate([{ text: 'ab', thought: true }, { text: 'cd' }])] };
-            const result = await collectSmooth(json);
-            expect(result.payloads).toEqual([
+            const unpaced = await collectSmooth(json, { noThink: true });
+            expect(unpaced.payloads).toEqual([
+                { candidates: [candidate([{ text: 'ab\n\n', thought: true }])] },
+                { candidates: [candidate([{ text: 'c' }])] },
+                { candidates: [candidate([{ text: 'd' }])] },
+            ]);
+            expect(unpaced.delays).toEqual([20, 20]);
+
+            const paced = await collectSmooth(json, { noThink: false });
+            expect(paced.payloads).toEqual([
                 { candidates: [candidate([{ text: 'a', thought: true }])] },
                 { candidates: [candidate([{ text: 'b\n\n', thought: true }])] },
                 { candidates: [candidate([{ text: 'c' }])] },
                 { candidates: [candidate([{ text: 'd' }])] },
             ]);
-            // Thought characters skip delay(); answer characters wait after the preceding chunk.
-            expect(result.delays).toEqual([20, 20]);
+            expect(paced.delays).toEqual([20, 20, 20]);
         });
 
         test('adds no blank line after the last part', async () => {
@@ -440,7 +467,7 @@ describe('SmoothEventSourceStream parsing', () => {
             const json = { candidates: [candidate([{ text: 'Look' }, part])], usageMetadata };
             const result = await collectSmooth(json);
             expect(result.payloads).toEqual([json]);
-            expect(result.delays).toEqual([0]);
+            expect(result.delays).toEqual([]);
         });
 
         test('yields nothing for a candidate that is not the primary one', async () => {
@@ -456,7 +483,7 @@ describe('SmoothEventSourceStream parsing', () => {
             { token: 'H', final: false },
             { token: 'i', final: false },
         ]);
-        expect(result.delays).toEqual([0, 20]);
+        expect(result.delays).toEqual([20]);
     });
 
     describe('llama.cpp content', () => {
@@ -466,7 +493,7 @@ describe('SmoothEventSourceStream parsing', () => {
                 { content: 'H', stop: false },
                 { content: 'i', stop: false },
             ]);
-            expect(result.delays).toEqual([0, 20]);
+            expect(result.delays).toEqual([20]);
         });
 
         test('passes a secondary swipe through silently without logging a parsing error', async () => {
@@ -496,7 +523,7 @@ describe('SmoothEventSourceStream parsing', () => {
                 { ...chunk, choices: [{ index: 0, delta: { role: 'assistant', content: 'H' }, finish_reason: null }] },
                 { ...chunk, choices: [{ index: 0, delta: { role: 'assistant', content: '日' }, finish_reason: null }] },
             ]);
-            expect(result.delays).toEqual([0, 20]);
+            expect(result.delays).toEqual([20]);
         });
 
         test('splits completion text', async () => {
@@ -505,7 +532,7 @@ describe('SmoothEventSourceStream parsing', () => {
                 { choices: [{ index: 0, text: 'H' }] },
                 { choices: [{ index: 0, text: 'i' }] },
             ]);
-            expect(result.delays).toEqual([0, 20]);
+            expect(result.delays).toEqual([20]);
         });
 
         test('splits delta text', async () => {
@@ -525,23 +552,32 @@ describe('SmoothEventSourceStream parsing', () => {
         });
 
         test('marks thinking text as reasoning', async () => {
-            const result = await collectSmooth({ choices: [{ index: 0, thinking: 'Hm' }] });
-            expect(result.payloads).toEqual([
+            const json = { choices: [{ index: 0, thinking: 'Hm' }] };
+            const unpaced = await collectSmooth(json, { noThink: true });
+            expect(unpaced.payloads).toEqual([json]);
+            expect(unpaced.delays).toEqual([]);
+
+            const paced = await collectSmooth(json, { noThink: false });
+            expect(paced.payloads).toEqual([
                 { choices: [{ index: 0, thinking: 'H' }] },
                 { choices: [{ index: 0, thinking: 'm' }] },
             ]);
-            expect(result.delays).toEqual([]);
+            expect(paced.delays).toEqual([20]);
         });
 
         test.each(['reasoning_content', 'reasoning'])('marks delta %s as reasoning and moves the content to its last character', async field => {
             const json = { choices: [{ index: 0, delta: { [field]: 'abc', content: 'Hi' } }] };
-            const result = await collectSmooth(json);
-            expect(result.payloads).toEqual([
+            const unpaced = await collectSmooth(json, { noThink: true });
+            expect(unpaced.payloads).toEqual([json]);
+            expect(unpaced.delays).toEqual([]);
+
+            const paced = await collectSmooth(json, { noThink: false });
+            expect(paced.payloads).toEqual([
                 { choices: [{ index: 0, delta: { [field]: 'a', content: '' } }] },
                 { choices: [{ index: 0, delta: { [field]: 'b', content: '' } }] },
                 { choices: [{ index: 0, delta: { [field]: 'c', content: 'Hi' } }] },
             ]);
-            expect(result.delays).toEqual([]);
+            expect(paced.delays).toEqual([20, 20]);
         });
 
         test('prefers delta reasoning_content over delta content', async () => {
@@ -552,12 +588,17 @@ describe('SmoothEventSourceStream parsing', () => {
 
         test('marks thinking blocks inside a content array as reasoning', async () => {
             const block = text => ({ type: 'thinking', thinking: [{ type: 'text', text }] });
-            const result = await collectSmooth({ choices: [{ index: 0, delta: { content: [block('ab')] } }] });
-            expect(result.payloads).toEqual([
+            const json = { choices: [{ index: 0, delta: { content: [block('ab')] } }] };
+            const unpaced = await collectSmooth(json, { noThink: true });
+            expect(unpaced.payloads).toEqual([json]);
+            expect(unpaced.delays).toEqual([]);
+
+            const paced = await collectSmooth(json, { noThink: false });
+            expect(paced.payloads).toEqual([
                 { choices: [{ index: 0, delta: { content: [block('a')] } }] },
                 { choices: [{ index: 0, delta: { content: [block('b')] } }] },
             ]);
-            expect(result.delays).toEqual([]);
+            expect(paced.delays).toEqual([20]);
         });
 
         test('passes a secondary swipe through silently without logging a parsing error', async () => {
@@ -599,45 +640,137 @@ describe('SmoothEventSourceStream parsing', () => {
 });
 
 describe('smooth streaming delays', () => {
-    async function measureDelayAfter(character, speed) {
+    async function measureDelaysFor(token, speed) {
         delayCalls.length = 0;
         powerUser.smooth_streaming_speed = speed;
         powerUser.smooth_streaming_no_think = false;
-        await readSmoothEvents(`data: ${JSON.stringify({ token: `${character}x` })}\n\n`);
-        return delayCalls;
+        await readSmoothEvents(`data: ${JSON.stringify({ token })}\n\n`);
+        return [...delayCalls];
     }
 
     test.each([
         [50, 20, 250, 500],
         [0, 40, 500, 1000],
-        [100, 0.4, 5, 10],
-        [150, 0.4, 5, 10],
         [-100, 80, 1000, 2000],
-    ])('at speed %s waits %s ms for a letter, %s ms after a comma and %s ms after a sentence end', async (speed, letter, comma, sentence) => {
+    ])('at speed %s skips the leading zero delay and waits %s ms for a letter, %s ms after a comma and %s ms after a sentence end', async (speed, letter, comma, sentence) => {
         for (const character of ['a', ' ', '日', '-']) {
-            const [first, after] = await measureDelayAfter(character, speed);
-            expect(first).toBe(0);
-            expect(after).toBeCloseTo(letter, 9);
+            const delays = await measureDelaysFor(`${character}x`, speed);
+            expect(delays).toHaveLength(1);
+            expect(delays[0]).toBeCloseTo(letter, 9);
         }
         for (const character of [',', '\n']) {
-            const [first, after] = await measureDelayAfter(character, speed);
-            expect(first).toBe(0);
-            expect(after).toBeCloseTo(comma, 9);
+            const delays = await measureDelaysFor(`${character}x`, speed);
+            expect(delays).toHaveLength(1);
+            expect(delays[0]).toBeCloseTo(comma, 9);
         }
         for (const character of ['.', '!', '?']) {
-            const [first, after] = await measureDelayAfter(character, speed);
-            expect(first).toBe(0);
-            expect(after).toBeCloseTo(sentence, 9);
+            const delays = await measureDelaysFor(`${character}x`, speed);
+            expect(delays).toHaveLength(1);
+            expect(delays[0]).toBeCloseTo(sentence, 9);
         }
     });
 
-    test('does not wait before the first character or after [DONE] resets the stream', async () => {
+    test.each([100, 150])('at speed %s accumulates sub-frame delays until reaching the 16 ms frame slice', async (speed) => {
+        for (const character of ['a', ' ', '日', '-']) {
+            expect(await measureDelaysFor(`${character.repeat(39)}x`, speed)).toEqual([]);
+            const delays = await measureDelaysFor(`${character.repeat(40)}x`, speed);
+            expect(delays).toHaveLength(1);
+            expect(delays[0]).toBeCloseTo(16, 9);
+        }
+        for (const character of [',', '\n']) {
+            expect(await measureDelaysFor(`${character.repeat(3)}x`, speed)).toEqual([]);
+            expect(await measureDelaysFor(`${character.repeat(4)}x`, speed)).toEqual([20]);
+        }
+        for (const character of ['.', '!', '?']) {
+            expect(await measureDelaysFor(`${character}x`, speed)).toEqual([]);
+            expect(await measureDelaysFor(`${character.repeat(2)}x`, speed)).toEqual([20]);
+        }
+    });
+
+    test('carries accumulated sub-frame owedMs into a direct delay once stepMs reaches SMOOTH_MIN_PAUSE_MS', async () => {
+        // Speed 80 gives 8 ms after a letter (below SMOOTH_MIN_PAUSE_MS) and 100 ms after a comma, so the comma flushes 108 ms.
+        const delays = await measureDelaysFor('a,x', 80);
+        expect(delays).toHaveLength(1);
+        expect(delays[0]).toBeCloseTo(108, 9);
+    });
+
+    test('StreamPacer uses requestAnimationFrame for coalesced slices when visible and clears owedMs when unfocused', async () => {
+        const originalRaf = globalThis.requestAnimationFrame;
+        const originalCancelRaf = globalThis.cancelAnimationFrame;
+        const previousDoc = globalThis.document;
+        const rafCallbacks = [];
+        try {
+            globalThis.requestAnimationFrame = jest.fn(cb => {
+                rafCallbacks.push(cb);
+                return rafCallbacks.length;
+            });
+            globalThis.cancelAnimationFrame = jest.fn();
+            globalThis.document = { hasFocus: () => true, visibilityState: 'visible' };
+
+            powerUser.smooth_streaming_speed = 95;
+            const pacer = new StreamPacer();
+            pacer.lastUnit = 'a';
+            for (let i = 0; i < 7; i++) {
+                expect(pacer.pause(true)).toBeNull();
+            }
+            const frameWait = pacer.pause(true);
+            expect(frameWait).toBeInstanceOf(Promise);
+            expect(rafCallbacks).toHaveLength(1);
+            expect(delayCalls).toEqual([]);
+            rafCallbacks.shift()();
+            await frameWait;
+            expect(pacer.owedMs).toBe(0);
+
+            expect(pacer.pause(true)).toBeNull();
+            expect(pacer.owedMs).toBeCloseTo(2, 9);
+            expect(pacer.pause(false)).toBeNull();
+            expect(pacer.owedMs).toBe(0);
+
+            globalThis.document = { hasFocus: () => true, visibilityState: 'hidden' };
+            for (let i = 0; i < 7; i++) {
+                expect(pacer.pause(true)).toBeNull();
+            }
+            await pacer.pause(true);
+            expect(rafCallbacks).toHaveLength(0);
+            expect(delayCalls).toEqual([16]);
+        } finally {
+            if (originalRaf === undefined) {
+                delete globalThis.requestAnimationFrame;
+            } else {
+                globalThis.requestAnimationFrame = originalRaf;
+            }
+            if (originalCancelRaf === undefined) {
+                delete globalThis.cancelAnimationFrame;
+            } else {
+                globalThis.cancelAnimationFrame = originalCancelRaf;
+            }
+            globalThis.document = previousDoc;
+        }
+    });
+
+    test('does not wait before the first character or after [DONE] resets lastUnit and owedMs', async () => {
         delayCalls.length = 0;
         await readSmoothEvents(
             `data: ${JSON.stringify({ token: '.' })}\n\n`,
             'data: [DONE]\n\n',
             `data: ${JSON.stringify({ token: 'a' })}\n\n`,
         );
-        expect(delayCalls).toEqual([0, 0]);
+        expect(delayCalls).toEqual([]);
+
+        delayCalls.length = 0;
+        await readSmoothEvents(
+            `data: ${JSON.stringify({ token: '.' })}\n\n`,
+            `data: ${JSON.stringify({ token: 'a' })}\n\n`,
+        );
+        expect(delayCalls).toEqual([500]);
+
+        delayCalls.length = 0;
+        powerUser.smooth_streaming_speed = 100;
+        await readSmoothEvents(
+            `data: ${JSON.stringify({ token: '.x' })}\n\n`,
+            'data: [DONE]\n\n',
+            `data: ${JSON.stringify({ token: '.x' })}\n\n`,
+        );
+        expect(delayCalls).toEqual([]);
     });
 });

@@ -24,6 +24,84 @@ import { importOpenAiModule } from './util/openai-harness.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
 
+function trackBrowserAsyncResources({ syncRaf = false } = {}) {
+    const NativeMutationObserver = globalThis.MutationObserver;
+    const savedSetTimeout = globalThis.setTimeout;
+    const savedSetInterval = globalThis.setInterval;
+    const savedRaf = globalThis.requestAnimationFrame;
+    const savedCancelRaf = globalThis.cancelAnimationFrame;
+    const observers = new Set();
+    const timeouts = new Set();
+    const intervals = new Set();
+    const rafs = new Set();
+
+    class TrackedMutationObserver extends NativeMutationObserver {
+        constructor(callback) {
+            super(callback);
+            observers.add(this);
+        }
+    }
+
+    const callSetTimeout = (...args) => savedSetTimeout.apply(globalThis, args);
+    const callSetInterval = (...args) => savedSetInterval.apply(globalThis, args);
+
+    const disconnectAndClear = () => {
+        for (const observer of observers) {
+            observer.disconnect();
+        }
+        observers.clear();
+        for (const id of timeouts) {
+            clearTimeout(id);
+        }
+        timeouts.clear();
+        for (const id of intervals) {
+            clearInterval(id);
+        }
+        intervals.clear();
+        for (const id of rafs) {
+            savedCancelRaf?.call(globalThis, id);
+        }
+        rafs.clear();
+    };
+
+    globalThis.MutationObserver = TrackedMutationObserver;
+    globalThis.setTimeout = (...args) => {
+        const id = callSetTimeout(...args);
+        timeouts.add(id);
+        return id;
+    };
+    globalThis.setInterval = (...args) => {
+        const id = callSetInterval(...args);
+        intervals.add(id);
+        return id;
+    };
+    if (syncRaf) {
+        globalThis.requestAnimationFrame = callback => {
+            callback(0);
+            return 0;
+        };
+    } else if (typeof savedRaf === 'function') {
+        globalThis.requestAnimationFrame = callback => {
+            const id = savedRaf.call(globalThis, callback);
+            rafs.add(id);
+            return id;
+        };
+    }
+
+    return {
+        async cleanup() {
+            disconnectAndClear();
+            // Drain queued microtasks while jsdom's window is open so callbacks cannot throw after teardown nulls _document.
+            await new Promise(resolve => callSetTimeout(resolve, 0));
+            disconnectAndClear();
+            globalThis.MutationObserver = NativeMutationObserver;
+            globalThis.setTimeout = savedSetTimeout;
+            globalThis.setInterval = savedSetInterval;
+            globalThis.requestAnimationFrame = savedRaf;
+        },
+    };
+}
+
 describe('In-Chat Agent prompt inspection', () => {
     test('collects direct and embedded runtime contributions in assembled order', () => {
         const messages = [
@@ -205,123 +283,128 @@ describe('In-Chat Agent prompt inspection', () => {
             </div>
         `;
         jest.resetModules();
-        await jest.unstable_mockModule(pub('scripts/prompt-token-counts.js'), () => ({
-            createCommentOnlyContentCheck: () => () => false,
-            getPromptDisplayTokenCounts: () => ({}),
-            getPromptSourceTokenCounts: async () => ({}),
-            getRuntimePreparedPromptContent: () => '',
-            mergePromptTokenCounts: () => ({}),
-        }));
-        await jest.unstable_mockModule(pub('scripts/prompt-manager-marker-preview.js'), () => ({
-            getRenderedMarkerPrompt: () => '',
-        }));
-        await jest.unstable_mockModule(pub('scripts/prompt-manager-order.js'), () => ({
-            reorderPromptOrder: order => order,
-        }));
-        await jest.unstable_mockModule(pub('scripts/prompt-variable-cleanup.js'), () => ({
-            clearPromptSetVariables: () => {},
-        }));
-        const loaded = await importOpenAiModule({
-            mockPromptManager: false,
-            templates: {
-                renderTemplateAsync: jest.fn(async name => {
-                    if (name === 'promptManagerHeader') {
-                        return '<div class="pm-header"></div><ul id="completion_prompt_manager_list"></ul>';
-                    }
-                    if (name === 'promptManagerListHeader') {
-                        return '<li class="pm-list-header"></li>';
-                    }
-                    return '';
-                }),
-            },
-        });
-        const tokenizers = await import(pub('scripts/tokenizers.js'));
-        tokenizers.countTokensOpenAIAsync.mockImplementation(async messages => {
-            const list = Array.isArray(messages) ? messages : [messages];
-            return list.reduce((sum, item) => sum + String(item?.content ?? '').trim().split(/\s+/).filter(Boolean).length, 0);
-        });
+        const resources = trackBrowserAsyncResources();
+        try {
+            await jest.unstable_mockModule(pub('scripts/prompt-token-counts.js'), () => ({
+                createCommentOnlyContentCheck: () => () => false,
+                getPromptDisplayTokenCounts: () => ({}),
+                getPromptSourceTokenCounts: async () => ({}),
+                getRuntimePreparedPromptContent: () => '',
+                mergePromptTokenCounts: () => ({}),
+            }));
+            await jest.unstable_mockModule(pub('scripts/prompt-manager-marker-preview.js'), () => ({
+                getRenderedMarkerPrompt: () => '',
+            }));
+            await jest.unstable_mockModule(pub('scripts/prompt-manager-order.js'), () => ({
+                reorderPromptOrder: order => order,
+            }));
+            await jest.unstable_mockModule(pub('scripts/prompt-variable-cleanup.js'), () => ({
+                clearPromptSetVariables: () => {},
+            }));
+            const loaded = await importOpenAiModule({
+                mockPromptManager: false,
+                templates: {
+                    renderTemplateAsync: jest.fn(async name => {
+                        if (name === 'promptManagerHeader') {
+                            return '<div class="pm-header"></div><ul id="completion_prompt_manager_list"></ul>';
+                        }
+                        if (name === 'promptManagerListHeader') {
+                            return '<li class="pm-list-header"></li>';
+                        }
+                        return '';
+                    }),
+                },
+            });
+            const tokenizers = await import(pub('scripts/tokenizers.js'));
+            tokenizers.countTokensOpenAIAsync.mockImplementation(async messages => {
+                const list = Array.isArray(messages) ? messages : [messages];
+                return list.reduce((sum, item) => sum + String(item?.content ?? '').trim().split(/\s+/).filter(Boolean).length, 0);
+            });
 
-        const { ChatCompletion, Message, MessageCollection, setupChatCompletionPromptManager, oai_settings } = loaded.openai;
-        oai_settings.prompts = [{ identifier: 'main', name: 'Main Prompt', role: 'system', content: 'Main' }];
-        oai_settings.prompt_order = [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }];
-        setupChatCompletionPromptManager(oai_settings);
-        const promptManager = loaded.openai.promptManager;
+            const { ChatCompletion, Message, MessageCollection, setupChatCompletionPromptManager, oai_settings } = loaded.openai;
+            oai_settings.prompts = [{ identifier: 'main', name: 'Main Prompt', role: 'system', content: 'Main' }];
+            oai_settings.prompt_order = [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }];
+            setupChatCompletionPromptManager(oai_settings);
+            const promptManager = loaded.openai.promptManager;
 
-        const completion = new ChatCompletion();
-        const mainMsg = await Message.fromPromptAsync({ identifier: 'main', role: 'system', content: 'Main' });
-        const agentMsg = await Message.fromPromptAsync({
-            identifier: 'inchat_agent_style',
-            name: 'Style Agent',
-            role: 'system',
-            content: 'Keep dialogue brisk.',
-        });
-        const outbound = new MessageCollection('outbound');
-        outbound.add(mainMsg);
-        outbound.add(agentMsg);
-        completion.messages = outbound;
+            const completion = new ChatCompletion();
+            const mainMsg = await Message.fromPromptAsync({ identifier: 'main', role: 'system', content: 'Main' });
+            const agentMsg = await Message.fromPromptAsync({
+                identifier: 'inchat_agent_style',
+                name: 'Style Agent',
+                role: 'system',
+                content: 'Keep dialogue brisk.',
+            });
+            const outbound = new MessageCollection('outbound');
+            outbound.add(mainMsg);
+            outbound.add(agentMsg);
+            completion.messages = outbound;
 
-        await completion.buildRuntimeAgentMessages();
-        const runtimeCollection = completion.getRuntimeAgentMessages();
-        expect(runtimeCollection).not.toBeNull();
-        expect(runtimeCollection.getCollection()).toHaveLength(1);
-        expect(runtimeCollection.getTokens()).toBeGreaterThan(0);
-        // Outbound root must never have the detached runtime inspection collection added into it.
-        expect(completion.messages.getCollection().includes(runtimeCollection)).toBe(false);
+            await completion.buildRuntimeAgentMessages();
+            const runtimeCollection = completion.getRuntimeAgentMessages();
+            expect(runtimeCollection).not.toBeNull();
+            expect(runtimeCollection.getCollection()).toHaveLength(1);
+            expect(runtimeCollection.getTokens()).toBeGreaterThan(0);
+            // Outbound root must never have the detached runtime inspection collection added into it.
+            expect(completion.messages.getCollection().includes(runtimeCollection)).toBe(false);
 
-        // Token-count failure resets runtimeAgentMessages to null and logs a warning.
-        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const createSpy = jest.spyOn(Message, 'createAsync').mockRejectedValueOnce(new Error('boom'));
-        await completion.buildRuntimeAgentMessages();
-        expect(warnSpy).toHaveBeenCalledWith(
-            '[PromptManager] Failed to count detached In-Chat Agent inspection tokens:',
-            expect.any(Error),
-        );
-        expect(completion.getRuntimeAgentMessages()).toBeNull();
-        createSpy.mockRestore();
-        warnSpy.mockRestore();
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            tokenizers.countTokensOpenAIAsync.mockRejectedValueOnce(new Error('boom'));
+            await completion.buildRuntimeAgentMessages();
+            expect(warnSpy).toHaveBeenCalledWith(
+                '[PromptManager] Failed to count detached In-Chat Agent inspection tokens:',
+                expect.any(Error),
+            );
+            expect(completion.getRuntimeAgentMessages()).not.toBeNull();
+            expect(completion.getRuntimeAgentMessages().getCollection()).toHaveLength(1);
+            expect(completion.getRuntimeAgentMessages().getTokens()).toBe(0);
+            warnSpy.mockRestore();
 
-        // Rebuild cleanly so PromptManager renders the synthetic read-only Agents row.
-        await completion.buildRuntimeAgentMessages();
-        promptManager.setChatCompletion(completion);
-        await promptManager.render(false);
+            // Rebuild cleanly so PromptManager renders the synthetic read-only Agents row.
+            await completion.buildRuntimeAgentMessages();
+            promptManager.setChatCompletion(completion);
+            await promptManager.render(false);
 
-        const runtimeRow = document.querySelector(`#completion_prompt_manager_list li[data-pm-identifier="${RUNTIME_AGENTS_IDENTIFIER}"]`);
-        expect(runtimeRow).not.toBeNull();
-        expect(runtimeRow.dataset.pmRuntime).toBe('true');
-        expect(runtimeRow.classList.contains('prompt-manager-runtime-row')).toBe(true);
-        expect(runtimeRow.classList.contains('completion_prompt_manager_prompt_draggable')).toBe(false);
-        expect(runtimeRow.querySelector('a.prompt-manager-inspect-action')?.textContent).toBe('Agents');
-        expect(runtimeRow.querySelector('.prompt-manager-toggle-action')).toBeNull();
-        expect(runtimeRow.querySelector('.prompt-manager-edit-action')).toBeNull();
-        expect(runtimeRow.querySelector('.prompt_manager_prompt_controls')).toBeNull();
-        expect(runtimeRow.querySelector('.prompt-manager-control-placeholder')).toBeNull();
+            const runtimeRow = document.querySelector(`#completion_prompt_manager_list li[data-pm-identifier="${RUNTIME_AGENTS_IDENTIFIER}"]`);
+            expect(runtimeRow).not.toBeNull();
+            expect(runtimeRow.dataset.pmRuntime).toBe('true');
+            expect(runtimeRow.classList.contains('prompt-manager-runtime-row')).toBe(true);
+            expect(runtimeRow.classList.contains('completion_prompt_manager_prompt_draggable')).toBe(false);
+            expect(runtimeRow.querySelector('a.prompt-manager-inspect-action')?.textContent).toBe('Agents');
+            expect(runtimeRow.querySelector('.prompt-manager-toggle-action')).toBeNull();
+            expect(runtimeRow.querySelector('.prompt-manager-edit-action')).toBeNull();
+            expect(runtimeRow.querySelector('.prompt_manager_prompt_controls')).toBeNull();
+            expect(runtimeRow.querySelector('.prompt-manager-control-placeholder')).toBeNull();
 
-        // Clicking inspect keeps the synthetic row open across refreshes and updates its inspect list.
-        runtimeRow.querySelector('.prompt-manager-inspect-action').click();
-        expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
-        expect(promptManager.activePopupArea).toBe('inspect');
-        const inspectList = document.getElementById('completion_prompt_manager_popup_entry_form_inspect_list');
-        expect(inspectList.textContent).toContain('Keep dialogue brisk.');
+            // Clicking inspect keeps the synthetic row open across refreshes and updates its inspect list.
+            runtimeRow.querySelector('.prompt-manager-inspect-action').click();
+            expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
+            expect(promptManager.activePopupArea).toBe('inspect');
+            const inspectList = document.getElementById('completion_prompt_manager_popup_entry_form_inspect_list');
+            expect(inspectList.textContent).toContain('Keep dialogue brisk.');
 
-        // Re-rendering does not close the inspect popup for the synthetic runtime identifier.
-        await promptManager.render(false);
-        expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
-        expect(promptManager.activePopupArea).toBe('inspect');
+            // Re-rendering does not close the inspect popup for the synthetic runtime identifier.
+            await promptManager.render(false);
+            expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
+            expect(promptManager.activePopupArea).toBe('inspect');
 
-        // Refreshing completion clears and repopulates the inspect list from the new snapshot.
-        const secondCompletion = new ChatCompletion();
-        const updatedOutbound = new MessageCollection('outbound');
-        updatedOutbound.add(await Message.fromPromptAsync({
-            identifier: 'inchat_agent_style',
-            name: 'Style Agent',
-            role: 'system',
-            content: 'Updated runtime note.',
-        }));
-        secondCompletion.messages = updatedOutbound;
-        await secondCompletion.buildRuntimeAgentMessages();
-        promptManager.setChatCompletion(secondCompletion);
-        expect(inspectList.textContent).toContain('Updated runtime note.');
-        expect(inspectList.textContent).not.toContain('Keep dialogue brisk.');
+            // Refreshing completion clears and repopulates the inspect list from the new snapshot.
+            const secondCompletion = new ChatCompletion();
+            const updatedOutbound = new MessageCollection('outbound');
+            updatedOutbound.add(await Message.fromPromptAsync({
+                identifier: 'inchat_agent_style',
+                name: 'Style Agent',
+                role: 'system',
+                content: 'Updated runtime note.',
+            }));
+            secondCompletion.messages = updatedOutbound;
+            await secondCompletion.buildRuntimeAgentMessages();
+            promptManager.setChatCompletion(secondCompletion);
+            expect(inspectList.textContent).toContain('Updated runtime note.');
+            expect(inspectList.textContent).not.toContain('Keep dialogue brisk.');
+        } finally {
+            await resources.cleanup();
+        }
     });
 
     test('keeps runtime rows outside Bunny Preset Tools sections', async () => {
@@ -346,18 +429,7 @@ describe('In-Chat Agent prompt inspection', () => {
             </div>
         `;
 
-        const trackedIntervals = [];
-        const originalSetInterval = globalThis.setInterval;
-        const originalRaf = globalThis.requestAnimationFrame;
-        globalThis.setInterval = (...args) => {
-            const id = originalSetInterval(...args);
-            trackedIntervals.push(id);
-            return id;
-        };
-        globalThis.requestAnimationFrame = callback => {
-            callback(0);
-            return 0;
-        };
+        const resources = trackBrowserAsyncResources({ syncRaf: true });
 
         try {
             const events = new EventEmitter();
@@ -403,9 +475,7 @@ describe('In-Chat Agent prompt inspection', () => {
             expect(runtimeRow.dataset.sectionId).toBeUndefined();
             expect(runtimeRow.style.display).toBe('');
         } finally {
-            for (const id of trackedIntervals) clearInterval(id);
-            globalThis.setInterval = originalSetInterval;
-            globalThis.requestAnimationFrame = originalRaf;
+            await resources.cleanup();
         }
     });
 });

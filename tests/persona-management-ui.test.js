@@ -33,9 +33,9 @@ afterEach(() => {
 });
 
 describe('legacy persona layout retirement', () => {
-    test('removes the SillyBunny layout stylesheet, keeps the entity-row preload, and retains upstream drawer IDs in HTML', () => {
+    test('removes the SillyBunny layout stylesheet, keeps the entity-row stylesheet deferred, and retains upstream drawer IDs in HTML', () => {
         expect(existsSync(path.join(repoRoot, 'public', 'css', 'personas.css'))).toBe(false);
-        expect(indexHtml).toMatch(/<link rel="preload" as="style" href="css\/sillybunny-entity-list\.css\?v=20261118zza" data-sb-deferred-style/);
+        expect(indexHtml).toMatch(/<link\b[^>]*data-sb-deferred-style[^>]*data-sb-href="css\/sillybunny-entity-list\.css\?v=20261118zza"/);
         expect(indexHtml).not.toMatch(/<link rel="stylesheet"[^>]*href="css\/sillybunny-entity-list\.css/);
         expect(indexHtml).not.toMatch(/id="persona_(?:workspace_|editor_(?:tab|panel)_|selected_|appendi(?:x|ces)_|effective_description_preview|to_character_button|management_list_scroller)/);
         expect(indexHtml).not.toMatch(/persona_quick_(?:rename|delete)/);

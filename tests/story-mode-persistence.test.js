@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from './util/script-harness.js';
 
@@ -36,7 +35,6 @@ async function setupPersistenceRuntime({ group = false, fetchImpl = null, saveGr
             },
         },
     });
-
     loaded.script.characters.push({ name: 'Story', avatar: 'story.png', chat: 'story', data: { extensions: {} } });
     if (!group) {
         loaded.script.setCharacterId(0);

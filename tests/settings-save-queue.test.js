@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from './util/script-harness.js';
 import { createSettingsSync as realCreateSettingsSync } from '../public/scripts/sillybunny-settings-sync.js';
@@ -13,6 +12,7 @@ afterEach(() => {
 
 async function createSettingsRuntime({
     realSettingsSync = false,
+    settingsSync = null,
     bootReady = true,
     initialVersion = 1,
 } = {}) {
@@ -62,13 +62,15 @@ async function createSettingsRuntime({
             },
         },
         'scripts/sillybunny-settings-sync.js': {
-            createSettingsSync: realSettingsSync
-                ? realCreateSettingsSync
-                : () => ({
-                    getFingerprint: json => json,
-                    remember() {},
-                    isSynced: () => false,
-                }),
+            createSettingsSync: settingsSync
+                ? () => settingsSync
+                : realSettingsSync
+                    ? realCreateSettingsSync
+                    : () => ({
+                        getFingerprint: async json => json,
+                        remember() {},
+                        isSynced: () => false,
+                    }),
         },
     };
 
@@ -222,7 +224,8 @@ describe('Queued settings save acknowledgement', () => {
     });
 
     test('deduplicates unchanged saves with real settingsSync, saves after changes, and forgets failed or 409 saves', async () => {
-        const runtime = await createSettingsRuntime({ realSettingsSync: true });
+        const sync = realCreateSettingsSync();
+        const runtime = await createSettingsRuntime({ settingsSync: sync });
         runtime.clearSaveTracking();
         const updates = [];
         runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
@@ -255,6 +258,43 @@ describe('Queued settings save acknowledgement', () => {
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(afterFirst + 3);
+
+        runtime.state.oai_settings.openai_max_tokens = 2222;
+        runtime.setSaveHandler(async () => ({ ok: false, status: 409, json: async () => ({ version: 5 }) }));
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
+        const refusedBody = runtime.getSaveCalls().at(-1)[1].body;
+        expect(sync.isSynced(await sync.getFingerprint(refusedBody))).toBe(false);
+    });
+
+    test('remembers the fingerprint of the settings that it sent, even when the page changes them while the fingerprint is computed', async () => {
+        const remembered = [];
+        let mutateDuringHash = false;
+        let runtime;
+        const settingsSync = {
+            getFingerprint: jest.fn(async (input) => {
+                if (mutateDuringHash) {
+                    runtime.script.setUserName('Changed while hashing', { toastPersonaNameChange: false });
+                    runtime.script.saveSettingsDebounced.cancel();
+                }
+                return `fingerprint of ${typeof input === 'string' ? input : JSON.stringify(input)}`;
+            }),
+            remember: fingerprint => remembered.push(fingerprint),
+            isSynced: () => false,
+        };
+        runtime = await createSettingsRuntime({ settingsSync });
+        runtime.script.setUserName('Before hashing', { toastPersonaNameChange: false });
+        runtime.script.saveSettingsDebounced.cancel();
+        runtime.clearSaveTracking();
+        remembered.length = 0;
+        settingsSync.getFingerprint.mockClear();
+        mutateDuringHash = true;
+
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
+
+        const sentBody = runtime.getSaveCalls()[0][1].body;
+        expect(JSON.parse(sentBody).username).toBe('Before hashing');
+        expect(settingsSync.getFingerprint).toHaveBeenCalledWith(sentBody);
+        expect(remembered).toEqual([`fingerprint of ${sentBody}`]);
     });
 
     test('preserves 409 conflict state and blocks subsequent writes with the reload prompt', async () => {

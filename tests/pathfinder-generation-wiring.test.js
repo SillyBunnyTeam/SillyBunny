@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import { importScriptModule } from './util/script-harness.js';

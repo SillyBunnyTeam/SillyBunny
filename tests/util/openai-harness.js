@@ -366,6 +366,7 @@ export async function importOpenAiModule({
     }));
     if (mockUtils) {
         await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
+            cancelDebounce: jest.fn(),
             copyText: jest.fn(),
             createThumbnail: jest.fn(),
             debounce: fn => fn,

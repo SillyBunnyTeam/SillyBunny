@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- Jest table-driven tests are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importOpenAiModule } from './util/openai-harness.js';
 import {

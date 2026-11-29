@@ -21,6 +21,7 @@ afterEach(() => {
 
 const LIFECYCLE_DOM = `
     <select id="main_api"><option value="openai" selected>openai</option></select>
+    <div id="top-bar"></div>
     <div id="sheld">
         <div id="chat_wrapper">
             <div id="chat"></div>
@@ -411,7 +412,7 @@ describe('chat render lifecycle script wiring', () => {
         expect(setPropertySpy).not.toHaveBeenCalled();
     });
 
-    test.each([true, false])('mobile viewport observer registers visualViewport listeners, resets on clearChat, and routes shell wheel events to #chat (rollout=%s)', async (rolloutEnabled) => {
+    test.each([true, false])('mobile viewport observer registers visualViewport listeners, resets on clearChat, and routes flanking chrome wheel events to #chat (rollout=%s)', async (rolloutEnabled) => {
         const runtime = await createRenderRuntime({
             rolloutEnabled,
             isMobile: true,
@@ -422,18 +423,31 @@ describe('chat render lifecycle script wiring', () => {
         expect(window.visualViewport.addEventListener).toHaveBeenCalledWith('scroll', expect.any(Function), expect.anything());
         expect(window.visualViewport.addEventListener).toHaveBeenCalledWith('resize', expect.any(Function), expect.anything());
 
-        // Shell wheel events over #sheld route deltaY onto #chat.scrollTop.
+        // Wheel routing binds only to flanking chrome (#top-bar, #form_sheld) so #chat stays compositor-scrolled without a document-level non-passive listener.
         const chatEl = document.getElementById('chat');
         const geom = setScrollGeometry(chatEl, { scrollHeight: 1200, clientHeight: 400, scrollTop: 100 });
-        const wheelEvent = new window.WheelEvent('wheel', {
+        const createWheelEvent = () => new window.WheelEvent('wheel', {
             bubbles: true,
             cancelable: true,
             deltaX: 0,
             deltaY: 60,
             deltaMode: 0,
         });
-        document.getElementById('sheld').dispatchEvent(wheelEvent);
+
+        const topBarWheel = createWheelEvent();
+        document.getElementById('top-bar').dispatchEvent(topBarWheel);
+        expect(topBarWheel.defaultPrevented).toBe(true);
         expect(geom.getScrollTop()).toBe(160);
+
+        const formSheldWheel = createWheelEvent();
+        document.getElementById('form_sheld').dispatchEvent(formSheldWheel);
+        expect(formSheldWheel.defaultPrevented).toBe(true);
+        expect(geom.getScrollTop()).toBe(220);
+
+        const sheldWheel = createWheelEvent();
+        document.getElementById('sheld').dispatchEvent(sheldWheel);
+        expect(sheldWheel.defaultPrevented).toBe(false);
+        expect(geom.getScrollTop()).toBe(220);
 
         // clearChat resets mobile viewport lifecycle and beforeunload disposes observer listeners.
         await runtime.script.clearChat();

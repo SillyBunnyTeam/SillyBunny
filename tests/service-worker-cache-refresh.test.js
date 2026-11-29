@@ -1,11 +1,19 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url": "https://sillybunny.local/"}
+ */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TextEncoder } from 'node:util';
 import vm from 'node:vm';
 
 import { importScriptModule } from './util/script-harness.js';
+
+if (typeof window.TextEncoder === 'undefined') {
+    window.TextEncoder = TextEncoder;
+}
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const swPath = path.join(repoRoot, 'public', 'sw.js');
@@ -185,39 +193,59 @@ describe('service worker cache refresh and iOS clear flow (#380)', () => {
         expect(reply).toHaveBeenCalledWith({ type: 'SB_CLEAR_CACHES_DONE', ok: true });
     });
 
-    test('sw.js serves JS and HTML network-first so updates override stale cached shell scripts', async () => {
+    test('sw.js serves HTML documents network-first and falls back to the updated shell cache when offline', async () => {
         const swProbe = createServiceWorkerSandbox();
         const currentShell = `${swProbe.cacheVersion}-shell`;
-        const scriptUrl = 'https://sillybunny.local/script.js';
+        const htmlUrl = 'https://sillybunny.local/index.html';
         let online = true;
 
         const sw = createServiceWorkerSandbox({
             initialCaches: {
-                [currentShell]: { [scriptUrl]: createFakeResponse('stale-script') },
+                [currentShell]: { [htmlUrl]: createFakeResponse('stale-html') },
             },
             fetchImpl: async () => {
                 if (!online) {
                     throw new Error('offline');
                 }
-                return createFakeResponse('fresh-script');
+                return createFakeResponse('fresh-html');
             },
         });
 
         let firstResponse;
+        const waitPromises = [];
         sw.listeners.get('fetch')({
-            request: { method: 'GET', url: scriptUrl },
+            request: { method: 'GET', url: htmlUrl },
             respondWith: promise => { firstResponse = promise; },
+            waitUntil: promise => { waitPromises.push(promise); },
         });
-        expect((await firstResponse).body).toBe('fresh-script');
+        expect((await firstResponse).body).toBe('fresh-html');
+        expect(waitPromises).toHaveLength(1);
+        await Promise.all(waitPromises);
 
-        // When offline, falls back to the newly updated shell cache entry.
         online = false;
         let offlineResponse;
         sw.listeners.get('fetch')({
-            request: { method: 'GET', url: scriptUrl },
+            request: { method: 'GET', url: htmlUrl },
             respondWith: promise => { offlineResponse = promise; },
+            waitUntil: promise => { waitPromises.push(promise); },
         });
-        expect((await offlineResponse).body).toBe('fresh-script');
+        expect((await offlineResponse).body).toBe('fresh-html');
+    });
+
+    test('sw.js does not intercept /script.js module requests', () => {
+        const sw = createServiceWorkerSandbox();
+        const respondWith = jest.fn();
+        const waitUntil = jest.fn();
+
+        sw.listeners.get('fetch')({
+            request: { method: 'GET', url: 'https://sillybunny.local/script.js' },
+            respondWith,
+            waitUntil,
+        });
+
+        expect(respondWith).not.toHaveBeenCalled();
+        expect(waitUntil).not.toHaveBeenCalled();
+        expect(sw.fetch).not.toHaveBeenCalled();
     });
 
     test('script.js startup registers the matching sw.js version with updateViaCache none and triggers update()', async () => {

@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom checks synchronous DOM state. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +100,7 @@ describe('Characters tab shell', () => {
         expect(raf).toHaveBeenCalledTimes(hosted ? 0 : 1);
     });
 
-    test('animation cleanup only mutates .sb-settings-page--opening when present and cancels active animations cleanly', async () => {
+    test('animation cleanup transitions .sb-settings-page--opening to --closing and cancels active animations cleanly', async () => {
         loaded = await importTabsModule({
             mocks: {
                 'scripts/sillybunny-motion.js': {
@@ -138,11 +137,12 @@ describe('Characters tab shell', () => {
         const observer = new MutationObserver(() => {});
         observer.observe(page, { attributes: true, attributeFilter: ['class'] });
 
-        // Closing while opening clears the opening class once and cancels the opening animation.
         loaded.shell.closeCharacters();
         const records = observer.takeRecords();
-        expect(records).toHaveLength(1);
+        expect(records).toHaveLength(2);
         expect(page.classList.contains('sb-settings-page--opening')).toBe(false);
+        expect(page.classList.contains('sb-settings-page--closing')).toBe(true);
+        expect(createdAnimations).toHaveLength(2);
         expect(createdAnimations[0].cancel).toHaveBeenCalledTimes(1);
         expect(createdAnimations[0].onfinish).toBeNull();
 
@@ -249,10 +249,13 @@ describe('Characters tab shell', () => {
         expect(root.getAttribute('aria-hidden')).toBe('true');
         expect(root.classList.contains('sb-settings-active-root')).toBe(false);
 
-        // Switching to a different tab hides WI cleanly without preloading or creating another host.
         loaded.assets.loadStylesheetAsync.mockClear();
         loaded.shell.openTab('characters', 'characters');
         expect(host.hidden).toBe(true);
-        expect(loaded.assets.loadStylesheetAsync).not.toHaveBeenCalled();
+        expect(mountWorldInfoEditor).toHaveBeenCalledTimes(1);
+        expect(document.querySelectorAll('#sb_character_world_info_panel')).toHaveLength(1);
+        const loadedStylesheetIds = loaded.assets.loadStylesheetAsync.mock.calls.map(([, opts]) => opts?.id);
+        expect(loadedStylesheetIds).not.toContain('deferred-world-info-css');
+        expect(loadedStylesheetIds).not.toContain('deferred-world-info-editor-css');
     });
 });

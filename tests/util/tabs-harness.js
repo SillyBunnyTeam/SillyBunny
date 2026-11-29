@@ -2,6 +2,7 @@
 import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { TextDecoder, TextEncoder } from 'node:util';
 import v8 from 'node:v8';
 
 import { EventEmitter } from '../../public/lib/eventemitter.js';
@@ -237,17 +238,62 @@ function createVisualViewportStub({ width = 1440, height = 900, offsetTop = 0, o
     return vv;
 }
 
-function evaluateMediaQuery(query, viewportWidth) {
-    const maxMatch = /max-width:\s*(\d+)px/i.exec(query);
-    if (maxMatch) {
-        return viewportWidth <= Number(maxMatch[1]);
+function evaluateMediaClause(clause, viewportWidth, viewportHeight, coarsePointer) {
+    const maxWidth = /max-width:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    if (maxWidth) {
+        return viewportWidth <= Number(maxWidth[1]);
     }
-    const minMatch = /min-width:\s*(\d+)px/i.exec(query);
-    if (minMatch) {
-        return viewportWidth >= Number(minMatch[1]);
+    const minWidth = /min-width:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    if (minWidth) {
+        return viewportWidth >= Number(minWidth[1]);
     }
-    if (/prefers-reduced-motion:\s*reduce/i.test(query)) {
+    const maxHeight = /max-height:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    if (maxHeight) {
+        return viewportHeight <= Number(maxHeight[1]);
+    }
+    const minHeight = /min-height:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    if (minHeight) {
+        return viewportHeight >= Number(minHeight[1]);
+    }
+    if (/(?:any-)?pointer:\s*coarse/i.test(clause)) {
+        return coarsePointer;
+    }
+    if (/(?:any-)?pointer:\s*fine/i.test(clause)) {
+        return !coarsePointer;
+    }
+    if (/(?:any-)?hover:\s*none/i.test(clause)) {
+        return coarsePointer;
+    }
+    if (/(?:any-)?hover:\s*hover/i.test(clause)) {
+        return !coarsePointer;
+    }
+    if (/prefers-reduced-motion:\s*reduce/i.test(clause)) {
         return true;
+    }
+    return null;
+}
+
+function evaluateMediaQuery(query, viewportWidth, viewportHeight, coarsePointer) {
+    for (const rawBranch of String(query).split(',')) {
+        const clauses = rawBranch.split(/\band\b/i).map(part => part.trim()).filter(Boolean);
+        if (!clauses.length) continue;
+        let recognized = false;
+        let allMatched = true;
+        for (const clause of clauses) {
+            const result = evaluateMediaClause(clause, viewportWidth, viewportHeight, coarsePointer);
+            if (result === null) {
+                allMatched = false;
+                break;
+            }
+            recognized = true;
+            if (!result) {
+                allMatched = false;
+                break;
+            }
+        }
+        if (recognized && allMatched) {
+            return true;
+        }
     }
     return false;
 }
@@ -275,6 +321,18 @@ export async function importTabsModule(options = {}) {
 
     if (typeof globalThis.structuredClone !== 'function') {
         globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
+    }
+    if (typeof globalThis.TextEncoder === 'undefined') {
+        globalThis.TextEncoder = TextEncoder;
+    }
+    if (typeof globalThis.TextDecoder === 'undefined') {
+        globalThis.TextDecoder = TextDecoder;
+    }
+    if (typeof window.TextEncoder === 'undefined') {
+        window.TextEncoder = globalThis.TextEncoder;
+    }
+    if (typeof window.TextDecoder === 'undefined') {
+        window.TextDecoder = globalThis.TextDecoder;
     }
     if (typeof globalThis.CSS === 'undefined') {
         globalThis.CSS = {
@@ -317,6 +375,7 @@ export async function importTabsModule(options = {}) {
 
     let viewportWidth = options.width ?? (options.mobile ? 390 : 1440);
     let viewportHeight = options.height ?? (options.mobile ? 844 : 900);
+    let coarsePointer = options.coarsePointer ?? Boolean(options.mobile || viewportWidth <= 768);
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: viewportWidth });
     Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: viewportHeight });
     Object.defineProperty(root, 'clientWidth', { configurable: true, get: () => viewportWidth });
@@ -328,13 +387,13 @@ export async function importTabsModule(options = {}) {
         const listeners = new Set();
         const mql = {
             media: String(query),
-            matches: evaluateMediaQuery(String(query), viewportWidth),
+            matches: evaluateMediaQuery(String(query), viewportWidth, viewportHeight, coarsePointer),
             addEventListener(type, fn) { if (type === 'change') listeners.add(fn); },
             removeEventListener(type, fn) { if (type === 'change') listeners.delete(fn); },
             addListener(fn) { listeners.add(fn); },
             removeListener(fn) { listeners.delete(fn); },
             _notify() {
-                const next = evaluateMediaQuery(mql.media, viewportWidth);
+                const next = evaluateMediaQuery(mql.media, viewportWidth, viewportHeight, coarsePointer);
                 if (next !== mql.matches) {
                     mql.matches = next;
                     const evt = { matches: next, media: mql.media };
@@ -393,9 +452,10 @@ export async function importTabsModule(options = {}) {
         trackedIntervals.delete(id);
         return origClearInterval(id);
     };
+    // Execute synchronously and return null so ViewportCoordinator does not store a non-null handle after runFrame() clears it.
     globalThis.requestAnimationFrame = callback => {
         callback(0);
-        return 0;
+        return null;
     };
     globalThis.cancelAnimationFrame = () => {};
     window.requestAnimationFrame = globalThis.requestAnimationFrame;
@@ -719,6 +779,14 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-server-tools.js': {
             createServerTools: jest.fn(() => ({
                 buildServerAdminPanel: jest.fn(async () => true),
+                buildConsoleLogsPanel: jest.fn(() => ({
+                    id: 'console-logs',
+                    panel: document.createElement('div'),
+                    button: null,
+                    searchRoot: document.createElement('div'),
+                    onActivate: jest.fn(),
+                    onDeactivate: jest.fn(),
+                })),
                 buildServerLogsPanel: jest.fn(async () => true),
                 refreshServerLogs: jest.fn(async () => {}),
             })),
@@ -746,15 +814,21 @@ export async function importTabsModule(options = {}) {
         await jest.unstable_mockModule(pub(relativePath), () => exportsObj);
     }
 
+    const viewportCoordinator = await import('../../public/scripts/viewport-coordinator.js');
     await import('../../public/scripts/sillybunny-tabs.js');
 
     if (options.autoInit !== false) {
         await eventSource.emit(event_types.APP_READY);
     }
 
-    function setViewport({ width = viewportWidth, height = viewportHeight, vvWidth = width, vvHeight = height, vvTop = 0, vvLeft = 0 } = {}) {
+    function setViewport({ width = viewportWidth, height = viewportHeight, vvWidth = width, vvHeight = height, vvTop = 0, vvLeft = 0, coarse = undefined } = {}) {
         viewportWidth = width;
         viewportHeight = height;
+        if (coarse !== undefined) {
+            coarsePointer = Boolean(coarse);
+        } else if (options.coarsePointer === undefined) {
+            coarsePointer = width <= 768;
+        }
         window.innerWidth = width;
         window.innerHeight = height;
         visualViewport.width = vvWidth;
@@ -786,6 +860,7 @@ export async function importTabsModule(options = {}) {
     }
 
     function cleanup() {
+        viewportCoordinator.resetDefaultViewportCoordinator?.();
         for (const id of trackedTimeouts) origClearTimeout(id);
         trackedTimeouts.clear();
         for (const id of trackedIntervals) origClearInterval(id);

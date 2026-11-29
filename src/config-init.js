@@ -195,6 +195,12 @@ export function addMissingConfigValues(configPath) {
         // Get all keys from the original config
         const originalKeys = getAllKeys(config);
 
+        // SillyBunny: a config.yaml that does not set hostWhitelist.enabled ran with the check off, so keep it off. Without this, the default (on) would fill the gap below. A file that parses to nothing has no settings to keep and gets the defaults.
+        if (_.isPlainObject(config) && _.has(defaultConfig, 'hostWhitelist.enabled') && !_.has(config, 'hostWhitelist.enabled')) {
+            _.set(config, 'hostWhitelist.enabled', false);
+            console.log('Preserving hostWhitelist.enabled=false for existing config.yaml.');
+        }
+
         // Use lodash's defaultsDeep function to recursively apply default properties
         config = _.defaultsDeep(config, defaultConfig);
 

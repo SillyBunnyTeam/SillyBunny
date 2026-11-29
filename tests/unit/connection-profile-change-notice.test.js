@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import {

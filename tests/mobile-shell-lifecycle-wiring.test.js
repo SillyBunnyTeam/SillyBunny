@@ -97,7 +97,24 @@ async function mountBrowserFixes({ mobile = true, isIOS = false, isLegacyIOS = f
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
 
     const origRaf = window.requestAnimationFrame;
-    window.requestAnimationFrame = cb => { cb(0); return 0; };
+    const origCancelRaf = window.cancelAnimationFrame;
+    const rafQueue = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = cb => {
+        const id = nextRafId++;
+        rafQueue.push({ id, cb });
+        return id;
+    };
+    window.cancelAnimationFrame = id => {
+        const idx = rafQueue.findIndex(item => item.id === id);
+        if (idx >= 0) rafQueue.splice(idx, 1);
+    };
+    const flushRaf = () => {
+        while (rafQueue.length) {
+            const { cb } = rafQueue.shift();
+            cb(0);
+        }
+    };
 
     const scrollTo = jest.fn();
     window.scrollTo = scrollTo;
@@ -113,14 +130,17 @@ async function mountBrowserFixes({ mobile = true, isIOS = false, isLegacyIOS = f
     }));
 
     const { applyBrowserFixes } = await import('../public/scripts/browser-fixes.js');
+    const { getViewportCoordinator, resetDefaultViewportCoordinator } = await import('../public/scripts/viewport-coordinator.js');
     applyBrowserFixes();
 
     activeCleanups.push(() => {
+        resetDefaultViewportCoordinator();
         for (const [target, type, fn, opts] of listeners) target.removeEventListener(type, fn, opts);
         vvListeners.clear();
         document.addEventListener = origDocAdd;
         window.addEventListener = origWinAdd;
         window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
         if (origVVDesc) Object.defineProperty(window, 'visualViewport', origVVDesc);
         else delete window.visualViewport;
         document.documentElement.className = '';
@@ -130,7 +150,7 @@ async function mountBrowserFixes({ mobile = true, isIOS = false, isLegacyIOS = f
         document.body.innerHTML = '';
     });
 
-    return { visualViewport, scrollTo };
+    return { visualViewport, scrollTo, flushRaf, viewportCoordinator: getViewportCoordinator() };
 }
 
 describe('mobile shell lifecycle wiring', () => {
@@ -304,10 +324,12 @@ describe('mobile shell lifecycle wiring', () => {
         expect(shouldBlockMobileDocumentPan(createTouchMove(guardedButton, { y: -40 }).event, { touchStart: { identifier: 1, clientX: 0, clientY: 0 } })).toBe(true);
     });
 
-    test('browser-fixes.js blocks touchmove on guarded chrome, suspends document scroll reset only when hiding focused editable, and settles viewport reset', async () => {
+    test('browser-fixes.js blocks touchmove on guarded chrome, suspends document scroll reset only when hiding focused editable, settles viewport reset, and pins root during orientationchange', async () => {
         jest.useFakeTimers();
         document.body.innerHTML = '<form id="send_form"><input id="field" type="text"></form>';
-        const { visualViewport, scrollTo } = await mountBrowserFixes({ mobile: true, isIOS: true, isLegacyIOS: false });
+        const { visualViewport, scrollTo, flushRaf, viewportCoordinator } = await mountBrowserFixes({ mobile: true, isIOS: true, isLegacyIOS: false });
+        expect(viewportCoordinator.isAttached()).toBe(true);
+        expect(viewportCoordinator.getSubscriberCount()).toBe(1);
 
         // Guarded chrome touchmove calls preventDefault.
         const form = document.getElementById('send_form');
@@ -327,11 +349,13 @@ describe('mobile shell lifecycle wiring', () => {
         visualViewport.height = 460;
         Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: 40 });
         window.dispatchEvent(new Event('scroll'));
+        flushRaf();
         expect(scrollTo).not.toHaveBeenCalled();
 
         // Once focus leaves, focusout triggers the deferred scroll reset to (0, 0).
         field.blur();
         field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        flushRaf();
         expect(scrollTo).toHaveBeenCalledWith(0, 0);
         // Let focusout's own viewport reset settle window finish before testing an explicit reset event.
         jest.advanceTimersByTime(400);
@@ -342,6 +366,7 @@ describe('mobile shell lifecycle wiring', () => {
         document.body.style.transform = 'translateY(10px)';
         Object.defineProperty(document, 'scrollingElement', { configurable: true, value: { scrollTop: 30, scrollLeft: 0 } });
         window.dispatchEvent(new CustomEvent('sb-mobile-viewport-reset', { detail: { restoreScroll: true } }));
+        flushRaf();
         jest.advanceTimersByTime(16);
         expect(document.documentElement.style.position).toBe('');
         expect(document.body.style.transform).toBe('');
@@ -350,8 +375,14 @@ describe('mobile shell lifecycle wiring', () => {
         // While settling, another non-forced resize does not reapply position: fixed.
         visualViewport.height = 700;
         visualViewport.dispatchEvent(new Event('resize'));
+        flushRaf();
         expect(document.documentElement.style.position).toBe('');
         jest.advanceTimersByTime(360);
+
+        window.dispatchEvent(new Event('orientationchange'));
+        expect(document.documentElement.style.position).toBe('fixed');
+        flushRaf();
+        expect(document.documentElement.style.position).toBe('');
     });
 
     test('shell modal inerting never inerts #top-bar and closing panels/search dispatches mobile viewport reset', async () => {
@@ -518,5 +549,48 @@ describe('mobile shell lifecycle wiring', () => {
         const drawerAContent = /** @type {HTMLElement} */ (document.querySelector('#drawer-a .inline-drawer-content'));
         expect(drawerAIcon.classList.contains('fa-circle-chevron-down')).toBe(true);
         expect(drawerAContent.style.display).toBe('none');
+    });
+
+    test('routes shell viewport sync through a single ViewportCoordinator subscription for resize, scroll, and orientation changes', async () => {
+        loaded = await importTabsModule({ mobile: true, width: 390, height: 844 });
+
+        // Queue rAF callbacks instead of running synchronously so coordinator.hasPendingFrame() stays true until flushRaf() drains the frame.
+        const rafQueue = [];
+        let nextRafId = 1;
+        window.requestAnimationFrame = cb => {
+            const id = nextRafId++;
+            rafQueue.push({ id, cb });
+            return id;
+        };
+        window.cancelAnimationFrame = id => {
+            const idx = rafQueue.findIndex(item => item.id === id);
+            if (idx >= 0) rafQueue.splice(idx, 1);
+        };
+        const flushRaf = () => {
+            while (rafQueue.length) {
+                const { cb } = rafQueue.shift();
+                cb(0);
+            }
+        };
+
+        const { getViewportCoordinator } = await import('../public/scripts/viewport-coordinator.js');
+        const coordinator = getViewportCoordinator();
+        expect(coordinator.isAttached()).toBe(true);
+        expect(coordinator.getSubscriberCount()).toBe(1);
+
+        loaded.setViewport({ width: 390, height: 844, vvHeight: 620, vvTop: 14 });
+        loaded.visualViewport.dispatchEvent(new Event('resize'));
+        loaded.visualViewport.dispatchEvent(new Event('scroll'));
+        expect(coordinator.hasPendingFrame()).toBe(true);
+        flushRaf();
+        expect(document.documentElement.style.getPropertyValue('--sb-shell-viewport-height')).toBe('620px');
+        expect(document.documentElement.style.getPropertyValue('--sb-shell-viewport-top')).toBe('14px');
+
+        loaded.setViewport({ width: 844, height: 390, vvHeight: 390, vvTop: 0 });
+        window.dispatchEvent(new Event('orientationchange'));
+        expect(coordinator.hasPendingFrame()).toBe(true);
+        flushRaf();
+        expect(document.documentElement.style.getPropertyValue('--sb-shell-viewport-height')).toBe('390px');
+        expect(coordinator.getSubscriberCount()).toBe(1);
     });
 });

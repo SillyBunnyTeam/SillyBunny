@@ -328,7 +328,7 @@ export function extractExternalMediaSpans(text) {
     return spans;
 }
 
-function discardResponseBody(response) {
+export function discardResponseBody(response) {
     if (!response?.body) {
         return;
     }
@@ -346,7 +346,7 @@ function discardResponseBody(response) {
  * @param {{bytes: number}} received Receives the count of bytes read, also when the read fails
  * @returns {Promise<Buffer>} Body
  */
-async function readResponseBufferBounded(response, maxBytes, received = { bytes: 0 }) {
+export async function readResponseBufferBounded(response, maxBytes, received = { bytes: 0 }) {
     const contentLength = Number(response.headers?.get?.('content-length'));
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
         discardResponseBody(response);

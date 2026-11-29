@@ -137,6 +137,7 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/window-content-dialogs.js'), () => ({
             accountProfileOptions: () => ({}),
             adminPanelOptions: () => ({}),
+            loadAdminPanelStyles: jest.fn(async () => {}),
             snapshotsOptions: () => ({}),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/picker.js'), () => ({

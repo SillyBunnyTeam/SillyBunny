@@ -16,6 +16,7 @@ await jest.unstable_mockModule('node-fetch', () => ({
 }));
 
 const { openai } = await importOpenAiModule();
+const initialDefaults = structuredClone(openai.oai_settings);
 const indexSource = fs.readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 
 describe('DeepSeek reasoning effort', () => {
@@ -53,6 +54,7 @@ describe('DeepSeek reasoning effort', () => {
     });
 
     beforeEach(() => {
+        Object.assign(openai.oai_settings, structuredClone(initialDefaults));
         capturedBody = undefined;
         nodeFetchMock.mockReset();
         nodeFetchMock.mockImplementation(async (_url, options) => {
@@ -82,7 +84,7 @@ describe('DeepSeek reasoning effort', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 chat_completion_source: CHAT_COMPLETION_SOURCES.DEEPSEEK,
-                model: 'deepseek-v4-flash',
+                model: 'deepseek-flash',
                 stream: false,
                 max_tokens: 128,
                 messages: [{ role: 'user', content: 'Question' }],
@@ -90,7 +92,6 @@ describe('DeepSeek reasoning effort', () => {
             }),
         });
     }
-
     test('exposes the reasoning effort control and a DeepSeek-specific hint', () => {
         const wrapper = indexSource.match(/<div class="flex-container flexFlowColumn wide100p textAlignCenter marginTop10" data-source="([^"]*)">\s*<div class="flex-container oneline-dropdown"[^>]*>\s*<label for="openai_reasoning_effort">/);
 
@@ -145,13 +146,13 @@ describe('DeepSeek reasoning effort', () => {
         expect(Object.hasOwn(capturedBody, 'reasoning_effort')).toBe(false);
     });
 
-    test('offers the current V4 model ids, both of which the server treats as thinking models', async () => {
+    test('offers deepseek-flash and deepseek-v4-pro, both of which the server treats as thinking models', async () => {
         const picker = indexSource.match(/<select id="model_deepseek_select">([\s\S]*?)<\/select>/);
 
         expect(picker).not.toBeNull();
         const modelIds = [...picker[1].matchAll(/value="([^"]*)"/g)].map(m => m[1]);
-        expect(modelIds).toEqual(['deepseek-v4-flash', 'deepseek-v4-pro']);
-        expect(openai.oai_settings.deepseek_model).toBe('deepseek-v4-flash');
+        expect(modelIds).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
+        expect(initialDefaults.deepseek_model).toBe('deepseek-flash');
 
         // Every shipped option must carry reasoning_effort through the real server handler.
         for (const model of modelIds) {
@@ -160,5 +161,141 @@ describe('DeepSeek reasoning effort', () => {
             expect(response.status).toBe(200);
             expect(capturedBody.reasoning_effort).toBe('max');
         }
+    });
+
+    test('exposes inline media for DeepSeek and recognizes both deepseek-flash and legacy vision ids', async () => {
+        const mediaBlock = indexSource.match(/<div class="range-block" data-source="([^"]*)">\s*<label for="openai_media_inlining"/);
+        expect(mediaBlock).not.toBeNull();
+        expect(mediaBlock[1].split(',')).toContain('deepseek');
+
+        for (const model of ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']) {
+            Object.assign(openai.oai_settings, {
+                chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+                deepseek_model: model,
+                media_inlining: true,
+            });
+            expect(openai.isImageInliningSupported()).toBe(true);
+        }
+
+        Object.assign(openai.oai_settings, {
+            chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+            deepseek_model: 'deepseek-v4-pro',
+            media_inlining: true,
+        });
+        expect(openai.isImageInliningSupported()).toBe(false);
+
+        const imageBlock = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } };
+        for (const model of ['deepseek-flash', 'deepseek-v4-flash']) {
+            const { generate_data } = await openai.createGenerationParameters(
+                {
+                    ...openai.oai_settings,
+                    chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+                    deepseek_model: model,
+                },
+                model,
+                'normal',
+                [
+                    { role: 'system', content: [{ type: 'text', text: 'System' }, imageBlock] },
+                    { role: 'assistant', content: [imageBlock] },
+                    { role: 'user', content: [{ type: 'text', text: 'Look' }, imageBlock] },
+                ],
+            );
+
+            expect(generate_data.messages).toEqual([
+                { role: 'system', content: [{ type: 'text', text: 'System' }] },
+                { role: 'user', content: [{ type: 'text', text: 'Look' }, imageBlock] },
+            ]);
+        }
+    });
+
+    test('deepseek-flash forwards reasoning_effort and adds reasoning_content to tool_call messages', async () => {
+        const res = await sendDeepSeek({
+            model: 'deepseek-flash',
+            reasoning_effort: 'high',
+            tools: [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }],
+            tool_choice: 'auto',
+            messages: [
+                { role: 'user', content: 'Check weather' },
+                { role: 'assistant', content: '', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'lookup', arguments: '{}' } }] },
+                { role: 'tool', tool_call_id: 'call_1', content: 'Sunny' },
+            ],
+        });
+
+        expect(res.status).toBe(200);
+        expect(capturedBody.reasoning_effort).toBe('high');
+        const toolCallMsg = capturedBody.messages.find(m => Array.isArray(m.tool_calls));
+        expect(toolCallMsg).toBeDefined();
+        expect(Object.hasOwn(toolCallMsg, 'reasoning_content')).toBe(true);
+    });
+});
+
+describe('saved DeepSeek model migration', () => {
+    const savedGlobals = {};
+    let originalText;
+
+    beforeAll(() => {
+        for (const [key, fallback] of [
+            ['HTMLElement', class {}],
+            ['HTMLSelectElement', class {}],
+            ['window', {
+                requestAnimationFrame: () => 0,
+                setTimeout: () => 0,
+            }],
+            ['document', {
+                getElementById: () => null,
+                querySelector: () => null,
+                querySelectorAll: () => [],
+                createElement: () => ({}),
+            }],
+        ]) {
+            if (typeof global[key] === 'undefined') {
+                savedGlobals[key] = undefined;
+                global[key] = fallback;
+            }
+        }
+        const chain = global.$();
+        originalText = chain.text;
+        chain.text = (...args) => (args.length > 0 ? chain : '');
+    });
+
+    afterAll(() => {
+        if (originalText) {
+            global.$().text = originalText;
+        }
+        for (const key of Object.keys(savedGlobals)) {
+            delete global[key];
+        }
+    });
+
+    function loadMigratedSettings(savedSettings) {
+        const persisted = { ...savedSettings };
+        openai.loadOpenAISettings({ openai_settings: [], openai_setting_names: [] }, persisted);
+        return persisted;
+    }
+
+    beforeEach(() => {
+        Object.assign(openai.oai_settings, structuredClone(initialDefaults));
+    });
+
+    test.each(['deepseek-chat', 'deepseek-reasoner', 'deepseek-coder', 'deepseek-v4-flash'])('moves a saved %s selection to deepseek-flash', (saved) => {
+        const persisted = loadMigratedSettings({ deepseek_model: saved });
+        expect(persisted.deepseek_model).toBe('deepseek-flash');
+        expect(openai.oai_settings.deepseek_model).toBe('deepseek-flash');
+    });
+
+    test.each(['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash-vision-exp', 'my-proxy/deepseek-chat', 'deepseek-chat-custom', ''])('leaves a saved %p selection alone', (saved) => {
+        const persisted = loadMigratedSettings({ deepseek_model: saved });
+        expect(persisted.deepseek_model).toBe(saved);
+        expect(openai.oai_settings.deepseek_model).toBe(saved);
+    });
+
+    test('does not add a DeepSeek model to settings that have none, and runs twice to the same result', () => {
+        const empty = loadMigratedSettings({});
+        expect(Object.hasOwn(empty, 'deepseek_model')).toBe(false);
+
+        const once = loadMigratedSettings({ deepseek_model: 'deepseek-chat' });
+        const twice = loadMigratedSettings({ deepseek_model: once.deepseek_model });
+        expect(once.deepseek_model).toBe('deepseek-flash');
+        expect(twice.deepseek_model).toBe(once.deepseek_model);
     });
 });

@@ -58,6 +58,8 @@ export async function createHarness({
     selectedWorldInfo = ['Global Book', 'Shared Book'],
     charLore = [{ name: 'aster', extraBooks: ['Aster Extra', 'Shared Book'] }],
     getTokenCountAsync = null,
+    substituteParams = null,
+    fetch = null,
     fresh = false,
 } = {}) {
     const thisChid = stateOverrides.this_chid ?? 0;
@@ -66,7 +68,8 @@ export async function createHarness({
     const key = `${thisChid}|${name1}|${name2}`;
 
     const loadedBooks = [];
-    const fetchMock = jest.fn(async (url, init) => {
+    let currentBooks = books;
+    const fetchMock = fetch ?? jest.fn(async (url, init) => {
         if (url === '/api/worldinfo/get') {
             const { name } = JSON.parse(init.body);
             loadedBooks.push(name);
@@ -78,7 +81,6 @@ export async function createHarness({
         }
         return { ok: false, status: 404, json: async () => ({}) };
     });
-    let currentBooks = books;
 
     if (fresh || !cachedInstance || cachedKey !== key) {
         cachedInstance = await importWorldInfoModule({
@@ -147,9 +149,19 @@ export async function createHarness({
         mocks.getTokenCountAsync.mockImplementation(async text => String(text ?? '').split(/\s+/).filter(Boolean).length);
     }
 
+    if (substituteParams) {
+        mocks.substituteParams.mockImplementation(substituteParams);
+    } else {
+        mocks.substituteParams.mockImplementation((content, opts = {}) => String(content ?? '')
+            .replace(/{{char}}/gi, opts?.name2Override ?? state.name2)
+            .replace(/{{user}}/gi, opts?.name1Override ?? state.name1));
+    }
+
     mocks.eventSource.emit.mockClear();
     mocks.setExtensionPrompt.mockClear();
     mocks.getRegexedString.mockClear();
+    mocks.getTokenCountAsync.mockClear();
+    mocks.substituteParams.mockClear();
     mocks.toastr.warning.mockClear();
 
     return {

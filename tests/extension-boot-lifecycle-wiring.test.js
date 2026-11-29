@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import { importExtensionsModule } from './util/extensions-module-harness.js';
@@ -122,7 +121,7 @@ describe('extension boot lifecycle behaviour', () => {
         expect(activationOrder.at(-1)).toBe('/scripts/extensions/dependent/index.js');
     });
 
-    test('loads extension scripts with query-free module URLs while CSS, locale and non-script prefetches carry a version query', async () => {
+    test('loads extension scripts with query-free module URLs, versions CSS and locale assets, and limits idle prefetch to active Kokoro TTS runtime scripts', async () => {
         const scripts = [];
         const idleCallbacks = [];
         window.requestIdleCallback = jest.fn(cb => idleCallbacks.push(cb));
@@ -137,6 +136,14 @@ describe('extension boot lifecycle behaviour', () => {
                     i18n: { en: 'locales/en.json' },
                 },
             },
+            {
+                name: 'tts',
+                type: 'system',
+                manifest: {
+                    js: 'index.js',
+                    css: 'style.css',
+                },
+            },
         ]);
 
         const { extensions, mocks } = await importExtensionsModule({
@@ -147,11 +154,21 @@ describe('extension boot lifecycle behaviour', () => {
 
         try {
             await extensions.loadExtensionSettings({
-                extension_settings: { lockedExtensionsUnlockApplied: true, disabledExtensions: [] },
+                extension_settings: {
+                    lockedExtensionsUnlockApplied: true,
+                    disabledExtensions: [],
+                    tts: { enabled: true, currentProvider: 'System' },
+                },
             }, false, false);
 
             // Module scripts have no query string so static imports and entry scripts share one module graph entry.
-            expect(scripts).toEqual(['/scripts/extensions/sample/index.js']);
+            expect([...scripts].sort()).toEqual([
+                '/scripts/extensions/sample/index.js',
+                '/scripts/extensions/tts/index.js',
+            ]);
+            for (const src of scripts) {
+                expect(src).not.toContain('?');
+            }
 
             // CSS and locale assets include the version query.
             expect(mocks.dynamicStyles.loadStylesheetAsync).toHaveBeenCalledWith(
@@ -162,18 +179,43 @@ describe('extension boot lifecycle behaviour', () => {
             expect(localeFetchUrl).toMatch(/^\/scripts\/extensions\/sample\/locales\/en\.json\?v=/);
             expect(mocks.i18n.addLocaleData).toHaveBeenCalledWith('en', { hello: 'world' });
 
-            // Idle prefetch hints scripts by bare module URL and stylesheets by versioned asset URL.
-            idleCallbacks.forEach(cb => cb());
-            const scriptHints = mocks.dynamicStyles.prefetchAsset.mock.calls.filter(([, opts]) => opts?.as === 'script');
-            const styleHints = mocks.dynamicStyles.prefetchAsset.mock.calls.filter(([, opts]) => opts?.as === 'style');
-            expect(scriptHints.length).toBeGreaterThan(0);
-            expect(styleHints.length).toBeGreaterThan(0);
-            for (const [url] of scriptHints) {
-                expect(url).toBe('/scripts/extensions/sample/index.js');
+            idleCallbacks.splice(0).forEach(cb => cb());
+            expect(mocks.dynamicStyles.prefetchAsset).not.toHaveBeenCalled();
+
+            await extensions.loadExtensionSettings({
+                extension_settings: {
+                    lockedExtensionsUnlockApplied: true,
+                    disabledExtensions: [],
+                    tts: { enabled: false, currentProvider: 'Kokoro' },
+                },
+            }, false, false);
+            idleCallbacks.splice(0).forEach(cb => cb());
+            expect(mocks.dynamicStyles.prefetchAsset).not.toHaveBeenCalled();
+
+            await extensions.loadExtensionSettings({
+                extension_settings: {
+                    lockedExtensionsUnlockApplied: true,
+                    disabledExtensions: ['tts'],
+                    tts: { enabled: true, currentProvider: 'Kokoro' },
+                },
+            }, false, false);
+            idleCallbacks.splice(0).forEach(cb => cb());
+            expect(mocks.dynamicStyles.prefetchAsset).not.toHaveBeenCalled();
+
+            await extensions.loadExtensionSettings({
+                extension_settings: {
+                    lockedExtensionsUnlockApplied: true,
+                    disabledExtensions: [],
+                    tts: { enabled: true, currentProvider: 'Kokoro' },
+                },
+            }, false, false);
+            idleCallbacks.splice(0).forEach(cb => cb());
+            expect(mocks.dynamicStyles.prefetchAsset.mock.calls).toEqual([
+                ['/scripts/extensions/tts/kokoro-worker.js', { as: 'script' }],
+                ['/scripts/extensions/tts/lib/kokoro.web.js', { as: 'script' }],
+            ]);
+            for (const [url] of mocks.dynamicStyles.prefetchAsset.mock.calls) {
                 expect(url).not.toContain('?');
-            }
-            for (const [url] of styleHints) {
-                expect(url).toMatch(/^\/scripts\/extensions\/sample\/style\.css\?v=/);
             }
         } finally {
             delete window.requestIdleCallback;

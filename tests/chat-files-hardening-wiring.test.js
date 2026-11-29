@@ -35,8 +35,10 @@ function mountChatHistoryDom() {
     const previous = {
         window: globalThis.window,
         document: globalThis.document,
+        Element: globalThis.Element,
         HTMLElement: globalThis.HTMLElement,
         HTMLInputElement: globalThis.HTMLInputElement,
+        HTMLSelectElement: globalThis.HTMLSelectElement,
         HTMLButtonElement: globalThis.HTMLButtonElement,
         HTMLLabelElement: globalThis.HTMLLabelElement,
         HTMLDialogElement: globalThis.HTMLDialogElement,
@@ -49,29 +51,57 @@ function mountChatHistoryDom() {
         cancelAnimationFrame: globalThis.cancelAnimationFrame,
         toastr: globalThis.toastr,
     };
+    const trackedObservers = [];
+    const pendingFrames = new Set();
+    class TrackedMutationObserver extends dom.window.MutationObserver {
+        constructor(callback) {
+            super(callback);
+            trackedObservers.push(this);
+        }
+    }
     dom.window.matchMedia = () => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
     dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
     Object.assign(globalThis, {
         window: dom.window,
         document: dom.window.document,
+        Element: dom.window.Element,
         HTMLElement: dom.window.HTMLElement,
         HTMLInputElement: dom.window.HTMLInputElement,
+        HTMLSelectElement: dom.window.HTMLSelectElement,
         HTMLButtonElement: dom.window.HTMLButtonElement,
         HTMLLabelElement: dom.window.HTMLLabelElement,
         HTMLDialogElement: dom.window.HTMLDialogElement,
         Node: dom.window.Node,
         Event: dom.window.Event,
         CustomEvent: dom.window.CustomEvent,
-        MutationObserver: dom.window.MutationObserver,
+        MutationObserver: TrackedMutationObserver,
         getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
-        requestAnimationFrame: cb => setTimeout(cb, 0),
-        cancelAnimationFrame: id => clearTimeout(id),
+        requestAnimationFrame: cb => {
+            const id = setTimeout(() => {
+                pendingFrames.delete(id);
+                cb(0);
+            }, 0);
+            pendingFrames.add(id);
+            return id;
+        },
+        cancelAnimationFrame: id => {
+            pendingFrames.delete(id);
+            clearTimeout(id);
+        },
         toastr: { info: jest.fn(), success: jest.fn(), warning: jest.fn(), error: jest.fn() },
     });
     return {
         dom,
         restore() {
+            for (const observer of trackedObservers) {
+                observer.disconnect();
+            }
+            trackedObservers.length = 0;
+            for (const id of pendingFrames) {
+                clearTimeout(id);
+            }
+            pendingFrames.clear();
             dom.window.close();
             for (const [key, value] of Object.entries(previous)) {
                 if (value === undefined) delete globalThis[key];
@@ -258,6 +288,8 @@ describe('chat file hardening wiring', () => {
         const env = mountChatHistoryDom();
         const callGenericPopup = jest.fn(async () => null);
         const fetchSpy = jest.spyOn(globalThis, 'fetch');
+        let openDialogPromise = null;
+        let dialog = null;
         try {
             await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
                 t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
@@ -303,7 +335,8 @@ describe('chat file hardening wiring', () => {
             const { openChatHistoryDialog } = await import('../public/scripts/sillybunny-chat-dialogs.js');
 
             addChatBackupsBrowser();
-            const dialog = openChatHistoryDialog();
+            openDialogPromise = openChatHistoryDialog();
+            dialog = await openDialogPromise;
 
             const pageContent = dialog.root.querySelector('.sb-chat-history-list-page');
             const chatList = document.getElementById('select_chat_div');
@@ -349,6 +382,14 @@ describe('chat file hardening wiring', () => {
             expect(backupsList.hidden).toBe(true);
             expect(chatList.hidden).toBe(false);
         } finally {
+            if (!dialog && openDialogPromise) {
+                dialog = await openDialogPromise.catch(() => null);
+            }
+            if (dialog?.isOpen) {
+                dialog.forceClose();
+                await dialog.closed;
+            }
+            await new Promise(resolve => setTimeout(resolve, 0));
             fetchSpy.mockRestore();
             env.restore();
         }

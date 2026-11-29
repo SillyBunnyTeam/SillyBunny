@@ -1,4 +1,3 @@
-/* eslint-disable playwright/no-conditional-in-test */
 /* global globalThis */
 import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -1216,7 +1215,7 @@ describe('SillyBunny Chats Archive integration', () => {
         dom.window.close();
     });
 
-    test('entry observer narrows from the document body when the host panel appears', async () => {
+    test('entry observer narrows from the document body to direct button-container childList once mounted', async () => {
         jest.useFakeTimers();
         const env = installEntryDom('<div id="host-shell"></div>');
         try {
@@ -1228,11 +1227,9 @@ describe('SillyBunny Chats Archive integration', () => {
                 { target: document.body, options: { childList: true, subtree: true } },
             ]);
 
-            // Mount the host panel later and fire the MutationObserver callback.
             const hostShell = document.getElementById('host-shell');
             const panel = document.createElement('div');
             panel.id = 'right-nav-panel';
-            panel.innerHTML = '<div id="rm_buttons_container"></div>';
             hostShell.append(panel);
 
             obs.callback();
@@ -1245,7 +1242,21 @@ describe('SillyBunny Chats Archive integration', () => {
                 { target: panel, options: { childList: true, subtree: true } },
                 { target: hostShell, options: { childList: true } },
             ]);
-            expect(document.getElementById('sbca_drawer_button')).not.toBeNull();
+            expect(document.getElementById('sbca_drawer_button')).toBeNull();
+
+            const buttonContainer = document.createElement('div');
+            buttonContainer.id = 'rm_buttons_container';
+            panel.append(buttonContainer);
+
+            obs.callback();
+            jest.advanceTimersByTime(150);
+
+            expect(obs.disconnectCalls).toBe(3);
+            expect(obs.observeCalls.slice(3)).toEqual([
+                { target: buttonContainer, options: { childList: true } },
+                { target: panel, options: { childList: true } },
+            ]);
+            expect(document.getElementById('sbca_drawer_button')?.parentElement).toBe(buttonContainer);
         } finally {
             await env.restore();
         }

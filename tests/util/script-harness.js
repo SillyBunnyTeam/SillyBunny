@@ -2,6 +2,7 @@
 import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { TextDecoder, TextEncoder } from 'node:util';
 import v8 from 'node:v8';
 
 import { EventEmitter } from '../../public/lib/eventemitter.js';
@@ -17,6 +18,12 @@ const defaultTag = (strings, ...values) => (
 );
 
 function ensureJsdomBrowserGlobals() {
+    if (typeof globalThis.TextEncoder === 'undefined') {
+        globalThis.TextEncoder = TextEncoder;
+    }
+    if (typeof globalThis.TextDecoder === 'undefined') {
+        globalThis.TextDecoder = TextDecoder;
+    }
     if (typeof globalThis.structuredClone !== 'function') {
         globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
     }
@@ -608,6 +615,7 @@ export async function importScriptModule(options = {}) {
             initHorde: jest.fn(),
         },
         'scripts/utils.js': {
+            cancelDebounce: jest.fn(fn => fn?.cancel?.()),
             debounce: (fn, timeout = 0) => {
                 let timer;
                 const wrapped = (...args) => {
@@ -792,6 +800,7 @@ export async function importScriptModule(options = {}) {
         'scripts/PromptManager.js': { registerPromptManagerMigration: jest.fn() },
         'scripts/extensions/regex/engine.js': {
             getRegexedString: jest.fn(v => v),
+            hasApplicableRegexScripts: jest.fn(() => false),
             regex_placement: { USER_INPUT: 1, AI_OUTPUT: 2, SLASH_COMMAND: 3, WORLD_INFO: 5, REASONING: 6 },
         },
         'scripts/extensions/in-chat-agents/regex-scripts.js': {
@@ -866,6 +875,7 @@ export async function importScriptModule(options = {}) {
             isPersonaPanelOpen: jest.fn(() => false),
         },
         'scripts/backgrounds.js': {
+            ensureBackgroundsLoaded: jest.fn(async () => {}),
             getBackgrounds: jest.fn(async () => {}),
             initBackgrounds: jest.fn(),
             loadBackgroundSettings: jest.fn(),
@@ -1011,6 +1021,7 @@ export async function importScriptModule(options = {}) {
             itemizedParams: {},
             itemizedPrompts: [],
             loadItemizedPrompts: jest.fn(async () => {}),
+            markItemizedPromptsDirty: jest.fn(),
             promptItemize: jest.fn(),
             replaceItemizedPromptText: jest.fn(),
             saveItemizedPrompts: jest.fn(async () => {}),
@@ -1026,7 +1037,11 @@ export async function importScriptModule(options = {}) {
         },
         'scripts/a11y.js': { initAccessibility: jest.fn() },
         'scripts/quick-context-size-enhancer.js': { initQuickContextSizeEnhancer: jest.fn() },
-        'scripts/util/stream-fadein.js': { applyStreamDomPatch: jest.fn(), applyStreamFadeIn: jest.fn() },
+        'scripts/util/stream-fadein.js': {
+            applyStreamDomPatch: jest.fn(),
+            applyStreamFadeIn: jest.fn(),
+            createIncrementalBlockFormatter: jest.fn(formatFn => ({ format: text => formatFn(text), reset: jest.fn() })),
+        },
         'scripts/dom-handlers.js': { initDomHandlers: jest.fn() },
         'scripts/audio-player.js': { AudioPlayer: class {} },
         'scripts/macros/engine/MacroEnvBuilder.js': { MacroEnvBuilder: class {} },
@@ -1038,6 +1053,7 @@ export async function importScriptModule(options = {}) {
                     BEFORE_MARKDOWN: 'before_markdown',
                     AFTER_MARKDOWN: 'after_markdown',
                 },
+                hasHooks: jest.fn(() => false),
                 runStage: jest.fn((_stage, text) => text),
             },
         },
@@ -1106,6 +1122,7 @@ export async function importScriptModule(options = {}) {
         'scripts/card-script-detection.js': {
             CARD_SCRIPT_MARKER_TAG: 'data-sb-card-script',
             buildCardScriptToastKey: jest.fn(() => ''),
+            containsEmbeddedCardScript: jest.fn(() => false),
             forgetAllCardScripts: jest.fn(),
             getCardScriptSnapshot: jest.fn(() => ({})),
             hasCardScriptToastBeenShown: jest.fn(() => false),

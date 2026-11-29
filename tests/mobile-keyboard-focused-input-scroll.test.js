@@ -12,6 +12,27 @@ const mobileShellCss = readFileSync(path.join(repoRoot, 'public', 'css', 'sillyb
 
 let loaded = null;
 
+// Queue rAF callbacks instead of running synchronously so tests flush ViewportCoordinator frames on demand.
+function installQueuedRaf() {
+    const queue = [];
+    let nextId = 1;
+    window.requestAnimationFrame = callback => {
+        const id = nextId++;
+        queue.push({ id, callback });
+        return id;
+    };
+    window.cancelAnimationFrame = id => {
+        const idx = queue.findIndex(item => item.id === id);
+        if (idx >= 0) queue.splice(idx, 1);
+    };
+    return () => {
+        while (queue.length) {
+            const { callback } = queue.shift();
+            callback(0);
+        }
+    };
+}
+
 afterEach(() => {
     jest.useRealTimers();
     loaded?.cleanup();
@@ -69,6 +90,7 @@ describe('mobile keyboard focused-input scroll wiring', () => {
     test('scrolls the shell panel scroller ahead of compatibility wrappers on mobile so a focused input clears the keyboard', async () => {
         jest.useFakeTimers();
         loaded = await importTabsModule({ mobile: true, width: 390, height: 844 });
+        const flushRaf = installQueuedRaf();
 
         const shellScroller = document.createElement('div');
         shellScroller.className = 'sb-shell-panel-scroller';
@@ -86,20 +108,30 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         // Open keyboard: visible bottom = 20 + 460 = 480; overflow = 600 - 480 + 16 = 136.
         loaded.setViewport({ width: 390, height: 844, vvHeight: 460, vvTop: 20 });
         input.focus();
+        flushRaf();
 
         expect(shellScroller.scrollTop).toBe(136);
         expect(innerScroller.scrollTop).toBe(0);
 
-        // Safari shrinks the visual viewport further after initial focus; resync runs on visualViewport resize + 360ms timer.
+        const { getViewportCoordinator } = await import('../public/scripts/viewport-coordinator.js');
+        expect(getViewportCoordinator().isAttached()).toBe(true);
+        expect(getViewportCoordinator().getSubscriberCount()).toBe(1);
+
         rectBottom = 520;
         loaded.setViewport({ width: 390, height: 844, vvHeight: 420, vvTop: 20 });
         loaded.visualViewport.dispatchEvent(new Event('resize'));
+        flushRaf();
         expect(shellScroller.scrollTop).toBe(136 + (520 - 440 + 16));
 
-        // Simulate late animation settling: 360ms timer re-checks.
+        rectBottom = 490;
+        loaded.setViewport({ width: 390, height: 844, vvHeight: 420, vvTop: 10 });
+        loaded.visualViewport.dispatchEvent(new Event('scroll'));
+        flushRaf();
+        expect(shellScroller.scrollTop).toBe(136 + 96 + (490 - 430 + 16));
+
         rectBottom = 460;
         jest.advanceTimersByTime(360);
-        expect(shellScroller.scrollTop).toBe(136 + 96 + (460 - 440 + 16));
+        expect(shellScroller.scrollTop).toBe(136 + 96 + 76 + (460 - 430 + 16));
     });
 
     test('does not scroll focused inputs when on a desktop viewport or when no keyboard is open', async () => {
@@ -128,6 +160,7 @@ describe('mobile popup keyboard shift wiring', () => {
     test('anchors open legacy popup dialogs to the visual viewport safe area and restores styles on blur/close', async () => {
         jest.useFakeTimers();
         loaded = await importTabsModule({ mobile: true, width: 390, height: 844 });
+        const flushRaf = installQueuedRaf();
 
         const dialog = document.createElement('dialog');
         dialog.className = 'popup';
@@ -148,6 +181,7 @@ describe('mobile popup keyboard shift wiring', () => {
         // Open keyboard: vvHeight = 450, vvTop = 10 -> viewportBottom = 460.
         loaded.setViewport({ width: 390, height: 844, vvHeight: 450, vvTop: 10 });
         input.focus();
+        flushRaf();
 
         expect(dialog.dataset.sbKeyboardAdjusted).toBe('true');
         expect(setPropertySpy).toHaveBeenCalledWith('min-height', '0', 'important');
@@ -161,9 +195,15 @@ describe('mobile popup keyboard shift wiring', () => {
         // overflow = 560 + 16 - 460 = 116
         expect(body.scrollTop).toBe(116);
 
-        // When keyboard closes and visualViewport resizes back, styles and dataset restore cleanly.
+        setPropertySpy.mockClear();
+        loaded.setViewport({ width: 390, height: 844, vvHeight: 450, vvTop: 24 });
+        loaded.visualViewport.dispatchEvent(new Event('scroll'));
+        flushRaf();
+        expect(setPropertySpy).toHaveBeenCalledWith('top', 'calc(24px + max(16px, env(safe-area-inset-top, 0px)))', 'important');
+
         loaded.setViewport({ width: 390, height: 844, vvHeight: 844, vvTop: 0 });
         loaded.visualViewport.dispatchEvent(new Event('resize'));
+        flushRaf();
         expect(dialog.dataset.sbKeyboardAdjusted).toBeUndefined();
         expect(dialog.dataset.sbKeyboardStyle).toBeUndefined();
         expect(dialog.style.opacity).toBe('0.95');

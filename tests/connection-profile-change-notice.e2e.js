@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { acceptPopup } from './helpers/popup.js';
+import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
@@ -155,6 +156,25 @@ async function loadApp(page, { autosave = true, profiles = PROFILES } = {}) {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await testSetup.waitForAppReady({ page });
     return { saves };
+}
+
+/**
+ * Opens a chat of a character, so that a Regex preset change has a chat to reload. The chat is a fixture that exists
+ * only in the browser, so the spec does not depend on what the server saved. Call it after `loadApp`: the fixture
+ * routes sit above the ones of `loadApp` and pass every other request on to them.
+ * @param {import('@playwright/test').Page} page
+ */
+async function openChat(page) {
+    await installFixtureChats(page);
+    const [fixture] = await pickFixtureCharacters(page, 1);
+    await page.evaluate(async ({ avatar, chat }) => {
+        const { characters, selectCharacterById } = await import('/script.js');
+        const id = characters.findIndex(character => character?.avatar === avatar);
+        characters[id].chat = chat;
+        await selectCharacterById(id, { switchMenu: false });
+    }, fixture);
+    await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId())).toBe(fixture.chat);
+    await expect(page.locator('#chat .mes')).toHaveCount(1);
 }
 
 /**
@@ -520,6 +540,7 @@ test('View opens a dialog with unique labels and no TC rows on a CC profile', as
 
 test('a regex-preset profile reports after the chat reload', async ({ page }) => {
     await loadApp(page);
+    await openChat(page);
     await openConnections(page);
     // CC_REGEX switches from SB Regex A to SB Regex B, whose script lists already match the live scripts.
     // The reload renders messages before dispatching CHAT_CHANGED; the summary must follow that dispatch.
@@ -533,6 +554,25 @@ test('a regex-preset profile reports after the chat reload', async ({ page }) =>
     await expect.poll(() => readChatChangedTime(page)).toEqual(expect.any(Number));
     const times = await stopRecordingSwitchTimes(page);
     expect(times.summary).toBeGreaterThan(times.chatChanged);
+});
+
+test('a regex-preset profile with no chat open reports and reloads nothing', async ({ page }) => {
+    await loadApp(page);
+    await openConnections(page);
+    expect(await page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId())).toBeUndefined();
+    const welcome = page.locator('#chat > .welcomePanel');
+    await expect(welcome).toHaveCount(1);
+    await delayPresetSaves(page, REGEX_SAVE_DELAY_MS);
+    await startRecordingSwitchTimes(page);
+    await selectProfile(page, 'CC_REGEX');
+    const summary = summaryOf(page);
+    await expect(summary).toHaveCount(1, { timeout: 9000 });
+    await expect(summary.locator('.toast-title')).toHaveText('CC_REGEX');
+    await expect(summary.locator('li')).toContainText(['Regex Presets: SB Regex A → SB Regex B']);
+    // Without the guard in the Regex preset apply, the reload of the neutral chat dispatches CHAT_CHANGED before the report.
+    const times = await stopRecordingSwitchTimes(page);
+    expect(times.chatChanged).toBeNull();
+    await expect(welcome).toHaveCount(1);
 });
 
 test('content reloaded shows with autosave on and off', async ({ page }) => {

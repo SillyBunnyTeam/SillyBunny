@@ -113,11 +113,13 @@ describe('reasoning effort \'none\'', () => {
         expect(results.every(result => result.effort === 'none' || result.effort === undefined)).toBe(true);
     });
 
-    test('None pins thinking off on GPT-6 Sol and Luna and stays unsent on Astra', async () => {
+    test('None pins thinking off on GPT-6 Sol, Luna, and 6.1 Terra and stays unsent on Astra and 6.1 Sol', async () => {
         for (const source of ['openai', 'openai_responses', 'azure_openai', 'custom']) {
             expect(await resolveClientEffort(source, 'gpt-6-sol', 'none')).toBe('none');
             expect(await resolveClientEffort(source, 'gpt-6-luna', 'none')).toBe('none');
+            expect(await resolveClientEffort(source, 'gpt-6.1-terra', 'none')).toBe('none');
             expect(await resolveClientEffort(source, 'gpt-6-astra', 'none')).toBeUndefined();
+            expect(await resolveClientEffort(source, 'gpt-6.1-sol', 'none')).toBeUndefined();
         }
     });
 
@@ -138,10 +140,14 @@ describe('reasoning effort \'none\'', () => {
                 expect(supportsTools(source, 'gpt-6-sol', effort)).toBe(false);
                 expect(supportsTools(source, 'gpt-6-luna', effort)).toBe(false);
                 expect(supportsTools(source, 'gpt-6-astra', effort)).toBe(false);
+                expect(supportsTools(source, 'gpt-6.1-sol', effort)).toBe(false);
+                expect(supportsTools(source, 'gpt-6.1-terra', effort)).toBe(false);
             }
             expect(supportsTools(source, 'gpt-6-sol', 'none')).toBe(true);
             expect(supportsTools(source, 'gpt-6-luna', 'none')).toBe(true);
             expect(supportsTools(source, 'gpt-6-astra', 'none')).toBe(false);
+            expect(supportsTools(source, 'gpt-6.1-sol', 'none')).toBe(false);
+            expect(supportsTools(source, 'gpt-6.1-terra', 'none')).toBe(false);
         }
     });
 

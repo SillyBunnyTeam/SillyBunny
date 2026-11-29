@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML/JSON contracts. */
 import { afterAll, beforeEach, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +7,7 @@ import { CHAT_COMPLETION_SOURCES, OPENAI_REASONING_EFFORT_MODELS } from '../src/
 import { importOpenAiModule } from './util/openai-harness.js';
 
 const gpt56Models = ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'];
-const gpt6Models = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
+const gpt6Models = ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
 const currentGemmaModels = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it'];
 const currentClaudeModels = ['claude-opus-5', 'claude-sonnet-5'];
 const currentGoogleStudioModels = ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
@@ -170,7 +169,7 @@ test('OpenAI pickers include GPT-5.6 and GPT-6 and omit retired native OpenAI mo
     expect(readSource('../public/index.html')).toContain('<option value="gpt-5.3-chat-latest">gpt-5.3-chat-latest (deprecated)</option>');
 });
 
-for (const model of ['gpt-6-astra', 'gpt-6-astra-2026-09-14']) {
+for (const model of ['gpt-6-astra', 'gpt-6-astra-2026-09-14', 'gpt-6.1-sol', 'gpt-6.1-terra']) {
     test(`${model} enables images without advertising unsupported tool calls`, () => {
         for (const source of [CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, CHAT_COMPLETION_SOURCES.AZURE_OPENAI]) {
             Object.assign(openai.oai_settings, {
@@ -222,7 +221,7 @@ test('GPT-5.6 and GPT-6 support distinct max reasoning effort and unlocked 2M co
 });
 
 test('keeps direct OpenAI models unlocked while OpenRouter respects model limits until unlocked', async () => {
-    for (const model of ['gpt-6-astra-2026-09-14', 'gpt-6-sol', 'gpt-5.4', 'gpt-4o']) {
+    for (const model of ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra-2026-09-14', 'gpt-6-sol', 'gpt-5.4', 'gpt-4o']) {
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENAI, 'model_openai_select', model, { unlocked: false })).toBe(2000000);
     }
     const openRouterModels = [{ id: 'openai/gpt-6-sol', context_length: 1050000 }];
@@ -237,18 +236,28 @@ test('Claude pickers include current Claude 5 models and omit all retired Claude
     const captionPicker = getDataTypeOptionIds(captionSource, 'anthropic');
 
     expect(mainPicker).toEqual(expect.arrayContaining(currentClaudeModels));
+    expect(mainPicker).toContain('claude-fable-5-2');
     expect(mainPicker).toContain('claude-fable-5-1');
     expect(mainPicker).toContain('claude-opus-5-5');
+    expect(mainPicker).toContain('claude-sonnet-5-5');
+    expect(mainPicker).toContain('claude-haiku-5-5');
     expect(captionPicker).toEqual(expect.arrayContaining(currentClaudeModels));
+    expect(captionPicker).toContain('claude-fable-5-2');
     expect(captionPicker).toContain('claude-fable-5-1');
     expect(captionPicker).toContain('claude-opus-5-5');
+    expect(captionPicker).toContain('claude-sonnet-5-5');
+    expect(captionPicker).toContain('claude-haiku-5-5');
     expect(mainPicker).toEqual(expect.not.arrayContaining(retiredClaudeModels));
     expect(captionPicker).toEqual(expect.not.arrayContaining(retiredClaudeModels));
 
     expect(initialDefaults.claude_model).toBe('claude-opus-5');
-    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.CLAUDE, 'model_claude_select', 'claude-opus-5')).toBe(2000000);
-    Object.assign(openai.oai_settings, { chat_completion_source: CHAT_COMPLETION_SOURCES.CLAUDE, claude_model: 'claude-opus-5', media_inlining: true });
-    expect(openai.isImageInliningSupported()).toBe(true);
+    for (const model of ['claude-opus-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']) {
+        expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.CLAUDE, 'model_claude_select', model)).toBe(2000000);
+        Object.assign(openai.oai_settings, { chat_completion_source: CHAT_COMPLETION_SOURCES.CLAUDE, claude_model: model, media_inlining: true });
+        expect(openai.isImageInliningSupported()).toBe(true);
+    }
+    expect(mainSource).toContain('<option value="claude-sonnet-4-5">claude-sonnet-4-5 (deprecated)</option>');
+    expect(mainSource).toContain('<option value="claude-sonnet-4-5-20250929">claude-sonnet-4-5-20250929 (deprecated)</option>');
 });
 
 test('Other provider pickers omit confirmed-retired model IDs', () => {
