@@ -235,7 +235,7 @@ describePosix('Android app launcher without prerequisite installation', () => {
         expect(result.stderr).toBe('');
         const calls = readFileSync(callsFile, 'utf8');
         expect(calls).toContain(`${runtime}: ${workDir}/scripts/dependency-state.js check ${runtime}-production\n`);
-        expect(calls).toContain(`${runtime === 'node' ? 'npm' : 'bun'}: run init\n`);
+        expect(calls).toContain(`${runtime}: ${workDir}/src/server-init.js\n`);
         expect(calls).toContain(`${runtime}: ${runtime === 'node' ? '--no-warnings ' : ''}server.js --port 54321\n`);
     });
 
@@ -244,18 +244,25 @@ describePosix('Android app launcher without prerequisite installation', () => {
         try {
             mkdirSync(path.join(repoDir, 'scripts'));
             mkdirSync(path.join(repoDir, 'default'));
-            mkdirSync(path.join(repoDir, 'node_modules'));
+            mkdirSync(path.join(repoDir, 'public'));
+            mkdirSync(path.join(repoDir, 'node_modules', 'express'), { recursive: true });
+            mkdirSync(path.join(repoDir, 'node_modules', 'send'), { recursive: true });
+            mkdirSync(path.join(repoDir, 'node_modules', 'serve-static'), { recursive: true });
             mkdirSync(path.join(repoDir, '.git', 'refs', 'heads'), { recursive: true });
             writeFileSync(path.join(repoDir, 'start.sh'), launcherSource);
             writeFileSync(path.join(repoDir, 'package.json'), '{"name":"sillybunny"}\n');
             writeFileSync(path.join(repoDir, 'package-lock.json'), '{}\n');
             writeFileSync(path.join(repoDir, 'default', 'config.yaml'), 'port: 8000\n');
             writeFileSync(path.join(repoDir, 'config.yaml'), 'port: 8000\n');
+            writeFileSync(path.join(repoDir, 'public', 'index.html'), '<!doctype html>\n');
+            writeFileSync(path.join(repoDir, 'node_modules', 'express', 'package.json'), '{"name":"express"}\n');
+            writeFileSync(path.join(repoDir, 'node_modules', 'send', 'package.json'), '{"name":"send"}\n');
+            writeFileSync(path.join(repoDir, 'node_modules', 'serve-static', 'package.json'), '{"name":"serve-static"}\n');
             writeFileSync(path.join(repoDir, 'node_modules', '.sillybunny-dependencies.json'), '{"version":1}\n');
             writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/release\n');
             writeFileSync(path.join(repoDir, '.git', 'refs', 'heads', 'release'), '1111111111111111111111111111111111111111\n');
 
-            const runBoot = (label) => {
+            const runBoot = (label, versionCode = '1') => {
                 const callsFile = path.join(repoDir, `calls-${label}`);
                 const result = spawnSync('bash', [path.join(repoDir, 'start.sh'), '--skip-self-update', '--port', '54321'], {
                     cwd: repoDir,
@@ -263,7 +270,7 @@ describePosix('Android app launcher without prerequisite installation', () => {
                         PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
                         HOME: homeDir,
                         SILLYBUNNY_ANDROID_APP: '1',
-                        SILLYBUNNY_ANDROID_APP_VERSION_CODE: '1',
+                        SILLYBUNNY_ANDROID_APP_VERSION_CODE: versionCode,
                         TEST_CALLS: callsFile,
                     }),
                     encoding: 'utf8',
@@ -272,17 +279,17 @@ describePosix('Android app launcher without prerequisite installation', () => {
                 return { result, calls: readFileSync(callsFile, 'utf8') };
             };
 
-            // First boot has no fast-boot stamp yet, so it runs dependency-state + npm run init and writes the stamp.
+            // First boot has no fast-boot stamp yet, so it runs dependency-state + server-init.js and writes the stamp.
             const first = runBoot('first');
             expect(first.result.status).toBe(0);
             expect(first.calls).toContain('dependency-state.js check node-production');
-            expect(first.calls).toContain('npm: run init\n');
+            expect(first.calls).toContain('src/server-init.js\n');
 
             // Second boot matches the stamp and launches server.js directly.
             const second = runBoot('second');
             expect(second.result.status).toBe(0);
             expect(second.calls).not.toContain('dependency-state.js');
-            expect(second.calls).not.toContain('npm: run init');
+            expect(second.calls).not.toContain('src/server-init.js');
             expect(second.calls).toContain('node: --no-warnings server.js --port 54321\n');
 
             // Advancing HEAD invalidates the stamp so dependency checks and init run again.
@@ -290,7 +297,13 @@ describePosix('Android app launcher without prerequisite installation', () => {
             const third = runBoot('third');
             expect(third.result.status).toBe(0);
             expect(third.calls).toContain('dependency-state.js check node-production');
-            expect(third.calls).toContain('npm: run init\n');
+            expect(third.calls).toContain('src/server-init.js\n');
+
+            // Upgrading the APK versionCode also invalidates the stamp.
+            const fourth = runBoot('fourth', '2');
+            expect(fourth.result.status).toBe(0);
+            expect(fourth.calls).toContain('dependency-state.js check node-production');
+            expect(fourth.calls).toContain('src/server-init.js\n');
         } finally {
             rmSync(repoDir, { recursive: true, force: true });
         }

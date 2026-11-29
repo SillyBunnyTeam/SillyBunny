@@ -43,10 +43,12 @@ describe('launch-token server wiring', () => {
         expect(trimIndex).toBeLessThan(csrfIndex);
         expect(source).toMatch(/if \(launchTokenMiddleware\) \{\s*\/\/[^\n]*\n\s*app\.post\('\/__sillybunny\/trim'/);
         expect(source).toContain('if (request.headers.origin) {');
-        expect(source).toContain('module.flushCompileCache');
+        expect(source).toContain('./node-compile-cache.js');
+        expect(source).toContain('flushNodeCompileCache();');
 
         const serverEntry = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-        expect(serverEntry).toContain('module.enableCompileCache');
-        expect(serverEntry.indexOf('module.enableCompileCache')).toBeLessThan(serverEntry.indexOf('./src/server-supervisor.js'));
+        expect(serverEntry).toContain('./src/node-compile-cache.js');
+        expect(serverEntry).toContain('enableNodeCompileCache();');
+        expect(serverEntry.indexOf('enableNodeCompileCache();')).toBeLessThan(serverEntry.indexOf('./src/server-supervisor.js'));
     });
 });

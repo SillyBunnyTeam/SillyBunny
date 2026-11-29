@@ -52,6 +52,7 @@ const branchSwitchPaths = [
 ];
 let fixture;
 let configDirectory;
+let invalidateVersionCache;
 let router;
 
 function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\n' } = {}) {
@@ -121,10 +122,6 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
             throw new Error(`Unexpected revparse: ${JSON.stringify(args)}`);
         }),
         show: jest.fn(async args => {
-            // getVersion also uses show; keep that existing read distinct from the gate.
-            if (args[0] === '-s') {
-                return '2026-10-20 12:00:00 +0000\n';
-            }
             if (args.length === 1 && args[0].endsWith(':android/min-app-version')) {
                 // Ref movement must not change a minimum read addressed by an immutable commit.
                 state.onMinimumRead?.();
@@ -185,10 +182,33 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
             throw new Error(`Unexpected stash: ${JSON.stringify(args)}`);
         }),
     };
-    return { git, state };
+    return { git, state, resolveCommit };
 }
 
 const gitFactory = jest.fn(() => fixture.git);
+const execFile = jest.fn((file, args, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    if (file !== 'git') {
+        throw new Error(`Unexpected execFile: ${file}`);
+    }
+    try {
+        if (args[0] === 'show') {
+            cb(null, `${fixture.state.commit.slice(0, 7)}\n2026-10-20 12:00:00 +0000\n${fixture.state.commit}\n`, '');
+            return;
+        }
+        if (args[0] === 'rev-parse' && args[1] === '@{u}') {
+            cb(null, `${fixture.resolveCommit(fixture.state.trackingBranch)}\n`, '');
+            return;
+        }
+        if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') {
+            cb(null, `${fixture.state.branch}\n`, '');
+            return;
+        }
+        cb(new Error(`Unexpected git execFile args: ${JSON.stringify(args)}`));
+    } catch (error) {
+        cb(error);
+    }
+});
 const spawn = jest.fn(() => { throw new Error('Unexpected child process spawn'); });
 const requestGracefulExit = jest.fn();
 
@@ -198,20 +218,22 @@ await jest.unstable_mockModule('simple-git', () => ({
     CheckRepoActions: { IS_REPO_ROOT: 'IS_REPO_ROOT' },
 }));
 await jest.unstable_mockModule('command-exists', () => ({ sync: command => command === 'git' }));
-await jest.unstable_mockModule('node:child_process', () => ({ ...childProcess, spawn }));
+await jest.unstable_mockModule('node:child_process', () => ({ ...childProcess, execFile, spawn }));
 await jest.unstable_mockModule('../src/shutdown.js', () => ({ requestGracefulExit }));
 
 beforeAll(async () => {
     configDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-admin-android-config-'));
     const configPath = path.join(configDirectory, 'config.yaml');
     fs.writeFileSync(configPath, 'autoStashBeforePull: true\n');
-    const { setConfigFilePath } = await import('../src/util.js');
-    setConfigFilePath(configPath);
+    const utilModule = await import('../src/util.js');
+    ({ invalidateVersionCache } = utilModule);
+    utilModule.setConfigFilePath(configPath);
     ({ router } = await import('../src/endpoints/server-admin.js'));
 });
 
 beforeEach(() => {
     jest.clearAllMocks();
+    invalidateVersionCache();
     for (const key of ENV_KEYS) {
         delete process.env[key];
     }
@@ -416,7 +438,6 @@ describe('server admin Android update gate', () => {
         expect(resolutionOrder).toBeGreaterThan(fixture.git.fetch.mock.invocationCallOrder[1]);
         const mergeIndex = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] === 'merge');
         expect(minimumReadOrder).toBeLessThan(fixture.git.raw.mock.invocationCallOrder[mergeIndex]);
-        expect(fixture.git.show.mock.calls.filter(([args]) => args[0] === '-s')).toEqual([[['-s', '--format=%ci', UPSTREAM.slice(0, 7)]]]);
         expect(fixture.state.commit).toBe(UPSTREAM);
         expectStashRoundTrip();
         expect(response.listenerCount('finish')).toBe(1);
@@ -439,7 +460,6 @@ describe('server admin Android update gate', () => {
         expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] === 'merge')).toEqual([[['merge', '--ff-only', UPSTREAM]]]);
         const mergeIndex = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] === 'merge');
         expect(minimumReadOrder).toBeLessThan(fixture.git.raw.mock.invocationCallOrder[mergeIndex]);
-        expect(fixture.git.show.mock.calls.filter(([args]) => args[0] === '-s')).toEqual([[['-s', '--format=%ci', UPSTREAM.slice(0, 7)]]]);
         expect(fixture.state.refs[TRACKING_BRANCH]).toBe(MOVED_UPSTREAM);
         expect(fixture.state.commit).toBe(UPSTREAM);
         expectStashRoundTrip();
@@ -458,9 +478,9 @@ describe('server admin Android update gate', () => {
 
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ updated: true, stashed: true, install: null });
-        expect(fixture.git.show.mock.calls).toEqual([[['-s', '--format=%ci', UPSTREAM.slice(0, 7)]]]);
-        expect(fixture.git.revparse).toHaveBeenCalledTimes(13);
-        expect(fixture.git.revparse.mock.calls.filter(([args]) => args.length === 1)).toEqual([[['HEAD']], [[TRACKING_BRANCH]]]);
+        expect(fixture.git.show).not.toHaveBeenCalled();
+        expect(fixture.git.revparse).toHaveBeenCalledTimes(8);
+        expect(fixture.git.revparse.mock.calls.filter(([args]) => args.length === 1)).toEqual([]);
         expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list')).toEqual([[['merge', '--ff-only', TRACKING_BRANCH]]]);
         expectStashRoundTrip();
         expect(getGitCalls()).toEqual([
@@ -484,12 +504,6 @@ describe('server admin Android update gate', () => {
             ['fetch'],
             ['raw', ['rev-list', '--left-right', '--count', `HEAD...${TRACKING_BRANCH}`]],
             ['revparse', ['--short', TRACKING_BRANCH]],
-            ['revparse', ['--short', 'HEAD']],
-            ['revparse', ['--abbrev-ref', 'HEAD']],
-            ['show', ['-s', '--format=%ci', UPSTREAM.slice(0, 7)]],
-            ['revparse', ['--abbrev-ref', '@{u}']],
-            ['revparse', ['HEAD']],
-            ['revparse', [TRACKING_BRANCH]],
         ]);
     });
 

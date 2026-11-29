@@ -425,7 +425,11 @@ describePosix('Android app self-update gate with a bare upstream', () => {
         // Advance both the remote and local tracking ref at the selected boundary, without timing races.
         const env = stubCommand('git', [
             'printf "%s\\n" "$*" >> "$TEST_GIT_CALLS"',
-            'if [[ "$1" == "$TEST_ADVANCE_AT" || "$TEST_ADVANCE_AT" == update && ( "$1" == pull || "$1" == merge ) ]]; then',
+            'args=("$@")',
+            'i=0',
+            'while (( i < ${#args[@]} )) && [[ "${args[i]}" == -c ]]; do i=$((i + 2)); done',
+            'subcmd="${args[i]:-}"',
+            'if [[ "$subcmd" == "$TEST_ADVANCE_AT" || "$TEST_ADVANCE_AT" == update && ( "$subcmd" == pull || "$subcmd" == merge ) ]]; then',
             '    "$TEST_REAL_COMMAND" -C "$TEST_SEED_DIR" push --quiet origin HEAD:refs/heads/release || exit $?',
             '    "$TEST_REAL_COMMAND" fetch --quiet origin || exit $?',
             'fi',
@@ -480,8 +484,8 @@ describePosix('Android app self-update gate with a bare upstream', () => {
         expect(readFileSync(path.join(cloneDir, 'android', 'min-app-version'), 'utf8')).toBe('2\n');
         expect(existsSync(statusDir)).toBe(false);
         const calls = readFileSync(callsFile, 'utf8').trimEnd().split('\n');
-        expect(calls).toContain('pull --ff-only');
-        expect(calls.some(call => /^(merge|show) /.test(call))).toBe(false);
+        expect(calls.some(call => /(?:^| )pull --ff-only$/.test(call))).toBe(true);
+        expect(calls.some(call => /(?:^| )(merge|show) /.test(call))).toBe(false);
         expect(calls).not.toContain('rev-parse @{upstream}');
     });
 

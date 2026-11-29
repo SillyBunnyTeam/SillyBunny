@@ -1,7 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-import vectra from 'vectra';
 import express from 'express';
 import sanitize from 'sanitize-filename';
 
@@ -74,7 +73,7 @@ async function getVector(source, sourceSettings, text, isQuery, directories) {
         case 'cohere':
             return getCohereVector(text, isQuery, directories, sourceSettings.model);
         case 'llamacpp':
-            return getLlamaCppVector(text, sourceSettings.apiUrl, directories);
+            return getLlamaCppVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
         case 'vllm':
             return getVllmVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
         case 'ollama':
@@ -142,7 +141,7 @@ async function getBatchVector(source, sourceSettings, texts, isQuery, directorie
                 results.push(...await getCohereBatchVector(batch, isQuery, directories, sourceSettings.model));
                 break;
             case 'llamacpp':
-                results.push(...await getLlamaCppBatchVector(batch, sourceSettings.apiUrl, directories));
+                results.push(...await getLlamaCppBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, directories));
                 break;
             case 'vllm':
                 results.push(...await getVllmBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, directories));
@@ -207,6 +206,7 @@ function getSourceSettings(source, request) {
         case 'llamacpp':
             return {
                 apiUrl: String(request.body.apiUrl),
+                model: String(request.body.model || ''),
             };
         case 'vllm':
             return {
@@ -298,7 +298,7 @@ class InvalidVectorFolderError extends Error {}
  * @param {string} collectionId - The collection ID
  * @param {string} source - The source of the vector
  * @param {object} sourceSettings - The model for the source
- * @returns {Promise<vectra.LocalIndex>} - The index for the collection
+ * @returns {Promise<import('vectra').LocalIndex>} - The index for the collection
  */
 async function getIndex(directories, collectionId, source, sourceSettings) {
     const model = getModelScope(sourceSettings);
@@ -309,6 +309,8 @@ async function getIndex(directories, collectionId, source, sourceSettings) {
         throw new InvalidVectorFolderError(`Invalid vector source "${source}" or collection ID "${collectionId}".`);
     }
     const pathToFile = path.join(directories.vectors, sourceFolder, collectionFolder, sanitize(model));
+    // SillyBunny: vectra loads with the first index access instead of at server boot.
+    const { default: vectra } = await import('vectra');
     const store = new vectra.LocalIndex(pathToFile);
 
     if (!await store.isIndexCreated()) {

@@ -168,7 +168,7 @@ function makeRuntime({ api = 'openai', model = 'gpt-4o', stream = false, buffer 
     load(context, 'scripts/reasoning.js', ['ReasoningType', 'ReasoningState', 'PromptReasoning', 'ReasoningHandler', 'parseReasoningFromString', 'extractReasoningFromData']);
     context.getReasoningParseTemplates = () => [context.power_user.reasoning];
     vm.runInContext('ReasoningHandler.prototype.updateDom = () => {};', context);
-    load(context, 'script.js', ['Generate', 'StreamingProcessor', 'sendGenerationRequest', 'sendStreamingRequest', 'getGenerateUrl', 'saveReply', 'getNextMessageId', 'getBiasStrings', 'processCommands', 'extractMessageFromData', 'normalizeContentText', 'stringifyUnknown', 'shouldBufferMainGenerationOutput', 'applyMainGenerationOutputInterceptors', 'unblockGeneration', 'clearStreamingProcessorIfCurrent', 'shouldAutoContinue', 'triggerAutoContinue', 'syncMesToSwipe', 'syncSwipeToMes', 'stopGeneration', 'generateRaw', 'generateRawData', 'generateQuietPrompt', 'TempResponseLength', 'addChatsPreamble', 'addChatsSeparator', 'consumePendingGeneratedMessageExtra']);
+    load(context, 'script.js', ['Generate', 'StreamingProcessor', 'sendGenerationRequest', 'sendStreamingRequest', 'getGenerateUrl', 'saveReply', 'getNextMessageId', 'getBiasStrings', 'processCommands', 'extractMessageFromData', 'normalizeContentText', 'stringifyUnknown', 'shouldBufferMainGenerationOutput', 'applyMainGenerationOutputInterceptors', 'unblockGeneration', 'clearStreamingProcessorIfCurrent', 'isAutoContinueAllowed', 'countLastMessageForAutoContinue', 'shouldAutoContinue', 'triggerAutoContinue', 'syncMesToSwipe', 'syncSwipeToMes', 'stopGeneration', 'generateRaw', 'generateRawData', 'generateQuietPrompt', 'TempResponseLength', 'addChatsPreamble', 'addChatsSeparator', 'consumePendingGeneratedMessageExtra']);
     context.removeReasoningFromString = text => context.parseReasoningFromString(text)?.content ?? text;
 
     const requests = [];
@@ -311,6 +311,7 @@ describe('request-local output controls', () => {
         { model: 'gpt-5.1', max_completion_tokens: 8192, reasoning_effort: 'none' },
         { model: 'gpt-6-sol', reasoning_effort: 'none' },
         { model: 'gpt-6-luna', reasoning_effort: 'none' },
+        { model: 'gpt-6.1-terra', reasoning_effort: 'none' },
         { model: 'qwen3', thinking: { type: 'disabled', budget_tokens: 4096 } },
         { model: 'qwen3', think: false },
         { model: 'grok-4-fast-non-reasoning' },
@@ -326,6 +327,9 @@ describe('request-local output controls', () => {
         { model: 'gpt-6-astra' },
         { model: 'gpt-6-sol', reasoning_effort: 'high' },
         { model: 'gpt-6-luna', reasoning_effort: 'high' },
+        { model: 'gpt-6.1-sol' },
+        { model: 'gpt-6.1-terra' },
+        { model: 'gpt-6.1-terra', reasoning_effort: 'high' },
         { model: 'deepseek-reasoner', reasoning_effort: 'none' },
         { model: 'deepseek-ai/DeepSeek-R1' },
         { model: 'moonshot/kimi-k3' },
@@ -759,6 +763,56 @@ describe('owned host generation flow', () => {
         expect(dom.trigger).toHaveBeenCalledWith('click', { generationOptions: expect.objectContaining({ suppressUserMessage: true }) });
         expect(result.messageChunk).toBe('New prose. ');
         expect(context.chat[0].mes).toBe('Existing prose. New prose. ');
+    });
+
+    describe.each([
+        ['a whole reply', {}],
+        ['a buffered streamed reply', { api: 'textgenerationwebui', stream: true, buffer: true }],
+        ['an unbuffered streamed reply', { api: 'textgenerationwebui', stream: true }],
+    ])('the token count that auto-continue asks for after %s', (_, options) => {
+        async function generateContinuation(runtimeOptions, prepare = () => {}, type = 'continue') {
+            const { context, dom } = makeRuntime({ ...options, ...runtimeOptions });
+            context.power_user.auto_continue.target_length = 100;
+            context.chunks = [{ text: context.reply }];
+            prepare(context);
+            await context.Generate(type, { suppressUserMessage: true });
+            const countsOfLastMessage = context.getTokenCountAsync.mock.calls.filter(([text]) => text === context.chat.at(-1).mes);
+            return { context, dom, countsOfLastMessage };
+        }
+
+        test('is requested once when auto-continue can run', async () => {
+            const { dom, countsOfLastMessage } = await generateContinuation();
+            expect(countsOfLastMessage).toHaveLength(1);
+            expect(dom.trigger).toHaveBeenCalledWith('click', expect.anything());
+        });
+
+        test('is not requested while the message box holds a draft', async () => {
+            const { dom, countsOfLastMessage } = await generateContinuation({ composer: 'a draft' });
+            expect(countsOfLastMessage).toHaveLength(0);
+            expect(dom.trigger).not.toHaveBeenCalledWith('click', expect.anything());
+        });
+
+        test('is not requested for an impersonation', async () => {
+            const { countsOfLastMessage } = await generateContinuation({}, () => {}, 'impersonate');
+            expect(countsOfLastMessage).toHaveLength(0);
+        });
+
+        test('is not requested when the target length is zero', async () => {
+            const { countsOfLastMessage } = await generateContinuation({}, context => { context.power_user.auto_continue.target_length = 0; });
+            expect(countsOfLastMessage).toHaveLength(0);
+        });
+    });
+
+    test('no token count is requested for a Chat Completion reply while auto-continue is off for Chat Completion', async () => {
+        const { context, dom } = makeRuntime({ api: 'openai' });
+        context.power_user.auto_continue.target_length = 100;
+        context.power_user.auto_continue.allow_chat_completions = false;
+        context.chunks = [{ text: context.reply }];
+
+        await context.Generate('continue', { suppressUserMessage: true });
+
+        expect(context.getTokenCountAsync.mock.calls.filter(([text]) => text === context.chat.at(-1).mes)).toHaveLength(0);
+        expect(dom.trigger).not.toHaveBeenCalledWith('click', expect.anything());
     });
 
     describe.each([
@@ -1299,5 +1353,86 @@ describe('overlapping temporary response lengths', () => {
         await expect(firstCall).rejects.toThrow('Cancelled by extension');
         await expect(secondCall).rejects.toThrow('Cancelled by extension');
         expect(runtime.state()).toEqual({ lengths: [], ...PRESET });
+    });
+});
+
+describe('Continue preserves stored message text', () => {
+    const STORED_TEXT = 'Existing prose <secret>tag</secret>. ';
+    const PROMPT_ONLY_TEXT = 'Existing prose . ';
+    const ATTACHMENT_PREFIX = '[Attached file]\n\n';
+
+    function setupContinueRuntime({ api, stream }) {
+        const runtime = makeRuntime({ api, stream });
+        const { context } = runtime;
+        context.power_user.auto_continue.enabled = false;
+        context.power_user.reasoning.add_to_prompts = true;
+        context.chat = [{
+            name: 'Story',
+            mes: STORED_TEXT,
+            extra: { reasoning: 'hidden chain' },
+            is_user: false,
+            swipes: [STORED_TEXT],
+            swipe_id: 0,
+            swipe_info: [{ extra: { reasoning: 'hidden chain' } }],
+        }];
+        context.getRegexedString = (value, _placement, opts) => opts?.isPrompt ? value.replace(/<secret>.*?<\/secret>/g, '') : value;
+        context.appendFileContent = async () => ATTACHMENT_PREFIX;
+        context.reply = 'Continued text.';
+        context.chunks = [{ text: 'Continued text.' }];
+        return runtime;
+    }
+
+    test('OpenAI non-streaming Continue saves stored text without prompt-only regex loss, attachments or reasoning prefix', async () => {
+        const { context, requests } = setupContinueRuntime({ api: 'openai', stream: false });
+        await context.Generate('continue');
+        expect(requests).toHaveLength(1);
+        const lastPromptMsg = requests[0].body.messages[requests[0].body.messages.length - 1];
+        expect(lastPromptMsg.content).toContain(ATTACHMENT_PREFIX + PROMPT_ONLY_TEXT);
+        expect(lastPromptMsg.content).not.toContain('<secret>');
+        expect(context.chat[0].mes).toBe(STORED_TEXT + 'Continued text.');
+        expect(context.chat[0].mes).not.toContain(ATTACHMENT_PREFIX);
+        expect(context.chat[0].mes).not.toContain('<think>');
+    });
+
+    test.each([
+        ['text completion non-streaming', false],
+        ['text completion streaming', true],
+    ])('%s Continue saves stored text without prompt-only regex loss, attachments or reasoning prefix', async (_label, stream) => {
+        const { context, requests } = setupContinueRuntime({ api: 'textgenerationwebui', stream });
+        await context.Generate('continue');
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body.prompt).toContain(ATTACHMENT_PREFIX + PROMPT_ONLY_TEXT);
+        expect(requests[0].body.prompt).not.toContain('<secret>');
+        expect(context.chat[0].mes).toBe(STORED_TEXT + 'Continued text.');
+        expect(context.chat[0].mes).not.toContain(ATTACHMENT_PREFIX);
+        expect(context.chat[0].mes).not.toContain('<think>');
+    });
+
+    test('Continue saves stored text when an in-chat agent regex rewrites the prompt copy', async () => {
+        const { context, requests } = setupContinueRuntime({ api: 'openai', stream: false });
+        const stored = 'Existing prose <choices>pick one</choices>. ';
+        context.chat[0].mes = stored;
+        context.chat[0].swipes = [stored];
+        context.chat[0].extra.inChatAgents = [{ id: 'trim-choices' }];
+        context.AGENT_REGEX_PLACEMENT = { USER_INPUT: 'user', AI_OUTPUT: 'ai' };
+        context.resolveRegexScriptsForSnapshot = () => [{}];
+        context.applyRegexScriptList = message => message.replace(/<choices>.*?<\/choices>/g, '');
+        context.substituteParamsExtended = value => value;
+        await context.Generate('continue');
+        const lastPromptMsg = requests[0].body.messages[requests[0].body.messages.length - 1];
+        expect(lastPromptMsg.content).not.toContain('<choices>');
+        expect(context.chat[0].mes).toBe(stored + 'Continued text.');
+    });
+
+    test('Continue on the first message saves its stored text, not the macro-substituted prompt copy', async () => {
+        const { context, requests } = setupContinueRuntime({ api: 'openai', stream: false });
+        const stored = '{{char}} waits. ';
+        context.chat[0].mes = stored;
+        context.chat[0].swipes = [stored];
+        context.substituteParams = value => value.replaceAll('{{char}}', 'Story');
+        await context.Generate('continue');
+        const lastPromptMsg = requests[0].body.messages[requests[0].body.messages.length - 1];
+        expect(lastPromptMsg.content).toContain('Story waits. ');
+        expect(context.chat[0].mes).toBe(stored + 'Continued text.');
     });
 });

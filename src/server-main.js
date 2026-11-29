@@ -2,7 +2,6 @@ import './server-log-buffer.js';
 
 // native node modules
 import fs from 'node:fs';
-import module from 'node:module';
 import path from 'node:path';
 import util from 'node:util';
 import dns from 'node:dns';
@@ -21,6 +20,7 @@ import helmet from 'helmet';
 // local library imports
 import './fetch-patch.js';
 import { APP_NAME, isBunRuntime } from './runtime.js';
+import { getKeepAliveAgentOptions } from './outbound-keep-alive.js';
 import { serverDirectory } from './server-directory.js';
 import { getServerBootId } from './server-boot-marker.js';
 import { getInstallType, INSTALL_TYPE } from './install-type.js';
@@ -44,16 +44,24 @@ import {
     shouldRedirectToLogin,
     cleanUploads,
     getSessionCookieAge,
-    getSessionCookieExpires,
     verifySecuritySettings,
     loginPageMiddleware,
     migratePublicOverrides,
 } from './users.js';
 
 import getWebpackServeMiddleware from './middleware/webpack-serve.js';
-import { FRONTEND_ASSET_PREFIX, rewriteFrontendHtml } from './frontend-assets.js';
+// SillyBunny: expose FRONTEND_DIST_ROOT and applyFrontendAssetHeaders so compressed static LRU sits ahead of express.static.
+// readRewrittenFrontendHtml serves the RAM-cached rewritten index.html, and isRawFrontendRequested lets a browser without import map support ask for the plain page.
+import {
+    FRONTEND_ASSET_PREFIX,
+    FRONTEND_DIST_ROOT,
+    applyFrontendAssetHeaders,
+    isRawFrontendRequested,
+    readRewrittenFrontendHtml,
+} from './frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from './middleware/frontend-assets.js';
-import getResponseCompressionMiddleware from './middleware/response-compression.js';
+// SillyBunny: dynamic compression with loopback bypass plus bounded static compressed LRU.
+import getResponseCompressionMiddleware, { createCompressedStaticMiddleware } from './middleware/response-compression.js';
 // SillyBunny: opt-in Android localhost authentication, separate from account sessions.
 import createLaunchTokenMiddleware, { LAUNCH_COOKIE_NAME } from './middleware/launchToken.js';
 import basicAuthMiddleware from './middleware/basicAuth.js';
@@ -81,6 +89,8 @@ import {
     setWindowTitle,
     getConfigValue,
 } from './util.js';
+// SillyBunny: flush Node's V8 bytecode compile cache via the lightweight shared helper.
+import { flushNodeCompileCache } from './node-compile-cache.js';
 import { isBenignStreamAbort } from './stream-disconnect-guard.js';
 import { answerWithErrorMessage, forwardAsyncRouteErrors, handleRouteError } from './route-errors.js';
 import { UPLOADS_DIRECTORY } from './constants.js';
@@ -115,8 +125,9 @@ if (!cliArgs.enableIPv6 && !cliArgs.enableIPv4) {
 }
 
 // Set keep-alive preference for all HTTP/HTTPS requests.
-http.globalAgent = new http.Agent({ keepAlive: cliArgs.enableKeepAlive });
-https.globalAgent = new https.Agent({ keepAlive: cliArgs.enableKeepAlive });
+// SillyBunny: pooled sockets idle for a limited time, so that this process closes a free socket before the server does.
+http.globalAgent = new http.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive), keepAliveMsecs: 15000, maxSockets: 64 });
+https.globalAgent = new https.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive), keepAliveMsecs: 15000, maxSockets: 64 });
 
 // SillyBunny: send a rejected promise from an async handler to the error handlers, because Express 4 ignores it and leaves the request unanswered.
 forwardAsyncRouteErrors();
@@ -131,18 +142,6 @@ if (launchTokenMiddleware) {
 }
 app.use(getResponseCompressionMiddleware());
 app.use(responseTime());
-
-// SillyBunny: flush Node's V8 compile cache on startup/trim/exit so mobile SIGKILL keeps warm bytecode.
-function flushNodeCompileCache() {
-    if (isBunRuntime() || typeof module.flushCompileCache !== 'function') {
-        return;
-    }
-    try {
-        module.flushCompileCache();
-    } catch {
-        // Best-effort flush so Android SIGKILL does not lose compiled bytecode.
-    }
-}
 
 const MEMORY_TRIM_LOG_LIMIT = 200;
 
@@ -178,7 +177,11 @@ app.use(express.urlencoded({ extended: true, limit: '500mb' }));
 // CORS Settings //
 const corsEnabled = getConfigValue('cors.enabled', true, 'boolean');
 if (corsEnabled) {
-    const corsOrigin = getConfigValue('cors.origin', 'null');
+    const corsOrigin = getConfigValue('cors.origin', []);
+    const corsOriginList = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
+    if (corsOriginList.includes('null')) {
+        console.warn(color.yellow('Warning: cors.origin contains "null". This allows any sandboxed or opaque-origin page to read responses. Remove it from config.yaml unless you need it.'));
+    }
     const corsMethods = getConfigValue('cors.methods', ['OPTIONS']);
     const corsAllowedHeaders = getConfigValue('cors.allowedHeaders', []);
     const corsExposedHeaders = getConfigValue('cors.exposedHeaders', []);
@@ -221,10 +224,22 @@ app.use(cookieSession({
 }));
 
 if (isBunRuntime()) {
+    // SillyBunny: read sessionTimeout once at startup instead of re-querying config on every Bun request.
+    const sessionTimeoutSeconds = getConfigValue('sessionTimeout', -1, 'number');
     app.use((req, _res, next) => {
         // Bun 1.3.11 overflows large millisecond cookie ages via Date.now(),
         // so we provide a concrete expiry date on each request instead.
-        req.sessionOptions.expires = getSessionCookieExpires();
+        if (sessionTimeoutSeconds === 0) {
+            req.sessionOptions.expires = undefined;
+        } else {
+            const expires = new Date();
+            if (sessionTimeoutSeconds > 0) {
+                expires.setUTCSeconds(expires.getUTCSeconds() + sessionTimeoutSeconds);
+            } else {
+                expires.setUTCDate(expires.getUTCDate() + 400);
+            }
+            req.sessionOptions.expires = expires;
+        }
         delete req.sessionOptions.maxAge;
         next();
     });
@@ -416,6 +431,16 @@ if (!cliArgs.disableCsrf) {
 }
 
 // Static files
+// SillyBunny: cache negative frontend manifest checks with a false sentinel so missing dist/frontend/asset-manifest.json does not stat on every request.
+/** @type {boolean | null} */
+let cachedShouldServeFrontendAssets = null;
+function isFrontendAssetServingActive() {
+    if (cachedShouldServeFrontendAssets === null) {
+        cachedShouldServeFrontendAssets = Boolean(shouldServeFrontendAssets());
+    }
+    return cachedShouldServeFrontendAssets;
+}
+
 // Host index page
 app.get('/', restartCacheClear, cacheBuster.middleware, (request, response) => {
     if (shouldRedirectToLogin(request)) {
@@ -424,12 +449,17 @@ app.get('/', restartCacheClear, cacheBuster.middleware, (request, response) => {
         return response.redirect(redirectUrl);
     }
 
-    if (shouldServeFrontendAssets()) {
+    // SillyBunny: return RAM-cached rewritten index.html (with importmap and hashed asset URLs) when active.
+    // An unreadable file falls through to sendFile() below, which answers with the usual error status.
+    // A browser without import map support asks for the plain page with a query flag.
+    if (!isRawFrontendRequested(request) && isFrontendAssetServingActive()) {
         const indexPath = path.join(serverDirectory, 'public', 'index.html');
-        const indexHtml = safeReadFileSync(indexPath);
-        response.type('html');
-        response.set('Cache-Control', 'no-cache');
-        return response.send(rewriteFrontendHtml(indexHtml));
+        const indexHtml = readRewrittenFrontendHtml(indexPath);
+        if (indexHtml !== null) {
+            response.type('html');
+            response.set('Cache-Control', 'no-cache');
+            return response.send(indexHtml);
+        }
     }
 
     response.set('Cache-Control', 'no-cache');
@@ -453,17 +483,35 @@ app.get('/login', loginPageMiddleware);
 // Host frontend assets
 const webpackMiddleware = getWebpackServeMiddleware();
 const frontendAssetMiddleware = getFrontendAssetMiddleware();
-app.use(FRONTEND_ASSET_PREFIX, frontendAssetMiddleware.immutableAssets);
+// SillyBunny: serve pre-compressed hashed /frontend-assets/ and dist/frontend/ fallbacks from the bounded LRU ahead of express.static.
+// The /frontend-assets/ cache asks the immutable route what it may serve, so a hashed file that fails the route's integrity check is not
+// answered from the cache either. The dist/frontend/ fallback sends no immutable header and its route checks no hash, so it has no such claim.
+const compressedFrontendImmutableMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
+    setHeaders: applyFrontendAssetHeaders,
+    canServe: frontendAssetMiddleware.canServeImmutable,
+});
+const compressedFrontendPublicMiddleware = createCompressedStaticMiddleware(FRONTEND_DIST_ROOT, {
+    setHeaders: setPublicAssetHeaders,
+});
+app.use(FRONTEND_ASSET_PREFIX, compressedFrontendImmutableMiddleware, frontendAssetMiddleware.immutableAssets);
 app.use(webpackMiddleware);
 app.use(userCssMiddleware);
 app.use((request, response, next) => {
-    if (!shouldServeFrontendAssets()) {
+    if (!isFrontendAssetServingActive()) {
         return next();
     }
 
-    return frontendAssetMiddleware.publicAssets(request, response, next);
+    return compressedFrontendPublicMiddleware(request, response, (err) => {
+        if (err) {
+            return next(err);
+        }
+        return frontendAssetMiddleware.publicAssets(request, response, next);
+    });
 });
-app.use(express.static(path.join(serverDirectory, 'public'), { setHeaders: setPublicAssetHeaders }));
+const publicDirectory = path.join(serverDirectory, 'public');
+// SillyBunny: serve pre-compressed public static assets from the bounded LRU before express.static.
+app.use(createCompressedStaticMiddleware(publicDirectory, { setHeaders: setPublicAssetHeaders }));
+app.use(express.static(publicDirectory, { setHeaders: setPublicAssetHeaders }));
 
 // Public API
 app.use('/api/users', usersPublicRouter);
@@ -794,6 +842,49 @@ function setDnsResolutionOrder() {
     }
 }
 
+function applyHttpServerTimeouts(server) {
+    if (!server || typeof server !== 'object') {
+        return;
+    }
+    // SillyBunny: keep headersTimeout above keepAliveTimeout so browser and WebView sockets stay pooled past Node's 5s default.
+    if ('headersTimeout' in server) {
+        server.headersTimeout = 66_000;
+    }
+    if ('keepAliveTimeout' in server) {
+        server.keepAliveTimeout = 65_000;
+    }
+}
+
+async function startServerWithHygiene() {
+    const originalCreateHttpServer = http.createServer;
+    const originalCreateHttpsServer = https.createServer;
+
+    http.createServer = function (...args) {
+        const server = originalCreateHttpServer.apply(this, args);
+        if (args.includes(app)) {
+            applyHttpServerTimeouts(server);
+        }
+        return server;
+    };
+    https.createServer = function (...args) {
+        const server = originalCreateHttpsServer.apply(this, args);
+        if (args.includes(app)) {
+            applyHttpServerTimeouts(server);
+        }
+        return server;
+    };
+
+    try {
+        const result = await new ServerStartup(app, cliArgs).start();
+        // SillyBunny: persist V8 bytecode cache right after listen because Android stops backgrounded servers with SIGKILL.
+        flushNodeCompileCache();
+        return result;
+    } finally {
+        http.createServer = originalCreateHttpServer;
+        https.createServer = originalCreateHttpsServer;
+    }
+}
+
 // User storage module needs to be initialized before starting the server
 initUserStorage(globalThis.DATA_ROOT)
     .then(setDnsResolutionOrder)
@@ -805,7 +896,7 @@ initUserStorage(globalThis.DATA_ROOT)
     .then(apply404Middleware)
     // SillyBunny: the last handler answers a failed route, plugin routes included, without error details.
     .then(() => app.use(handleRouteError))
-    .then(() => new ServerStartup(app, cliArgs).start())
+    .then(startServerWithHygiene)
     .then(postSetupTasks)
     .catch((error) => {
         console.error('A critical error has occurred while starting the server:', error);

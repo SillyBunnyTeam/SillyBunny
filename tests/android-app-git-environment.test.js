@@ -99,7 +99,8 @@ function extensionSites(...sites) {
 const CALL_SITES = [
     {
         name: 'Server Tools status',
-        sites: ['getVersion() in src/util.js', 'getRepositoryStatus() in src/endpoints/server-admin.js'],
+        // getVersion() in src/util.js runs git via execFile (not simple-git) and preserves the Android GIT_* variables.
+        sites: ['getRepositoryStatus() in src/endpoints/server-admin.js'],
         run: () => invoke(modules.serverAdmin, '/status'),
     },
     {
@@ -119,7 +120,8 @@ const CALL_SITES = [
     },
     {
         name: 'extension update',
-        sites: extensionSites('ensureExtensionRepo()', 'checkIfRepoIsUpToDate()', '/update'),
+        // /update passes its simple-git instance into checkIfRepoIsUpToDate().
+        sites: extensionSites('ensureExtensionRepo()', '/update'),
         run: () => invoke(modules.extensions, '/update', { extensionName: EXTENSION_NAME }),
     },
     {
@@ -134,7 +136,8 @@ const CALL_SITES = [
     },
     {
         name: 'extension version',
-        sites: extensionSites('ensureExtensionRepo()', '/version', 'checkIfRepoIsUpToDate()'),
+        // /version passes its simple-git instance into checkIfRepoIsUpToDate().
+        sites: extensionSites('ensureExtensionRepo()', '/version'),
         run: () => invoke(modules.extensions, '/version', { extensionName: EXTENSION_NAME }),
     },
     {

@@ -273,6 +273,8 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
             'Download the sources archive',
             'Check the APKs against android-update.json',
             'Check the Android decision again',
+            'Install dependencies',
+            'Build and verify prebuilt frontend library bundle',
             'Collect release assets',
             'Attest release assets',
             'Create draft release',
@@ -991,13 +993,20 @@ describePosix('release.yml step scripts (POSIX)', () => {
         expect(runStep(step.run, { cwd: repoRoot, env: { ...env(ok), INPUTS_HASH: HASH_A } }).code).toBe(1);
     });
 
-    test('SHA256SUMS covers the bootstrap installers, the APKs, android-update.json and the sources archive', () => {
+    test('SHA256SUMS covers the bootstrap installers, prebuilt bundles, the APKs, android-update.json and the sources archive', () => {
         const step = stepNamed(jobs['draft-release'], 'Collect release assets');
         const checkout = path.join(temp, 'collect-checkout');
         mkdirSync(path.join(checkout, 'scripts', 'bootstrap'), { recursive: true });
         writeFileSync(path.join(checkout, 'scripts', 'bootstrap', 'install.sh'), '#!/bin/sh\n');
         writeFileSync(path.join(checkout, 'scripts', 'bootstrap', 'install.ps1'), 'Write-Host\n');
-        const collect = runner => runStep(step.run, { cwd: checkout, env: { RUNNER_TEMP: runner } });
+        const bin = makeBin(checkout, {
+            git: 'printf "1700000000\\n"\n',
+            npm: 'while [ "$#" -gt 0 ]; do if [ "$1" = --tarball ]; then shift; printf "frontend-tarball" > "$1"; exit 0; fi; shift; done; exit 1\n',
+        });
+        const collect = runner => {
+            writeFileSync(path.join(runner, 'sillybunny-prebuilt-lib.tar.gz'), 'prebuilt-lib-tarball');
+            return runStep(step.run, { cwd: checkout, bin, env: { RUNNER_TEMP: runner } });
+        };
         const sums = dir => readFileSync(path.join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n').map(line => line.split('  ')[1]);
 
         const build = path.join(temp, 'collect-build');
@@ -1012,6 +1021,8 @@ describePosix('release.yml step scripts (POSIX)', () => {
             'android-update.json',
             'install.ps1',
             'install.sh',
+            'sillybunny-frontend-assets.tar.gz',
+            'sillybunny-prebuilt-lib.tar.gz',
         ]);
         const apk = readFileSync(path.join(build, 'android-release', 'SillyBunny-android-arm64-v8a.apk'));
         expect(readFileSync(path.join(built.outputs.dir, 'SHA256SUMS'), 'utf8')).toContain(`${sha256Of(apk)}  SillyBunny-android-arm64-v8a.apk\n`);
@@ -1021,8 +1032,19 @@ describePosix('release.yml step scripts (POSIX)', () => {
         mkdirSync(skip);
         const skipped = collect(skip);
         expect(skipped.code).toBe(0);
-        expect(sums(skipped.outputs.dir)).toEqual(['install.ps1', 'install.sh']);
-        expect(readdirSync(skipped.outputs.dir).sort()).toEqual(['SHA256SUMS', 'install.ps1', 'install.sh']);
+        expect(sums(skipped.outputs.dir)).toEqual([
+            'install.ps1',
+            'install.sh',
+            'sillybunny-frontend-assets.tar.gz',
+            'sillybunny-prebuilt-lib.tar.gz',
+        ]);
+        expect(readdirSync(skipped.outputs.dir).sort()).toEqual([
+            'SHA256SUMS',
+            'install.ps1',
+            'install.sh',
+            'sillybunny-frontend-assets.tar.gz',
+            'sillybunny-prebuilt-lib.tar.gz',
+        ]);
 
         const collision = path.join(temp, 'collect-collision');
         writeFileSync(path.join(writeAndroidFiles(collision), 'install.sh'), 'x');

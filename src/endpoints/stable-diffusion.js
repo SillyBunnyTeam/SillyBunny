@@ -15,6 +15,8 @@ import { getFileNameValidationFunction } from '../middleware/validateFileName.js
 import { AIMLAPI_HEADERS } from '../constants.js';
 import { router as imageModelsRouter } from './image-models.js';
 import { getPollinationsImageModels } from '../../public/scripts/image-model-catalogs.js';
+// SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
+import { downloadProviderImage } from '../provider-image-download.js';
 
 /**
  * Gets the comfy workflows.
@@ -1463,14 +1465,27 @@ nanogpt.post('/generate', async (request, response) => {
         });
 
         if (!result.ok) {
-            console.warn('NanoGPT returned an error.');
-            return response.sendStatus(500);
+            const text = await result.text();
+            console.warn('NanoGPT returned an error.', text);
+            return response.status(500).send(text);
         }
 
         /** @type {any} */
         const data = await result.json();
+        const choice = data?.data?.[0];
+        let image = choice?.b64_json;
 
-        const image = data?.data?.[0]?.b64_json;
+        // Large images are returned as a download URL instead of inline base64.
+        if (!image && choice?.url) {
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch(). The request carries no API key.
+            try {
+                image = (await downloadProviderImage(choice.url)).toString('base64');
+            } catch (error) {
+                console.warn('NanoGPT image download failed.', error.message);
+                return response.status(500).send(`NanoGPT ${error.message}.`);
+            }
+        }
+
         if (!image) {
             console.warn('NanoGPT returned invalid data.');
             return response.sendStatus(500);

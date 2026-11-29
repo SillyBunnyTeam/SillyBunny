@@ -5,8 +5,17 @@ import { createCheckRow, createPrefGroup, createSpinRow, createSwitchRow } from 
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
 
-// The rows are shared entity rows, which this deferred sheet draws. index.html preloads it, so the load is a cache hit.
+// The rows are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the dialog requests it.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+
+/** Resolves when the row sheet applies. A failed load resolves too, so the dialog opens unstyled instead of not at all. */
+async function loadChatHistoryStyles() {
+    try {
+        await globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id });
+    } catch (error) {
+        console.warn('Failed to load the entity list stylesheet:', error);
+    }
+}
 
 let activeChatHistoryDialog = null;
 let legacyChatHistoryRestoreObserver = null;
@@ -125,9 +134,11 @@ export async function openMassDeleteChatDialog(files, currentChatId, { getOlderC
     return null;
 }
 
-export function openChatHistoryDialog() {
+export async function openChatHistoryDialog() {
     legacyChatHistoryRestoreObserver?.disconnect();
     legacyChatHistoryRestoreObserver = null;
+    // The rows are built and shown in this call, so the sheet has to apply first. The checks and reads of the source nodes come after the wait, so a second call that arrives during it finds the dialog that the first call made.
+    await loadChatHistoryStyles();
     const currentDetails = window.SillyTavern?.getContext?.();
     if (activeChatHistoryDialog?.root.isConnected) {
         const sourceSearch = document.getElementById('select_chat_search');
@@ -199,7 +210,6 @@ export function openChatHistoryDialog() {
         datedLabel.replaceWith(switchRow.row);
     }
 
-    void globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(ENTITY_LIST_STYLESHEET.href, { id: ENTITY_LIST_STYLESHEET.id });
     chatList.classList.add('ds-entity-list');
     legacyHost.style.display = 'block';
     legacyHost.classList.add('sb-chat-history-compat-open');

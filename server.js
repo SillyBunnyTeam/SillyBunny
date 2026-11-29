@@ -1,20 +1,8 @@
 #!/usr/bin/env bun
-import module from 'node:module';
-import process from 'node:process';
+// SillyBunny: enable Node's V8 bytecode cache before loading application modules so warm restarts skip reparsing.
+import { enableNodeCompileCache } from './src/node-compile-cache.js';
 
-// SillyBunny: enable Node's persistent V8 bytecode compile cache before loading the rest of the module graph.
-if (typeof module.enableCompileCache === 'function' && !process.versions?.bun) {
-    try {
-        const cacheDir = process.env.NODE_COMPILE_CACHE;
-        if (typeof cacheDir === 'string' && cacheDir.trim().length > 0) {
-            module.enableCompileCache(cacheDir.trim());
-        } else {
-            module.enableCompileCache();
-        }
-    } catch {
-        // Compile cache is opportunistic; ignore unsupported or unwritable paths.
-    }
-}
+enableNodeCompileCache();
 
 const { runSupervisor, shouldSupervise } = await import('./src/server-supervisor.js');
 
