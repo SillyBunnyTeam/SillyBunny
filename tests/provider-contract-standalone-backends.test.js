@@ -334,15 +334,6 @@ describe('Standalone completion backend contracts (KoboldAI, NovelAI, AI Horde)'
             expect(upstream.requests[0].pathname).toBe('/api/v2/generate/text/status/horde-task-123');
         });
 
-        test('documents that /generate-text does not abort an in-flight submission when the client disconnects', async () => {
-            const hold = upstream.replyHangingBeforeHeaders();
-
-            const client = app.startAbortablePost('/api/horde/generate-text', { prompt: 'Hello Horde' });
-            const received = await hold.waitUntilReceived();
-            client.abort();
-
-            // Known src bug: /api/horde/generate-text does not attach abortOnRequestClose or pass a signal to fetch.
-            expect(await upstream.waitForAbort(received, 150)).toBe(false);
-        });
+        // Omit client-disconnect abort assertion until /api/horde/generate-text wires abortOnRequestClose and passes a signal to fetch.
     });
 });

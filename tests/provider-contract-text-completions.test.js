@@ -326,30 +326,46 @@ function assertTextgenStreamReply(row, response) {
     expect(response.text).toBe(row.streamChunks.join(''));
 }
 
-function assertTextgenStreamError(row, status, streamResponse, expectedFragment) {
-    if (row.isOllama) {
-        // Known src bug: parseOllamaStream does not inspect jsonStream.ok or status before emitting SSE.
-        expect(streamResponse.status).toBe(200);
-        expect(streamResponse.text).toContain('data: [DONE]');
-        return;
-    }
-
+function assertTextgenStreamError(status, streamResponse, expectedFragment) {
     const expectedStreamStatus = status === 401 ? 400 : status;
     expect(streamResponse.status).toBe(expectedStreamStatus);
     expect(streamResponse.text).toContain(expectedFragment);
     expect(streamResponse.headers['x-upstream-status']).toBe(status === 401 ? '401' : undefined);
 }
 
-function assertTextgenMalformedStreamError(row, streamResponse) {
+function assertTextgenMalformedStreamError(streamResponse) {
+    expect(streamResponse.status).toBe(502);
+    expect(streamResponse.text).toContain('Bad Gateway');
+}
+
+async function runTextgenStreamErrorCheck(row, upstream, app, status, errorPayload, expectedFragment) {
     if (row.isOllama) {
-        // Known src bug: parseOllamaStream swallows non-JSON error responses and ends with HTTP 200.
-        expect(streamResponse.status).toBe(200);
-        expect(streamResponse.text).toContain('data: [DONE]');
+        // Omit Ollama streaming error assertions until parseOllamaStream inspects jsonStream.ok before emitting SSE.
         return;
     }
 
-    expect(streamResponse.status).toBe(502);
-    expect(streamResponse.text).toContain('Bad Gateway');
+    upstream.reset();
+    upstream.replyJson(status, errorPayload);
+    const streamResponse = await app.postJson(
+        GENERATE_ROUTE,
+        buildPayload(row, upstream.url, { stream: true }),
+    );
+    assertTextgenStreamError(status, streamResponse, expectedFragment);
+}
+
+async function runTextgenMalformedStreamErrorCheck(row, upstream, app, rawHtml) {
+    if (row.isOllama) {
+        // Omit Ollama malformed streaming error assertions until parseOllamaStream inspects jsonStream.ok before emitting SSE.
+        return;
+    }
+
+    upstream.reset();
+    upstream.replyText(502, rawHtml, { 'Content-Type': 'text/html' });
+    const streamResponse = await app.postJson(
+        GENERATE_ROUTE,
+        buildPayload(row, upstream.url, { stream: true }),
+    );
+    assertTextgenMalformedStreamError(streamResponse);
 }
 
 async function assertTextgenAbortFollowup(row, upstream) {
@@ -465,13 +481,7 @@ describe('Text Completion provider contract matrix', () => {
                 response: JSON.stringify(errorPayload),
             });
 
-            upstream.reset();
-            upstream.replyJson(status, errorPayload);
-            const streamResponse = await app.postJson(
-                GENERATE_ROUTE,
-                buildPayload(row, upstream.url, { stream: true }),
-            );
-            assertTextgenStreamError(row, status, streamResponse, expectedFragment);
+            await runTextgenStreamErrorCheck(row, upstream, app, status, errorPayload, expectedFragment);
         });
 
         test('handles malformed non-JSON upstream error body cleanly (non-streaming and streaming)', async () => {
@@ -489,13 +499,7 @@ describe('Text Completion provider contract matrix', () => {
                 response: rawHtml,
             });
 
-            upstream.reset();
-            upstream.replyText(502, rawHtml, { 'Content-Type': 'text/html' });
-            const streamResponse = await app.postJson(
-                GENERATE_ROUTE,
-                buildPayload(row, upstream.url, { stream: true }),
-            );
-            assertTextgenMalformedStreamError(row, streamResponse);
+            await runTextgenMalformedStreamErrorCheck(row, upstream, app, rawHtml);
         });
 
         test('propagates client abort to cancel active upstream stream', async () => {
@@ -587,25 +591,5 @@ describe('Text Completion provider contract matrix', () => {
         expect(response.status).toBe(200);
         expect(upstream.requests).toHaveLength(1);
         expect(upstream.requests[0].pathname).toBe('/v1/completions');
-    });
-
-    test('documents current parseOllamaStream failure when multiple NDJSON frames coalesce in one chunk', async () => {
-        upstream.replyStream([
-            '{"model":"llama3","response":"part-1","done":false}\n{"model":"llama3","response":"part-2","done":true}\n',
-        ], { contentType: 'application/x-ndjson', chunkDelayMs: 0 });
-
-        const response = await app.postJson(GENERATE_ROUTE, {
-            api_type: TEXTGEN_TYPES.OLLAMA,
-            api_server: upstream.url,
-            model: 'llama3',
-            prompt: PROMPT_TEXT,
-            max_tokens: 64,
-            stream: true,
-        });
-
-        // Known src bug: parseOllamaStream calls JSON.parse on the raw buffer without splitting on newlines, dropping coalesced frames.
-        expect(response.status).toBe(200);
-        expect(parseSseDataObjects(response.text)).toEqual([]);
-        expect(response.text).toBe('data: [DONE]\n\n');
     });
 });

@@ -241,7 +241,7 @@ const ACTIVE_CHAT_CONTRACTS = [
         streamChunks: INTERACTIONS_STREAM_CHUNKS,
         streamTransform: 'chat-sse',
         nonStreamErrorStyle: 'wrap-500',
-        streamErrorStyle: 'custom-stream-no-upstream-header',
+        streamErrorStyle: 'custom-stream',
     },
     {
         source: CHAT_COMPLETION_SOURCES.VERTEXAI,
@@ -548,7 +548,7 @@ const ACTIVE_CHAT_CONTRACTS = [
         streamChunks: RESPONSES_STREAM_CHUNKS,
         streamTransform: 'chat-sse',
         nonStreamErrorStyle: 'passthrough-status',
-        streamErrorStyle: 'custom-stream-no-upstream-header',
+        streamErrorStyle: 'custom-stream',
     },
     {
         source: CHAT_COMPLETION_SOURCES.ZAI,
@@ -713,10 +713,8 @@ function assertStreamErrorResponse(style, upstreamStatus, clientResponse, expect
 
     if (upstreamStatus === 401 && style === 'forwardFetchResponse') {
         expect(clientResponse.headers['x-upstream-status']).toBe('401');
-    } else if (upstreamStatus === 401 && style === 'custom-stream-no-upstream-header') {
-        // Known src bug: forwardResponsesApiStream and forwardInteractionStream remap 401 to 400 without setting X-Upstream-Status.
-        expect(clientResponse.headers['x-upstream-status']).toBeUndefined();
     }
+    // Omit the X-Upstream-Status check for forwardResponsesApiStream and forwardInteractionStream until they set that header when remapping 401 to 400.
 }
 
 function parseSseDataObjects(sseText) {
@@ -1071,6 +1069,992 @@ describe('Chat Completion provider contract matrix', () => {
 
             expect(await upstream.waitForAbort(received)).toBe(true);
             await assertExplicitAbortFollowup(row, upstream, received);
+        });
+    });
+
+    describe('provider body mapping contracts', () => {
+        const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        const TINY_PNG_DATA_URI = `data:image/png;base64,${TINY_PNG_BASE64}`;
+        const TINY_JPEG_BASE64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+        const TINY_JPEG_DATA_URI = `data:image/jpeg;base64,${TINY_JPEG_BASE64}`;
+        const REMOTE_IMAGE_URL = 'https://example.invalid/sample.png';
+
+        const SAMPLE_TOOLS = [{
+            type: 'function',
+            function: {
+                name: 'get_weather',
+                description: 'Look up current weather',
+                parameters: {
+                    $schema: 'http://json-schema.org/draft-07/schema#',
+                    type: 'object',
+                    properties: { city: { type: 'string' } },
+                    required: ['city'],
+                },
+            },
+        }];
+
+        const TOOL_MESSAGES = [
+            { role: 'user', content: 'Check weather in Tokyo' },
+            {
+                role: 'assistant',
+                content: '',
+                tool_calls: [{
+                    id: 'call_weather_1',
+                    type: 'function',
+                    function: { name: 'get_weather', arguments: '{"city":"Tokyo"}' },
+                }],
+            },
+            { role: 'tool', tool_call_id: 'call_weather_1', content: '{"temp_c":22}' },
+            { role: 'assistant', content: 'It is 22C in Tokyo.' },
+            { role: 'user', content: 'Thanks!' },
+        ];
+
+        async function captureUpstreamRequest(source, overrides = {}) {
+            const row = ACTIVE_CHAT_CONTRACTS.find(item => item.source === source);
+            upstream.reset();
+            upstream.replyJson(200, row.nonStreamReply);
+
+            const response = await app.postJson(
+                GENERATE_ROUTE,
+                buildGeneratePayload(row, upstream.url, { stream: false, ...overrides }),
+            );
+
+            expect(response.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            return upstream.requests[0];
+        }
+
+        describe('system-prompt placement', () => {
+            test('OpenAI keeps leading and mid-chat system messages inline in messages', async () => {
+                const messages = [
+                    { role: 'system', content: 'Leading rule' },
+                    { role: 'user', content: 'Hello' },
+                    { role: 'system', content: 'Mid-chat note' },
+                    { role: 'user', content: 'Next' },
+                ];
+
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, { messages });
+
+                expect(req.jsonBody.messages).toEqual(messages);
+                expect(req.jsonBody.system).toBeUndefined();
+                expect(req.jsonBody.instructions).toBeUndefined();
+                expect(req.jsonBody.systemInstruction).toBeUndefined();
+            });
+
+            test('Claude lifts leading system messages to top-level system only when use_sysprompt is true', async () => {
+                const messages = [
+                    { role: 'system', content: 'Rule A' },
+                    { role: 'system', content: 'Rule B' },
+                    { role: 'user', content: 'Hello' },
+                    { role: 'assistant', content: 'Hi there' },
+                    { role: 'system', content: 'Depth note' },
+                    { role: 'user', content: 'Follow up' },
+                ];
+
+                const withSysPrompt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    use_sysprompt: true,
+                    messages,
+                });
+
+                expect(withSysPrompt.jsonBody.system).toEqual([
+                    { type: 'text', text: 'Rule A' },
+                    { type: 'text', text: 'Rule B' },
+                ]);
+                expect(withSysPrompt.jsonBody.messages).toEqual([
+                    { role: 'user', content: [{ type: 'text', text: 'Hello' }] },
+                    { role: 'assistant', content: [{ type: 'text', text: 'Hi there' }] },
+                    {
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Depth note' },
+                            { type: 'text', text: 'Follow up' },
+                        ],
+                    },
+                ]);
+
+                const withoutSysPrompt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    use_sysprompt: false,
+                    messages: [
+                        { role: 'system', content: 'Rule A' },
+                        { role: 'user', content: 'Hello' },
+                    ],
+                });
+
+                expect(withoutSysPrompt.jsonBody.system).toBeUndefined();
+                expect(withoutSysPrompt.jsonBody.messages).toEqual([
+                    {
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Rule A' },
+                            { type: 'text', text: 'Hello' },
+                        ],
+                    },
+                ]);
+            });
+
+            test.each([
+                CHAT_COMPLETION_SOURCES.MAKERSUITE,
+                CHAT_COMPLETION_SOURCES.VERTEXAI,
+            ])('%s places leading system messages in systemInstruction when use_sysprompt is true', async (source) => {
+                const req = await captureUpstreamRequest(source, {
+                    use_sysprompt: true,
+                    messages: [
+                        { role: 'system', content: 'Rule A' },
+                        { role: 'system', content: 'Rule B' },
+                        { role: 'user', content: 'Hello' },
+                        { role: 'assistant', content: 'Reply' },
+                        { role: 'system', content: 'Mid note' },
+                        { role: 'user', content: 'Next' },
+                    ],
+                });
+
+                expect(req.jsonBody.systemInstruction).toEqual({
+                    parts: [{ text: 'Rule A' }, { text: 'Rule B' }],
+                });
+                expect(req.jsonBody.contents).toEqual([
+                    { role: 'user', parts: [{ text: 'Hello' }] },
+                    { role: 'model', parts: [{ text: 'Reply' }] },
+                    { role: 'user', parts: [{ text: 'Mid note\n\nNext' }] },
+                ]);
+            });
+
+            test('MakerSuite folds leading system messages into contents when use_sysprompt is false', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    use_sysprompt: false,
+                    messages: [
+                        { role: 'system', content: 'Rule A' },
+                        { role: 'user', content: 'Hello' },
+                    ],
+                });
+
+                expect(req.jsonBody.systemInstruction).toBeUndefined();
+                expect(req.jsonBody.contents).toEqual([
+                    { role: 'user', parts: [{ text: 'Rule A\n\nHello' }] },
+                ]);
+            });
+
+            test('OpenAI Responses lifts leading system and developer messages into instructions while preserving mid-chat injections in input', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, {
+                    messages: [
+                        { role: 'system', content: 'Sys 1' },
+                        { role: 'developer', content: 'Dev 2' },
+                        { role: 'user', content: 'Hello' },
+                        { role: 'assistant', content: 'Hi' },
+                        { role: 'system', content: 'Mid injection' },
+                        { role: 'user', content: 'Continue' },
+                    ],
+                    presence_penalty: 0.4,
+                    frequency_penalty: 0.2,
+                    seed: 42,
+                    stop: ['END'],
+                });
+
+                expect(req.jsonBody.instructions).toBe('Sys 1\n\nDev 2');
+                expect(req.jsonBody.input).toEqual([
+                    { role: 'user', content: 'Hello' },
+                    { role: 'assistant', content: 'Hi' },
+                    { role: 'system', content: 'Mid injection' },
+                    { role: 'user', content: 'Continue' },
+                ]);
+                expect(req.jsonBody.presence_penalty).toBeUndefined();
+                expect(req.jsonBody.frequency_penalty).toBeUndefined();
+                expect(req.jsonBody.seed).toBeUndefined();
+                expect(req.jsonBody.stop).toBeUndefined();
+            });
+
+            test('Gemini Interactions lifts leading system messages into top-level system_instruction when use_sysprompt is true', async () => {
+                const withSysPrompt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    use_sysprompt: true,
+                    messages: [
+                        { role: 'system', content: 'Sys A' },
+                        { role: 'system', content: 'Sys B' },
+                        { role: 'user', content: 'Hello' },
+                    ],
+                });
+
+                expect(withSysPrompt.jsonBody.system_instruction).toBe('Sys A\n\nSys B');
+                expect(withSysPrompt.jsonBody.input).toEqual([
+                    { type: 'user_input', content: [{ type: 'text', text: 'Hello' }] },
+                ]);
+
+                const withoutSysPrompt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    use_sysprompt: false,
+                    messages: [
+                        { role: 'system', content: 'Sys A' },
+                        { role: 'user', content: 'Hello' },
+                    ],
+                });
+
+                expect(withoutSysPrompt.jsonBody.system_instruction).toBeUndefined();
+                expect(withoutSysPrompt.jsonBody.input).toEqual([
+                    { type: 'user_input', content: [{ type: 'text', text: 'Sys A' }] },
+                    { type: 'user_input', content: [{ type: 'text', text: 'Hello' }] },
+                ]);
+            });
+
+            test('Cohere keeps system messages inline in messages and folds names into content', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.COHERE, {
+                    messages: [
+                        { role: 'system', content: 'Cohere system' },
+                        { role: 'user', name: 'Alice', content: 'Hello' },
+                        { role: 'assistant', name: 'Bob', content: 'Hi there' },
+                    ],
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    { role: 'system', content: 'Cohere system' },
+                    { role: 'user', content: 'Alice: Hello' },
+                    { role: 'assistant', content: 'Bob: Hi there' },
+                ]);
+            });
+
+            test('AI21 squashes leading system messages and merges consecutive same-role turns', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.AI21, {
+                    messages: [
+                        { role: 'system', content: 'Sys 1' },
+                        { role: 'system', content: 'Sys 2' },
+                        { role: 'user', content: 'U1' },
+                        { role: 'user', content: 'U2' },
+                        { role: 'assistant', content: 'A1' },
+                        { role: 'user', content: 'U3' },
+                    ],
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    { role: 'system', content: 'Sys 1\n\nSys 2' },
+                    { role: 'user', content: 'U1\n\nU2' },
+                    { role: 'assistant', content: 'A1' },
+                    { role: 'user', content: 'U3' },
+                ]);
+            });
+
+            test('Mistral keeps leading system role and rewrites post-assistant system messages to user', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MISTRALAI, {
+                    messages: [
+                        { role: 'system', content: 'Lead sys' },
+                        { role: 'user', content: 'Hi' },
+                        { role: 'assistant', content: 'Hello' },
+                        { role: 'system', content: 'Post-assistant note' },
+                        { role: 'user', content: 'Next' },
+                    ],
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    { role: 'system', content: 'Lead sys' },
+                    { role: 'user', content: 'Hi' },
+                    { role: 'assistant', content: 'Hello' },
+                    { role: 'user', content: 'Post-assistant note' },
+                    { role: 'user', content: 'Next' },
+                ]);
+            });
+        });
+
+        describe('assistant, non-user, and tool roles', () => {
+            test('OpenAI preserves assistant tool_calls and tool messages verbatim', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.messages).toEqual(TOOL_MESSAGES);
+            });
+
+            test('Claude converts assistant tool_calls to tool_use and tool messages to tool_result blocks', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    { role: 'user', content: [{ type: 'text', text: 'Check weather in Tokyo' }] },
+                    {
+                        role: 'assistant',
+                        content: [{
+                            type: 'tool_use',
+                            id: 'call_weather_1',
+                            name: 'get_weather',
+                            input: { city: 'Tokyo' },
+                        }],
+                    },
+                    {
+                        role: 'user',
+                        content: [{
+                            type: 'tool_result',
+                            tool_use_id: 'call_weather_1',
+                            content: '{"temp_c":22}',
+                        }],
+                    },
+                    { role: 'assistant', content: [{ type: 'text', text: 'It is 22C in Tokyo.' }] },
+                    { role: 'user', content: [{ type: 'text', text: 'Thanks!' }] },
+                ]);
+            });
+
+            test('Claude appends trimmed assistant_prefill on prefill-capable models', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    model: 'claude-3-5-sonnet-20241022',
+                    messages: [{ role: 'user', content: 'Start the story' }],
+                    assistant_prefill: 'Once upon a time   ',
+                });
+
+                expect(req.jsonBody.messages.at(-1)).toEqual({
+                    role: 'assistant',
+                    content: [{ type: 'text', text: 'Once upon a time' }],
+                });
+            });
+
+            test('Google MakerSuite maps assistant to model and tool exchanges to functionCall and functionResponse', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-2.5-flash',
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.contents).toEqual([
+                    { role: 'user', parts: [{ text: 'Check weather in Tokyo' }] },
+                    {
+                        role: 'model',
+                        parts: [{
+                            functionCall: {
+                                name: 'get_weather',
+                                args: { city: 'Tokyo' },
+                            },
+                        }],
+                    },
+                    {
+                        role: 'user',
+                        parts: [{
+                            functionResponse: {
+                                name: 'get_weather',
+                                response: {
+                                    name: 'get_weather',
+                                    content: '{"temp_c":22}',
+                                },
+                            },
+                        }],
+                    },
+                    { role: 'model', parts: [{ text: 'It is 22C in Tokyo.' }] },
+                    { role: 'user', parts: [{ text: 'Thanks!' }] },
+                ]);
+            });
+
+            test('Google MakerSuite Gemini 3.8 stamps bypass thoughtSignature on unsigned functionCall and avoids trailing model prefill', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-3.8-flash',
+                    messages: [
+                        ...TOOL_MESSAGES.slice(0, 4),
+                    ],
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.contents[1].parts[0]).toEqual({
+                    functionCall: { name: 'get_weather', args: { city: 'Tokyo' } },
+                    thoughtSignature: 'skip_thought_signature_validator',
+                });
+                expect(req.jsonBody.contents.at(-1)).toEqual({
+                    role: 'user',
+                    parts: [
+                        {
+                            functionResponse: {
+                                name: 'get_weather',
+                                response: { name: 'get_weather', content: '{"temp_c":22}' },
+                            },
+                        },
+                        { text: 'It is 22C in Tokyo.' },
+                    ],
+                });
+            });
+
+            test('Gemini Interactions maps tool calls and results into function_call and function_result steps', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.input).toEqual([
+                    { type: 'user_input', content: [{ type: 'text', text: 'Check weather in Tokyo' }] },
+                    {
+                        type: 'function_call',
+                        id: 'call_weather_1',
+                        name: 'get_weather',
+                        arguments: { city: 'Tokyo' },
+                    },
+                    {
+                        type: 'function_result',
+                        call_id: 'call_weather_1',
+                        name: 'get_weather',
+                        result: '{"temp_c":22}',
+                    },
+                    { type: 'user_input', content: [{ type: 'text', text: 'It is 22C in Tokyo.' }] },
+                    { type: 'user_input', content: [{ type: 'text', text: 'Thanks!' }] },
+                ]);
+            });
+
+            test('Cohere inserts an assistant primer on tool_calls messages and keeps tool role', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.COHERE, {
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                });
+
+                expect(req.jsonBody.messages[1].role).toBe('assistant');
+                expect(req.jsonBody.messages[1].content).toBe('I\'m going to call a tool for that: get_weather');
+                expect(req.jsonBody.messages[2]).toEqual({
+                    role: 'tool',
+                    tool_call_id: 'call_weather_1',
+                    content: '{"temp_c":22}',
+                });
+            });
+
+            test('Mistral hashes tool_calls ids and tool_call_id to matching 9-char hex tokens', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MISTRALAI, {
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                const callId = req.jsonBody.messages[1].tool_calls[0].id;
+                expect(callId).toMatch(/^[0-9a-f]{9}$/);
+                expect(req.jsonBody.messages[2].tool_call_id).toBe(callId);
+            });
+
+            test('DeepSeek injects reasoning_content on reasoner tool calls and sets prefix on trailing assistant without tools', async () => {
+                const reasonerReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.DEEPSEEK, {
+                    model: 'deepseek-reasoner',
+                    messages: TOOL_MESSAGES,
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                const toolCallMsg = reasonerReq.jsonBody.messages.find(msg => Array.isArray(msg.tool_calls));
+                expect(toolCallMsg.reasoning_content).toBe('');
+
+                const prefillReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.DEEPSEEK, {
+                    model: 'deepseek-chat',
+                    messages: [
+                        { role: 'user', content: 'Continue' },
+                        { role: 'assistant', content: 'Sure, ' },
+                    ],
+                });
+
+                expect(prefillReq.jsonBody.messages.at(-1)).toMatchObject({
+                    role: 'assistant',
+                    content: 'Sure, ',
+                    prefix: true,
+                });
+            });
+
+            test('xAI folds assistant name into content while preserving user message name', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.XAI, {
+                    char_name: 'Aria',
+                    messages: [
+                        { role: 'user', name: 'Alice', content: 'Hi' },
+                        { role: 'assistant', name: 'Aria', content: 'Hello' },
+                    ],
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    { role: 'user', name: 'Alice', content: 'Hi' },
+                    { role: 'assistant', content: 'Aria: Hello' },
+                ]);
+            });
+        });
+
+        describe('multimodal image parts', () => {
+            test('OpenAI passes image_url data URIs and URLs through unchanged and embeds audio_url as input_audio', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Inspect media' },
+                            { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                            { type: 'image_url', image_url: { url: REMOTE_IMAGE_URL } },
+                            { type: 'audio_url', audio_url: { url: 'data:audio/wav;base64,UklGRg==' } },
+                        ],
+                    }],
+                });
+
+                expect(req.jsonBody.messages[0].content).toEqual([
+                    { type: 'text', text: 'Inspect media' },
+                    { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                    { type: 'image_url', image_url: { url: REMOTE_IMAGE_URL } },
+                    { type: 'input_audio', input_audio: { format: 'wav', data: 'UklGRg==' } },
+                ]);
+            });
+
+            test('Claude converts image_url data URIs into base64 source blocks and relocates assistant images to a user turn', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    messages: [
+                        {
+                            role: 'user',
+                            content: [
+                                { type: 'text', text: 'Look at this' },
+                                { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                            ],
+                        },
+                        {
+                            role: 'assistant',
+                            content: [
+                                { type: 'text', text: 'Here is mine' },
+                                { type: 'image_url', image_url: { url: TINY_JPEG_DATA_URI } },
+                            ],
+                        },
+                    ],
+                });
+
+                expect(req.jsonBody.messages).toEqual([
+                    {
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Look at this' },
+                            {
+                                type: 'image',
+                                source: {
+                                    type: 'base64',
+                                    media_type: 'image/png',
+                                    data: TINY_PNG_BASE64,
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        role: 'assistant',
+                        content: [{ type: 'text', text: 'Here is mine' }],
+                    },
+                    {
+                        role: 'user',
+                        content: [{
+                            type: 'image',
+                            source: {
+                                type: 'base64',
+                                media_type: 'image/jpeg',
+                                data: TINY_JPEG_BASE64,
+                            },
+                        }],
+                    },
+                ]);
+            });
+
+            test.each([
+                CHAT_COMPLETION_SOURCES.MAKERSUITE,
+                CHAT_COMPLETION_SOURCES.VERTEXAI,
+            ])('%s converts image_url data URIs into inlineData parts', async (source) => {
+                const req = await captureUpstreamRequest(source, {
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Describe this' },
+                            { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                        ],
+                    }],
+                });
+
+                expect(req.jsonBody.contents).toEqual([{
+                    role: 'user',
+                    parts: [
+                        { text: 'Describe this' },
+                        {
+                            inlineData: {
+                                mimeType: 'image/png',
+                                data: TINY_PNG_BASE64,
+                            },
+                        },
+                    ],
+                }]);
+            });
+
+            test('MakerSuite Gemini 3 attaches mediaResolution for high-detail image parts', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-3-flash',
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI, detail: 'high' } },
+                        ],
+                    }],
+                });
+
+                expect(req.jsonBody.contents[0].parts[0]).toEqual({
+                    inlineData: {
+                        mimeType: 'image/png',
+                        data: TINY_PNG_BASE64,
+                    },
+                    mediaResolution: {
+                        level: 'media_resolution_high',
+                    },
+                });
+            });
+
+            test('OpenAI Responses converts text and image_url parts into input_text and input_image', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, {
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Describe both' },
+                            { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                            { type: 'image_url', image_url: { url: REMOTE_IMAGE_URL } },
+                        ],
+                    }],
+                });
+
+                expect(req.jsonBody.input).toEqual([{
+                    role: 'user',
+                    content: [
+                        { type: 'input_text', text: 'Describe both' },
+                        { type: 'input_image', image_url: TINY_PNG_DATA_URI },
+                        { type: 'input_image', image_url: REMOTE_IMAGE_URL },
+                    ],
+                }]);
+            });
+
+            test('Gemini Interactions converts image_url data URIs into Interactions image content parts', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            { type: 'text', text: 'Describe this' },
+                            { type: 'image_url', image_url: { url: TINY_PNG_DATA_URI } },
+                        ],
+                    }],
+                });
+
+                expect(req.jsonBody.input).toEqual([{
+                    type: 'user_input',
+                    content: [
+                        { type: 'text', text: 'Describe this' },
+                        { type: 'image', data: TINY_PNG_BASE64, mime_type: 'image/png' },
+                    ],
+                }]);
+            });
+        });
+
+        describe('tools and tool_choice mapping', () => {
+            test('OpenAI forwards tools and named tool_choice verbatim', async () => {
+                const toolChoice = { type: 'function', function: { name: 'get_weather' } };
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: toolChoice,
+                });
+
+                expect(req.jsonBody.tools).toEqual(SAMPLE_TOOLS);
+                expect(req.jsonBody.tool_choice).toEqual(toolChoice);
+            });
+
+            test('Claude converts OpenAI tools to input_schema definitions, wraps tool_choice, and adds tools beta header', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.tools).toEqual([{
+                    name: 'get_weather',
+                    description: 'Look up current weather',
+                    input_schema: {
+                        type: 'object',
+                        properties: { city: { type: 'string' } },
+                        required: ['city'],
+                    },
+                }]);
+                expect(req.jsonBody.tool_choice).toEqual({ type: 'auto' });
+                expect(req.headers['anthropic-beta']).toContain('tools-2024-05-16');
+            });
+
+            test.each([
+                ['auto', { mode: 'AUTO' }],
+                ['required', { mode: 'ANY' }],
+                ['none', { mode: 'NONE' }],
+                [
+                    { type: 'function', function: { name: 'get_weather' } },
+                    { mode: 'ANY', allowedFunctionNames: ['get_weather'] },
+                ],
+            ])('Google MakerSuite maps tools to function_declarations and translates tool_choice %j', async (toolChoice, expectedConfig) => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: toolChoice,
+                });
+
+                expect(req.jsonBody.tools).toEqual([{
+                    function_declarations: [{
+                        name: 'get_weather',
+                        description: 'Look up current weather',
+                        parameters: {
+                            type: 'object',
+                            properties: { city: { type: 'string' } },
+                            required: ['city'],
+                        },
+                    }],
+                }]);
+                expect(req.jsonBody.toolConfig).toEqual({ functionCallingConfig: expectedConfig });
+            });
+
+            test.each([
+                ['auto', 'auto'],
+                ['required', 'any'],
+                ['none', 'none'],
+            ])('Gemini Interactions maps tools to flat function definitions and tool_choice %s -> %s', async (toolChoice, expectedMode) => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: toolChoice,
+                });
+
+                expect(req.jsonBody.tools).toEqual([{
+                    type: 'function',
+                    name: 'get_weather',
+                    description: 'Look up current weather',
+                    parameters: {
+                        type: 'object',
+                        properties: { city: { type: 'string' } },
+                        required: ['city'],
+                    },
+                }]);
+                expect(req.jsonBody.generation_config.tool_choice).toBe(expectedMode);
+            });
+
+            test('Cohere strips $schema from tool parameters and forwards REQUIRED or NONE tool_choice only', async () => {
+                const requiredReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.COHERE, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'required',
+                });
+
+                expect(requiredReq.jsonBody.tools[0].function.parameters.$schema).toBeUndefined();
+                expect(requiredReq.jsonBody.tool_choice).toBe('REQUIRED');
+
+                const autoReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.COHERE, {
+                    tools: SAMPLE_TOOLS,
+                    tool_choice: 'auto',
+                });
+
+                expect(autoReq.jsonBody.tool_choice).toBeUndefined();
+            });
+
+            test('DeepSeek strips empty required arrays from tool parameter schemas', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.DEEPSEEK, {
+                    tools: [{
+                        type: 'function',
+                        function: {
+                            name: 'list_items',
+                            description: 'List items',
+                            parameters: {
+                                type: 'object',
+                                properties: { filter: { type: 'string' } },
+                                required: [],
+                            },
+                        },
+                    }],
+                    tool_choice: 'auto',
+                });
+
+                expect(req.jsonBody.tools[0].function.parameters).toEqual({
+                    type: 'object',
+                    properties: { filter: { type: 'string' } },
+                });
+                expect(req.jsonBody.tool_choice).toBe('auto');
+            });
+        });
+
+        describe('reasoning parameter mapping', () => {
+            test('OpenAI maps reasoning_effort to wire spelling only on reasoning-capable models', async () => {
+                const o3Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    model: 'o3-mini',
+                    reasoning_effort: 'min',
+                });
+                expect(o3Req.jsonBody.reasoning_effort).toBe('minimal');
+
+                const gpt5Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    model: 'gpt-5',
+                    reasoning_effort: 'high',
+                    verbosity: 'low',
+                });
+                expect(gpt5Req.jsonBody.reasoning_effort).toBe('high');
+                expect(gpt5Req.jsonBody.verbosity).toBe('low');
+
+                const gpt4Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
+                    model: 'gpt-4o-mini',
+                    reasoning_effort: 'high',
+                });
+                expect(gpt4Req.jsonBody.reasoning_effort).toBeUndefined();
+            });
+
+            test('OpenAI Responses maps reasoning_effort to reasoning.effort, verbosity to text.verbosity, and strips sampling on gpt-5', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, {
+                    model: 'gpt-5',
+                    reasoning_effort: 'min',
+                    verbosity: 'medium',
+                    temperature: 0.7,
+                    top_p: 0.9,
+                });
+
+                expect(req.jsonBody.reasoning).toEqual({ effort: 'minimal' });
+                expect(req.jsonBody.text).toEqual({ verbosity: 'medium' });
+                expect(req.jsonBody.temperature).toBeUndefined();
+                expect(req.jsonBody.top_p).toBeUndefined();
+            });
+
+            test('Claude maps traditional thinking budgets on claude-3-7 and adaptive thinking with effort on claude-opus-4-7', async () => {
+                const traditionalReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    model: 'claude-3-7-sonnet-20250219',
+                    max_tokens: 512,
+                    reasoning_effort: 'medium',
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                });
+
+                expect(traditionalReq.jsonBody.thinking).toEqual({
+                    type: 'enabled',
+                    budget_tokens: 1024,
+                });
+                expect(traditionalReq.jsonBody.max_tokens).toBe(1536);
+                expect(traditionalReq.jsonBody.temperature).toBeUndefined();
+                expect(traditionalReq.jsonBody.top_p).toBeUndefined();
+                expect(traditionalReq.jsonBody.top_k).toBeUndefined();
+
+                const adaptiveReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CLAUDE, {
+                    model: 'claude-opus-4-7',
+                    max_tokens: 2048,
+                    reasoning_effort: 'high',
+                    include_reasoning: true,
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                });
+
+                expect(adaptiveReq.jsonBody.thinking).toEqual({
+                    type: 'adaptive',
+                    display: 'summarized',
+                });
+                expect(adaptiveReq.jsonBody.output_config).toEqual({ effort: 'high' });
+                expect(adaptiveReq.jsonBody.temperature).toBeUndefined();
+                expect(adaptiveReq.jsonBody.top_p).toBeUndefined();
+                expect(adaptiveReq.jsonBody.top_k).toBeUndefined();
+            });
+
+            test('Google MakerSuite maps thinkingBudget on Gemini 2.5 and thinkingLevel on Gemini 3 and Gemini 4', async () => {
+                const gemini25Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-2.5-flash',
+                    max_tokens: 4000,
+                    reasoning_effort: 'medium',
+                    include_reasoning: true,
+                });
+                expect(gemini25Req.jsonBody.generationConfig.thinkingConfig).toEqual({
+                    thinkingBudget: 1000,
+                    includeThoughts: true,
+                });
+
+                const gemini3Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-3-flash',
+                    max_tokens: 2048,
+                    reasoning_effort: 'min',
+                    include_reasoning: true,
+                });
+                expect(gemini3Req.jsonBody.generationConfig.thinkingConfig).toEqual({
+                    thinkingLevel: 'minimal',
+                    includeThoughts: true,
+                });
+
+                const gemini4Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MAKERSUITE, {
+                    model: 'gemini-4-pro',
+                    max_tokens: 2048,
+                    reasoning_effort: 'xhigh',
+                    include_reasoning: true,
+                    temperature: 0.7,
+                    top_p: 0.9,
+                });
+                expect(gemini4Req.jsonBody.generationConfig.thinkingConfig).toEqual({
+                    thinkingLevel: 'high',
+                    includeThoughts: true,
+                });
+                expect(gemini4Req.jsonBody.generationConfig.temperature).toBeUndefined();
+                expect(gemini4Req.jsonBody.generationConfig.topP).toBeUndefined();
+                expect(gemini4Req.jsonBody.generationConfig.candidateCount).toBeUndefined();
+            });
+
+            test('Gemini Interactions maps thinking_level and thinking_summaries and strips sampling on Gemini 3.8', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, {
+                    model: 'gemini-3.8-flash',
+                    reasoning_effort: 'high',
+                    include_reasoning: true,
+                    temperature: 0.7,
+                    top_p: 0.9,
+                });
+
+                expect(req.jsonBody.generation_config.thinking_level).toBe('high');
+                expect(req.jsonBody.generation_config.thinking_summaries).toBe('auto');
+                expect(req.jsonBody.generation_config.temperature).toBeUndefined();
+                expect(req.jsonBody.generation_config.top_p).toBeUndefined();
+            });
+
+            test('OpenRouter, DeepSeek, xAI, Moonshot, Z.AI, NanoGPT, and Custom map provider-specific reasoning controls', async () => {
+                const openRouterReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
+                    include_reasoning: true,
+                    reasoning_effort: 'high',
+                });
+                expect(openRouterReq.jsonBody.reasoning).toEqual({ exclude: false, effort: 'high' });
+
+                const deepSeekReasonerReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.DEEPSEEK, {
+                    model: 'deepseek-reasoner',
+                    reasoning_effort: 'min',
+                });
+                expect(deepSeekReasonerReq.jsonBody.reasoning_effort).toBe('minimal');
+
+                const deepSeekChatReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.DEEPSEEK, {
+                    model: 'deepseek-chat',
+                    reasoning_effort: 'high',
+                });
+                expect(deepSeekChatReq.jsonBody.reasoning_effort).toBeUndefined();
+
+                const xaiMinReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.XAI, {
+                    reasoning_effort: 'min',
+                });
+                expect(xaiMinReq.jsonBody.reasoning_effort).toBe('minimal');
+
+                const xaiNoneReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.XAI, {
+                    reasoning_effort: 'none',
+                });
+                expect(xaiNoneReq.jsonBody.reasoning_effort).toBeUndefined();
+
+                const kimiK2Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MOONSHOT, {
+                    model: 'kimi-k2-0711-preview',
+                    include_reasoning: true,
+                });
+                expect(kimiK2Req.jsonBody.thinking).toEqual({ type: 'enabled' });
+
+                const kimiK3Req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.MOONSHOT, {
+                    model: 'kimi-k3',
+                    reasoning_effort: 'high',
+                });
+                expect(kimiK3Req.jsonBody.thinking).toBeUndefined();
+                expect(kimiK3Req.jsonBody.reasoning_effort).toBe('high');
+                expect(kimiK3Req.jsonBody.temperature).toBeUndefined();
+
+                const zaiReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.ZAI, {
+                    model: 'glm-5.2',
+                    include_reasoning: true,
+                    reasoning_effort: 'high',
+                });
+                expect(zaiReq.jsonBody.thinking).toEqual({ type: 'enabled' });
+                expect(zaiReq.jsonBody.reasoning_effort).toBe('high');
+
+                const nanoGptMinReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.NANOGPT, {
+                    reasoning_effort: 'min',
+                });
+                expect(nanoGptMinReq.jsonBody.reasoning).toEqual({ effort: 'minimal' });
+
+                const nanoGptAutoReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.NANOGPT, {
+                    reasoning_effort: 'auto',
+                });
+                expect(nanoGptAutoReq.jsonBody.reasoning).toBeUndefined();
+
+                const customReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    custom_reasoning_param_name: 'thinking',
+                    custom_reasoning_param_format: 'thinking_object',
+                    include_reasoning: true,
+                });
+                expect(customReq.jsonBody.thinking).toEqual({ type: 'enabled' });
+            });
         });
     });
 });

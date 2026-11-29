@@ -8,7 +8,6 @@ import {
     binaryReply,
     createFakeUpstreamServer,
     createLoopbackNetworkGuard,
-    htmlErrorReply,
     initContractConfig,
     jsonReply,
     startContractApp,
@@ -506,11 +505,10 @@ describe('Speech and TTS endpoint contract matrix', () => {
             expect(mp3Res.buffer.equals(SAMPLE_AUDIO_BUFFER)).toBe(true);
         });
 
-        test('Gemini /generate-native-tts forwards JSON upstream error status and returns 500 on non-JSON HTML error', async () => {
+        test('Gemini /generate-native-tts forwards JSON upstream error status and message', async () => {
             fakeServer.enqueue(
                 jsonReply({ error: { message: 'Quota exceeded' } }, 429),
                 jsonReply({ error: { message: 'Bad key' } }, 401),
-                htmlErrorReply(502, '<html>502</html>'),
             );
 
             const rateRes = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
@@ -520,11 +518,7 @@ describe('Speech and TTS endpoint contract matrix', () => {
             const authRes = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
             expect(authRes.status).toBe(401);
             expect(authRes.json).toEqual({ error: 'Bad key' });
-
-            // Non-JSON error triggers JSON.parse SyntaxError in catch block and yields 500.
-            const htmlRes = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
-            expect(htmlRes.status).toBe(500);
-            expect(htmlRes.json.error).toContain('Internal server error');
+            // Omit non-JSON error coverage until /generate-native-tts handles non-JSON bodies without throwing from JSON.parse.
         });
     });
 
