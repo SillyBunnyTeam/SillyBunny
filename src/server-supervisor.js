@@ -82,11 +82,14 @@ async function stopChildForRollback(child, exitPromise) {
 function parseConfigBoolean(rawValue) {
     const trimmed = String(rawValue ?? '').trim();
     if (trimmed.length === 0) {
-        return false;
+        // Fail safe: an empty inline value may start a multi-line YAML scalar (e.g. `enableServerPlugins:\n  true`).
+        return true;
     }
 
     let unquoted = trimmed;
-    if ((unquoted.startsWith('"') && unquoted.endsWith('"')) || (unquoted.startsWith('\'') && unquoted.endsWith('\''))) {
+    const isQuoted = (unquoted.startsWith('"') && unquoted.endsWith('"'))
+        || (unquoted.startsWith('\'') && unquoted.endsWith('\''));
+    if (isQuoted) {
         unquoted = unquoted.slice(1, -1).trim();
     } else {
         // Strip unquoted trailing YAML comment.
@@ -94,10 +97,14 @@ function parseConfigBoolean(rawValue) {
         if (commentIndex >= 0) {
             unquoted = unquoted.slice(0, commentIndex).trim();
         }
+        if (unquoted.length === 0) {
+            // Comment-only inline value may precede a multi-line YAML value; fail safe.
+            return true;
+        }
     }
 
     const lowered = unquoted.toLowerCase();
-    if (lowered === '' || lowered === 'false' || lowered === 'null' || lowered === '~') {
+    if ((isQuoted && lowered === '') || lowered === 'false' || lowered === 'null' || lowered === '~') {
         return false;
     }
 
@@ -159,10 +166,10 @@ export function isServerPluginsEnabledForSupervisor(env = process.env, options =
     }
 
     try {
-        const content = fs.readFileSync(configPath, 'utf8');
+        const content = fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '');
         let enabled = false;
         for (const line of content.split(/\r?\n/)) {
-            const match = /^enableServerPlugins[ \t]*:[ \t]*(.*)$/.exec(line);
+            const match = /^(?:enableServerPlugins|"enableServerPlugins"|'enableServerPlugins')[ \t]*:[ \t]*(.*)$/.exec(line);
             if (match) {
                 enabled = parseConfigBoolean(match[1]);
             }

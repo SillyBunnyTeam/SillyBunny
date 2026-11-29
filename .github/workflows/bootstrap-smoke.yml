@@ -515,12 +515,21 @@ jobs:
             android/*
             start.sh
             server.js
+            plugins.js
             scripts/*
+            default/config.yaml
             src/middleware/launchToken.js
+            src/middleware/hostWhitelist.js
             src/server-main.js
             src/server-supervisor.js
             src/android-app-gate.js
             src/endpoints/server-admin.js
+            src/endpoints/extensions.js
+            src/plugin-loader.js
+            src/git/client.js
+            src/users.js
+            public/sw.js
+            public/scripts/extensions/quick-image-gen/index.js
             package.json
             package-lock.json
             bun.lock

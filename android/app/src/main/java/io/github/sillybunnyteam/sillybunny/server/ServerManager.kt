@@ -9,6 +9,8 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import io.github.sillybunnyteam.sillybunny.ServerService
@@ -1049,15 +1051,24 @@ class ServerManager internal constructor(
     }
 
     private fun prepareDirectories(paths: RuntimePaths) {
+        val compileCache = ProcessEnvironment.compileCacheDir(paths)
         val directories = listOf(
             paths.homeDir,
             paths.tmpDir,
             paths.statusDir,
             paths.logsDir,
-            ProcessEnvironment.compileCacheDir(paths),
+            compileCache,
         )
         for (directory in directories) {
             if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) throw IOException("directories")
+        }
+        // Keep NODE_COMPILE_CACHE owner-only (0700) regardless of process umask so start.sh always trusts it.
+        try {
+            Os.chmod(compileCache.path, 0x1c0)
+        } catch (_: ErrnoException) {
+            // Best effort: start.sh validates directory mode and falls back if unavailable.
+        } catch (_: LinkageError) {
+            // Non-Android JVM test environments without android.system.Os.
         }
     }
 

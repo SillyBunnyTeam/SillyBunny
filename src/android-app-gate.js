@@ -59,6 +59,10 @@ export async function checkAndroidAppGate(git, { ref, branch }) {
         return { blocked: false };
     }
 
+    if (typeof ref !== 'string' || ref.length === 0 || ref.startsWith('-')) {
+        throw new Error('Invalid git reference.');
+    }
+
     const installedVersion = process.env.SILLYBUNNY_ANDROID_APP_VERSION_CODE ?? '';
     const installedInteger = /^\d+$/.test(installedVersion) ? BigInt(installedVersion) : 0n;
     const installed = Number(installedInteger);
@@ -68,19 +72,52 @@ export async function checkAndroidAppGate(git, { ref, branch }) {
 
     try {
         commit = (await git.revparse([ref])).trim();
-        const value = (await git.show([`${commit}:android/min-app-version`])).trim();
-        if (/^\d+$/.test(value)) {
-            required = Number(value);
-            // Compare before numeric serialization so rounding cannot allow newer code.
-            if (BigInt(value) > installedInteger) {
-                reason = 'newer';
-            }
-        } else {
-            reason = 'invalid';
-        }
     } catch {
-        // Branches without this file predate the APK launch-token and update gates.
+        // An unresolved ref cannot be verified as compatible with the installed APK.
         reason = 'missing';
+    }
+
+    if (!reason) {
+        let treeEntry = null;
+        if (typeof git.raw === 'function') {
+            try {
+                treeEntry = (await git.raw(['ls-tree', '--name-only', commit, '--', 'android/min-app-version'])).trim();
+            } catch {
+                // Fall back to direct git.show when a test double does not stub ls-tree.
+                treeEntry = null;
+            }
+        }
+
+        if (treeEntry === '') {
+            // The commit tree genuinely omits android/min-app-version (predates APK gates).
+            reason = 'missing';
+        } else {
+            let value;
+            try {
+                value = (await git.show([`${commit}:android/min-app-version`])).trim();
+            } catch (error) {
+                if (treeEntry === 'android/min-app-version') {
+                    // The file exists in the target commit tree, so failing to read its blob on a
+                    // partial clone is a transient network/promisor failure — never poison update-blocked.json.
+                    throw new Error(`Could not read android/min-app-version for ${commit}: ${error?.message || 'git show failed'}`);
+                }
+                // Branches without this file predate the APK launch-token and update gates.
+                reason = 'missing';
+            }
+
+            if (!reason) {
+                if (/^\d+$/.test(value)) {
+                    const numeric = Number(value);
+                    required = Number.isFinite(numeric) ? numeric : Number.MAX_SAFE_INTEGER;
+                    // Compare before numeric serialization so rounding cannot allow newer code.
+                    if (BigInt(value) > installedInteger) {
+                        reason = 'newer';
+                    }
+                } else {
+                    reason = 'invalid';
+                }
+            }
+        }
     }
 
     if (!reason) {

@@ -308,12 +308,14 @@ class UpdateInstaller(
             var sessionId: Int? = null
             var session: PackageInstaller.Session? = null
             var callback: PendingIntent? = null
+            var stoppedServer = false
             store.downloadedApk = download.path
             try {
                 val params = sessionParams(length)
                 val packageInstaller = context.packageManager.packageInstaller
                 installer = packageInstaller
                 serverController.stopForUpdate()
+                stoppedServer = true
                 val createdSession = packageInstaller.createSession(params)
                 sessionId = createdSession
                 val openedSession = packageInstaller.openSession(createdSession)
@@ -343,6 +345,13 @@ class UpdateInstaller(
                     }
                 }
                 store.failInstall(sessionId)
+                if (stoppedServer) {
+                    try {
+                        serverController.resumeAfterAbandonedUpdate()
+                    } catch (_: Exception) {
+                        // Preserve the install failure even if restoring the stopped server throws.
+                    }
+                }
                 if (exception is UpdateInstallException) throw exception
                 throw UpdateInstallException(UpdateInstallFailure.SESSION_FAILED)
             } finally {

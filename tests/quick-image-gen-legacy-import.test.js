@@ -380,4 +380,34 @@ describe('Quick Image Gen legacy import question', () => {
         expect(claimWrite).toBeGreaterThanOrEqual(0);
         expect(profile.writes.findIndex(key => SYNCHRONIZED_STORE_CACHE_KEYS.includes(key))).toBeGreaterThan(claimWrite);
     });
+
+    test('does not write or match an unconfirmed claim when user handle is empty', async () => {
+        const profile = new MemoryStorage();
+        const server = createServer();
+
+        await boot(profile, server, { userHandle: '' });
+        expect(profile.getItem(CLAIM_KEY)).toBeNull();
+
+        profile.setItem(CLAIM_KEY, JSON.stringify({ id: 'empty-user-claim', user: '' }));
+        const next = await boot(profile, server, { userHandle: '' });
+        expect(next.questions).toBe(1);
+        expect(next.settings._syncCacheId).not.toBe('empty-user-claim');
+    });
+
+    test('clears unconfirmed claim and avoids duplicate SETTINGS_UPDATED readbacks when initial boot confirms the id', async () => {
+        const profile = new MemoryStorage();
+        const server = createServer();
+        let readbacksAfterBoot = null;
+        await boot(profile, server, {
+            settingsReady: true,
+            inSession: async (host) => {
+                expect(profile.getItem(CLAIM_KEY)).toBeNull();
+                const before = globalThis.fetch.mock.calls.length;
+                await host.emitSettingsUpdated();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                readbacksAfterBoot = globalThis.fetch.mock.calls.length - before;
+            },
+        });
+        expect(readbacksAfterBoot).toBe(0);
+    });
 });

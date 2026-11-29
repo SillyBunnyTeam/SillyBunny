@@ -333,10 +333,19 @@ validate_migration_source() {
     local data_root
     data_root="$(read_data_root "$migrate_from")"
     if [[ "$data_root" != /* ]]; then
-        data_root="${data_root#./}"
-        case "/$data_root/" in
-            */../*|//) die "The old config.yaml has a dataRoot outside its folder ($data_root). Set an absolute dataRoot there, then rerun." ;;
-        esac
+        local seg has_real_segment=0
+        local IFS='/'
+        for seg in $data_root; do
+            if [[ "$seg" == '..' ]]; then
+                has_real_segment=-1
+                break
+            elif [[ -n "$seg" && "$seg" != '.' ]]; then
+                has_real_segment=1
+            fi
+        done
+        if (( has_real_segment <= 0 )); then
+            die "The old config.yaml has a dataRoot outside its folder ($data_root). Set an absolute dataRoot there, then rerun."
+        fi
     fi
 }
 
@@ -418,6 +427,9 @@ clone_install() {
         git -C "$install_dir" sparse-checkout init --no-cone
         git -C "$install_dir" sparse-checkout set --no-cone '/*' '!/.github/' '!/android/' '!/assets-src/' '!/docs/' '!/output/' '!/screenshots/' '!/tests/'
         git -C "$install_dir" checkout --quiet
+        # Pre-fetch the min-app-version blob while online so offline gate checks succeed without
+        # materializing android/ in the working tree.
+        git -C "$install_dir" show 'HEAD:android/min-app-version' >/dev/null 2>&1 || true
     else
         git -c advice.detachedHead=false clone --filter=blob:none --branch "$ref" -- "$repo" "$install_dir"
     fi

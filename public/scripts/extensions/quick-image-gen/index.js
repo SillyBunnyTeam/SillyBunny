@@ -257,6 +257,7 @@ let checkWorldInfo, hostScriptModule, hostWorldInfoModule;
 let createGenerationParameters, getChatCompletionModel;
 let saveBase64AsFile, getSanitizedFilename, humanizedDateTime;
 let nativePopupModule = null;
+// SillyBunny divergence: track the active server user handle to scope unconfirmed localStorage claims.
 let getCurrentUserHandle = null;
 
 // Dialogs route through SillyTavern's Popup API once `popup.js` is imported during
@@ -1418,6 +1419,20 @@ async function confirmSyncCacheIdSaved(expectedId) {
     });
 }
 
+let unconfirmedClaimLifecycle = null;
+
+function disposeUnconfirmedClaimListener() {
+    unconfirmedClaimLifecycle?.dispose();
+    unconfirmedClaimLifecycle = null;
+}
+
+function clearConfirmedUnconfirmedClaim(id) {
+    if (safeParse(UNCONFIRMED_SYNC_CACHE_ID_KEY, null)?.id === id) {
+        localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY);
+    }
+    disposeUnconfirmedClaimListener();
+}
+
 async function retrySyncCacheIdClaim() {
     if (syncCacheIdClaimed || syncCacheIdClaimInFlight) return syncCacheIdClaimed;
     const id = getSettings()?._syncCacheId;
@@ -1428,6 +1443,7 @@ async function retrySyncCacheIdClaim() {
         if (confirmed) {
             syncCacheIdClaimed = true;
             safeSetStorage(SYNC_CACHE_ID_KEY, id);
+            try { clearConfirmedUnconfirmedClaim(id); } catch { /* next settings save retries claim cleanup */ }
             accountStorageScope = createAccountStorageScope(id);
             promptHistory = accountStorageScope
                 ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
@@ -1447,15 +1463,14 @@ async function retrySyncCacheIdClaim() {
 // the next server on this origin with the same user handle, or to this server after it loses its
 // settings, without the import question.
 function removeUnconfirmedClaimWhenSaved(id) {
+    disposeUnconfirmedClaimListener();
     const lifecycle = createLifecycleScope();
+    unconfirmedClaimLifecycle = lifecycle;
     lifecycle.subscribe(hostScriptModule?.eventSource, hostScriptModule?.event_types?.SETTINGS_UPDATED, () => {
         // SETTINGS_UPDATED has no payload and can belong to a save that started before the claim.
         void confirmSyncCacheIdSaved(id).then((confirmed) => {
             if (!confirmed) return;
-            if (safeParse(UNCONFIRMED_SYNC_CACHE_ID_KEY, null)?.id === id) {
-                localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY);
-            }
-            lifecycle.dispose();
+            clearConfirmedUnconfirmedClaim(id);
         }).catch(() => { /* the next settings save checks again */ });
     });
 }
@@ -4672,11 +4687,11 @@ async function loadSettings() {
     // server then does not get the new sync id, and without an unconfirmed claim the next boot
     // shows the caches as legacy data. A claim counts only for the server user that wrote it,
     // so that another user of this browser still gets the import question.
-    const userHandle = String(getCurrentUserHandle?.() || "");
+    const userHandle = String(getCurrentUserHandle?.() || "").trim();
     let unconfirmedCacheId = "";
     try {
         const claim = JSON.parse(localStorage.getItem(UNCONFIRMED_SYNC_CACHE_ID_KEY));
-        if (!savedCacheId && !localCacheId && claim?.user === userHandle && typeof claim.id === "string") {
+        if (!savedCacheId && !localCacheId && userHandle.length > 0 && claim?.user === userHandle && typeof claim.id === "string" && claim.id.length > 0) {
             unconfirmedCacheId = claim.id;
         }
     } catch { /* an unreadable claim is no claim */ }
@@ -4758,12 +4773,13 @@ async function loadSettings() {
     const legacySeedDeclined = hasUnownedLegacyData && !legacySeedApproved;
     const maySeedFromLocal = cacheOwnerMatches || legacySeedApproved || Boolean(unconfirmedCacheId);
     // SillyBunny divergence: write the claim before the cache writes below, because the page can
-    // close before the server confirms the id. Declined legacy data gets no claim, so that the
-    // next boot asks again.
-    if (!savedCacheId && !legacySeedDeclined && localCacheWritesAllowed
-        && safeSetStorage(UNCONFIRMED_SYNC_CACHE_ID_KEY, JSON.stringify({ id: s._syncCacheId, user: userHandle }))) {
-        removeUnconfirmedClaimWhenSaved(s._syncCacheId);
-    }
+    // close before the server confirms the id. Declined legacy data or an unknown user handle gets
+    // no claim, so that another user's data is never claimed silently.
+    const wroteUnconfirmedClaim = !savedCacheId
+        && !legacySeedDeclined
+        && localCacheWritesAllowed
+        && userHandle.length > 0
+        && safeSetStorage(UNCONFIRMED_SYNC_CACHE_ID_KEY, JSON.stringify({ id: s._syncCacheId, user: userHandle }));
     const quarantinedLegacyCacheKeys = new Set();
     let synchronizedFromServer = 0;
     let serverStoresSeeded = 0;
@@ -4920,8 +4936,22 @@ async function loadSettings() {
     }
     if (initialServerSaveSucceeded && syncCacheIdClaimed && localCachesRefreshed && !legacySeedDeclined) {
         safeSetStorage(SYNC_CACHE_ID_KEY, s._syncCacheId);
-    } else if (!localCachesRefreshed) {
-        log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        // SillyBunny divergence: remove the unconfirmed claim once the server has confirmed this id.
+        try {
+            clearConfirmedUnconfirmedClaim(s._syncCacheId);
+        } catch {
+            if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+                removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+            }
+        }
+    } else {
+        if (!localCachesRefreshed) {
+            log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        }
+        // SillyBunny divergence: subscribe for later host saves only when initial boot did not confirm the id.
+        if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+            removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+        }
     }
 }
 
@@ -12320,6 +12350,7 @@ export function teardownQuickImageGen() {
     pageLifecycleScope = null;
     lifecycleCleanupInstalled = false;
     lifecycle?.dispose();
+    disposeUnconfirmedClaimListener();
 }
 
 function installLifecycleCleanup() {
@@ -23904,6 +23935,7 @@ unregisterQuickImageGenCapability = registerExtensionCapability(extensionName, q
 
 export function deactivate() {
     abortExternalGenerationRun(activeExternalGenerationRun);
+    disposeUnconfirmedClaimListener();
     unregisterQuickImageGenCapability?.();
     unregisterQuickImageGenCapability = null;
 }

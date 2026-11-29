@@ -301,8 +301,10 @@ describePosix('Android app self-update gate with a bare upstream', () => {
         } });
         expect(result.status).toBe(0);
         expect(git(cloneDir, 'rev-parse', 'HEAD')).toBe(initialHead);
-        expect(readFileSync(path.join(statusDir, 'update-blocked.json'), 'utf8'))
-            .toBe(`{"required":null,"installed":1,"reason":"missing","upstream":"${upstream}","branch":"release"}\n`);
+        // The file exists in the target commit tree (confirmed by ls-tree), so a failed git show
+        // must still block the merge without poisoning update-blocked.json as reason="missing".
+        expect(result.stderr).toContain(`could not read android/min-app-version from '${upstream}'`);
+        expect(existsSync(path.join(statusDir, 'update-blocked.json'))).toBe(false);
     });
 
     test('leading zeroes produce decimal JSON instead of octal arithmetic', () => {
@@ -499,5 +501,40 @@ describePosix('Android app self-update gate with a bare upstream', () => {
         expect(result.status).toBe(exitCode);
         expect(result.stderr).toBe(`${optional ? 'Skipping self-update' : 'Self-update failed'}: git merge --ff-only failed.\n`);
         expect(git(cloneDir, 'rev-parse', 'HEAD')).toBe(initialHead);
+    });
+
+    test.each([[true, 0], [false, 1]])('APK transient git show failure when file exists in tree does not poison update-blocked.json (optional=%j)', (optional, exitCode) => {
+        const checked = publishMinimum('1\n');
+        const env = stubCommand('git', [
+            'if [[ "$1" == show ]]; then exit 128; fi',
+            'exec "$TEST_REAL_COMMAND" "$@"',
+        ].join('\n'));
+        const result = runUpdater({ optional, env });
+        expect(result.status).toBe(exitCode);
+        expect(result.stderr).toContain(`could not read android/min-app-version from '${checked}'`);
+        expect(existsSync(path.join(statusDir, 'update-blocked.json'))).toBe(false);
+        expect(git(cloneDir, 'rev-parse', 'HEAD')).toBe(initialHead);
+    });
+
+    test('APK optional mode passes SILLYBUNNY_GIT_LOW_SPEED_TIME to fetch, show, and merge', () => {
+        publishMinimum('1\n');
+        const traceFile = path.join(workDir, 'low-speed-trace.log');
+        const env = stubCommand('git', [
+            `printf '%s|%s=%s|%s=%s\\n' "$1" "\${GIT_CONFIG_KEY_0:-}" "\${GIT_CONFIG_VALUE_0:-}" "\${GIT_CONFIG_KEY_1:-}" "\${GIT_CONFIG_VALUE_1:-}" >> "${traceFile}"`,
+            'exec "$TEST_REAL_COMMAND" "$@"',
+        ].join('\n'));
+        const result = runUpdater({ optional: true, env: { ...env, SILLYBUNNY_GIT_LOW_SPEED_TIME: '12' } });
+        expect(result.status).toBe(0);
+        const trace = readFileSync(traceFile, 'utf8');
+        expect(trace).toContain('fetch|http.lowSpeedLimit=1024|http.lowSpeedTime=12');
+        expect(trace).toContain('show|http.lowSpeedLimit=1024|http.lowSpeedTime=12');
+        expect(trace).toContain('merge|http.lowSpeedLimit=1024|http.lowSpeedTime=12');
+    });
+
+    test('APK up-to-date path resolves local_sha even when refs are packed', () => {
+        git(cloneDir, 'pack-refs', '--all');
+        const result = runUpdater({ optional: true });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('SillyBunny is already up to date.');
     });
 });

@@ -50,5 +50,20 @@ describe('launch-token server wiring', () => {
         expect(serverEntry).toContain('./src/node-compile-cache.js');
         expect(serverEntry).toContain('enableNodeCompileCache();');
         expect(serverEntry.indexOf('enableNodeCompileCache();')).toBeLessThan(serverEntry.indexOf('./src/server-supervisor.js'));
+        expect(source).toContain('serverEvents.on(\'memory_trim\'');
+        expect(source).toContain('getDefaultStaticCompressionCache().clear();');
+        expect(source).toContain('clearFrontendManifestCache();');
+        expect(source).not.toContain('setImmediate(flushNodeCompileCache)');
+    });
+
+    test('service worker treats Android per-install *.localhost origins as loopback', () => {
+        const swSource = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+        const match = swSource.match(/const SB_IPV4_LOOPBACK_RE = [^\n]+;\n[\s\S]*?function isLoopbackHost\(hostname\) \{[\s\S]*?\n\}/);
+        expect(match).not.toBeNull();
+        const isLoopbackHost = new Function(`${match[0]}\nreturn isLoopbackHost;`)();
+        expect(isLoopbackHost('localhost')).toBe(true);
+        expect(isLoopbackHost('sb-abcdefghijklmnopqrstuvwxyz.localhost')).toBe(true);
+        expect(isLoopbackHost('127.0.0.1')).toBe(true);
+        expect(isLoopbackHost('example.com')).toBe(false);
     });
 });

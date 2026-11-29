@@ -25,6 +25,7 @@ function isSameOrigin(url) {
 function isLoopbackHost(hostname) {
     const normalized = String(hostname || '').toLowerCase();
     return normalized === 'localhost'
+        || normalized.endsWith('.localhost')
         || normalized === '::1'
         || normalized === '[::1]'
         || SB_IPV4_LOOPBACK_RE.test(normalized);

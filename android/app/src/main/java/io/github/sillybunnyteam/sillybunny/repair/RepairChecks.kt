@@ -87,10 +87,14 @@ internal object DataRoot {
 
     fun isAbsolute(root: String): Boolean = root.startsWith('/')
 
-    /** install.sh refuses a relative root whose `/<root>/` (one leading `./` removed) holds `/../` or is `//`. */
+    /**
+     * install.sh refuses a relative root that climbs above the checkout (`..`) or resolves to the checkout
+     * root itself (such as `.` or `./`), so migration never copies outside the folder or overwrites `.git/`.
+     */
     fun escapesCheckout(relative: String): Boolean {
-        val wrapped = "/${relative.removePrefix("./")}/"
-        return "/../" in wrapped || wrapped == "//"
+        val segments = relative.split('/')
+        if (segments.any { it == ".." }) return true
+        return segments.none { it.isNotEmpty() && it != "." }
     }
 
     /** `[[:space:]]` in the C locale the app runs install.sh in. */

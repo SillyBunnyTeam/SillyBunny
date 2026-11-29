@@ -128,6 +128,18 @@ describe('server supervisor', () => {
             fs.writeFileSync(ambiguousCfg, 'enableServerPlugins: *anchor\n', 'utf8');
             expect(shouldSupervise(androidEnv, { configPath: ambiguousCfg })).toBe(true);
 
+            const multilineCfg = path.join(tempDir, 'multiline.yaml');
+            fs.writeFileSync(multilineCfg, 'enableServerPlugins:\n  true\n', 'utf8');
+            expect(shouldSupervise(androidEnv, { configPath: multilineCfg })).toBe(true);
+
+            const quotedKeyCfg = path.join(tempDir, 'quoted.yaml');
+            fs.writeFileSync(quotedKeyCfg, '"enableServerPlugins": true\n', 'utf8');
+            expect(shouldSupervise(androidEnv, { configPath: quotedKeyCfg })).toBe(true);
+
+            const bomCfg = path.join(tempDir, 'bom.yaml');
+            fs.writeFileSync(bomCfg, '\uFEFFenableServerPlugins: true\n', 'utf8');
+            expect(shouldSupervise(androidEnv, { configPath: bomCfg })).toBe(true);
+
             const missingCfg = path.join(tempDir, 'missing.yaml');
             expect(shouldSupervise(androidEnv, { configPath: missingCfg })).toBe(false);
         } finally {

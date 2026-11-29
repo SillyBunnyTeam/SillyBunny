@@ -432,6 +432,8 @@ describePosix('Android bootstrap against a bare fixture upstream', () => {
         expect(git(apkTarget, 'rev-parse', '--abbrev-ref', '@{upstream}')).toBe('origin/release');
         expect(git(apkTarget, 'branch', '-r')).toContain('origin/staging');
         expect(git(apkTarget, 'tag', '-l')).toBe('');
+        // Pre-fetched into the local object store at clone time, so reads stay offline-safe even after origin is gone.
+        rmSync(bare, { recursive: true, force: true });
         expect(git(apkTarget, 'show', 'HEAD:android/min-app-version')).toBe('1');
         expect(existsSync(path.join(apkTarget, 'package.json'))).toBe(true);
         expect(existsSync(path.join(apkTarget, 'start.sh'))).toBe(true);
@@ -439,6 +441,10 @@ describePosix('Android bootstrap against a bare fixture upstream', () => {
         for (const excluded of ['.github', 'android', 'assets-src', 'docs', 'output', 'screenshots', 'tests']) {
             expect(existsSync(path.join(apkTarget, excluded))).toBe(false);
         }
+
+        // Recreate bare repo for the desktop clone check below.
+        git(workDir, 'clone', '--quiet', '--bare', seed, bare);
+        git(bare, 'config', 'uploadpack.allowFilter', 'true');
 
         const desktopTarget = path.join(workDir, 'full-desktop-install');
         const desktopResult = runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', desktopTarget, '--ref', 'release', '--use-node']);

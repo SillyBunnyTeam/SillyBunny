@@ -859,6 +859,10 @@ describe('fetching previous releases', () => {
             }, /redirected to an unusable location/],
             [{
                 [LIST_URL(1)]: () => fakeResponse(200, { body: [{ tag_name: 'v1', assets: [manifestAsset(1)] }] }),
+                [assetUrl(1)]: () => fakeResponse(302, { headers: { location: 'http://[invalid' } }),
+            }, /redirected to an unusable location/],
+            [{
+                [LIST_URL(1)]: () => fakeResponse(200, { body: [{ tag_name: 'v1', assets: [manifestAsset(1)] }] }),
                 [assetUrl(1)]: () => fakeResponse(302, { headers: { location: 'https://objects.example.test/asset?signature=private' } }),
                 'https://objects.example.test/asset?signature=private': () => fakeResponse(500),
             }, /GET https:\/\/objects\.example\.test\/asset failed: HTTP 500/],

@@ -84,32 +84,44 @@ normalize_android_version() {
 
 # SillyBunny Android app: gate the fetched code before any update decision.
 check_android_app_update() {
-    local installed required=null reason='' part branch temporary status_file
+    local installed required=null reason='' part branch temporary status_file tree_entry
     local minimum_parts=()
     local LC_ALL=C
 
     if (( behind > 0 )); then
         installed="$(normalize_android_version "${SILLYBUNNY_ANDROID_APP_VERSION_CODE:-}")" || installed=0
 
-        # NUL-delimited fields retain whitespace, detect binary input and carry git's result.
-        while IFS= read -r -d '' part; do
-            minimum_parts+=("$part")
-        done < <(if git show "$checked_upstream:android/min-app-version" 2>/dev/null; then
-            printf '\0ok\0'
-        else
-            printf '\0missing\0'
-        fi)
+        # Check tree membership locally first so a promisor/network failure on a blobless clone
+        # is never misclassified as a missing android/min-app-version file.
+        if ! tree_entry="$(git ls-tree --name-only "$checked_upstream" -- android/min-app-version 2>/dev/null)"; then
+            finish_early "could not inspect '$checked_upstream' for android/min-app-version."
+        fi
 
-        # Missing files predate the app's launch-token/update gates; never treat them as 0.
-        if [[ "${minimum_parts[${#minimum_parts[@]}-1]}" == missing ]]; then
+        if [[ "$tree_entry" != "android/min-app-version" ]]; then
             reason=missing
-        elif (( ${#minimum_parts[@]} != 2 )) || [[ ! "${minimum_parts[0]}" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ ]]; then
-            reason=invalid
         else
-            required="$(normalize_android_version "${BASH_REMATCH[1]}")"
-            if (( ${#required} > ${#installed} )) \
-                || { (( ${#required} == ${#installed} )) && [[ "$required" > "$installed" ]]; }; then
-                reason=newer
+            # NUL-delimited fields retain whitespace, detect binary input and carry git's result.
+            while IFS= read -r -d '' part; do
+                minimum_parts+=("$part")
+            done < <(if (( OPTIONAL )); then
+                GIT_CONFIG_COUNT=2 \
+                    GIT_CONFIG_KEY_0=http.lowSpeedLimit GIT_CONFIG_VALUE_0=1024 \
+                    GIT_CONFIG_KEY_1=http.lowSpeedTime GIT_CONFIG_VALUE_1="$android_low_speed_time" \
+                    git show "$checked_upstream:android/min-app-version" 2>/dev/null && printf '\0ok\0' || printf '\0fetch_error\0'
+            else
+                git show "$checked_upstream:android/min-app-version" 2>/dev/null && printf '\0ok\0' || printf '\0fetch_error\0'
+            fi)
+
+            if [[ "${minimum_parts[${#minimum_parts[@]}-1]}" == fetch_error ]]; then
+                finish_early "could not read android/min-app-version from '$checked_upstream'."
+            elif (( ${#minimum_parts[@]} != 2 )) || [[ ! "${minimum_parts[0]}" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ ]]; then
+                reason=invalid
+            else
+                required="$(normalize_android_version "${BASH_REMATCH[1]}")"
+                if (( ${#required} > ${#installed} )) \
+                    || { (( ${#required} == ${#installed} )) && [[ "$required" > "$installed" ]]; }; then
+                    reason=newer
+                fi
             fi
         fi
 
@@ -234,12 +246,16 @@ low_speed_time="${SILLYBUNNY_GIT_LOW_SPEED_TIME:-10}"
 if [[ ! "$low_speed_time" =~ ^[1-9][0-9]*$ ]]; then
     low_speed_time=10
 fi
+android_low_speed_time="${SILLYBUNNY_GIT_LOW_SPEED_TIME:-5}"
+if [[ ! "$android_low_speed_time" =~ ^[1-9][0-9]*$ ]]; then
+    android_low_speed_time=5
+fi
 
 if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]] && (( OPTIONAL )); then
     # Bound stalled mobile connections and skip fetching release tags during automatic Android cold-start checks.
     if ! GIT_CONFIG_COUNT=3 \
         GIT_CONFIG_KEY_0=http.lowSpeedLimit GIT_CONFIG_VALUE_0=1024 \
-        GIT_CONFIG_KEY_1=http.lowSpeedTime GIT_CONFIG_VALUE_1=5 \
+        GIT_CONFIG_KEY_1=http.lowSpeedTime GIT_CONFIG_VALUE_1="$android_low_speed_time" \
         GIT_CONFIG_KEY_2="remote.$upstream_remote.tagOpt" GIT_CONFIG_VALUE_2=--no-tags \
         git fetch --quiet "$upstream_remote"; then
         finish_early "could not fetch from '$upstream_remote'."
@@ -315,6 +331,19 @@ maybe_seed_release_assets() {
     "$runtime_bin" "$seed_script" --optional --repo "$REPO_DIR" --tag "$release_tag" || true
 }
 
+read_rev_counts() {
+    local target_ref="$1"
+    local counts_output=""
+
+    if ! counts_output="$(git rev-list --left-right --count "HEAD...$target_ref")"; then
+        finish_early "could not compare the local branch with its upstream."
+    fi
+    read -r ahead behind <<< "$counts_output"
+    if [[ ! "${ahead:-}" =~ ^[0-9]+$ || ! "${behind:-}" =~ ^[0-9]+$ ]]; then
+        finish_early "received an unexpected response while comparing revisions."
+    fi
+}
+
 local_sha=""
 # SillyBunny Android app: other install methods retain their existing update flow.
 if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
@@ -323,17 +352,14 @@ if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
     if [[ -n "$common_dir" && "$current_branch" != *..* ]]; then
         local_sha="$(read_loose_ref_sha "$common_dir/refs/heads/$current_branch" || true)"
     fi
+    if [[ -z "$local_sha" ]]; then
+        local_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+    fi
     if [[ -n "$local_sha" && "$local_sha" == "$checked_upstream" ]]; then
         ahead=0
         behind=0
     else
-        if ! counts_output="$(git rev-list --left-right --count "HEAD...$checked_upstream")"; then
-            finish_early "could not compare the local branch with its upstream."
-        fi
-        read -r ahead behind <<< "$counts_output"
-        if [[ ! "${ahead:-}" =~ ^[0-9]+$ || ! "${behind:-}" =~ ^[0-9]+$ ]]; then
-            finish_early "received an unexpected response while comparing revisions."
-        fi
+        read_rev_counts "$checked_upstream"
     fi
     check_android_app_update
 else
@@ -347,13 +373,7 @@ else
         fi
     fi
 
-    if ! counts_output="$(git rev-list --left-right --count 'HEAD...@{upstream}')"; then
-        finish_early "could not compare the local branch with its upstream."
-    fi
-    read -r ahead behind <<< "$counts_output"
-    if [[ ! "${ahead:-}" =~ ^[0-9]+$ || ! "${behind:-}" =~ ^[0-9]+$ ]]; then
-        finish_early "received an unexpected response while comparing revisions."
-    fi
+    read_rev_counts '@{upstream}'
 fi
 
 if (( ahead > 0 && behind > 0 )); then
@@ -376,8 +396,17 @@ before_rev="$(git rev-parse --short HEAD)"
 echo "Updating SillyBunny..."
 if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
     # A pull would refetch and could merge an unchecked commit in the Android app.
-    if ! git merge --ff-only "$checked_upstream"; then
-        finish_early "git merge --ff-only failed."
+    if (( OPTIONAL )); then
+        if ! GIT_CONFIG_COUNT=2 \
+            GIT_CONFIG_KEY_0=http.lowSpeedLimit GIT_CONFIG_VALUE_0=1024 \
+            GIT_CONFIG_KEY_1=http.lowSpeedTime GIT_CONFIG_VALUE_1="$android_low_speed_time" \
+            git merge --ff-only "$checked_upstream"; then
+            finish_early "git merge --ff-only failed."
+        fi
+    else
+        if ! git merge --ff-only "$checked_upstream"; then
+            finish_early "git merge --ff-only failed."
+        fi
     fi
 elif (( OPTIONAL )); then
     if ! git \

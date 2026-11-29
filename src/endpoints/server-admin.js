@@ -686,6 +686,38 @@ export async function installUpdateDependencies({
         await run('git', ['restore', '--', 'package-lock.json'], { cwd: directory, env }).catch(() => null);
     }
 
+    // SillyBunny: npm ci wipes node_modules/ (including .sillybunny-dependencies.json), so on Android
+    // clean npm caches, prune non-runtime artifacts, re-mark dependency state, and run server-init so
+    // the next cold boot can start offline without triggering another destructive npm ci.
+    if (env.SILLYBUNNY_ANDROID_APP === '1' && installCommand.command === 'npm' && installCommand.args.includes('ci')) {
+        const cacheTargets = [];
+        if (env.HOME) {
+            cacheTargets.push(path.join(env.HOME, '.npm'));
+        }
+        const tmpCacheBase = env.TMPDIR || (env.HOME ? path.join(env.HOME, '.cache') : '');
+        if (tmpCacheBase) {
+            cacheTargets.push(path.join(tmpCacheBase, 'npm-cache'));
+        }
+        for (const cachePath of cacheTargets) {
+            await fs.promises.rm(cachePath, { recursive: true, force: true }).catch(() => null);
+        }
+
+        const pruneScript = path.join(directory, 'scripts', 'prune-android-node-modules.js');
+        if (fs.existsSync(pruneScript)) {
+            await run(process.execPath, [pruneScript, '--node-modules', path.join(directory, 'node_modules')], { cwd: directory, env }).catch(() => null);
+        }
+
+        const dependencyStateScript = path.join(directory, 'scripts', 'dependency-state.js');
+        if (fs.existsSync(dependencyStateScript)) {
+            await run(process.execPath, [dependencyStateScript, 'mark', 'node-production'], { cwd: directory, env }).catch(() => null);
+        }
+
+        const serverInitScript = path.join(directory, 'src', 'server-init.js');
+        if (fs.existsSync(serverInitScript)) {
+            await run(process.execPath, [serverInitScript], { cwd: directory, env }).catch(() => null);
+        }
+    }
+
     return {
         command: [installCommand.command, ...installCommand.args].join(' '),
         stdout: result.stdout,
@@ -1264,7 +1296,22 @@ router.post('/branches', requireAdminMiddleware, async (_request, response) => {
     }
 });
 
+function isSafeGitBranchName(branch) {
+    if (!branch || branch.startsWith('-') || branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.')) {
+        return false;
+    }
+    if (branch === '@' || branch.includes('..') || branch.includes('@{') || branch.includes('//')) {
+        return false;
+    }
+    if (/[\u0000-\u0020\u007f~^:?*[\\]/.test(branch)) {
+        return false;
+    }
+    return !branch.split('/').some(segment => segment.length === 0 || segment.startsWith('.') || segment.endsWith('.lock'));
+}
+
 router.post('/switch-branch', requireAdminMiddleware, async (request, response) => {
+    let git = null;
+    let stashed = false;
     try {
         const branch = String(request.body?.branch ?? '').trim();
         const autoStash = Boolean(request.body?.autoStash);
@@ -1273,11 +1320,15 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
             return response.status(400).json({ error: 'Branch name is required.' });
         }
 
+        if (!isSafeGitBranchName(branch)) {
+            return response.status(400).json({ error: 'Invalid branch name.' });
+        }
+
         if (!commandExistsSync('git')) {
             return response.status(400).json({ error: 'Git is not available in this environment.' });
         }
 
-        const git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
+        git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
         const isRepo = await isGitRepository(git, hasOwnGitCheckout(serverDirectory));
 
         if (!isRepo) {
@@ -1299,6 +1350,7 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
         // Stash if needed
         if (hasLocalChanges && autoStash) {
             await git.stash(['push', '-u', '-m', `Auto-stash before switching to ${branch}`]);
+            stashed = true;
         }
 
         let branchSummary = await git.branch(['-r']);
@@ -1324,10 +1376,11 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
         // SillyBunny: gate the resolved APK branch before either checkout path.
         const androidAppGate = await checkAndroidAppGate(git, { ref: gateRef, branch: currentBranch });
         if (androidAppGate.blocked) {
-            const stashed = hasLocalChanges && autoStash;
             let stashPopWarning = null;
+            const wasStashed = stashed;
             if (stashed) {
                 stashPopWarning = await restoreAutoStash(git, { reason: 'after the Android app update gate stopped the branch switch' });
+                stashed = false;
             }
             return response.status(409).json({
                 error: 'TODO(copy)',
@@ -1336,7 +1389,7 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
                 installed: androidAppGate.installed,
                 reason: androidAppGate.reason,
                 branch,
-                stashed,
+                stashed: wasStashed,
                 stashPopWarning,
             });
         }
@@ -1361,7 +1414,9 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
 
         // Try to pop stash if we stashed
         let stashRestored = false;
-        if (hasLocalChanges && autoStash) {
+        const wasStashed = stashed;
+        if (stashed) {
+            stashed = false;
             try {
                 await git.stash(['pop']);
                 stashRestored = true;
@@ -1376,12 +1431,15 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
         response.status(202).json({
             ok: true,
             branch,
-            stashed: hasLocalChanges && autoStash,
+            stashed: wasStashed,
             stashRestored,
             restarting: true,
             message: `Switched to branch "${branch}". Restarting SillyBunny now.`,
         });
     } catch (error) {
+        if (git && stashed) {
+            await restoreAutoStash(git, { reason: 'after switching branch failed' });
+        }
         console.error('Failed to switch branch.', error);
         response.status(500).json({ error: error.message || 'Failed to switch branch.' });
     }

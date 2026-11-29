@@ -97,6 +97,7 @@ prefer_node_runtime() {
 
     # macOS and ARM platforms: Bun has high idle CPU usage (oven-sh/bun#26415)
     # Auto-switch to Node.js if available
+    # SillyBunny: fall back to uname -s when prefer_node_runtime is sourced standalone in tests.
     local os arch
     os="${HOST_OS:-$(uname -s 2>/dev/null || echo Unknown)}"
     arch="$(uname -m 2>/dev/null || echo Unknown)"
@@ -300,6 +301,7 @@ compute_boot_stamp() {
         fi
     fi
 
+    # SillyBunny: include APK versionCode in warm-boot stamp so APK runtime upgrades invalidate it.
     local android_stamp=""
     if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
         android_stamp=";apk=${SILLYBUNNY_ANDROID_APP_VERSION_CODE:-}"
@@ -500,6 +502,7 @@ run_package_install() {
     "$PACKAGE_MANAGER_CMD" "${fallback_args[@]}"
 }
 
+# SillyBunny: clear npm download caches after Android APK installs to keep app storage bounded.
 cleanup_android_npm_cache() {
     is_android_app || return 0
     [[ "$runtime_kind" == node ]] || return 0
@@ -511,95 +514,12 @@ cleanup_android_npm_cache() {
     fi
 }
 
-# SillyBunny: zero-feature-loss Android node_modules prune (keeps sillytavern-transformers active WASMs and all package.json).
+# SillyBunny: delegate Android node_modules pruning to the self-contained helper (preserves LICENSE*/NOTICE* and referenced entrypoints).
 prune_android_node_modules() {
     is_android_app || return 0
     [[ "$runtime_kind" == node ]] || return 0
-    [[ -d "$SCRIPT_DIR/node_modules" ]] || return 0
-    "$RUNTIME_CMD" -e '
-        const fs = require("node:fs");
-        const path = require("node:path");
-        const nmRoot = process.argv[1];
-        if (!nmRoot) process.exit(0);
-        const removableDirs = new Set(["docs", "test", "tests", "__tests__"]);
-        const dupOrtWasms = [
-            "ort-wasm-simd-threaded.wasm",
-            "ort-wasm-simd.wasm",
-            "ort-wasm-threaded.wasm",
-            "ort-wasm.wasm",
-        ];
-        const hasPackageJson = (dir) => {
-            let entries;
-            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return true; }
-            for (const entry of entries) {
-                if (entry.isSymbolicLink()) continue;
-                if (entry.name === "package.json") return true;
-                if (entry.isDirectory() && hasPackageJson(path.join(dir, entry.name))) return true;
-            }
-            return false;
-        };
-        const pruneDir = (dir, atPackageRoot) => {
-            let entries;
-            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-            for (const entry of entries) {
-                if (entry.isSymbolicLink()) continue;
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) {
-                    if (entry.name === "node_modules") {
-                        walkNodeModules(full);
-                        continue;
-                    }
-                    if (atPackageRoot && removableDirs.has(entry.name) && !hasPackageJson(full)) {
-                        try { fs.rmSync(full, { recursive: true, force: true }); } catch {}
-                        continue;
-                    }
-                    pruneDir(full, false);
-                } else if (entry.isFile()) {
-                    if (entry.name === "package.json") continue;
-                    if (entry.name.endsWith(".map") || /\.d\.(?:ts|mts|cts)$/.test(entry.name)) {
-                        try { fs.unlinkSync(full); } catch {}
-                    }
-                }
-            }
-        };
-        const walkNodeModules = (root) => {
-            let entries;
-            try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
-            for (const entry of entries) {
-                if (entry.isSymbolicLink() || !entry.isDirectory() || entry.name.startsWith(".")) continue;
-                const full = path.join(root, entry.name);
-                if (entry.name.startsWith("@")) {
-                    let scoped;
-                    try { scoped = fs.readdirSync(full, { withFileTypes: true }); } catch { continue; }
-                    for (const pkg of scoped) {
-                        if (!pkg.isSymbolicLink() && pkg.isDirectory()) pruneDir(path.join(full, pkg.name), true);
-                    }
-                } else {
-                    pruneDir(full, true);
-                }
-            }
-        };
-        walkNodeModules(nmRoot);
-        const transformersDist = path.join(nmRoot, "sillytavern-transformers", "dist");
-        const ortDist = path.join(nmRoot, "onnxruntime-web", "dist");
-        const activeWasmsPresent = dupOrtWasms.every((name) => {
-            try {
-                const st = fs.lstatSync(path.join(transformersDist, name));
-                return !st.isSymbolicLink() && st.isFile() && st.size > 0;
-            } catch {
-                return false;
-            }
-        });
-        if (activeWasmsPresent) {
-            for (const name of dupOrtWasms) {
-                const dup = path.join(ortDist, name);
-                try {
-                    const st = fs.lstatSync(dup);
-                    if (!st.isSymbolicLink() && st.isFile()) fs.unlinkSync(dup);
-                } catch {}
-            }
-        }
-    ' "$SCRIPT_DIR/node_modules" || true
+    [[ -d "$SCRIPT_DIR/node_modules" && -f "$SCRIPT_DIR/scripts/prune-android-node-modules.js" ]] || return 0
+    "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules" >/dev/null 2>&1 || true
 }
 
 boot_stamp_file="$SCRIPT_DIR/node_modules/.cache/.sillybunny-boot-stamp"
@@ -649,6 +569,7 @@ else
         fi
 
         run_package_install
+        # SillyBunny: reclaim Android APK cache/artifact space immediately after npm ci.
         cleanup_android_npm_cache
         prune_android_node_modules
 
@@ -720,6 +641,7 @@ export SILLYBUNNY_LAUNCHER=1
 configure_compile_cache
 
 restart_exit_code=75
+# SillyBunny: exit 77 reloads the server/supervisor in place in Android APK mode.
 supervisor_reload_exit_code=77
 server_restart_count=0
 
@@ -756,7 +678,8 @@ while true; do
         fi
     fi
 
-    if (( server_exit_code == restart_exit_code || server_exit_code == supervisor_reload_exit_code )); then
+    # SillyBunny: keep non-APK installs unchanged while allowing exit 77 reloads in APK mode.
+    if (( server_exit_code == restart_exit_code )) || { is_android_app && (( server_exit_code == supervisor_reload_exit_code )); }; then
         ((server_restart_count += 1))
         echo "Restarting SillyBunny..."
         continue

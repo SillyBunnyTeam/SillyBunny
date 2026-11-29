@@ -138,6 +138,37 @@ describe('Android app update gate', () => {
         });
     });
 
+    test('rejects flag-like git refs before calling git', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '1';
+        const git = createGit('1');
+        await expect(checkAndroidAppGate(git, { ref: '--all', branch: BRANCH })).rejects.toThrow('Invalid git reference');
+        expect(git.revparse).not.toHaveBeenCalled();
+    });
+
+    test('does not poison update-blocked.json when ls-tree confirms the file exists but promisor git.show fails', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '1';
+        process.env.SILLYBUNNY_ANDROID_APP_VERSION_CODE = '1';
+        const directory = await createTempDirectory();
+        process.env.SILLYBUNNY_ANDROID_STATUS_DIR = directory;
+        const git = {
+            ...createGit(),
+            raw: jest.fn().mockResolvedValue('android/min-app-version\n'),
+        };
+        git.show.mockRejectedValue(new Error('unable to access promisor remote'));
+
+        await expect(checkAndroidAppGate(git, { ref: REF, branch: BRANCH })).rejects.toThrow('Could not read android/min-app-version');
+        await expect(fs.readdir(directory)).resolves.toEqual([]);
+    });
+
+    test('clamps overflowingly large integer version codes to a finite JSON number', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '1';
+        process.env.SILLYBUNNY_ANDROID_APP_VERSION_CODE = '1';
+        const huge = '9'.repeat(400);
+        const result = await checkAndroidAppGate(createGit(huge), { ref: REF, branch: BRANCH });
+        expect(result).toMatchObject({ blocked: true, reason: 'newer', required: Number.MAX_SAFE_INTEGER });
+        expect(Number.isFinite(result.required)).toBe(true);
+    });
+
     test('blocks refs without an Android minimum version', async () => {
         process.env.SILLYBUNNY_ANDROID_APP = '1';
         process.env.SILLYBUNNY_ANDROID_APP_VERSION_CODE = '10';

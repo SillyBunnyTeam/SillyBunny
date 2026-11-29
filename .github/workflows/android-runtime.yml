@@ -191,6 +191,7 @@ jobs:
             size=$(stat -c %s "$dir/libnode.so")
             test "$(jq -r '[.abi, .tag, .libnode.sha256, .libnode.size] | map(tostring) | join(" ")' "$dir/node-build.json")" = "$abi $tag $sha256 $size"
             (cd "$dir" && oras push --artifact-type application/vnd.sillybunnyteam.android.node.v1 \
+              --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --export-manifest manifest.json "$repository:$tag" \
               libnode.so:application/vnd.sillybunnyteam.android.node.libnode \
               node-build.json:application/vnd.sillybunnyteam.android.node.build.v1+json)

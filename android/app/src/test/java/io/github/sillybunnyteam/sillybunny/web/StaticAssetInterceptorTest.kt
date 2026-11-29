@@ -5,6 +5,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -28,6 +29,8 @@ class StaticAssetInterceptorTest {
     private lateinit var publicDir: Path
     private lateinit var frontendDistDir: Path
     private lateinit var interceptor: StaticAssetInterceptor
+    private lateinit var bundledAppPath: String
+    private lateinit var bundledStylePath: String
 
     private val address = WebAddress(LABEL)
     private val app = address.appOrigin(PORT)
@@ -46,9 +49,11 @@ class StaticAssetInterceptorTest {
         write(checkout.resolve("data/_css/user.css"), "body { color: red; }\n")
         write(checkout.resolve("data/_webpack/lib.js"), "window.webpack = 1;\n")
 
-        // Valid static assets in public/ and dist/frontend/.
-        write(frontendDistDir.resolve("app-deadbeef.js"), "export const bundled = 1;\n")
-        write(frontendDistDir.resolve("style-1234abcd.css"), "body { margin: 0; }\n")
+        // Valid static assets in public/ and dist/frontend/ (hashed assets match their SHA-256 prefix).
+        bundledAppPath = "/frontend-assets/app-${sha256Prefix("export const bundled = 1;\n", 8)}.js"
+        bundledStylePath = "/frontend-assets/style-${sha256Prefix("body { margin: 0; }\n", 8)}.css"
+        write(frontendDistDir.resolve(bundledAppPath.removePrefix("/frontend-assets/")), "export const bundled = 1;\n")
+        write(frontendDistDir.resolve(bundledStylePath.removePrefix("/frontend-assets/")), "body { margin: 0; }\n")
         write(frontendDistDir.resolve("asset-manifest.json"), "{\"assets\":{}}\n")
         write(publicDir.resolve("scripts/main.js"), "export const main = true;\n")
         write(publicDir.resolve("scripts/helper.mjs"), "export default 42;\n")
@@ -86,14 +91,14 @@ class StaticAssetInterceptorTest {
     @Test
     fun servesAllowListedAssetsWithStrictMimeTypesAndHeaders() {
         assertServed(
-            path = "/frontend-assets/app-deadbeef.js",
+            path = bundledAppPath,
             expectedMime = "text/javascript",
             expectedEncoding = "utf-8",
             expectedCache = "public, max-age=31536000, immutable",
             expectedText = "export const bundled = 1;\n",
         )
         assertServed(
-            path = "/frontend-assets/style-1234abcd.css",
+            path = bundledStylePath,
             expectedMime = "text/css",
             expectedEncoding = "utf-8",
             expectedCache = "public, max-age=31536000, immutable",
@@ -365,6 +370,47 @@ class StaticAssetInterceptorTest {
             assertNull(intercept("/scripts/alias-user.css"))
         }
     }
+
+    @Test
+    fun rejectsCorruptHashedFrontendAssetsExtensionedDotfilesCrossOriginRefererAndPreservesSurrogatePairs() {
+        // Hashed frontend assets whose bytes do not match their filename hash must fall through to Express.
+        write(frontendDistDir.resolve("app-deadbeef.js"), "export const tampered = true;\n")
+        assertNull(intercept("/frontend-assets/app-deadbeef.js"))
+
+        // If a previously verified hashed asset is later corrupted on disk, cache invalidates and falls through.
+        val validFile = frontendDistDir.resolve(bundledAppPath.removePrefix("/frontend-assets/"))
+        assertServed(
+            path = bundledAppPath,
+            expectedMime = "text/javascript",
+            expectedEncoding = "utf-8",
+            expectedCache = "public, max-age=31536000, immutable",
+            expectedText = "export const bundled = 1;\n",
+        )
+        write(validFile, "export const corrupted = 999;\n")
+        assertNull(intercept(bundledAppPath))
+
+        // Extensioned dotfiles and dot-directories must fall through (matching express.static dotfiles: ignore).
+        write(frontendDistDir.resolve(".inputs-stamp.json"), "{\"inputsHash\":\"abc\"}")
+        write(publicDir.resolve("scripts/.hidden/secret.js"), "export const hidden = 1;")
+        assertNull(intercept("/frontend-assets/.inputs-stamp.json"))
+        assertNull(intercept("/scripts/.hidden/secret.js"))
+
+        // Cross-origin Referer without Sec-Fetch-Site must fall through; same-origin Referer stays intercepted.
+        assertNull(intercept("/scripts/main.js", headers = mapOf("Referer" to "https://openrouter.ai/auth")))
+        val sameOriginReferer = checkNotNull(
+            intercept("/scripts/main.js", headers = mapOf("Referer" to "$origin/index.html")),
+        )
+        sameOriginReferer.data.close()
+
+        // Astral Unicode surrogate pairs in unencoded segments must not corrupt into replacement characters.
+        assertEquals("/img/\uD83D\uDE00 a.png", StaticAssetInterceptor.decodePathPercent("/img/\uD83D\uDE00%20a.png"))
+    }
+
+    private fun sha256Prefix(text: String, length: Int): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .substring(0, length)
 
     private fun intercept(
         path: String,

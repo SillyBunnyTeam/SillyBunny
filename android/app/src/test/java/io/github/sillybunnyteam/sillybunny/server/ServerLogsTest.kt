@@ -155,4 +155,18 @@ class ServerLogsTest {
 
         assertEquals(listOf("one", "two"), lines)
     }
+
+    @Test
+    fun theSplitterRedactsPerInstallOriginLabelsAlongsideLaunchTokens() {
+        val token = LaunchTokens.generate()
+        val label = "sb-abcdefghijklmnopqrstuvwxyz"
+        val lines = mutableListOf<String>()
+        val splitter = RedactingLineSplitter(token) { lines += it }
+        val output = "origin http://$label.localhost:41234/ token=$token\n".toByteArray()
+
+        splitter.feed(output, output.size)
+        splitter.finish()
+
+        assertEquals(listOf("origin http://<label>.localhost:41234/ token=[REDACTED]"), lines)
+    }
 }

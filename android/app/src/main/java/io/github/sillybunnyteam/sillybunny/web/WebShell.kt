@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
+import java.util.Locale
 import java.util.WeakHashMap
 
 /**
@@ -375,20 +376,37 @@ internal class WebShell(
         val app = appOrigin
         if (view !== webView || app == null) return true
         val topLevel = isMainFrame || newWindow
+        val page = if (topLevel) view.url?.toUri() else null
         if (topLevel) {
             // The page that started it: the main frame's current document (the opener's, for a new window).
-            val page = view.url?.toUri()
             routeOpenRouter(view, url, page, app, newWindow)?.let { return it }
-            // Downloads serve the app origin only, never the OpenRouter page.
-            if (WebNavigationPolicy.isAppUrl(page, app) && attachedDownloads.handleNavigation(view, url, true, hasGesture)) {
+            // Downloads serve the app origin only, never the OpenRouter page. For popups, view.url names the
+            // main frame rather than a subframe opener, so data: popups (which carry no origin) and cross-origin
+            // blob: popups are blocked here; same-origin page exports use the transfers.js bridge instead.
+            val scheme = url.scheme?.lowercase(Locale.ROOT)
+            val blockPopupDownload = newWindow && (
+                scheme == "data" ||
+                    (scheme == "blob" && !url.toString().startsWith("blob:${app.url}/", ignoreCase = true))
+                )
+            if (!blockPopupDownload &&
+                WebNavigationPolicy.isAppUrl(page, app) &&
+                attachedDownloads.handleNavigation(view, url, true, hasGesture)
+            ) {
                 return true
             }
         }
         return when (WebNavigationPolicy.route(url, app, topLevel, hasGesture)) {
             WebRoute.InApp -> {
-                // A new window for the app origin opens in place; there is one app window.
-                if (newWindow) view.loadUrl(url.toString())
-                newWindow
+                // A new window for the app origin opens in place only when the app origin itself opened it;
+                // a cross-site page (such as OpenRouter) must not trigger an embedder-initiated view.loadUrl()
+                // that carries the SameSite=Strict launch cookie to an arbitrary app path.
+                if (newWindow) {
+                    if (WebNavigationPolicy.isAppUrl(page, app)) {
+                        view.loadUrl(url.toString())
+                    }
+                    return true
+                }
+                false
             }
             WebRoute.External -> {
                 platform.openExternal(container?.context ?: appContext, url)
@@ -727,6 +745,9 @@ internal class WebShell(
         const val RENDERER_DEATH_LIMIT = 3
         const val RENDERER_DEATH_WINDOW_MILLIS = 60_000L
 
+        // Holds an application-context-backed MutableContextWrapper only (never an Activity) and is
+        // cleared on MainActivity.onDestroy() and low-memory trim.
+        @SuppressLint("StaticFieldLeak")
         private var prewarmed: PrewarmedWebView? = null
 
         fun launchCookie(session: LaunchSession): String =
@@ -782,7 +803,6 @@ internal class WebShell(
         internal fun hasPrewarmed(platform: WebShellPlatform = AndroidWebShellPlatform): Boolean =
             prewarmed?.platform === platform
 
-        @VisibleForTesting
         internal fun discardPrewarmed() {
             val current = prewarmed ?: return
             prewarmed = null
@@ -804,8 +824,7 @@ internal class WebShell(
 
         @Suppress("DEPRECATION")
         private fun shouldTrimActiveCaches(level: Int): Boolean =
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
 
         @SuppressLint("SetJavaScriptEnabled") // The frontend is a JavaScript app; only its exact origin loads.
         private fun configureSettings(view: WebView, appContext: Context) {

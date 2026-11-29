@@ -696,6 +696,40 @@ class WebShellTest {
     }
 
     @Test
+    fun openRouterPopupTargetingArbitraryAppPathDoesNotTriggerEmbedderLoadWithLaunchCookie() {
+        loaded()
+        val opener = platform.views.single()
+        val start = "https://openrouter.ai/auth?callback_url=${Uri.encode("$origin/callback/openrouter")}"
+        assertFalse(opener.client.shouldOverrideUrlLoading(opener, FakeRequest(start, gesture = false)))
+        opener.loadUrl(start)
+        val mark = log.size
+        val transport = opener.WebViewTransport()
+        assertTrue(opener.chrome.onCreateWindow(opener, false, true, Message.obtain(Handler(Looper.getMainLooper()), 0, transport)))
+        val catcher = transport.webView as RecordingWebView
+        assertTrue(catcher.client.shouldOverrideUrlLoading(catcher, FakeRequest("$origin/csrf-token")))
+        idle()
+        assertTrue(log.since(mark).none { it.startsWith("load w1") })
+        assertTrue(log.since(mark).none { it.startsWith("open") })
+    }
+
+    @Test
+    fun dataAndCrossOriginBlobPopupsAreNotOfferedToDownloads() {
+        loaded()
+        val opener = platform.views.single()
+        downloads.takes = { true }
+
+        for (target in listOf("data:text/plain,attacker", "blob:https://evil.example/99")) {
+            val mark = log.size
+            val transport = opener.WebViewTransport()
+            assertTrue(opener.chrome.onCreateWindow(opener, false, true, Message.obtain(Handler(Looper.getMainLooper()), 0, transport)))
+            val catcher = transport.webView as RecordingWebView
+            assertTrue(catcher.client.shouldOverrideUrlLoading(catcher, FakeRequest(target)))
+            idle()
+            assertTrue(target, log.since(mark).none { it.startsWith("offer downloads") })
+        }
+    }
+
+    @Test
     fun aFixtureProviderOnALocalNameIsLetThroughTheContainment() {
         val provider = Uri.parse("http://provider.localhost:45678")
         loaded(openRouter = provider)

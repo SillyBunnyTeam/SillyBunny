@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -36,7 +37,7 @@ fun UpdateDialog(
 ) {
     if (!state.visible || state.phase == UpdatePhase.IDLE) return
     AlertDialog(
-        modifier = Modifier.semantics { testTagsAsResourceId = true },
+        modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
         onDismissRequest = onLater,
         properties = DialogProperties(dismissOnClickOutside = false),
         title = {

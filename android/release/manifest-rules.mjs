@@ -101,7 +101,7 @@ export function isWellFormedUnicode(value) {
 }
 
 // UpdateJson.strictTokens, statement for statement.
-function strictTokens(json) {
+export function strictTokens(json) {
     let index = 0;
     while (index < json.length) {
         const char = json[index++];

@@ -216,6 +216,29 @@ class UpdateInstallerTest {
     }
 
     @Test
+    fun synchronousSessionFailureResumesServerStoppedForUpdate() {
+        var stops = 0
+        var resumes = 0
+        val controller = object : ServerController {
+            override fun stopForUpdate() {
+                stops++
+            }
+
+            override fun resumeAfterAbandonedUpdate() {
+                resumes++
+            }
+        }
+        state.failAt = "write"
+        val error = assertThrows(UpdateInstallException::class.java) {
+            worker { UpdateInstaller(context, controller).install(apk, 2) }
+        }
+        assertEquals(UpdateInstallFailure.SESSION_FAILED, error.failure)
+        assertEquals(1, stops)
+        assertEquals(1, resumes)
+        assertEquals(1, state.abandons)
+    }
+
+    @Test
     fun asyncCommitCanDeliverATerminalCallbackBeforeItReturnsWithoutResurrectingState() {
         state.onCommit = {
             val callback = store.activeCallback()!!

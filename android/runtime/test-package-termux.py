@@ -110,6 +110,45 @@ class DownloadTests(ScratchTestCase):
         run.assert_not_called()
         require_tools.assert_not_called()
 
+    def test_symlink_cache_path_is_refused(self):
+        target = self.directory / 'outside.deb'
+        contents = b'pinned package contents'
+        target.write_bytes(contents)
+        destination = self.directory / 'cached.deb'
+        destination.symlink_to(target)
+        expected = hashlib.sha256(contents).hexdigest()
+        with mock.patch.object(termux, 'run') as run, mock.patch.object(termux, 'require_tools') as require_tools:
+            with self.assertRaisesRegex(ValueError, 'Refusing symlink cache path:'):
+                termux.download('https://example.invalid', 'pool/git.deb', destination, expected)
+        run.assert_not_called()
+        require_tools.assert_not_called()
+
+    def test_authenticate_release_rejects_short_validsig_without_index_error(self):
+        work = self.directory / 'auth'
+        work.mkdir()
+        inrelease = work / 'InRelease'
+        inrelease.write_text('signed', encoding='utf-8')
+        keyring_digest = termux.SIGNING_KEY_SHA256
+        key_info = f'pub:u:4096:1:1234:1700000000:::\nfpr:::::::::{termux.SIGNING_FINGERPRINT}:\n'
+
+        def fake_run(arguments, **kwargs):
+            values = [str(item) for item in arguments]
+            if values[0] == 'gpg' and '--dearmor' in values:
+                Path(values[values.index('--output') + 1]).write_bytes(b'keyring')
+                return subprocess.CompletedProcess(values, 0, stdout=b'')
+            if values[0] == 'gpg' and '--show-keys' in values:
+                return subprocess.CompletedProcess(values, 0, stdout=key_info)
+            if values[0] == 'gpgv':
+                return subprocess.CompletedProcess(values, 0, stdout=f'[GNUPG:] VALIDSIG {termux.SIGNING_FINGERPRINT}\n')
+            raise AssertionError(('unexpected command', values))
+
+        with mock.patch.object(termux, 'require_tools'), \
+                mock.patch.object(termux, 'run', side_effect=fake_run), \
+                mock.patch.object(termux, 'digest', return_value=keyring_digest), \
+                mock.patch.object(termux, 'download', return_value=inrelease):
+            with self.assertRaisesRegex(ValueError, 'SHA256-or-stronger signature'):
+                termux.authenticate_release('https://example.invalid', 'stable', work)
+
 
 class MirrorDebTests(ScratchTestCase):
     def setUp(self):

@@ -202,7 +202,7 @@ internal class RedactingLineSplitter(
     }
 
     private fun flushLine() {
-        onLine(String(line.toByteArray(), Charsets.UTF_8))
+        onLine(io.github.sillybunnyteam.sillybunny.web.WebAddress.redact(String(line.toByteArray(), Charsets.UTF_8)))
         line.reset()
         hasContent = false
     }

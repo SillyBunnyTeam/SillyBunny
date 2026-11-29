@@ -214,6 +214,11 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
         for (const job of ['android-build', 'android-sign', 'android-reattach']) {
             expect(jobs[job].steps[0]).toMatchObject({ name: 'Checkout tag', with: { 'persist-credentials': false } });
         }
+        expect(stepNamed(jobs['draft-release'], 'Checkout tag')).toMatchObject({ with: { 'persist-credentials': false } });
+        expect(jobs['draft-release'].concurrency).toEqual({
+            group: 'draft-release-android-draft',
+            'cancel-in-progress': false,
+        });
     });
 
     test('decide passes --skip-unpinned-runtime, never --allow-unpinned-runtime, and announces a skip', () => {

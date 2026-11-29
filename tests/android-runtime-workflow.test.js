@@ -151,6 +151,7 @@ describe('Android runtime workflow', () => {
         });
         const push = jobs.publish.steps.find(step => step.id === 'push').run;
         expect(push).toMatch(/oras push /);
+        expect(push).toContain('--annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"');
         expect(push).toMatch(/fetch-node\.py --audit/);
         expect(push).toMatch(/oras resolve/);
     });

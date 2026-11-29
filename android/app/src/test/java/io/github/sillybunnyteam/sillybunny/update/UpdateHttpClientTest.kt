@@ -1,7 +1,11 @@
 package io.github.sillybunnyteam.sillybunny.update
 
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,5 +189,61 @@ class UpdateHttpClientTest {
         assertFalse(file.exists())
         assertThrows(IOException::class.java) { client.download(server.url("/missing"), file, 1, "00".repeat(32)) }
         assertFalse(file.exists())
+    }
+
+    @Test
+    fun redirectsEscapeValidQueryCharactersAndWrapMalformedUriInIOException() {
+        val seen = mutableListOf<String>()
+        val httpsClient = UpdateHttpClient(
+            allowDebugLoopback = false,
+            connectTimeoutMillis = 1_000,
+            readTimeoutMillis = 1_000,
+            maxRedirects = 5,
+        ) { url ->
+            seen.add(url.toString())
+            when (url.toString()) {
+                "https://github.com/start" -> fakeConnection(
+                    url,
+                    status = 302,
+                    headers = mapOf("Location" to "https://objects.githubusercontent.com/blob?filter=a|b&arr[0]=1"),
+                )
+                "https://objects.githubusercontent.com/blob?filter=a%7Cb&arr%5B0%5D=1" -> fakeConnection(
+                    url,
+                    status = 200,
+                    body = """{"ok":true}""",
+                )
+                "https://github.com/bad-uri" -> fakeConnection(
+                    url,
+                    status = 302,
+                    headers = mapOf("Location" to "https://[::1"),
+                )
+                else -> error("Unexpected URL: $url")
+            }
+        }
+
+        assertEquals("""{"ok":true}""", httpsClient.fetchJson("https://github.com/start"))
+        assertEquals(
+            listOf(
+                "https://github.com/start",
+                "https://objects.githubusercontent.com/blob?filter=a%7Cb&arr%5B0%5D=1",
+            ),
+            seen,
+        )
+        assertThrows(IOException::class.java) { httpsClient.fetchJson("https://github.com/bad-uri") }
+    }
+
+    private fun fakeConnection(
+        url: URL,
+        status: Int,
+        headers: Map<String, String> = emptyMap(),
+        body: String = "",
+    ): HttpURLConnection = object : HttpURLConnection(url) {
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy(): Boolean = false
+        override fun getResponseCode(): Int = status
+        override fun getHeaderField(name: String?): String? =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        override fun getInputStream(): InputStream = ByteArrayInputStream(body.toByteArray(Charsets.UTF_8))
     }
 }

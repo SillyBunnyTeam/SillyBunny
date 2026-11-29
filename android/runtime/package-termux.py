@@ -164,6 +164,8 @@ def download(repository, relative, destination, sha256=None, size=None, fresh=Fa
         if size is not None and path.stat().st_size != size:
             raise ValueError(f'Size mismatch: {relative}: expected {size}, got {path.stat().st_size}')
 
+    if destination.is_symlink():
+        raise ValueError(f'Refusing symlink cache path: {destination}')
     if destination.exists() and sha256 is not None:
         verify(destination)
         print(f'Using verified cache: {relative}', flush=True)
@@ -232,7 +234,7 @@ def authenticate_release(repository, suite, work):
                     '--output', release_path, inrelease], stdout=subprocess.PIPE, text=True)
     status = [line.split()[1:] for line in verified.stdout.splitlines() if line.startswith('[GNUPG:] ')]
     signatures = [line for line in status if line[0] == 'VALIDSIG']
-    if not signatures or any(line[1] != SIGNING_FINGERPRINT or line[-1] != SIGNING_FINGERPRINT or line[8] not in ('8', '9', '10') for line in signatures):
+    if not signatures or any(len(line) < 11 or line[1] != SIGNING_FINGERPRINT or line[-1] != SIGNING_FINGERPRINT or line[8] not in ('8', '9', '10') for line in signatures):
         raise ValueError('InRelease lacks a SHA256-or-stronger signature from the pinned Termux key')
     if any(line[0] in ('BADSIG', 'ERRSIG', 'EXPKEYSIG', 'EXPSIG', 'REVKEYSIG', 'KEYREVOKED') for line in status):
         raise ValueError('InRelease signature is invalid, revoked or expired')

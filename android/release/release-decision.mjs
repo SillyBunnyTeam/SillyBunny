@@ -450,7 +450,14 @@ export async function fetchPreviousReleases({
             }
             if ([301, 302, 303, 307, 308].includes(response.status)) {
                 const location = response.headers.get('location');
-                const next = location ? new URL(location, target) : null;
+                let next = null;
+                if (location) {
+                    try {
+                        next = new URL(location, target);
+                    } catch {
+                        next = null;
+                    }
+                }
                 if (next === null || next.protocol !== 'https:') {
                     throw new ReleaseToolError(`GET ${where} redirected to an unusable location`);
                 }

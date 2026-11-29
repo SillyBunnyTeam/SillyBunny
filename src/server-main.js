@@ -56,12 +56,13 @@ import {
     FRONTEND_ASSET_PREFIX,
     FRONTEND_DIST_ROOT,
     applyFrontendAssetHeaders,
+    clearFrontendManifestCache,
     isRawFrontendRequested,
     readRewrittenFrontendHtml,
 } from './frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from './middleware/frontend-assets.js';
 // SillyBunny: dynamic compression with loopback bypass plus bounded static compressed LRU.
-import getResponseCompressionMiddleware, { createCompressedStaticMiddleware } from './middleware/response-compression.js';
+import getResponseCompressionMiddleware, { createCompressedStaticMiddleware, getDefaultStaticCompressionCache } from './middleware/response-compression.js';
 // SillyBunny: opt-in Android localhost authentication, separate from account sessions.
 import createLaunchTokenMiddleware, { LAUNCH_COOKIE_NAME } from './middleware/launchToken.js';
 import basicAuthMiddleware from './middleware/basicAuth.js';
@@ -168,6 +169,12 @@ if (launchTokenMiddleware) {
 
         response.set('Cache-Control', 'no-store');
         return response.sendStatus(204);
+    });
+
+    // SillyBunny: drop in-memory static/HTML caches when Android signals memory pressure.
+    serverEvents.on('memory_trim', () => {
+        getDefaultStaticCompressionCache().clear();
+        clearFrontendManifestCache();
     });
 }
 
@@ -810,8 +817,6 @@ async function postSetupTasks(result) {
     setupLogLevel();
     serverEvents.emit(EVENT_NAMES.SERVER_STARTED, { url: browserLaunchUrl });
     notifyServerStartup(getLoadedServerPlugins());
-    // SillyBunny: flush Node's bytecode compile cache once startup completes.
-    setImmediate(flushNodeCompileCache);
     void runDeferredStartupTasks();
 }
 

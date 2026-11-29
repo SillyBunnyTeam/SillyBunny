@@ -686,7 +686,7 @@ class ServerManagerTest {
         assertEquals(running, manager.state.value)
         assertTrue(inForeground())
         assertEquals(1, servers.size)
-        assertFalse(manager.recentLogLines().any { it.contains("restart attempt=") })
+        assertFalse(manager.recentLogLines().any { it.contains("${ServerManager.MARKER} restart attempt=") })
     }
 
     @Test

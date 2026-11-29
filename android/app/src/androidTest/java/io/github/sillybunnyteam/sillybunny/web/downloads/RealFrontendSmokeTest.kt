@@ -50,19 +50,37 @@ class RealFrontendSmokeTest {
 
     /**
      * The frontend finished starting: its context API answers and the characters are loaded. On a fresh data root
-     * the start waits for the onboarding popup (the user's name); it is accepted with the suggested name, as a user
-     * would. Plain ES5, so that it also parses on an old WebView.
+     * the start waits for SillyBunny's first-run Welcome dialog (or legacy onboarding popup); it advances through
+     * it with the suggested name and turns off Show at Startup so subsequent reloads stay unobstructed. Plain ES5,
+     * so that it also parses on an old WebView.
      */
     private fun frontendReady(view: WebView): Boolean = runCatching {
         val state = HostWeb.text(
             view,
-            "(function () { var popup = document.querySelector('dialog.popup[open] .onboarding');" +
+            "(function () {" +
+                " var host = document.querySelector('dialog.sb-dialog-host[open]:not([closing])');" +
+                " if (host) {" +
+                "  var page = host.querySelector('.sb-dialog__page:not([hidden]):not(.is-underlay):not(.is-leaving)') || host;" +
+                "  var nameInput = page.querySelector('input[type=\"text\"], input:not([type])');" +
+                "  if (nameInput && !nameInput.value) {" +
+                "   nameInput.value = 'User';" +
+                "   nameInput.dispatchEvent(new Event('input', { bubbles: true }));" +
+                "  }" +
+                "  var startupSwitch = page.querySelector('input[type=\"checkbox\"][role=\"switch\"], input[type=\"checkbox\"]');" +
+                "  if (startupSwitch && startupSwitch.checked) { startupSwitch.click(); }" +
+                "  var buttons = page.querySelectorAll('button');" +
+                "  for (var i = 0; i < buttons.length; i++) {" +
+                "   var label = (buttons[i].textContent || '').trim();" +
+                "   if (label === 'Next' || label === 'Start') { buttons[i].click(); return 'welcome'; }" +
+                "  }" +
+                " }" +
+                " var popup = document.querySelector('dialog.popup[open] .onboarding');" +
                 " var ok = popup && popup.closest('dialog.popup') && popup.closest('dialog.popup').querySelector('.popup-button-ok');" +
                 " if (ok) { ok.click(); return 'onboarding'; } var st = window.SillyTavern;" +
                 " return String(document.readyState === 'complete' && !!st && typeof st.getContext === 'function'" +
                 " && st.getContext().characters.length > 0); })()",
         )
-        if (state == "onboarding") HostWeb.note("smoke: accepted the onboarding popup")
+        if (state == "onboarding" || state == "welcome") HostWeb.note("smoke: advanced the $state dialog")
         state == "true"
     }.getOrDefault(false)
 

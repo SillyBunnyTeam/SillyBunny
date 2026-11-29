@@ -459,6 +459,31 @@ async function frontendStartupStep(name) {
         // The module graph is not loaded yet.
     }
     const shown = element => element !== null && element.getClientRects().length > 0;
+    const welcomeHost = document.querySelector('dialog.sb-dialog-host[open]:not([closing])');
+    if (welcomeHost) {
+        const activePage = welcomeHost.querySelector('.sb-dialog__page:not([hidden]):not(.is-underlay):not(.is-leaving)') ?? welcomeHost;
+        const nameInput = activePage.querySelector('input[type="text"], input:not([type])');
+        if (nameInput && !nameInput.value) {
+            nameInput.value = name;
+            nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const startupSwitch = activePage.querySelector('input[type="checkbox"][role="switch"], input[type="checkbox"]');
+        if (startupSwitch && startupSwitch.checked) {
+            startupSwitch.click();
+        }
+        const actionButton = [...activePage.querySelectorAll('button')].find(button => {
+            if (button.disabled || button.hidden || !shown(button)) {
+                return false;
+            }
+            const label = (button.textContent || '').trim();
+            return label === 'Next' || label === 'Start';
+        });
+        if (actionButton) {
+            actionButton.click();
+            state.acted = 'welcome';
+            return state;
+        }
+    }
     const onboarding = document.querySelector('dialog[open] .onboarding')?.closest('dialog') ?? null;
     if (onboarding) {
         const input = onboarding.querySelector('.popup-input');

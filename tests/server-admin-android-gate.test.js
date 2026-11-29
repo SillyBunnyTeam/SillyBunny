@@ -54,6 +54,7 @@ let fixture;
 let configDirectory;
 let invalidateVersionCache;
 let router;
+let installUpdateDependencies;
 
 function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\n' } = {}) {
     const state = {
@@ -139,6 +140,17 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
         }),
         raw: jest.fn(async args => {
             switch (args[0]) {
+                case 'ls-tree': {
+                    const commit = resolveCommit(args[2]);
+                    if (state.lsTreePresent?.[commit] !== undefined) {
+                        return state.lsTreePresent[commit] ? 'android/min-app-version\n' : '';
+                    }
+                    const value = state.minimumVersions[commit];
+                    if (value === undefined || value instanceof Error) {
+                        return '';
+                    }
+                    return 'android/min-app-version\n';
+                }
                 case 'rev-list':
                     return `${state.ahead}\t${state.behind}\n`;
                 case 'merge':
@@ -228,7 +240,7 @@ beforeAll(async () => {
     const utilModule = await import('../src/util.js');
     ({ invalidateVersionCache } = utilModule);
     utilModule.setConfigFilePath(configPath);
-    ({ router } = await import('../src/endpoints/server-admin.js'));
+    ({ router, installUpdateDependencies } = await import('../src/endpoints/server-admin.js'));
 });
 
 beforeEach(() => {
@@ -279,9 +291,18 @@ async function invoke(routePath, body = {}) {
     return response;
 }
 
+function getMutationRawCalls() {
+    return fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree');
+}
+
+function getFirstMutationRawOrder() {
+    const index = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree');
+    return index >= 0 ? fixture.git.raw.mock.invocationCallOrder[index] : undefined;
+}
+
 function expectNoCheckoutOrMerge() {
     expect(fixture.git.checkout).not.toHaveBeenCalled();
-    expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list')).toEqual([]);
+    expect(getMutationRawCalls()).toEqual([]);
 }
 
 function expectStashRoundTrip() {
@@ -293,13 +314,20 @@ function expectStashRoundTrip() {
 function expectPinnedMinimumRead(ref, commit) {
     const resolutionIndex = fixture.git.revparse.mock.calls.findIndex(([args]) => args.length === 1 && args[0] === ref);
     expect(resolutionIndex).toBeGreaterThanOrEqual(0);
-    const minimumReadIndex = fixture.git.show.mock.calls.findIndex(([args]) => args[0] !== '-s');
-    expect(minimumReadIndex).toBeGreaterThanOrEqual(0);
-    expect(fixture.git.show.mock.calls.filter(([args]) => args[0] !== '-s')).toEqual([[[`${commit}:android/min-app-version`]]]);
     const resolutionOrder = fixture.git.revparse.mock.invocationCallOrder[resolutionIndex];
-    const minimumReadOrder = fixture.git.show.mock.invocationCallOrder[minimumReadIndex];
-    expect(resolutionOrder).toBeLessThan(minimumReadOrder);
-    return { resolutionOrder, minimumReadOrder };
+    const lsTreeIndex = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] === 'ls-tree');
+    expect(lsTreeIndex).toBeGreaterThanOrEqual(0);
+    expect(fixture.git.raw.mock.calls[lsTreeIndex]).toEqual([['ls-tree', '--name-only', commit, '--', 'android/min-app-version']]);
+    const lsTreeOrder = fixture.git.raw.mock.invocationCallOrder[lsTreeIndex];
+    expect(resolutionOrder).toBeLessThan(lsTreeOrder);
+    const minimumReadIndex = fixture.git.show.mock.calls.findIndex(([args]) => args[0] !== '-s');
+    if (minimumReadIndex >= 0) {
+        expect(fixture.git.show.mock.calls.filter(([args]) => args[0] !== '-s')).toEqual([[[`${commit}:android/min-app-version`]]]);
+        const minimumReadOrder = fixture.git.show.mock.invocationCallOrder[minimumReadIndex];
+        expect(lsTreeOrder).toBeLessThan(minimumReadOrder);
+        return { resolutionOrder, minimumReadOrder };
+    }
+    return { resolutionOrder, minimumReadOrder: lsTreeOrder };
 }
 
 function getGitCalls() {
@@ -584,9 +612,9 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
-        expect(fixture.git.raw.mock.calls).toEqual(apkRawCalls);
+        expect(getMutationRawCalls()).toEqual(apkRawCalls);
         expect(fixture.git.checkout.mock.calls).toEqual(apkCheckoutCalls);
-        const checkoutOrder = fixture.git.raw.mock.invocationCallOrder[0] ?? fixture.git.checkout.mock.invocationCallOrder[0];
+        const checkoutOrder = getFirstMutationRawOrder() ?? fixture.git.checkout.mock.invocationCallOrder[0];
         expect(minimumReadOrder).toBeLessThan(checkoutOrder);
         expect(fixture.state.commit).toBe(RELEASE_UPSTREAM);
         expectStashRoundTrip();
@@ -603,11 +631,11 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
-        expect(fixture.git.raw.mock.calls).toEqual([
+        expect(getMutationRawCalls()).toEqual([
             [['checkout', '-B', LOCAL_BRANCH, RELEASE_UPSTREAM]],
             [['branch', '--set-upstream-to=origin/release', LOCAL_BRANCH]],
         ]);
-        expect(minimumReadOrder).toBeLessThan(fixture.git.raw.mock.invocationCallOrder[0]);
+        expect(minimumReadOrder).toBeLessThan(getFirstMutationRawOrder());
         expect(fixture.git.checkout).not.toHaveBeenCalled();
         expect(fixture.state.refs['origin/release']).toBe(MOVED_UPSTREAM);
         expect(fixture.state.commit).toBe(RELEASE_UPSTREAM);
@@ -798,11 +826,11 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ ok: true, branch: targetBranch, stashed: true, stashRestored: true, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead(remoteRef, remoteCommit);
-        expect(fixture.git.raw.mock.calls).toEqual([
+        expect(getMutationRawCalls()).toEqual([
             [['checkout', '-b', targetBranch, remoteCommit]],
             [['branch', `--set-upstream-to=${remoteRef}`, targetBranch]],
         ]);
-        expect(minimumReadOrder).toBeLessThan(fixture.git.raw.mock.invocationCallOrder[0]);
+        expect(minimumReadOrder).toBeLessThan(getFirstMutationRawOrder());
         expect(fixture.git.checkout).not.toHaveBeenCalled();
         expect(fixture.state.refs[remoteRef]).toBe(MOVED_UPSTREAM);
         expect(fixture.state.commit).toBe(remoteCommit);
@@ -823,10 +851,10 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('refs/heads/release', LOCAL_BRANCH_COMMIT);
-        expect(fixture.git.raw.mock.calls).toEqual([
+        expect(getMutationRawCalls()).toEqual([
             [['checkout', '-B', 'release', LOCAL_BRANCH_COMMIT]],
         ]);
-        expect(minimumReadOrder).toBeLessThan(fixture.git.raw.mock.invocationCallOrder[0]);
+        expect(minimumReadOrder).toBeLessThan(getFirstMutationRawOrder());
         expect(fixture.git.checkout).not.toHaveBeenCalled();
         expect(fixture.state.refs['refs/heads/release']).toBe(MOVED_UPSTREAM);
         expect(fixture.state.commit).toBe(LOCAL_BRANCH_COMMIT);
@@ -834,6 +862,87 @@ describe('server admin Android branch-switch gate', () => {
         expectStashRoundTrip();
         expect(response.listenerCount('finish')).toBe(1);
     });
+
+    test.each(['--help', '-B', 'bad..branch', 'branch@{0}', 'foo.lock'])('/switch-branch rejects unsafe branch name %j with 400 before touching git', async badBranch => {
+        const statusPath = enableStatusFile();
+        fixture = createRepository({ dirty: true, required: '1\n' });
+
+        const response = await invoke('/switch-branch', { branch: badBranch, autoStash: true });
+
+        expect(response.statusCode).toBe(400);
+        expect(fixture.git.status).not.toHaveBeenCalled();
+        expect(fixture.git.stash).not.toHaveBeenCalled();
+        expect(fs.existsSync(statusPath)).toBe(false);
+    });
+
+    test('/switch-branch restores auto-stash when checkout throws', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        const origRaw = fixture.git.raw.getMockImplementation();
+        fixture.git.raw.mockImplementation(async args => {
+            if (args[0] === 'checkout') {
+                throw new Error('checkout failed');
+            }
+            return origRaw(args);
+        });
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(500);
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(false);
+        expect(fixture.state.dirty).toBe(true);
+    });
+
+    test('/switch-branch restores auto-stash without writing update-blocked.json when promisor git.show fails on an existing file', async () => {
+        const statusPath = enableStatusFile();
+        fixture = createRepository({ dirty: true, required: new Error('promisor fetch failed') });
+        fixture.state.lsTreePresent = { [RELEASE_UPSTREAM]: true };
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(500);
+        expect(fs.existsSync(statusPath)).toBe(false);
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(false);
+    });
+});
+
+test('installUpdateDependencies cleans npm caches, prunes node_modules, marks dependency-state, and runs server-init on Android', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-android-post-ci-'));
+    const homeDir = path.join(dir, 'home');
+    const tmpDir = path.join(dir, 'tmp');
+    tempDirectories.push(dir);
+    fs.mkdirSync(path.join(homeDir, '.npm'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'npm-cache'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package-lock.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'scripts', 'prune-android-node-modules.js'), '');
+    fs.writeFileSync(path.join(dir, 'scripts', 'dependency-state.js'), '');
+    fs.writeFileSync(path.join(dir, 'src', 'server-init.js'), '');
+    const calls = [];
+    const run = jest.fn(async (cmd, args) => {
+        calls.push([cmd, args]);
+        return { stdout: '', stderr: '' };
+    });
+
+    await installUpdateDependencies({
+        directory: dir,
+        platform: 'linux',
+        env: { SILLYBUNNY_ANDROID_APP: '1', HOME: homeDir, TMPDIR: tmpDir },
+        bunRuntime: false,
+        commandExists: cmd => cmd === 'npm',
+        run,
+    });
+
+    expect(fs.existsSync(path.join(homeDir, '.npm'))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, 'npm-cache'))).toBe(false);
+    expect(calls).toEqual([
+        ['npm', ['ci', '--no-audit', '--no-fund', '--omit=dev']],
+        [process.execPath, [path.join(dir, 'scripts', 'prune-android-node-modules.js'), '--node-modules', path.join(dir, 'node_modules')]],
+        [process.execPath, [path.join(dir, 'scripts', 'dependency-state.js'), 'mark', 'node-production']],
+        [process.execPath, [path.join(dir, 'src', 'server-init.js')]],
+    ]);
 });
 
 test.each(['/update', '/switch-branch'])('%s reads APK mode and installed version for every request', async route => {

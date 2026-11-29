@@ -1279,16 +1279,76 @@ describe('smoke-steps: the WebView and the frontend', () => {
     test('settleFrontend answers the startup prompts until the booted frontend stays quiet', async () => {
         const page = startupPage([
             { ready: false, preloader: true, acted: null },
+            { ready: false, preloader: false, acted: 'welcome' },
+            { ready: false, preloader: false, acted: 'welcome' },
+            { ...booted, acted: 'welcome' },
             { ...booted, acted: 'popup' },
             { ...booted, acted: 'onboarding' },
             booted,
             { ...booted, acted: 'wizard' },
             booted,
         ]);
-        await expect(settleFrontend(page, { intervalMs: 1 })).resolves.toEqual({ answered: ['popup', 'onboarding', 'wizard'] });
+        await expect(settleFrontend(page, { intervalMs: 1 })).resolves.toEqual({ answered: ['welcome', 'welcome', 'welcome', 'popup', 'onboarding', 'wizard'] });
         // Five quiet polls in a row after the last answer; the quiet poll before the wizard does not count.
-        expect(page.names).toHaveLength(10);
+        expect(page.names).toHaveLength(13);
         expect(new Set(page.names)).toEqual(new Set(['Smoke Tester']));
+    });
+
+    test('frontendStartupStep advances SillyBunny 3-page Welcome dialog and turns off Show at Startup', async () => {
+        const stepsSource = fs.readFileSync(new URL('./android-smoke/smoke-steps.js', import.meta.url), 'utf8');
+        const match = stepsSource.match(/async function frontendStartupStep\(name\) \{[\s\S]*?\n\}/);
+        expect(match).not.toBeNull();
+        // Run the extracted DOM logic against a lightweight fake Welcome dialog across all 3 pages.
+        const pageState = { step: 0, enteredName: '', showAtStartup: true, closed: false };
+        const makeButton = (label, onClick) => ({
+            disabled: false,
+            hidden: false,
+            textContent: label,
+            getClientRects: () => [{ width: 40, height: 20 }],
+            click: onClick,
+        });
+        const nameInput = {
+            value: '',
+            dispatchEvent: () => { pageState.enteredName = nameInput.value; },
+        };
+        const startupSwitch = {
+            checked: true,
+            click: () => { startupSwitch.checked = !startupSwitch.checked; pageState.showAtStartup = startupSwitch.checked; },
+        };
+        const activePage = {
+            querySelector: (sel) => {
+                if (pageState.step === 1 && sel.includes('input[type="text"]')) return nameInput;
+                if (pageState.step === 2 && sel.includes('checkbox')) return startupSwitch;
+                return null;
+            },
+            querySelectorAll: (sel) => {
+                if (sel !== 'button') return [];
+                if (pageState.step === 0) return [makeButton('Next', () => { pageState.step = 1; })];
+                if (pageState.step === 1) return [makeButton('Next', () => { pageState.step = 2; })];
+                return [makeButton('Start', () => { pageState.closed = true; })];
+            },
+        };
+        const fakeDocument = {
+            getElementById: () => null,
+            querySelector: (sel) => {
+                if (!pageState.closed && sel.includes('sb-dialog-host')) {
+                    return { querySelector: () => activePage };
+                }
+                return null;
+            },
+            querySelectorAll: () => [],
+        };
+        const stepFn = new Function('document', 'Event', 'pageState', `return (${match[0].replace(/try \{[\s\S]*?catch \{\s*\/\/ The module graph is not loaded yet\.\s*\}/, 'state.ready = pageState.step >= 2;')});`)(fakeDocument, class FakeEvent {}, pageState);
+
+        expect(await stepFn('Smoke Tester')).toEqual({ preloader: false, ready: false, acted: 'welcome' });
+        expect(pageState.step).toBe(1);
+        expect(await stepFn('Smoke Tester')).toEqual({ preloader: false, ready: false, acted: 'welcome' });
+        expect(pageState.step).toBe(2);
+        expect(pageState.enteredName).toBe('Smoke Tester');
+        expect(await stepFn('Smoke Tester')).toEqual({ preloader: false, ready: true, acted: 'welcome' });
+        expect(pageState.showAtStartup).toBe(false);
+        expect(pageState.closed).toBe(true);
+        expect(await stepFn('Smoke Tester')).toEqual({ preloader: false, ready: true, acted: null });
     });
 
     test('settleFrontend counts a failed look, a preloader or a missing APP_READY as not settled', async () => {

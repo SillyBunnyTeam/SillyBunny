@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URISyntaxException
 import java.net.URL
 import java.net.URLConnection
 import java.nio.ByteBuffer
@@ -140,9 +141,16 @@ class UpdateHttpClient internal constructor(
                 val status = connection.responseCode
                 if (status in setOf(301, 302, 303, 307, 308)) {
                     if (redirects++ >= maxRedirects) throw IOException()
-                    val location = connection.getHeaderField("Location") ?: throw IOException()
-                    if (location.length > MAX_URL_LENGTH) throw IOException()
-                    val next = validatedUrl(current.toURI().resolve(URI(location)).toString())
+                    val location = connection.getHeaderField("Location")?.trim() ?: throw IOException()
+                    if (location.isEmpty() || location.length > MAX_URL_LENGTH) throw IOException()
+                    val resolved = try {
+                        current.toURI().resolve(URI(escapeForUri(location))).toString()
+                    } catch (_: URISyntaxException) {
+                        throw IOException()
+                    } catch (_: IllegalArgumentException) {
+                        throw IOException()
+                    }
+                    val next = validatedUrl(resolved)
                     if (!redirectAllowed(current.toString(), next.toString())) throw IOException()
                     onRedirect?.invoke(next.toString())
                     current = next
@@ -162,7 +170,11 @@ class UpdateHttpClient internal constructor(
         if (value.length !in 1..MAX_URL_LENGTH || value.any { it.code <= 0x20 || it.code == 0x7f || it == '\\' }) {
             throw IOException()
         }
-        val uri = URI(value)
+        val uri = try {
+            URI(escapeForUri(value))
+        } catch (_: URISyntaxException) {
+            throw IOException()
+        }
         if (!uri.isAbsolute || uri.host.isNullOrEmpty() || uri.rawUserInfo != null || uri.rawFragment != null ||
             uri.port != -1 && uri.port !in 1..65_535
         ) throw IOException()
@@ -180,5 +192,25 @@ class UpdateHttpClient internal constructor(
 
     private companion object {
         const val MAX_URL_LENGTH = 8_192
+        const val URI_ESCAPED = "|^{}`[]\"<>"
+        const val HEX = "0123456789ABCDEF"
+
+        /** Percent-encodes HTTP-valid path/query characters that `java.net.URI` rejects. */
+        fun escapeForUri(value: String): String {
+            val authority = value.indexOf("://").let { if (it < 0) 0 else it + 3 }
+            val rest = value.indexOfAny(charArrayOf('/', '?', '#'), authority).let { if (it < 0) value.length else it }
+            if ((rest until value.length).none { value[it] in URI_ESCAPED }) return value
+            return buildString(value.length + 16) {
+                append(value, 0, rest)
+                for (index in rest until value.length) {
+                    val char = value[index]
+                    if (char in URI_ESCAPED) {
+                        append('%').append(HEX[char.code shr 4]).append(HEX[char.code and 0xf])
+                    } else {
+                        append(char)
+                    }
+                }
+            }
+        }
     }
 }

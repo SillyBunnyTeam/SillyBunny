@@ -61,10 +61,10 @@ class RepairChecksTest {
 
     @Test
     fun onlyRelativeRootsTheInstallerRefusesEscapeTheCheckout() {
-        for (root in listOf("data/../x", "../x", "./../x", "./", "a/..", "data/../../elsewhere")) {
+        for (root in listOf("data/../x", "../x", "./../x", "./", ".", "./.", ".//", "a/..", "data/../../elsewhere")) {
             assertTrue(root, DataRoot.escapesCheckout(root))
         }
-        for (root in listOf("./data", "data", ".", "a..b", "././x", "data/..x", "...", "data/nested")) {
+        for (root in listOf("./data", "data", "a..b", "././x", "data/..x", "...", "data/nested")) {
             assertFalse(root, DataRoot.escapesCheckout(root))
         }
         assertTrue(DataRoot.isAbsolute("/abs"))

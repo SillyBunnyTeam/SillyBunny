@@ -43,13 +43,12 @@ describe('Android app script sources', () => {
         expect(launcherSource).toContain('supervisor_reload_exit_code=77');
     });
 
-    test('prune_android_node_modules removes only dead files and duplicate ORT WASMs without touching package.json', () => {
+    test('prune_android_node_modules delegates to scripts/prune-android-node-modules.js and preserves package.json, entrypoints, and LICENSE files', () => {
         const pruneFn = extractShellFunction(launcherSource, 'prune_android_node_modules');
-        const scriptMatch = pruneFn.match(/"\$RUNTIME_CMD" -e '([\s\S]*?)' "\$SCRIPT_DIR\/node_modules"/);
-        expect(scriptMatch).not.toBeNull();
-        const inlineScript = scriptMatch[1];
+        expect(pruneFn).toContain('"$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules"');
+        const pruneScript = path.join(repoRoot, 'scripts', 'prune-android-node-modules.js');
 
-        const runPrune = (nmDir) => spawnSync(process.execPath, ['-e', inlineScript, nmDir], {
+        const runPrune = (nmDir) => spawnSync(process.execPath, [pruneScript, '--node-modules', nmDir], {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
         });
@@ -62,6 +61,7 @@ describe('Android app script sources', () => {
         ];
         const tempRoot = mkdtempSync(path.join(tmpdir(), 'sb-android-prune-'));
         try {
+            writeFileSync(path.join(tempRoot, 'package.json'), '{"name":"sillybunny"}\n');
             const nm = path.join(tempRoot, 'node_modules');
             const write = (rel, content = 'x') => {
                 const target = path.join(nm, rel);
@@ -77,8 +77,11 @@ describe('Android app script sources', () => {
             const deadDmts = write('sample-pkg/dist/index.d.mts', 'export {};');
             const deadDcts = write('sample-pkg/dist/index.d.cts', 'export {};');
             const deadDocs = write('sample-pkg/docs/guide.md', '# guide');
+            const keepDocsLicense = write('sample-pkg/docs/LICENSE', 'MIT\n');
             const deadTest = write('sample-pkg/test/spec.js', 'test');
             const keepTestWithPkg = write('pkg-with-test-pkg/test/package.json', '{"type":"module"}\n');
+            const keepReferencedTest = write('pkg-with-test-main/package.json', '{"name":"pkg-with-test-main","main":"./test/entry.js"}\n');
+            const keepReferencedEntry = write('pkg-with-test-main/test/entry.js', 'module.exports = 1;\n');
             const deadScopedTests = write('@scope/lib/tests/a.js', 'test');
             const keepScopedPkg = write('@scope/lib/package.json', '{"name":"@scope/lib"}\n');
 
@@ -95,6 +98,9 @@ describe('Android app script sources', () => {
             expect(existsSync(keepIndexJs)).toBe(true);
             expect(existsSync(keepScopedPkg)).toBe(true);
             expect(existsSync(keepTestWithPkg)).toBe(true);
+            expect(existsSync(keepDocsLicense)).toBe(true);
+            expect(existsSync(keepReferencedTest)).toBe(true);
+            expect(existsSync(keepReferencedEntry)).toBe(true);
             expect(existsSync(keepOrtJs)).toBe(true);
             expect(existsSync(deadMap)).toBe(false);
             expect(existsSync(deadDts)).toBe(false);

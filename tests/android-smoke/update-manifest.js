@@ -4,16 +4,25 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// A port of android/app/src/main/java/io/github/sillybunnyteam/sillybunny/update/UpdateManifest.kt
-// (UpdateManifestParser + UpdateJson), ApkVerifier.normalizeFingerprint and the URL rules of
-// UpdateHttpClient.validatedUrl. Keep them in step: generated manifests are only useful if the app
-// accepts them.
+import {
+    isAbiName,
+    isManifestText,
+    isSafeAssetName,
+    isSha256,
+    isWellFormedUnicode,
+    MAX_APK_BYTES,
+    MAX_MANIFEST_BYTES,
+    normalizeFingerprint as normalizeFingerprintHex,
+    strictTokens,
+} from '../../android/release/manifest-rules.mjs';
+
+// Shares primitive validators with android/release/manifest-rules.mjs and keeps the app's
+// per-field rejection reason codes for smoke fixture checks alongside UpdateHttpClient URL rules.
 
 export const MANIFEST_NAME = 'android-update.json';
 export const RELEASES_INDEX_NAME = 'releases.json';
-export const MAX_APK_BYTES = 300 * 1024 * 1024;
+export { isSafeAssetName, isSha256, MAX_APK_BYTES, MAX_MANIFEST_BYTES };
 export const MAX_ASSETS = 16;
-export const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 export const MAX_URL_LENGTH = 8_192;
 
 const MAX_DEPTH = 32;
@@ -25,15 +34,8 @@ const ANDROID_LITERAL_LIMIT = 1_024;
 const LONG_MAX = 9223372036854775807n;
 const INT_MAX = 2147483647n;
 
-const HEX_64 = /^[0-9a-fA-F]{64}$/;
-const COLON_FINGERPRINT = /^(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2}$/;
-const ABI_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const ASSET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,191}\.apk$/;
 const POSITIVE_INTEGER = /^[1-9][0-9]*$/;
-const JSON_NUMBER = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
 const NUMBER_TOKEN = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
-// Kotlin's Char.isWhitespace(): Unicode space, line and paragraph separators plus the ASCII controls.
-const KOTLIN_BLANK = /^[\t\n\u000b\f\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]*$/u;
 
 /** A JSON number kept as its literal, like UpdateJson.Number. */
 class JsonNumber {
@@ -55,80 +57,6 @@ class Rejection extends Error {}
 
 function reject(reason) {
     throw new Rejection(reason);
-}
-
-function validUnicode(value) {
-    for (let index = 0; index < value.length; index++) {
-        const code = value.charCodeAt(index);
-        if (code >= 0xd800 && code <= 0xdbff) {
-            const next = value.charCodeAt(index + 1);
-            if (!(next >= 0xdc00 && next <= 0xdfff)) {
-                return false;
-            }
-            index++;
-        } else if (code >= 0xdc00 && code <= 0xdfff) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/** UpdateJson.strictTokens: refuses escapes and literals that Android's strict reader would still accept. */
-function strictTokens(json) {
-    let index = 0;
-    while (index < json.length) {
-        const char = json[index++];
-        if (' \t\r\n{}[]:,'.includes(char)) {
-            continue;
-        }
-        if (char === '"') {
-            let closed = false;
-            while (index < json.length) {
-                const next = json[index++];
-                if (next.charCodeAt(0) < 0x20) {
-                    return false;
-                }
-                if (next === '"') {
-                    closed = true;
-                    break;
-                }
-                if (next === '\\') {
-                    if (index >= json.length) {
-                        return false;
-                    }
-                    const escape = json[index++];
-                    if (escape === 'u') {
-                        if (index + 4 > json.length) {
-                            return false;
-                        }
-                        for (let count = 0; count < 4; count++) {
-                            if (!'0123456789abcdefABCDEF'.includes(json[index++])) {
-                                return false;
-                            }
-                        }
-                    } else if (!'"\\/bfnrt'.includes(escape)) {
-                        return false;
-                    }
-                }
-            }
-            if (!closed) {
-                return false;
-            }
-            continue;
-        }
-        if (!'-0123456789tfn'.includes(char)) {
-            return false;
-        }
-        const start = index - 1;
-        while (index < json.length && !' \t\r\n{}[]:,'.includes(json[index])) {
-            index++;
-        }
-        const literal = json.slice(start, index);
-        if (literal !== 'true' && literal !== 'false' && literal !== 'null' && !JSON_NUMBER.test(literal)) {
-            return false;
-        }
-    }
-    return true;
 }
 
 /** A strict JSON reader that keeps number literals and refuses duplicate names, like UpdateJson.readValue. */
@@ -187,7 +115,7 @@ class StrictJsonReader {
                     reject('json.limits');
                 }
                 const name = this.readString();
-                if (name.length > 256 || !validUnicode(name) || values.has(name)) {
+                if (name.length > 256 || !isWellFormedUnicode(name) || values.has(name)) {
                     reject('json.name');
                 }
                 this.expect(':');
@@ -226,7 +154,7 @@ class StrictJsonReader {
         }
         if (char === '"') {
             const value = this.readString();
-            if (!validUnicode(value)) {
+            if (!isWellFormedUnicode(value)) {
                 reject('json.unicode');
             }
             return value;
@@ -300,28 +228,8 @@ function parseStrictJson(json) {
  * @returns {Buffer|null} Bytes.
  */
 export function normalizeFingerprint(value) {
-    if (typeof value !== 'string' || (!HEX_64.test(value) && !COLON_FINGERPRINT.test(value))) {
-        return null;
-    }
-    return Buffer.from(value.replaceAll(':', ''), 'hex');
-}
-
-/**
- * UpdateManifestParser.isSafeAssetName.
- * @param {string} name Asset name.
- * @returns {boolean} True when the app accepts the name.
- */
-export function isSafeAssetName(name) {
-    return typeof name === 'string' && ASSET_NAME.test(name) && !name.includes('..');
-}
-
-/**
- * UpdateManifestParser.isSha256.
- * @param {string} value Hex digest.
- * @returns {boolean} True for 64 hex characters.
- */
-export function isSha256(value) {
-    return typeof value === 'string' && HEX_64.test(value);
+    const hex = normalizeFingerprintHex(value);
+    return hex === null ? null : Buffer.from(hex, 'hex');
 }
 
 function positiveLong(map, key) {
@@ -331,16 +239,7 @@ function positiveLong(map, key) {
 
 function text(map, key, maxLength) {
     const value = map.get(key);
-    if (typeof value !== 'string' || value.length < 1 || value.length > maxLength || KOTLIN_BLANK.test(value)) {
-        return null;
-    }
-    for (let index = 0; index < value.length; index++) {
-        const code = value.charCodeAt(index);
-        if (code < 0x20 || code === 0x7f) {
-            return null;
-        }
-    }
-    return value;
+    return isManifestText(value, maxLength) ? value : null;
 }
 
 function toNumber(value) {
@@ -352,7 +251,7 @@ function parseManifestValue(root, abi, sdk) {
         reject('root');
     }
     // The device SDK is a Kotlin Int.
-    if (!Number.isInteger(sdk) || sdk <= 0 || sdk > Number(INT_MAX) || typeof abi !== 'string' || !ABI_NAME.test(abi)) {
+    if (!Number.isInteger(sdk) || sdk <= 0 || sdk > Number(INT_MAX) || !isAbiName(abi)) {
         reject('device');
     }
     if (positiveLong(root, 'schema') !== 1n) {
@@ -386,7 +285,7 @@ function parseManifestValue(root, abi, sdk) {
     let selected = null;
     const names = new Set();
     for (const [key, value] of assets) {
-        if (!ABI_NAME.test(key)) {
+        if (!isAbiName(key)) {
             reject(`assets.${key}`);
         }
         if (!(value instanceof Map)) {
@@ -823,7 +722,7 @@ export async function writeUpdateFixture({
     const sources = Object.entries(apks ?? {});
     for (const [abi] of sources) {
         // Asset file names are built from the ABI, so refuse an unsafe one before it reaches a path.
-        if (!ABI_NAME.test(abi)) {
+        if (!isAbiName(abi)) {
             throw new Error(`Invalid update manifest: assets.${abi}`);
         }
     }
