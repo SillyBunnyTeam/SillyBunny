@@ -1,5 +1,4 @@
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- Jest unit contracts for server caching, compression, whitelist, and boot markers. */
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -44,6 +43,7 @@ import { setPublicAssetHeaders } from '../src/middleware/frontend-assets.js';
 import getWebpackServeMiddleware from '../src/middleware/webpack-serve.js';
 import { setConfigFilePath } from '../src/util.js';
 import { createCard, createCardFile, createSpriteFile, createWorldFile } from './fixtures/managed-content/fixture-builder.js';
+import { canCreateFileSymlinks, createDirectoryLink } from './util/platform-capabilities.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
@@ -349,10 +349,10 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
             writeFile(path.join(base, 'style.css'), 'body { color: red; }\n');
             writeFile(path.join(base, 'lib', 'nested', 'helper.js'), 'export const helper = 1;\n');
         }
-        fs.symlinkSync(path.join(outside, 'linked-source'), path.join(thirdParty, 'linked-global'), 'dir');
-        fs.symlinkSync(path.join(outside, 'linked-source'), path.join(userExtensions, 'linked-user'), 'dir');
+        createDirectoryLink(path.join(outside, 'linked-source'), path.join(thirdParty, 'linked-global'));
+        createDirectoryLink(path.join(outside, 'linked-source'), path.join(userExtensions, 'linked-user'));
         // A link back to its own folder must end the walk, not loop it.
-        fs.symlinkSync(path.join(thirdParty, 'global-ext'), path.join(thirdParty, 'global-ext', 'loop'), 'dir');
+        createDirectoryLink(path.join(thirdParty, 'global-ext'), path.join(thirdParty, 'global-ext', 'loop'));
 
         const idOf = () => computeContentBootId({ rootDir: root, dataRoot });
         const baseline = idOf();
@@ -385,18 +385,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
     });
 
     describe('extension walk stays inside the extension and is bounded', () => {
-        const canCreateSymlinks = (() => {
-            const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-symlink-probe-'));
-            try {
-                fs.symlinkSync(probeDir, path.join(probeDir, 'link'), 'dir');
-                return true;
-            } catch {
-                return false;
-            } finally {
-                fs.rmSync(probeDir, { recursive: true, force: true });
-            }
-        })();
-        const describeWithSymlinks = canCreateSymlinks ? describe : describe.skip;
+        const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.skip;
 
         const earlier = new Date('2026-01-01T00:00:00Z');
         let editCount = 0;
@@ -435,7 +424,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
                     }
                 }
             }
-            fs.symlinkSync(tree, path.join(tree, 'a', 'loop-back'), 'dir');
+            createDirectoryLink(tree, path.join(tree, 'a', 'loop-back'));
             return tree;
         }
 
@@ -455,12 +444,12 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
 
         const isInside = (candidate, directory) => candidate === directory || candidate.startsWith(directory + path.sep);
 
-        describeWithSymlinks('with symbolic links', () => {
+        describeWithFileSymlinks('with symbolic links', () => {
             test('never reads through a symlink found inside an extension, so a link to a large tree costs nothing', () => {
                 const { root, dataRoot, thirdParty } = makeServerRoot();
                 const outside = makeLargeTree();
                 const extension = writeExtension(thirdParty, 'linking-ext');
-                fs.symlinkSync(outside, path.join(extension, 'link'), 'dir');
+                createDirectoryLink(outside, path.join(extension, 'link'));
                 fs.symlinkSync(path.join(outside, 'a', 's0', 'f0.js'), path.join(extension, 'linked-file.js'));
 
                 const calls = recordFsCalls();
@@ -484,7 +473,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
 
                 const otherTarget = makeTempDir('sb-boot-fp-other-');
                 fs.rmSync(path.join(extension, 'link'));
-                fs.symlinkSync(otherTarget, path.join(extension, 'link'), 'dir');
+                createDirectoryLink(otherTarget, path.join(extension, 'link'));
                 const afterRetarget = idOf();
                 expect(afterRetarget).not.toBe(baseline);
 
@@ -503,8 +492,8 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
                     fs.symlinkSync(path.join(looping, 'self.js'), path.join(looping, 'self.js'));
                     fs.symlinkSync(path.join(looping, 'pong'), path.join(looping, 'ping'));
                     fs.symlinkSync(path.join(looping, 'ping'), path.join(looping, 'pong'));
-                    fs.symlinkSync(path.join(looping, 'dir-loop'), path.join(looping, 'dir-loop'), 'dir');
-                    fs.symlinkSync(path.join(directory, 'ccc-root-loop'), path.join(directory, 'ccc-root-loop'), 'dir');
+                    createDirectoryLink(path.join(looping, 'dir-loop'), path.join(looping, 'dir-loop'));
+                    createDirectoryLink(path.join(directory, 'ccc-root-loop'), path.join(directory, 'ccc-root-loop'));
 
                     const before = idOf();
                     expect(idOf()).toBe(before);
