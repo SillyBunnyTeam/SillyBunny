@@ -203,7 +203,7 @@ export function createCoverageCollector({ outputDir, workerId = '0', pid = proce
 
     const snapshot = () => {
         const serialized = {};
-        for (const pathname of [...scripts.keys()].sort((left, right) => left.localeCompare(right))) {
+        for (const pathname of [...scripts.keys()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))) {
             const record = scripts.get(pathname);
             serialized[pathname] = {
                 totalBytes: record.totalBytes,

@@ -65,7 +65,7 @@ async function postJson(endpoint, body = {}) {
     try {
         json = JSON.parse(text);
     } catch {
-        // Leave json null for non-JSON responses.
+        json = null;
     }
     return { status: response.status, text, json };
 }

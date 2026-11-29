@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -47,8 +48,17 @@ async function main() {
     );
 }
 
-const resolvedArg = process.argv[1] ? path.resolve(process.argv[1]) : '';
-const resolvedSelf = path.resolve(fileURLToPath(import.meta.url));
+function resolveEntryPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    try {
+        return fs.realpathSync.native(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
+const resolvedArg = process.argv[1] ? resolveEntryPath(process.argv[1]) : '';
+const resolvedSelf = resolveEntryPath(fileURLToPath(import.meta.url));
 const isEntrypoint = Boolean(resolvedArg) && (
     process.platform === 'win32'
         ? resolvedArg.toLowerCase() === resolvedSelf.toLowerCase()

@@ -8,6 +8,8 @@ const runCommands = job => workflow.jobs[job].steps.map(step => step.run ?? '').
 describe('pull request checks workflow', () => {
     test('lints the tests package inside the required ESLint job', () => {
         expect(workflow.jobs['run-eslint'].name).toBe('✅ Check ESLint on PR');
+        const installStep = workflow.jobs['run-eslint'].steps.find(step => step.name === 'Install test dependencies');
+        expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
         const commands = runCommands('run-eslint');
         expect(commands).toContain('npm ci --ignore-scripts --prefix tests');
         expect(commands).toContain('npm run lint --prefix tests');
@@ -24,6 +26,8 @@ describe('pull request checks workflow', () => {
 
     test('checks agent template versions against the merge ref inside the required unit test job', () => {
         expect(workflow.jobs['run-tests'].name).toBe('✅ Run Unit Tests on PR');
+        const installStep = workflow.jobs['run-tests'].steps.find(step => step.name === 'Install test dependencies');
+        expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
         const step = workflow.jobs['run-tests'].steps.find(candidate => candidate.name === 'Check agent template versions');
         expect(step.run).toContain('"+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"');
         expect(step.run).toContain('node scripts/bump-agent-template-versions.js --check --base \'refs/remotes/pr/merge^1\' --head refs/remotes/pr/merge');
@@ -87,17 +91,19 @@ describe('pull request checks workflow', () => {
         expect(job.name).toBe('✅ Run Unit Tests on Windows');
         expect(job['runs-on']).toBe('windows-latest');
         expect(job.steps.find(step => step.uses?.startsWith('actions/setup-node@')).with['node-version']).toBe(24);
+        const installStep = job.steps.find(step => step.name === 'Install test dependencies');
+        expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
         const commands = runCommands('run-tests-windows');
         expect(commands).toContain('npm ci --ignore-scripts');
         expect(commands).toContain('npm ci --ignore-scripts --prefix tests');
         expect(commands).toContain('npm run test:unit --prefix tests');
     });
 
-    test('runs the Chromium E2E smoke suite within the ten-minute PR budget', () => {
+    test('runs the Chromium E2E smoke suite within the fifteen-minute PR timeout', () => {
         const job = workflow.jobs['run-e2e-smoke'];
         expect(job.name).toBe('✅ Run E2E Smoke on PR');
         expect(job['runs-on']).toBe('ubuntu-24.04');
-        expect(job['timeout-minutes']).toBe(10);
+        expect(job['timeout-minutes']).toBe(15);
         expect(job.env).toEqual({
             CI: 'true',
             PLAYWRIGHT_HTML_OPEN: 'never',
@@ -105,6 +111,8 @@ describe('pull request checks workflow', () => {
         expect(job.env).not.toHaveProperty('SILLYBUNNY_TEST_BASE_URL');
         expect(job.steps.find(step => step.uses?.startsWith('actions/setup-node@')).with['node-version']).toBe(24);
         expect(job.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
+        const installStep = job.steps.find(step => step.name === 'Install test dependencies');
+        expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
 
         const commands = runCommands('run-e2e-smoke');
         expect(commands).toContain('npm ci --ignore-scripts');

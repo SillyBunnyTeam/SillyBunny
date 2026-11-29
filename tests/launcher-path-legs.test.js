@@ -65,7 +65,7 @@ function findUsableBash() {
                     return candidate;
                 }
             } catch {
-                // Try the next candidate.
+                continue;
             }
         }
         return null;

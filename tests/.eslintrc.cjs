@@ -47,6 +47,7 @@ module.exports = {
         'space-infix-ops': 'error',
         'no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],
         'no-cond-assign': 'error',
+        // SillyBunny: ban async waitForFunction() predicates because Playwright treats truthy Promises as immediate matches.
         'no-restricted-syntax': [
             'error',
             {
