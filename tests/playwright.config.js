@@ -7,8 +7,8 @@ import { ALLOW_MAINTAINER_SERVER_VARIABLE, MAINTAINER_DEFAULT_URL, SUITE_IGNORE,
 // SillyBunny: attaches page V8 coverage in worker processes only when SILLYBUNNY_E2E_COVERAGE_DIR is set.
 installE2eClientCoverage();
 
-const explicitBaseURL = process.env.SILLYBUNNY_TEST_BASE_URL || process.env.ST_BASE_URL || process.env.PLAYWRIGHT_BASE_URL;
 // SillyBunny: refuse implicit port 4444 fallback outside CI unless SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1 is set.
+const explicitBaseURL = process.env.SILLYBUNNY_TEST_BASE_URL || process.env.ST_BASE_URL || process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = explicitBaseURL
     || (process.env.CI || process.env[ALLOW_MAINTAINER_SERVER_VARIABLE] === '1' ? MAINTAINER_DEFAULT_URL : undefined);
 // SillyBunny: Playwright imports this config again in each worker, and a worker reads its server and account here.
@@ -22,7 +22,7 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     use: {
         baseURL,
-        // SillyBunny: retain traces on failure so CI and local triage can inspect failed runs.
+        // SillyBunny: retain traces and video on failure so CI and local triage can inspect failed runs; Playwright requires retain-on-failure for video.
         trace: 'retain-on-failure',
         video: 'retain-on-failure',
         screenshot: 'only-on-failure',
