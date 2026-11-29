@@ -156,7 +156,7 @@ for (const width of [1440, 390]) {
     });
 }
 
-test('the page size control stays hidden while the book has no more entries than the smallest page size', async ({ page }) => {
+test('the page size control stays hidden while the book has no more entries than the smallest page size @smoke', async ({ page }) => {
     const editor = await openBook(page, 3);
     await expect(editor.locator('.sb-list-pagination')).toBeHidden();
 });

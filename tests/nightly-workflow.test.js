@@ -46,6 +46,7 @@ describe('nightly workflow', () => {
 
     test('serves raw client modules for e2e coverage in the checks job', () => {
         const checks = workflow.jobs.checks;
+        expect(checks['runs-on']).toBe('ubuntu-24.04');
         expect(checks.env.SILLYBUNNY_TEST_BASE_URL).toBe('http://127.0.0.1:4444');
         expect(checks.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
 
@@ -63,6 +64,7 @@ describe('nightly workflow', () => {
         const job = workflow.jobs['e2e-browsers'];
         expect(job.needs).toBe('gate');
         expect(job.if).toBe('needs.gate.outputs.run == \'true\'');
+        expect(job['runs-on']).toBe('ubuntu-24.04');
         expect(job.strategy['fail-fast']).toBe(false);
         expect(job.strategy.matrix.include).toEqual([
             { browser: 'webkit', non_blocking: false },
@@ -102,10 +104,45 @@ describe('nightly workflow', () => {
         expect(uploadStep.if).toBe('failure() || cancelled()');
 
         const report = workflow.jobs.report;
-        expect(report.needs).toEqual(['gate', 'checks', 'e2e-browsers']);
+        expect(report.needs).toEqual(['gate', 'checks', 'e2e-browsers', 'e2e-foundation']);
         const reportStep = report.steps[0];
         expect(reportStep.env.CHECKS_RESULT).toBe('${{ needs.checks.result }}');
         expect(reportStep.env.BROWSERS_RESULT).toBe('${{ needs.e2e-browsers.result }}');
+        expect(reportStep.env.FOUNDATION_RESULT).toBe('${{ needs.e2e-foundation.result }}');
+        expect(reportStep.run).toContain('"$FOUNDATION_RESULT" = "success"');
+        expect(reportStep.run).toContain('"$FOUNDATION_RESULT" = "failure"');
+        expect(reportStep.run).toContain('"$FOUNDATION_RESULT" = "cancelled"');
+        expect(reportStep.run).toContain('e2e-foundation=$FOUNDATION_RESULT');
+    });
+
+    test('runs the Chromium and WebKit foundation E2E suite on Ubuntu 24.04', () => {
+        const job = workflow.jobs['e2e-foundation'];
+        expect(job.name).toBe('🌙 Foundation E2E (Chromium & WebKit)');
+        expect(job.needs).toBe('gate');
+        expect(job.if).toBe('needs.gate.outputs.run == \'true\'');
+        expect(job['runs-on']).toBe('ubuntu-24.04');
+        expect(job['timeout-minutes']).toBe(60);
+        expect(job.env).toEqual({
+            CI: 'true',
+            PLAYWRIGHT_HTML_OPEN: 'never',
+        });
+
+        const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+        expect(checkout.with.ref).toBe('${{ needs.gate.outputs.sha }}');
+        const setupNode = job.steps.find(step => step.uses?.startsWith('actions/setup-node@'));
+        expect(setupNode.with['node-version']).toBe(24);
+
+        const installStep = job.steps.find(step => step.name === 'Install Chromium and WebKit');
+        expect(installStep['working-directory']).toBe('tests');
+        expect(installStep.run).toBe('npx --no-install playwright install --with-deps chromium webkit');
+
+        const runStep = job.steps.find(step => step.name === 'Run foundation e2e');
+        expect(runStep['working-directory']).toBe('tests');
+        expect(runStep.run).toBe('npx --no-install playwright test --config playwright.foundation.config.js --reporter=line,html');
+
+        const uploadStep = job.steps.find(step => step.name === 'Upload failure diagnostics');
+        expect(uploadStep.if).toBe('failure() || cancelled()');
+        expect(uploadStep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     });
 
     test('pins every action to a full commit SHA', () => {

@@ -23,7 +23,7 @@ concurrency:
 jobs:
   run-release-e2e:
     name: Run Chromium E2E suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CI: 'true'

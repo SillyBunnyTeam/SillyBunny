@@ -96,6 +96,7 @@ describe('pull request checks workflow', () => {
     test('runs the Chromium E2E smoke suite within the ten-minute PR budget', () => {
         const job = workflow.jobs['run-e2e-smoke'];
         expect(job.name).toBe('✅ Run E2E Smoke on PR');
+        expect(job['runs-on']).toBe('ubuntu-24.04');
         expect(job['timeout-minutes']).toBe(10);
         expect(job.env).toEqual({
             CI: 'true',

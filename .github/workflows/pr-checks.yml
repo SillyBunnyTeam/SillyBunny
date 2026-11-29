@@ -318,7 +318,7 @@ jobs:
 
   run-e2e-smoke:
     name: ✅ Run E2E Smoke on PR
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: always()
     timeout-minutes: 10
     env:

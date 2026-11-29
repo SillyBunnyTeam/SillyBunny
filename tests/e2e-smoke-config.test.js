@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
 
-import { SMOKE_SPECS } from './e2e-smoke-specs.js';
+import { SMOKE_SPECS, SMOKE_TAGGED_SPECS } from './e2e-smoke-specs.js';
 import smokeConfig from './playwright.smoke.config.js';
 import webkitConfig, { DIALOG_SPECS } from './playwright.webkit.config.js';
 import firefoxConfig, { FIREFOX_SPECS, NOT_RUNNABLE_IN_FIREFOX } from './playwright.firefox.config.js';
@@ -15,6 +15,7 @@ const testsPackage = JSON.parse(fs.readFileSync(path.join(testsDirectory, 'packa
 describe('e2e smoke and cross-browser Playwright configs', () => {
     test.each([
         ['SMOKE_SPECS', SMOKE_SPECS],
+        ['SMOKE_TAGGED_SPECS', SMOKE_TAGGED_SPECS],
         ['DIALOG_SPECS (WebKit)', DIALOG_SPECS],
         ['FIREFOX_SPECS', FIREFOX_SPECS],
     ])('%s lists unique existing e2e specs outside audit/ and foundation/', (_label, specs) => {
@@ -28,10 +29,28 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         }
     });
 
-    test('smoke config uses Chromium, matches SMOKE_SPECS, and exposes the npm script', () => {
+    test('smoke config uses Chromium, covers full and @smoke-tagged specs without overlap, and exposes the npm script', () => {
         expect(testsPackage.scripts['test:e2e:smoke']).toBe('playwright test --config playwright.smoke.config.js');
-        expect(smokeConfig.testMatch).toEqual(SMOKE_SPECS.map(name => `**/${name}.e2e.js`));
-        expect(smokeConfig.projects).toEqual([{ name: 'chromium', use: { browserName: 'chromium' } }]);
+        expect(smokeConfig.projects).toEqual([
+            {
+                name: 'chromium',
+                testMatch: SMOKE_SPECS.map(name => `**/${name}.e2e.js`),
+                use: { browserName: 'chromium' },
+            },
+            {
+                name: 'chromium-tagged',
+                testMatch: SMOKE_TAGGED_SPECS.map(name => `**/${name}.e2e.js`),
+                grep: /@smoke/,
+                use: { browserName: 'chromium' },
+            },
+        ]);
+
+        const fullSet = new Set(SMOKE_SPECS);
+        for (const spec of SMOKE_TAGGED_SPECS) {
+            expect(fullSet.has(spec)).toBe(false);
+            const source = fs.readFileSync(path.join(testsDirectory, `${spec}.e2e.js`), 'utf8');
+            expect(source).toContain('@smoke');
+        }
     });
 
     test('WebKit and Firefox configs block service workers and keep browser projects explicit', () => {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, test } from '@jest/globals';
+import { parse } from 'yaml';
 
 const repoRoot = path.resolve(process.cwd(), '..');
 const readWorkflow = name => readFileSync(path.join(repoRoot, '.github', 'workflows', name), 'utf8');
@@ -56,6 +57,7 @@ describe('release pipeline workflows', () => {
         const pullRequestBlock = source.slice(source.indexOf('  pull_request:'), source.indexOf('  push:'));
         expect(pullRequestBlock).toContain('- release');
         expect(pullRequestBlock).not.toContain('paths-ignore');
+        expect(parse(source).jobs['run-release-e2e']['runs-on']).toBe('ubuntu-24.04');
     });
 
     test('every third-party action in the new workflows is pinned to a full commit SHA', () => {
