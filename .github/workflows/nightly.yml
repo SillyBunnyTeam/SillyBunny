@@ -59,7 +59,7 @@ jobs:
     name: 🌙 Lint, tests, budgets, boot smoke and e2e
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       CI: 'true'
@@ -204,7 +204,7 @@ jobs:
     name: 🌙 E2E (${{ matrix.browser }})
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -288,9 +288,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  e2e-foundation:
+    name: '🌙 Foundation E2E (Chromium & WebKit)'
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+
+    steps:
+      - name: Checkout staging
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
+      - name: Install Chromium and WebKit
+        working-directory: tests
+        run: npx --no-install playwright install --with-deps chromium webkit
+
+      - name: Run foundation e2e
+        working-directory: tests
+        env:
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+        run: npx --no-install playwright test --config playwright.foundation.config.js --reporter=line,html
+
+      - name: Upload failure diagnostics
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-foundation-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   report:
     name: 🌙 Report result
-    needs: [gate, checks, e2e-browsers]
+    needs: [gate, checks, e2e-browsers, e2e-foundation]
     if: always() && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -305,14 +360,15 @@ jobs:
           SHA: ${{ needs.gate.outputs.sha }}
           CHECKS_RESULT: ${{ needs.checks.result }}
           BROWSERS_RESULT: ${{ needs.e2e-browsers.result }}
+          FOUNDATION_RESULT: ${{ needs.e2e-foundation.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [ "$CHECKS_RESULT" = "success" ] && [ "$BROWSERS_RESULT" = "success" ]; then
+          if [ "$CHECKS_RESULT" = "success" ] && [ "$BROWSERS_RESULT" = "success" ] && [ "$FOUNDATION_RESULT" = "success" ]; then
             state=success
-          elif [ "$CHECKS_RESULT" = "failure" ] || [ "$BROWSERS_RESULT" = "failure" ]; then
+          elif [ "$CHECKS_RESULT" = "failure" ] || [ "$BROWSERS_RESULT" = "failure" ] || [ "$FOUNDATION_RESULT" = "failure" ]; then
             state=failure
-          elif [ "$CHECKS_RESULT" = "cancelled" ] || [ "$BROWSERS_RESULT" = "cancelled" ]; then
+          elif [ "$CHECKS_RESULT" = "cancelled" ] || [ "$BROWSERS_RESULT" = "cancelled" ] || [ "$FOUNDATION_RESULT" = "cancelled" ]; then
             state=error
           else
             state=failure
@@ -322,6 +378,8 @@ jobs:
           gh label create "$FAILURE_LABEL" --color B60205 > /dev/null 2>&1 || true
           issue=$(gh issue list --label "$FAILURE_LABEL" --state open --limit 1 --json number --jq '.[0].number // ""')
           short="${SHA:0:9}"
+          summary="checks=$CHECKS_RESULT, e2e-browsers=$BROWSERS_RESULT, e2e-foundation=$FOUNDATION_RESULT"
+          echo "Nightly results for \`staging\` @ $short ($state): $summary" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$state" = "success" ]; then
             if [ -n "$issue" ]; then
@@ -329,9 +387,9 @@ jobs:
             fi
           elif [ "$state" = "failure" ]; then
             if [ -n "$issue" ]; then
-              gh issue comment "$issue" --body "Still failing on \`staging\` @ $short: $RUN_URL"
+              gh issue comment "$issue" --body "Still failing on \`staging\` @ $short ($summary): $RUN_URL"
             else
-              gh issue create --label "$FAILURE_LABEL" --title "Nightly CI failing on staging" --body "Failing on \`staging\` @ $short: $RUN_URL"
+              gh issue create --label "$FAILURE_LABEL" --title "Nightly CI failing on staging" --body "Failing on \`staging\` @ $short ($summary): $RUN_URL"
             fi
           fi
 
