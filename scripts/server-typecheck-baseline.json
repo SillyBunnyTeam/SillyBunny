@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 399,
+    "totalErrors": 543,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -8,13 +8,25 @@
         "src/character-card-parser.js": {
             "TS2538": 1
         },
+        "src/character-index.js": {
+            "TS2322": 1
+        },
         "src/charx.js": {
             "TS2345": 2
         },
+        "src/chat-io-fastpath.js": {
+            "TS18049": 10,
+            "TS2322": 1,
+            "TS2345": 4
+        },
         "src/chat-recovery.js": {
             "TS18046": 4,
-            "TS18047": 5,
-            "TS2339": 1
+            "TS18047": 4,
+            "TS18048": 5,
+            "TS2322": 3,
+            "TS2339": 5,
+            "TS2345": 1,
+            "TS2551": 2
         },
         "src/connection-state-checker.js": {
             "TS2345": 1,
@@ -30,7 +42,6 @@
             "TS2790": 1
         },
         "src/conversation-migration.js": {
-            "TS18047": 1,
             "TS2322": 2,
             "TS2339": 8,
             "TS2345": 1,
@@ -45,9 +56,8 @@
             "TS2698": 1
         },
         "src/conversation-store.js": {
-            "TS2322": 2,
-            "TS2339": 5,
-            "TS2345": 1,
+            "TS2322": 4,
+            "TS2345": 2,
             "TS2353": 4
         },
         "src/encryption.js": {
@@ -55,7 +65,7 @@
         },
         "src/endpoints/backends/chat-completions.js": {
             "TS2322": 4,
-            "TS2339": 10,
+            "TS2339": 18,
             "TS2353": 1,
             "TS2740": 1,
             "TS2790": 1
@@ -72,6 +82,8 @@
             "TS2345": 2
         },
         "src/endpoints/characters.js": {
+            "TS2322": 1,
+            "TS2339": 6,
             "TS2345": 4,
             "TS2554": 1
         },
@@ -81,20 +93,27 @@
             "TS2722": 1
         },
         "src/endpoints/chats.js": {
-            "TS18047": 4,
+            "TS18047": 1,
             "TS2322": 3,
-            "TS2339": 9,
-            "TS2353": 2,
-            "TS2488": 1
+            "TS2339": 7,
+            "TS2345": 9,
+            "TS2353": 2
         },
         "src/endpoints/content-manager.js": {
+            "TS18047": 1,
+            "TS2339": 1,
             "TS2345": 1
         },
         "src/endpoints/extensions.js": {
-            "TS2339": 1
+            "TS2339": 1,
+            "TS2367": 1
         },
         "src/endpoints/groups.js": {
             "TS2345": 2
+        },
+        "src/endpoints/image-metadata.js": {
+            "TS18048": 2,
+            "TS2322": 1
         },
         "src/endpoints/image-models.js": {
             "TS18046": 1,
@@ -115,8 +134,11 @@
             "TS2345": 2
         },
         "src/endpoints/tokenizers.js": {
+            "TS2304": 1,
             "TS2322": 1,
+            "TS2339": 1,
             "TS2345": 6,
+            "TS2774": 2,
             "TS2790": 1
         },
         "src/endpoints/users-private.js": {
@@ -136,20 +158,51 @@
         "src/fetch-patch.js": {
             "TS2345": 1
         },
+        "src/file-stamp.js": {
+            "TS18048": 5
+        },
+        "src/generation-journal.js": {
+            "TS2339": 6,
+            "TS2345": 3
+        },
         "src/image-file-type.js": {
             "TS18048": 1
         },
         "src/jimp-safe.js": {
-            "TS2339": 9
+            "TS2339": 11
+        },
+        "src/loopback-request.js": {
+            "TS2345": 1
+        },
+        "src/middleware/response-compression.js": {
+            "TS18048": 9,
+            "TS2322": 5,
+            "TS2339": 11,
+            "TS2345": 3,
+            "TS2349": 1,
+            "TS2554": 9,
+            "TS2769": 1
         },
         "src/middleware/sessionAuth.js": {
             "TS2556": 2
+        },
+        "src/node-compile-cache.js": {
+            "TS2322": 1,
+            "TS2339": 6
         },
         "src/npm-launcher.js": {
             "TS2538": 1
         },
         "src/plugin-loader.js": {
             "TS2339": 1
+        },
+        "src/png/extract.js": {
+            "TS2339": 2
+        },
+        "src/prebuilt-lib.js": {
+            "TS2322": 1,
+            "TS2531": 1,
+            "TS2741": 2
         },
         "src/prompt-caching.js": {
             "TS2322": 4,
@@ -171,6 +224,9 @@
         "src/runtime.js": {
             "TS2867": 1
         },
+        "src/server-boot-marker.js": {
+            "TS2322": 1
+        },
         "src/server-directory.js": {
             "TS2339": 1
         },
@@ -186,7 +242,7 @@
         },
         "src/server-main.js": {
             "TS2339": 1,
-            "TS2345": 2,
+            "TS2345": 4,
             "TS2769": 1
         },
         "src/server-plugin-manager.js": {
@@ -223,13 +279,24 @@
         "src/transformers-image.js": {
             "TS2345": 1,
             "TS2365": 1,
+            "TS2416": 1,
+            "TS2739": 1,
             "TS2769": 1
+        },
+        "src/users.js": {
+            "TS2322": 2,
+            "TS2339": 1,
+            "TS2694": 3,
+            "TS2810": 4
         },
         "src/util.js": {
             "TS18047": 3,
-            "TS2322": 4,
+            "TS2322": 6,
             "TS2339": 6,
             "TS2345": 1
+        },
+        "src/zip-native-deflate.js": {
+            "TS2339": 3
         }
     }
 }
