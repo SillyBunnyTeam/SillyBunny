@@ -20,6 +20,13 @@ import { MODAL_ATTRIBUTE, getTopmostDialog, hostOverlayLayer, releaseOverlayLaye
 import { FOCUSABLE_SELECTOR, closeChain, coverSurface, findCoveredSurface, registerChainLevel, returnFocusTo, unregisterChainLevel } from './page-chain.js';
 import { PAGING_CLASS, afterPageMotion } from './page-motion.js';
 import { installSlideShade } from './slide-shade.js';
+import {
+    avoidsAutoTextFocus,
+    blurActiveTextEntry,
+    resolveAutoFocusTarget,
+    shouldSkipAutoFocus,
+    showModalWithoutTextAutoFocus,
+} from './touch-focus.js';
 
 /*
  * Shared dialog frame.
@@ -174,9 +181,17 @@ function isVisible(node) {
     return node instanceof HTMLElement && node.getClientRects().length > 0;
 }
 
-function firstFocusable(root) {
-    const all = [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.closest('[hidden], [inert]'));
+function firstFocusable(root, { skipTextOnTouch = false } = {}) {
+    const all = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
+        .filter(node => !node.closest('[hidden], [inert]') && (!skipTextOnTouch || !shouldSkipAutoFocus(node)));
     return all.find(isVisible) ?? all[0] ?? null;
+}
+
+function focusFallbackContainer(container) {
+    if (!container) return null;
+    if (!container.hasAttribute('tabindex')) container.tabIndex = -1;
+    container.focus({ preventScroll: true });
+    return container;
 }
 
 /** Keep titles centred when they fit, then let unequal header controls provide the spare space. */
@@ -1171,9 +1186,16 @@ export function openDialog({
                 entry.view.destroy();
                 leaving.remove();
             };
+            if (avoidsAutoTextFocus()) blurActiveTextEntry();
             if (prefersReducedMotion()) remove();
             else slidePage(leaving, ['none', `translateX(${offset})`], [SLIDE_DIM, 0], { fill: 'forwards', onEnd: remove });
-            (entry.returnFocus?.isConnected ? entry.returnFocus : firstFocusable(previous.view.page))?.focus({ preventScroll: true });
+            const returnFocusTarget = resolveAutoFocusTarget([
+                entry.returnFocus?.isConnected ? entry.returnFocus : null,
+                firstFocusable(previous.view.page, { skipTextOnTouch: true }),
+                firstFocusable(previous.view.header, { skipTextOnTouch: true }),
+            ]);
+            if (returnFocusTarget) returnFocusTarget.focus({ preventScroll: true });
+            else focusFallbackContainer(previous.view.page);
             heightLock?.refresh();
             entry.resolve({ response });
             return true;
@@ -1218,11 +1240,19 @@ export function openDialog({
             // once that synchronous code has run. Resolving it now would see a page that is still empty.
             // This runs before the height motion starts: focusing needs the page laid out, and the layout is
             // forced once here instead of again after the motion has written its pins.
+            if (avoidsAutoTextFocus()) blurActiveTextEntry();
             queueMicrotask(() => {
                 if (topPage() !== entry || view.page.contains(document.activeElement)) return;
                 const requested = spec.initialFocus?.();
                 const target = requested?.isConnected ? requested : null;
-                (target ?? (view.search?.isOpen ? view.searchInput : view.searchToggle) ?? firstFocusable(view.body) ?? firstFocusable(view.header))?.focus({ preventScroll: true });
+                const nextFocus = resolveAutoFocusTarget([
+                    target,
+                    view.search?.isOpen ? view.searchInput : view.searchToggle,
+                    firstFocusable(view.body, { skipTextOnTouch: true }),
+                    firstFocusable(view.header, { skipTextOnTouch: true }),
+                ]);
+                if (nextFocus) nextFocus.focus({ preventScroll: true });
+                else focusFallbackContainer(view.page);
             });
             swapPages(mount);
         } else mount();
@@ -1341,14 +1371,25 @@ export function openDialog({
         cover = coverSurface(coveredSurface, surface);
         level.onOrphan = cover.standalone;
     }
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
     document.body.append(host);
-    host.showModal();
+    const modalFallback = root.buttons.get('cancel') ?? root.closeButton ?? firstFocusable(root.header, { skipTextOnTouch: true }) ?? surface;
+    showModalWithoutTextAutoFocus(host, { fallback: modalFallback });
     // A page gets its minimum height from the covered surface instead of a measured height lock.
     if (host.dataset.tier === 'window' && !isPage) {
         heightLock = bindWindowHeightLock(surface, { isFill: () => surface.classList.contains('sb-dialog--fill') });
     }
     openMotion(frame);
-    (initialFocus?.() ?? (root.search?.isOpen ? root.searchInput : root.searchToggle) ?? firstFocusable(root.body) ?? root.buttons.get('cancel') ?? root.closeButton)?.focus({ preventScroll: true });
+    const initialTarget = resolveAutoFocusTarget([
+        initialFocus?.(),
+        root.search?.isOpen ? root.searchInput : root.searchToggle,
+        firstFocusable(root.body, { skipTextOnTouch: true }),
+        root.buttons.get('cancel'),
+        root.closeButton,
+        firstFocusable(root.header, { skipTextOnTouch: true }),
+    ]);
+    if (initialTarget) initialTarget.focus({ preventScroll: true });
+    else focusFallbackContainer(surface);
 
     return {
         root: host,
@@ -1493,11 +1534,19 @@ export function openAlert({ heading, body = '', bodyNode = null, extra = null, r
     query.addEventListener('change', layoutChanged);
     window.addEventListener('resize', layoutResponses, { passive: true });
 
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
     document.body.append(host);
-    host.showModal();
+    const alertFallback = buttons.get(defaultResponse) ?? buttons.get(closeResponse) ?? buttons.values().next().value ?? surface;
+    showModalWithoutTextAutoFocus(host, { fallback: alertFallback });
     layoutResponses();
     openMotion(frame);
-    const focusTarget = buttons.get(defaultResponse) ?? buttons.get(closeResponse) ?? firstFocusable(content) ?? buttons.values().next().value;
-    focusTarget?.focus({ preventScroll: true });
+    const focusTarget = resolveAutoFocusTarget([
+        buttons.get(defaultResponse),
+        buttons.get(closeResponse),
+        firstFocusable(content, { skipTextOnTouch: true }),
+        buttons.values().next().value,
+    ]);
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+    else focusFallbackContainer(surface);
     return result;
 }

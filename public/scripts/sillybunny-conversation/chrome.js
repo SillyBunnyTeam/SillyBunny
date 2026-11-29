@@ -2,6 +2,7 @@ import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
 import { isIOSWebKitPlatform } from '../mobile-send-button.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
 import { addConversationFilesToInput, clearConversationAttachmentInput, submitConversationInput, updateConversationAttachmentPreview } from './attachments.js';
@@ -201,7 +202,7 @@ function requestConversationRuntimeStart() {
 }
 
 function focusConversationInput({ skipIOS = false } = {}) {
-    if (skipIOS && isIOSWebKitPlatform()) {
+    if (avoidsAutoTextFocus() || (skipIOS && isIOSWebKitPlatform())) {
         return;
     }
 
@@ -214,8 +215,11 @@ function focusConversationInput({ skipIOS = false } = {}) {
 // The composer is disabled until the render flush picks a thread and hidden until the lazy sheet
 // applies, so focus follows those instead of a fixed delay.
 function focusConversationInputAfterRender() {
+    if (avoidsAutoTextFocus()) {
+        return;
+    }
     afterConversationRender(() => {
-        if (!conversationState.conversationWorkspaceOpen || !conversationState.conversationSelectedAvatar) {
+        if (avoidsAutoTextFocus() || !conversationState.conversationWorkspaceOpen || !conversationState.conversationSelectedAvatar) {
             return true;
         }
         if (isConversationStylesheetLoading()) {
@@ -430,13 +434,13 @@ async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
         kind: 'insert',
         bounds: document.getElementById(CHROME_IDS.stage),
         onPick: (emoji, { keepOpen }) => {
-            const caret = insertEmojiAtCaret(input, emoji, range, { focus: !keepOpen });
+            const caret = insertEmojiAtCaret(input, emoji, range, { focus: !keepOpen && !avoidsAutoTextFocus() });
             range = { start: caret, end: caret };
         },
         onClose: fromEntry
             // The surface gives the focus to its trigger after this callback; only a focus that is on the trigger by then is moved, so a click elsewhere keeps its own.
             ? () => setTimeout(() => {
-                if (document.activeElement === trigger) {
+                if (!avoidsAutoTextFocus() && document.activeElement === trigger) {
                     input.focus({ preventScroll: true });
                 }
             }, 0)
@@ -1106,6 +1110,9 @@ export function openConversationWorkspaceForAvatar(avatar, { chatId = '', groupI
         conversationState.conversationTimelineSearchQuery = '';
     }
     if (!wasWorkspaceOpen || conversationChanged) {
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         conversationState.timelineBottomScrollPending = true;
     }
     ensureConversationStylesheet();

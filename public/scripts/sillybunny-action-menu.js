@@ -11,6 +11,7 @@ import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sh
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
+import { focusAutoTarget, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 /** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
 export const MOBILE_QUERY = MENU_SHEET_QUERY;
@@ -370,7 +371,7 @@ function createSheet() {
     const controller = createSheetController({
         sheet: element,
         backdrop,
-        getInitialFocus: () => open?.initialFocus?.() ?? (open?.keyboard ? getItems()[0] : null) ?? element,
+        getInitialFocus: () => resolveAutoFocusTarget(open?.initialFocus?.(), null) ?? (open?.keyboard ? getItems()[0] : null) ?? element,
         getReturnFocus: () => (open?.trigger?.isConnected ? open.trigger : null),
         canAnimateClose: () => isMobileLayout(),
         onClose: () => finishClose(),
@@ -678,7 +679,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         styles: { 'transform-origin': origin },
     });
     requestAnimationFrame(() => {
-        if (open?.popover === popover) (initialFocus?.() ?? popover)?.focus({ preventScroll: true });
+        if (open?.popover === popover) focusAutoTarget(initialFocus?.(), { fallback: popover });
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
 }
@@ -702,7 +703,7 @@ export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {
     if (!motion) {
         popover.remove();
     }
-    if (restoreFocus && hadFocus && trigger?.isConnected) {
+    if (restoreFocus && hadFocus && trigger?.isConnected && !shouldSkipAutoFocus(trigger)) {
         trigger.focus({ preventScroll: true });
     }
 }
@@ -803,7 +804,7 @@ function handleEscapeFromOutside(event) {
     event.preventDefault();
     event.stopPropagation();
     closeActionMenu({ restoreFocus: true });
-    if (trigger?.isConnected) {
+    if (trigger?.isConnected && !shouldSkipAutoFocus(trigger)) {
         trigger.focus({ preventScroll: true });
     }
 }

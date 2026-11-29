@@ -24,6 +24,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 
 ## Active Entries
 
+### `public/script.js`, `public/scripts/popup.js`, `public/scripts/PromptManager.js`, `public/scripts/swipe-picker.js`, `public/scripts/power-user.js`, and `public/scripts/system-messages.js` - coarse-pointer manual text focus
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` (`getChat`, `getTemporaryChat`, `displayPastChats`, `callPopup`, `initCharacterSearch`, `#send_but`/composer action click handler); `public/scripts/popup.js` (custom input `[autofocus]`, `show()`/`closeListener` `showModalWithoutTextAutoFocus`, `setAutoFocus`, `popup.lastFocus` restore); `public/scripts/PromptManager.js` (delayed textarea focus); `public/scripts/swipe-picker.js` (`swipeIdInput` focus and `[autofocus]`); `public/scripts/power-user.js` (`#custom_css_ai_instruction` focus); `public/scripts/system-messages.js` (slash-command and macro browser search focus). |
+| Area | Mobile and coarse-pointer virtual-keyboard focus management during screen, tab, dialog, and chat transitions. |
+| Divergence reason | `TODO(copy)` |
+| Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `shouldSkipAutoFocus`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`). |
+| Adapter shape | Each upstream auto-focus site imports the thin guard from `touch-focus.js` and skips automatic text-entry focus (or runs `showModalWithoutTextAutoFocus` in `popup.js`) only when `avoidsAutoTextFocus()` is true, keeping desktop fine-pointer behavior unchanged. Every hunk is marked `// SillyBunny:`. |
+| Protecting tests | `tests/unit/sillybunny-touch-focus.test.js`; `tests/unit/sillybunny-picker.test.js`; `tests/unit/sillybunny-dialog.test.js`; `tests/temporary-chat-navigation.test.js`; `tests/temporary-chat-seams.test.js`; `tests/mobile-touch-autofocus.e2e.js`; `tests/character-folders.e2e.js`; `tests/colour-picker-dismissal.e2e.js`; `tests/roleplay-composer-visibility.e2e.js`; `tests/swipe-picker.e2e.js`. |
+| Validation | 2026-11-30: root and `tests/` lint, `npm run check:frontend-budgets`, focused Jest unit suites (8 suites, 299 passed), `tests/mobile-touch-autofocus.e2e.js` (3/3 passed on 390x844 touch and 1440x900 desktop), and affected Chromium E2E specs against an isolated server. |
+| Rollback path | `TODO(copy)` |
+| Last reviewed | 2026-11-30, PR #918 (`feat/android-apk`). |
+| Owner | `TODO(copy)` |
+
 ### `public/style.css`, `public/scripts/dynamic-styles.js` and `public/index.html` - Settings style-recalc diet and batched dynamic focus styles
 | Field | Value |
 | --- | --- |

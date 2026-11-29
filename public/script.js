@@ -43,6 +43,8 @@ import {
 } from './scripts/textgen-settings.js';
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
+// SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
+import { avoidsAutoTextFocus } from './scripts/sillybunny-editor/touch-focus.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
@@ -13130,8 +13132,8 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
 
         // Focus on the textarea if not already focused on a visible text input
         delay(debounce_timeout.short).then(() => {
-            // SillyBunny: delayed chat autofocus must not steal shell navigation or restored list focus.
-            if (document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            // SillyBunny: delayed chat autofocus must not steal shell navigation, restored list focus, or open the touch keyboard.
+            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
@@ -13179,7 +13181,8 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         delay(debounce_timeout.short).then(() => {
-            if (!isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            // SillyBunny: delayed temporary-chat autofocus must not steal shell navigation or open the touch keyboard.
+            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
@@ -15810,6 +15813,8 @@ export async function displayPastChats(hightlightNames = []) {
 
     // UX convenience: Focus the search field when the Manage Chat Files view opens.
     setTimeout(function () {
+        // SillyBunny: keep mobile keyboard closed until the user taps the search field.
+        if (avoidsAutoTextFocus()) return;
         const textSearchElement = $('#select_chat_search');
         textSearchElement.trigger('click').trigger('focus').trigger('select');
     }, 200);
@@ -16577,7 +16582,8 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
 
-    if (popup_type == 'input') {
+    // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
+    if (popup_type == 'input' && !avoidsAutoTextFocus()) {
         $dialoguePopupInput.trigger('focus');
     }
 
@@ -18741,7 +18747,8 @@ function initCharacterSearch() {
         searchForm.toggle(newVisibility);
         searchButton.toggleClass('active', newVisibility);
         accountStorage.setItem(storageKey, String(newVisibility));
-        if (newVisibility) {
+        // SillyBunny: avoid opening the touch keyboard when toggling the character search row.
+        if (newVisibility && !avoidsAutoTextFocus()) {
             searchInput.trigger('focus');
         }
     });
@@ -18772,7 +18779,8 @@ jQuery(async function () {
         S_TAPreviouslyFocused = true;
     });
     $('#send_but, #option_regenerate, #option_continue, #mes_continue, #mes_impersonate').on('click', () => {
-        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser) {
+        // SillyBunny: do not reopen the on-screen keyboard on touch devices after action taps.
+        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser && !avoidsAutoTextFocus()) {
             $('#send_textarea').trigger('focus');
         }
     });

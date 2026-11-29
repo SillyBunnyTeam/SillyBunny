@@ -1,0 +1,186 @@
+/**
+ * Shared touch focus policy: on coarse-pointer devices (phones, tablets, Android WebView),
+ * programmatic focus on a text entry opens the on-screen keyboard and resizes the viewport.
+ * Keep text input manual on touch devices while preserving keyboard-first focus on fine pointers.
+ */
+
+export const COARSE_POINTER_QUERY = '(pointer: coarse)';
+
+const NON_TEXT_INPUT_TYPES = new Set([
+    'button',
+    'checkbox',
+    'color',
+    'file',
+    'hidden',
+    'image',
+    'radio',
+    'range',
+    'reset',
+    'submit',
+]);
+
+/**
+ * Whether programmatic focus on a text entry should be skipped to avoid opening a virtual keyboard.
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ * @returns {boolean}
+ */
+export function avoidsAutoTextFocus(win = globalThis.window) {
+    if (!win) return false;
+    const match = typeof win.matchMedia === 'function'
+        ? query => win.matchMedia(query)?.matches === true
+        : () => false;
+    if (match(COARSE_POINTER_QUERY)) return true;
+    const maxTouchPoints = Number(win.navigator?.maxTouchPoints ?? 0);
+    return maxTouchPoints > 0 && !match('(hover: hover)') && !match('(pointer: fine)');
+}
+
+/**
+ * Whether focusing `element` opens an on-screen text keyboard on a touch device.
+ * @param {unknown} element
+ * @returns {boolean}
+ */
+export function isTextEntryElement(element) {
+    if (!element || typeof element !== 'object' || /** @type {Node} */ (element).nodeType !== 1) return false;
+    const node = /** @type {HTMLElement} */ (element);
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA') {
+        return !node.hasAttribute?.('disabled') && !node.hasAttribute?.('readonly');
+    }
+    if (tag === 'INPUT') {
+        if (node.hasAttribute?.('disabled') || node.hasAttribute?.('readonly')) return false;
+        const type = (node.getAttribute?.('type') || 'text').trim().toLowerCase();
+        return !NON_TEXT_INPUT_TYPES.has(type);
+    }
+    if (node.isContentEditable) return true;
+    const contentEditable = node.getAttribute?.('contenteditable') ?? null;
+    if (contentEditable === null) return false;
+    const normalized = contentEditable.trim().toLowerCase();
+    return normalized === '' || normalized === 'true' || normalized === 'plaintext-only';
+}
+
+/**
+ * Whether automatic focus on `element` must be skipped on the current pointer type.
+ * @param {unknown} element
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ * @returns {boolean}
+ */
+export function shouldSkipAutoFocus(element, win = globalThis.window) {
+    return avoidsAutoTextFocus(win) && isTextEntryElement(element);
+}
+
+/**
+ * Picks the first usable focus target from `preferred` (or a list of candidates), skipping text
+ * entries on coarse-pointer devices and falling back to `fallback` when it is non-text.
+ * @param {HTMLElement|null|undefined|(HTMLElement|null|undefined)[]} preferred
+ * @param {HTMLElement|null|undefined} [fallback]
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ * @returns {HTMLElement|null}
+ */
+export function resolveAutoFocusTarget(preferred, fallback = null, win = globalThis.window) {
+    const candidates = Array.isArray(preferred) ? preferred : [preferred];
+    for (const candidate of candidates) {
+        if (candidate && typeof candidate.focus === 'function' && !shouldSkipAutoFocus(candidate, win)) {
+            return candidate;
+        }
+    }
+    if (fallback && typeof fallback.focus === 'function' && !shouldSkipAutoFocus(fallback, win)) {
+        return fallback;
+    }
+    return null;
+}
+
+/**
+ * Focuses `preferred` (or `fallback` when `preferred` is a text entry on a touch device).
+ * @param {HTMLElement|null|undefined|(HTMLElement|null|undefined)[]} preferred
+ * @param {{ fallback?: HTMLElement|null, preventScroll?: boolean, win?: Window|typeof globalThis }} [options]
+ * @returns {HTMLElement|null}
+ */
+export function focusAutoTarget(preferred, { fallback = null, preventScroll = true, win = globalThis.window } = {}) {
+    const target = resolveAutoFocusTarget(preferred, fallback, win);
+    if (!target) return null;
+    target.focus({ preventScroll });
+    return target;
+}
+
+/**
+ * Removes `autofocus` from text entries inside `root` on touch devices so native modal opening
+ * never opens the soft keyboard before JavaScript sets focus.
+ * @param {Element|null|undefined} root
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ */
+export function stripTextAutofocus(root, win = globalThis.window) {
+    if (!root || !avoidsAutoTextFocus(win)) return;
+    if (root.hasAttribute?.('autofocus') && isTextEntryElement(root)) {
+        root.removeAttribute('autofocus');
+    }
+    for (const node of root.querySelectorAll?.('[autofocus]') ?? []) {
+        if (isTextEntryElement(node)) {
+            node.removeAttribute('autofocus');
+        }
+    }
+}
+
+function isUsableModalFallback(node, dialog) {
+    if (!node || !dialog.contains(node) || isTextEntryElement(node)) return false;
+    if (node === dialog) return true;
+    if (node.hasAttribute?.('disabled') || node.getAttribute?.('aria-hidden') === 'true') return false;
+    for (let current = node; current && current !== dialog; current = current.parentElement) {
+        if (current.hidden || current.style?.display === 'none') return false;
+    }
+    const tag = String(node.tagName || '').toUpperCase();
+    const nativelyFocusable = tag === 'BUTTON' || tag === 'SELECT' || tag === 'SUMMARY'
+        || (tag === 'A' && node.hasAttribute('href'))
+        || (tag === 'INPUT' && node.getAttribute('type')?.toLowerCase() !== 'hidden');
+    return nativelyFocusable || node.hasAttribute('tabindex');
+}
+
+/**
+ * Calls `dialog.showModal()` without letting the browser's dialog focusing steps focus a text
+ * entry on a touch device.
+ * @param {HTMLDialogElement} dialog
+ * @param {{ fallback?: HTMLElement|null, win?: Window|typeof globalThis }} [options]
+ */
+export function showModalWithoutTextAutoFocus(dialog, { fallback = null, win = globalThis.window } = {}) {
+    if (!avoidsAutoTextFocus(win)) {
+        dialog.showModal();
+        return;
+    }
+    stripTextAutofocus(dialog, win);
+    const existingAutoFocus = dialog.querySelector?.('[autofocus]') ?? null;
+    if (isUsableModalFallback(existingAutoFocus, dialog)) {
+        dialog.showModal();
+        return;
+    }
+    const placeholder = isUsableModalFallback(fallback, dialog) ? fallback : dialog;
+    const hadAutofocus = placeholder.hasAttribute('autofocus');
+    const addedTabIndex = placeholder === dialog && !dialog.hasAttribute('tabindex');
+    if (addedTabIndex) dialog.tabIndex = -1;
+    if (!hadAutofocus) placeholder.setAttribute('autofocus', '');
+    try {
+        dialog.showModal();
+    } finally {
+        if (!hadAutofocus) placeholder.removeAttribute('autofocus');
+        if (addedTabIndex && dialog.ownerDocument?.activeElement !== dialog) {
+            dialog.removeAttribute('tabindex');
+        }
+    }
+}
+
+/**
+ * Blurs the currently focused text entry so an open virtual keyboard dismisses during a view
+ * or tab transition.
+ * @param {Document|null|undefined} [doc]
+ * @param {{ onlyWithin?: Node|null }} [options]
+ * @returns {boolean}
+ */
+export function blurActiveTextEntry(doc = globalThis.document, { onlyWithin = null } = {}) {
+    const active = doc?.activeElement;
+    if (!active || !isTextEntryElement(active) || typeof /** @type {HTMLElement} */ (active).blur !== 'function') {
+        return false;
+    }
+    if (onlyWithin && !onlyWithin.contains(active)) {
+        return false;
+    }
+    /** @type {HTMLElement} */ (active).blur();
+    return true;
+}

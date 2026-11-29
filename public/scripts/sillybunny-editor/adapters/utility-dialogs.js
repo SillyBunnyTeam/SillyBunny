@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { createButtonRow, createEntryRow, createPrefGroup, createSpinRow, createTextAreaField, moveCaption, releaseRowIds } from '../rows.js';
 import { createToggleRow } from '../toggle-row.js';
 import { createProfileRow, createSelectRow } from '../select-row.js';
+import { focusAutoTarget } from '../touch-focus.js';
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
@@ -57,7 +58,7 @@ export function utilityFormOptions({ title, mainLabel = null, clearContent = fal
             popup.content.append(createPrefGroup({ field: 'utility-fields', rows }).section);
             popup.inputControls.replaceChildren();
             popup.inputControls.style.display = 'none';
-            rows[0]?.control.focus({ preventScroll: true });
+            focusAutoTarget(rows[0]?.control);
         },
         onClose(popup) { releaseRowIds(popup.content); },
     };
@@ -156,7 +157,7 @@ export function scraperDialogOptions(source, kind) {
         tier: 'dialog', title,
         onOpening(popup) {
             if (!mainLabel) {
-                rows[0]?.control.focus({ preventScroll: true });
+                focusAutoTarget(rows[0]?.control);
                 return;
             }
             const row = createEntryRow({ label: mainLabel, field: 'scrape-source', input: popup.mainInput });
@@ -167,7 +168,7 @@ export function scraperDialogOptions(source, kind) {
                 root.replaceChildren();
             }
             root.append(createPrefGroup({ field: 'scrape-source', rows: [row] }).section);
-            popup.mainInput.focus({ preventScroll: true });
+            focusAutoTarget(popup.mainInput);
         },
         onClose(popup) { releaseRowIds(popup.content); },
     };
@@ -214,7 +215,7 @@ export function tabbyDownloaderOptions(source) {
     return {
         tier: 'dialog',
         title: t`Download Model`,
-        onOpening() { repoRow.control.focus({ preventScroll: true }); },
+        onOpening() { focusAutoTarget(repoRow.control); },
         onClose() { releaseRowIds(root); },
     };
 }
@@ -243,7 +244,7 @@ export function iconPickerOptions(source) {
             popup.dlg.classList.add('sb-icon-picker');
             // Picking an icon is the action; No Icon clears the choice, so it is not the suggested response.
             popup.okButton.classList.add('is-plain');
-            input.focus({ preventScroll: true });
+            focusAutoTarget(input);
         },
         onClose() { releaseRowIds(root); },
     };

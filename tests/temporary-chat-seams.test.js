@@ -247,6 +247,7 @@ describe('opening a temporary chat', () => {
         const log = [];
         const context = createContext({
             log,
+            avoidsAutoTextFocus: () => false,
             incrementChatGeneration: jest.fn(),
             unshallowCharacter: jest.fn(async () => {}),
             beginTemporaryChat: jest.fn((character) => { character.chat = 'Temporary Chat: 1'; log.push('begin'); }),

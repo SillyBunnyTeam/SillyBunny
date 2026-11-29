@@ -2,6 +2,7 @@ import { NOVELAI_IMAGE_MODELS, isNovelAIV5Model, normalizeNovelAIImageParameters
 // SillyBunny divergence: NovelAI Precise Reference shares its request checks and editor with Image Generation.
 import { normalizeNovelAIPreciseReferencePath, resolveNovelAIPreciseReferences } from "../../novelai-precise-reference.js";
 import { deleteNovelAIPreciseReferenceFile, mountNovelAIPreciseReferenceEditor } from "../../novelai-precise-reference-ui.js";
+import { focusAutoTarget } from "../../sillybunny-editor/touch-focus.js";
 import { createModelCatalogRefresher, fetchModelCatalog, getModelCatalogRequest, getRoutewayModelSizes, LIVE_MODEL_PROVIDERS, modelSuggestions, QIG_MODEL_INPUTS } from "./lib/model-catalogs.js";
 import {
     MAX_IMAGE_BYTES,
@@ -17299,7 +17300,7 @@ function revealProviderSettings() {
         target.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
         const firstField = section?.querySelector("input:not([type=hidden]), select, textarea");
         if (firstField) setTimeout(() => {
-            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) firstField.focus({ preventScroll: true });
+            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) focusAutoTarget(firstField);
         }, 350);
     }, 260);
 }

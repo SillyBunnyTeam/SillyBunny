@@ -26,6 +26,7 @@ import { createAgentEditorDialogs } from './agent-editor-dialogs.js';
 import { createSegmentedControl, setSegmentedControlValue } from '../../../sillybunny-segmented-control.js';
 import { createAgentEditorProperties } from './agent-editor-properties.js';
 import { companionLabels } from './companion-labels.js';
+import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 
 let nextId = 0;
 const element = (tag, className = '', text = '') => Object.assign(document.createElement(tag), {
@@ -745,7 +746,7 @@ export function mountAgentDetail({
             document.activeElement?.blur();
             controller.discard();
             setPreview(false);
-            title.focus({ preventScroll: true });
+            focusAutoTarget(title);
         },
         onSave: () => {
             void saveChanges();
@@ -868,7 +869,7 @@ export function mountAgentDetail({
         ...controller,
         root,
         save: saveChanges,
-        focus: () => title.focus({ preventScroll: true }),
+        focus: () => focusAutoTarget(title, { fallback: root.querySelector('button:not(:disabled)') ?? root }),
         maker: () => run(async () => apply(await helpers.maker(fields()))),
         destroy() {
             destroyed = true;

@@ -4,6 +4,7 @@
  */
 
 import { MOTION_FAST, SPRING_SHEET, animateIn, animateOut, stopMotion } from './sillybunny-motion.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 const FOCUSABLE_SELECTOR = 'button, select, input, textarea, [href], [tabindex]:not([tabindex="-1"])';
 
@@ -63,12 +64,21 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         activeSheet = controller;
         stopMotion(sheet);
         stopMotion(backdrop);
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         sheet.hidden = false;
         backdrop.hidden = false;
         // AdwBottomSheet: rises from the bottom edge over a fading scrim.
         animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], SPRING_SHEET);
         animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
-        requestAnimationFrame(() => getInitialFocus()?.focus({ preventScroll: true }));
+        requestAnimationFrame(() => {
+            const target = resolveAutoFocusTarget(getInitialFocus(), sheet);
+            if (target === sheet && !sheet.hasAttribute('tabindex')) {
+                sheet.tabIndex = -1;
+            }
+            target?.focus({ preventScroll: true });
+        });
     }
 
     function close({ animate = true, restoreFocus = true, force = false, reason = 'programmatic' } = {}) {
@@ -125,7 +135,7 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         // WebKit blurs the sheet to body on pointer down, before the click that closes it arrives,
         // so focus resting on body after the close counts as focus the sheet held.
         const returnTarget = restoreFocus && (hadFocus || isFocusOnBody()) ? getReturnFocus() : null;
-        if (returnTarget?.isConnected && isVisible(returnTarget)) {
+        if (returnTarget?.isConnected && isVisible(returnTarget) && !shouldSkipAutoFocus(returnTarget)) {
             returnTarget.focus({ preventScroll: true });
         }
         onClose();

@@ -7,6 +7,7 @@ import { hostOverlayLayer, linkChildLayer } from './overlay-host.js';
 import { createStatusPage } from './status-page.js';
 import { detailsToText, renderDetails } from './option-details.js';
 import { bindSheetSwipeClose, createSheetHandle } from './sheet-gestures.js';
+import { focusAutoTarget, resolveAutoFocusTarget, shouldSkipAutoFocus } from './touch-focus.js';
 
 let activePicker = null;
 let pickerId = 0;
@@ -107,7 +108,7 @@ function createSheetFrame() {
     const controller = createSheetController({
         sheet: element,
         backdrop,
-        getInitialFocus: () => activePicker?.input ?? title,
+        getInitialFocus: () => resolveAutoFocusTarget(activePicker?.input, title),
         getReturnFocus: () => activePicker?.trigger?.isConnected ? activePicker.trigger : null,
         canAnimateClose: isMobileLayout,
         onClose: () => finishClose(),
@@ -989,7 +990,7 @@ function finishClose() {
     document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     state.input.setAttribute('aria-expanded', 'false');
     setTriggerExpanded(state.trigger, false);
-    if (state.restoreFocus && state.trigger.isConnected) {
+    if (state.restoreFocus && state.trigger.isConnected && !shouldSkipAutoFocus(state.trigger)) {
         state.trigger.focus({ preventScroll: true });
     }
     state.onClose?.();
@@ -1106,7 +1107,7 @@ export function mountPicker(host, options) {
             setItems(state, items);
             renderOptions(state);
         },
-        focusSearch: () => state.input.focus({ preventScroll: true }),
+        focusSearch: () => focusAutoTarget(state.input),
         destroy: () => {
             state.destroyed = true;
             clearTimeout(state.searchTimer);
@@ -1272,7 +1273,7 @@ export function openPicker({
         document.addEventListener('pointerdown', handleOutsidePointerDown, true);
         requestAnimationFrame(() => {
             if (activePicker === state) {
-                state.input.focus({ preventScroll: true });
+                focusAutoTarget(state.input, { fallback: popover });
             }
         });
     }

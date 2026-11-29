@@ -373,12 +373,13 @@ describe('settings payload', () => {
 describe('opening a chat and opening a temporary chat', () => {
     const FIRST_MESSAGE = { name: 'Bunny', mes: 'Hello from the card', is_user: false };
 
-    function openingContext({ settingsOpen = false } = {}) {
+    function openingContext({ settingsOpen = false, coarsePointer = false } = {}) {
         const events = [];
         const focus = jest.fn();
         const context = createContext({
             events,
             focus,
+            avoidsAutoTextFocus: () => coarsePointer,
             incrementChatGeneration: jest.fn(),
             unshallowCharacter: jest.fn(async () => {}),
             resolveCharacterChatForLoad: jest.fn(async () => ({ chatName: 'bunny-chat', created: false })),
@@ -435,6 +436,17 @@ describe('opening a chat and opening a temporary chat', () => {
         const saved = openingContext({ settingsOpen: true });
         await saved.getChat();
         const temporary = openingContext({ settingsOpen: true });
+        await temporary.getTemporaryChat();
+        await settle();
+
+        expect(saved.focus).not.toHaveBeenCalled();
+        expect(temporary.focus).not.toHaveBeenCalled();
+    });
+
+    test('neither opens the keyboard by auto-focusing the message box on touch devices', async () => {
+        const saved = openingContext({ coarsePointer: true });
+        await saved.getChat();
+        const temporary = openingContext({ coarsePointer: true });
         await temporary.getTemporaryChat();
         await settle();
 

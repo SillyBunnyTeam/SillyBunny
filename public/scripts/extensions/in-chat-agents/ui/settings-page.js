@@ -2,6 +2,7 @@ import { createPrefGroup, createSwitchRow, createButtonRow, createTextAreaField,
 import { createProfileRow } from '../../../sillybunny-editor/select-row.js';
 import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
 import { closePicker } from '../../../sillybunny-editor/picker.js';
+import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 import { t, translate } from '../../../i18n.js';
 import { createSettingsPageController } from './settings-page-controller.js';
 
@@ -130,7 +131,7 @@ export function mountAgentSettings({ host, services, onClose, preparePopup }) {
             const rowRect = row.row.getBoundingClientRect();
             page.body.scrollTop += rowRect.top - bodyRect.top - (bodyRect.height - rowRect.height) / 2;
             const visibleTarget = field.kind === 'toggle' ? row.group.querySelector('input:checked') ?? target : target;
-            (visibleTarget ?? input).focus({ preventScroll: true });
+            focusAutoTarget(visibleTarget ?? input);
             return true;
         },
         destroy() {

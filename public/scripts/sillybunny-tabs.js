@@ -33,6 +33,7 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -2303,7 +2304,7 @@ function primeUniversalSearchEntityMetadata() {
 }
 
 function focusUniversalSearchInput(input) {
-    if (!(input instanceof HTMLInputElement)) {
+    if (!(input instanceof HTMLInputElement) || avoidsAutoTextFocus()) {
         return;
     }
 
@@ -5222,7 +5223,7 @@ function syncBottomChatBarSearchState({ focusInput = false } = {}) {
         setButtonPressed(button, isOpen);
     }
 
-    if (focusInput && isOpen && bottomChatBarState.searchInput instanceof HTMLInputElement) {
+    if (focusInput && isOpen && !avoidsAutoTextFocus() && bottomChatBarState.searchInput instanceof HTMLInputElement) {
         window.requestAnimationFrame(() => {
             bottomChatBarState.searchInput.focus({ preventScroll: true });
             bottomChatBarState.searchInput.select();
@@ -6370,6 +6371,9 @@ function openCharacterPanelTab(tabId) {
 }
 
 function activateCharacterPanelTabInPlace(tabId) {
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     const normalizedTabId = normalizeCharacterPanelTab(tabId);
     sbState.characterDrawer.lastTab = normalizedTabId;
 
@@ -7825,7 +7829,7 @@ async function handleSillyTavernFolderImport() {
     if (!sourcePath) {
         setServerAdminMessage(refs.note, 'Paste the path to your SillyTavern folder or user data folder first.', 'warn');
         toastr.warning('Paste a SillyTavern folder path first', 'Import SillyTavern');
-        refs.pathInput.focus({ preventScroll: true });
+        focusAutoTarget(refs.pathInput);
         return;
     }
 
@@ -7875,7 +7879,7 @@ async function handleSillyTavernExtensionSync() {
     if (!sourcePath) {
         setServerAdminMessage(refs.note, 'Paste the path to your existing SillyTavern folder before syncing extensions.', 'warn');
         toastr.warning('Paste a SillyTavern folder path first', 'Sync Extensions');
-        refs.pathInput.focus({ preventScroll: true });
+        focusAutoTarget(refs.pathInput);
         return;
     }
 
@@ -8910,6 +8914,10 @@ function setActiveTab(shellKey, tabId) {
 
     if (!shellState || !shellState.tabs.has(tabId)) {
         return;
+    }
+
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
     }
 
     preloadPanelStylesheets(shellKey, tabId);
@@ -11537,6 +11545,10 @@ function openSettingsPage(shellKey, tabId = null) {
         return;
     }
 
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
+
     closeMobileSurfacesForSettingsPage(shellKey);
     ensureClassicScrollbarsSynced();
 
@@ -11614,6 +11626,9 @@ function closeSettingsPage() {
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     const openerId = SB_TOPBAR_SECTIONS.find(section => section.shellKey === closingShell)?.leadId;
     sbSettingsState.activeTabId = null;
     delete document.documentElement.dataset.sbSettingsOpen;
@@ -11912,6 +11927,9 @@ function setSettingsMobileContentView(showContent) {
     if (!(page instanceof HTMLElement)) {
         return;
     }
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     sbSettingsState.mobileContentView = showContent;
     page.classList.toggle('sb-settings-page--content', showContent);
     syncSettingsPaneInert();
@@ -12004,7 +12022,7 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
         void loadSettingsSearchModule().catch(() => {});
     }
 
-    if (isOpen && focusInput && searchInput instanceof HTMLElement) {
+    if (isOpen && focusInput && !avoidsAutoTextFocus() && searchInput instanceof HTMLElement) {
         // Defer slightly so the max-height transition has started before focus shifts.
         setTimeout(() => searchInput.focus(), 50);
     } else if (!isOpen && searchInput instanceof HTMLInputElement) {

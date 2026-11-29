@@ -13,6 +13,8 @@ import { loadStylesheetAsync } from './dynamic-styles.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { addLongPressEvent, clamp, copyText, timestampToMoment } from './utils.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js'; // SillyBunny: the swipe rows are one Tab stop with arrow keys
+// SillyBunny: keep the jump-to-swipe number input unfocused on touch devices until tapped.
+import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
 import { chat, deleteSwipe, ensureSwipes, isMessageSwipeable, isSwipingAllowed, swipe, syncMesToSwipe } from '/script.js';
 
 // SillyBunny: the rows are shared entity rows, which a deferred sheet styles.
@@ -451,7 +453,8 @@ async function openSwipePicker(messageId) {
                 popup.sbFrame.contentChanged();
             }
             scrollToSelectedSwipe();
-            if (swipeIdInput instanceof HTMLInputElement) {
+            // SillyBunny: avoid auto-opening the touch keyboard when opening the swipe picker.
+            if (swipeIdInput instanceof HTMLInputElement && !avoidsAutoTextFocus()) {
                 swipeIdInput.focus({ preventScroll: true });
                 swipeIdInput.select();
             }
@@ -496,7 +499,8 @@ async function openSwipePicker(messageId) {
         swipeIdInput.step = '1';
         swipeIdInput.inputMode = 'numeric';
         swipeIdInput.classList.add('flex1', 'width100px', 'textAlignCenter');
-        swipeIdInput.setAttribute('autofocus', '');
+        // SillyBunny: skip autofocus on touch devices so the swipe picker does not pop up the numeric keyboard.
+        if (!avoidsAutoTextFocus()) swipeIdInput.setAttribute('autofocus', '');
         syncSwipeIdInput();
 
         swipeIdInput.addEventListener('input', function () {

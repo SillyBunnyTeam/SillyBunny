@@ -2,6 +2,7 @@ import { play, stopMotion, prefersReducedMotion, SPRING_NAVIGATION, MOTION_FAST 
 import { t } from '../i18n.js';
 import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { askLeaveEditor } from './leave-dialog.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './touch-focus.js';
 
 const DEFAULT_COLLAPSE_AT = 720;
 
@@ -413,9 +414,16 @@ export function createListEditor(config) {
             const target = fadeTarget?.(detail) ?? detail;
             if (transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
         }
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         onSelect?.(item);
-        const focus = focusTarget ? focusTarget(detail) : detail.querySelector('[autofocus], input, button');
-        focus?.focus({ preventScroll: true });
+        const preferred = focusTarget ? focusTarget(detail) : detail.querySelector('[autofocus], input, button');
+        const fallback = detail.querySelector('button:not(:disabled)') ?? detail;
+        if (fallback === detail && !detail.hasAttribute?.('tabindex')) {
+            detail.tabIndex = -1;
+        }
+        focusAutoTarget(preferred, { fallback });
         return true;
     }
 
@@ -434,6 +442,9 @@ export function createListEditor(config) {
         selectedKey = null;
         sidebar.inert = false;
         root.dataset.open = 'false';
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         onDeselect?.();
         navigate(false, startWidth);
         const row = findRow

@@ -5,6 +5,8 @@ import { power_user, toastPositionClasses } from './power-user.js';
 import { clamp, removeFromArray, runAfterAnimation, uuidv4 } from './utils.js';
 // SillyBunny: frames popups in the shared Alert/Dialog/Window tiers (docs/upstream-touch-ledger.md).
 import { framePopup } from './sillybunny-editor/popup-frame.js';
+// SillyBunny: avoid auto-focusing text entries on touch devices so dialogs do not open the virtual keyboard.
+import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus, showModalWithoutTextAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { getNotificationPosition, placeToastContainers } from './sillybunny-toast-motion.js'; // SillyBunny: toasts have a container of their own
 
 /** @readonly */
@@ -357,7 +359,8 @@ export class Popup {
                 inputElement.id = input.id;
                 inputElement.checked = Boolean(input.defaultState ?? false);
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 label.appendChild(inputElement);
                 const labelText = document.createElement('span');
                 labelText.innerText = input.label;
@@ -384,7 +387,8 @@ export class Popup {
                 inputElement.value = String(input.defaultState ?? '');
                 inputElement.placeholder = input.tooltip ?? '';
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 const labelText = document.createElement('span');
@@ -407,7 +411,8 @@ export class Popup {
                 inputElement.rows = input.rows ?? 1;
                 inputElement.placeholder = input.tooltip ?? '';
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 const labelText = document.createElement('span');
@@ -433,7 +438,8 @@ export class Popup {
                 inputElement.max = String(input.max ?? '');
                 inputElement.step = String(input.step ?? '');
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 inputElement.addEventListener('change', () => {
@@ -655,7 +661,9 @@ export class Popup {
             if (this.#isClosingPrevented) {
                 evt.preventDefault();
                 evt.stopPropagation();
-                this.dlg.showModal();
+                // SillyBunny: dismiss any open touch keyboard and stop native showModal() from focusing text entries on touch devices.
+                if (avoidsAutoTextFocus()) blurActiveTextEntry();
+                showModalWithoutTextAutoFocus(this.dlg, { fallback: this.cancelButton ?? this.okButton ?? this.dlg });
             }
         };
         this.dlg.addEventListener('close', closeListener.bind(this));
@@ -737,7 +745,9 @@ export class Popup {
         // Run opening animation
         this.dlg.setAttribute('opening', '');
 
-        this.dlg.showModal();
+        // SillyBunny: dismiss any open touch keyboard and stop native showModal() from focusing text entries on touch devices.
+        if (avoidsAutoTextFocus()) blurActiveTextEntry();
+        showModalWithoutTextAutoFocus(this.dlg, { fallback: this.cancelButton ?? this.okButton ?? this.dlg });
         // SillyBunny: tier and layout are applied before the first paint; promotion needs layout. `opened()` also runs `onOpening`.
         this.sbFrame?.opened();
 
@@ -797,12 +807,24 @@ export class Popup {
             return;
         }
 
+        // SillyBunny: on touch devices, fall back to a visible non-text control instead of auto-focusing a text field.
+        if (shouldSkipAutoFocus(control)) {
+            const isVisibleControl = el => el instanceof HTMLElement && !el.hidden && el.style.display !== 'none' && !el.hasAttribute('disabled');
+            const defaultButton = this.buttonControls.querySelector(`[data-result="${this.defaultResult}"]`);
+            control = [defaultButton, this.cancelButton, this.okButton].find(isVisibleControl) ?? this.dlg;
+            if (!control) {
+                return;
+            }
+        }
+
         if (applyAutoFocus) {
             control.setAttribute('autofocus', '');
             // Manually enable tabindex too, as this might only be applied by the interactable functionality in the background, but too late for HTML autofocus
             // interactable only gets applied when inserted into the DOM
-            control.tabIndex = 0;
+            if (control !== this.dlg) control.tabIndex = 0;
+            else if (!control.hasAttribute('tabindex')) control.tabIndex = -1;
         } else {
+            if (control === this.dlg && !control.hasAttribute('tabindex')) control.tabIndex = -1;
             control.focus({ preventScroll: true });
         }
     }
@@ -923,7 +945,8 @@ export class Popup {
                 const id = activeDialog?.getAttribute('data-id');
                 const popup = Popup.util.popups.find(x => x.id == id);
                 if (popup) {
-                    if (popup.lastFocus) popup.lastFocus.focus({ preventScroll: true });
+                    // SillyBunny: avoid refocusing a text field on touch devices when returning to a lower popup.
+                    if (popup.lastFocus && !shouldSkipAutoFocus(popup.lastFocus)) popup.lastFocus.focus({ preventScroll: true });
                     else popup.setAutoFocus();
                 }
             }

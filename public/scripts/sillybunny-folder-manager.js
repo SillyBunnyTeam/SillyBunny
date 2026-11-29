@@ -14,6 +14,7 @@ import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import * as settingsFolderStore from './sillybunny-folders.js';
 import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, openFolderNamePopover, parseFolderName } from './sillybunny-editor/folder-popovers.js';
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
@@ -504,7 +505,12 @@ export function createFolderManager(scope, adapter) {
             if (disposed) return false;
             const folder = store.createFolder(scope, name, options);
             refresh();
-            return { focus: () => entries.get(folder.id)?.input.focus({ preventScroll: true }) };
+            return {
+                focus: () => {
+                    const entry = entries.get(folder.id);
+                    focusAutoTarget(entry?.input, { fallback: entry?.row });
+                },
+            };
         };
         // A scope whose folders live on the server gets the folder's id from the server before anything refers to the folder.
         if (adapter?.createFolder) return Promise.resolve(adapter.createFolder(name)).then(created => make({ id: created?.id }));
@@ -585,7 +591,7 @@ export function createFolderManager(scope, adapter) {
         closed,
         refresh,
         close,
-        focus: () => (members ? members.add : frame?.search?.isOpen ? frame.searchInput : frame?.searchToggle)?.focus({ preventScroll: true }),
+        focus: () => focusAutoTarget(members ? members.add : frame?.search?.isOpen ? frame.searchInput : frame?.searchToggle, { fallback: frame?.searchToggle }),
         show() {
             if (frame) return;
             frame = openDialog({

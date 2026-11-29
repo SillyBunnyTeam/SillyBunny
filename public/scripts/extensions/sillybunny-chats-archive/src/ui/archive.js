@@ -1,5 +1,6 @@
 import { openDialog } from '../../../../sillybunny-editor/dialog.js';
 import { loadListEditorStyles } from '../../../../sillybunny-editor/list-shell.js';
+import { shouldSkipAutoFocus } from '../../../../sillybunny-editor/touch-focus.js';
 import { LIST_PAGE_SIZE } from './constants.js';
 import { tr } from './dom.js';
 import { loadRows, releaseArchiveReadSession } from './inventory.js';
@@ -139,7 +140,9 @@ export async function openArchive(ctx, opener = null) {
         }
         if (state.restoreFocus) {
             const returnTarget = opener?.isConnected ? opener : document.getElementById('sbca_drawer_button');
-            returnTarget?.focus({ preventScroll: true });
+            if (returnTarget && !shouldSkipAutoFocus(returnTarget)) {
+                returnTarget.focus({ preventScroll: true });
+            }
         }
         void releasing;
     }
