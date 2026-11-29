@@ -19,7 +19,7 @@ export default defineConfig({
     use: {
         baseURL,
         trace: 'retain-on-failure',
-        video: 'only-on-failure',
+        video: 'retain-on-failure',
         screenshot: 'only-on-failure',
         // SillyBunny: the server and account storage state of this worker, plus request headers.
         ...sillyBunny.use,

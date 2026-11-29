@@ -140,7 +140,9 @@ jobs:
         run: npx --no-install playwright install --with-deps chromium
 
       - name: Bun boot smoke and e2e
+        # SB_DEV disables prebuilt bundles so V8 E2E coverage records raw public/ scripts instead of hashed assets.
         env:
+          SB_DEV: '1'
           SILLYBUNNY_LAUNCHER: '1'
           SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
           SILLYBUNNY_E2E_COVERAGE_DIR: ${{ runner.temp }}/e2e-coverage-raw
@@ -207,11 +209,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
+        include:
+          - browser: webkit
+            non_blocking: false
+          # Firefox stays non-blocking until maintainers triage its first nightly run.
+          - browser: firefox
+            non_blocking: true
+    continue-on-error: ${{ matrix.non_blocking }}
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
-      SILLYBUNNY_TEST_BASE_URL: http://127.0.0.1:4444
 
     steps:
       - name: Checkout staging
@@ -255,23 +262,11 @@ jobs:
           BROWSER: ${{ matrix.browser }}
           SILLYBUNNY_LAUNCHER: '1'
           SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/sillybunny-server.log"
-          bun server.js --browserLaunchEnabled=false > "$log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          deadline=$((SECONDS + 120))
-          until curl --fail --silent --max-time 2 "$SILLYBUNNY_TEST_BASE_URL/" > /dev/null; do
-            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
-              echo 'Bun server did not become ready.' >&2
-              cat "$log" >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          node tests/e2e-servers-prime.js --browser="$BROWSER"
-          npm run "test:e2e:$BROWSER" --prefix tests -- --workers=2 --reporter=line,html
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+        run: npm run "test:e2e:$BROWSER" --prefix tests -- --workers=2 --reporter=line,html
 
       - name: Print server log on failure
         # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.

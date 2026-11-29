@@ -97,6 +97,11 @@ describe('pull request checks workflow', () => {
         const job = workflow.jobs['run-e2e-smoke'];
         expect(job.name).toBe('✅ Run E2E Smoke on PR');
         expect(job['timeout-minutes']).toBe(10);
+        expect(job.env).toEqual({
+            CI: 'true',
+            PLAYWRIGHT_HTML_OPEN: 'never',
+        });
+        expect(job.env).not.toHaveProperty('SILLYBUNNY_TEST_BASE_URL');
         expect(job.steps.find(step => step.uses?.startsWith('actions/setup-node@')).with['node-version']).toBe(24);
         expect(job.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
 
@@ -107,10 +112,17 @@ describe('pull request checks workflow', () => {
         expect(commands).toContain('npm run init');
 
         const smokeStep = job.steps.find(step => step.name === 'Run Chromium E2E smoke suite');
-        expect(smokeStep.env).toEqual({ SILLYBUNNY_LAUNCHER: '1', SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1' });
-        expect(smokeStep.run).toContain('bun server.js --browserLaunchEnabled=false');
-        expect(smokeStep.run).toContain('node tests/e2e-servers-prime.js --browser=chromium');
-        expect(smokeStep.run).toContain('npm run test:e2e:smoke --prefix tests');
+        expect(smokeStep.env).toEqual({
+            SILLYBUNNY_LAUNCHER: '1',
+            SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1',
+            SILLYBUNNY_TEST_SERVER_RUNTIME: 'bun',
+            SILLYBUNNY_TEST_SERVERS: '1',
+            SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1',
+            SILLYBUNNY_TEST_SERVER_LOG: '${{ runner.temp }}/sillybunny-server.log',
+        });
+        expect(smokeStep.run).toBe('npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html');
+        expect(smokeStep.run).not.toContain('bun server.js');
+        expect(smokeStep.run).not.toContain('e2e-servers-prime.js');
 
         const logStep = job.steps.find(step => step.name === 'Print server log on failure');
         const uploadStep = job.steps.find(step => step.name === 'Upload failure diagnostics');

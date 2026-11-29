@@ -324,7 +324,6 @@ jobs:
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
-      SILLYBUNNY_TEST_BASE_URL: http://127.0.0.1:4444
 
     steps:
       - name: Checkout Repository
@@ -366,38 +365,11 @@ jobs:
         env:
           SILLYBUNNY_LAUNCHER: '1'
           SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
-        run: |
-          set -euo pipefail
-
-          server_log="$RUNNER_TEMP/sillybunny-server.log"
-          bun server.js --browserLaunchEnabled=false > "$server_log" 2>&1 &
-          server_pid=$!
-
-          cleanup() {
-            kill "$server_pid" 2>/dev/null || true
-            wait "$server_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          startup_deadline=$((SECONDS + 120))
-          until curl --fail --silent --connect-timeout 1 --max-time 2 "$SILLYBUNNY_TEST_BASE_URL/" > /dev/null; do
-            if ! kill -0 "$server_pid" 2>/dev/null; then
-              echo 'SillyBunny exited before becoming ready.' >&2
-              cat "$server_log" >&2
-              exit 1
-            fi
-
-            if (( SECONDS >= startup_deadline )); then
-              echo 'SillyBunny did not become ready within 120 seconds.' >&2
-              cat "$server_log" >&2
-              exit 1
-            fi
-
-            sleep 1
-          done
-
-          node tests/e2e-servers-prime.js --browser=chromium
-          npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+        run: npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html
 
       - name: Print server log on failure
         # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.

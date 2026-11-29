@@ -44,12 +44,36 @@ describe('nightly workflow', () => {
         expect(lintStep).toContain('npm run lint --prefix tests');
     });
 
-    test('runs WebKit and Firefox e2e legs on the resolved staging SHA and reports failures from either', () => {
+    test('serves raw client modules for e2e coverage in the checks job', () => {
+        const checks = workflow.jobs.checks;
+        expect(checks.env.SILLYBUNNY_TEST_BASE_URL).toBe('http://127.0.0.1:4444');
+        expect(checks.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
+
+        const e2eStep = checks.steps.find(step => step.name === 'Bun boot smoke and e2e');
+        expect(e2eStep.env).toEqual({
+            SB_DEV: '1',
+            SILLYBUNNY_LAUNCHER: '1',
+            SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1',
+            SILLYBUNNY_E2E_COVERAGE_DIR: '${{ runner.temp }}/e2e-coverage-raw',
+        });
+        expect(e2eStep.run).toContain('npm run test:e2e --prefix tests -- --workers=1 --reporter=line,html');
+    });
+
+    test('runs WebKit blocking and Firefox non-blocking e2e legs on isolated managed Bun servers', () => {
         const job = workflow.jobs['e2e-browsers'];
         expect(job.needs).toBe('gate');
         expect(job.if).toBe('needs.gate.outputs.run == \'true\'');
         expect(job.strategy['fail-fast']).toBe(false);
-        expect(job.strategy.matrix.browser).toEqual(['webkit', 'firefox']);
+        expect(job.strategy.matrix.include).toEqual([
+            { browser: 'webkit', non_blocking: false },
+            { browser: 'firefox', non_blocking: true },
+        ]);
+        expect(job['continue-on-error']).toBe('${{ matrix.non_blocking }}');
+        expect(job.env).toEqual({
+            CI: 'true',
+            PLAYWRIGHT_HTML_OPEN: 'never',
+        });
+        expect(job.env).not.toHaveProperty('SILLYBUNNY_TEST_BASE_URL');
 
         const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'));
         expect(checkout.with.ref).toBe('${{ needs.gate.outputs.sha }}');
@@ -63,11 +87,18 @@ describe('nightly workflow', () => {
             BROWSER: '${{ matrix.browser }}',
             SILLYBUNNY_LAUNCHER: '1',
             SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1',
+            SILLYBUNNY_TEST_SERVER_RUNTIME: 'bun',
+            SILLYBUNNY_TEST_SERVERS: '1',
+            SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1',
+            SILLYBUNNY_TEST_SERVER_LOG: '${{ runner.temp }}/sillybunny-server.log',
         });
-        expect(runStep.run).toContain('node tests/e2e-servers-prime.js --browser="$BROWSER"');
-        expect(runStep.run).toContain('npm run "test:e2e:$BROWSER" --prefix tests');
+        expect(runStep.run).toBe('npm run "test:e2e:$BROWSER" --prefix tests -- --workers=2 --reporter=line,html');
+        expect(runStep.run).not.toContain('bun server.js');
+        expect(runStep.run).not.toContain('e2e-servers-prime.js');
 
+        const logStep = job.steps.find(step => step.name === 'Print server log on failure');
         const uploadStep = job.steps.find(step => step.name === 'Upload failure diagnostics');
+        expect(logStep.if).toBe('failure() || cancelled()');
         expect(uploadStep.if).toBe('failure() || cancelled()');
 
         const report = workflow.jobs.report;

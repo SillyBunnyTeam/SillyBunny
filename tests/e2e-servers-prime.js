@@ -227,7 +227,27 @@ export function parsePrimeCliArgs(argv, env = process.env) {
     return { browserName, url, dataRoot };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
+function resolveRealPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    try {
+        return fs.realpathSync.native(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
+export function isEntryPoint(entryArg, targetFile = currentFile) {
+    if (!entryArg) {
+        return false;
+    }
+    const left = resolveRealPath(entryArg);
+    const right = resolveRealPath(targetFile);
+    return process.platform === 'win32'
+        ? left.toLowerCase() === right.toLowerCase()
+        : left === right;
+}
+
+if (isEntryPoint(process.argv[1])) {
     const { browserName, url, dataRoot } = parsePrimeCliArgs(process.argv.slice(2));
     await primeServerList([{ url, dataRoot }], browserName);
 }

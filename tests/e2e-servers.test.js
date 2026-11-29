@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
     ACCOUNT_ISOLATION_VARIABLE,
@@ -10,6 +13,7 @@ import {
     READY_MESSAGE,
     SEQUENTIAL_SPECS_VARIABLE,
     SERVER_LIST_VARIABLE,
+    SERVER_LOG_VARIABLE,
     STORAGE_DIRECTORY,
     STORAGE_STATE_VARIABLE,
     WORKER_HANDLE_VARIABLE,
@@ -36,7 +40,83 @@ const SERVERS = [
     { url: 'http://127.0.0.1:5003', port: 5003, dataRoot: '/tmp/sillybunny-test-data-c' },
 ];
 
+const PLAYWRIGHT_CONFIG_ENV_VARS = [
+    'SILLYBUNNY_TEST_BASE_URL',
+    'ST_BASE_URL',
+    'PLAYWRIGHT_BASE_URL',
+    'SILLYBUNNY_TEST_SERVERS',
+    'SILLYBUNNY_TEST_SERVER_RUNTIME',
+    'SILLYBUNNY_TEST_SERVER_LIST',
+    'SILLYBUNNY_TEST_SEQUENTIAL_SPECS',
+    'SILLYBUNNY_TEST_STORAGE_STATE',
+    'SILLYBUNNY_TEST_WORKER_HANDLE',
+    'SILLYBUNNY_TEST_ISOLATE_ACCOUNTS',
+    'TEST_PARALLEL_INDEX',
+];
+
 describe('e2e servers', () => {
+    test('exports the managed server log environment variable name', () => {
+        expect(SERVER_LOG_VARIABLE).toBe('SILLYBUNNY_TEST_SERVER_LOG');
+    });
+
+    test('matches the e2e-servers-prime entry point path across case variants on Windows', () => {
+        const primePath = fileURLToPath(new URL('./e2e-servers-prime.js', import.meta.url));
+        const entryPath = process.platform === 'win32'
+            ? path.join(path.dirname(primePath).toLowerCase(), path.basename(primePath))
+            : primePath;
+        const result = spawnSync(process.execPath, [entryPath, '--invalid-flag'], {
+            encoding: 'utf8',
+            timeout: 15_000,
+        });
+
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('Unknown argument "--invalid-flag"');
+    });
+
+    test('writes launcher startup failure reports to SILLYBUNNY_TEST_SERVER_LOG as well as stderr', async () => {
+        const blocker = net.createServer();
+        await new Promise((resolve, reject) => {
+            blocker.once('error', reject);
+            blocker.listen(0, '127.0.0.1', resolve);
+        });
+        const address = blocker.address();
+        const occupiedPort = typeof address === 'object' && address ? address.port : 0;
+        const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-launcher-log-'));
+        const logPath = path.join(tempRoot, 'launcher.log');
+        const launchScript = fileURLToPath(new URL('./e2e-servers-launch.js', import.meta.url));
+
+        try {
+            // Detach on POSIX so the launcher's process.kill(0, 'SIGKILL') affects only its own process group.
+            const child = spawn(process.execPath, [launchScript], {
+                detached: process.platform !== 'win32',
+                stdio: ['ignore', 'pipe', 'pipe'],
+                env: {
+                    ...process.env,
+                    [SERVER_LIST_VARIABLE]: JSON.stringify([
+                        { url: `http://127.0.0.1:${occupiedPort}`, port: occupiedPort, dataRoot: tempRoot },
+                    ]),
+                    [SERVER_LOG_VARIABLE]: logPath,
+                },
+            });
+            let stderr = '';
+            child.stderr.on('data', chunk => {
+                stderr += chunk.toString();
+            });
+            const outcome = await new Promise((resolve, reject) => {
+                child.once('error', reject);
+                child.once('close', (code, signal) => resolve({ code, signal }));
+            });
+
+            expect(outcome.code !== 0 || outcome.signal !== null).toBe(true);
+            const expectedText = `another process listens on port ${occupiedPort}`;
+            expect(stderr).toContain(expectedText);
+            expect(fs.readFileSync(logPath, 'utf8')).toContain(expectedText);
+        } finally {
+            await new Promise(resolve => blocker.close(resolve));
+            fs.rmSync(tempRoot, { recursive: true, force: true });
+        }
+    });
     test('defaults to one managed server when no base URL is set, and honours explicit overrides', () => {
         expect(getServerCount({})).toBe(DEFAULT_SERVER_COUNT);
         expect(getServerCount({ SILLYBUNNY_TEST_SERVERS: '' })).toBe(DEFAULT_SERVER_COUNT);
@@ -126,7 +206,10 @@ describe('e2e servers', () => {
 
             expect(servers).toHaveLength(1);
             expect(servers[0].port).not.toBe(4444);
-            expect(fs.readFileSync(path.join(servers[0].dataRoot, 'config.yaml'), 'utf8')).toContain('enableUserAccounts: true');
+            expect(servers[0].dataRoot).toBe(fs.realpathSync.native(servers[0].dataRoot));
+            const scratchConfig = fs.readFileSync(path.join(servers[0].dataRoot, 'config.yaml'), 'utf8');
+            expect(scratchConfig).toContain('enableUserAccounts: true\n');
+            expect(scratchConfig).toContain('hostWhitelist:\n  enabled: true\n');
             expect(config.config.webServer.command).toContain('e2e-servers-launch.js');
             expect(config.config.globalSetup).toContain('e2e-servers-prime.js');
             expect(config.config.globalTeardown).toContain('e2e-servers-teardown.js');
@@ -296,18 +379,37 @@ describe('e2e servers', () => {
         expect(() => cleanupServerDataRoots([{ dataRoot }])).not.toThrow();
     });
 
-    test('default, WebKit and Firefox Playwright configs retain traces on failure and inherit managed servers', async () => {
-        const { default: baseConfig } = await import('./playwright.config.js');
-        const { default: webkitConfig } = await import('./playwright.webkit.config.js');
-        const { default: firefoxConfig } = await import('./playwright.firefox.config.js');
+    test('default, WebKit and Firefox Playwright configs retain traces and video on failure and inherit managed servers', async () => {
+        const savedEnv = new Map(PLAYWRIGHT_CONFIG_ENV_VARS.map(name => [name, process.env[name]]));
+        for (const name of PLAYWRIGHT_CONFIG_ENV_VARS) {
+            delete process.env[name];
+        }
+        try {
+            jest.resetModules();
+            const { default: baseConfig } = await import('./playwright.config.js');
+            const { default: webkitConfig } = await import('./playwright.webkit.config.js');
+            const { default: firefoxConfig } = await import('./playwright.firefox.config.js');
 
-        for (const config of [baseConfig, webkitConfig, firefoxConfig]) {
-            expect(config.use.trace).toBe('retain-on-failure');
-            expect(config.use.video).toBe('only-on-failure');
-            expect(config.use.screenshot).toBe('only-on-failure');
-            expect(config.webServer.command).toContain('e2e-servers-launch.js');
-            expect(config.globalSetup).toContain('e2e-servers-prime.js');
-            expect(config.globalTeardown).toContain('e2e-servers-teardown.js');
+            for (const config of [baseConfig, webkitConfig, firefoxConfig]) {
+                expect(config.use.trace).toBe('retain-on-failure');
+                expect(config.use.video).toBe('retain-on-failure');
+                expect(config.use.screenshot).toBe('only-on-failure');
+                expect(config.webServer.command).toContain('e2e-servers-launch.js');
+                expect(config.globalSetup).toContain('e2e-servers-prime.js');
+                expect(config.globalTeardown).toContain('e2e-servers-teardown.js');
+            }
+        } finally {
+            const createdServers = process.env[SERVER_LIST_VARIABLE]
+                ? JSON.parse(process.env[SERVER_LIST_VARIABLE])
+                : [];
+            cleanupServerDataRoots(createdServers);
+            for (const [name, value] of savedEnv.entries()) {
+                if (value === undefined) {
+                    delete process.env[name];
+                } else {
+                    process.env[name] = value;
+                }
+            }
         }
     });
 

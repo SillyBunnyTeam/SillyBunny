@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export const SERVER_COUNT_VARIABLE = 'SILLYBUNNY_TEST_SERVERS';
 export const SERVER_RUNTIME_VARIABLE = 'SILLYBUNNY_TEST_SERVER_RUNTIME';
+export const SERVER_LOG_VARIABLE = 'SILLYBUNNY_TEST_SERVER_LOG';
 export const COMPRESSION_VARIABLE = 'SILLYBUNNY_TEST_COMPRESSION';
 export const ACCOUNT_ISOLATION_VARIABLE = 'SILLYBUNNY_TEST_ISOLATE_ACCOUNTS';
 // The main process writes the servers here before it starts any worker, and each worker inherits it.
@@ -318,6 +319,14 @@ async function findFreePorts(count) {
     }
 }
 
+function resolveTempDirectory() {
+    try {
+        return fs.realpathSync.native(os.tmpdir());
+    } catch {
+        return os.tmpdir();
+    }
+}
+
 /**
  * Chooses a port and a throwaway data root for each server, and writes an isolated config.yaml when accounts are enabled.
  * @param {number} count Number of servers
@@ -326,11 +335,12 @@ async function findFreePorts(count) {
  */
 async function createServerList(count, { isolateAccounts = true } = {}) {
     const ports = await findFreePorts(count);
+    const tempDirectory = resolveTempDirectory();
     const servers = ports.map(port => {
-        const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-test-data-'));
+        const dataRoot = fs.mkdtempSync(path.join(tempDirectory, 'sillybunny-test-data-'));
         if (isolateAccounts) {
-            // initConfig() merges default/config.yaml around any key already present in this scratch config.
-            fs.writeFileSync(path.join(dataRoot, 'config.yaml'), 'enableUserAccounts: true\n');
+            // Set hostWhitelist.enabled explicitly because initConfig() turns it off whenever an existing config file omits it.
+            fs.writeFileSync(path.join(dataRoot, 'config.yaml'), 'enableUserAccounts: true\nhostWhitelist:\n  enabled: true\n');
         }
         return {
             url: `http://127.0.0.1:${port}`,
