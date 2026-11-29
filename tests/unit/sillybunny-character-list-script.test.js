@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each assertions run inside test callbacks. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from '../util/script-harness.js';
 
@@ -384,12 +383,10 @@ describe('upstream main-list renderer boundary in script.js', () => {
         const input = document.getElementById('character_search_bar');
         input.value = 'restored';
 
-        // Stale debounced call from another view ('groups') or stale value ('old') must be ignored.
         capturedDebounce('old', 'groups');
         capturedDebounce('old', 'characters');
         expect(setSpy).not.toHaveBeenCalled();
 
-        // Matching view and current input value updates the filter.
         capturedDebounce('restored', 'characters');
         expect(setSpy).toHaveBeenCalledWith('search', 'restored');
     });
@@ -573,7 +570,6 @@ describe('character list actions and editor sessions in script.js + sillybunny-c
         const stored = JSON.parse(localStorage.getItem('sb-editor-draft-default-alice.png'));
         expect(stored.snapshot.character_name_pole).toBe('V2');
 
-        // Discarding now reverts to acknowledged baseline V1, not Alice!
         document.getElementById('sb_character_editor_cancel').click();
         expect(nameInput.value).toBe('V1');
     });

@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static CSS/HTML contracts. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -79,7 +78,6 @@ describe('OpenAI sampling profile behaviour', () => {
 
         openai.initOpenAI();
 
-        // Save snapshot via the real Save button click handler.
         $('#model_sampling_profile_save').trigger('click');
 
         const profileKey = buildChatCompletionSamplingProfileKey(openai.chat_completion_sources.CLAUDE, 'claude-opus-5');
@@ -88,7 +86,6 @@ describe('OpenAI sampling profile behaviour', () => {
         expect(openai.oai_settings.model_sampling_profiles[profileKey].claude_disable_temperature).toBe(true);
         expect(openai.oai_settings.model_sampling_profiles[profileKey].temp_openai).toBe(0.65);
 
-        // Mutate live state and DOM checkboxes, then restore via maybeApplyModelSamplingProfile().
         openai.oai_settings.temp_openai = 1.2;
         openai.oai_settings.claude_disable_temperature = false;
         openai.oai_settings.claude_disable_top_p = false;
@@ -112,7 +109,6 @@ describe('OpenAI sampling profile behaviour', () => {
         expect(indexHtml).not.toContain('id="model_sampling_profiles_container" style=');
         expect(toggleDependentCss).toContain('label[for="model_sampling_profiles_enabled"]:has(input:checked)~#model_sampling_profiles_container');
 
-        // Toggling the checkbox does not stamp an inline display style onto the container.
         openai.initOpenAI();
         $('#model_sampling_profiles_enabled').prop('checked', true).trigger('input');
         expect(document.getElementById('model_sampling_profiles_container').getAttribute('style')).toBeNull();

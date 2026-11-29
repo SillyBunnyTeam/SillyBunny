@@ -29,7 +29,6 @@ describe('Quick Image Gen artifact persistence', () => {
         activeHarness.saveSettings.mockClear();
         activeHarness.saveSettingsDebounced.mockClear();
 
-        // Save new configuration via the real UI button.
         activeHarness.callGenericPopup.mockResolvedValueOnce('Sunset Config');
         document.getElementById('qig-config-save').click();
         await drainAsync();
@@ -46,7 +45,6 @@ describe('Quick Image Gen artifact persistence', () => {
         const savedId = savedBackup[0].id;
         expect(activeHarness.extension_settings['quick-image-gen'].lastLoadedPresetId).toBe(savedId);
 
-        // Update the selected configuration via the real UI button.
         activeHarness.saveSettings.mockClear();
         const modelInput = document.getElementById('qig-pollinations-model');
         modelInput.value = 'turbo';
@@ -65,7 +63,6 @@ describe('Quick Image Gen artifact persistence', () => {
             }),
         ]);
 
-        // Delete the selected configuration via the real UI button.
         activeHarness.saveSettings.mockClear();
         activeHarness.callGenericPopup.mockResolvedValueOnce(1);
         document.getElementById('qig-config-del').click();
@@ -101,7 +98,6 @@ describe('Quick Image Gen artifact persistence', () => {
             ],
         });
 
-        // Intercept the transient file input created by importSettings().
         const originalCreateElement = document.createElement.bind(document);
         let fileInput = null;
         jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {

@@ -73,7 +73,6 @@ const VECTOR_PROVIDERS = [
             });
         },
         insertReply: () => jsonReply({
-            // Reverse index order verifies extractOpenAIEmbeddings sorts by index.
             data: [
                 { index: 1, embedding: DOC_BETA_VECTOR },
                 { index: 0, embedding: DOC_ALPHA_VECTOR },
@@ -632,7 +631,7 @@ describe('Vectors endpoint contract matrix', () => {
         if (provider.secretKey) {
             test('returns 500 when API key is missing', async () => {
                 app.clearSecrets();
-                // Google AI Studio getGoogleApiConfig() sends an empty x-goog-api-key header instead of rejecting locally.
+                // Google AI Studio sends an empty x-goog-api-key header upstream instead of rejecting missing keys locally.
                 if (provider.name === 'palm-makersuite') {
                     fakeServer.enqueue(jsonReply({ error: { message: 'API key missing' } }, 401));
                 }
@@ -784,7 +783,6 @@ describe('Vectors endpoint contract matrix', () => {
             fs.mkdirSync(indexDir, { recursive: true });
             fs.writeFileSync(path.join(indexDir, 'index.json'), '{not-valid-json');
 
-            // First call follows the 307 redirect to ?regenerated=true after deleting the corrupt index, yielding an empty list.
             const recovered = await app.postJson('/api/vector/list', {
                 collectionId: 'corrupt-col',
                 source: 'openai',
@@ -793,7 +791,6 @@ describe('Vectors endpoint contract matrix', () => {
             expect(recovered.status).toBe(200);
             expect(recovered.json).toEqual([]);
 
-            // When already marked regenerated=true, a corrupted index returns 500 instead of looping.
             fs.writeFileSync(path.join(indexDir, 'index.json'), '{still-corrupt');
             const failed = await app.postJson('/api/vector/list?regenerated=true', {
                 collectionId: 'corrupt-col',

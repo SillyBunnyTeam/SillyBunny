@@ -1313,8 +1313,6 @@ describe('chat integrity rotation', () => {
         const configSource = await fs.readFile(fileURLToPath(new URL('../default/config.yaml', import.meta.url)), 'utf8');
         expect(configSource).toContain('logging: false');
 
-        // Run with backups.chat.logging enabled in a temporary config file so both chat and settings
-        // backup modules emit structured [Backup] diagnostic events, and stay silent when disabled.
         const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sillybunny-backup-logging-'));
         const loggingConfigPath = path.join(tempDir, 'config-logging.yaml');
         const userRoot = path.join(tempDir, 'log-user');
@@ -1329,7 +1327,6 @@ describe('chat integrity rotation', () => {
         globalThis.DATA_ROOT = tempDir;
         const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
         try {
-            // Default config (logging: false) emits no [Backup] logs.
             const { trySaveChat: defaultTrySaveChat } = await import('../src/endpoints/chats.js');
             await defaultTrySaveChat(
                 chatWithIntegrity('orig-int', 'quiet save'),
@@ -1341,7 +1338,6 @@ describe('chat integrity rotation', () => {
             );
             expect(infoSpy.mock.calls.flat().join('\n')).not.toContain('[Backup]');
 
-            // Reload with backups.chat.logging: true and verify chat + settings backup events log.
             jest.resetModules();
             const { setConfigFilePath: setLoggingConfigFilePath } = await import('../src/util.js');
             setLoggingConfigFilePath(loggingConfigPath);
@@ -1370,7 +1366,6 @@ describe('chat integrity rotation', () => {
                 { deferBackup: false, completeDeferredBackup: true, deferSequenceId: 'seq-log-1' },
             );
 
-            // Duplicate save triggers chat-backup-skipped (reason: duplicate).
             const afterCompleted = (await fs.readFile(chatFile, 'utf8')).trim().split('\n').map(JSON.parse);
             await loggingTrySaveChat(
                 chatWithIntegrity(afterCompleted[0].chat_metadata.integrity, 'completed logged save'),

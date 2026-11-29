@@ -25,13 +25,11 @@ describe('debounced metadata save', () => {
             chatMetadata: { note_prompt: 'hello' },
         }));
         try {
-            // 1. When chat generation changes before the relaxed debounce fires, the save is aborted.
             extensions.saveMetadataDebounced();
             generation = 2;
             await new Promise(resolve => setTimeout(resolve, 25));
             expect(saveChatConditional).not.toHaveBeenCalled();
 
-            // 2. When chat generation stays unchanged, the debounced metadata save completes.
             extensions.saveMetadataDebounced();
             await new Promise(resolve => setTimeout(resolve, 25));
             expect(saveChatConditional).toHaveBeenCalledTimes(1);

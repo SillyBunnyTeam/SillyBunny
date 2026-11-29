@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importTabsModule, DEFAULT_TABS_DOM } from '../util/tabs-harness.js';
 
@@ -138,7 +137,6 @@ describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', ()
         expect(warning).toHaveBeenCalledWith('[SillyBunny] Could not reveal the character panel.', failure);
         expect(getAdapter()).toBeNull();
 
-        // Closing or switching away then revisiting retries cleanly with a fresh mount.
         env.shell.openTab('characters', 'characters');
         const controller = await env.shell.openTab('characters', 'persona');
         expect(controller).toBeTruthy();
@@ -165,7 +163,6 @@ describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', ()
         await expect(firstAttempt).rejects.toBe(failure);
         expect(originalLinks.get(failedId).isConnected).toBe(false);
 
-        // Retrying after a failed stylesheet replaces only the failed <link> and keeps succeeded ones.
         env.shell.openTab('characters', 'characters');
         const retryAttempt = env.shell.openTab('characters', 'persona');
         await env.flush();

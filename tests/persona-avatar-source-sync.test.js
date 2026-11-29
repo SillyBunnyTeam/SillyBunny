@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 import { importPersonasModule } from './util/personas-module-harness.js';

@@ -154,7 +154,6 @@ describe('DeepSeek reasoning effort', () => {
         expect(modelIds).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
         expect(initialDefaults.deepseek_model).toBe('deepseek-flash');
 
-        // Every shipped option must carry reasoning_effort through the real server handler.
         for (const model of modelIds) {
             capturedBody = undefined;
             const response = await sendDeepSeek({ model, reasoning_effort: 'max' });

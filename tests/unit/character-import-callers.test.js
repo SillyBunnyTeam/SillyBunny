@@ -175,7 +175,6 @@ describe('upstream character import callers (utils.js and extensions/assets)', (
         const checkMark = marketTemplate.find('.characterAssetCheckMark');
         const clickHandler = $._data(downloadButton[0], 'events').click[0].handler;
 
-        // First: generation-active rejection causes installAsset to return false, keeping download visible.
         processDroppedFiles.mockRejectedValueOnce(new Error('Cannot import character while generating'));
         await clickHandler.call(downloadButton[0]);
         expect(processDroppedFiles).toHaveBeenCalledTimes(1);
@@ -185,7 +184,6 @@ describe('upstream character import callers (utils.js and extensions/assets)', (
         expect(downloadButton.css('display')).not.toBe('none');
         expect(checkMark.css('display')).toBe('none');
 
-        // Second: successful import switches the button to the installed checkmark.
         await clickHandler.call(downloadButton[0]);
         expect(processDroppedFiles).toHaveBeenCalledTimes(2);
         expect(downloadButton.css('display')).toBe('none');

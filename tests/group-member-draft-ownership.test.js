@@ -88,12 +88,10 @@ describe('group member draft ownership', () => {
             liveMembers: ['candidate.png'],
         });
 
-        // First remove takes candidate.png out of editorDraft while keeping live groups[0].members intact.
         await groupChats.runGroupMemberActionByChid(0, 'remove');
         expect(document.querySelectorAll('#rm_group_members .group_member')).toHaveLength(0);
         expect(groupChats.groups[0].members).toEqual(['candidate.png']);
 
-        // Removing the already-removed member a second time must not fall through to the live group.
         await groupChats.runGroupMemberActionByChid(0, 'remove');
         expect(groupChats.groups[0].members).toEqual(['candidate.png']);
         expect(editCalls).toEqual([]);

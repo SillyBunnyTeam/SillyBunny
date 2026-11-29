@@ -43,7 +43,6 @@ describe('top-bar extension slot wiring', () => {
         expect(slot.dataset.sbTopbarSlotEmpty).toBe('false');
         expect(slot.querySelector('#ext-preexisting-btn')).not.toBeNull();
 
-        // A third-party control appended later directly to #top-bar is adopted by the live MutationObserver.
         const lateBtn = document.createElement('button');
         lateBtn.id = 'ext-late-btn';
         lateBtn.className = 'menu_button';
@@ -53,7 +52,6 @@ describe('top-bar extension slot wiring', () => {
         expect(slot.querySelector('#ext-late-btn')).toBe(lateBtn);
         expect(slot.dataset.sbTopbarSlotEmpty).toBe('false');
 
-        // Badges added to the host character icon are mirrored onto the top-bar character button.
         const hostIcon = document.getElementById('rightNavDrawerIcon');
         const badge = document.createElement('span');
         badge.className = 'ext-badge';
@@ -85,8 +83,6 @@ describe('top-bar extension slot wiring', () => {
             );
         loaded = await importTabsModule({ dom: domWithStray, mobile: true });
 
-        // Third-party button from #rightSendForm stays accessible in #leftSendForm on mobile,
-        // and returns to #rightSendForm when resized back to desktop.
         const tpBtn = document.getElementById('third-party-composer-btn');
         expect(tpBtn).not.toBeNull();
         expect(document.getElementById('leftSendForm').contains(tpBtn)).toBe(true);
@@ -94,8 +90,6 @@ describe('top-bar extension slot wiring', () => {
         loaded.setViewport({ width: 1440, height: 900 });
         expect(document.getElementById('rightSendForm').contains(tpBtn)).toBe(true);
 
-        // The legacy settings remainder stays attached in the document holding #user-settings-block-content,
-        // and any stray third-party drawer stays connected in the settings/extensions tree.
         const remainder = document.querySelector('.sb-legacy-settings-remainder');
         expect(remainder).not.toBeNull();
         expect(remainder.contains(document.getElementById('user-settings-block-content'))).toBe(true);

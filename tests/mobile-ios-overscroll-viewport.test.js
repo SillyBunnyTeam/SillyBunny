@@ -14,8 +14,7 @@ function stripCssComments(css) {
 }
 
 /**
- * Extracts declaration blocks whose trimmed selector list contains `targetSelector`.
- * Walks braces directly so nested rules and media blocks are handled reliably.
+ * Walks CSS braces directly so nested rules and `@media` blocks are handled reliably.
  * @param {string} css
  * @param {string} targetSelector
  * @returns {string[]}

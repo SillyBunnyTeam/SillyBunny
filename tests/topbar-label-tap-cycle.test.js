@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -85,12 +84,10 @@ describe('topbar label title', () => {
         expect(document.querySelector('#sb-topbar-label-desktop-char')?.closest('.ds-row-switch')).not.toBeNull();
         expect(document.body.textContent).toContain('This only appears in the top bar when the Custom Text switch is enabled above');
 
-        // Quick Access sits on the desktop settings alone.
         const shortcutsDrawer = document.getElementById('sb-quick-access-shortcuts-drawer');
         expect(shortcutsDrawer).not.toBeNull();
         expect(shortcutsDrawer.classList.contains('sb-desktop-setting')).toBe(true);
 
-        // Changing label parts and custom text flushes synchronously (before any debounce timer or pagehide).
         const ctxInput = /** @type {HTMLInputElement} */ (document.getElementById('sb-topbar-label-desktop-ctx'));
         ctxInput.checked = true;
         ctxInput.dispatchEvent(new Event('change', { bubbles: true }));
@@ -121,7 +118,6 @@ describe('topbar label title', () => {
 
         const initialText = title.textContent;
 
-        // Open left shell, then click title -> closes settings page without closing chat or changing label text.
         loaded.shell.openTab('left', 'connections');
         expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
         title.click();
@@ -130,7 +126,6 @@ describe('topbar label title', () => {
         expect(title.classList.contains('is-previewing')).toBe(false);
         expect(closeChatSpy).not.toHaveBeenCalled();
 
-        // Open right shell, then press Enter on title -> closes settings page.
         loaded.shell.openTab('right', 'appearance');
         expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
         const enterEvt = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -138,7 +133,6 @@ describe('topbar label title', () => {
         expect(enterEvt.defaultPrevented).toBe(true);
         expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
 
-        // Open Characters shell, then press Space on title -> closes settings page.
         loaded.shell.openTab('characters', 'characters');
         expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
         const spaceEvt = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
@@ -198,22 +192,18 @@ describe('icons only top bar', () => {
 
         expect(readOrder()).toEqual({ left: expectedLeft, right: expectedRight });
 
-        // Toggling icons-only does not rebuild #sb-topbar-inner or change child order.
         loaded.shell.setTopbarIconsOnly('desktop', true);
         expect(document.getElementById('sb-topbar-inner')).toBe(inner);
         expect(readOrder()).toEqual({ left: expectedLeft, right: expectedRight });
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('true');
 
-        // Switching to mobile viewport keeps the exact same DOM order and turns desktop icons-only off.
         loaded.setViewport({ width: 390, height: 844 });
         expect(readOrder()).toEqual({ left: expectedLeft, right: expectedRight });
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('false');
 
-        // Switching back to desktop restores the desktop preference.
         loaded.setViewport({ width: 1440, height: 900 });
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('true');
 
-        // Retired cluster/rail CSS and DOM attributes do not exist.
         for (const removed of ['sb-topbar-pages', 'sb-topbar-cluster-lead', 'sb-topbar-page-button', 'sb-topbar-cluster-workspace', 'data-sb-topbar-brand-cramped', 'data-sb-topbar-scroll']) {
             expect(cssSource).not.toContain(removed);
             expect(mobileCss).not.toContain(removed);
@@ -231,7 +221,6 @@ describe('icons only top bar', () => {
         const charBtn = document.getElementById('sb-character-toggle');
         const homeBtn = document.getElementById('sb-home-toggle');
 
-        // Clicking Characters opens the settings page in labelled mode and lights #sb-character-toggle.
         fakeNow += 500;
         charBtn.click();
         expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
@@ -239,7 +228,6 @@ describe('icons only top bar', () => {
         expect(homeBtn.classList.contains('is-active')).toBe(false);
         expect(document.querySelectorAll('#sb-settings-tab-list [data-sb-settings-tab]').length).toBeGreaterThanOrEqual(5);
 
-        // Switching to Backend moves active state to #sb-left-shell-toggle and renders expected tabs.
         fakeNow += 500;
         leftBtn.click();
         expect(leftBtn.classList.contains('sb-settings-active')).toBe(true);
@@ -247,20 +235,17 @@ describe('icons only top bar', () => {
         const leftTabIds = [...document.querySelectorAll('#sb-settings-tab-list [data-sb-settings-tab]')].map(b => b.dataset.sbSettingsTab);
         expect(leftTabIds).toEqual(['connections', 'sampling', 'prompting', 'editor', 'context', 'agents']);
 
-        // Switching to Customize renders data-security and logs tabs too.
         fakeNow += 500;
         rightBtn.click();
         const rightTabIds = [...document.querySelectorAll('#sb-settings-tab-list [data-sb-settings-tab]')].map(b => b.dataset.sbSettingsTab);
         expect(rightTabIds).toContain('data-security');
         expect(rightTabIds).toContain('logs');
 
-        // Re-clicking Customize closes the settings page.
         fakeNow += 500;
         rightBtn.click();
         expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
         expect(rightBtn.classList.contains('sb-settings-active')).toBe(false);
 
-        // In icons-only mode, Characters still opens the settings page identically.
         loaded.shell.setTopbarIconsOnly('desktop', true);
         fakeNow += 500;
         charBtn.click();
@@ -293,7 +278,6 @@ describe('icons only top bar', () => {
         loaded.shell.openTab('right', 'interface');
         await loaded.flush();
 
-        // Retired attributes removed; icons-only seeded from legacy key.
         expect(document.documentElement.hasAttribute('data-sb-mobile-nav-layout')).toBe(false);
         expect(document.documentElement.hasAttribute('data-sb-desktop-nav-layout')).toBe(false);
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('true');
@@ -304,7 +288,6 @@ describe('icons only top bar', () => {
         expect(document.getElementById('sb-mobile-topbar-icons-only-input')).toBeNull();
         expect(document.getElementById('sb-desktop-settings-outlet').contains(toggle)).toBe(true);
 
-        // Changing toggle writes only the desktop key and never rewrites the legacy single key.
         toggle.checked = false;
         toggle.dispatchEvent(new Event('change', { bubbles: true }));
         window.dispatchEvent(new Event('pagehide'));
@@ -312,7 +295,6 @@ describe('icons only top bar', () => {
         expect(setItemSpy.mock.calls.map(([k]) => k)).not.toContain('sb-topbar-icons-only');
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('false');
 
-        // Non-desktop mode calls are ignored.
         loaded.shell.setTopbarIconsOnly('mobile', true);
         expect(document.documentElement.dataset.sbTopbarIconsOnly).toBe('false');
     });
@@ -444,11 +426,9 @@ describe('top bar fit', () => {
         // Hides title at 459; 190 + 190 + 10 = 390
         expect(measureAt(459)).toEqual({ labelsOff: true, overflow: false, titleHidden: true });
         expect(measureAt(390)).toEqual({ labelsOff: true, overflow: false, titleHidden: true });
-        // Moves Quick Access to overflow at 389 and below
         expect(measureAt(389)).toEqual({ labelsOff: true, overflow: true, titleHidden: true });
         expect(measureAt(240)).toEqual({ labelsOff: true, overflow: true, titleHidden: true });
 
-        // Fit never writes to localStorage.
         const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
         measureAt(500);
         measureAt(300);
@@ -486,7 +466,6 @@ describe('top bar fit', () => {
         expect(menuConfig.title).toBe('Quick Access');
         expect(menuConfig.sections[0].items.length).toBeGreaterThan(0);
 
-        // Selecting an item opens the corresponding shell tab.
         const extensionsItem = menuConfig.sections[0].items.find(item => item.label === 'Extensions');
         expect(extensionsItem).toBeDefined();
         extensionsItem.onSelect();

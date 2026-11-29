@@ -89,7 +89,6 @@ describe('group chat greetings QoL', () => {
         expect(mobileStyleSource).not.toContain('#group_add_greeting span,');
         expect(mobileStyleSource).toMatch(/#group_add_greeting\s*\{[\s\S]*?grid-area:\s*greeting\s*!important;\s*}/);
 
-        // Behavioural verification: clicking #group_add_greeting appends the chosen member's greeting.
         const sandbox = await createGroupChatsRuntime();
         sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
         const beforeLength = sandbox.state.chat.length;
@@ -118,7 +117,6 @@ describe('group chat greetings QoL', () => {
         expect(mobileStyleSource).toMatch(/\.group_speaker_controls\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)\s*!important;/);
         expect(mobileStyleSource).toMatch(/#group_speaker_hide\s*\{[\s\S]*?grid-area:\s*hide\s*!important;\s*}/);
 
-        // Behavioural verification: hide and restore toggle the bar, body class, and accountStorage key.
         const sandbox = await createGroupChatsRuntime();
         const container = document.getElementById('group_speaker_controls');
         expect(container.classList.contains('displayNone')).toBe(false);

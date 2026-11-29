@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -126,13 +125,11 @@ describe('character editor action menu External Media visibility (group peek and
 
         const { getActionSections } = await mountCharacterEditorWithSession({ mode: 'edit', entityId: 'alice.png' });
 
-        // Group peek state (inline display: none).
         mediaTransport.style.display = 'none';
         const groupPeekLabels = recoveredLabels(getActionSections());
         expect(groupPeekLabels).toEqual(['Global Styles', 'Character Stats']);
         expect(groupPeekLabels).not.toContain('External Media');
 
-        // Solo edit state (inline display cleared or restored to visible by jQuery .toggle(true)).
         for (const visibleInlineDisplay of ['', 'block']) {
             mediaTransport.style.display = visibleInlineDisplay;
             expect(recoveredLabels(getActionSections())).toEqual([

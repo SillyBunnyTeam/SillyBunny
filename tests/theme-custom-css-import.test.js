@@ -71,7 +71,6 @@ async function loadThemesIntoPowerUser({ themes, activeTheme, customCss = '' }) 
         },
     );
     $('#customCSS').val(customCss);
-    // Ensure custom_css state matches the test fixture after load.
     powerUser.power_user.custom_css = customCss;
     $('#customCSS').trigger('input');
 }
@@ -143,7 +142,6 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.existing { opacity: 1; }',
         });
 
-        // Imported theme without custom_css must NOT inherit the active live custom_css.
         mocks.utils.getFileText.mockResolvedValueOnce(JSON.stringify({
             name: 'Imported Clean',
             main_text_color: 'rgba(200, 210, 220, 1)',
@@ -160,7 +158,6 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.theme).toBe('Imported Clean');
         expect(mocks.script.saveSettingsDebounced).toHaveBeenCalled();
 
-        // Imported theme WITH custom_css applies its own CSS and updates the active theme.
         mocks.utils.getFileText.mockResolvedValueOnce(JSON.stringify({
             name: 'Imported Styled',
             custom_css: '.imported-file { color: teal; }',
@@ -174,7 +171,6 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.theme).toBe('Imported Styled');
         expect(powerUser.power_user.custom_css).toBe('.imported-file { color: teal; }');
 
-        // Snapshot still carries live Custom CSS.
         powerUser.power_user.custom_css = '.snap { color: green; }';
         expect(powerUser.getThemeObject('Snap').custom_css).toBe('.snap { color: green; }');
     });
@@ -186,13 +182,11 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.updated {}',
         });
 
-        // Export downloads snapshot without posting to /api/themes/save.
         $('#ui_preset_export_button').trigger('click');
         await flushMicrotasks();
         expect(mocks.utils.download).toHaveBeenCalledTimes(1);
         expect(savedThemePayloads).toHaveLength(0);
 
-        // Update theme merges snapshot over stored theme, keeping extra stored keys.
         $('#ui-preset-update-button').trigger('click');
         await flushMicrotasks();
         expect(savedThemePayloads).toHaveLength(1);
@@ -207,7 +201,6 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.custom {}',
         });
 
-        // Cancel leaves theme and Custom CSS untouched.
         mocks.openAlert.mockResolvedValueOnce('cancel');
         $('.sb-theme-preset-reset').trigger('click');
         await flushMicrotasks();
@@ -215,7 +208,6 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.theme).toBe('Custom Look');
         expect(powerUser.power_user.custom_css).toBe('.custom {}');
 
-        // Confirm writes THEME_RESET_DEFAULTS and clears Custom CSS.
         mocks.openAlert.mockResolvedValueOnce('reset');
         $('.sb-theme-preset-reset').trigger('click');
         await flushMicrotasks();
@@ -234,7 +226,6 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.unsaved-work { color: gold; }',
         });
 
-        // Cancelling the dropdown switch reverts #themes to the current theme and keeps unsaved CSS.
         mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.CANCELLED);
         $('#themes').val('Theme B').trigger('change');
         await flushMicrotasks();
@@ -242,7 +233,6 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect($('#themes').val()).toBe('Theme A');
         expect(powerUser.power_user.custom_css).toBe('.unsaved-work { color: gold; }');
 
-        // Verify popup options: Save is defaultResult, Discard is CUSTOM1 with red_button and appendAtEnd.
         const popupOpts = mocks.popup.callGenericPopup.mock.calls[0][3];
         expect(popupOpts.defaultResult).toBe(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
         expect(popupOpts.customButtons).toEqual(expect.arrayContaining([
@@ -253,7 +243,6 @@ describe('theme custom CSS import, actions, and guards', () => {
             }),
         ]));
 
-        // Choosing Save via /theme saves ONLY Custom CSS onto Theme A (preserving its stored keys) and switches to Theme B.
         mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
         const themeCmd = mocks.registeredCommands.get('theme');
         expect(themeCmd).toBeDefined();
@@ -267,7 +256,6 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.theme).toBe('Theme B');
         expect(powerUser.power_user.custom_css).toBe('.b {}');
 
-        // Import also asks before saving when unsaved Custom CSS would be replaced, and skips save on cancel.
         powerUser.power_user.custom_css = '.new-unsaved {}';
         mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.CANCELLED);
         mocks.utils.getFileText.mockResolvedValueOnce(JSON.stringify({ name: 'Theme C', custom_css: '.c {}' }));
@@ -290,19 +278,16 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.unstored-css { margin: 4px; }',
         });
 
-        // Confirm delete popup.
         mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
         $('#ui-preset-delete-button').trigger('click');
         await flushMicrotasks();
 
         expect(deletedThemeNames).toEqual(['Theme A']);
         expect(powerUser.power_user.theme).toBe('Theme B');
-        // Unstored CSS survives deletion of Theme A instead of being overwritten by Theme B's CSS.
         expect(powerUser.power_user.custom_css).toBe('.unstored-css { margin: 4px; }');
     });
 
     test('Custom CSS save state tracks edits and saves only Custom CSS on click or keyboard activation', async () => {
-        // Static HTML contract for the keyboard-reachable save state control.
         const toolbarStart = indexSource.indexOf('<div id="CustomCSS-block"');
         const toolbarSource = indexSource.slice(toolbarStart, indexSource.indexOf('id="CustomCSS-textAreaBlock"', toolbarStart));
         expect(toolbarStart).toBeGreaterThan(-1);
@@ -318,12 +303,10 @@ describe('theme custom CSS import, actions, and guards', () => {
         const indicator = $('#custom_css_save_state');
         expect(indicator.attr('aria-disabled')).toBe('true');
 
-        // Editing Custom CSS marks the save state dirty.
         $('#customCSS').val('.dirty {}').trigger('input');
         expect(indicator.attr('aria-disabled')).toBe('false');
         expect(indicator.hasClass('custom_css_save_state_dirty')).toBe(true);
 
-        // Pressing Enter activates the save control and saves ONLY custom_css into Theme A.
         indicator.trigger($.Event('keydown', { key: 'Enter' }));
         await flushMicrotasks();
 
@@ -343,21 +326,18 @@ describe('theme custom CSS import, actions, and guards', () => {
             customCss: '.initial {}',
         });
 
-        // First popup (AI prompt form): populate instruction and choose Replace mode.
         mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
             content.find('#custom_css_ai_instruction').val('Make buttons rounded');
             content.find('input[name="custom_css_ai_apply_mode"][value="replace"]').prop('checked', true);
             return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
         });
 
-        // While AI generation is running, user edits Custom CSS live.
         mocks.customCssAi.generateCustomCssWithAI.mockImplementationOnce(async ({ currentCss }) => {
             expect(currentCss).toBe('.initial {}');
             powerUser.power_user.custom_css = '.user-mid-flight-edit {}';
             return '.ai-generated {}';
         });
 
-        // Second popup (conflict guard): default Append (AFFIRMATIVE) appends AI CSS after the user's live edit.
         mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
 
         $('#custom_css_ai_wand').trigger('click');

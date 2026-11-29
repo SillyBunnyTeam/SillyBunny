@@ -117,7 +117,6 @@ describe('markdown engine wiring', () => {
         expect(powerUser.power_user.markdown_engine).toBe(MARKDOWN_ENGINES.MARKDOWN_IT);
         expect(order).toEqual(['save', 'reloadProcessor', 'reloadChat']);
 
-        // Unknown values normalize back to markdown-it.
         mocks.script.saveSettingsDebounced.mockClear();
         $('#markdown_engine').val('showdown').trigger('change');
         await new Promise(resolve => setTimeout(resolve, 0));

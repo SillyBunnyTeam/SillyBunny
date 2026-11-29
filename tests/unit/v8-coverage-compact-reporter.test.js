@@ -78,14 +78,12 @@ describe('V8CoverageCompactReporter', () => {
             { codeTransformResult: { code: 'b' }, result: makeScriptCov(scriptB, 5, [{ startOffset: 0, endOffset: 50, count: 4 }]) },
         ];
 
-        // Simulate uncompacted Jest CoverageReporter accumulation.
         const expectedMerged = mergeProcessCovs([
             { result: suite1Raw.map(e => e.result) },
             { result: suite2Raw.map(e => e.result) },
             { result: suite3Raw.map(e => e.result) },
         ]);
 
-        // Simulate V8CoverageCompactReporter running before CoverageReporter on the same testResult objects.
         const reporter = new V8CoverageCompactReporter();
         const simulatedCoverageReporterStore = [];
 
@@ -95,7 +93,6 @@ describe('V8CoverageCompactReporter', () => {
             simulatedCoverageReporterStore.push(testResult.v8Coverage);
         }
 
-        // Only first-seen entries remain across all suites.
         expect(simulatedCoverageReporterStore[0]).toHaveLength(1);
         expect(simulatedCoverageReporterStore[1]).toHaveLength(1);
         expect(simulatedCoverageReporterStore[2]).toHaveLength(0);

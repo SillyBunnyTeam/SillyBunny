@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static markup/CSS contracts. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,13 +85,11 @@ describe('the login page', () => {
             expect(card.querySelector('img').getAttribute('alt')).toBe('');
         }
 
-        // Pressing Enter activates the passworded user card and reveals password entry.
         const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
         cards[0].dispatchEvent(enterEvent);
         expect(enterEvent.defaultPrevented).toBe(true);
         expect(document.getElementById('passwordEntryBlock').style.display).not.toBe('none');
 
-        // Pressing Space activates the passwordless user card and surfaces login errors in the alert region.
         const spaceEvent = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
         cards[1].dispatchEvent(spaceEvent);
         await flushMicrotasks();

@@ -529,8 +529,7 @@ describeWin32('Start-Node.bat runtime execution under cmd.exe (#672)', () => {
             fs.writeFileSync(path.join(appDir, 'node_modules', 'eslint', 'package.json'), '{}\n', 'utf8');
         }
 
-        // Real node.exe executes these tiny JS stubs so Start-Node.bat enters the
-        // `if !errorlevel! neq 0 (...)` block where the unescaped parentheses bug lived.
+        // Exit non-zero on check so Start-Node.bat enters its `if !errorlevel! neq 0 (...)` dependency-install block.
         fs.writeFileSync(path.join(appDir, 'scripts', 'dependency-state.js'), [
             'const action = process.argv[2];',
             'if (action === \'check\') process.exit(1);',

@@ -58,7 +58,6 @@ describe('OpenAI impersonate defaults', () => {
     test('falls back to first-person impersonation prompts when user fields are empty', async () => {
         expect(openai.oai_settings.assistant_impersonation).toBe('{{user}}:');
 
-        // Empty assistant_impersonation falls back to '{{user}}:' on Claude impersonate requests.
         const { generate_data: fallbackClaude } = await openai.createGenerationParameters(
             { ...openai.oai_settings, chat_completion_source: openai.chat_completion_sources.CLAUDE, assistant_impersonation: '   ' },
             'claude-opus-5',
@@ -67,7 +66,6 @@ describe('OpenAI impersonate defaults', () => {
         );
         expect(fallbackClaude.assistant_prefill).toBe('{{user}}:');
 
-        // Custom non-empty assistant_impersonation is respected.
         const { generate_data: customClaude } = await openai.createGenerationParameters(
             { ...openai.oai_settings, chat_completion_source: openai.chat_completion_sources.CLAUDE, assistant_impersonation: 'Alice:' },
             'claude-opus-5',
@@ -76,7 +74,6 @@ describe('OpenAI impersonate defaults', () => {
         );
         expect(customClaude.assistant_prefill).toBe('Alice:');
 
-        // Empty impersonation_prompt falls back to the built-in first-person impersonation prompt.
         configurePromptManager({ impersonateDisabled: false });
         openai.oai_settings.impersonation_prompt = '   ';
         openai.oai_settings.openai_max_context = 4096;

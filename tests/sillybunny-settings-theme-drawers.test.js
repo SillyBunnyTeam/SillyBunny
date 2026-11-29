@@ -41,8 +41,6 @@ describe('SillyBunny settings theme drawers', () => {
         loaded.shell.openTab('right', 'interface');
         await loaded.flush();
 
-        // #sb-theme-card is appended into #UI-presets-block (after #themes, not prepended) and
-        // its topbar label & quick-access shortcut groups stay inside the card.
         const themeCard = document.getElementById('sb-theme-card');
         expect(themeCard).not.toBeNull();
         const topbarLabelGroup = document.getElementById('sb-topbar-label-drawer');
@@ -52,7 +50,6 @@ describe('SillyBunny settings theme drawers', () => {
         expect(themeCard.querySelector('#sb-topbar-label-drawer')).toBe(topbarLabelGroup);
         expect(themeCard.querySelector('#sb-quick-access-shortcuts-drawer')).toBe(shortcutsGroup);
 
-        // Retired drawers and theme-option pickers are not built.
         for (const retiredSelector of [
             '#sb-interface-drawer',
             '#sb-shell-style-drawer',
@@ -67,8 +64,6 @@ describe('SillyBunny settings theme drawers', () => {
         expect(document.body.textContent).not.toContain('Change the app icon');
         expect(document.body.textContent).not.toContain('Frontend Icon');
 
-        // Interface page places Splash Character, Compact Mode, and Background Visibility in the General body,
-        // and Bottom Bar Size + bar switches in the Bottom Bar body.
         const interfaceBody = document.getElementById('sb-interface-settings-body');
         const bottomBarBody = document.getElementById('sb-bottom-bar-settings');
         expect(interfaceBody).not.toBeNull();
@@ -79,7 +74,6 @@ describe('SillyBunny settings theme drawers', () => {
         expect(bottomBarBody.textContent).toContain('Bottom Bar Size');
         expect(document.body.textContent).toContain('Background Visibility');
 
-        // Section order renders General, Mobile, and Bottom Bar headings and descriptions from settings content.
         const interfacePage = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface);
         expect(interfacePage.textContent).toContain('General');
         expect(interfacePage.textContent).toContain('Choose the splash character and Compact Mode');

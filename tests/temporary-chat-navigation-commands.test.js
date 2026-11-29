@@ -44,7 +44,6 @@ describe('/random temporary chat navigation seam', () => {
         activeCleanups.push(loaded.cleanup);
         await loaded.runReady();
 
-        // Pick index 1 ('Seraphina') deterministically.
         jest.spyOn(Math, 'random').mockReturnValue(0.99);
 
         const randomCmd = loaded.mocks.registeredCommands.get('random');

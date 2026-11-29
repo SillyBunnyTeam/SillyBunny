@@ -147,19 +147,16 @@ describe('page unload wiring for resumable generations', () => {
         expect(processor).toBeTruthy();
         const stopSpy = jest.spyOn(processor, 'onStopStreaming');
 
-        // 1. beforeunload must NOT stop streaming or detach/cancel the server generation.
         window.dispatchEvent(new Event('beforeunload'));
         expect(stopSpy).not.toHaveBeenCalled();
         expect(fetchCalls.filter(c => c.url === '/api/resumable-generations/detach')).toHaveLength(0);
         expect(fetchCalls.filter(c => c.url === '/api/resumable-generations/cancel')).toHaveLength(0);
 
-        // 2. pagehide with persisted=true (bfcache) must NOT stop the chat UI's stream processor.
         const persistedHide = new Event('pagehide');
         Object.defineProperty(persistedHide, 'persisted', { value: true });
         window.dispatchEvent(persistedHide);
         expect(stopSpy).not.toHaveBeenCalled();
 
-        // 3. pagehide with persisted=false hands the reply to the server via detach and stops the UI stream.
         const finalHide = new Event('pagehide');
         Object.defineProperty(finalHide, 'persisted', { value: false });
         window.dispatchEvent(finalHide);

@@ -219,7 +219,6 @@ describe('chat avatar thumbnail urls', () => {
             cssOriginal: `url(${JSON.stringify(original)})`,
         });
 
-        // Without explicit data-* attributes, real parseAvatarSource derives original while preserving mobile display/thumb.
         const inferred = runTabsChatAvatarPipeline(mobileThumbnail);
         expect(inferred.display).toBe(mobileThumbnail);
         expect(inferred.thumb).toBe(mobileThumbnail);

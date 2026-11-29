@@ -248,7 +248,6 @@ describe('the two modes', () => {
 
         expect(zoomed().map(element => element.id)).toEqual(['zoomFor_Seraphina']);
 
-        // Calling toggleZoomedAvatar from roleplay closes the exact same window opened by conversation mode.
         viewer.toggleZoomedAvatar({ file: 'Seraphina.png' });
         expect(zoomed()).toHaveLength(0);
 

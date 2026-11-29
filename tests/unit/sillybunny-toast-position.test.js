@@ -126,7 +126,6 @@ describe('the wiring in loadPowerUserSettings', () => {
             { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] },
         );
 
-        // Immediately after synchronous entry — before any await resolves — applyPositionsEarly has already moved both positions.
         expect(mocks.toastPosition.applyPositionsEarly).toHaveBeenCalledTimes(1);
         expect(overlay.className).toBe('toast-top-right');
         expect(container.className).toBe('toast-bottom-left');
@@ -134,7 +133,6 @@ describe('the wiring in loadPowerUserSettings', () => {
 
         await loadPromise;
 
-        // After load finishes, applyToastPosition has synced the page select and toastr.options has the notification position.
         expect(mocks.toastPosition.applyToastPosition).toHaveBeenCalledWith(powerUser.power_user, powerUser.toastPositionClasses);
         expect(select.value).toBe('toast-top-right');
         expect(global.toastr.options.positionClass).toBe('toast-bottom-left');

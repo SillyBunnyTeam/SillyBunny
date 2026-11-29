@@ -81,16 +81,12 @@ describe('public/script.js chat integrity, save queue, and navigation wiring', (
             }),
         });
 
-        // Saving a non-active chat file must not adopt its returned integrity onto active chat_metadata.
         await expect(runtime.script.saveChat({ chatName: 'other-chat' })).resolves.toBe(true);
         expect(runtime.script.chat_metadata.integrity).toBe('initial-integrity');
 
-        // Saving the active chat adopts the returned integrity.
         await expect(runtime.script.saveChat()).resolves.toBe(true);
         expect(runtime.script.chat_metadata.integrity).toBe('integrity-2');
 
-        // Renaming a non-active chat derives a hash instead of reusing active chat_metadata.chat_id_hash;
-        // renaming the active chat passes active chat_metadata.chat_id_hash directly.
         await runtime.script.renameChat('other-chat.jsonl', 'other-renamed.jsonl');
         await runtime.script.renameChat('active-chat.jsonl', 'active-renamed.jsonl');
         expect(renameBodies[0].chat_id_hash).not.toBe(42);
@@ -141,7 +137,6 @@ describe('public/script.js chat integrity, save queue, and navigation wiring', (
         }
         expect(runtime.script.isChatSaving).toBe(true);
 
-        // Queue second save while first is in-flight; mutate chat before releasing.
         runtime.script.chat[0].mes = 'second save content';
         const secondSave = runtime.script.saveChat();
 
@@ -150,7 +145,6 @@ describe('public/script.js chat integrity, save queue, and navigation wiring', (
         await expect(secondSave).resolves.toBe(true);
         expect(runtime.script.isChatSaving).toBe(false);
 
-        // Attempt 1 (412) -> Attempt 2 (forced overwrite inside active task) -> Attempt 3 (queued second save using forced overwrite integrity).
         expect(events).toEqual([
             { attempt: 1, force: false, mes: 'first save content', integrity: 'initial-integrity' },
             { attempt: 2, force: true, mes: 'first save content', integrity: 'initial-integrity' },
@@ -206,7 +200,6 @@ describe('public/script.js chat integrity, save queue, and navigation wiring', (
         const staleQueued = runtime.script.saveChat();
         const generationBeforeSwipe = runtime.script.getChatGeneration();
 
-        // Standard swipe to existing swipe 1 bumps chat generation.
         await runtime.script.swipe(null, 'right', { forceMesId: 0 });
         expect(runtime.script.getChatGeneration()).toBeGreaterThan(generationBeforeSwipe);
 

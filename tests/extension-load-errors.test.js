@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 import { createExtensionScriptLoadError, formatExtensionLoadError } from '../public/scripts/extension-load-errors.js';

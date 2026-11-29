@@ -137,13 +137,11 @@ describe('Usage statistics endpoint contract', () => {
 
         const chat1Lines = [
             JSON.stringify({ chat_metadata: { note: 'header' } }),
-            // Earliest timestamp via ST humanized format with ms
             JSON.stringify({
                 is_user: true,
                 mes: 'Hello world today',
                 send_date: '2024-07-12@01h31m37s123ms',
             }),
-            // Assistant reply with swipes + swipe_info
             JSON.stringify({
                 is_user: false,
                 mes: 'First reply words',
@@ -155,7 +153,6 @@ describe('Usage statistics endpoint contract', () => {
                     { gen_started: '2024-07-12T01:31:41.000Z', gen_finished: '2024-07-12T01:31:44.000Z' },
                 ],
             }),
-            // Assistant reply with swipes and NO swipe_info (estimates genTime * swipes.length in addition to base genTime)
             JSON.stringify({
                 is_user: false,
                 mes: 'Estimated base',
@@ -169,25 +166,22 @@ describe('Usage statistics endpoint contract', () => {
         fs.writeFileSync(chat1Path, chat1Lines.join('\n'), 'utf8');
 
         const chat2Lines = [
-            // Duplicate message text from chat1 -> skipped by SHA-256 deduplication
             JSON.stringify({
                 is_user: true,
                 mes: 'Hello world today',
                 send_date: '2025-01-01T00:00:00.000Z',
             }),
-            // Earlier user message with Unix numeric timestamp
             JSON.stringify({
                 is_user: true,
                 mes: 'Earlier ping',
                 send_date: 1700000000000,
             }),
-            // Meridiem timestamp format (two-digit month parses cleanly; single-digit months lack zero-padding)
+            // Use a two-digit month because single-digit meridiem timestamps lack zero-padding.
             JSON.stringify({
                 is_user: true,
                 mes: 'Meridiem check',
                 send_date: 'October 19, 2023 2:20pm',
             }),
-            // Humanized format with space before @
             JSON.stringify({
                 is_user: true,
                 mes: 'Spaced humanized check',
@@ -206,24 +200,18 @@ describe('Usage statistics endpoint contract', () => {
 
         const alice = getRes.json['Alice.png'];
         expect(alice).toBeDefined();
-        // User messages: 'Hello world today' (3) + 'Earlier ping' (2) + 'Meridiem check' (2) + 'Spaced humanized check' (3) = 10 words, 4 msgs
         expect(alice.user_word_count).toBe(10);
         expect(alice.user_msg_count).toBe(4);
-        // Non-user: 'First reply words' (3) + 'Second swipe has four words' (5) + 'Estimated base' (2) + 'Alt one' (2) = 12 words, 4 msgs
         expect(alice.non_user_word_count).toBe(12);
         expect(alice.non_user_msg_count).toBe(4);
-        // Swipes: (2 - 1) + (2 - 1) = 2
         expect(alice.total_swipe_count).toBe(2);
-        // Gen time: 2000 + 3000 + (1000 + 1000 * 2) = 8000ms
+        // Replies with swipes but no swipe_info add base genTime plus genTime * swipes.length.
         expect(alice.total_gen_time).toBe(8000);
-        // Chat file byte sizes summed
         const expectedSize = fs.statSync(chat1Path).size + fs.statSync(chat2Path).size;
         expect(alice.chat_size).toBe(expectedSize);
         expect(alice.date_last_chat).toBeGreaterThan(0);
-        // October 19, 2023 2:20pm is earlier than 1700000000000 (Nov 2023) and 2024 timestamps
         expect(alice.date_first_chat).toBe(new Date('2023-10-19T14:20:00').getTime());
 
-        // Character with no chats folder gets zeroed entry
         const emptyChar = getRes.json['EmptyChar.png'];
         expect(emptyChar).toMatchObject({
             total_gen_time: 0,
@@ -237,7 +225,6 @@ describe('Usage statistics endpoint contract', () => {
             date_first_chat: new Date('9999-12-31T23:59:59.999Z').getTime(),
         });
 
-        // Persisted to temp stats.json inside isolated user directory
         const statsFilePath = path.join(activeDirs.root, 'stats.json');
         expect(fs.existsSync(statsFilePath)).toBe(true);
         const persisted = JSON.parse(fs.readFileSync(statsFilePath, 'utf8'));
@@ -257,10 +244,8 @@ describe('Usage statistics endpoint contract', () => {
         const res = await postStats('/recreate');
         expect(res.status).toBe(200);
         const stats = (await postStats('/get')).json['Clock.png'];
-        // 1705000000000 is Jan 11, 2024 (earliest of the three)
         expect(stats.date_first_chat).toBe(1705000000000);
 
-        // Unparseable send_date returns 0 from parseTimestamp, which becomes the minimum
         fs.writeFileSync(path.join(clockDir, 'c2.jsonl'), JSON.stringify({
             is_user: true,
             mes: 'bad date msg',
@@ -280,7 +265,6 @@ describe('Usage statistics endpoint contract', () => {
         const saved = JSON.parse(fs.readFileSync(statsFilePath, 'utf8'));
         expect(saved['Persisted.png']).toEqual({ user_msg_count: 7 });
 
-        // Overwrite file externally without bumping timestamp; a second onExit should skip rewriting.
         fs.writeFileSync(statsFilePath, '{"sentinel":true}', 'utf8');
         await statsOnExit();
         expect(JSON.parse(fs.readFileSync(statsFilePath, 'utf8'))).toEqual({ sentinel: true });
@@ -291,19 +275,16 @@ describe('Usage statistics endpoint contract', () => {
         try {
             const statsFilePath = path.join(activeDirs.root, 'stats.json');
 
-            // 1. Valid stats.json loaded directly
             fs.writeFileSync(statsFilePath, JSON.stringify({ 'Loaded.png': { user_msg_count: 42 }, timestamp: 12345 }), 'utf8');
             await statsInit();
             expect((await postStats('/get')).json['Loaded.png']).toEqual({ user_msg_count: 42 });
 
-            // 2. Missing stats.json recreated from characters dir
             fs.unlinkSync(statsFilePath);
             fs.writeFileSync(path.join(activeDirs.characters, 'Rebuilt.png'), Buffer.from('png'));
             await statsInit();
             expect((await postStats('/get')).json).toHaveProperty(['Rebuilt.png']);
             expect(fs.existsSync(statsFilePath)).toBe(true);
 
-            // 3. Corrupted JSON stats.json recreated
             fs.writeFileSync(statsFilePath, '{corrupt json', 'utf8');
             await statsInit();
             expect((await postStats('/get')).json).toHaveProperty(['Rebuilt.png']);

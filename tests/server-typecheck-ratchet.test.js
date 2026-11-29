@@ -318,7 +318,6 @@ describe('server typecheck ratchet end-to-end with real tsc on a fixture', () =>
             const baselinePath = path.join(fixtureRoot, 'scripts', 'server-typecheck-baseline.json');
             const summaryPath = path.join(fixtureRoot, 'step-summary.md');
 
-            // Create initial baseline via CLI --update-baseline.
             const initRun = runCliAgainstFixture(fixtureRoot, ['--update-baseline']);
             expect(initRun.status).toBe(0);
             expect(fs.existsSync(baselinePath)).toBe(true);
@@ -333,18 +332,15 @@ describe('server typecheck ratchet end-to-end with real tsc on a fixture', () =>
                 },
             });
 
-            // Identical tree passes and appends step summary.
             const passRun = runCliAgainstFixture(fixtureRoot, [], { GITHUB_STEP_SUMMARY: summaryPath });
             expect(passRun.status).toBe(0);
             expect(passRun.stdout).toContain('1 baseline error(s), 0 new error(s)');
             expect(fs.readFileSync(summaryPath, 'utf8')).toContain('| Status | Passed |');
 
-            // Inserting lines above the existing error shifts line numbers without failing.
             fs.writeFileSync(path.join(fixtureRoot, 'src/sample.js'), `\n\n\n\n\n${initialSource}`, 'utf8');
             const shiftedRun = runCliAgainstFixture(fixtureRoot);
             expect(shiftedRun.status).toBe(0);
 
-            // Adding a new type error fails check and --update-baseline refuses by default.
             fs.writeFileSync(
                 path.join(fixtureRoot, 'src/sample.js'),
                 `${initialSource}/** @type {string} */\nexport const secondMismatch = 123;\n`,
@@ -360,12 +356,10 @@ describe('server typecheck ratchet end-to-end with real tsc on a fixture', () =>
             expect(refusedUpdate.stderr).toContain('Baseline was not updated');
             expect(JSON.parse(fs.readFileSync(baselinePath, 'utf8')).totalErrors).toBe(1);
 
-            // Explicit --allow-increase permits raising the baseline.
             const forcedUpdate = runCliAgainstFixture(fixtureRoot, ['--update-baseline', '--allow-increase']);
             expect(forcedUpdate.status).toBe(0);
             expect(JSON.parse(fs.readFileSync(baselinePath, 'utf8')).totalErrors).toBe(2);
 
-            // Fixing both errors passes with tighten reminder and allows shrinking via --update-baseline.
             fs.writeFileSync(path.join(fixtureRoot, 'src/sample.js'), 'export const cleanValue = 42;\n', 'utf8');
             const shrinkCheck = runCliAgainstFixture(fixtureRoot);
             expect(shrinkCheck.status).toBe(0);

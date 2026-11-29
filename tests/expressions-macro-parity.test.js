@@ -10,11 +10,6 @@ async function drainMacrotasks(rounds = 4) {
     }
 }
 
-/**
- * Loads the real Expressions module, runs `init()`, and seeds its classifier
- * cache and sprite cache through the real HTTP endpoints that `init()` and
- * `moduleWorker()` call.
- */
 async function createMacroRuntime(experimental, {
     expressionsList = ['joy', 'sadness'],
     custom = [],
@@ -55,7 +50,6 @@ async function createMacroRuntime(experimental, {
     await activeHarness.expressionsModule.init();
     await drainMacrotasks();
 
-    // Restore active character after init when testing an unpopulated spriteCache.
     if (!populateSpriteCache) {
         activeHarness.state.this_chid = 0;
     }

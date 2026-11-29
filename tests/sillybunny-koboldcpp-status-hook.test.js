@@ -156,12 +156,6 @@ describe('getStatusTextgen() hook', () => {
         globalThis.fetch = originalFetch;
     });
 
-    /**
-     * Runs getStatusTextgen() from textgen-settings.js against a server that reports a loaded model.
-     * @param {string} type Text Completion type
-     * @param {number} [checks] Number of status checks to run
-     * @returns {Promise<string[]>} Online status at each refresh of the switcher
-     */
     async function runStatusChecks(type, checks = 1) {
         textgenStatusState.onlineStatus = 'no_connection';
         textgenStatusState.refreshes = [];

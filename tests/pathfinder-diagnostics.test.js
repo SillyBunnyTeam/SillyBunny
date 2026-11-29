@@ -7,7 +7,6 @@ const TOOL_NAMES = ['Pathfinder_Search', 'Pathfinder_Summarize', 'Pathfinder_Rem
 let runtimeAgent;
 let refreshRegistrations;
 
-// Load the real ToolManager so diagnostics run against real ToolDefinition instances.
 await importOpenAiModule({ mockToolCalling: false });
 const { ToolManager } = await import('../public/scripts/tool-calling.js');
 

@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- These are parameterised Jest tests against real world-info.js. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { TextEncoder } from 'node:util';
@@ -145,7 +144,6 @@ async function createHost(initialBook = book()) {
     });
     const { worldInfo, mocks, state, $ } = loaded;
 
-    // Adapter captures every rendered book without running legacy pagination.
     const adapter = {
         render: jest.fn(({ data }) => {
             if (data) {
@@ -159,7 +157,6 @@ async function createHost(initialBook = book()) {
     await worldInfo.setWorldInfoEditorAdapter(adapter);
     $('#world_editor_select').val('0');
 
-    // Track async editor reloads triggered by #world_editor_select change events.
     $('#world_editor_select').on('change', () => {
         const selectedVal = String($('#world_editor_select').find(':selected').val() ?? '');
         if (selectedVal !== '') {
@@ -194,8 +191,6 @@ async function createHost(initialBook = book()) {
             return held;
         },
         async openAndFocusDepthInput() {
-            // Backfill missing fields the same way the editor list does, then build the real entry header
-            // via getWorldEntry so handleNumberInputHelper wires depth.
             worldInfo.getWorldInfoDisplayEntries(editorData);
             const entry = editorData.entries[0];
             const block = await worldInfo.getWorldEntry('Lore', editorData, entry);
@@ -215,8 +210,6 @@ async function createHost(initialBook = book()) {
             };
         },
         async replaceWithBook(targetName, nextBook) {
-            // Use the real #world_duplicate action (which calls replaceWorldInfoData) via a temporary source book,
-            // or importEmbeddedWorldInfoForCharacter / createNewWorldInfo depending on the caller.
             if (Object.keys(nextBook.entries ?? {}).length === 0 && !nextBook.extensions && !nextBook.originalData) {
                 return worldInfo.createNewWorldInfo(targetName);
             }
@@ -412,7 +405,6 @@ describe('shared World Info saves', () => {
         const native = await host.worldInfo.loadWorldInfo('Lore');
         try {
             if (operation === 'replace') {
-                // Duplicate 'Lore' onto 'Lore' via #world_duplicate so replaceWorldInfoData installs identical data.
                 await host.worldInfo.showWorldEditor('Lore');
                 host.mocks.popup.Popup.show.input.mockResolvedValueOnce('Lore');
                 host.$('#world_duplicate').trigger('click');
@@ -778,7 +770,6 @@ describe('shared World Info saves', () => {
             data.entries[0].depth = depth;
             await host.worldInfo.saveWorldInfo('Lore', data);
         }
-        // Fail the final debounced write, then merge an external write before retrying.
         const held = host.hold();
         held.result.resolve(500);
         const reported = deferred();
@@ -943,7 +934,6 @@ describe('World Info lifecycle coordination', () => {
         await host.triggerRename();
         await heldRename.started.promise;
 
-        // While rename holds a block on 'Lore', make 'Renamed' deletable and hold its delete block too.
         host.books.set('Renamed', { entries: {} });
         await host.worldInfo.updateWorldInfoList();
         const heldDelete = host.hold('/api/worldinfo/delete');

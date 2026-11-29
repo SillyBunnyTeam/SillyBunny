@@ -12,7 +12,6 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 globalThis.document = { getElementById: () => null };
 globalThis.toastr = { options: { timeOut: 5000, extendedTimeOut: 5000 } };
 
-// Import real chat_completion_sources and textgen_types so CONNECT_API_MAP exercises both live registries.
 const { openai } = await importOpenAiModule();
 const chatCompletionSources = openai.chat_completion_sources;
 jest.resetModules();

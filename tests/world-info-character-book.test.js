@@ -525,7 +525,6 @@ describe('convertCharacterBook', () => {
             id: 2, foreign: 'kept', extensions: { foreign: { retained: true } },
         });
 
-        // Cross-book copy through moveWorldInfoEntry executes appendWIOriginalDataEntry with the source record.
         const destination = worldInfo.convertCharacterBook({ entries: [{ id: 74, content: 'Destination' }, { id: 0, content: 'Other' }] });
         const books = new Map([
             ['Source', structuredClone(native)],

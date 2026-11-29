@@ -8,7 +8,7 @@ import express from 'express';
 
 import { initContractConfig } from './util/lower-risk-contract-harness.js';
 
-// content-manager.js reads whitelistImportDomains during module evaluation when files.js imports assets.js.
+// Initialize config before importing the files router because module evaluation reads whitelistImportDomains at import time.
 const contractConfig = await initContractConfig('sillybunny-data-bank-files-cfg-');
 const { router: filesRouter } = await import('../src/endpoints/files.js');
 

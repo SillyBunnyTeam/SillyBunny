@@ -119,19 +119,19 @@ describe('Image generation endpoint contract matrix', () => {
             const expectedAuth = `Basic ${Buffer.from(auth).toString('base64')}`;
 
             fakeServer.enqueue(
-                jsonReply({ sd_model_checkpoint: 'ckpt-a.safetensors' }), // /ping
-                jsonReply([{ name: 'None' }, { name: 'ESRGAN' }]), // /upscalers -> upscalers
-                jsonReply([{ name: 'Latent' }]), // /upscalers -> latent
-                jsonReply([{ name: 'None' }, { name: 'ESRGAN' }]), // /sd-next/upscalers
-                jsonReply({ error: 'not found' }, 404), // /vaes -> auto fails
-                jsonReply([{ model_name: 'forge-vae.safetensors' }]), // /vaes -> forge succeeds
-                jsonReply([{ name: 'Euler a' }]), // /samplers
-                jsonReply([{ name: 'Karras' }]), // /schedulers
-                jsonReply([{ title: 'modelA.safetensors' }]), // /models
-                jsonReply({ sd_model_checkpoint: 'modelA.safetensors' }), // /get-model
-                jsonReply({}), // /set-model POST options
-                jsonReply({ progress: 0.5, state: { job_count: 1 } }), // /set-model progress 1
-                jsonReply({ progress: 0.0, state: { job_count: 0 } }), // /set-model progress 2
+                jsonReply({ sd_model_checkpoint: 'ckpt-a.safetensors' }),
+                jsonReply([{ name: 'None' }, { name: 'ESRGAN' }]),
+                jsonReply([{ name: 'Latent' }]),
+                jsonReply([{ name: 'None' }, { name: 'ESRGAN' }]),
+                jsonReply({ error: 'not found' }, 404),
+                jsonReply([{ model_name: 'forge-vae.safetensors' }]),
+                jsonReply([{ name: 'Euler a' }]),
+                jsonReply([{ name: 'Karras' }]),
+                jsonReply([{ title: 'modelA.safetensors' }]),
+                jsonReply({ sd_model_checkpoint: 'modelA.safetensors' }),
+                jsonReply({}),
+                jsonReply({ progress: 0.5, state: { job_count: 1 } }),
+                jsonReply({ progress: 0.0, state: { job_count: 0 } }),
             );
 
             expect((await app.postJson('/api/sd/ping', { url: sdUrl, auth })).status).toBe(200);
@@ -152,10 +152,10 @@ describe('Image generation endpoint contract matrix', () => {
         test('/generate strips forge_additional_modules on non-Forge and preserves it on Forge', async () => {
             const sdUrl = fakeServer.baseUrl;
             fakeServer.enqueue(
-                jsonReply({ sd_model_checkpoint: 'auto.ckpt' }), // non-Forge options
-                jsonReply({ images: [SAMPLE_PNG_B64] }), // txt2img
-                jsonReply({ forge_preset: 'sdxl' }), // Forge options
-                jsonReply({ images: [SAMPLE_PNG_B64] }), // txt2img
+                jsonReply({ sd_model_checkpoint: 'auto.ckpt' }),
+                jsonReply({ images: [SAMPLE_PNG_B64] }),
+                jsonReply({ forge_preset: 'sdxl' }),
+                jsonReply({ images: [SAMPLE_PNG_B64] }),
             );
 
             const autoRes = await app.postJson('/api/sd/generate', {
@@ -195,20 +195,20 @@ describe('Image generation endpoint contract matrix', () => {
                 VAELoader: { input: { required: { vae_name: [['ae.safetensors']] } } },
             };
             fakeServer.enqueue(
-                jsonReply({ system: { os: 'linux' } }), // ping
-                jsonReply(objectInfo), // samplers
-                jsonReply(objectInfo), // models
-                jsonReply(objectInfo), // schedulers
-                jsonReply(objectInfo), // vaes
-                jsonReply({ prompt_id: 'job-1' }), // generate -> /prompt
-                jsonReply({}), // history poll 1 (pending)
+                jsonReply({ system: { os: 'linux' } }),
+                jsonReply(objectInfo),
+                jsonReply(objectInfo),
+                jsonReply(objectInfo),
+                jsonReply(objectInfo),
+                jsonReply({ prompt_id: 'job-1' }),
+                jsonReply({}),
                 jsonReply({
                     'job-1': {
                         status: { status_str: 'success' },
                         outputs: { '9': { images: [{ filename: 'out.webp', subfolder: 'sub', type: 'output' }] } },
                     },
-                }), // history poll 2 (ready)
-                binaryReply(SAMPLE_PNG_BUFFER, 'image/webp'), // /view
+                }),
+                binaryReply(SAMPLE_PNG_BUFFER, 'image/webp'),
             );
 
             expect((await app.postJson('/api/sd/comfy/ping', { url: comfyUrl })).status).toBe(200);
@@ -232,7 +232,6 @@ describe('Image generation endpoint contract matrix', () => {
             expect(viewReq.pathname).toBe('/view');
             expect(viewReq.query).toEqual({ filename: 'out.webp', subfolder: 'sub', type: 'output' });
 
-            // Workflow file CRUD in ephemeral comfyWorkflows dir
             const savedList = await app.postJson('/api/sd/comfy/save-workflow', { file_name: 'a.json', workflow: '{"1":{}}' });
             expect(savedList.status).toBe(200);
             expect(savedList.json).toEqual(['a.json']);
@@ -271,10 +270,10 @@ describe('Image generation endpoint contract matrix', () => {
 
             app.seedSecrets(ALL_IMAGE_SECRETS);
             fakeServer.enqueue(
-                jsonReply({ workers: { ready: 1 } }), // ping
-                jsonReply({ id: 'rp-job-1' }), // /run
-                jsonReply({ status: 'IN_PROGRESS' }), // /status poll 1
-                jsonReply({ status: 'COMPLETED', output: { images: [{ filename: 'out.png', data: SAMPLE_PNG_B64 }] } }), // /status poll 2
+                jsonReply({ workers: { ready: 1 } }),
+                jsonReply({ id: 'rp-job-1' }),
+                jsonReply({ status: 'IN_PROGRESS' }),
+                jsonReply({ status: 'COMPLETED', output: { images: [{ filename: 'out.png', data: SAMPLE_PNG_B64 }] } }),
             );
 
             expect((await app.postJson('/api/sd/comfyrunpod/ping', { url: fakeServer.baseUrl })).status).toBe(200);
@@ -748,7 +747,6 @@ describe('Image generation endpoint contract matrix', () => {
                     expect(reqs).toHaveLength(4);
                     expect(reqs[0].originalUrl).toBe('https://aihorde.net/api/v2/generate/async');
                     expect(reqs[0].headers.apikey).toBe('test-horde-key');
-                    // sanitizeHordeImagePrompt replaces 'girl' -> 'woman' and removes 'young'
                     expect(reqs[0].json.prompt).toContain('woman');
                     expect(reqs[0].json.prompt).not.toMatch(/\byoung\b/i);
                     expect(reqs[1].originalUrl).toBe('https://aihorde.net/api/v2/generate/check/horde-job-1');
@@ -939,7 +937,6 @@ describe('Image generation endpoint contract matrix', () => {
             expect(listRes.status).toBe(200);
             expect(listRes.json).toHaveLength(1);
 
-            // Reject traversal outside userImages
             expect((await app.postJson('/api/images/delete', { path: '../secrets.json' })).status).toBe(400);
 
             const deleteRes = await app.postJson('/api/images/delete', { path: uploadRes.json.path });

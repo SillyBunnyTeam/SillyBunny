@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -67,13 +66,10 @@ describe('OpenAI custom favorites behaviour', () => {
 
         openai.initOpenAI();
 
-        // Legacy custom favorites migrate once to URL A's bucket and deduplicate.
         expect(openai.oai_settings.model_favorites[keyA]).toEqual(['zeta-model', 'alpha-model']);
-        // DOM displays favorites alphabetically without mutating the stored order.
         expect(getFavoriteOptionValues()).toEqual(['alpha-model', 'zeta-model']);
         expect(openai.oai_settings.model_favorites[keyA]).toEqual(['zeta-model', 'alpha-model']);
 
-        // Switching the manual URL swaps the displayed favorites to URL B's isolated bucket.
         $('#custom_api_url_text').val(urlB).trigger('input').trigger('change');
         expect(openai.oai_settings.custom_url).toBe(urlB);
         expect(getFavoriteOptionValues()).toEqual(['beta-only']);
@@ -134,7 +130,6 @@ describe('OpenAI custom favorites behaviour', () => {
 
             expect(getFavoriteOptionValues()).toEqual(['alpha-model']);
 
-            // Switch to Beta profile via the dropdown and confirm favorites update before reconnect.
             const favoritesAtReconnect = [];
             mocks.script.startStatusLoading.mockImplementation(() => {
                 favoritesAtReconnect.push(getFavoriteOptionValues());

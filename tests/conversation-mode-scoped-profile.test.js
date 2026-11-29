@@ -451,7 +451,6 @@ describe('conversation mode scoped connection profile', () => {
         const transcriptTexts = promptMessages.map(msg => String(msg.content)).join('\n');
         expect(transcriptTexts).not.toContain('(replying to');
 
-        // Implicit group reference context without an explicit conversation_reply_to cites the last non-user speaker.
         const implicitContext = buildConversationGroupReferenceContext(
             [
                 { id: 'm1', role: 'member', name: 'Bob', mes: 'Morning!' },
@@ -938,7 +937,6 @@ describe('conversation mode scoped connection profile', () => {
     });
 
     test('Pollinations TTS client and speech endpoint send literal text to /v1/audio/speech without prompt wrapping or modalities', async () => {
-        // Test PollinationsTtsProvider using the real tts/index.js loaded via loadTtsModule (with skipProviders: ['pollinations.js']).
         const order = [];
         class OrderedProvider {
             settings = {};

@@ -349,7 +349,6 @@ describe('unit coverage CLI and committed baseline contract', () => {
             expect(fs.readFileSync(stepSummaryFile, 'utf8')).toContain('### Unit Test Coverage (Per-Folder Ratchet)');
             expect(fs.readFileSync(stepSummaryFile, 'utf8')).toContain('| `src/` | 80 / 100 | 80.00% | 80.00% | 0.00% | OK |');
 
-            // A coverage drop fails both normal checks and guarded --update-baseline.
             writeSummary(75, 60);
             const dropResult = spawnSync(process.execPath, [
                 scriptPath,
@@ -371,7 +370,6 @@ describe('unit coverage CLI and committed baseline contract', () => {
             expect(refusedUpdate.stderr).toContain('--allow-drop');
             expect(JSON.parse(fs.readFileSync(baselineFile, 'utf8')).folders['src/']).toBe(80);
 
-            // An improvement passes --update-baseline and raises the floor.
             writeSummary(85, 60);
             const raiseResult = spawnSync(process.execPath, [
                 scriptPath,

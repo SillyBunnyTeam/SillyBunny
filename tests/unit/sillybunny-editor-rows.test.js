@@ -121,7 +121,6 @@ describe('moveCaption', () => {
     });
 });
 
-/** Imports a fresh rows.js module instance and observes its private ID reservation map without slicing source. */
 async function loadIsolatedRows() {
     jest.resetModules();
     const api = await import('../../public/scripts/sillybunny-editor/rows.js');

@@ -198,7 +198,6 @@ describe('reloading the open chat', () => {
         });
         runtimeNormal.script.itemizedPrompts.push({ mesId: 1 });
         await runtimeNormal.script.reloadCurrentChatUnsafe();
-        // Normal chat passes its prompts through clearChat (which stores them under the chat id) before reloading.
         expect(runtimeNormal.endTemporaryChat).not.toHaveBeenCalled();
         expect(runtimeNormal.fetchMock.mock.calls.some(([url]) => url === '/api/chats/get')).toBe(true);
     });

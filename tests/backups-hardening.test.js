@@ -123,7 +123,6 @@ describe('chat backup route hardening', () => {
             expect(button.getAttribute('aria-expanded')).toBe('false');
             expect(button.getAttribute('aria-controls')).toBe('chat_backups_list');
 
-            // 1. Shows loading text before the request settles, retries once on 403 CSRF, and renders items without chat_items.
             const pendingFetch = Promise.withResolvers();
             fetchSpy
                 .mockImplementationOnce(() => pendingFetch.promise)
@@ -147,8 +146,7 @@ describe('chat backup route hardening', () => {
             expect(infos.some(text => text.includes('1 KB') && !text.includes('undefined') && !text.includes('💬'))).toBe(true);
             expect(infos.some(text => text.includes('5 💬'))).toBe(true);
 
-            // 2. Closing while loading aborts silently without showing an error message.
-            button.click(); // close
+            button.click();
             const abortableFetch = new Promise((_resolve, reject) => {
                 fetchSpy.mockImplementationOnce((_url, init) => new Promise((_res, rej) => {
                     init.signal.addEventListener('abort', () => {
@@ -159,14 +157,13 @@ describe('chat backup route hardening', () => {
                     });
                 }));
             });
-            button.click(); // open
+            button.click();
             await Promise.resolve();
-            button.click(); // close while loading -> triggers abort
+            button.click();
             await abortableFetch.catch(() => {});
             await new Promise(resolve => setTimeout(resolve, 20));
             expect(list.textContent).not.toContain('Could not load chat data');
 
-            // 3. A failed fetch shows the recovery message.
             fetchSpy.mockRejectedValueOnce(new Error('Network down'));
             button.click();
             for (let i = 0; i < 20 && !list.textContent.includes('Could not load chat data'); i++) {

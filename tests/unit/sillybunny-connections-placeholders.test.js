@@ -34,7 +34,6 @@ window.jQuery = wrappedJQuery;
 globalThis.$ = wrappedJQuery;
 globalThis.jQuery = wrappedJQuery;
 
-// Mock peer modules of textgen-models.js, horde.js, and sillybunny-connections-form.js before importing them.
 await jest.unstable_mockModule(pub('scripts/sillybunny-motion.js'), () => ({
     animateHeightFrom: jest.fn(), animateIn: jest.fn(), animateOut: jest.fn(), play: jest.fn(), stopMotion: jest.fn(), MOTION_SLOW: 250,
     MOTION_FAST: 200, MOTION_POPOVER_CLOSE: 150, MOTION_EASE_OUT_CUBIC: 'ease', SPRING_SHEET: {},
@@ -69,7 +68,6 @@ const textgenModels = await import('../../public/scripts/textgen-models.js');
 const horde = await import('../../public/scripts/horde.js');
 const { pickerNoneLabel } = await import('../../public/scripts/sillybunny-connections-form.js');
 
-// Execute provider initializers to capture every live `.select2({ placeholder })` call from openai.js, textgen-models.js, and horde.js.
 openai.initOpenAI();
 textgenModels.initTextGenModels();
 horde.initHorde();

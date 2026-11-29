@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importExtensionsModule } from './util/extensions-module-harness.js';
 

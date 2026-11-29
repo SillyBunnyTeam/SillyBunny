@@ -50,8 +50,6 @@ describe('public/script.js openMessageDelete and clearChat wiring', () => {
         await loaded.runReady();
         loaded.script.chat.push({ is_user: true, is_system: false, name: 'User', mes: 'Hello' });
 
-        // Trigger option_delete_mes and verify clearChat invalidates the pending selection request
-        // before the dynamic import resolves and mounts selection mode.
         jest.useFakeTimers();
         try {
             document.getElementById('option_delete_mes').click();
@@ -63,7 +61,6 @@ describe('public/script.js openMessageDelete and clearChat wiring', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(openSelectionMock).not.toHaveBeenCalled();
 
-        // Fresh openMessageDelete enters selection mode with live isStillWanted and syncWindowControls.
         loaded.script.chat.push({ is_user: true, is_system: false, name: 'User', mes: 'Fresh' });
         jest.useFakeTimers();
         try {
@@ -82,11 +79,9 @@ describe('public/script.js openMessageDelete and clearChat wiring', () => {
         await firstOpts.syncWindowControls();
         expect(document.querySelectorAll('#chat > .mes')).toHaveLength(2);
 
-        // Clearing chat resets internal delete mode even when #dialogue_del_mes_cancel is not mounted.
         await loaded.script.clearChat();
         expect(firstOpts.isStillWanted()).toBe(false);
 
-        // Calling onExit clears selection state on its own.
         loaded.script.chat.push({ is_user: true, is_system: false, name: 'User', mes: 'Second' });
         jest.useFakeTimers();
         try {

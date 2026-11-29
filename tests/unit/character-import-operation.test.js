@@ -229,7 +229,7 @@ describe('result-bearing character import operation in script.js', () => {
     test('generation-active file replacement never runs postReplace after its rejected import', async () => {
         const readyApp = await setupImportHarness({
             generating: true,
-            popupConfirmResult: 202, // POPUP_RESULT.CUSTOM2 -> POPUP_RESULT_FILE
+            popupConfirmResult: 202, // POPUP_RESULT.CUSTOM2 selects file replacement
         });
         let dropdown = document.getElementById('char-management-dropdown');
         if (!dropdown) {
@@ -260,7 +260,7 @@ describe('result-bearing character import operation in script.js', () => {
     test('generation-active URL replacement propagates the abort and never runs postReplace', async () => {
         const app = await setupImportHarness({
             generating: true,
-            popupConfirmResult: 201, // POPUP_RESULT.CUSTOM1 -> POPUP_RESULT_URL
+            popupConfirmResult: 201, // POPUP_RESULT.CUSTOM1 selects URL replacement
             popupInputResult: 'https://example.invalid/card',
             importFromExternalUrlImpl: async () => {
                 throw new Error('Cannot import character while generating');

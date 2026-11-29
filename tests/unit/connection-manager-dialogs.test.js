@@ -158,31 +158,26 @@ describe('Connection Manager dialog adapters', () => {
             commandValues: { api: 'openai', model: 'gpt-4o', preset: 'Default' },
         });
 
-        // 1. Create dialog passes profileDialogOptions(template[0]) to callGenericPopup.
         document.getElementById('create_connection_profile').click();
         await settle();
         expect(mocks.dialogs.profileDialogOptions).toHaveBeenCalledWith(expect.any(HTMLElement));
         expect(popupCalls.at(-1).options).toMatchObject({ tier: 'dialog', edit: false });
 
-        // 2. Edit dialog passes profileDialogOptions(template[0], { edit: true }).
         mocks.dialogs.profileDialogOptions.mockClear();
         document.getElementById('edit_connection_profile').click();
         await settle();
         expect(mocks.dialogs.profileDialogOptions).toHaveBeenCalledWith(expect.any(HTMLElement), { edit: true });
         expect(popupCalls.at(-1).options).toMatchObject({ tier: 'dialog', edit: true });
 
-        // 3. Delete All dialog passes adaptProfileDeletion(html[0]) with defaultResult: NEGATIVE (0).
         document.getElementById('delete_all_connection_profiles').click();
         await settle();
         expect(mocks.dialogs.adaptProfileDeletion).toHaveBeenCalledWith(expect.any(HTMLElement));
         expect(popupCalls.at(-1).options).toMatchObject({ tier: 'dialog', defaultResult: 0 });
 
-        // 4. Manage Folders invokes adaptProfileFolders before Popup.
         document.getElementById('manage_profile_folders').click();
         await settle();
         expect(mocks.dialogs.adaptProfileFolders).toHaveBeenCalledWith(expect.any(HTMLElement));
 
-        // 5. View Details invokes adaptProfileDetails before Popup.
         document.getElementById('view_connection_profile').click();
         await settle();
         expect(mocks.dialogs.adaptProfileDetails).toHaveBeenCalledWith(expect.any(HTMLElement));

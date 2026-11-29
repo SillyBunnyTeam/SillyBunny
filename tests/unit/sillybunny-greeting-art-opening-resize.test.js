@@ -165,12 +165,10 @@ describe('RossAscends-mods chat resize compensation with greeting opening hold',
         hold.beginOpening();
         hold.offer();
 
-        // While held at top, shrinking #chat must NOT push scrollTop away from 0.
         height = 420;
         chatObserver.trigger();
         expect(scrollTop).toBe(0);
 
-        // Once released, shrinking #chat compensates scrollTop by -deltaHeight.
         hold.release();
         height = 360;
         chatObserver.trigger();

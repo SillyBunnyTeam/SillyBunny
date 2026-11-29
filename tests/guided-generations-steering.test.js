@@ -13,10 +13,6 @@ function cleanupScriptModules() {
     }
 }
 
-/**
- * Shared peer mocks allowing real `public/scripts/utils.js` and `public/scripts/slash-commands.js`
- * to link against real `public/script.js` inside jsdom.
- */
 function createSlashCommandMocks(commands) {
     return {
         'scripts/variables.js': {
@@ -90,10 +86,6 @@ function createSlashCommandMocks(commands) {
     };
 }
 
-/**
- * Loads the real `/impersonate` command from `public/scripts/slash-commands.js`
- * wired to the real `public/script.js` live `is_send_press` binding and `Generate` pipeline.
- */
 async function loadRealImpersonateHarness({ extensionSettings, context, restore }) {
     cleanupScriptModules();
     const commands = new Map();

@@ -17,7 +17,6 @@ async function setupTagPersistence() {
         <div class="tags"></div>
     `;
 
-    // Use the real FilterHelper from public/scripts/filters.js via a fresh state container.
     const filterState = {
         search: '',
         tag: { selected: [], excluded: [] },
@@ -86,11 +85,9 @@ describe('view-scoped upstream tag persistence in tags.js', () => {
         expect(favTag.length).toBe(1);
         expect(charTag.length).toBe(1);
 
-        // In GroupList, clicking Favorites cycles SELECTED -> EXCLUDED and stores under GroupList_* only.
         favTag.trigger('click');
         expect(state.storage.get('GroupList_TagFilterState_FAV')).toBe('EXCLUDED');
 
-        // In GroupList, clicking regular tag #character cycles UNDEFINED -> SELECTED -> EXCLUDED without touching CharacterList metadata or saving settings.
         mocks.script.saveSettingsDebounced.mockClear();
         charTag.trigger('click');
         charTag.trigger('click');
@@ -98,7 +95,6 @@ describe('view-scoped upstream tag persistence in tags.js', () => {
         expect(tagsModule.tags.find(t => t.id === 'character').filter_state).toBe('SELECTED');
         expect(mocks.script.saveSettingsDebounced).not.toHaveBeenCalled();
 
-        // Switching back to CharacterList restores CharacterList state; clicking #character cycles SELECTED -> EXCLUDED and persists metadata.
         tagsModule.loadMainListFilterStates('characters');
         tagsModule.printTagFilters(tagsModule.tag_filter_type.character);
         $('#rm_characters_block .rm_tag_filter #character').trigger('click');

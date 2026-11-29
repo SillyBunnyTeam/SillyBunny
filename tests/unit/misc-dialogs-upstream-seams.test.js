@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 import { importScriptModule } from '../util/script-harness.js';
@@ -92,7 +91,6 @@ describe('upstream misc-dialog seam (message screenshot popup)', () => {
         expect(startInput.closest('.ds-row-suffix')).not.toBeNull();
         expect(startInput.closest('.popup-content')).not.toBeNull();
 
-        // Invalid range is rejected by onClosing and warns the user.
         popup.result = 1;
         startInput.value = '999';
         endInput.value = '999';
@@ -102,14 +100,12 @@ describe('upstream misc-dialog seam (message screenshot popup)', () => {
             expect.any(String),
         );
 
-        // Blank text parses as NaN and is rejected.
         loaded.toastr.warning.mockClear();
         startInput.value = '';
         endInput.value = '1';
         expect(options.onClosing(popup)).toBe(false);
         expect(loaded.toastr.warning).toHaveBeenCalledTimes(1);
 
-        // Valid numeric strings pass onClosing (even with surrounding whitespace).
         startInput.value = ' 0 ';
         endInput.value = '2';
         expect(options.onClosing(popup)).toBe(true);

@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -92,7 +91,6 @@ describe('connection manager profile save behaviour', () => {
             select.dispatchEvent(new Event('change'));
             await settle();
 
-            // Each command cancels debounced saves both immediately after dispatch and in finally (including on failure).
             expect(mocks.utils.cancelDebounce).toHaveBeenCalledWith(mocks.script.saveSettingsDebounced);
             expect(events.filter(entry => entry.startsWith('cancelDebounce')).length).toBeGreaterThanOrEqual(6);
             expect(events.indexOf('cmd:model:throw')).toBeGreaterThan(-1);
@@ -181,7 +179,6 @@ describe('connection manager profile save behaviour', () => {
         expect(state.extension_settings.connectionManager.profiles[0]['secret-id']).toBe('preset-secret-42');
         expect(secretCommandSpy).not.toHaveBeenCalled();
 
-        // When preset is "None", fallback to the /secret-id command.
         state.selected_custom_endpoint_preset.name = 'None';
         state.selected_custom_endpoint_preset.secretId = 'ignored';
         document.getElementById('update_connection_profile').click();
@@ -255,12 +252,10 @@ describe('connection manager profile save behaviour', () => {
         expect(epIdx).toBeGreaterThan(syncIdx);
         expect(urlIdx).toBeGreaterThan(epIdx);
         expect(modelIdx).toBeGreaterThan(epIdx);
-        // Connection profile's own additional parameters apply after endpoint profile so they win.
         expect(includeBodyIdx).toBeGreaterThan(epIdx);
         expect(excludeBodyIdx).toBeGreaterThan(epIdx);
         expect(includeHeadersIdx).toBeGreaterThan(epIdx);
 
-        // Verify the real OpenAI helper selects the matching non-None preset or falls back to None.
         realOpenAi.custom_endpoint_presets.length = 0;
         const nonePreset = { name: 'None', secretId: '' };
         const matchedPreset = { name: 'Endpoint A', secretId: 'sec-99' };
@@ -316,14 +311,12 @@ describe('connection manager profile save behaviour', () => {
             },
         });
 
-        // Verify FANCY_NAMES passed to initProfileChangeNotice carry the expected labels.
         const { fancyNames } = mocks.notice.initProfileChangeNotice.mock.calls[0][0];
         expect(fancyNames['custom-endpoint-profile']).toBe('Custom Endpoint Profile');
         expect(fancyNames['custom-include-body']).toBe('Custom Include Body Parameters');
         expect(fancyNames['custom-exclude-body']).toBe('Custom Exclude Body Parameters');
         expect(fancyNames['custom-include-headers']).toBe('Custom Include Request Headers');
 
-        // Updating preserves empty strings for ALLOW_EMPTY additional parameter commands.
         document.getElementById('update_connection_profile').click();
         await settle();
 
@@ -332,7 +325,6 @@ describe('connection manager profile save behaviour', () => {
         expect(updated['custom-exclude-body']).toBe('');
         expect(updated['custom-include-headers']).toBe('');
 
-        // Reloading applies those empty strings with force=true.
         document.getElementById('reload_connection_profile').click();
         await settle();
         expect(appliedEmpty).toEqual([
@@ -341,7 +333,6 @@ describe('connection manager profile save behaviour', () => {
             ['custom-include-headers', ''],
         ]);
 
-        // Verify real shared.js maps profile keys to request payload keys (including empty strings).
         const { overrides } = realShared.getChatCompletionProfileRequestOverrides({
             api: 'custom',
             'custom-include-body': 'foo: 1',

@@ -196,7 +196,6 @@ describe('SillyBunny Debugger', () => {
         try {
             installCapture();
             const pending = fakeWindow.fetch(mutableRequest);
-            // URL getter ran synchronously before the async continuation existed.
             expect(urlReads).toBe(1);
 
             resolveFetch({ status: 500 });

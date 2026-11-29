@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importGroupChatsModule } from './util/group-chats-module-harness.js';
 
@@ -41,7 +40,6 @@ describe('strict group chat persistence', () => {
         fetchMock.mockClear();
         mocks.toastr.error.mockClear();
 
-        // Non-strict save schedules a debounced edit and resolves true without throwing.
         await expect(groupChats.saveGroupChat(id, true, false, false)).resolves.toBe(true);
     });
 

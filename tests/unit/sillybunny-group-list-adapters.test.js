@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions exercise real group-chats.js. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -190,7 +189,6 @@ describe('group rows on the shared factory', () => {
             extraOptions: { power_user: { show_group_chat_queue: true } },
         });
 
-        // Start a 2-speaker forced round and pause on speaker 1 (Bob) so Alice sits at queue position 2.
         let finishBob;
         const bobPending = new Promise(resolve => { finishBob = resolve; });
         mocks.script.Generate.mockImplementationOnce(() => bobPending).mockResolvedValue(undefined);
@@ -297,7 +295,6 @@ describe('group rows on the shared factory', () => {
         const control = row.querySelector('.sb-group-member-switch');
         const image = row.querySelector('img');
 
-        // Enable Alice and start a forced generation so queue position becomes 1 (is_active).
         groupChats.groups[0].disabled_members = [];
         let finishAlice;
         const alicePending = new Promise(resolve => { finishAlice = resolve; });
@@ -316,7 +313,6 @@ describe('group rows on the shared factory', () => {
             mocks.script.getThumbnailUrlForViewport.mockReturnValue('/thumb/new-revision');
             mocks.tags.getTagsList.mockReturnValue([{ id: 'new-tag', name: 'New tag' }]);
 
-            // Reload editor fields from live group so draft updates and re-reconciles the existing row node.
             groupChats.select_group_chats('group-1', false);
 
             expect(document.querySelector('#rm_group_members .group_member[data-avatar="alice.png"]')).toBe(row);
@@ -391,7 +387,6 @@ describe('group rows on the shared factory', () => {
         const row = document.querySelector('#rm_group_members .group_member[data-avatar="alice.png"]');
         expect(mocks.tags.getTagsList).toHaveBeenCalledWith('alice.png');
         expect(row.querySelectorAll('.tag:not(.sb-tag-overflow)')).toHaveLength(50);
-        // Overflow badge counts the hidden displayable tags beyond the visible chip cap (60 - 3 = 57).
         expect(row.querySelector('.sb-tag-overflow').textContent).toBe('+57');
     });
 });
@@ -434,7 +429,6 @@ describe('group row keyboard and pointer bindings', () => {
         groupChats.select_group_chats(null, false);
         expect(origin()).toEqual({ kind: 'group-editor', id: 'create' });
 
-        // Nested interactive controls on the row must not trigger row navigation.
         groupChats.select_group_chats('group-1', false);
         const refreshedRow = list.querySelector('.group_member[data-avatar="alice.png"]');
         mocks.objectNavigation.navigate.mockClear();
@@ -460,23 +454,19 @@ describe('group row keyboard and pointer bindings', () => {
             }],
         });
 
-        // 1. Clicking candidate name adds Alice.
         document.querySelector('#rm_group_add_members .group_member[data-avatar="alice.png"] .ch_name').click();
         await settle();
         expect(document.querySelector('#rm_group_members .group_member[data-avatar="alice.png"]')).not.toBeNull();
 
-        // 2. Clicking a static tag chip adds Bob.
         document.querySelector('#rm_group_add_members .group_member[data-avatar="bob.png"] .tag').click();
         await settle();
         expect(document.querySelector('#rm_group_members .group_member[data-avatar="bob.png"]')).not.toBeNull();
 
-        // 3. Pressing Enter on candidate row adds Cara.
         document.querySelector('#rm_group_add_members .group_member[data-avatar="cara.png"]')
             .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         await settle();
         expect(document.querySelector('#rm_group_members .group_member[data-avatar="cara.png"]')).not.toBeNull();
 
-        // 4. Clicking the Add button invokes its dedicated .right_menu_button handler once (no duplicate add).
         document.querySelector('#rm_group_add_members .group_member[data-avatar="dan.png"] button[data-action="add"]').click();
         await settle();
         expect(document.querySelectorAll('#rm_group_members .group_member[data-avatar="dan.png"]')).toHaveLength(1);
@@ -512,7 +502,6 @@ describe('group row keyboard and pointer bindings', () => {
             expect(document.querySelector('#rm_group_add_members .group_member[data-avatar="bob.png"]')).toBeNull();
             expect(updatedSpy).toHaveBeenCalled();
 
-            // Direct programmatic API still rejects so command callers observe failures.
             await expect(groupChats.runGroupMemberActionByChid(1, 'remove')).resolves.toBeUndefined();
             await expect(groupChats.runGroupMemberActionByChid(1, 'add')).rejects.toBe(failure);
         } finally {
@@ -593,17 +582,14 @@ describe('pagination-independent group member actions', () => {
             }],
         });
 
-        // Page 1 shows 5 members (char-0..char-4); char-6 is off-page on page 2.
         const renderedRow = document.querySelector('#rm_group_members .group_member[data-avatar="char-1.png"]');
         expect(renderedRow).not.toBeNull();
         expect(document.querySelector('#rm_group_members .group_member[data-avatar="char-6.png"]')).toBeNull();
 
-        // Rendered member disables in place without rebuilding the row.
         await groupChats.runGroupMemberActionByChid(1, 'disable');
         expect(document.querySelector('#rm_group_members .group_member[data-avatar="char-1.png"]')).toBe(renderedRow);
         expect(renderedRow.classList.contains('disabled')).toBe(true);
 
-        // Off-page member actions execute without switching off page 1.
         await groupChats.runGroupMemberActionByChid(6, 'disable');
         expect(groupChats.captureGroupEditorListState().membersPage).toBe(1);
         await groupChats.runGroupMemberActionByChid(6, 'enable');
@@ -612,7 +598,6 @@ describe('pagination-independent group member actions', () => {
         await groupChats.runGroupMemberActionByChid(6, 'remove');
         expect(groupChats.captureGroupEditorListState().membersPage).toBe(1);
 
-        // Invalid character indices are ignored safely.
         mocks.groupEditor.notifyGroupEditorChanged.mockClear();
         for (const bad of [-1, 99, 0.5, 'missing']) {
             await groupChats.runGroupMemberActionByChid(bad, 'disable');
@@ -658,7 +643,6 @@ describe('group member peek boundary', () => {
         });
         await expect(sendBusy.groupChats.openGroupMemberDefinition('alice.png')).resolves.toBe(false);
 
-        // Generating mid-turn refuses peek cleanly.
         const genBusy = await setupGroupApp({ openGroup: 'group-1', selectEditor: 'group-1' });
         let finishGen;
         genBusy.mocks.script.Generate.mockImplementationOnce(() => new Promise(resolve => { finishGen = resolve; }));
@@ -827,7 +811,6 @@ describe('group list Back snapshots', () => {
         });
         const scroller = document.getElementById('sb_group_editor_content');
         const restored = groupChats.restoreGroupEditorListState({ scrollTop: 180, membersPage: 3, focusedMemberAvatar: 'alice.png' });
-        // Selecting a fresh draft replaces editorDraft before the delayed restore finishes.
         groupChats.select_group_chats('group-1', false);
         finishPage();
         await restored;
@@ -899,7 +882,6 @@ describe('group-editor opening boundary', () => {
         await expect(staleApp.groupChats.openGroupEditor('group-2', { isCurrent: () => current })).resolves.toBe(false);
         expect(staleApp.mocks.utils.delay).toHaveBeenCalledTimes(1);
 
-        // Superseded explicit chat switch cannot report readiness.
         let finishFlush;
         const switchApp = await setupGroupApp({ groups: twoGroups, openGroup: 'group-1', selectEditor: 'group-1' });
         switchApp.mocks.script.flushPendingChatSavesForNavigation.mockReturnValueOnce(new Promise(resolve => { finishFlush = resolve; }));
@@ -997,7 +979,6 @@ describe('candidate Add focus', () => {
         });
         document.querySelector('#rm_group_add_members .group_member[data-avatar="a.png"] .ch_name').click();
         await settle();
-        // Replace editor draft before unshallow finishes.
         groupChats.select_group_chats('group-1', false);
         document.body.focus();
         release();
@@ -1011,7 +992,6 @@ describe('candidate Add focus', () => {
             characters,
             groups: [{ id: 'group-1', name: 'G', chat_id: 'c1', chats: ['c1'], members: [], disabled_members: [], member_models: {} }],
         });
-        // Navigate candidates to page 2 (contains only c5.png), then add c5.png so page 2 collapses to page 1.
         const nextButton = document.querySelector('#rm_group_add_members_pagination button[aria-label*="Next"], #rm_group_add_members_pagination .ds-pagination__next');
         if (nextButton) {
             nextButton.click();
@@ -1092,7 +1072,6 @@ describe('group list search and pagination controllers', () => {
         candidatesEntry.options.writePageSize(10);
         expect(mocks.accountStorage.setItem).toHaveBeenCalledWith('GroupCandidates_PerPage', '10');
 
-        // Re-selecting keeps the same paginator instance and preserves its page.
         const initialCalls = createListPagination.mock.calls.length;
         groupChats.select_group_chats('group-1', false);
         expect(createListPagination).toHaveBeenCalledTimes(initialCalls);

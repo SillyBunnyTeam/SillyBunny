@@ -76,10 +76,6 @@ afterEach(() => {
     }
 });
 
-/**
- * Installs a controllable animation-frame queue before importing `public/script.js`
- * so `createStreamWriteBuffer`'s frame scheduler runs deterministically on demand.
- */
 function installManualFrames() {
     let nextId = 1;
     const frames = new Map();
@@ -111,11 +107,6 @@ function installManualFrames() {
     };
 }
 
-/**
- * Boots the real `public/script.js` with streaming enabled and starts a real
- * `Generate(type)` run paused inside its async generator so tests can drive
- * both real streamed chunks and direct `StreamingProcessor` / `saveReply` races.
- */
 async function createStreamingSession({
     type = 'normal',
     initialChat = null,
@@ -264,7 +255,6 @@ async function createStreamingSession({
     }
 
     await generatorReady.promise;
-    // Wait until StreamingProcessor.generate has completed onStartStreaming and entered the generator.
     const processor = script.streamingProcessor;
     makeHtml.mockClear();
     applyStreamDomPatch.mockClear();
@@ -286,7 +276,6 @@ async function createStreamingSession({
         releaseChunks: async () => {
             allowChunks.resolve();
             await chunksYielded.promise;
-            // Let the final yielded token's onProgressStreaming settle before inspecting.
             await new Promise(resolve => setTimeout(resolve, 10));
         },
         finish: async () => {

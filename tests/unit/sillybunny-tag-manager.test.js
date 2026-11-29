@@ -699,7 +699,6 @@ describe('tag manager upstream bridge', () => {
         });
         tagsModule.initTags();
 
-        // Both the toolbar button and the filter's VIEW action route to the single Tag Manager opener.
         $('.tags_view').trigger('click');
         await settle();
         expect(mocks.openTagManager).toHaveBeenCalledTimes(1);
@@ -713,7 +712,6 @@ describe('tag manager upstream bridge', () => {
         await settle();
         expect(mocks.openTagManager).toHaveBeenCalledTimes(2);
 
-        // Verify backup, restore, prune and folder actions route to their upstream handlers.
         passedAdapter.actions.backup();
         expect(mocks.utils.download).toHaveBeenCalledTimes(1);
 
@@ -722,7 +720,6 @@ describe('tag manager upstream bridge', () => {
         passedAdapter.actions.restore();
         expect(restoreClicks).toHaveBeenCalledTimes(1);
 
-        // Prune removes unused tags and orphaned entity keys when confirmed.
         await passedAdapter.actions.prune();
         expect(mocks.Popup.show.confirm).toHaveBeenCalled();
         expect(tagsModule.tags.map(tag => tag.id)).not.toContain('unused');
@@ -734,7 +731,6 @@ describe('tag manager upstream bridge', () => {
         passedAdapter.actions.folder(gammaRow);
         expect(tagsModule.tags.find(tag => tag.id === 'gamma').folder_type).not.toBe('NONE');
 
-        // Delete with merge removes the deleted tag from tag_map and appends the merge target.
         mergeTarget = 'beta';
         const alphaRow = document.createElement('div');
         alphaRow.className = 'tag_view_item';
@@ -744,7 +740,6 @@ describe('tag manager upstream bridge', () => {
         expect(tagsModule.tag_map['Alice.png']).toEqual(['gamma', 'beta']);
         expect(tagsModule.tag_map['Bob.png']).toEqual(['beta']);
 
-        // Plain delete (no merge target) removes the tag from tag_map without pushing a replacement.
         mergeTarget = '';
         await passedAdapter.actions.delete(gammaRow);
         expect(tagsModule.tags.map(tag => tag.id)).toEqual(['beta']);

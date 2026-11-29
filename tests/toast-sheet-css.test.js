@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest CSS contracts and jsdom behavioural assertions. */
 import { describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -98,7 +97,6 @@ describe('the toast layer', () => {
     test('the buttons that the notification row styles are the buttons that the classifier counts, and the script finds the same ones', () => {
         expect(themeCss).toContain(`${NOTIFICATION} .sb-toast-actions > :is(${BUTTONS.join(', ')}):focus-visible`);
 
-        // Build one element for every selector in BUTTON_SELECTOR and verify arrangeButtons wraps every one.
         const message = document.createElement('div');
         message.className = 'toast-message';
         const roleButton = document.createElement('span');
@@ -395,12 +393,10 @@ describe('bottom sheets and the safe area', () => {
             Object.defineProperties(down, { pointerType: { value: 'touch' }, pointerId: { value: 1 }, clientX: { value: 390 }, clientY: { value: 95 } });
             button.dispatchEvent(down);
 
-            // Provide a realistic tooltip box width before the long-press timer fires.
             jest.advanceTimersByTime(450);
             const tooltip = document.getElementById('sb-press-tooltip');
             expect(tooltip).not.toBeNull();
             expect(tooltip.hidden).toBe(false);
-            // With right safe-area inset 40px on a 400px viewport and width 0, tooltip clamps at 360px instead of 392px.
             expect(tooltip.style.left).toBe('360px');
         } finally {
             window.matchMedia = originalMatchMedia;
@@ -523,7 +519,6 @@ describe('the edge that a side position aligns to', () => {
         expect(themeCss).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*body:not\(\.reduced-motion\) :is\(#sb-toast-overlay:is\(\.toast-bottom-left, \.toast-bottom-center, \.toast-bottom-right\) > \.sb-form-toast, #toast-container:is\(\.toast-bottom-left, \.toast-bottom-center, \.toast-bottom-right\) > \.sb-form-notification\) \{\s*transition: translate var\(--sb-transition-slow\);/);
     });
 });
-
 
 describe('the toast rules and the specificity of shared lists', () => {
     /** The top-level arguments of every :is() and :not() in the sheet, read with their nested parentheses. */

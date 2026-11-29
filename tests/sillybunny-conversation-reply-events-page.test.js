@@ -354,7 +354,6 @@ describe('the wiring of the mode', () => {
         data.onRemoval = jest.fn(() => () => {});
         data.whenReady = jest.fn(() => new Promise(() => {}));
 
-        // 1. runtime.installConversationReplyStream() installs reply events (opening/refreshing EventSource).
         const runtime = await import(pub('scripts/sillybunny-conversation/runtime.js'));
         globalThis.document.visibilityState = 'hidden';
         listeners.visibility.forEach(listener => listener());
@@ -363,7 +362,6 @@ describe('the wiring of the mode', () => {
         runtime.installConversationReplyStream();
         expect(FakeEventSource.instances.filter(source => !source.closed)).toHaveLength(1);
 
-        // 2. init() subscribes to conversationData list updates and invokes installConversationReplyStream().
         const prevWindow = globalThis.window;
         const prevCustomEvent = globalThis.CustomEvent;
         globalThis.window = new EventTarget();

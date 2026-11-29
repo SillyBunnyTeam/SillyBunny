@@ -152,7 +152,6 @@ describe('native dialog replacements execute through real modules and shared Ale
         expect(thumbClearBtn).not.toBeNull();
         expect(branchSelect).not.toBeNull();
 
-        // 1. Dirty config reload waits for destructive Alert confirmation.
         editor.value = 'port: 9000\n';
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         serverRequests.length = 0;
@@ -175,7 +174,6 @@ describe('native dialog replacements execute through real modules and shared Ale
         expect(serverRequests.some(req => req.url === '/api/server-admin/config/get')).toBe(true);
         expect(editor.value).toBe('port: 8000\n');
 
-        // 2. Thumbnail cache clear waits for Alert confirmation.
         serverRequests.length = 0;
         openAlert.mockResolvedValueOnce('cancel');
         thumbClearBtn.click();
@@ -196,7 +194,6 @@ describe('native dialog replacements execute through real modules and shared Ale
             defaultResponse: 'clear',
         }));
 
-        // 3. Branch switch resets select on Cancel and calls switch-branch with autoStash on Switch.
         serverRequests.length = 0;
         openAlert.mockResolvedValueOnce('cancel');
         branchSelect.value = 'release';
@@ -293,12 +290,10 @@ describe('native dialog replacements execute through real modules and shared Ale
         });
         activeCleanups.push(() => loaded.cleanup());
 
-        // Open Settings -> Data & Security tab so buildImportGroup + bindClearCookiesAndCacheButton run.
         loaded.shell.openTab('right', 'data-security');
         await loaded.flush();
         await flushAsync(40);
 
-        // 1. Cookie & cache confirmation button.
         const clearCookiesBtn = document.getElementById('clear_cookies_cache_button');
         expect(clearCookiesBtn).not.toBeNull();
 
@@ -322,7 +317,6 @@ describe('native dialog replacements execute through real modules and shared Ale
         expect(clearFrontendCache).toHaveBeenCalledWith({ skipConfirmation: true });
         expect(requests.some(req => req.url === '/api/cookies/clear')).toBe(true);
 
-        // 2. SillyTavern folder import.
         const findButtonByLabel = (root, label) => [...root.querySelectorAll('button')]
             .find(button => button.textContent.trim() === label) ?? null;
         const pathInput = document.getElementById('sb-import-path-input');
@@ -358,7 +352,6 @@ describe('native dialog replacements execute through real modules and shared Ale
             options: expect.objectContaining({ body: JSON.stringify({ sourcePath: '/tmp/source' }) }),
         }));
 
-        // 3. SillyTavern extension sync.
         requests.length = 0;
         openAlert.mockResolvedValueOnce('cancel');
         syncBtn.click();
@@ -380,7 +373,6 @@ describe('native dialog replacements execute through real modules and shared Ale
             options: expect.objectContaining({ body: JSON.stringify({ sourcePath: '/tmp/source' }) }),
         }));
 
-        // 4. SillyTavern ZIP import.
         requests.length = 0;
         const zipFile = new File(['zip-bytes'], 'backup.zip', { type: 'application/zip' });
         attachFakeFile(zipFileInput, zipFile);
@@ -458,7 +450,6 @@ describe('native dialog replacements execute through real modules and shared Ale
         document.body.appendChild(ui.root);
         renderNamedManager(ctx, state, ui, 'views', ui.managers.views);
 
-        // 1. Saved-view delete button awaits destructive Alert confirmation.
         const deleteBtn = ui.organizationContent.querySelector('button[aria-label="Delete Saved"]');
         expect(deleteBtn).not.toBeNull();
 
@@ -482,7 +473,6 @@ describe('native dialog replacements execute through real modules and shared Ale
         expect(state.selectedViewId).toBeNull();
         expect(commitOrganizationChange).toHaveBeenCalledTimes(1);
 
-        // 2. Organization JSON import awaits destructive Alert before replacing state.
         const backupJson = JSON.stringify({
             version: 1,
             folders: [],

@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -192,7 +191,6 @@ describe('prompt manager lifecycle behaviour', () => {
         }));
         expect(waitUntilConditionMock).not.toHaveBeenCalled();
 
-        // Decision helper returning no-render/no-wait stops render() before waiting.
         resolveRenderStateSpy.mockReturnValueOnce({
             shouldRender: false,
             shouldWaitForGeneration: false,
@@ -224,7 +222,6 @@ describe('prompt manager lifecycle behaviour', () => {
         listElement.scrollTo = jest.fn();
         shellScroller.scrollTop = 40;
 
-        // Wire scrollTo onto the newly rebuilt list element during renderPromptManager.
         const originalRenderPM = manager.renderPromptManager.bind(manager);
         manager.renderPromptManager = async (...args) => {
             const ok = await originalRenderPM(...args);
@@ -235,12 +232,10 @@ describe('prompt manager lifecycle behaviour', () => {
         manager.render(false);
         await flushAsync();
 
-        // Restored onto the desktop split list element, not the outer shell scroller.
         expect(resolveScrollRestoreSpy).toHaveBeenCalledWith({ scrollPosition: 180 });
         expect(manager.listElement.scrollTo).toHaveBeenCalledWith(0, 180);
         expect(shellScroller.scrollTo).not.toHaveBeenCalled();
 
-        // Deferred animation-frame restore replays the exact scroll position after reflow.
         expect(rafCallbacks.length).toBeGreaterThan(0);
         rafCallbacks.forEach(cb => cb());
         expect(manager.listElement.scrollTo).toHaveBeenCalledTimes(2);
@@ -265,7 +260,6 @@ describe('prompt manager lifecycle behaviour', () => {
         manager.handleSavePrompt({
             currentTarget: { dataset: { pmPrompt: 'main' } },
         });
-        // Even if the container scrolls back to 0 during hide/reflow before render reads it, the queued position wins.
         shellScroller.scrollTop = 0;
 
         await flushAsync();
@@ -283,17 +277,14 @@ describe('prompt manager lifecycle behaviour', () => {
             else resolve('');
         }));
 
-        // Start render #1 and pause while awaiting promptManagerHeader.
         manager.render(false);
         await flushAsync();
         expect(headerResolvers).toHaveLength(1);
 
-        // Supersede with render #2.
         manager.render(false);
         await flushAsync();
         expect(headerResolvers).toHaveLength(2);
 
-        // Complete render #2 completely first.
         headerResolvers[1]('<div class="pm-header">Fresh Header</div><ul id="completion_prompt_manager_list"></ul>');
         await flushAsync();
         expect(listHeaderResolvers).toHaveLength(1);
@@ -303,7 +294,6 @@ describe('prompt manager lifecycle behaviour', () => {
         expect(document.querySelector('.pm-header')?.textContent).toBe('Fresh Header');
         expect(document.querySelector('.pm-list-header')?.textContent).toBe('Fresh List');
 
-        // Now resolve stale render #1 — it must NOT overwrite or clear the fresh DOM.
         headerResolvers[0]('<div class="pm-header">Stale Header</div><ul id="completion_prompt_manager_list"></ul>');
         await flushAsync();
 

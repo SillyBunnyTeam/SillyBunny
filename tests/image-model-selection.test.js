@@ -123,7 +123,6 @@ describe('image model selection', () => {
         window.$('#sd_models_refresh').trigger('click');
         await flushMicrotasks(2);
 
-        // Switch source to NovelAI while OpenAI discovery is still in flight.
         harness.extension_settings.sd.source = 'novel';
         harness.extension_settings.sd.model = 'nai-diffusion-5-curated';
         window.$('#sd_models_refresh').trigger('click');
@@ -291,7 +290,6 @@ describe('image model selection', () => {
         expect(harness.extension_settings.sd).not.toHaveProperty('openai_duration');
         expect(document.getElementById('sd_openai_duration')).toBeNull();
 
-        // Keep genuine markup contract check on settings.html.
         const settingsHtml = readFileSync(new URL('../public/scripts/extensions/stable-diffusion/settings.html', import.meta.url), 'utf8');
         expect(settingsHtml).not.toContain('sd_openai_duration');
         expect(settingsHtml).not.toContain('sora-2');

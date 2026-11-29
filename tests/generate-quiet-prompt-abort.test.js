@@ -35,7 +35,6 @@ describe('generateQuietPrompt external abort signal (#385)', () => {
         loaded.script.setCharacterId(0);
         loaded.script.setCharacterName('Alice');
 
-        // 1. Aborted in-flight quiet request propagates reason and cleans up the external abort listener.
         const externalController = new AbortController();
         const removeSpy = jest.spyOn(externalController.signal, 'removeEventListener');
 
@@ -61,7 +60,6 @@ describe('generateQuietPrompt external abort signal (#385)', () => {
         await expect(pending).resolves.toBeUndefined();
         expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function));
 
-        // 2. Non-aborted quiet request resolves with the response text and still detaches the listener.
         capturedSignal = null;
         const okController = new AbortController();
         const okRemoveSpy = jest.spyOn(okController.signal, 'removeEventListener');

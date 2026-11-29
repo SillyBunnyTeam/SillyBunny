@@ -25,10 +25,6 @@ let filter;
 let controls;
 let menu;
 
-/**
- * Loads the real `tags.js`, `filters.js` and `tag-filter-menu.js` modules in jsdom.
- * @param {string[]} selected IDs of the tags that the filter has selected.
- */
 async function loadTagPrinting(selected = []) {
     const { tagsModule, filters, $ } = await importTagsModule({
         power_user: { tag_sort_mode: 'alphabetical', bogus_folders: false },
@@ -105,13 +101,11 @@ describe('tag filter picker with more than 50 tags (real tag printing)', () => {
         expect(filter.querySelector('.actionable.clearAllFilters')).not.toBeNull();
         expect(filter.classList.contains('tags-expanded')).toBe(true);
 
-        // Re-opening uses the expanded state without adding another expander or re-expanding.
         await openMenu();
         expect(openPicker).toHaveBeenCalledTimes(2);
         expect(expanders()).toHaveLength(0);
         expect(options.items).toHaveLength(245);
 
-        // Even after clearing the DOM class, re-printing remembers the expanded key in cache.
         filter.classList.remove('tags-expanded');
         filter.querySelectorAll('.tag:not(.actionable)').forEach(node => node.remove());
         printFilterChips($, printTagList, tags);

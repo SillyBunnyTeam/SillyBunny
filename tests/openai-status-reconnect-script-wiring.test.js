@@ -54,7 +54,6 @@ describe('script.js status loading and manual cancel wiring', () => {
         expect(document.querySelector('.api_button').classList.contains('disabled')).toBe(true);
         expect(document.querySelector('.api_loading').style.display).not.toBe('none');
 
-        // Clicking .api_loading cancels the in-flight AbortController, swaps in a fresh non-aborted one, and clears pending state.
         loaded.$('.api_loading').trigger('click');
         expect(initialSignal.aborted).toBe(true);
         expect(loaded.script.abortStatusCheck.signal.aborted).toBe(false);
@@ -62,7 +61,6 @@ describe('script.js status loading and manual cancel wiring', () => {
         expect(setStatusCheckPending).toHaveBeenLastCalledWith(false);
         expect(document.querySelector('.api_button').classList.contains('disabled')).toBe(false);
 
-        // Second status check starts loading again and notifies KoboldCpp switcher a second time.
         loaded.script.startStatusLoading();
         loaded.script.resultCheckStatus();
         expect(countStatusLoadingStart).toHaveBeenCalledTimes(2);

@@ -37,7 +37,6 @@ globalThis.jQuery = wrappedJQuery;
 
 const domPurify = createDOMPurify(window);
 
-// Mock peers of real utils.js, textgen-models.js, and horde.js so real escapeHtml, plainText, and templates run.
 await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
     getContext: jest.fn(() => ({})),
 }));
@@ -84,11 +83,9 @@ const { openai } = await importOpenAiModule({
         user_avatar: '',
     },
 });
-// Provide collapseNewlines on power-user mock for utils.js.
 const textgenModels = await import('../../public/scripts/textgen-models.js');
 const horde = await import('../../public/scripts/horde.js');
 
-// Initialize provider modules so every real Select2 templateResult callback is registered.
 openai.initOpenAI();
 textgenModels.initTextGenModels();
 horde.initHorde();

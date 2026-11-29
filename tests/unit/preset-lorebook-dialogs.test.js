@@ -259,7 +259,6 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
         this.options = options;
         popupCalls.push({ content, type, options });
         this.show = jest.fn(async () => {
-            // Check every checkbox including Select All so the caller must filter out Select All.
             const selectAll = content[0]?.querySelector?.('[data-sb-select-all]');
             if (selectAll && !selectAll.checked) {
                 selectAll.click();
@@ -368,7 +367,6 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
     const openaiManager = presetManagerMod.getPresetManager('openai');
     const PresetManager = openaiManager.constructor;
 
-    // 1. Master import uses presetChoicesOptions and ignores Select All when importing sections.
     const savedSections = [];
     const originalMasterSections = PresetManager.masterSections;
     PresetManager.masterSections = Object.fromEntries(
@@ -385,7 +383,6 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
         expect(presetChoicesSpy).toHaveBeenCalledTimes(1);
         expect(savedSections.map(([key]) => key)).toEqual(['sec0', 'sec1', 'sec2', 'sec3', 'sec4', 'sec5']);
 
-        // 2. Master export uses presetChoicesOptions and never emits a key for Select All.
         const exportedJson = await PresetManager.performMasterExport();
         expect(presetChoicesSpy).toHaveBeenCalledTimes(2);
         expect(Object.keys(JSON.parse(exportedJson))).toEqual(['sec0', 'sec1', 'sec2', 'sec3', 'sec4', 'sec5']);
@@ -393,7 +390,6 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
         PresetManager.masterSections = originalMasterSections;
     }
 
-    // 3. Bulk deletion passes { deletion: true } + defaultResult: NEGATIVE and excludes Select All from result.
     const selectedForDelete = await openaiManager.selectPresetsForDeletion();
     expect(presetChoicesSpy).toHaveBeenCalledTimes(3);
     expect(presetChoicesSpy).toHaveBeenLastCalledWith(expect.any(HTMLElement), { deletion: true });
@@ -447,7 +443,6 @@ test('world-info entry points wire lorebookSortingOptions, embeddedLorebookOptio
         this.show = jest.fn(async () => 0);
     });
 
-    // 1. Apply Current Sorting wires lorebookSortingOptions(contentEl, customInputs).
     worldInfo.setWorldInfoSettings({}, { world_names: ['LoreA'] });
     worldInfo.initWorldInfo();
     $('#world_editor_select').val('0').trigger('change');
@@ -457,7 +452,6 @@ test('world-info entry points wire lorebookSortingOptions, embeddedLorebookOptio
     expect(sortingSpy).toHaveBeenCalledTimes(1);
     expect(sortingSpy.mock.calls[0][1]).toHaveLength(3);
 
-    // 2. Batch import embedded lorebooks wires embeddedLorebookOptions(contentEl).
     await worldInfo.importEmbeddedWorldInfoBatch();
     expect(embeddedSpy).toHaveBeenCalledTimes(1);
     expect(mocks.popup.callGenericPopup).toHaveBeenCalledWith(
@@ -467,7 +461,6 @@ test('world-info entry points wire lorebookSortingOptions, embeddedLorebookOptio
         expect.objectContaining({ tier: 'dialog' }),
     );
 
-    // 3. Assign lorebook to chat wires lorebookSelectOptions(template[0]).
     await worldInfo.assignLorebookToChat({ shiftKey: true, altKey: false });
     expect(selectSpy).toHaveBeenCalledTimes(1);
     expect(mocks.popup.callGenericPopup).toHaveBeenLastCalledWith(

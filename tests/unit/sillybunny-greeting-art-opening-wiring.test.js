@@ -52,7 +52,6 @@ describe('greeting art opening scroll sink wiring in script.js', () => {
         hold.offer();
         expect(shouldHoldChatAtTop()).toBe(true);
 
-        // Forced bottom scroll and printMessages load pins must leave scrollTop at 0 while held.
         loaded.script.scrollChatToBottom({ force: true });
         expect(geom.getScrollTop()).toBe(0);
 
@@ -61,7 +60,6 @@ describe('greeting art opening scroll sink wiring in script.js', () => {
         await printing;
         expect(geom.getScrollTop()).toBe(0);
 
-        // Advance through every chat-load settle delay timer: the opening hold must outlast them all.
         for (const stepMs of [50, 150, 300, 600, 1000]) {
             clock += stepMs;
             await jest.advanceTimersByTimeAsync(stepMs);
@@ -70,7 +68,6 @@ describe('greeting art opening scroll sink wiring in script.js', () => {
         expect(clock).toBeLessThan(OPENING_HOLD_MS);
         expect(shouldHoldChatAtTop()).toBe(true);
 
-        // Once released, scrollChatToBottom pins the chat to the bottom normally.
         hold.release();
         expect(shouldHoldChatAtTop()).toBe(false);
         loaded.script.scrollChatToBottom({ force: true });

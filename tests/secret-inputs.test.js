@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static markup/CSS checks. */
 import { afterEach, describe, test, expect } from '@jest/globals';
 import fs from 'node:fs';
 import { importOpenAiModule } from './util/openai-harness.js';
@@ -34,7 +33,6 @@ describe('secret inputs', () => {
         expect(indexHtml).not.toContain('id="openai_proxy_password"');
         expect(styleCss).toMatch(/\.masked-secret\s*{[^}]*-webkit-text-security:\s*disc;/s);
 
-        // Verify openai.js maps proxy_password to #openai_proxy_access_key and guards masked copy/cut.
         expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy_access_key', 'proxy_password', false, true]);
 
         document.body.innerHTML = `
@@ -54,7 +52,6 @@ describe('secret inputs', () => {
         keyInput.dispatchEvent(maskedCut);
         expect(maskedCut.defaultPrevented).toBe(true);
 
-        // Clicking reveal removes masked-secret so copying works when explicitly unmasked.
         showButton.click();
         expect(keyInput.classList.contains('masked-secret')).toBe(false);
         const unmaskedCopy = new Event('copy', { bubbles: true, cancelable: true });

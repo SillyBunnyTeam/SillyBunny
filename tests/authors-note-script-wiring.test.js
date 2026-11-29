@@ -30,8 +30,9 @@ describe('public/script.js author\'s note persona prompt wiring', () => {
         activeScript = loaded;
 
         const { script, state } = loaded;
+        const PERSONA_POSITION_TOP_AN = 2;
         state.power_user.persona_description = 'Persona blurb';
-        state.power_user.persona_description_position = 2; // TOP_AN
+        state.power_user.persona_description_position = PERSONA_POSITION_TOP_AN;
         state.extension_settings.note = { allowWIScan: true };
         script.setExtensionPrompt('note', 'Existing AN', 1, 4, false, 0);
         script.characters.push({

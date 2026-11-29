@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each assertions run inside test callbacks. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import { importGroupChatsModule } from '../util/group-chats-module-harness.js';
@@ -15,7 +14,7 @@ afterEach(() => {
         try {
             target.removeEventListener(type, listener, opts);
         } catch {
-            // Ignore teardown errors.
+            // Detached jsdom targets can throw during teardown.
         }
     }
     trackedNativeListeners = [];
@@ -292,7 +291,6 @@ describe('group list actions and editor sessions in group-chats.js', () => {
         const cancelBtn = document.getElementById('sb_group_editor_cancel');
         const saveBtn = document.getElementById('sb_group_editor_save');
 
-        // Changing folder marks dirty; Cancel discards back to saved-folder.
         folderSelect.value = 'discarded-folder';
         folderSelect.dispatchEvent(new Event('change', { bubbles: true }));
         expect(cancelBtn.disabled).toBe(false);
@@ -300,7 +298,6 @@ describe('group list actions and editor sessions in group-chats.js', () => {
         expect(folderSelect.value).toBe('saved-folder');
         expect(cancelBtn.disabled).toBe(true);
 
-        // Changing folder and clicking Save commits folder and omits _folder from /api/groups/edit.
         folderSelect.value = 'saved-next-folder';
         folderSelect.dispatchEvent(new Event('change', { bubbles: true }));
         saveBtn.click();
@@ -375,7 +372,6 @@ describe('group list actions and editor sessions in group-chats.js', () => {
         const nameInput = document.getElementById('rm_group_chat_name');
         nameInput.value = 'Pending';
         nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-        // Wait for dirty debounce or flush via pagehide.
         window.dispatchEvent(new Event('pagehide'));
 
         await runtime.groupChats.toggleGroupFavoriteById('g1');

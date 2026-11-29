@@ -12,7 +12,6 @@ import { importConnectionManagerModule } from '../util/connection-manager-harnes
 
 const pub = relative => fileURLToPath(new URL(`../../public/${relative}`, import.meta.url));
 
-// Capture the live runtime command tables passed by connection-manager/index.js into initProfileChangeNotice.
 const { mocks: cmInitMocks } = await importConnectionManagerModule();
 const LIVE_CM_TABLES = cmInitMocks.notice.initProfileChangeNotice.mock.calls[0][0];
 document.body.replaceChildren();
@@ -685,7 +684,6 @@ describe('regex preset match', () => {
         const snapshot = () => ({ mainApi: 'openai', values: { 'regex.preset': selected.name, 'regex.content': { global: [], preset: [], scoped: readLive().scoped.enabled } } });
         const before = snapshot();
 
-        // Trigger the real /regex-preset slash command so the real RegexPresetManager reapplies across the delayed save.
         addedCommands.get('regex-preset').callback({ quiet: 'true' }, selected.id);
         await saveStarted;
 

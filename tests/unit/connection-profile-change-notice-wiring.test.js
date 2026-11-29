@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML template contracts. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +52,6 @@ describe('profile change notice wiring', () => {
         const select = document.getElementById('connection_profiles');
         select.value = 'p1';
         select.dispatchEvent(new Event('change'));
-        // Origin must be captured synchronously before any await.
         expect(timeline[0]).toBe('takeStart');
 
         await settle();
@@ -92,7 +90,6 @@ describe('profile change notice wiring', () => {
         select.dispatchEvent(new Event('change'));
         await Promise.resolve();
 
-        // Trigger a second switch before the first finishes so the first apply aborts and abandons its report.
         select.value = 'p2';
         select.dispatchEvent(new Event('change'));
         rejectFirstApi(new Error('aborted'));
@@ -125,7 +122,6 @@ describe('profile change notice wiring', () => {
         expect(mocks.notice.finishProfileSwitchReport).toHaveBeenCalledTimes(1);
         expect(mocks.toastr.success).toHaveBeenCalledWith('Connection profile reloaded', '', { timeOut: 1500 });
 
-        // A superseded reload abandons the first report.
         let finishFirst;
         const firstBlocked = new Promise(resolve => { finishFirst = resolve; });
         mocks.notice.abandonProfileSwitchReport.mockClear();
@@ -174,18 +170,15 @@ describe('profile change notice wiring', () => {
         });
         expect(quietArg.description).toContain('Suppress toast message notifications.');
 
-        // Default quiet=true marks scripted switch with notify: false and clears origin after dispatch.
         await profileCmd.callback({ await: 'true', quiet: 'true' }, 'Scripted');
         expect(order).toEqual(['mark:false', 'take', 'clear']);
 
-        // Explicit quiet=false marks scripted switch with notify: true.
         order.length = 0;
         mocks.notice.markScriptedProfileSwitch.mockClear();
         document.getElementById('connection_profiles').value = '';
         await profileCmd.callback({ await: 'true', quiet: 'false' }, 'Scripted');
         expect(order).toEqual(['mark:true', 'take', 'clear']);
 
-        // Switching to <None> does not invoke markScriptedProfileSwitch.
         mocks.notice.markScriptedProfileSwitch.mockClear();
         await profileCmd.callback({ await: 'true' }, '<None>');
         expect(mocks.notice.markScriptedProfileSwitch).not.toHaveBeenCalled();
@@ -212,7 +205,6 @@ describe('profile change notice wiring', () => {
             fancyNames: expect.any(Object),
         }));
 
-        // Updating the profile invokes renderDetailsContent, which refreshes the card line before clearing detailsContent.
         const select = document.getElementById('connection_profiles');
         select.value = 'p1';
         select.dispatchEvent(new Event('change'));
@@ -261,7 +253,6 @@ describe('profile change notice wiring', () => {
             },
         });
 
-        // View TC profile renders instruct-template snapshot row and resolves omitted labels via FANCY_NAMES / PROFILE_SNAPSHOT_NAMES.
         document.getElementById('view_connection_profile').click();
         await settle();
         const tcViewCall = mocks.renderExtensionTemplateAsync.mock.calls.find(([, name]) => name === 'view');
@@ -269,7 +260,6 @@ describe('profile change notice wiring', () => {
         expect(tcViewCall[2].omitted).toContain('Tokenizer');
         expect(tcViewCall[2].omitted).toContain('Samplers');
 
-        // View CC profile omits paired template snapshot rows while keeping non-paired snapshot rows like Active Agents.
         mocks.renderExtensionTemplateAsync.mockClear();
         const select = document.getElementById('connection_profiles');
         select.value = 'cc-1';
@@ -290,7 +280,6 @@ describe('profile change notice wiring', () => {
             api: 'openai',
             model: 'gpt-4o',
             preset: 'Default',
-            // Carried-over non-CC exclude entry + stored value that is not rendered in CC edit form.
             tokenizer: 'best',
             exclude: ['tokenizer'],
         };
@@ -299,7 +288,6 @@ describe('profile change notice wiring', () => {
                 connectionManager: { selectedProfile: 'p1', profiles: [profile], folders: [], favorites: [] },
             },
             onPopup: async ({ content }) => {
-                // Uncheck only "model" while leaving "api" and "preset" checked.
                 content.find('input[name="exclude"][value="model"]').prop('checked', false);
                 return 'Editable';
             },
@@ -309,7 +297,6 @@ describe('profile change notice wiring', () => {
         await settle();
 
         const edited = state.extension_settings.connectionManager.profiles[0];
-        // Carried-over unrendered exclude 'tokenizer' and its property remain untouched; newly unchecked 'model' is removed.
         expect(edited.exclude).toContain('tokenizer');
         expect(edited.exclude).toContain('model');
         expect(edited.tokenizer).toBe('best');

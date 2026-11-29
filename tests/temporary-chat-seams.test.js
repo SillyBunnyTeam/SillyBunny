@@ -119,7 +119,6 @@ describe('leaving a temporary chat through the navigation flush', () => {
         runtime.cleanup();
         loaded = null;
 
-        // When Save as New Chat clears temporary state during leaveTemporaryChat, pending saves flush normally.
         let savingRuntime;
         savingRuntime = await setupSeamsRuntime({
             temporary: true,
@@ -205,12 +204,10 @@ describe('selecting a character and opening a temporary chat', () => {
         expect(runtime.script.chat.map(m => m.mes)).toEqual(['Hello from the card']);
         expect(runtime.fetchMock).not.toHaveBeenCalled();
 
-        // When already in a temporary chat and leaving is declined, switching to another character refuses.
         runtime.leaveTemporaryChat.mockResolvedValueOnce(false);
         await expect(runtime.script.selectCharacterById(1, { temporary: true, switchMenu: false })).resolves.toBe(false);
         expect(runtime.script.this_chid).toBe('0');
 
-        // Reselecting the already open character passes staying: true and does not prompt to leave.
         runtime.leaveTemporaryChat.mockClear();
         const accepted = jest.fn();
         await expect(runtime.script.selectCharacterById(0, { onAccepted: accepted, switchMenu: false })).resolves.toBe(true);
@@ -220,7 +217,6 @@ describe('selecting a character and opening a temporary chat', () => {
 
     test('ends the temporary chat and reports failure when opening throws', async () => {
         const runtime = await setupSeamsRuntime({ temporary: false });
-        // Force beginTemporaryChat to throw after entering getTemporaryChat, or force printMessages failure via invalid template.
         runtime.beginTemporaryChat.mockImplementationOnce(() => {
             throw new Error('render failed');
         });
@@ -241,7 +237,6 @@ describe('clearing the chat', () => {
         await runtime.script.clearChat({ clearData: true });
         expect(runtime.endTemporaryChat).toHaveBeenCalledTimes(1);
 
-        // After ending temporary chat, clearing a normal chat does not call endTemporaryChat again.
         runtime.endTemporaryChat.mockClear();
         await runtime.script.clearChat({ clearData: true });
         expect(runtime.endTemporaryChat).not.toHaveBeenCalled();

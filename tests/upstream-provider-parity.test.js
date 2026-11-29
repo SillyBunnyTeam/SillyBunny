@@ -1,5 +1,4 @@
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect -- Jest unit assertions. */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -12,7 +11,6 @@ import { importOpenAiModule } from './util/openai-harness.js';
 
 const pub = relative => fileURLToPath(new URL(`../public/${relative}`, import.meta.url));
 
-// Mock peer modules of custom-request.js, reasoning.js, and tokenizers.js before importing them.
 await jest.unstable_mockModule(pub('scripts/preset-manager.js'), () => ({
     getPresetManager: jest.fn(() => null),
 }));
@@ -120,7 +118,6 @@ function configureRuntime(overrides = {}) {
 
 describe('upstream provider request integration', () => {
     beforeEach(async () => {
-        // Clear any selected custom endpoint profile between tests.
         await openai.loadCustomEndpointPresets({
             custom_endpoint_presets: [],
             selected_custom_endpoint_preset: null,

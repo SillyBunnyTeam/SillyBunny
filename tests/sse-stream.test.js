@@ -347,13 +347,6 @@ describe('EventSourceStream', () => {
     });
 });
 
-/**
- * Feeds one JSON payload through SmoothEventSourceStream and records emitted payloads,
- * delay() arguments, and console.debug calls.
- * @param {unknown} json Parsed payload to stream as one SSE event
- * @param {object} [options]
- * @param {boolean} [options.noThink=true] Whether smooth_streaming_no_think is enabled
- */
 async function collectSmooth(json, { noThink = true } = {}) {
     delayCalls.length = 0;
     delayMock.mockClear();

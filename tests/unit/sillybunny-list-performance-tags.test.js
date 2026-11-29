@@ -71,13 +71,11 @@ describe('tag filter presentation caching', () => {
         const membersFirst = membersRoot.firstElementChild;
         const candidatesFirst = candidatesRoot.firstElementChild;
 
-        // Re-running with identical state must keep all rendered DOM nodes intact.
         for (const type of types) loaded.tagsModule.printTagFilters(type);
         expect(charRoot.firstElementChild).toBe(charFirst);
         expect(membersRoot.firstElementChild).toBe(membersFirst);
         expect(candidatesRoot.firstElementChild).toBe(candidatesFirst);
 
-        // Changing search query or legacy tag.filter_state must NOT invalidate cached filter bars.
         filterState.characters.search = 'new query';
         loaded.tagsModule.tags[0].filter_state = 'SELECTED';
         for (const type of types) loaded.tagsModule.printTagFilters(type);
@@ -85,7 +83,6 @@ describe('tag filter presentation caching', () => {
         expect(membersRoot.firstElementChild).toBe(membersFirst);
         expect(candidatesRoot.firstElementChild).toBe(candidatesFirst);
 
-        // Changing members tag selection rebuilds ONLY the members bar, leaving characters & candidates cached.
         filterState.members.tag = { selected: ['a'], excluded: [] };
         for (const type of types) loaded.tagsModule.printTagFilters(type);
         expect(charRoot.firstElementChild).toBe(charFirst);

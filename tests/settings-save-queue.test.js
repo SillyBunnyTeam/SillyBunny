@@ -81,9 +81,8 @@ async function createSettingsRuntime({
 
     if (bootReady) {
         await loaded.runReady();
-        // Flush any startup save queued by runReady, then reset mocks cleanly.
+        // Flush any startup save queued by runReady before tests assert on save calls.
         await loaded.script.saveSettings(0, { returnResult: true });
-        // Restore version to 1 cleanly if boot incremented it, by reading actual last sent version.
     }
 
     const getSaveCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/settings/save');
@@ -207,15 +206,12 @@ describe('Queued settings save acknowledgement', () => {
         runtime.clearSaveTracking();
         const currentVersion = runtime.persisted()._version + 1;
 
-        // Equal version with unchanged: true succeeds and keeps the version.
         runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => ({ version: currentVersion, unchanged: true }) }));
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
 
-        // Newer version with unchanged: true advances the stored version.
         runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => ({ version: currentVersion + 3, unchanged: true }) }));
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
 
-        // Older version with unchanged: true is refused.
         const updates = [];
         runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
         runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => ({ version: currentVersion, unchanged: true }) }));
@@ -230,21 +226,18 @@ describe('Queued settings save acknowledgement', () => {
         const updates = [];
         runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
 
-        // First save establishes a synced fingerprint; repeating immediately sends no request yet emits SETTINGS_UPDATED.
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         const afterFirst = runtime.getSaveCalls().length;
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(afterFirst);
         expect(updates).toHaveLength(2);
 
-        // Mutating a setting triggers a real request; repeating with the same value does not.
         runtime.state.oai_settings.openai_max_tokens = 999;
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(afterFirst + 1);
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(afterFirst + 1);
 
-        // Failed save is not remembered so the next attempt retries.
         runtime.state.oai_settings.openai_max_tokens = 1111;
         let failOnce = true;
         runtime.setSaveHandler(async (_url, req) => {
@@ -336,13 +329,11 @@ describe('Queued settings save acknowledgement', () => {
         const rawPromise = runtime.script.generateRaw({ prompt: 'hold', responseLength: 100 });
         await reached;
 
-        // Attempts 0, 1, 2 defer without sending /api/settings/save.
         for (let attempt = 0; attempt < 3; attempt++) {
             expect(await runtime.script.saveSettings(attempt, { returnResult: true })).toBe(false);
         }
         expect(runtime.getSaveCalls()).toHaveLength(0);
 
-        // Attempt 3 hits MAX_RETRIES, restores TempResponseLength, and saves successfully.
         expect(await runtime.script.saveSettings(3, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(1);
         expect(JSON.parse(runtime.getSaveCalls()[0][1].body).oai_settings.openai_max_tokens).toBe(300);

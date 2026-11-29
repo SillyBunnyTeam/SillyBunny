@@ -88,7 +88,6 @@ describe('Pathfinder lifecycle integration', () => {
             },
         };
 
-        // 1. Chat-completion flow: real world-info.js loads book & emits WORLD_INFO_ACTIVATED before prepareOpenAIMessages.
         const chatOrder = [];
         const loadedChat = await importScriptModule({
             keepReal: ['scripts/world-info.js', 'scripts/utils.js'],
@@ -133,7 +132,6 @@ describe('Pathfinder lifecycle integration', () => {
         expect(chatOrder).toEqual(['loadWorldInfo', 'WORLD_INFO_ACTIVATED:1', 'prepareOpenAIMessages']);
         cleanupLoaded();
 
-        // 2. Text-completion flow: real world-info.js emits WORLD_INFO_ACTIVATED before renderStoryString consumes extension prompts.
         const textOrder = [];
         const loadedText = await importScriptModule({
             keepReal: ['scripts/world-info.js', 'scripts/utils.js'],

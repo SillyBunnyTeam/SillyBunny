@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest assertions exercise the real world-info bridge module. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 import { importWorldInfoModule } from '../util/world-info-module-harness.js';

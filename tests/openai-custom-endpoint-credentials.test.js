@@ -152,7 +152,7 @@ async function createEndpointHarness({
         custom_endpoint_presets: [profile],
         selected_custom_endpoint_preset: { name: profile.name },
     });
-    // Keep only the passed profile when None was not originally in the list, unless caller adds it.
+    // loadCustomEndpointPresets prepends a default None entry; remove it unless the caller passed None.
     if (profile.name !== 'None') {
         const noneIdx = openai.custom_endpoint_presets.findIndex(p => p.name === 'None');
         if (noneIdx !== -1) {

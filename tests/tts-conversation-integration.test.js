@@ -98,7 +98,6 @@ describe('TTS Conversation integration', () => {
             && chatId === 'branch-a'
             && personaId === 'persona-a'
         ));
-        // The conversation is named by its persona and group, and each chat holds the messages written to it.
         const getConversationAddress = jest.fn((_avatar, { chatId = '', groupId = '', personaId = '' } = {}) => ({ conversationId: `${personaId}|${groupId}`, chatId: chatId || 'main' }));
         const commitChat = jest.fn((address, edit) => {
             const key = `${address.conversationId}|${address.chatId}`;
@@ -238,21 +237,17 @@ describe('TTS Conversation integration', () => {
 
         const message = { name: 'Mona', mes: 'Hello' };
 
-        // Visibility turns false while initVoiceMap awaits provider voices; auto narration cancels.
         flipVisibilityOnFetch = true;
         await expect(activeHarness.ttsModule.narrateTtsMessage(message, { isStillVisible: () => visible })).resolves.toBe(false);
         await drainMacrotasks();
         expect(generateTts).not.toHaveBeenCalled();
-        // Provider readiness retried on demand after the initial init failure.
         expect(loadAttempts).toBe(2);
 
-        // Manual Speak ignores visibility revalidation and resets active playback.
         await expect(activeHarness.ttsModule.narrateTtsMessage(message, { manual: true, isStillVisible: () => false })).resolves.toBe(true);
         await drainMacrotasks();
         expect(activeHarness.cancelTtsPlay).toHaveBeenCalledTimes(1);
         expect(generateTts).toHaveBeenCalledTimes(1);
 
-        // Visible automatic narration succeeds once the thread stays visible.
         await expect(activeHarness.ttsModule.narrateTtsMessage(message, { isStillVisible: () => true })).resolves.toBe(true);
         await drainMacrotasks();
         expect(generateTts).toHaveBeenCalledTimes(2);
@@ -384,19 +379,16 @@ describe('TTS Conversation integration', () => {
         await activeHarness.ttsModule.init();
         await drainMacrotasks();
 
-        // Unmapped default voice blocks Mona even though Mona points to [Default Voice].
         await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'Hello' }, { unrestrictedVoiceMap: true }))
             .resolves.toBe(false);
         expect(generateTts).not.toHaveBeenCalled();
 
-        // Once [Default Voice] resolves to a concrete voice, Mona passes the voice-map gate.
         activeHarness.extension_settings.tts.MapTest.voiceMap['[Default Voice]'] = 'voice-default';
         await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'Hello' }, { unrestrictedVoiceMap: true }))
             .resolves.toBe(true);
         await drainMacrotasks();
         expect(generateTts).toHaveBeenCalledWith('Hello', 'id-voice-default', 'Mona', expect.any(AbortSignal));
 
-        // Multi-voice requires expanded speaker keys; missing keys block narration.
         generateTts.mockClear();
         activeHarness.extension_settings.tts.multi_voice_enabled = true;
         activeHarness.extension_settings.tts.MapTest.voiceMap['[Default Voice]'] = '';
@@ -404,7 +396,6 @@ describe('TTS Conversation integration', () => {
             .resolves.toBe(false);
         expect(generateTts).not.toHaveBeenCalled();
 
-        // Mapping all expanded multi-voice keys allows both narration and plain-name /speak lookup.
         Object.assign(activeHarness.extension_settings.tts.MapTest.voiceMap, {
             'Rin ("Quotes")': 'voice-dialogue',
             'Rin (*Text inside asterisks*)': 'voice-action',
@@ -415,7 +406,6 @@ describe('TTS Conversation integration', () => {
         await drainMacrotasks();
         expect(generateTts).toHaveBeenCalledWith('Plain line', 'id-voice-other', 'Rin (Other text)', expect.any(AbortSignal));
 
-        // Plain-name /speak resolves through the expanded "(Other text)" voice map entry.
         generateTts.mockClear();
         activeHarness.state.name2 = 'Rin';
         const speakCommand = activeHarness.slashCommands.get('speak');
@@ -425,7 +415,6 @@ describe('TTS Conversation integration', () => {
     });
 
     test('queue wakeup survives real SimpleMutex release timing where a microtask is swallowed', async () => {
-        // Demonstrate that a microtask wakeup runs before SimpleMutex clears isBusy and is dropped.
         const microtaskProcessed = [];
         const microtaskQueue = ['job1', 'job2'];
         const microtaskWrapper = new SimpleMutex(async () => {
@@ -438,7 +427,6 @@ describe('TTS Conversation integration', () => {
         await new Promise(resolve => setTimeout(resolve, 15));
         expect(microtaskProcessed).toEqual(['job1']);
 
-        // The real TTS queue uses real SimpleMutex + macrotask wakeup to drain multi-paragraph jobs completely.
         const spoken = [];
         class MultiJobProvider {
             constructor() {
@@ -513,7 +501,6 @@ describe('TTS Conversation integration', () => {
             }
         });
 
-        // Success path: single response, provider gets an AbortSignal, one terminal success event.
         await activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'hello' }, { messageId: 7, manual: true });
         await drainMacrotasks();
 
@@ -523,7 +510,6 @@ describe('TTS Conversation integration', () => {
             [activeHarness.event_types.TTS_JOB_COMPLETE, expect.objectContaining({ messageId: 7, status: 'success' })],
         ]);
 
-        // Cancellation path: MESSAGE_SWIPED triggers resetTtsPlayback between generator chunks.
         emitted.length = 0;
         let releaseSecond;
         const secondGate = new Promise(resolve => { releaseSecond = resolve; });
@@ -616,7 +602,6 @@ describe('TTS Conversation integration', () => {
         expect(getExtensionCapability('tts')).toBeNull();
         const initPromise = activeHarness.ttsModule.init();
 
-        // Capability is already registered synchronously before template/provider work completes.
         const capability = getExtensionCapability('tts');
         expect(capability).toEqual(expect.objectContaining({
             ensureReady: expect.any(Function),
@@ -624,7 +609,6 @@ describe('TTS Conversation integration', () => {
         }));
 
         resolveTemplate('<div id="tts_settings"><select id="tts_provider"></select><input type="checkbox" id="tts_enabled"><div id="tts_voicemap_block"></div><form id="tts_provider_settings"></form><input id="tts_voices"></div>');
-        // Provider failure is non-fatal for shell initialization.
         await expect(initPromise).resolves.toBeUndefined();
         await drainMacrotasks();
         expect(warnSpy).toHaveBeenCalledWith(

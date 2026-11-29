@@ -237,7 +237,6 @@ function click(panel, selector) { return panel.find(selector).fire('click'); }
 function notifySummary() { for (const listener of summaryListeners) listener(); }
 
 function backgroundSaves() {
-    // Runs through the real agent-runner.js ESM module wired to EventEmitter listeners.
     return {
         syncPathfinderAgentLorebooksForCurrentChat: (agent, opts) => runner.syncPathfinderAgentLorebooksForCurrentChat(agent, opts),
         onWorldInfoRenamedOrDeleted: async (oldName, newName) => {

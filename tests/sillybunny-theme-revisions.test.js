@@ -232,7 +232,6 @@ describe('revised theme text colors: running once', () => {
         const dracula = bundled('Dracula');
         const loadData = { themes: [dracula], context: [], instruct: [], sysprompt: [], reasoning: [] };
 
-        // Below current revision: repairs old palette to the revised bundled colors and stamps THEME_TEXT_REVISION.
         await powerUser.loadPowerUserSettings(
             {
                 power_user: {
@@ -247,7 +246,6 @@ describe('revised theme text colors: running once', () => {
         expect(powerUser.power_user.main_text_color).toBe(dracula.main_text_color);
         expect(powerUser.power_user.sb_theme_text_revision).toBe(THEME_TEXT_REVISION);
 
-        // Already at current revision: leaves the saved palette untouched even if it matches the old revision.
         await powerUser.loadPowerUserSettings(
             {
                 power_user: {

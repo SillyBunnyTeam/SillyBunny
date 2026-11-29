@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -103,12 +102,6 @@ afterEach(() => {
     delete globalThis.SillyBunnyShell;
 });
 
-/**
- * Boots the real `public/script.js`, real `in-chat-agents/index.js`, real `agent-store.js`,
- * real `agent-runner.js`, real `ui/agent-list.js`, real `ui/agent-editor.js`,
- * real `ui/agent-editor-dialogs.js`, real `ui/agent-editor-controller.js`,
- * real `companion/companion-ui.js`, and real `settings-controls.js` in jsdom.
- */
 async function bootInChatAgents({
     agents = [],
     templates = [],
@@ -371,7 +364,6 @@ async function bootInChatAgents({
     const panelController = agentListUi.mountAgentsPanel(column);
 
     await import(pub('scripts/extensions/in-chat-agents/index.js'));
-    // Wait for the extension's top-level async startup sequence to complete.
     for (let i = 0; i < 20; i++) {
         await new Promise(resolve => setTimeout(resolve, 5));
         if (document.getElementById('ica--importFile') && column.querySelector('.sb-list-header')) {
@@ -434,22 +426,18 @@ describe('in-chat agents generation UI wiring', () => {
             ConnectionManagerRequestService: { sendRequest },
         }));
 
-        // Clicking #mes_stop when no agent is active is a no-op.
         const initialCancelRev = env.agentRunner.getAgentGenerationCancelRevision();
         document.getElementById('mes_stop').click();
         expect(env.agentRunner.getAgentGenerationCancelRevision()).toBe(initialCancelRev);
 
-        // Start a real agent generation via a connection profile so only index.js's send-button lifecycle runs.
         const runPromise = env.agentRunner.runAgentOnTarget('tracker-inline', { kind: 'message', messageIndex: 0 });
         await reqStarted.promise;
 
-        // Shared send-button lifecycle locks send controls without setting body.dataset.generating.
         expect(env.agentRunner.isAgentGenerationActive()).toBe(true);
         expect(document.getElementById('send_form').classList.contains('sb-generating-controls')).toBe(true);
         expect(document.getElementById('mes_stop').style.display).toBe('flex');
         expect(document.body.dataset.generating).toBeUndefined();
 
-        // Clicking #mes_stop cancels active agent generation and restores send controls when idle.
         document.getElementById('mes_stop').click();
         expect(env.agentRunner.getAgentGenerationCancelRevision()).toBeGreaterThan(initialCancelRev);
         reqRelease.resolve('<t>12</t>');
@@ -459,7 +447,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(document.getElementById('send_form').classList.contains('sb-generating-controls')).toBe(false);
         expect(document.getElementById('mes_stop').style.display).toBe('none');
 
-        // When core generation (is_send_press) or group generation is active, ending agent activity does not unlock send controls.
         const run2Started = deferred();
         const run2Release = deferred();
         sendRequest.mockImplementationOnce(async () => {
@@ -477,7 +464,6 @@ describe('in-chat agents generation UI wiring', () => {
     test('refreshes generation UI from core events without forwarding payloads and ignores dry-run starts', async () => {
         const env = await bootInChatAgents();
 
-        // Start with stop controls showing so a refresh (when no agent/core generation is active) restores send controls.
         const sendForm = document.getElementById('send_form');
         const mesStop = document.getElementById('mes_stop');
         const setLocked = () => {
@@ -486,17 +472,13 @@ describe('in-chat agents generation UI wiring', () => {
         };
         setLocked();
 
-        // Dry-run GENERATION_STARTED must leave the generation UI untouched.
         await env.eventSource.emit('generation_started', 'normal', {}, true);
         expect(sendForm.classList.contains('sb-generating-controls')).toBe(true);
 
-        // Non-dry-run GENERATION_STARTED with truthy payloads must NOT forward payload as active=true;
-        // instead it refreshes using isAgentGenerationActive() (false) and restores send controls.
         await env.eventSource.emit('generation_started', 'normal', { payload: true }, false);
         expect(sendForm.classList.contains('sb-generating-controls')).toBe(false);
         expect(mesStop.style.display).toBe('none');
 
-        // GENERATION_ENDED and GENERATION_STOPPED also refresh without forwarding payloads.
         setLocked();
         await env.eventSource.emit('generation_ended', 42);
         expect(sendForm.classList.contains('sb-generating-controls')).toBe(false);
@@ -507,7 +489,6 @@ describe('in-chat agents generation UI wiring', () => {
     });
 
     test('wires companion message cards and actions into chat rendering without wiring an inline editor hook', async () => {
-        // Genuine HTML & CSS contracts for companion button and card classes.
         expect(publicIndexSource).toContain('mes_run_companions');
         expect(extensionStyleSource).toContain('.ica--companion-card');
         expect(extensionStyleSource).toContain('.mes_run_companions--running');
@@ -544,7 +525,6 @@ describe('in-chat agents generation UI wiring', () => {
             `,
         });
 
-        // Inline Companion cards deliberately have no editor configuration hook on companion-ui.
         expect(env.companionUi.configureCompanionCardUi).toBeUndefined();
 
         env.companionUi.renderCompanionResultsForMessage(0);
@@ -552,7 +532,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(ledger).not.toBeNull();
         expect(ledger.querySelector('[data-action="regenerate"]')).not.toBeNull();
 
-        // Editing the rendered inline card opens the edit popup and routes through updateCompanionResult.
         env.setPopupHandler(async popup => {
             const textarea = popup.content.querySelector('textarea');
             expect(textarea).not.toBeNull();
@@ -599,7 +578,6 @@ describe('in-chat agents generation UI wiring', () => {
             }),
         });
 
-        // Open the companion in the real detail editor via the mounted list panel.
         await env.panelController.openAgent('agent:comp-maker');
         const makerBtn = env.column.querySelector('button[aria-label="AI Maker…"]');
         expect(makerBtn).not.toBeNull();
@@ -619,7 +597,6 @@ describe('in-chat agents generation UI wiring', () => {
         }
         expect(titles).toEqual(['AI Maker', 'Generate Companion']);
 
-        // Save the editor and confirm AI prompt applied while companion chat history settings stayed preserved.
         const saveBtn = env.column.querySelector('.sb-persona-entry-save');
         saveBtn.click();
         await new Promise(resolve => setTimeout(resolve, 25));
@@ -633,7 +610,6 @@ describe('in-chat agents generation UI wiring', () => {
     });
 
     test('passes custom tracker regeneration instructions into the LLM prompt and renders live HTML preview', async () => {
-        // Genuine CSS contract for tracker preview frame.
         expect(extensionStyleSource).toContain('.ica--tracker-preview-frame');
 
         const trackerAgent = makeAgent({
@@ -677,7 +653,6 @@ describe('in-chat agents generation UI wiring', () => {
 
         await env.panelController.openAgent('agent:tracker-builder-test');
 
-        // Fill tracker format field in the real editor.
         const formatInput = env.column.querySelector('[data-sb-editor-field="trackerBuilder.format"] textarea, textarea[name="trackerBuilder.format"]')
             ?? [...env.column.querySelectorAll('textarea')].find(el => el.getAttribute('aria-label')?.toLowerCase().includes('format') || el.closest('[data-sb-editor-field]')?.dataset.sbEditorField === 'trackerBuilder.format');
         expect(formatInput).toBeDefined();
@@ -687,7 +662,6 @@ describe('in-chat agents generation UI wiring', () => {
         let regeneratedHtml = '';
         let sawRegenerateButton = false;
         env.setPopupHandler(async (popup, options) => {
-            // Preview frame must render the regex-beautified HTML from AI_OUTPUT placement.
             const frame = popup.content.querySelector('.ica--tracker-preview-frame');
             expect(frame).not.toBeNull();
             expect(frame.innerHTML).toContain('rendered-status');
@@ -780,8 +754,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(text).not.toContain('Cannot be turned on with');
         expect(text).not.toContain('Batch with compatible companions');
 
-        // Batch selector lists ALL enabled side companions regardless of profile compatibility, excludes disabled ones,
-        // and marks saved sourceTemplateId references selected.
         const fieldSelect = field => env.column.querySelector(`[data-sb-editor-field="${field}"] select`);
         const batchSelect = fieldSelect('companion.batchAgentIds');
         const recipientSelect = fieldSelect('companion.contextRecipientAgentIds');
@@ -798,7 +770,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect([...recipientSelect.selectedOptions].map(opt => opt.textContent)).toEqual(['Gamma Companion (Order 100)']);
         expect([...depSelect.selectedOptions].map(opt => opt.textContent)).toEqual(['Beta Companion (Order 100)']);
 
-        // Toggle coordination & chat history switches and adjust depth.
         const toggleField = (field, checked) => {
             const input = env.column.querySelector(`[data-sb-editor-field="${field}"] input[type="checkbox"]`);
             expect(input).not.toBeNull();
@@ -816,7 +787,6 @@ describe('in-chat agents generation UI wiring', () => {
         depthInput.dispatchEvent(new Event('input', { bubbles: true }));
         depthInput.dispatchEvent(new Event('change', { bubbles: true }));
 
-        // Keeping all chat history disables the numeric depth control via editor visibility model.
         expect(getAgentEditorVisibility({
             ...compA,
             companion: { ...compA.companion, includeInChatHistory: true, includeAllChatHistory: true },
@@ -839,12 +809,10 @@ describe('in-chat agents generation UI wiring', () => {
         expect(saved.companion.keepInChatHistoryWhenHostHidden).toBe(true);
         expect(syncCompanionChatHistoryConfig).toHaveBeenCalledWith(expect.objectContaining({ id: 'comp-a' }));
 
-        // Cancelling the debounced chat save logs only when saveChatDebounced actually scheduled one.
         debugSpy.mockClear();
         env.script.cancelDebouncedChatSave();
         expect(debugSpy).toHaveBeenCalledWith('Debounced chat save cancelled');
 
-        // Editor opened through mountAgentDetail never fell back to legacy renderExtensionTemplateAsync('editor').
         expect(env.renderExtensionTemplateAsync).not.toHaveBeenCalledWith(expect.anything(), 'editor');
     });
 
@@ -890,7 +858,6 @@ describe('in-chat agents generation UI wiring', () => {
         });
         const appendFileContent = env.mocks['scripts/chats.js'].appendFileContent;
 
-        // Regenerate excludes the rewrite target (visibleAssistant), keeping hiddenHost as the consolidated host.
         await env.script.Generate('regenerate', { preserveLastMessage: true });
 
         expect(preparedChatCalls.length).toBeGreaterThan(0);
@@ -902,7 +869,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(hiddenProjection.extra).toEqual({});
         expect(appendFileContent).not.toHaveBeenCalledWith(hiddenHost, '');
 
-        // Post-generation agent runner strips auxiliary tracker echoes and saves with { deferBackup: true }.
         const stripAuxiliaryTrackerEchoes = jest.fn(text => text.replace(/\s*\[AUX\][\s\S]*?\[\/AUX\]/g, ''));
         env.agentRunner.registerCompanionRuntime({
             stripAuxiliaryTrackerEchoes,
@@ -915,7 +881,6 @@ describe('in-chat agents generation UI wiring', () => {
     });
 
     test('mounts shared entity rows with touch-sized grips, groups companions separately, and supports selection mode', async () => {
-        // Genuine CSS contract for 44px touch-sized drag grips.
         expect(extensionStyleSource).toMatch(/\.ica-agents-editor \.ica-agent-grip[^{]*\{\s*min-width: 44px;\s*min-height: 44px;/);
 
         const preAgent = makeAgent({ id: 'a-pre', name: 'Pre Agent', phase: 'pre' });
@@ -924,7 +889,6 @@ describe('in-chat agents generation UI wiring', () => {
         const compAgent = makeCompanion({ id: 'a-comp', name: 'Side Companion' });
         const compByCategory = makeAgent({ id: 'a-comp-cat', name: 'Category Companion', category: 'companion', execution: 'inline', phase: 'pre' });
 
-        // Model groups companion execution in its own stage after pre, both, post.
         const model = buildAgentListModel({
             entries: [
                 { key: 'agent:a-pre', kind: 'agent', agent: preAgent },
@@ -947,14 +911,11 @@ describe('in-chat agents generation UI wiring', () => {
             agents: [preAgent, postAgent, compAgent],
         });
 
-        // Mounted panel uses shared entity rows and loads the persona-detail stylesheet.
         expect(env.column.querySelectorAll('.ds-entity-row')).toHaveLength(3);
         expect(document.head.querySelector('link[href^="css/sillybunny-persona-detail.css"]')).not.toBeNull();
 
-        // Settings store exposes the hidden import file input.
         expect(document.getElementById('ica--importFile')).not.toBeNull();
 
-        // Toggling a row switch persists scoped enablement.
         const firstSwitch = env.column.querySelector('.ds-entity-row input[role="switch"]');
         expect(firstSwitch).not.toBeNull();
         const initialChecked = firstSwitch.checked;
@@ -963,7 +924,6 @@ describe('in-chat agents generation UI wiring', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(env.agentStore.isAgentEnabledForCurrentScope(env.agentStore.getAgentById('a-pre'))).toBe(!initialChecked);
 
-        // Agents menu opens shared Select mode.
         const moreBtn = env.column.querySelector('button[aria-label="Agents Menu"]');
         moreBtn.click();
         const selectItem = [...document.querySelectorAll('button, [role="menuitem"]')].find(el => el.textContent.trim() === 'Select');
@@ -999,7 +959,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(migratedStats.companion.waitForDependencies).toBe(true);
         expect(env.agentStore.getGlobalSettings().levelUpStatsContextLinksVersion).toBe(2);
 
-        // When version is already 2, unlinked settings are not overwritten on subsequent boot.
         const envAlreadyMigrated = await bootInChatAgents({
             agents: [levelUp, stats],
             globalSettings: { levelUpStatsContextLinksVersion: 2 },
@@ -1038,12 +997,10 @@ describe('in-chat agents generation UI wiring', () => {
             `,
         });
 
-        // System message button stays hidden; assistant & user message buttons reflect inline/companion availability.
         expect(document.querySelector('.mes[mesid="0"] .mes_fix_trackers').style.display).toBe('none');
         expect(document.querySelector('.mes[mesid="1"] .mes_fix_trackers').style.display).not.toBe('none');
         expect(document.querySelector('.mes[mesid="2"] .mes_fix_trackers').style.display).not.toBe('none');
 
-        // Clicking Fix Trackers on a user message warns that no assistant reply is selected, but still runs companions.
         document.querySelector('.mes[mesid="2"] .mes_fix_trackers').click();
         await new Promise(resolve => setTimeout(resolve, 25));
         expect(env.toastr.warning).toHaveBeenCalledWith('No assistant reply selected to fix trackers on');
@@ -1051,7 +1008,6 @@ describe('in-chat agents generation UI wiring', () => {
             cancelRevision: env.agentRunner.getAgentGenerationCancelRevision(),
         });
 
-        // Running global Fix Trackers from the Agents menu targets assistant message #1 for inline and latest non-system #2 for companions.
         runTrackerCompanionsOnMessage.mockClear();
         const moreBtn = env.column.querySelector('button[aria-label="Agents Menu"]');
         moreBtn.click();
@@ -1065,7 +1021,6 @@ describe('in-chat agents generation UI wiring', () => {
     });
 
     test('allows manual multi-target runs with assistant message ranges and keeps template open read-only until valid save', async () => {
-        // Genuine CSS contract for message range input container.
         expect(extensionStyleSource).toContain('.ica--run-target-range');
 
         const manualAgent = makeAgent({
@@ -1099,7 +1054,6 @@ describe('in-chat agents generation UI wiring', () => {
         });
         document.getElementById('send_textarea').value = 'Draft composer message';
 
-        // Opening an unused template from the template picker stays read-only (does not materialise/save it).
         const addBtn = env.column.querySelector('button[aria-label="Add Agent"]');
         addBtn.click();
         const fromTplBtn = [...document.querySelectorAll('button, [role="menuitem"]')].find(el => el.textContent.includes('New Agent From Template'));
@@ -1111,7 +1065,6 @@ describe('in-chat agents generation UI wiring', () => {
         await new Promise(resolve => setTimeout(resolve, 25));
         expect(env.agentStore.getAgents().find(agent => agent.sourceTemplateId === 'tpl-unused-manual')).toBeUndefined();
 
-        // Attempting to save an invalid (blank-prompt) template validates before materialising.
         const promptInput = env.column.querySelector('[data-sb-editor-field="prompt"] textarea')
             ?? env.column.querySelector('textarea');
         expect(promptInput).not.toBeNull();
@@ -1121,7 +1074,6 @@ describe('in-chat agents generation UI wiring', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(env.agentStore.getAgents().find(agent => agent.sourceTemplateId === 'tpl-unused-manual')).toBeUndefined();
 
-        // Restoring a valid prompt and saving materialises the template.
         promptInput.value = 'Valid prompt text';
         promptInput.dispatchEvent(new Event('input', { bubbles: true }));
         env.column.querySelector('.sb-persona-entry-save').click();
@@ -1129,7 +1081,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(env.agentStore.getAgents().find(agent => agent.sourceTemplateId === 'tpl-unused-manual')).toBeDefined();
         await env.panelController.closeDetail();
 
-        // Trigger Apply To… on the saved agent row and inspect checkbox picker + range input.
         const openRowApplyTarget = () => {
             const row = [...env.column.querySelectorAll('.ds-entity-row')].find(el => el.textContent.includes('Manual Runner Agent'));
             expect(row).toBeDefined();
@@ -1149,7 +1100,7 @@ describe('in-chat agents generation UI wiring', () => {
                 rangeInput: popup.content.querySelector('#ica--run-target-message-range'),
                 text: popup.content.textContent,
             };
-            return null; // Cancel
+            return null;
         });
         openRowApplyTarget();
         await new Promise(resolve => setTimeout(resolve, 30));
@@ -1160,7 +1111,6 @@ describe('in-chat agents generation UI wiring', () => {
         expect(pickerInspect.rangeInput).not.toBeNull();
         expect(pickerInspect.text).toContain('Last assistant reply #4');
 
-        // Now select BOTH message range "0-2, 4" (skips user #1 and system #3) AND composer, and confirm.
         const runTargets = [];
         env.mocks['scripts/openai.js'].prepareOpenAIMessages.mockImplementation(async data => {
             runTargets.push(String(data.quietPrompt ?? ''));
@@ -1179,7 +1129,6 @@ describe('in-chat agents generation UI wiring', () => {
             if (runTargets.length >= 4) break;
         }
 
-        // Ran on assistant messages 0, 2, 4 plus composer (4 targets).
         expect(runTargets.length).toBe(4);
     });
 });

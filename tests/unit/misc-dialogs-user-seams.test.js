@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -159,14 +158,12 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
         while (readyCallbacks.length) readyCallbacks.shift()(real$);
         await userModule.setUserControls(true);
 
-        // Open User Profile -> captures template for Change Password, Reset Settings, Reset Everything.
         real$('#account_button').trigger('click');
         await flushAsync();
         const profilePopup = popupCalls.pop();
         expect(profilePopup).toBeDefined();
         const profileTemplate = profilePopup.content;
 
-        // 1. Change Password: uses accountFormOptions + sends { handle, newPassword, oldPassword }.
         fetchCalls.length = 0;
         nextPopupHandler = async (template, options) => {
             expect(options.tier).toBe('dialog');
@@ -185,7 +182,6 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
             }),
         }));
 
-        // 2. Reset Settings: defaultResult: NEGATIVE + Alert tier via accountFormOptions + sends { handle, password }.
         fetchCalls.length = 0;
         nextPopupHandler = async (template, options) => {
             expect(options.defaultResult).toBe(POPUP_RESULT.NEGATIVE);
@@ -202,7 +198,6 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
             }),
         }));
 
-        // 3. Reset Everything: defaultResult: NEGATIVE + accountFormOptions + sends { password, code } to reset-step2.
         fetchCalls.length = 0;
         nextPopupHandler = async (template, options) => {
             expect(options.defaultResult).toBe(POPUP_RESULT.NEGATIVE);
@@ -221,7 +216,6 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
             }),
         }));
 
-        // 4. Delete User (via Admin panel): defaultResult: NEGATIVE + accountFormOptions + sends { handle, purge }.
         real$('#admin_button').trigger('click');
         await flushAsync();
         const adminPopup = popupCalls.pop();
@@ -245,7 +239,6 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
             }),
         }));
 
-        // 5. Restore Snapshot: defaultResult: NEGATIVE.
         real$('#settings_snapshots_button').trigger('click');
         await flushAsync();
         const snapshotsPopup = popupCalls.pop();

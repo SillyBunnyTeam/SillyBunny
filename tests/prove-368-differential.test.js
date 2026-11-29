@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest loop tests are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from './util/script-harness.js';
 

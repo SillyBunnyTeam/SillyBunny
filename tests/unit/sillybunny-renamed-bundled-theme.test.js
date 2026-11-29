@@ -55,7 +55,6 @@ describe('loadPowerUserSettings', () => {
             },
         );
 
-        // Selection moved from 'Libadwaita' to 'Libadwaita Dark', AND text repair found 'Libadwaita Dark' by its new name.
         expect(powerUser.power_user.theme).toBe('Libadwaita Dark');
         expect(powerUser.power_user.sb_theme_text_revision).toBe(THEME_TEXT_REVISION);
         expect(powerUser.power_user.main_text_color).toBe(libadwaitaDark.main_text_color);

@@ -47,7 +47,6 @@ describe('top bar label preference persistence', () => {
         toggleLabelPart('custom', true);
         setCustomTextInput('My label');
 
-        // Re-open the shell keeping the same localStorage.
         loaded.cleanup();
         loaded = await importTabsModule({ storage: null });
         loaded.shell.openTab('right', 'appearance');

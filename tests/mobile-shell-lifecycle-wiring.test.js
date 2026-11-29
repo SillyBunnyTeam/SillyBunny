@@ -331,7 +331,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(viewportCoordinator.isAttached()).toBe(true);
         expect(viewportCoordinator.getSubscriberCount()).toBe(1);
 
-        // Guarded chrome touchmove calls preventDefault.
         const form = document.getElementById('send_form');
         const touchStartEvt = new Event('touchstart', { bubbles: true, cancelable: true });
         Object.defineProperty(touchStartEvt, 'touches', { value: [{ identifier: 1, clientX: 10, clientY: 10 }] });
@@ -342,7 +341,6 @@ describe('mobile shell lifecycle wiring', () => {
         form.dispatchEvent(touchMoveEvt);
         expect(touchMoveEvt.defaultPrevented).toBe(true);
 
-        // Document scroll reset suspends when resetting would push a focused input below visualViewport.height - 8.
         const field = document.getElementById('field');
         field.getBoundingClientRect = () => ({ top: 440, bottom: 480, left: 0, right: 200, width: 200, height: 40 });
         field.focus();
@@ -352,7 +350,6 @@ describe('mobile shell lifecycle wiring', () => {
         flushRaf();
         expect(scrollTo).not.toHaveBeenCalled();
 
-        // Once focus leaves, focusout triggers the deferred scroll reset to (0, 0).
         field.blur();
         field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         flushRaf();
@@ -360,7 +357,6 @@ describe('mobile shell lifecycle wiring', () => {
         // Let focusout's own viewport reset settle window finish before testing an explicit reset event.
         jest.advanceTimersByTime(400);
 
-        // Mobile viewport reset event clears transient position styles and settles after 360ms.
         scrollTo.mockClear();
         document.documentElement.style.position = 'fixed';
         document.body.style.transform = 'translateY(10px)';
@@ -372,7 +368,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(document.body.style.transform).toBe('');
         expect(scrollTo).toHaveBeenCalledWith(0, 0);
 
-        // While settling, another non-forced resize does not reapply position: fixed.
         visualViewport.height = 700;
         visualViewport.dispatchEvent(new Event('resize'));
         flushRaf();
@@ -393,20 +388,17 @@ describe('mobile shell lifecycle wiring', () => {
         const resetEvents = [];
         window.addEventListener('sb-mobile-viewport-reset', evt => resetEvents.push(evt.detail));
 
-        // Open global search, verify focus, and close it -> dispatches reset with restoreScroll: true.
         loaded.shell.openGlobalSearch({ focusInput: true });
         expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
         document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         expect(resetEvents.some(d => d?.restoreScroll === true)).toBe(true);
 
-        // Opening settings page on mobile never marks #top-bar inert, and closing dispatches reset.
         resetEvents.length = 0;
         loaded.shell.openTab('left', 'connections');
         expect(document.getElementById('top-bar').hasAttribute('inert')).toBe(false);
         document.getElementById('sb-settings-close').click();
         expect(resetEvents.length).toBeGreaterThan(0);
 
-        // Character top-bar shortcut toggles close on second click (past mobile tap debounce).
         const charBtn = document.getElementById('sb-character-toggle');
         fakeNow += 500;
         charBtn.click();
@@ -415,15 +407,13 @@ describe('mobile shell lifecycle wiring', () => {
         charBtn.click();
         expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
 
-        // Retired desktop snap API remains a safe no-op.
         expect(() => loaded.shell.setDesktopShellSnapToChatWidth(true)).not.toThrow();
     });
 
     test('character drawer Escape closes locally while deferring nested editors, stop buttons, and open dialogs', async () => {
         loaded = await importTabsModule({ mobile: false });
         const panel = document.getElementById('right-nav-panel');
-        // Remove role="dialog" from the enclosing settings shell so #right-nav-panel's own Escape handler runs directly
-        // instead of deferring to an ancestor dialog role, and intercept bubbling Escape right outside panel.
+        // Remove role="dialog" from the enclosing settings shell so #right-nav-panel handles Escape directly instead of deferring to an ancestor dialog.
         document.getElementById('sb-settings-page').removeAttribute('role');
         const bubbledEscapes = [];
         panel.parentElement.addEventListener('keydown', evt => {
@@ -433,7 +423,6 @@ describe('mobile shell lifecycle wiring', () => {
             }
         });
 
-        // Open a nested dialog inside panel -> Escape inside dialog defers closing the character panel.
         loaded.shell.openTab('characters', 'characters');
         expect(panel.classList.contains('openDrawer')).toBe(true);
 
@@ -446,7 +435,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(bubbledEscapes[0].defaultPrevented).toBe(false);
         dialog.remove();
 
-        // Active #curEditTextarea -> Escape defers.
         const editArea = document.createElement('textarea');
         editArea.id = 'curEditTextarea';
         panel.append(editArea);
@@ -457,7 +445,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(bubbledEscapes[1].defaultPrevented).toBe(false);
         editArea.remove();
 
-        // Visible #dialogue_popup overlay outside inert #sheld -> Escape on panel defers.
         const legacyPopup = document.createElement('div');
         legacyPopup.id = 'dialogue_popup';
         legacyPopup.getClientRects = () => /** @type {any} */ ([{}]);
@@ -468,7 +455,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(bubbledEscapes[2].defaultPrevented).toBe(false);
         legacyPopup.remove();
 
-        // Clean state -> Escape on panel closes the character panel locally and stops propagation.
         const closeEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
         panel.dispatchEvent(closeEvent);
         expect(panel.classList.contains('openDrawer')).toBe(false);
@@ -477,7 +463,6 @@ describe('mobile shell lifecycle wiring', () => {
     });
 
     test('clamps shell viewport bounds, keeps iOS panels stable, lets iOS composer follow viewport, and applies legacy iOS inset only for legacy iOS', async () => {
-        // Modern iOS WebKit: composer follows visualViewport, open settings page keeps layout height.
         loaded = await importTabsModule({
             mobile: true,
             width: 390,
@@ -498,7 +483,6 @@ describe('mobile shell lifecycle wiring', () => {
         expect(document.documentElement.style.getPropertyValue('--sb-shell-viewport-top')).toBe('12px');
         expect(document.documentElement.classList.contains('sb-ios-composer-keyboard-inset-active')).toBe(false);
 
-        // Legacy iOS WebKit: composer edit enables sb-ios-composer-keyboard-inset-active and shrinks viewport height by keyboard height.
         loaded.cleanup();
         loaded = await importTabsModule({
             mobile: true,
@@ -541,7 +525,6 @@ describe('mobile shell lifecycle wiring', () => {
             storage: { 'sb-settings-drawer-auto-close': 'true' },
         });
 
-        // Clicking closed Drawer B's toggle collapses open sibling Drawer A.
         document.querySelector('#drawer-b .inline-drawer-toggle').click();
         await loaded.flush();
 

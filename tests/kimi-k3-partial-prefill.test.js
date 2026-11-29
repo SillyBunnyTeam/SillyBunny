@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static markup checks. */
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -60,7 +59,6 @@ describe('Kimi K3 partial prefill field', () => {
 
         openai.initOpenAI();
 
-        // The input must remain mounted inside an accordion drawer rather than orphaned.
         const field = document.getElementById('openai_kimi_partial_prefill');
         expect(field).not.toBeNull();
         expect(field.closest('.inline-drawer-content')).not.toBeNull();
@@ -96,11 +94,9 @@ describe('effective prompt bias', () => {
         openai.oai_settings.kimi_partial_prefill = 'K3 prefill';
         expect(openai.getEffectivePromptBias()).toBe('K3 prefill');
 
-        // Empty K3 field falls back to the global bias so existing installs stay unchanged.
         openai.oai_settings.kimi_partial_prefill = '';
         expect(openai.getEffectivePromptBias()).toBe('Global bias');
 
-        // Non-K3 models and non-K3 sources always return the global bias.
         openai.oai_settings.kimi_partial_prefill = 'K3 prefill';
         openai.oai_settings.moonshot_model = 'kimi-k2.5';
         expect(openai.getEffectivePromptBias()).toBe('Global bias');

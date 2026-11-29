@@ -111,7 +111,6 @@ describe('World Info scan of the active chat', () => {
         expect(harness.mocks.eventSource.emit.mock.calls.map(([name]) => name)).toEqual([event_types.WORLDINFO_ENTRIES_LOADED, event_types.WORLDINFO_SCAN_DONE]);
         expect([...harness.loadedBooks].sort()).toEqual(['Aster Book', 'Aster Extra', 'Chat Book', 'Global Book', 'Persona Book', 'Shared Book']);
 
-        // Confirm external activation was consumed by the scan and does not fire again.
         const followUp = await harness.checkWorldInfo(['Aster: Quiet evening.'], 4000, true, harness.defaultGlobalScanData);
         expect(followUp.worldInfoBefore).not.toContain('Forced by an extension.');
     });
@@ -158,7 +157,6 @@ describe('World Info scan of a scan target', () => {
         expect(harness.mocks.eventSource.emit).not.toHaveBeenCalled();
         expect(harness.state.chat_metadata.timedWorldInfo).toEqual({ sticky: {}, cooldown: {} });
 
-        // Forced activation must still be queued for the active chat scan.
         const activeResult = await harness.checkWorldInfo(['Aster: Quiet.'], 4000, false, harness.defaultGlobalScanData);
         expect(activeResult.worldInfoBefore).toContain('Global star lore.');
     });

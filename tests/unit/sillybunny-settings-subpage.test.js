@@ -271,11 +271,6 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-/**
- * Boots the real `sillybunny-tabs.js` module with an Extensions panel containing two built-in
- * extensions (`sd_container`, `regex_container`) so `revealSetting()` exercises the real
- * `revealSearchMatch` timer ladder against the live subpage stack.
- */
 async function loadSearchJump() {
     jest.useFakeTimers();
     const extDom = DEFAULT_TABS_DOM
@@ -314,7 +309,6 @@ async function loadSearchJump() {
         origCleanup();
     };
 
-    // Open Extensions once so the subpage stack is built, then close back to list state.
     loadedShell.shell.openTab('right', 'extensions');
 
     const inputOf = containerId => document.querySelector(`#${containerId} input`);

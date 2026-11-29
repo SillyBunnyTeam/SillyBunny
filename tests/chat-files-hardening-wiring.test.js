@@ -192,7 +192,6 @@ describe('chat file hardening wiring', () => {
         });
 
         try {
-            // 1. Save writes a latest recovery snapshot; corrupt primary recovers from it on load.
             const owner = 'Hero';
             fs.mkdirSync(path.join(directories.chats, owner), { recursive: true });
             const saveRes = await postJson('/api/chats/save', {
@@ -214,7 +213,6 @@ describe('chat file hardening wiring', () => {
             const recoveryPaths = getChatRecoveryPaths(target);
             expect(fs.existsSync(recoveryPaths.latestPath)).toBe(true);
 
-            // Corrupt the primary file and confirm /api/chats/get recovers the saved message.
             const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
             fs.writeFileSync(path.join(directories.chats, owner, 'Story.jsonl'), '{broken json');
             const loadRes = await postJson('/api/chats/get', {
@@ -226,7 +224,6 @@ describe('chat file hardening wiring', () => {
             const loaded = await loadRes.json();
             expect(loaded.some(entry => entry.mes === 'saved safely')).toBe(true);
 
-            // 2. Rename moves recovery state to the new name.
             const renameRes = await postJson('/api/chats/rename', {
                 avatar_url: `${owner}.png`,
                 original_file: 'Story.jsonl',
@@ -243,7 +240,6 @@ describe('chat file hardening wiring', () => {
             expect(fs.existsSync(recoveryPaths.latestPath)).toBe(false);
             expect(fs.existsSync(getChatRecoveryPaths(renamedTarget).latestPath)).toBe(true);
 
-            // 3. Character deletion clears recovery state; group deletion clears group recovery state.
             fs.writeFileSync(path.join(directories.characters, `${owner}.png`), 'avatar');
             const deleteCharRes = await postJson('/api/characters/delete', {
                 avatar_url: `${owner}.png`,
@@ -356,7 +352,6 @@ describe('chat file hardening wiring', () => {
             expect(backupsList.hidden).toBe(false);
             expect(chatList.hidden).toBe(true);
 
-            // Previewing a backup renders a <section class="chatBackupPreview"> with <pre> messages inline, not a modal or textarea.
             const backupJsonl = [
                 JSON.stringify({ chat_metadata: {} }),
                 JSON.stringify({ name: 'Alice', send_date: '2026-01-01T00:00:00Z', mes: 'Hello inline preview' }),
@@ -374,9 +369,8 @@ describe('chat file hardening wiring', () => {
             expect(preview.querySelector('textarea')).toBeNull();
             expect(callGenericPopup).not.toHaveBeenCalled();
 
-            // Closing backups restores the chat list.
-            backupsButton.click(); // exit preview back to list
-            backupsButton.click(); // close backups
+            backupsButton.click();
+            backupsButton.click();
             await new Promise(resolve => setTimeout(resolve, 20));
             expect(pageContent.classList.contains('chatBackupsOpen')).toBe(false);
             expect(backupsList.hidden).toBe(true);

@@ -47,13 +47,11 @@ describe('Start Reply With input synchronization', () => {
         expect(indexSource.match(/class="start-reply-with-input [^"]*"/g)).toHaveLength(1);
         expect(indexSource).toContain('id="start_reply_with"');
 
-        // Typing into .start-reply-with-input writes power_user.user_prompt_bias and schedules save.
         mocks.script.saveSettingsDebounced.mockClear();
         $('#start_reply_with').val('Typed bias').trigger('input');
         expect(powerUser.power_user.user_prompt_bias).toBe('Typed bias');
         expect(mocks.script.saveSettingsDebounced).toHaveBeenCalledTimes(1);
 
-        // Applying a master preset updates both power_user.user_prompt_bias and the .start-reply-with-input DOM value.
         await initPresetManager();
         const PresetManagerClass = getPresetManager('openai').constructor;
         PresetManagerClass.masterSections.srw.setData({ value: 'Master preset bias', show: true });

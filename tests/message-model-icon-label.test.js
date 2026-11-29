@@ -129,7 +129,6 @@ describe('message model icon label', () => {
         expect(label.textContent).toBe('o3-mini (high)');
         expect(label.previousElementSibling.classList.contains('timestamp')).toBe(true);
 
-        // Turning icons on inserts the icon when loaded and repaint places the label after the icon without duplicating it.
         runtime.state.power_user.timestamp_model_icon = true;
         runtime.script.refreshMessageModelIcons();
         for (const img of createdImages) {
@@ -141,7 +140,6 @@ describe('message model icon label', () => {
         expect(mesEl.querySelectorAll('.timestamp-model')).toHaveLength(1);
         expect(mesEl.querySelector('.timestamp-icon').previousElementSibling.classList.contains('timestamp')).toBe(true);
 
-        // Turning both label toggles off clears the label cleanly during repaint.
         runtime.state.power_user.timestamp_model_name = false;
         runtime.state.power_user.timestamp_reasoning_effort = false;
         runtime.script.refreshMessageModelIcons();
@@ -169,19 +167,16 @@ describe('message model icon label', () => {
         });
         runtimeRef = runtime;
 
-        // 1. Non-streaming reply
         runtime.state.oai_settings.stream_openai = false;
         await runtime.script.Generate('normal');
         expect(runtime.script.chat.at(-1).extra.model).toBe('o3-mini');
         expect(runtime.script.chat.at(-1).extra.reasoning_effort).toBe('high');
 
-        // 2. Streaming reply
         runtime.state.oai_settings.stream_openai = true;
         await runtime.script.Generate('normal');
         expect(runtime.script.chat.at(-1).extra.model).toBe('o3-mini');
         expect(runtime.script.chat.at(-1).extra.reasoning_effort).toBe('high');
 
-        // 3. Swipe regeneration reply
         runtime.state.oai_settings.stream_openai = false;
         const beforeSwipe = runtime.script.chat.at(-1);
         beforeSwipe.swipes = [beforeSwipe.mes];

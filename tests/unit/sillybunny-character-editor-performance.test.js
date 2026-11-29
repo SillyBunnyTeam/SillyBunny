@@ -76,7 +76,6 @@ describe('Character editor deferred visibility work', () => {
         initCharacterEditor();
         expect(reconcileRows).not.toHaveBeenCalled();
 
-        // Showing the editor panel flushes the deferred Related links reconciliation once.
         const panel = document.getElementById('right-nav-panel');
         panel.classList.remove('closedDrawer');
         panel.classList.add('openDrawer');

@@ -345,7 +345,6 @@ describe('In-Chat Agent prompt inspection', () => {
             expect(runtimeCollection).not.toBeNull();
             expect(runtimeCollection.getCollection()).toHaveLength(1);
             expect(runtimeCollection.getTokens()).toBeGreaterThan(0);
-            // Outbound root must never have the detached runtime inspection collection added into it.
             expect(completion.messages.getCollection().includes(runtimeCollection)).toBe(false);
 
             const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -360,7 +359,6 @@ describe('In-Chat Agent prompt inspection', () => {
             expect(completion.getRuntimeAgentMessages().getTokens()).toBe(0);
             warnSpy.mockRestore();
 
-            // Rebuild cleanly so PromptManager renders the synthetic read-only Agents row.
             await completion.buildRuntimeAgentMessages();
             promptManager.setChatCompletion(completion);
             await promptManager.render(false);
@@ -376,19 +374,16 @@ describe('In-Chat Agent prompt inspection', () => {
             expect(runtimeRow.querySelector('.prompt_manager_prompt_controls')).toBeNull();
             expect(runtimeRow.querySelector('.prompt-manager-control-placeholder')).toBeNull();
 
-            // Clicking inspect keeps the synthetic row open across refreshes and updates its inspect list.
             runtimeRow.querySelector('.prompt-manager-inspect-action').click();
             expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
             expect(promptManager.activePopupArea).toBe('inspect');
             const inspectList = document.getElementById('completion_prompt_manager_popup_entry_form_inspect_list');
             expect(inspectList.textContent).toContain('Keep dialogue brisk.');
 
-            // Re-rendering does not close the inspect popup for the synthetic runtime identifier.
             await promptManager.render(false);
             expect(promptManager.selectedPromptId).toBe(RUNTIME_AGENTS_IDENTIFIER);
             expect(promptManager.activePopupArea).toBe('inspect');
 
-            // Refreshing completion clears and repopulates the inspect list from the new snapshot.
             const secondCompletion = new ChatCompletion();
             const updatedOutbound = new MessageCollection('outbound');
             updatedOutbound.add(await Message.fromPromptAsync({

@@ -211,7 +211,6 @@ describe('tooling UI hydration wiring', () => {
         invalid.cleanup();
         activeRuntime = null;
 
-        // Reversed range (2..0) normalizes to 0..2 and uses character slug in filename.
         const valid = await createScreenshotRuntime({ popupRange: { start: 2, end: 0 } });
         document.querySelector('.mes[mesid="0"] .mes_screenshot').click();
         await valid.waitForDownload(1);
@@ -230,7 +229,6 @@ describe('tooling UI hydration wiring', () => {
         expect(runtime.loadFileMock).toHaveBeenCalledWith('/lib/html2canvas.min.js', 'js');
         expect(runtime.downloadMock.mock.calls[0][1]).toBe('alice-card-message-1.png');
 
-        // Second capture finds html2canvas already ready and skips loading again.
         document.querySelector('.mes[mesid="1"] .mes_screenshot').click();
         await runtime.waitForDownload(2);
         expect(runtime.loadFileMock).toHaveBeenCalledTimes(1);
@@ -252,7 +250,6 @@ describe('tooling UI hydration wiring', () => {
                 ignoreDetachedResult = options.ignoreElements(document.createElement('div'));
                 ignoreChatAncestorResult = options.ignoreElements(document.getElementById('chat'));
 
-                // Simulate html2canvas calling onclone on a cloned document containing the surface and a body style.
                 const clonedDoc = document.implementation.createHTMLDocument('clone');
                 const bodyStyle = clonedDoc.createElement('style');
                 bodyStyle.textContent = '.pseudo-suppress{}';
@@ -297,7 +294,6 @@ describe('tooling UI hydration wiring', () => {
         expect(clonedDocState.stylesText).toContain('font-family: \'Font Awesome 6 Free\'');
         expect(clonedDocState.stylesText).toContain('.pseudo-suppress{}');
         expect(clonedDocState.bodyChildren).toEqual([clonedDocState.clonedSurface]);
-        // Scale is clamped by desktop maxCanvasSide (32767 / 40000) and pixelBudget.
         expect(clonedDocState.scaleAfterClone).toBeLessThan(1);
         expect(runtime.fetchMock).toHaveBeenCalledWith(
             '/webfonts/fa-solid-900.woff2',
@@ -352,7 +348,6 @@ describe('tooling UI hydration wiring', () => {
             },
         });
 
-        // Mark both images complete so asset wait passes immediately.
         document.querySelectorAll('img').forEach(img => {
             Object.defineProperty(img, 'complete', { configurable: true, value: true });
         });
@@ -377,7 +372,6 @@ describe('tooling UI hydration wiring', () => {
         const runtime = await createScreenshotRuntime({
             popupRange: { start: 0, end: 0 },
             html2canvasImpl: async () => {
-                // 1. Appending a clone iframe causes the MutationObserver to neutralize fonts.ready and images.
                 const iframe = document.createElement('iframe');
                 iframe.className = 'html2canvas-container';
                 document.body.appendChild(iframe);
@@ -385,11 +379,9 @@ describe('tooling UI hydration wiring', () => {
                 neutralizedFontsReady = iframe.contentDocument?.fonts?.ready;
                 neutralizedImages = iframe.contentDocument?.images;
 
-                // 2. Non-SVG encodeURIComponent behaves normally; foreignObject SVG returns the marker.
                 encodedNormal = window.encodeURIComponent('hello world');
                 encodedMarker = window.encodeURIComponent('<svg><foreignObject>hi</foreignObject></svg>');
 
-                // 3. Loading an Image with the marked SVG URL encodes it via FileReader into a base64 data URI.
                 const img = new window.Image();
                 await new Promise((resolve) => {
                     img.onload = () => resolve();
@@ -415,7 +407,6 @@ describe('tooling UI hydration wiring', () => {
         await expect(neutralizedFontsReady).resolves.toBeUndefined();
         expect(neutralizedImages).toEqual([]);
 
-        // Globals and orphan clone containers are restored after capture finishes.
         expect(window.Image).toBe(NativeImageBefore);
         expect(window.encodeURIComponent).toBe(nativeEncodeBefore);
         expect(document.querySelectorAll('.html2canvas-container')).toHaveLength(0);

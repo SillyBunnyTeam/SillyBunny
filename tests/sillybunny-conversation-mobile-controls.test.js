@@ -117,7 +117,6 @@ describe('Conversation mobile controls', () => {
         });
         expect(MENU_SHEET_QUERY).toBe('(max-width: 768px), (max-height: 360px)');
 
-        // Run real pickers.js to verify it consults MENU_SHEET_QUERY to toggle sheet vs positioned popover.
         const matchedQueries = [];
         let sheetMatches = true;
         const originalMatchMedia = window.matchMedia;
@@ -212,14 +211,12 @@ describe('Conversation mobile controls', () => {
             sheld.getBoundingClientRect = () => ({ left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700 });
             anchor.getBoundingClientRect = () => ({ left: 40, top: 20, right: 120, bottom: 56, width: 80, height: 36 });
 
-            // Sheet layout: queries MENU_SHEET_QUERY and omits popover coordinates so CSS anchors the bottom sheet.
             sheetMatches = true;
             togglePersonaPicker(anchor);
             expect(matchedQueries).toContain(MENU_SHEET_QUERY);
             expect(picker.style.left).toBe('');
             hideConversationPickers({ restoreFocus: false, animate: false });
 
-            // Desktop layout: positions the popover relative to the anchor.
             sheetMatches = false;
             togglePersonaPicker(anchor);
             expect(picker.style.left).not.toBe('');

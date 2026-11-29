@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static markup contracts. */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import fs from 'node:fs';
@@ -84,7 +83,6 @@ describe('OpenAI-compatible Claude model capabilities', () => {
             reasoning_effort: 'high',
         };
 
-        // Native Claude and LinkAPI preserve reasoning_effort while stripping sampling parameters.
         for (const source of [openai.chat_completion_sources.CLAUDE, openai.chat_completion_sources.LINKAPI]) {
             const { generate_data } = await openai.createGenerationParameters(
                 { ...baseSettings, chat_completion_source: source },
@@ -98,7 +96,6 @@ describe('OpenAI-compatible Claude model capabilities', () => {
             expect(generate_data).not.toHaveProperty('top_k');
         }
 
-        // Other providers (e.g. OpenRouter) strip reasoning_effort as well as sampling parameters.
         const { generate_data: openRouterData } = await openai.createGenerationParameters(
             { ...baseSettings, chat_completion_source: openai.chat_completion_sources.OPENROUTER },
             'anthropic/claude-sonnet-5',
@@ -253,10 +250,8 @@ describe('Grok model capabilities', () => {
         }
 
         expect(forwardedPayloads).toHaveLength(2);
-        // LinkAPI strips frequency_penalty and presence_penalty for Grok reasoning models.
         expect(forwardedPayloads[0]).not.toHaveProperty('frequency_penalty');
         expect(forwardedPayloads[0]).not.toHaveProperty('presence_penalty');
-        // Non-LinkAPI requests preserve those fields.
         expect(forwardedPayloads[1].frequency_penalty).toBe(0.2);
         expect(forwardedPayloads[1].presence_penalty).toBe(0.3);
     });
@@ -369,8 +364,6 @@ describe('Kimi K3 model capabilities', () => {
         document.body.innerHTML = '';
         await Promise.resolve();
 
-        // Only the Advanced Formatting input carries the class that keeps Start Reply With in sync.
-        // Live power-user.js and preset-manager.js sync is tested in tests/start-reply-with-sync.test.js.
         expect(indexSource.match(/class="start-reply-with-input [^"]*"/g)).toHaveLength(1);
         expect(indexSource).toContain('id="start_reply_with"');
     });

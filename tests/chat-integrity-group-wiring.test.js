@@ -90,7 +90,6 @@ describe('public/scripts/group-chats.js integrity, save queue, navigation, and C
         ]);
         expect(state.chat_metadata.integrity).toBe('group-int-3');
 
-        // Saving a non-active group aborts instead of overwriting the active group's chat_metadata.integrity.
         await expect(groupChats.saveGroupChat('group-2', false, false, false, {})).resolves.toBe(false);
         expect(state.chat_metadata.integrity).toBe('group-int-3');
     });

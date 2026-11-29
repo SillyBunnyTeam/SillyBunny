@@ -39,7 +39,6 @@ describe('SillyBunny accent profile compatibility', () => {
 
         mocks.script.saveSettingsDebounced.mockClear();
 
-        // Loading malformed/stale accent profile data normalizes it back to valid profiles and persists the repair.
         await powerUser.loadPowerUserSettings(
             {
                 power_user: {

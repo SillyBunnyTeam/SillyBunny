@@ -1151,7 +1151,6 @@ describe('SillyBunny Chats Archive integration', () => {
             expect(typeof entryModule[hook]).toBe('function');
         }
 
-        // Verify the real Express /api/extensions/discover route classifies sillybunny-chats-archive as core.
         const tempExtensions = await mkdtemp(path.join(os.tmpdir(), 'sbca-discover-'));
         const originalCwd = process.cwd();
         const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1174,7 +1173,6 @@ describe('SillyBunny Chats Archive integration', () => {
             await rm(tempExtensions, { recursive: true, force: true });
         }
 
-        // Verify ui-navigation dynamic imports (`../../../../script.js` and `../../../group-chats.js`) resolve and run.
         const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
         const setActiveGroup = jest.fn();
         const openGroupById = jest.fn(async () => true);
@@ -1233,7 +1231,6 @@ describe('SillyBunny Chats Archive integration', () => {
             hostShell.append(panel);
 
             obs.callback();
-            // Debounced install waits 150ms before re-asserting and narrowing the observer.
             expect(obs.disconnectCalls).toBe(1);
             jest.advanceTimersByTime(150);
 

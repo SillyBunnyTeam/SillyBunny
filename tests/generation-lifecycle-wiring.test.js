@@ -106,12 +106,10 @@ describe('generation lifecycle wiring', () => {
         expect(document.getElementById('mes_stop').style.display).toBe('none');
         expect(endedEvents).toEqual([[1]]);
 
-        // markBodyGenerating: false still shows stop controls without marking body.dataset.generating.
         script.deactivateSendButtons({ markBodyGenerating: false });
         expect(document.body.dataset.generating).toBeUndefined();
         expect(document.getElementById('mes_stop').style.display).toBe('flex');
 
-        // When offline, activateSendButtons restores #send_but visibility.
         script.setOnlineStatus('no_connection');
         document.getElementById('send_but').classList.add('displayNone');
         script.activateSendButtons({ emitGenerationEnded: false });
@@ -209,13 +207,11 @@ describe('generation lifecycle wiring', () => {
         expect(streamRequestCount).toBe(1);
         expect(document.getElementById('mes_stop').style.display).toBe('flex');
 
-        // Run a nested quiet generation while the main stream is active; it must not unlock main UI.
         const quietResult = await script.Generate('quiet', { quiet_prompt: 'summarize' });
         expect(String(quietResult)).toBe('quiet helper result');
         expect(document.getElementById('mes_stop').style.display).toBe('flex');
         expect(endedEvents).toHaveLength(0);
 
-        // Explicit Stop force-unblocks the UI and emits GENERATION_STOPPED without GENERATION_ENDED.
         expect(script.stopGeneration()).toBe(true);
         yieldChunk();
         await mainGen.catch(() => {});
@@ -264,7 +260,6 @@ describe('generation lifecycle wiring', () => {
 
         eventSource.on(script.event_types.MAIN_GENERATION_OUTPUT_READY, (eventData) => {
             events.push(['output_ready', eventData.type, eventData.isStreaming, eventData.text]);
-            // Still hidden before saveReply runs.
             expect(script.chat).toHaveLength(1);
             expect(document.querySelectorAll('#chat > .mes')).toHaveLength(0);
             eventData.text = 'Intercepted streamed reply';
@@ -341,7 +336,6 @@ describe('generation lifecycle wiring', () => {
         ]);
         expect(script.chat[1].mes).toBe('Rewritten non-stream reply');
 
-        // Excluded generation types (quiet, impersonate) bypass MAIN_GENERATION_OUTPUT_READY.
         order.length = 0;
         const quietReply = await script.Generate('quiet', { quiet_prompt: 'internal check' });
         expect(String(quietReply)).toBe('Original non-stream reply');

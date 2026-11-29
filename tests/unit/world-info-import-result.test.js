@@ -35,7 +35,6 @@ describe('opt-in World Info import results', () => {
             { replaced: true },
         );
 
-        // Save block must be released so a subsequent save for the canonical name succeeds.
         app.fetch.mockResolvedValueOnce(new Response('{"name":"Server canonical name"}'));
         await expect(app.worldInfo.saveWorldInfo('Server canonical name', { entries: {} }, true)).resolves.toBe('Server canonical name');
     });
@@ -61,7 +60,6 @@ describe('opt-in World Info import results', () => {
             expect(await app.worldInfo.importWorldInfo(book())).toBeUndefined();
             expect(app.mocks.eventSource.emit).not.toHaveBeenCalled();
 
-            // Failed imports must release their save block cleanly.
             app.fetch.mockResolvedValueOnce(new Response('{"name":"unsafe name"}'));
             await expect(app.worldInfo.saveWorldInfo('unsafe name', { entries: {} }, true)).resolves.toBe('unsafe name');
         } finally {

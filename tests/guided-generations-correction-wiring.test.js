@@ -180,7 +180,6 @@ describe('Guided Correction generation wiring', () => {
         expect(lastInContextMesId).toBe('1');
         expect(loaded.mocks['scripts/itemized-prompts.js'].itemizedPrompts.at(-1)?.mesId).toBe(1);
 
-        // Ordinary regeneration pops the last message before generation and shifts the in-context marker.
         script.chat.length = 0;
         script.chat.push(
             { name: 'User', is_user: true, mes: 'Hello' },

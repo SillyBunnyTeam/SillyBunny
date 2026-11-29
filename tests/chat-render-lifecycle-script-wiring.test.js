@@ -239,7 +239,6 @@ describe('chat render lifecycle script wiring', () => {
         expect(afterOlder[0]).toBeLessThan(9);
         expect(loadedEvents).toHaveLength(1);
 
-        // Page further back so the tail is pruned below message 11, then page forward with showNewerMessages.
         for (let step = 0; step < 6 && Number(document.querySelector('#chat > .mes').getAttribute('mesid')) > 0; step++) {
             await runtime.script.showMoreMessages();
         }
@@ -267,16 +266,13 @@ describe('chat render lifecycle script wiring', () => {
         }
         expect(document.querySelector('#chat > .mes[mesid="2"]').classList.contains('last_mes')).toBe(true);
 
-        // User scrolls far up away from the bottom before a new tail message arrives.
         geom.setScrollTop(100);
         const tailMsg = { name: 'Bunny', is_user: false, is_system: false, mes: 'M3', extra: {} };
         runtime.script.chat.push(tailMsg);
         const rendered = runtime.script.addOneMessage(tailMsg);
         expect(rendered[0].getAttribute('mesid')).toBe('3');
         expect(document.querySelector('#chat > .mes[mesid="3"]').classList.contains('last_mes')).toBe(true);
-        // Pruned to window size (3).
         expect(document.querySelectorAll('#chat > .mes')).toHaveLength(3);
-        // Did not yank scroll position back to the bottom.
         expect(geom.getScrollTop()).toBe(100);
     });
 
@@ -368,14 +364,12 @@ describe('chat render lifecycle script wiring', () => {
             expect(offscreenObserver).toBeTruthy();
             expect(offscreenObserver.observed.has(mes1)).toBe(true);
 
-            // Deleting the last message unobserves its block and untracks its message while keeping msg 0.
             await runtime.script.deleteLastMessage();
             expect(resizeObserver.observed.has(block1)).toBe(false);
             expect(resizeObserver.observed.has(block0)).toBe(true);
             expect(offscreenObserver.observed.has(mes1)).toBe(false);
             expect(offscreenObserver.observed.has(mes0)).toBe(true);
 
-            // Clearing chat disposes both observers.
             await runtime.script.clearChat();
             expect(resizeObserver.disconnected).toBe(true);
             expect(offscreenObserver.disconnected).toBe(true);
@@ -406,7 +400,6 @@ describe('chat render lifecycle script wiring', () => {
         const initialDisplay = picker.style.display;
         const setPropertySpy = jest.spyOn(picker.style, 'setProperty');
 
-        // Calling refreshSwipeButtons again with unchanged state does not flip display unnecessarily.
         runtime.script.refreshSwipeButtons(false, false);
         expect(picker.style.display).toBe(initialDisplay);
         expect(setPropertySpy).not.toHaveBeenCalled();
@@ -449,7 +442,6 @@ describe('chat render lifecycle script wiring', () => {
         expect(sheldWheel.defaultPrevented).toBe(false);
         expect(geom.getScrollTop()).toBe(220);
 
-        // clearChat resets mobile viewport lifecycle and beforeunload disposes observer listeners.
         await runtime.script.clearChat();
         runtime.$(window).trigger('beforeunload');
         expect(window.visualViewport.removeEventListener.mock.calls.length > 0).toBe(rolloutEnabled);

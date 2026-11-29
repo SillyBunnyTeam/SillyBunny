@@ -59,11 +59,6 @@ function createWorldInfoPeerMocks() {
     };
 }
 
-/**
- * Mounts the real `public/script.js` + real `public/scripts/world-info.js` + real
- * `public/scripts/extensions/in-chat-agents/agent-runner.js` pipeline in jsdom so
- * Pathfinder generation wiring runs through the actual host implementation.
- */
 async function createHost({
     selectedGroup = null,
     generateGroupWrapper = null,
@@ -262,7 +257,6 @@ async function createHost({
     });
     activeLoaded.push(loaded);
 
-    // Import real injectPathfinderRetrieval first, then wrap only runSidecarRetrieval on sidecar-retrieval.js.
     const realSidecar = await import(pub('scripts/extensions/in-chat-agents/pathfinder/sidecar-retrieval.js'));
     realInjectPathfinderRetrieval = realSidecar.injectPathfinderRetrieval;
     await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/pathfinder/sidecar-retrieval.js'), () => ({
@@ -474,7 +468,6 @@ describe('Pathfinder integration with the real host generation flow', () => {
         const first = host.generate();
         await started.promise;
 
-        // Replace the active generation run while the first native WI fetch is suspended.
         const secondReq = deferred();
         host.mocks.sendOpenAIRequest.mockImplementationOnce(() => secondReq.promise);
         const second = host.generate();

@@ -1,4 +1,3 @@
-/* eslint-disable jest/no-conditional-expect -- Assertions branch on the parameterized provider shape. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import { fileURLToPath } from 'node:url';

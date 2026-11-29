@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest test.each assertions run inside test callbacks. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importStoryModeRuntime } from './util/story-mode-harness.js';
 

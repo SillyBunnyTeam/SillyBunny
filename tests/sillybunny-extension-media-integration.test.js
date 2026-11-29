@@ -482,12 +482,10 @@ describe('Conversation extension media integration', () => {
         }));
         expect(activeQigHarness.qigModule.getSettings().proxyRefImages).toEqual([roleplayRef]);
 
-        // A character without reference overrides never inherits roleplay private reference images.
         const otherTarget = { name: 'Other', avatar: 'other.png', data: { extensions: {} } };
         const withoutTargetReference = capability.getSettingsSnapshot({ avatar: 'other.png', character: otherTarget });
         expect(withoutTargetReference.proxyRefImages).toEqual([]);
 
-        // Generating scoped image uses target's prompt, character tags, and subfolder without mutating roleplay state.
         activeQigHarness.qigModule.getSettings().provider = 'local';
         const result = await capability.generateScopedImage('portrait', '', { avatar: 'target.png', character: target });
         expect(result).toEqual(expect.objectContaining({ url: expect.stringContaining('/user/images/Target/') }));
@@ -532,10 +530,8 @@ describe('Conversation extension media integration', () => {
             },
         });
 
-        // Active character override replaced the live settings with the character copy.
         expect(activeQigHarness.qigModule.getSettings().naiPreciseReference).toEqual(preciseReferences('CHARACTER'));
 
-        // Saving a configuration captures the global base Precise References, not the character override.
         activeQigHarness.callGenericPopup.mockResolvedValueOnce('Global Snapshot');
         document.getElementById('qig-config-save').click();
         await drainAsync();
@@ -547,7 +543,6 @@ describe('Conversation extension media integration', () => {
             naiPreciseReference: preciseReferences('GLOBAL'),
         });
 
-        // Loading a different provider configuration keeps the global Precise References as the persisted base.
         const select = document.getElementById('qig-config-select');
         select.value = 'pollinations';
         select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -629,7 +624,6 @@ describe('Conversation extension media integration', () => {
             });
         }
 
-        // Unsupported model and OpenAI-compatible proxy reject before any provider request.
         requests.length = 0;
         activeQigHarness.qigModule.getSettings().naiProxyUrl = '';
         activeQigHarness.qigModule.getSettings().naiModel = 'nai-diffusion-4-full';
@@ -640,7 +634,6 @@ describe('Conversation extension media integration', () => {
         await expect(capability.generateImage('prompt', 'negative')).rejects.toThrow('OpenAI-compatible proxies are not supported');
         expect(requests).toEqual([]);
 
-        // Disabled Precise References omit director fields even for earlier models.
         activeQigHarness.qigModule.getSettings().naiProxyUrl = '';
         activeQigHarness.qigModule.getSettings().naiModel = 'nai-diffusion-3';
         activeQigHarness.qigModule.getSettings().naiPreciseReference.enabled = false;
@@ -772,7 +765,6 @@ describe('Conversation extension media integration', () => {
         });
         expect(Array.isArray(queued.__qigActiveContextualFilters)).toBe(true);
 
-        // Transient settings override applies only within the scoped task callback.
         const customSnapshot = { ...queued, style: 'transient-style' };
         let insideSnapshot = null;
         await activeQigHarness.qigModule.withTransientGenerationSettings(customSnapshot, async () => {
@@ -952,14 +944,12 @@ describe('Conversation extension media integration', () => {
         const capability = getExtensionCapability('quick-image-gen');
         const firstController = new AbortController();
         const first = capability.generateImage('first prompt', '', { signal: firstController.signal });
-        // Yield until run 1 finishes its readiness check and enters the serialized external queue.
         await drainAsync(2);
         const second = capability.generateImage('second prompt', '');
 
         await drainAsync(4);
         expect(order).toEqual(['submit:prompt-1']);
 
-        // Aborting run 1 cancels prompt-1 and allows queued run 2 to start and finish cleanly.
         firstController.abort(new DOMException('Cancelled', 'AbortError'));
         releaseFirstHistory();
 
@@ -993,7 +983,6 @@ describe('Conversation extension media integration', () => {
             },
         });
 
-        // Calling generateForProvider without an active external or interactive run owner is rejected.
         const controller = new AbortController();
         await expect(activeQigHarness.qigModule.generateForProvider(
             'portrait',
@@ -1002,7 +991,6 @@ describe('Conversation extension media integration', () => {
             controller.signal,
         )).rejects.toMatchObject({ name: 'AbortError' });
 
-        // Oversized provider output is rejected by the external output budget guard.
         const capability = getExtensionCapability('quick-image-gen');
         await expect(capability.generateImage('portrait', '')).rejects.toThrow(/limit/i);
     });
@@ -1047,7 +1035,6 @@ describe('Conversation extension media integration', () => {
     });
 
     test('no module imports the QIG entrypoint directly and lifecycle hooks register and unregister cleanly', async () => {
-        // Static import-boundary and manifest contracts stay explicit text/JSON checks.
         const bridgeSource = readFileSync(pub('scripts/extensions/expressions/expression-sprite-bridge.js'), 'utf8');
         expect(bridgeSource).not.toContain('quick-image-gen/index.js');
         expect(bridgeSource).toContain('extension-capabilities.js');
@@ -1058,7 +1045,6 @@ describe('Conversation extension media integration', () => {
         expect(ttsManifest.hooks?.activate).toBe('init');
         expect(ttsManifest.hooks?.disable).toBe('deactivate');
 
-        // Behavioural verification: loading QIG registers its capability and deactivate() unregisters it.
         activeQigHarness = await loadQigModule();
         expect(getExtensionCapability('quick-image-gen')).toEqual(expect.objectContaining({
             ensureReady: expect.any(Function),

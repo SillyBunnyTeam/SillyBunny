@@ -31,11 +31,9 @@ describe('preset/API sync lifecycle wiring', () => {
         mainApiSelect.value = 'novel';
         expect(capturedGetActiveApi()).toBe('novel');
 
-        // Empty select falls back to context.mainApi, normalized by preset-api-sync-lifecycle.
         mainApiSelect.value = '';
         expect(capturedGetActiveApi()).toBe('textgenerationwebui');
 
-        // Whitespace and casing on select values are normalized too.
         const customOpt = document.createElement('option');
         customOpt.value = '  OpenAI  ';
         mainApiSelect.append(customOpt);

@@ -57,7 +57,6 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         const scrollToSpy = jest.fn();
         window.scrollTo = scrollToSpy;
 
-        // Wide iOS WebKit viewport (iPadOS desktop-mode Safari): inset still activates even though not mobile width.
         loaded = await importTabsModule({
             width: 1024,
             height: 768,
@@ -80,7 +79,6 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         expect(document.body.classList.contains('sb-ios-keyboard-locked')).toBe(false);
         expect(scrollToSpy).not.toHaveBeenCalled();
 
-        // Closing the keyboard clears the inset and class.
         loaded.setViewport({ width: 1024, height: 768, vvHeight: 768, vvTop: 0 });
         input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         expect(document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset')).toBe('0px');
@@ -105,7 +103,6 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         let rectBottom = 600;
         input.getBoundingClientRect = () => ({ top: rectBottom - 40, bottom: rectBottom, left: 0, right: 200, width: 200, height: 40 });
 
-        // Open keyboard: visible bottom = 20 + 460 = 480; overflow = 600 - 480 + 16 = 136.
         loaded.setViewport({ width: 390, height: 844, vvHeight: 460, vvTop: 20 });
         input.focus();
         flushRaf();
@@ -149,7 +146,6 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
         expect(scroller.scrollTop).toBe(0);
 
-        // Mobile viewport without a keyboard open does not scroll either.
         loaded.setViewport({ width: 390, height: 844, vvHeight: 844, vvTop: 0 });
         input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
         expect(scroller.scrollTop).toBe(0);
@@ -178,7 +174,6 @@ describe('mobile popup keyboard shift wiring', () => {
         const setPropertySpy = jest.spyOn(dialog.style, 'setProperty');
         const removeBodyPropSpy = jest.spyOn(body.style, 'removeProperty');
 
-        // Open keyboard: vvHeight = 450, vvTop = 10 -> viewportBottom = 460.
         loaded.setViewport({ width: 390, height: 844, vvHeight: 450, vvTop: 10 });
         input.focus();
         flushRaf();
@@ -192,7 +187,6 @@ describe('mobile popup keyboard shift wiring', () => {
             'calc(450px - max(16px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-bottom, 0px)))',
             'important',
         );
-        // overflow = 560 + 16 - 460 = 116
         expect(body.scrollTop).toBe(116);
 
         setPropertySpy.mockClear();

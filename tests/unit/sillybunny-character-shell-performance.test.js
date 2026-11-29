@@ -129,7 +129,6 @@ describe('Characters tab shell', () => {
             return anim;
         });
 
-        // Opening adds sb-settings-page--opening and starts an animation.
         loaded.shell.openTab('characters', 'characters');
         expect(page.classList.contains('sb-settings-page--opening')).toBe(true);
         expect(createdAnimations).toHaveLength(1);
@@ -146,7 +145,6 @@ describe('Characters tab shell', () => {
         expect(createdAnimations[0].cancel).toHaveBeenCalledTimes(1);
         expect(createdAnimations[0].onfinish).toBeNull();
 
-        // A second close when already closed makes zero class mutations.
         loaded.shell.closeCharacters();
         expect(observer.takeRecords()).toHaveLength(0);
         observer.disconnect();
@@ -161,7 +159,6 @@ describe('Characters tab shell', () => {
         expect(button.classList.contains('sb-settings-active')).toBe(true);
         expect(button.getAttribute('aria-expanded')).toBe('true');
 
-        // Upstream drawer icon switching to openIcon must not stamp .is-open onto the settings-hosted toggle.
         legacyIcon.classList.remove('closedIcon');
         legacyIcon.classList.add('openIcon');
         await loaded.flush();
@@ -211,7 +208,6 @@ describe('Characters tab shell', () => {
         expect(controller.prepareReveal).toHaveBeenCalledTimes(1);
         expect(host.hidden).toBe(true);
 
-        // Navigate away before prepareReveal finishes -> cancels stale reveal without calling onReveal.
         loaded.shell.openTab('characters', 'characters');
         prepared.resolve();
         expect(await first).toBe(false);
@@ -219,7 +215,6 @@ describe('Characters tab shell', () => {
         expect(status.isConnected).toBe(false);
         expect(controller.onReveal).not.toHaveBeenCalled();
 
-        // Next visit reveals cleanly with no lingering status page.
         const second = loaded.shell.openTab('characters', tab);
         expect(await second).toBe(controller);
         expect(host.hidden).toBe(false);
@@ -242,7 +237,6 @@ describe('Characters tab shell', () => {
         const root = document.getElementById('right-nav-panel');
         expect(host.hidden).toBe(false);
 
-        // Closing the settings page keeps the ready WI host unhidden while deactivating the root.
         loaded.shell.closeCharacters();
         expect(host.hidden).toBe(false);
         expect(host.getAttribute('aria-hidden')).toBe('true');

@@ -137,14 +137,12 @@ describe('legacy persona layout retirement', () => {
         const picker = document.getElementById('sb-persona-picker');
         expect(picker).not.toBeNull();
 
-        // Scenario Notes "Manage" shortcut opens the persona editor at the notes section.
         const manageBtn = picker.querySelector('.sb-persona-picker-manage');
         expect(manageBtn).not.toBeNull();
         manageBtn.click();
         await loaded.flush();
         expect(openPersonaEditor).toHaveBeenCalledWith({ avatarId: 'alice.png', section: 'notes' });
 
-        // Re-open the picker and click Bob to verify the usePersona API fallback (no executeSlashCommandsWithOptions on context).
         bubble.click();
         await loaded.flush();
         const bobOption = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')]

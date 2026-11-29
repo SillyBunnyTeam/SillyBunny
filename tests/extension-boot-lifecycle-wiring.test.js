@@ -111,7 +111,6 @@ describe('extension boot lifecycle behaviour', () => {
         }, false, false);
 
         for (let i = 0; i < 15; i++) await Promise.resolve();
-        // Dependent extension must wait until base-dep finishes loading.
         expect(activationOrder).toContain('/scripts/extensions/early/index.js');
         expect(activationOrder).toContain('/scripts/extensions/base-dep/index.js');
         expect(activationOrder).not.toContain('/scripts/extensions/dependent/index.js');
@@ -161,7 +160,6 @@ describe('extension boot lifecycle behaviour', () => {
                 },
             }, false, false);
 
-            // Module scripts have no query string so static imports and entry scripts share one module graph entry.
             expect([...scripts].sort()).toEqual([
                 '/scripts/extensions/sample/index.js',
                 '/scripts/extensions/tts/index.js',
@@ -170,7 +168,6 @@ describe('extension boot lifecycle behaviour', () => {
                 expect(src).not.toContain('?');
             }
 
-            // CSS and locale assets include the version query.
             expect(mocks.dynamicStyles.loadStylesheetAsync).toHaveBeenCalledWith(
                 expect.stringMatching(/^\/scripts\/extensions\/sample\/style\.css\?v=/),
                 expect.objectContaining({ id: 'sample-css' }),

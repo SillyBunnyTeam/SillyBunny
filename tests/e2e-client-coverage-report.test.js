@@ -49,8 +49,7 @@ describe('e2e client coverage V8 collector', () => {
     });
 
     test('flattens nested V8 block coverage ranges across script and inner functions', () => {
-        // Mirrors real Chromium stopJSCoverage() output where the outer script spans [0, 132] count 1,
-        // `used` has an uncovered else block [46, 65] count 0, and `unused` [75, 106] has count 0.
+        // Mirrors Chromium stopJSCoverage() output, which nests uncovered inner ranges inside a count-1 outer script range.
         const extracted = extractCoveredIntervals({
             url: 'http://127.0.0.1:4444/scripts/demo.js',
             source: 'x'.repeat(132),
@@ -125,7 +124,6 @@ describe('e2e client coverage V8 collector', () => {
 
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-install-'));
         try {
-            // Main process (no TEST_PARALLEL_INDEX) creates the directory without wrapping launches.
             const mainResult = installE2eClientCoverage({
                 env: { [E2E_COVERAGE_DIR_VARIABLE]: tmpDir },
                 browserType: mockBrowserType,
@@ -170,7 +168,6 @@ describe('e2e client coverage V8 collector', () => {
             });
             expect(installed.installed).toBe(true);
 
-            // Second call is idempotent.
             const second = installE2eClientCoverage({
                 env: { [E2E_COVERAGE_DIR_VARIABLE]: tmpDir, TEST_PARALLEL_INDEX: '2' },
                 browserType: workerBrowserType,
@@ -183,7 +180,6 @@ describe('e2e client coverage V8 collector', () => {
             await page.close();
             await context.close();
 
-            // A page whose stopJSCoverage fails must never break close().
             const loosePage = await browser.newPage();
             await expect(loosePage.close()).resolves.toBeUndefined();
             await browser.close();
@@ -315,7 +311,6 @@ describe('e2e client module coverage aggregator and reporter', () => {
             measuredBytes: 400,
             bytePct: 60,
         });
-        // Overlapping intervals [0, 50] + [40, 100] merge to 100 bytes, not 110.
         expect(report.modules['public/scripts/a.js']).toMatchObject({
             reached: true,
             hits: 2,

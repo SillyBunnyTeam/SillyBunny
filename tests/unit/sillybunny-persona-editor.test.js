@@ -129,7 +129,6 @@ let container;
 let mounted;
 
 function subscribeLegacyPersonaChatStates() {
-    // Route the real personas.js CHAT_CHANGED handler to the mounted editor adapter.
     realPersonasBundle.personas.setPersonaEditorAdapter(adapter);
     const forward = () => sharedEventSource.emit(sharedEventTypes.CHAT_CHANGED);
     eventSource.on(event_types.CHAT_CHANGED, forward);

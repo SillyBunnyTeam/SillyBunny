@@ -206,7 +206,6 @@ test('GPT-5.6 and GPT-6 support distinct max reasoning effort and unlocked 2M co
     const models = [...gpt56Models, ...gpt6Models];
     for (const model of models) {
         expect(OPENAI_REASONING_EFFORT_MODELS).toContain(model);
-        // Direct OpenAI models stay unlocked to 2M in SillyBunny.
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENAI, 'model_openai_select', model)).toBe(2000000);
         for (const source of [CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, CHAT_COMPLETION_SOURCES.CUSTOM]) {
             const { generate_data } = await openai.createGenerationParameters(

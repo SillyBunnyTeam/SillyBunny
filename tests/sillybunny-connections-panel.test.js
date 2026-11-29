@@ -1,8 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static CSS/shell contracts. */
-/**
- * Behavioural tests for the Connections panel adapter, plus static CSS/shell contracts.
- */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
@@ -227,7 +223,6 @@ describe('SillyBunny Connections panel', () => {
 
         const sourceRows = [...panel.column.querySelectorAll('[data-sb-backend-source]')];
         expect(sourceRows.map(row => row.dataset.sbBackendSource).sort()).toEqual(['chat', 'other', 'text']);
-        // The active source row is placed last so the boxed list ends cleanly without a trailing divider.
         expect(sourceRows.at(-1).dataset.sbBackendSource).toBe('chat');
         for (const row of sourceRows) {
             expect(row.querySelector('.ds-row-label').textContent).toBe('Source');
@@ -236,7 +231,6 @@ describe('SillyBunny Connections panel', () => {
         expect(sourceRows.find(r => r.dataset.sbBackendSource === 'text').hidden).toBe(true);
         expect(sourceRows.find(r => r.dataset.sbBackendSource === 'other').hidden).toBe(true);
 
-        // Switching to Other reveals the synthetic other-backend picker and drives #main_api.
         choiceInputs[2].click();
         expect(mainApiSelect.value).toBe('novel');
         const otherRow = panel.column.querySelector('[data-sb-backend-source="other"]');
@@ -256,7 +250,6 @@ describe('SillyBunny Connections panel', () => {
         expect(summary).not.toBeNull();
         expect(profileRow.querySelector('.ds-select-row__trigger').getAttribute('aria-describedby')).toBe('sb-connection-profile-sets');
 
-        // Disabled upstream actions should be omitted from the action menu.
         document.getElementById('update_connection_profile').classList.add('disabled');
 
         const menuButton = profileRow.querySelector('.ds-select-row__menu');
@@ -316,12 +309,10 @@ describe('SillyBunny Connections panel', () => {
         mainApiSelect.addEventListener('change', () => changeEvents.push(mainApiSelect.value));
         applyPanelApiVisibility.mockClear();
 
-        // Re-selecting the already-active API does not re-dispatch change.
         panel.selectBackend('chat');
         expect(changeEvents).toEqual([]);
         expect(applyPanelApiVisibility).toHaveBeenCalledWith('openai');
 
-        // Selecting a different backend updates #main_api and fires a bubbling change event.
         panel.selectBackend('text');
         expect(mainApiSelect.value).toBe('textgenerationwebui');
         expect(changeEvents).toEqual(['textgenerationwebui']);
@@ -363,14 +354,12 @@ describe('SillyBunny Connections panel', () => {
         const profileChanges = [];
         profileSelect.addEventListener('change', () => profileChanges.push(profileSelect.value));
 
-        // Manual backend switch via toggle clears the active connection profile.
         profileSelect.value = 'prof-1';
         const [, textRadio, otherRadio] = panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]');
         textRadio.click();
         expect(profileSelect.value).toBe('');
         expect(profileChanges).toEqual(['']);
 
-        // Picking another source in the "Other" backend clears the profile and updates #main_api.
         otherRadio.click();
         profileSelect.value = 'prof-1';
         const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
