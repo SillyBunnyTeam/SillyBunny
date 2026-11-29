@@ -7,6 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const SUPPORTED_RUNTIMES = Object.freeze(['bun', 'node']);
 const DEFAULT_READY_TIMEOUT_MS = 120_000;
@@ -134,6 +135,24 @@ export function buildMultipartFileBody({
     return {
         body: Buffer.concat([header, content, footer]),
         contentType: `multipart/form-data; boundary=${boundary}`,
+    };
+}
+
+/**
+ * Serializes a JSON payload and compresses it with gzip for Content-Encoding: gzip checks.
+ * @param {unknown} payload JSON-serializable request payload
+ * @returns {{ body: Buffer, rawBytes: Buffer, headers: Record<string, string> }}
+ */
+export function buildGzipJsonBody(payload) {
+    const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8');
+    const body = gzipSync(rawBytes);
+    return {
+        body,
+        rawBytes,
+        headers: {
+            'Content-Type': 'application/json',
+            'Content-Encoding': 'gzip',
+        },
     };
 }
 
@@ -528,6 +547,21 @@ export async function startFakeUpstreamServer() {
                 return;
             }
 
+            if (parsedBody.model === 'parity-nonstream-model') {
+                response.writeHead(200, { 'Content-Type': 'application/json' });
+                response.end(JSON.stringify({
+                    id: 'chatcmpl-parity-nonstream',
+                    object: 'chat.completion',
+                    model: parsedBody.model,
+                    choices: [{
+                        index: 0,
+                        message: { role: 'assistant', content: 'Hello from non-streaming parity!' },
+                        finish_reason: 'stop',
+                    }],
+                }));
+                return;
+            }
+
             response.writeHead(200, { 'Content-Type': 'application/json' });
             response.end(JSON.stringify({
                 choices: [{ message: { role: 'assistant', content: 'ok' } }],
@@ -611,7 +645,7 @@ async function readUntil(reader, predicate, timeoutMs = 5_000) {
 }
 
 /**
- * Runs the 6 runtime parity checks against a booted server and local fake upstream.
+ * Runs the runtime parity checks against a booted server and local fake upstream.
  * @param {{ baseUrl: string, dataRoot: string }} server Running parity server
  * @param {{ baseUrl: string, requests: Array<{ method: string, url: string, body: any }>, waitForNextSilentClose: () => Promise<{ closed: boolean }> }} upstream Local fake upstream
  * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
@@ -727,6 +761,79 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                     headers: authHeaders(),
                 });
                 assert.equal(healthAfterBadJson.status, 204, 'Server did not stay healthy after invalid JSON body');
+            },
+        },
+        {
+            id: 'gzip-request-body',
+            title: 'Gzip-encoded JSON request body',
+            run: async () => {
+                const characterName = 'ParityGzipChar';
+                const avatarUrl = `${characterName}.png`;
+                const fileName = 'parity-gzip-roundtrip-chat';
+                const repeatedMessage = `${'Compressed parity body line with café-テスト. '.repeat(120)}END`;
+                const gzipChat = [
+                    {
+                        user_name: 'ParityUser',
+                        character_name: characterName,
+                        create_date: '2026-11-29@00h00m00s',
+                        chat_metadata: {
+                            parity_marker: 'parity-gzip-chat-save',
+                            note: 'café-テスト',
+                        },
+                    },
+                    {
+                        name: characterName,
+                        is_user: false,
+                        is_system: false,
+                        send_date: '2026-11-29T00:00:01.000Z',
+                        mes: repeatedMessage,
+                        extra: { api: 'custom', model: 'parity-nonstream-model' },
+                    },
+                ];
+
+                const compressedSave = buildGzipJsonBody({
+                    ch_name: characterName,
+                    file_name: fileName,
+                    avatar_url: avatarUrl,
+                    chat: gzipChat,
+                });
+                assert.ok(
+                    compressedSave.body.length < compressedSave.rawBytes.length,
+                    'Gzip-encoded JSON body did not compress smaller than raw JSON',
+                );
+
+                const saveResponse = await fetch(`${server.baseUrl}/api/chats/save`, {
+                    method: 'POST',
+                    headers: authHeaders(compressedSave.headers),
+                    body: compressedSave.body,
+                });
+                assert.equal(saveResponse.status, 200, `Gzipped POST /api/chats/save returned ${saveResponse.status}`);
+                const saveResult = await saveResponse.json();
+                assert.equal(saveResult.ok, true);
+                assert.ok(typeof saveResult.integrity === 'string' && saveResult.integrity.length > 0, 'Missing integrity token on gzipped chat save');
+
+                const chatFilePath = path.join(server.dataRoot, 'default-user', 'chats', characterName, `${fileName}.jsonl`);
+                assert.ok(isPathInsideDirectory(server.dataRoot, chatFilePath), 'Gzip-saved chat escaped temp dataRoot');
+                assert.ok(fs.existsSync(chatFilePath), `Expected gzip-saved chat file at ${chatFilePath}`);
+
+                const compressedReload = buildGzipJsonBody({
+                    ch_name: characterName,
+                    file_name: fileName,
+                    avatar_url: avatarUrl,
+                });
+                const reloadResponse = await fetch(`${server.baseUrl}/api/chats/get`, {
+                    method: 'POST',
+                    headers: authHeaders(compressedReload.headers),
+                    body: compressedReload.body,
+                });
+                assert.equal(reloadResponse.status, 200, `Gzipped POST /api/chats/get returned ${reloadResponse.status}`);
+                const reloaded = await reloadResponse.json();
+                assert.equal(Array.isArray(reloaded), true);
+                assert.equal(reloaded.length, gzipChat.length);
+                assert.equal(reloaded[0].chat_metadata.parity_marker, 'parity-gzip-chat-save');
+                assert.equal(reloaded[0].chat_metadata.note, 'café-テスト');
+                assert.equal(reloaded[0].chat_metadata.integrity, saveResult.integrity);
+                assert.equal(reloaded[1].mes, repeatedMessage);
             },
         },
         {
@@ -882,6 +989,43 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                 assert.equal(reloadedAgain.length, 4);
                 assert.equal(reloadedAgain[3].mes, appendedMessage.mes);
                 assert.equal(reloadedAgain[0].chat_metadata.integrity, secondSaveResult.integrity);
+            },
+        },
+        {
+            id: 'non-streamed-generation',
+            title: 'Non-streaming generation',
+            run: async () => {
+                const requestCountBefore = upstream.requests.length;
+                const promptMessages = [{ role: 'user', content: 'Return a non-streaming greeting' }];
+                const response = await fetch(`${server.baseUrl}/api/backends/chat-completions/generate`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        chat_completion_source: 'custom',
+                        custom_url: upstream.baseUrl,
+                        model: 'parity-nonstream-model',
+                        messages: promptMessages,
+                        stream: false,
+                    }),
+                });
+                assert.equal(response.status, 200, `Non-streaming generation returned ${response.status}`);
+                assert.ok(
+                    String(response.headers.get('content-type') || '').includes('application/json'),
+                    `Expected JSON response for non-streaming generation, got "${response.headers.get('content-type')}"`,
+                );
+
+                const completion = await response.json();
+                assert.equal(completion.id, 'chatcmpl-parity-nonstream');
+                assert.equal(completion.model, 'parity-nonstream-model');
+                assert.equal(completion.choices?.[0]?.message?.role, 'assistant');
+                assert.equal(completion.choices?.[0]?.message?.content, 'Hello from non-streaming parity!');
+                assert.equal(completion.choices?.[0]?.finish_reason, 'stop');
+
+                const upstreamRequest = upstream.requests[requestCountBefore];
+                assert.ok(upstreamRequest, 'Fake upstream did not receive non-streaming generation request');
+                assert.equal(upstreamRequest.body.model, 'parity-nonstream-model');
+                assert.equal(upstreamRequest.body.stream, false);
+                assert.deepEqual(upstreamRequest.body.messages, promptMessages);
             },
         },
         {

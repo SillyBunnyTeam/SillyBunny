@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from '@jest/globals';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 import { parseParityCliArgs } from './runtime-parity.js';
 import {
+    buildGzipJsonBody,
     buildMultipartFileBody,
     buildServerLaunchSpec,
     createMinimalPngBuffer,
@@ -99,6 +101,22 @@ describe('runtime parity harness helpers', () => {
         expect(multipart.body.toString('latin1')).toContain('------TestBoundary--');
     });
 
+    test('builds gzip-encoded JSON request bodies that inflate back verbatim', () => {
+        const payload = {
+            note: 'café-テスト',
+            lines: Array.from({ length: 40 }, () => 'repeated-parity-line'),
+        };
+        const encoded = buildGzipJsonBody(payload);
+
+        expect(encoded.headers).toEqual({
+            'Content-Type': 'application/json',
+            'Content-Encoding': 'gzip',
+        });
+        expect(encoded.body.subarray(0, 2).equals(Buffer.from([0x1f, 0x8b]))).toBe(true);
+        expect(encoded.body.length).toBeLessThan(encoded.rawBytes.length);
+        expect(JSON.parse(gunzipSync(encoded.body).toString('utf8'))).toEqual(payload);
+    });
+
     test('parses streamed SSE deltas and completion sentinel', () => {
         const sse = [
             'data: {"choices":[{"delta":{"content":"Hello "}}]}',
@@ -162,6 +180,39 @@ describe('local fake upstream server', () => {
         expect(upstream.requests[0].body.model).toBe('parity-stream-model');
     });
 
+    test('returns a JSON chat completion for non-streaming Custom-source requests and records stream false', async () => {
+        upstream = await startFakeUpstreamServer();
+        const messages = [{ role: 'user', content: 'Return a non-streaming reply' }];
+
+        const response = await fetch(`${upstream.baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: 'parity-nonstream-model',
+                messages,
+                stream: false,
+            }),
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('application/json');
+        await expect(response.json()).resolves.toEqual({
+            id: 'chatcmpl-parity-nonstream',
+            object: 'chat.completion',
+            model: 'parity-nonstream-model',
+            choices: [{
+                index: 0,
+                message: { role: 'assistant', content: 'Hello from non-streaming parity!' },
+                finish_reason: 'stop',
+            }],
+        });
+        expect(upstream.requests).toHaveLength(1);
+        expect(upstream.requests[0].body).toEqual({
+            model: 'parity-nonstream-model',
+            messages,
+            stream: false,
+        });
+    });
+
     test('detects client aborts on silent open streams', async () => {
         upstream = await startFakeUpstreamServer();
         const closedPromise = upstream.waitForNextSilentClose();
@@ -186,10 +237,21 @@ describe('local fake upstream server', () => {
         controller.abort();
         await reader.cancel().catch(() => undefined);
 
-        const outcome = await Promise.race([
-            closedPromise,
-            new Promise(resolve => setTimeout(() => resolve({ closed: false }), 2_000)),
-        ]);
+        let timeoutId = null;
+        let outcome;
+        try {
+            outcome = await Promise.race([
+                closedPromise,
+                new Promise(resolve => {
+                    timeoutId = setTimeout(() => resolve({ closed: false }), 2_000);
+                    timeoutId.unref?.();
+                }),
+            ]);
+        } finally {
+            if (timeoutId !== null) {
+                clearTimeout(timeoutId);
+            }
+        }
         expect(outcome).toEqual({ closed: true });
     });
 });

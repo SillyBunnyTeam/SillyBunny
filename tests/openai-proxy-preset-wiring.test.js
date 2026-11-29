@@ -1,16 +1,15 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contracts. */
-import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { importOpenAiModule } from './util/openai-harness.js';
+import { importScriptModule } from './util/script-harness.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
-const scriptSource = readFileSync(path.join(repoRoot, 'public', 'script.js'), 'utf8');
 const jquerySource = readFileSync(path.join(repoRoot, 'public', 'lib', 'jquery-3.5.1.min.js'), 'utf8');
 
 (0, eval)(jquerySource);
@@ -55,11 +54,6 @@ function createProxyAndCustomDom() {
     `;
 }
 
-createProxyAndCustomDom();
-const { openai, mocks } = await importOpenAiModule();
-const initialDefaults = structuredClone(openai.oai_settings);
-openai.initOpenAI();
-
 function resetDomValues() {
     $('#chat_completion_source').val('openai');
     $('#settings_preset_openai').val('0');
@@ -79,8 +73,282 @@ function resetDomValues() {
     $('#custom_include_headers').val('');
 }
 
+// Run before importOpenAiModule mocks public/script.js so both real script.js and real openai.js execute together.
+describe('script.js Custom endpoint profile settings wiring', () => {
+    test('loads OpenAI settings before awaiting Custom endpoint profiles and persists sanitized profiles on save', async () => {
+        const previousGlobals = {
+            $: globalThis.$,
+            jQuery: globalThis.jQuery,
+            window$: window.$,
+            windowJQuery: window.jQuery,
+            toastr: globalThis.toastr,
+            windowToastr: window.toastr,
+            bodyHtml: document.body.innerHTML,
+        };
+
+        const loadedSettingsPayload = {
+            _version: 1,
+            username: 'Tester',
+            oai_settings: {
+                chat_completion_source: 'custom',
+                custom_url: 'https://stale.example/v1',
+                custom_model: 'stale-model',
+                custom_include_body: 'live_override: true',
+            },
+            custom_endpoint_presets: [
+                {
+                    name: 'Bound',
+                    url: 'https://bound.example/v1',
+                    model: 'm1',
+                    key: '',
+                    secretId: 'sec-1',
+                    custom_include_body: 'profile_default: true',
+                },
+            ],
+            selected_custom_endpoint_preset: {
+                name: 'Bound',
+            },
+        };
+
+        let savedPayload = null;
+        const fetchMock = jest.fn(async (url, init) => {
+            if (url === '/api/settings/get') {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        settings: JSON.stringify(loadedSettingsPayload),
+                        openai_settings: [JSON.stringify({ temp_openai: 1 })],
+                        openai_setting_names: ['Default'],
+                        enable_accounts: false,
+                        enable_extensions: false,
+                    }),
+                };
+            }
+            if (url === '/api/settings/save') {
+                savedPayload = JSON.parse(init.body);
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ version: (savedPayload._version ?? 1) + 1 }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({}),
+                text: async () => '',
+            };
+        });
+
+        let loaded = null;
+        try {
+            createProxyAndCustomDom();
+            loaded = await importScriptModule({
+                dom: null,
+                keepReal: ['scripts/openai.js'],
+                fetch: fetchMock,
+                mocks: {
+                    'scripts/group-chats.js': base => ({
+                        ...base,
+                        getGroupNames: jest.fn(() => []),
+                    }),
+                    'scripts/PromptManager.js': base => ({
+                        ...base,
+                        chatCompletionDefaultPrompts: { prompts: [] },
+                        INJECTION_POSITION: { RELATIVE: 0, ABSOLUTE: 1 },
+                        Prompt: class Prompt {
+                            constructor(data = {}) { Object.assign(this, data); }
+                        },
+                        PromptManager: class PromptManager {
+                            init() {}
+                            setChatCompletion() {}
+                            preparePrompt(prompt) { return prompt; }
+                            log() {}
+                            render() {}
+                            getPromptCollection() { return { collection: [] }; }
+                            getPromptOrderForCharacter() { return []; }
+                            getPromptById() { return null; }
+                            isPromptDisabledForActiveCharacter() { return false; }
+                        },
+                        promptManagerDefaultPromptOrders: [],
+                    }),
+                    'scripts/secrets.js': base => ({
+                        ...base,
+                        SECRET_KEYS: { CUSTOM: 'api_key_custom', OPENAI: 'api_key_openai' },
+                        secret_state: {},
+                        rotateSecret: jest.fn(async () => 'sec-1'),
+                        writeSecret: jest.fn(async () => 'sec-1'),
+                    }),
+                    'scripts/sse-stream.js': {
+                        default: class EventSourceStream {},
+                        getEventSourceStream: jest.fn(),
+                    },
+                    'scripts/utils.js': base => ({
+                        ...base,
+                        getAudioDurationFromDataURL: jest.fn(async () => 0),
+                        getFileText: jest.fn(async () => ''),
+                        getImageSizeFromDataURL: jest.fn(async () => ({ width: 0, height: 0 })),
+                        getSortableDelay: jest.fn(() => 0),
+                        getVideoDurationFromDataURL: jest.fn(async () => 0),
+                        isUuid: jest.fn(() => false),
+                        parseJsonFile: jest.fn(async () => ({})),
+                        stringFormat: (str, ...args) => String(str).replace(/\{(\d+)\}/g, (_m, i) => args[i] ?? ''),
+                        textValueMatcher: jest.fn(() => true),
+                    }),
+                    'scripts/tokenizers.js': base => ({
+                        ...base,
+                        countChatCompletionPayloadTokensOpenAIAsync: jest.fn(async () => 0),
+                        countTokensOpenAIAsync: jest.fn(async () => 0),
+                        getTokenizerModel: jest.fn(() => 'gpt-4o'),
+                        primeOpenAITokenCache: jest.fn(),
+                    }),
+                    'scripts/textgen-models.js': base => ({
+                        ...base,
+                        setOpenRouterProviders: jest.fn(),
+                        syncNanoGptProvidersForModel: jest.fn(),
+                        syncOpenRouterProvidersForModel: jest.fn(),
+                        updateNanoGptProvidersWarning: jest.fn(),
+                        updateOpenRouterProvidersWarning: jest.fn(),
+                    }),
+                    'scripts/sillybunny-editor/adapters/window-content-dialogs.js': base => ({
+                        ...base,
+                        customEndpointParametersOptions: jest.fn(() => ({})),
+                    }),
+                    'scripts/sillybunny-connection-notices.js': base => ({
+                        ...base,
+                        flagMissingKey: jest.fn(),
+                    }),
+                    'scripts/sillybunny-koboldcpp-models.js': {
+                        countStatusLoadingStart: jest.fn(),
+                        initKoboldCppModels: jest.fn(),
+                        getKoboldCppChatState: jest.fn(() => null),
+                        refreshKoboldCppModels: jest.fn(async () => {}),
+                    },
+                    'scripts/sillybunny-request-errors.js': base => ({
+                        ...base,
+                        createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+                        getFailureStatus: jest.fn(() => 500),
+                    }),
+                    'scripts/slash-commands/SlashCommandParser.js': {
+                        SlashCommandParser: { addCommandObject: jest.fn() },
+                    },
+                    'scripts/slash-commands/SlashCommand.js': {
+                        SlashCommand: { fromProps: jest.fn(props => props) },
+                    },
+                    'scripts/slash-commands/SlashCommandArgument.js': {
+                        ARGUMENT_TYPE: { STRING: 'string', NUMBER: 'number', BOOLEAN: 'boolean', LIST: 'list', DICTIONARY: 'dictionary' },
+                        SlashCommandArgument: { fromProps: jest.fn(props => props) },
+                        SlashCommandNamedArgument: { fromProps: jest.fn(props => props) },
+                    },
+                    'scripts/slash-commands/SlashCommandEnumValue.js': {
+                        enumTypes: {},
+                        SlashCommandEnumValue: class SlashCommandEnumValue {},
+                    },
+                    'scripts/sillybunny-editor/option-details.js': {
+                        registerOptionDetails: jest.fn(),
+                        hasOptionDetails: jest.fn(() => false),
+                        toDetails: jest.fn(v => v),
+                        detailsToText: jest.fn(() => ''),
+                        renderDetails: jest.fn(() => document.createElement('div')),
+                        icon: jest.fn(),
+                        link: jest.fn(),
+                        badge: jest.fn(),
+                        createDetailsMapper: jest.fn(() => jest.fn()),
+                    },
+                    'scripts/sillybunny-model-details.js': {
+                        describeAimlapiModel: jest.fn(),
+                        describeChutesModel: jest.fn(),
+                        describeElectronHubModel: jest.fn(),
+                        describeHordeModel: jest.fn(),
+                        describeMancerModel: jest.fn(),
+                        describeOpenRouterModel: jest.fn(),
+                        describeTogetherModel: jest.fn(),
+                        plainText: value => String(value ?? ''),
+                    },
+                },
+            });
+
+            const liveOpenAi = await import('../public/scripts/openai.js');
+            let snapshotAtSettingsLoadedAfter = null;
+            loaded.eventSource.on(loaded.script.event_types.SETTINGS_LOADED_AFTER, () => {
+                snapshotAtSettingsLoadedAfter = {
+                    selectedName: liveOpenAi.selected_custom_endpoint_preset?.name ?? null,
+                    customUrl: liveOpenAi.oai_settings.custom_url,
+                    customModel: liveOpenAi.oai_settings.custom_model,
+                    customIncludeBody: liveOpenAi.oai_settings.custom_include_body,
+                    presetCount: liveOpenAi.custom_endpoint_presets.length,
+                };
+            });
+
+            await loaded.script.getSettings();
+
+            // Because loadOpenAISettings ran before awaited loadCustomEndpointPresets, the selected profile URL/model
+            // overwrote stale saved values while preserving live Additional Parameters before SETTINGS_LOADED_AFTER fired.
+            expect(snapshotAtSettingsLoadedAfter).toEqual({
+                selectedName: 'Bound',
+                customUrl: 'https://bound.example/v1',
+                customModel: 'm1',
+                customIncludeBody: 'live_override: true',
+                presetCount: 2,
+            });
+
+            liveOpenAi.selected_custom_endpoint_preset.key = 'should-be-stripped';
+            liveOpenAi.custom_endpoint_presets.push({
+                name: 'Legacy',
+                url: 'https://legacy.example/v1',
+                model: 'm2',
+                key: 'inline-legacy-key',
+            });
+
+            const saved = await loaded.script.saveSettings(0, { returnResult: true });
+            expect(saved).toBe(true);
+            expect(savedPayload).not.toBeNull();
+            expect(savedPayload.custom_endpoint_presets.find(p => p.name === 'Bound')).toMatchObject({
+                name: 'Bound',
+                url: 'https://bound.example/v1',
+                model: 'm1',
+                secretId: 'sec-1',
+                key: '',
+            });
+            expect(savedPayload.custom_endpoint_presets.find(p => p.name === 'Legacy')).toMatchObject({
+                name: 'Legacy',
+                url: 'https://legacy.example/v1',
+                model: 'm2',
+                key: 'inline-legacy-key',
+            });
+            expect(savedPayload.selected_custom_endpoint_preset).toMatchObject({
+                name: 'Bound',
+                url: 'https://bound.example/v1',
+                model: 'm1',
+                secretId: 'sec-1',
+                key: '',
+            });
+        } finally {
+            loaded?.cleanup();
+            globalThis.$ = previousGlobals.$;
+            globalThis.jQuery = previousGlobals.jQuery;
+            window.$ = previousGlobals.window$;
+            window.jQuery = previousGlobals.windowJQuery;
+            globalThis.toastr = previousGlobals.toastr;
+            window.toastr = previousGlobals.windowToastr;
+            document.body.innerHTML = previousGlobals.bodyHtml;
+        }
+    });
+});
+
 describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
+    let openai;
+    let mocks;
+    let initialDefaults;
     let originalFetch;
+
+    beforeAll(async () => {
+        createProxyAndCustomDom();
+        ({ openai, mocks } = await importOpenAiModule({ resetModules: true }));
+        initialDefaults = structuredClone(openai.oai_settings);
+        openai.initOpenAI();
+    });
 
     beforeEach(async () => {
         originalFetch = globalThis.fetch;
@@ -415,19 +683,5 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
             cmd.callback({}, rawValue);
             expect(openai.oai_settings[settingKey]).toBe(rawValue);
         }
-    });
-
-    test('loads and persists Custom endpoint profiles with settings in script.js', () => {
-        expect(scriptSource).toContain('await loadCustomEndpointPresets(settings);');
-        expect(scriptSource).toContain('custom_endpoint_presets: custom_endpoint_presets');
-        expect(scriptSource).toContain('selected_custom_endpoint_preset: selected_custom_endpoint_preset');
-
-        const getSettingsSource = scriptSource.match(/export async function getSettings\(\) \{[\s\S]*?\n\}/)?.[0];
-        expect(getSettingsSource).toBeDefined();
-        const liveSettingsIndex = getSettingsSource.indexOf('\n        loadOpenAISettings(');
-        const profilesIndex = getSettingsSource.indexOf('await loadCustomEndpointPresets(settings);');
-        expect(getSettingsSource).not.toContain('await loadOpenAISettings(');
-        expect(liveSettingsIndex).toBeGreaterThanOrEqual(0);
-        expect(profilesIndex).toBeGreaterThan(liveSettingsIndex);
     });
 });

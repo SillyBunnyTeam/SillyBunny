@@ -9,22 +9,88 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { setConfigFilePath } from '../src/util.js';
+import { importScriptModule } from './util/script-harness.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaultConfigPath = path.join(repoRoot, 'default', 'config.yaml');
 const defaultConfig = parse(fs.readFileSync(defaultConfigPath, 'utf8'));
-const scriptSource = fs.readFileSync(path.join(repoRoot, 'public', 'script.js'), 'utf8');
 const pub = relative => fileURLToPath(new URL(`../public/${relative}`, import.meta.url));
 const src = relative => fileURLToPath(new URL(`../src/${relative}`, import.meta.url));
 
 setConfigFilePath(defaultConfigPath);
 
-function sourceBetween(source, start, end) {
-    const startIndex = source.indexOf(start);
-    const endIndex = source.indexOf(end, startIndex);
-    expect(startIndex).toBeGreaterThanOrEqual(0);
-    expect(endIndex).toBeGreaterThan(startIndex);
-    return source.slice(startIndex, endIndex);
+const MESSAGE_AVATAR_DOM = `
+    <div id="chat"></div>
+    <div id="message_template" hidden>
+        <div class="mes">
+            <div class="mesAvatarWrapper"><div class="avatar"><img src=""></div></div>
+            <div class="mes_block">
+                <div class="ch_name"><span class="name_text"></span></div>
+                <div class="mes_text"></div>
+            </div>
+        </div>
+    </div>
+`;
+
+const JSDOM_GLOBAL_KEYS = [
+    'window',
+    'document',
+    'location',
+    'navigator',
+    'HTMLElement',
+    'HTMLImageElement',
+    'HTMLInputElement',
+    'HTMLSelectElement',
+    'HTMLTextAreaElement',
+    'Element',
+    'Node',
+    'DocumentFragment',
+    'Event',
+    'CustomEvent',
+    'MouseEvent',
+    'DOMException',
+    'localStorage',
+    'sessionStorage',
+    'getComputedStyle',
+    'MutationObserver',
+];
+
+const EXTRA_CLEANUP_GLOBAL_KEYS = [
+    '$',
+    'jQuery',
+    'toastr',
+    'CSS',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'ResizeObserver',
+    'IntersectionObserver',
+];
+
+async function withJsdomEnvironment(callback) {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+    const savedDescriptors = new Map();
+    for (const key of [...JSDOM_GLOBAL_KEYS, ...EXTRA_CLEANUP_GLOBAL_KEYS]) {
+        savedDescriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    }
+    for (const key of JSDOM_GLOBAL_KEYS) {
+        Object.defineProperty(globalThis, key, {
+            configurable: true,
+            writable: true,
+            value: dom.window[key],
+        });
+    }
+    try {
+        return await callback(dom);
+    } finally {
+        dom.window.close();
+        for (const [key, descriptor] of savedDescriptors.entries()) {
+            if (descriptor) {
+                Object.defineProperty(globalThis, key, descriptor);
+            } else {
+                delete globalThis[key];
+            }
+        }
+    }
 }
 
 async function fetchThumbnailAdminConfig() {
@@ -66,51 +132,186 @@ describe('Android avatar resource budget', () => {
         jest.restoreAllMocks();
     });
 
-    test('chat message avatar images are viewport-aware and preserve originals for zoom', () => {
-        expect(scriptSource).toContain('const viewportAvatarImg = isMobile() ? mobileAvatarImg : avatarImg;');
-        expect(scriptSource).toContain('const viewportThumbnailSrc = isMobile() ? mobileAvatarImg : avatarImg;');
+    test('chat message avatar images are viewport-aware and preserve originals for zoom', async () => {
+        await withJsdomEnvironment(async () => {
+            const mobileState = { value: false };
+            const toggleZoomedAvatar = jest.fn();
+            const fetchMock = jest.fn(async () => ({
+                ok: true,
+                status: 200,
+                json: async () => ({}),
+                text: async () => '',
+            }));
 
-        const avatarImageAttrs = sourceBetween(
-            scriptSource,
-            'messageElement.find(\'.avatar img\').attr({',
-            'messageElement.find(\'.ch_name .name_text\').text(mes.name);',
-        );
+            let loaded = null;
+            try {
+                loaded = await importScriptModule({
+                    dom: MESSAGE_AVATAR_DOM,
+                    fetch: fetchMock,
+                    mocks: {
+                        'scripts/RossAscends-mods.js': base => ({
+                            ...base,
+                            isMobile: () => mobileState.value,
+                        }),
+                        'scripts/sillybunny-avatar-viewer.js': {
+                            toggleZoomedAvatar,
+                        },
+                    },
+                });
+                await loaded.runReady();
 
-        expect(avatarImageAttrs).toContain('src: viewportAvatarImg');
-        expect(avatarImageAttrs).toContain('\'data-thumbnail-src\': viewportThumbnailSrc');
-        expect(avatarImageAttrs).toContain('\'data-original-src\': originalAvatarImg');
-        expect(avatarImageAttrs).not.toContain('src: avatarImg');
-        expect(avatarImageAttrs).not.toContain('src: originalAvatarImg');
+                loaded.script.characters.push({ name: 'Aster', avatar: 'Aster Hero.png' });
+                loaded.script.setCharacterId(0);
+                loaded.state.power_user.personas['user-default.png'] = 'Tester';
 
-        const zoomClickHandler = sourceBetween(
-            scriptSource,
-            '$(document).on(\'click\', \'.mes .avatar\', function () {',
-            'document.addEventListener(\'click\', function (e) {',
-        );
+                const renderAndInspect = (mes, mobile) => {
+                    mobileState.value = mobile;
+                    const chatEl = document.getElementById('chat');
+                    chatEl.innerHTML = '';
+                    loaded.script.chat.length = 0;
+                    loaded.script.chat.push(mes);
+                    loaded.script.addOneMessage(mes, { forceId: 0 });
+                    const mesEl = chatEl.querySelector('.mes');
+                    const img = mesEl.querySelector('.avatar img');
+                    return {
+                        mesEl,
+                        src: img.getAttribute('src'),
+                        thumb: img.getAttribute('data-thumbnail-src'),
+                        original: img.getAttribute('data-original-src'),
+                        cssAvatar: mesEl.style.getPropertyValue('--sb-message-avatar'),
+                        cssUrl: mesEl.style.getPropertyValue('--mes-avatar-url'),
+                        cssThumb: mesEl.style.getPropertyValue('--mes-avatar-thumb-url'),
+                    };
+                };
 
-        expect(zoomClickHandler).toContain('const originalAvatarURL = avatarImage.attr(\'data-original-src\');');
-        expect(zoomClickHandler).toContain('const fullAvatarURL = originalAvatarURL || avatarImage.attr(\'src\');');
-        expect(zoomClickHandler).toContain('avatarImage.attr(\'data-thumbnail-src\') || avatarImage.attr(\'src\') || fullAvatarURL');
-        expect(zoomClickHandler).toContain('originalAvatarURL || avatarSource?.original || getUserAvatar(targetAvatarImg)');
-        // The handler only reads which picture the message shows; the viewer owns the window, which conversation mode shares.
-        expect(zoomClickHandler).toContain('import(\'./scripts/sillybunny-avatar-viewer.js\')');
-        expect(zoomClickHandler).toContain('toggleZoomedAvatar({ file: targetAvatarImg, src: zoomedSrc })');
-        expect(zoomClickHandler).not.toContain('#zoomed_avatar_template');
+                const desktopChar = renderAndInspect({ name: 'Aster', is_user: false, is_system: false, mes: 'Hi' }, false);
+                expect(desktopChar.src).toBe('/thumbnail?type=avatar&file=Aster%20Hero.png');
+                expect(desktopChar.thumb).toBe('/thumbnail?type=avatar&file=Aster%20Hero.png');
+                expect(desktopChar.original).toBe('/characters/Aster%20Hero.png');
+                expect(desktopChar.cssAvatar).toBe('url("/thumbnail?type=avatar&file=Aster%20Hero.png")');
+                expect(desktopChar.cssUrl).toBe('url("/thumbnail?type=avatar&file=Aster%20Hero.png")');
+                expect(desktopChar.cssThumb).toBe('url("/thumbnail?type=avatar&file=Aster%20Hero.png")');
+
+                const mobileChar = renderAndInspect({ name: 'Aster', is_user: false, is_system: false, mes: 'Hi' }, true);
+                expect(mobileChar.src).toBe('/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile');
+                expect(mobileChar.thumb).toBe('/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile');
+                expect(mobileChar.original).toBe('/characters/Aster%20Hero.png');
+                expect(mobileChar.cssAvatar).toBe('url("/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile")');
+
+                loaded.$('#chat .mes .avatar').first().trigger('click');
+                for (let i = 0; i < 40 && toggleZoomedAvatar.mock.calls.length < 1; i++) {
+                    await new Promise(resolve => setImmediate(resolve));
+                }
+                expect(toggleZoomedAvatar).toHaveBeenCalledWith({
+                    file: 'Aster Hero.png',
+                    src: '/characters/Aster%20Hero.png',
+                });
+
+                toggleZoomedAvatar.mockClear();
+                const mobileUser = renderAndInspect({ name: 'Tester', is_user: true, is_system: false, mes: 'Hello' }, true);
+                expect(mobileUser.src).toBe('/thumbnail?type=persona&file=user-default.png&preset=mobile');
+                expect(mobileUser.thumb).toBe('/thumbnail?type=persona&file=user-default.png&preset=mobile');
+                expect(mobileUser.original).toBe('/User%20Avatars/user-default.png');
+
+                loaded.$('#chat .mes .avatar').first().trigger('click');
+                for (let i = 0; i < 40 && toggleZoomedAvatar.mock.calls.length < 1; i++) {
+                    await new Promise(resolve => setImmediate(resolve));
+                }
+                expect(toggleZoomedAvatar).toHaveBeenCalledWith({
+                    file: 'user-default.png',
+                    src: '/User%20Avatars/user-default.png',
+                });
+            } finally {
+                loaded?.cleanup();
+            }
+        });
     });
 
-    test('avatar refresh cache busts both desktop and mobile thumbnail sources', () => {
-        const refreshSource = sourceBetween(
-            scriptSource,
-            'export async function refreshCharacterAvatar(avatarKey) {',
-            'export function buildAvatarList(',
-        );
+    test('avatar refresh cache busts both desktop and mobile thumbnail sources', async () => {
+        await withJsdomEnvironment(async () => {
+            const mobileState = { value: true };
+            const fetchMock = jest.fn(async () => ({
+                ok: true,
+                status: 200,
+                json: async () => ({}),
+                text: async () => '',
+            }));
+            const refreshDom = `
+                <div id="chat">
+                    <div class="mes" id="desktop-mes">
+                        <div class="avatar">
+                            <img id="desktop-img"
+                                src="/thumbnail?type=avatar&file=Aster%20Hero.png"
+                                data-thumbnail-src="/thumbnail?type=avatar&file=Aster%20Hero.png"
+                                data-original-src="/characters/Aster%20Hero.png" />
+                        </div>
+                    </div>
+                    <div class="mes" id="mobile-mes">
+                        <div class="avatar">
+                            <img id="mobile-img"
+                                src="/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile"
+                                data-thumbnail-src="/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile"
+                                data-original-src="/characters/Aster%20Hero.png" />
+                        </div>
+                    </div>
+                </div>
+                <img id="full-img" src="/characters/Aster%20Hero.png" />
+                <img id="other-img"
+                    src="/thumbnail?type=avatar&file=Other.png"
+                    data-thumbnail-src="/thumbnail?type=avatar&file=Other.png"
+                    data-original-src="/characters/Other.png" />
+            `;
 
-        expect(refreshSource).toContain('getMobileThumbnailUrl(\'avatar\', avatarKey)');
-        expect(refreshSource).toContain('img.getAttribute(\'data-original-src\')');
-        expect(refreshSource).toContain('img.setAttribute(\'data-original-src\', cacheBustedFullAvatarUrl);');
-        expect(refreshSource).toContain('thumbnailAvatar?.preset === \'mobile\'');
-        expect(refreshSource).toContain('img.setAttribute(\'src\', cacheBustedMobileThumbnailUrl);');
-        expect(refreshSource).toContain('img.setAttribute(\'src\', cacheBustedThumbnailUrl);');
+            let loaded = null;
+            try {
+                loaded = await importScriptModule({
+                    dom: refreshDom,
+                    fetch: fetchMock,
+                    mocks: {
+                        'scripts/RossAscends-mods.js': base => ({
+                            ...base,
+                            isMobile: () => mobileState.value,
+                        }),
+                    },
+                });
+
+                await loaded.script.refreshCharacterAvatar('Aster Hero.png');
+
+                expect(fetchMock).toHaveBeenCalledWith('/thumbnail?type=avatar&file=Aster%20Hero.png', { method: 'GET', cache: 'reload' });
+                expect(fetchMock).toHaveBeenCalledWith('/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile', { method: 'GET', cache: 'reload' });
+                expect(fetchMock).toHaveBeenCalledWith('/characters/Aster%20Hero.png', { method: 'GET', cache: 'reload' });
+
+                const desktopImg = document.getElementById('desktop-img');
+                expect(desktopImg.getAttribute('src')).toMatch(/^\/thumbnail\?type=avatar&file=Aster%20Hero\.png&t=\d+$/);
+                expect(desktopImg.getAttribute('data-thumbnail-src')).toMatch(/^\/thumbnail\?type=avatar&file=Aster%20Hero\.png&t=\d+$/);
+                expect(desktopImg.getAttribute('data-original-src')).toMatch(/^\/characters\/Aster%20Hero\.png\?t=\d+$/);
+
+                const mobileImg = document.getElementById('mobile-img');
+                expect(mobileImg.getAttribute('src')).toMatch(/^\/thumbnail\?type=avatar&file=Aster%20Hero\.png&preset=mobile&t=\d+$/);
+                expect(mobileImg.getAttribute('data-thumbnail-src')).toMatch(/^\/thumbnail\?type=avatar&file=Aster%20Hero\.png&preset=mobile&t=\d+$/);
+                expect(mobileImg.getAttribute('data-original-src')).toMatch(/^\/characters\/Aster%20Hero\.png\?t=\d+$/);
+
+                const fullImg = document.getElementById('full-img');
+                expect(fullImg.getAttribute('src')).toMatch(/^\/characters\/Aster%20Hero\.png\?t=\d+$/);
+
+                const otherImg = document.getElementById('other-img');
+                expect(otherImg.getAttribute('src')).toBe('/thumbnail?type=avatar&file=Other.png');
+                expect(otherImg.getAttribute('data-original-src')).toBe('/characters/Other.png');
+
+                const mobileMes = document.getElementById('mobile-mes');
+                expect(mobileMes.style.getPropertyValue('--sb-message-avatar')).toMatch(
+                    /^url\("\/thumbnail\?type=avatar&file=Aster%20Hero\.png&preset=mobile&t=\d+"\)$/,
+                );
+
+                mobileState.value = false;
+                await loaded.script.refreshCharacterAvatar('Aster Hero.png');
+                expect(mobileMes.style.getPropertyValue('--sb-message-avatar')).toMatch(
+                    /^url\("\/thumbnail\?type=avatar&file=Aster%20Hero\.png&t=\d+"\)$/,
+                );
+            } finally {
+                loaded?.cleanup();
+            }
+        });
     });
 
     test('desktop thumbnail defaults remain high quality', async () => {
@@ -119,6 +320,8 @@ describe('Android avatar resource budget', () => {
         expect(defaultConfig.thumbnails.dimensions.avatar).toEqual([864, 1280]);
         expect(defaultConfig.thumbnails.dimensions.persona).toEqual([864, 1280]);
 
+        const { setConfigFilePath: setFreshConfig } = await import('../src/util.js');
+        setFreshConfig(defaultConfigPath);
         const { getThumbnailDimensions } = await import('../src/endpoints/image-metadata.js');
         expect(getThumbnailDimensions().avatar).toEqual([864, 1280]);
         expect(getThumbnailDimensions().persona).toEqual([864, 1280]);
@@ -136,6 +339,8 @@ describe('Android avatar resource budget', () => {
         expect(defaultConfig.thumbnails.mobile.dimensions.avatar).toEqual([320, 480]);
         expect(defaultConfig.thumbnails.mobile.dimensions.persona).toEqual([320, 480]);
 
+        const { setConfigFilePath: setFreshConfig } = await import('../src/util.js');
+        setFreshConfig(defaultConfigPath);
         const { getThumbnailMobileDimensions } = await import('../src/endpoints/image-metadata.js');
         expect(getThumbnailMobileDimensions().avatar).toEqual([320, 480]);
         expect(getThumbnailMobileDimensions().persona).toEqual([320, 480]);
@@ -214,10 +419,40 @@ describe('Android avatar resource budget', () => {
         }
     });
 
-    test('client exposes a viewport-aware thumbnail URL helper', () => {
-        expect(scriptSource).toContain('export function getMobileThumbnailUrl(type, file, t = false)');
-        expect(scriptSource).toContain('export function getThumbnailUrlForViewport(type, file, t = false)');
-        expect(scriptSource).toContain('return isMobile() ? getMobileThumbnailUrl(type, file, t) : getThumbnailUrl(type, file, t);');
+    test('client exposes a viewport-aware thumbnail URL helper', async () => {
+        await withJsdomEnvironment(async () => {
+            const mobileState = { value: false };
+            let loaded = null;
+            try {
+                loaded = await importScriptModule({
+                    mocks: {
+                        'scripts/RossAscends-mods.js': base => ({
+                            ...base,
+                            isMobile: () => mobileState.value,
+                        }),
+                    },
+                });
+
+                expect(loaded.script.getMobileThumbnailUrl('avatar', 'Aster Hero.png'))
+                    .toBe('/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile');
+                expect(loaded.script.getMobileThumbnailUrl('persona', 'My Persona.png', true))
+                    .toMatch(/^\/thumbnail\?type=persona&file=My%20Persona\.png&preset=mobile&t=\d+$/);
+
+                mobileState.value = false;
+                expect(loaded.script.getThumbnailUrlForViewport('avatar', 'Aster Hero.png'))
+                    .toBe('/thumbnail?type=avatar&file=Aster%20Hero.png');
+                expect(loaded.script.getThumbnailUrlForViewport('avatar', 'Aster Hero.png', true))
+                    .toMatch(/^\/thumbnail\?type=avatar&file=Aster%20Hero\.png&t=\d+$/);
+
+                mobileState.value = true;
+                expect(loaded.script.getThumbnailUrlForViewport('avatar', 'Aster Hero.png'))
+                    .toBe('/thumbnail?type=avatar&file=Aster%20Hero.png&preset=mobile');
+                expect(loaded.script.getThumbnailUrlForViewport('persona', 'My Persona.png', true))
+                    .toMatch(/^\/thumbnail\?type=persona&file=My%20Persona\.png&preset=mobile&t=\d+$/);
+            } finally {
+                loaded?.cleanup();
+            }
+        });
     });
 
     test('cached thumbnails report their encoded image type instead of original filename extension', async () => {
