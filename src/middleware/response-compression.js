@@ -595,12 +595,34 @@ export function getDefaultStaticCompressionCache() {
 // Same pattern that `send` (behind `express.static`) uses to refuse a path that climbs out of the root.
 const PARENT_SEGMENT_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
-// `send` decodes `%2f` and `%5c` into path separators. The build and browsers write `/` and never need them, and
-// each one gives a file a second name that a check on the raw path does not recognise.
+// `send` decodes `%2f` and `%5c` into path separators, and Windows accepts literal `\`. The build and browsers
+// write `/` and never need them, and each one gives a file a second name that a check on the raw path misses.
 const ENCODED_SEPARATOR_RE = /%(?:2f|5c)/i;
+
+// On Windows NTFS, trailing dots/spaces and `:` stream suffixes (e.g. `::$DATA`) resolve to the underlying file
+// while changing the basename so hashed-asset filename matching misses it.
+const TRAILING_DOT_OR_SPACE_RE = /[. ]$/;
 
 const REFUSED_REQUEST = Object.freeze({ type: 'refused' });
 const DIRECTORY_REQUEST = Object.freeze({ type: 'directory' });
+
+/**
+ * Returns true when any segment of a relative path carries a Windows NTFS alias suffix
+ * (trailing dot, trailing space, or colon alternate-data-stream marker).
+ * @param {string} relativePath Relative static path
+ * @returns {boolean}
+ */
+export function hasUnsafeStaticPathSegment(relativePath) {
+    for (const segment of String(relativePath).split(/[\\/]/)) {
+        if (!segment || segment === '.') {
+            continue;
+        }
+        if (segment.includes(':') || TRAILING_DOT_OR_SPACE_RE.test(segment)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /**
  * Decides which file `express.static` with default options streams for a request path, by the same steps as `send`:
@@ -611,11 +633,11 @@ const DIRECTORY_REQUEST = Object.freeze({ type: 'directory' });
  * @param {string} requestPath Request path relative to the mount point, still percent-encoded
  * @returns {{ type: 'file', filePath: string } | { type: 'directory' } | { type: 'refused' }} `file`: the absolute path
  * that `send` streams. `directory`: `send` answers with an index file or a redirect, so the path names no file.
- * `refused`: `send` answers 400, 403 or 404, or the path holds an encoded `/` or `\`.
+ * `refused`: `send` answers 400, 403 or 404, or the path holds a backslash, an encoded `/` or `\`, or an NTFS alias segment.
  */
 export function resolveStaticRequest(rootDir, requestPath) {
     const rawPath = String(requestPath || '/');
-    if (ENCODED_SEPARATOR_RE.test(rawPath)) {
+    if (ENCODED_SEPARATOR_RE.test(rawPath) || rawPath.includes('\\')) {
         return REFUSED_REQUEST;
     }
 
@@ -626,7 +648,7 @@ export function resolveStaticRequest(rootDir, requestPath) {
         return REFUSED_REQUEST;
     }
 
-    if (decodedPath.includes('\0')) {
+    if (decodedPath.includes('\0') || decodedPath.includes('\\')) {
         return REFUSED_REQUEST;
     }
 
@@ -637,8 +659,12 @@ export function resolveStaticRequest(rootDir, requestPath) {
         return REFUSED_REQUEST;
     }
 
+    if (hasUnsafeStaticPathSegment(relativePath)) {
+        return REFUSED_REQUEST;
+    }
+
     // A trailing slash asks `send` for `<path>/index.html`, never for the file itself.
-    if (relativePath === '.' || relativePath.endsWith(path.sep)) {
+    if (relativePath === '.' || decodedPath.endsWith('/')) {
         return DIRECTORY_REQUEST;
     }
 

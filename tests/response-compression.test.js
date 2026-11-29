@@ -230,6 +230,10 @@ describe('resolveStaticRequest', () => {
         ['an upper-case encoded slash', '/sub%2Fb.css'],
         ['an encoded slash at the end', '/a.js%2F'],
         ['an encoded backslash', '/sub%5cb.css'],
+        ['a literal backslash separator', '/sub\\b.css'],
+        ['a trailing backslash on a file name', '/a.js\\'],
+        ['a doubled trailing backslash on a file name', '/a.js\\\\'],
+        ['a dot segment followed by a trailing backslash', '/a.js/.\\'],
         ['a null byte', '/a%00.js'],
         ['a malformed escape', '/%zz'],
         ['a lone percent sign', '/%'],
@@ -238,7 +242,19 @@ describe('resolveStaticRequest', () => {
         ['a dot file', '/.dot.js'],
         ['an encoded dot file', '/%2edot.js'],
         ['a dot file in a directory', '/sub/.dot.js'],
-    ])('refuses what send refuses, and encoded separators: %s', (_label, requestPath) => {
+        ['a trailing dot on a file name', '/a.js.'],
+        ['an encoded trailing dot on a file name', '/a.js%2e'],
+        ['multiple trailing dots on a file name', '/a.js...'],
+        ['a trailing space on a file name', '/a.js '],
+        ['an encoded trailing space on a file name', '/a.js%20'],
+        ['trailing mixed dots and spaces on a file name', '/a.js . '],
+        ['a trailing dot on a directory segment', '/sub./a.js'],
+        ['an encoded trailing space on a directory segment', '/sub%20/a.js'],
+        ['an NTFS alternate data stream', '/a.js::$DATA'],
+        ['an encoded NTFS alternate data stream', '/a.js%3a%3a$DATA'],
+        ['a named NTFS stream', '/a.js:zone.identifier'],
+        ['an NTFS stream on a directory segment', '/sub::$INDEX_ALLOCATION/a.js'],
+    ])('refuses what send refuses, encoded separators, and Windows NTFS aliases: %s', (_label, requestPath) => {
         expect(resolveStaticRequest(root, requestPath)).toEqual(refused);
     });
 
