@@ -47,6 +47,13 @@ module.exports = {
         'space-infix-ops': 'error',
         'no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],
         'no-cond-assign': 'error',
+        'no-restricted-syntax': [
+            'error',
+            {
+                selector: 'CallExpression[callee.property.name=\'waitForFunction\'] > :matches(ArrowFunctionExpression, FunctionExpression)[async=true]',
+                message: 'Do not pass an async predicate to waitForFunction(); use expect.poll() with page.evaluate() or wait on a synchronous predicate.',
+            },
+        ],
 
         // These rules should eventually be enabled.
         'no-async-promise-executor': 'off',

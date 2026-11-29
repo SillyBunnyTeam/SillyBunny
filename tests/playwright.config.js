@@ -2,13 +2,15 @@ import { defineConfig } from '@playwright/test';
 // SillyBunny: opt-in Chromium JS coverage collection for nightly client reach reporting.
 import { installE2eClientCoverage } from './e2e-client-coverage.js';
 // SillyBunny: by default the fork starts a managed server on a free port with an isolated account per worker.
-import { SUITE_IGNORE, getServerConfig } from './e2e-servers.js';
+import { ALLOW_MAINTAINER_SERVER_VARIABLE, MAINTAINER_DEFAULT_URL, SUITE_IGNORE, getServerConfig } from './e2e-servers.js';
 
 // SillyBunny: attaches page V8 coverage in worker processes only when SILLYBUNNY_E2E_COVERAGE_DIR is set.
 installE2eClientCoverage();
 
 const explicitBaseURL = process.env.SILLYBUNNY_TEST_BASE_URL || process.env.ST_BASE_URL || process.env.PLAYWRIGHT_BASE_URL;
-const baseURL = explicitBaseURL || 'http://127.0.0.1:4444';
+// SillyBunny: refuse implicit port 4444 fallback outside CI unless SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1 is set.
+const baseURL = explicitBaseURL
+    || (process.env.CI || process.env[ALLOW_MAINTAINER_SERVER_VARIABLE] === '1' ? MAINTAINER_DEFAULT_URL : undefined);
 // SillyBunny: Playwright imports this config again in each worker, and a worker reads its server and account here.
 const sillyBunny = await getServerConfig();
 
@@ -16,8 +18,11 @@ export default defineConfig({
     testMatch: '*.e2e.js',
     // SillyBunny: `foundation/` runs under playwright.foundation.config.js and `audit/` holds the opt-in audit specs, which run under playwright.audit.config.js; this suite runs neither.
     testIgnore: [...SUITE_IGNORE],
+    // SillyBunny: retry once on CI to surface flakes without hiding local regressions.
+    retries: process.env.CI ? 1 : 0,
     use: {
         baseURL,
+        // SillyBunny: retain traces on failure so CI and local triage can inspect failed runs.
         trace: 'retain-on-failure',
         video: 'retain-on-failure',
         screenshot: 'only-on-failure',

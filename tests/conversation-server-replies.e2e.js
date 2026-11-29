@@ -163,10 +163,13 @@ async function send(page, text) {
 
 /** Waits until the page has nothing to write, so that closing it asks no question. */
 async function settleWrites(page) {
-    await page.waitForFunction(async () => {
-        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
-        return !conversationData.hasPendingWrites();
-    }, null, { timeout: 30_000 });
+    await expect.poll(
+        () => page.evaluate(async () => {
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            return !conversationData.hasPendingWrites();
+        }),
+        { timeout: 30_000 },
+    ).toBe(true);
 }
 
 /**

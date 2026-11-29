@@ -14,13 +14,15 @@ export const SERVER_LIST_VARIABLE = 'SILLYBUNNY_TEST_SERVER_LIST';
 export const SEQUENTIAL_SPECS_VARIABLE = 'SILLYBUNNY_TEST_SEQUENTIAL_SPECS';
 export const STORAGE_STATE_VARIABLE = 'SILLYBUNNY_TEST_STORAGE_STATE';
 export const WORKER_HANDLE_VARIABLE = 'SILLYBUNNY_TEST_WORKER_HANDLE';
+export const ALLOW_MAINTAINER_SERVER_VARIABLE = 'SILLYBUNNY_ALLOW_MAINTAINER_SERVER';
 export const READY_MESSAGE = 'SillyBunny test servers are ready';
 export const DEFAULT_SERVER_COUNT = 1;
 export const DEFAULT_USER_HANDLE = 'default-user';
 export const STORAGE_DIRECTORY = '_e2e-storage';
+export const MAINTAINER_PORT = 4444;
+export const MAINTAINER_DEFAULT_URL = `http://127.0.0.1:${MAINTAINER_PORT}`;
 
 const BASE_URL_VARIABLES = ['SILLYBUNNY_TEST_BASE_URL', 'ST_BASE_URL', 'PLAYWRIGHT_BASE_URL'];
-const MAINTAINER_PORT = 4444;
 // A server handles its requests on one main thread. Against one server, more workers than this add timeouts
 // and no speed.
 const SINGLE_SERVER_WORKERS = 16;
@@ -383,6 +385,13 @@ export async function getServerConfig(env = process.env) {
             const hasExplicitBaseUrl = BASE_URL_VARIABLES.some(name => env[name]);
             if (parallelIndex === undefined && hasExplicitBaseUrl && env[SERVER_COUNT_VARIABLE] && env[SERVER_COUNT_VARIABLE] !== '0') {
                 console.warn(`${SERVER_COUNT_VARIABLE} has no effect, because a base URL variable names a server.`);
+            }
+            if (!hasExplicitBaseUrl && !env.CI && env[ALLOW_MAINTAINER_SERVER_VARIABLE] !== '1') {
+                throw new Error(
+                    `Refusing to fall back to ${MAINTAINER_DEFAULT_URL} outside CI when no managed test server is started. `
+                    + `Set SILLYBUNNY_TEST_BASE_URL (or ST_BASE_URL / PLAYWRIGHT_BASE_URL), unset ${SERVER_COUNT_VARIABLE}=0 to start a managed server, `
+                    + `or set ${ALLOW_MAINTAINER_SERVER_VARIABLE}=1 to target port ${MAINTAINER_PORT} explicitly.`,
+                );
             }
             return { workers: getDefaultWorkers(0, cpuCount), use: getUse(false), config: {} };
         }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 import {
     ACCOUNT_ISOLATION_VARIABLE,
+    ALLOW_MAINTAINER_SERVER_VARIABLE,
     DEFAULT_SERVER_COUNT,
     DEFAULT_USER_HANDLE,
+    MAINTAINER_DEFAULT_URL,
     READY_MESSAGE,
     SEQUENTIAL_SPECS_VARIABLE,
     SERVER_LIST_VARIABLE,
@@ -33,6 +35,11 @@ import {
     removeStorageDirectories,
     waitUntilFirstRunIsOver,
 } from './e2e-servers.js';
+import {
+    PRIMED_WORLD_INFO_ALERT_FLAGS,
+    parsePrimeCliArgs,
+    seedPrimedAccountStorageFlags,
+} from './e2e-servers-prime.js';
 
 const SERVERS = [
     { url: 'http://127.0.0.1:5001', port: 5001, dataRoot: '/tmp/sillybunny-test-data-a' },
@@ -41,6 +48,8 @@ const SERVERS = [
 ];
 
 const PLAYWRIGHT_CONFIG_ENV_VARS = [
+    'CI',
+    ALLOW_MAINTAINER_SERVER_VARIABLE,
     'SILLYBUNNY_TEST_BASE_URL',
     'ST_BASE_URL',
     'PLAYWRIGHT_BASE_URL',
@@ -238,8 +247,10 @@ describe('e2e servers', () => {
 
     test('leaves the base URL alone and starts nothing for one server that runs already', async () => {
         for (const env of [
-            { SILLYBUNNY_TEST_SERVERS: '8', SILLYBUNNY_TEST_BASE_URL: 'http://127.0.0.1:4444' },
-            { SILLYBUNNY_TEST_SERVERS: '0' },
+            { SILLYBUNNY_TEST_SERVERS: '8', SILLYBUNNY_TEST_BASE_URL: 'http://127.0.0.1:4555' },
+            { SILLYBUNNY_TEST_SERVERS: '0', SILLYBUNNY_TEST_BASE_URL: 'http://127.0.0.1:4555' },
+            { SILLYBUNNY_TEST_SERVERS: '0', CI: 'true' },
+            { SILLYBUNNY_TEST_SERVERS: '0', [ALLOW_MAINTAINER_SERVER_VARIABLE]: '1' },
         ]) {
             const config = await getServerConfig(env);
 
@@ -248,6 +259,16 @@ describe('e2e servers', () => {
             expect(config.workers).toBe(getDefaultWorkers(0, os.cpus().length));
             expect(env[SERVER_LIST_VARIABLE]).toBeUndefined();
         }
+    });
+
+    test('refuses the implicit port 4444 fallback outside CI unless explicitly opted in', async () => {
+        await expect(getServerConfig({ SILLYBUNNY_TEST_SERVERS: '0' })).rejects.toThrow('127.0.0.1:4444');
+        expect(() => parsePrimeCliArgs([], {})).toThrow('127.0.0.1:4444');
+
+        expect(parsePrimeCliArgs([], { CI: 'true' }).url).toBe(MAINTAINER_DEFAULT_URL);
+        expect(parsePrimeCliArgs([], { [ALLOW_MAINTAINER_SERVER_VARIABLE]: '1' }).url).toBe(MAINTAINER_DEFAULT_URL);
+        expect(parsePrimeCliArgs(['--url=http://127.0.0.1:4555'], {}).url).toBe('http://127.0.0.1:4555');
+        expect(parsePrimeCliArgs([], { SILLYBUNNY_TEST_BASE_URL: 'http://127.0.0.1:4555' }).url).toBe('http://127.0.0.1:4555');
     });
 
     test('routes a worker to its server and isolated account storage state', async () => {
@@ -385,12 +406,12 @@ describe('e2e servers', () => {
             delete process.env[name];
         }
         try {
-            jest.resetModules();
             const { default: baseConfig } = await import('./playwright.config.js');
             const { default: webkitConfig } = await import('./playwright.webkit.config.js');
             const { default: firefoxConfig } = await import('./playwright.firefox.config.js');
 
             for (const config of [baseConfig, webkitConfig, firefoxConfig]) {
+                expect(config.retries).toBe(0);
                 expect(config.use.trace).toBe('retain-on-failure');
                 expect(config.use.video).toBe('retain-on-failure');
                 expect(config.use.screenshot).toBe('only-on-failure');
@@ -398,6 +419,30 @@ describe('e2e servers', () => {
                 expect(config.globalSetup).toContain('e2e-servers-prime.js');
                 expect(config.globalTeardown).toContain('e2e-servers-teardown.js');
             }
+
+            const configUrl = new URL('./playwright.config.js', import.meta.url).href;
+            const childEnv = { ...process.env };
+            for (const name of PLAYWRIGHT_CONFIG_ENV_VARS) {
+                delete childEnv[name];
+            }
+            const ciResult = spawnSync(
+                process.execPath,
+                ['--input-type=module', '-e', `const { default: cfg } = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify({ retries: cfg.retries, baseURL: cfg.use?.baseURL ?? null }));`],
+                { env: { ...childEnv, CI: 'true', SILLYBUNNY_TEST_SERVERS: '0' }, encoding: 'utf8', timeout: 15_000 },
+            );
+            expect(ciResult.status).toBe(0);
+            expect(JSON.parse(ciResult.stdout.trim())).toEqual({
+                retries: 1,
+                baseURL: MAINTAINER_DEFAULT_URL,
+            });
+
+            const localRefusal = spawnSync(
+                process.execPath,
+                ['--input-type=module', '-e', `await import(${JSON.stringify(configUrl)});`],
+                { env: { ...childEnv, SILLYBUNNY_TEST_SERVERS: '0' }, encoding: 'utf8', timeout: 15_000 },
+            );
+            expect(localRefusal.status).not.toBe(0);
+            expect(localRefusal.stderr).toContain(MAINTAINER_DEFAULT_URL);
         } finally {
             const createdServers = process.env[SERVER_LIST_VARIABLE]
                 ? JSON.parse(process.env[SERVER_LIST_VARIABLE])
@@ -471,6 +516,39 @@ describe('e2e servers', () => {
             store(JSON.stringify({ firstRun: true }));
 
             await expect(waitUntilFirstRunIsOver(dataRoot, { timeoutMs: 30, intervalMs: 5 })).rejects.toThrow(settingsFile);
+        });
+
+        test('seeds bundled World Info alert flags into accountStorage without clobbering existing settings', () => {
+            store(JSON.stringify({
+                firstRun: false,
+                theme: 'Libadwaita Dark',
+                accountStorage: { WelcomePage_ShowAtStartup: 'false', existingFlag: 'keep' },
+            }));
+
+            expect(seedPrimedAccountStorageFlags(dataRoot)).toBe(true);
+            const seeded = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+            expect(seeded.firstRun).toBe(false);
+            expect(seeded.theme).toBe('Libadwaita Dark');
+            expect(seeded.accountStorage.WelcomePage_ShowAtStartup).toBe('false');
+            expect(seeded.accountStorage.existingFlag).toBe('keep');
+            for (const flag of PRIMED_WORLD_INFO_ALERT_FLAGS) {
+                expect(seeded.accountStorage[flag]).toBe('true');
+            }
+            expect(PRIMED_WORLD_INFO_ALERT_FLAGS).toEqual([
+                'AlertWI_default_AssistantNahida.png',
+                'AlertWI_default_AssistantReisen.png',
+                'AlertWI_default_AssistantTewi.png',
+                'AlertWI_default_Seraphina.png',
+                'AlertWI_default_SillyBunnyGuide.png',
+            ]);
+            expect(seedPrimedAccountStorageFlags(dataRoot)).toBe(false);
+
+            store(JSON.stringify({ firstRun: false }), 'worker-0');
+            expect(seedPrimedAccountStorageFlags(dataRoot, 'worker-0')).toBe(true);
+            const workerSeeded = JSON.parse(fs.readFileSync(path.join(dataRoot, 'worker-0', 'settings.json'), 'utf8'));
+            for (const flag of PRIMED_WORLD_INFO_ALERT_FLAGS) {
+                expect(workerSeeded.accountStorage[flag]).toBe('true');
+            }
         });
     });
 });

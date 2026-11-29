@@ -5,7 +5,10 @@ import { chromium, firefox, webkit, request as playwrightRequest } from '@playwr
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { fetchRestartCacheClearCookies } from './helpers/restart-cache-clear-seed.js';
 import {
+    ALLOW_MAINTAINER_SERVER_VARIABLE,
     DEFAULT_USER_HANDLE,
+    MAINTAINER_DEFAULT_URL,
+    MAINTAINER_PORT,
     SERVER_LIST_VARIABLE,
     STORAGE_DIRECTORY,
     getWorkerAccountHandle,
@@ -17,6 +20,13 @@ import {
 
 const LAUNCHERS = { chromium, firefox, webkit };
 const PRIMED_SUBDIRECTORIES = ['InChatAgents', 'InChatAgentGroups'];
+export const PRIMED_WORLD_INFO_ALERT_FLAGS = Object.freeze([
+    'AlertWI_default_AssistantNahida.png',
+    'AlertWI_default_AssistantReisen.png',
+    'AlertWI_default_AssistantTewi.png',
+    'AlertWI_default_Seraphina.png',
+    'AlertWI_default_SillyBunnyGuide.png',
+]);
 const currentFile = fileURLToPath(import.meta.url);
 const repositoryDirectory = path.resolve(path.dirname(currentFile), '..');
 
@@ -74,6 +84,33 @@ async function loginAccount(baseURL, handle) {
         await client.dispose();
         throw error;
     }
+}
+
+/**
+ * Marks bundled character World Info alerts as seen in settings.json so embedded lorebook popups do not block specs.
+ * @param {string} dataRoot
+ * @param {string} [handle]
+ * @returns {boolean} True when settings.json was updated
+ */
+export function seedPrimedAccountStorageFlags(dataRoot, handle = DEFAULT_USER_HANDLE) {
+    const settingsPath = path.join(dataRoot, handle, 'settings.json');
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    const accountStorage = settings.accountStorage && typeof settings.accountStorage === 'object' && !Array.isArray(settings.accountStorage)
+        ? settings.accountStorage
+        : {};
+    let changed = settings.accountStorage !== accountStorage;
+    for (const flag of PRIMED_WORLD_INFO_ALERT_FLAGS) {
+        if (accountStorage[flag] !== 'true') {
+            accountStorage[flag] = 'true';
+            changed = true;
+        }
+    }
+    if (!changed) {
+        return false;
+    }
+    settings.accountStorage = accountStorage;
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 4));
+    return true;
 }
 
 /**
@@ -143,6 +180,8 @@ export async function primeServerList(servers, browserName = 'chromium', options
                     }
                 }
 
+                seedPrimedAccountStorageFlags(dataRoot);
+
                 if (!writeStorageState) {
                     return;
                 }
@@ -208,7 +247,7 @@ export default async function primeServers(config) {
  */
 export function parsePrimeCliArgs(argv, env = process.env) {
     let browserName = 'chromium';
-    let url = env.SILLYBUNNY_TEST_BASE_URL || env.ST_BASE_URL || env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4444';
+    let url = env.SILLYBUNNY_TEST_BASE_URL || env.ST_BASE_URL || env.PLAYWRIGHT_BASE_URL || '';
     let dataRoot = path.join(repositoryDirectory, 'data');
 
     for (const arg of argv) {
@@ -224,6 +263,16 @@ export function parsePrimeCliArgs(argv, env = process.env) {
     }
 
     resolvePrimeBrowser(browserName);
+    if (!url) {
+        if (!env.CI && env[ALLOW_MAINTAINER_SERVER_VARIABLE] !== '1') {
+            throw new Error(
+                `Refusing to default to ${MAINTAINER_DEFAULT_URL} outside CI. `
+                + 'Pass --url=<url>, set SILLYBUNNY_TEST_BASE_URL (or ST_BASE_URL / PLAYWRIGHT_BASE_URL), '
+                + `or set ${ALLOW_MAINTAINER_SERVER_VARIABLE}=1 to target port ${MAINTAINER_PORT} explicitly.`,
+            );
+        }
+        url = MAINTAINER_DEFAULT_URL;
+    }
     return { browserName, url, dataRoot };
 }
 
