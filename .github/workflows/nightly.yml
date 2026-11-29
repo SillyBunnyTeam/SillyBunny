@@ -46,6 +46,10 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(gh api "repos/$REPOSITORY/commits/staging" --jq .sha)
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$sha"; then
+            echo "Unexpected commit SHA for staging: $sha" >&2
+            exit 1
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           state=$(gh api "repos/$REPOSITORY/commits/$sha/statuses" --jq "[.[] | select(.context == \"$NIGHTLY_STATUS_CONTEXT\")][0].state // \"\"")
           if [ "$FORCE" != "true" ] && [ "$state" = "success" ]; then
@@ -70,7 +74,24 @@ jobs:
       - name: Checkout staging
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -171,8 +192,8 @@ jobs:
           if [ -f scripts/report-e2e-client-coverage.js ] && [ -d "$SILLYBUNNY_E2E_COVERAGE_DIR" ] && [ -n "$(ls -A "$SILLYBUNNY_E2E_COVERAGE_DIR" 2>/dev/null)" ]; then
             node scripts/report-e2e-client-coverage.js \
               --dir "$SILLYBUNNY_E2E_COVERAGE_DIR" \
-              --json-out "${{ runner.temp }}/e2e-client-coverage/report.json" \
-              --markdown-out "${{ runner.temp }}/e2e-client-coverage/report.md"
+              --json-out "$RUNNER_TEMP/e2e-client-coverage/report.json" \
+              --markdown-out "$RUNNER_TEMP/e2e-client-coverage/report.md"
           else
             echo 'No e2e client coverage files were produced.'
           fi
@@ -224,7 +245,24 @@ jobs:
       - name: Checkout staging
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -302,7 +340,24 @@ jobs:
       - name: Checkout staging
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
