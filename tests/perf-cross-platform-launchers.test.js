@@ -1326,4 +1326,50 @@ describeShell('POSIX shell warm-boot fast-stamp and self-update execution', () =
         expect(brokenStat.status).toBe(0);
         expect(brokenStat.stdout).toBe('STAMP=');
     });
+
+    test('scripts/self-update.sh names a tracked branch that is gone instead of fetching @{upstream}', () => {
+        const { cloneDir } = createSelfUpdateFixture();
+        fs.mkdirSync(path.join(cloneDir, 'scripts'), { recursive: true });
+        fs.copyFileSync(selfUpdateShPath, path.join(cloneDir, 'scripts', 'self-update.sh'));
+        git(cloneDir, 'add', 'scripts/self-update.sh');
+        git(cloneDir, 'commit', '--quiet', '-m', 'add self-update.sh');
+        git(cloneDir, 'push', '--quiet', 'origin', 'release');
+
+        git(cloneDir, 'checkout', '--quiet', '-b', 'topic');
+        git(cloneDir, 'push', '--quiet', '-u', 'origin', 'topic');
+        git(cloneDir, 'push', '--quiet', 'origin', '--delete', 'topic');
+
+        const runShUpdate = (args = []) => spawnSync(
+            bashExecutable,
+            [toPosixShellPath(bashExecutable, path.join(cloneDir, 'scripts', 'self-update.sh')), ...args],
+            {
+                cwd: cloneDir,
+                env: makeGitEnv(),
+                encoding: 'utf8',
+                windowsHide: true,
+            },
+        );
+        const goneMessage = 'branch \'topic\' tracks \'origin/topic\', which was not found. Run \'git fetch origin\' and try again. If the branch was deleted from \'origin\', run \'git switch release\' to update from the release branch instead.';
+
+        const required = runShUpdate();
+        expect(required.status).toBe(1);
+        expect(required.stderr).toContain(`Self-update failed: ${goneMessage}`);
+        expect(required.stdout).not.toContain('@{upstream}');
+        expect(required.stderr).not.toContain('@{upstream}');
+
+        const optional = runShUpdate(['--optional']);
+        expect(optional.status).toBe(0);
+        expect(optional.stderr).toContain(`Skipping self-update: ${goneMessage}`);
+
+        git(cloneDir, 'switch', '--quiet', 'release');
+        const afterSwitch = runShUpdate();
+        expect(afterSwitch.status).toBe(0);
+        expect(afterSwitch.stdout).toContain('Checking for updates on origin/release...');
+        expect(afterSwitch.stdout).toContain('SillyBunny is already up to date.');
+
+        git(cloneDir, 'checkout', '--quiet', '-b', 'untracked-local-branch');
+        const noUpstream = runShUpdate();
+        expect(noUpstream.status).toBe(1);
+        expect(noUpstream.stderr).toContain('Self-update failed: branch \'untracked-local-branch\' does not have an upstream configured.');
+    });
 });

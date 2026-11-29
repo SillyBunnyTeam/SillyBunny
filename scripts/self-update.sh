@@ -126,8 +126,14 @@ if [[ -z "$current_branch" ]]; then
     fi
 fi
 
-upstream_ref="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
-if [[ -z "$upstream_ref" ]]; then
+# rev-parse prints the literal '@{upstream}' and exits non-zero when the tracked
+# remote branch is missing, so the output alone cannot show a failure.
+if ! upstream_ref="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null)" || [[ -z "$upstream_ref" ]]; then
+    gone_upstream="$(git for-each-ref --format='%(upstream:short)' "refs/heads/$current_branch" 2>/dev/null || true)"
+    gone_remote="$(git config --get "branch.$current_branch.remote" 2>/dev/null || true)"
+    if [[ -n "$gone_upstream" && -n "$gone_remote" && "$gone_remote" != "." ]]; then
+        finish_early "branch '$current_branch' tracks '$gone_upstream', which was not found. Run 'git fetch $gone_remote' and try again. If the branch was deleted from '$gone_remote', run 'git switch release' to update from the release branch instead."
+    fi
     finish_early "branch '$current_branch' does not have an upstream configured."
 fi
 
