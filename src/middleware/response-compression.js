@@ -910,9 +910,16 @@ export function shouldCompressResponse(request, response) {
  * @param {object} [options]
  * @param {number} [options.threshold] Minimum payload byte length to compress
  * @param {number} [options.level] zstd compression level
+ * @param {((level: number) => import('node:stream').Transform) | null} [options.createStream] Optional streaming compressor override
+ * @param {(input: Buffer, level?: number) => Promise<Buffer>} [options.compressBuffer] Optional async buffer compressor override
  * @returns {import('express').RequestHandler}
  */
-function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_COMPRESSION_THRESHOLD_BYTES, level = DEFAULT_ZSTD_LEVEL } = {}) {
+export function createZstdResponseMiddleware(fallbackMiddleware, {
+    threshold = DEFAULT_COMPRESSION_THRESHOLD_BYTES,
+    level = DEFAULT_ZSTD_LEVEL,
+    createStream = typeof zlib.createZstdCompress === 'function' ? createZstdStream : null,
+    compressBuffer = compressZstdBuffer,
+} = {}) {
     return function responseCompressionMiddleware(request, response, next) {
         if (request.method === 'HEAD' || negotiateCompressionEncoding(request.headers?.['accept-encoding']) !== 'zstd') {
             return fallbackMiddleware(request, response, next);
@@ -927,12 +934,16 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
         let passthrough = false;
         let zstdStream = null;
         let bufferedChunks = null;
+        let endRequested = false;
         let streamEnded = false;
         let upstreamWaitingForDrain = false;
         let downstreamPaused = false;
         let emittingUpstreamDrain = false;
 
         const canCompress = (sizeHint, isFinalSingleShot) => {
+            if (response.headersSent || response.destroyed || response.writableEnded) {
+                return false;
+            }
             if (response.statusCode < 200 || response.statusCode === 204 || response.statusCode === 304) {
                 return false;
             }
@@ -961,21 +972,41 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
             }
         };
 
-        const initStreamingZstd = () => {
-            appendVaryAcceptEncoding(response);
-            response.removeHeader('Content-Length');
-            response.setHeader('Content-Encoding', 'zstd');
+        // Once Content-Encoding: zstd headers are on the wire, ending normally writes a clean chunked EOF
+        // and delivers a truncated or corrupt payload; destroying the socket signals premature truncation.
+        const abortResponse = () => {
+            if (response.socket && !response.socket.destroyed) {
+                response.socket.destroy();
+            }
+            if (!response.destroyed) {
+                response.destroy();
+            }
+        };
 
-            if (typeof zlib.createZstdCompress === 'function') {
-                zstdStream = createZstdStream(level);
+        const initStreamingZstd = () => {
+            if (typeof createStream === 'function') {
+                let stream;
+                try {
+                    stream = createStream(level);
+                } catch {
+                    passthrough = true;
+                    return;
+                }
+                appendVaryAcceptEncoding(response);
+                response.removeHeader('Content-Length');
+                response.setHeader('Content-Encoding', 'zstd');
+                zstdStream = stream;
                 zstdStream.on('data', compressedChunk => {
+                    if (streamEnded || response.destroyed || response.writableEnded) {
+                        return;
+                    }
                     if (origWrite.call(response, compressedChunk) === false) {
                         downstreamPaused = true;
                         zstdStream.pause();
                     }
                 });
                 zstdStream.on('drain', () => {
-                    if (!upstreamWaitingForDrain) {
+                    if (!upstreamWaitingForDrain || streamEnded || response.destroyed) {
                         return;
                     }
                     upstreamWaitingForDrain = false;
@@ -987,17 +1018,37 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     }
                 });
                 zstdStream.on('end', () => {
+                    if (streamEnded || response.destroyed || response.writableEnded) {
+                        return;
+                    }
                     streamEnded = true;
                     origEnd.call(response);
                 });
                 zstdStream.on('error', () => {
-                    streamEnded = true;
-                    if (!response.writableEnded) {
-                        origEnd.call(response);
+                    if (streamEnded) {
+                        return;
                     }
+                    streamEnded = true;
+                    if (!zstdStream.destroyed) {
+                        zstdStream.destroy();
+                    }
+                    if (response.destroyed || response.writableEnded) {
+                        return;
+                    }
+                    if (response.headersSent) {
+                        abortResponse();
+                        return;
+                    }
+                    response.removeHeader('Content-Encoding');
+                    response.removeHeader('Content-Length');
+                    response.removeHeader('ETag');
+                    response.removeHeader('Last-Modified');
+                    response.setHeader('Cache-Control', 'no-store');
+                    response.statusCode = 500;
+                    origEnd.call(response);
                 });
                 response.on('drain', () => {
-                    if (emittingUpstreamDrain || !downstreamPaused) {
+                    if (emittingUpstreamDrain || !downstreamPaused || streamEnded || response.destroyed) {
                         return;
                     }
                     downstreamPaused = false;
@@ -1005,11 +1056,18 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 });
                 response.on('close', cleanupStream);
             } else {
+                appendVaryAcceptEncoding(response);
+                response.removeHeader('Content-Length');
+                response.setHeader('Content-Encoding', 'zstd');
                 bufferedChunks = [];
             }
         };
 
         response.writeHead = function zstdWriteHead(statusCode, reasonPhrase, headers) {
+            if (response.destroyed || response.writableEnded) {
+                return this;
+            }
+
             let headerArg = headers;
             let reasonArg = reasonPhrase;
             if (reasonPhrase && typeof reasonPhrase === 'object') {
@@ -1067,12 +1125,28 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 return origWrite.call(this, chunk, encoding, callback);
             }
 
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                const cb = typeof encoding === 'function' ? encoding : callback;
+                if (typeof cb === 'function') {
+                    cb();
+                }
+                return false;
+            }
+
             if (zstdStream) {
                 const canContinue = zstdStream.write(chunk, encoding, callback);
                 if (!canContinue) {
                     upstreamWaitingForDrain = true;
                 }
                 return canContinue;
+            }
+
+            if (!bufferedChunks) {
+                const cb = typeof encoding === 'function' ? encoding : callback;
+                if (typeof cb === 'function') {
+                    cb();
+                }
+                return false;
             }
 
             if (chunk) {
@@ -1111,13 +1185,15 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     return origEnd.call(this, chunk, encoding, callback);
                 }
 
+                endRequested = true;
                 appendVaryAcceptEncoding(response);
                 response.removeHeader('Content-Length');
                 response.setHeader('Content-Encoding', 'zstd');
 
-                compressZstdBuffer(payload, level)
+                Promise.resolve()
+                    .then(() => compressBuffer(payload, level))
                     .then(compressed => {
-                        if (response.destroyed) {
+                        if (response.destroyed || response.writableEnded) {
                             actualCallback?.();
                             return;
                         }
@@ -1125,13 +1201,17 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                         origEnd.call(this, actualCallback);
                     })
                     .catch(() => {
-                        if (response.destroyed) {
+                        if (response.destroyed || response.writableEnded) {
                             actualCallback?.();
                             return;
                         }
-                        if (!response.headersSent) {
-                            response.removeHeader('Content-Encoding');
+                        if (response.headersSent) {
+                            abortResponse();
+                            actualCallback?.();
+                            return;
                         }
+                        response.removeHeader('Content-Encoding');
+                        response.removeHeader('Content-Length');
                         origEnd.call(this, payload, actualCallback);
                     });
                 return this;
@@ -1140,6 +1220,13 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
             if (passthrough) {
                 return origEnd.call(this, chunk, encoding, callback);
             }
+
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                actualCallback?.();
+                return this;
+            }
+
+            endRequested = true;
 
             if (zstdStream) {
                 if (actualCallback) {
@@ -1153,13 +1240,20 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 return this;
             }
 
+            if (!bufferedChunks) {
+                actualCallback?.();
+                return this;
+            }
+
             if (actualChunk !== undefined && actualChunk !== null) {
                 bufferedChunks.push(toBuffer(actualChunk, actualEncoding));
             }
             const combined = Buffer.concat(bufferedChunks);
-            compressZstdBuffer(combined, level)
+            bufferedChunks = null;
+            Promise.resolve()
+                .then(() => compressBuffer(combined, level))
                 .then(compressed => {
-                    if (response.destroyed) {
+                    if (response.destroyed || response.writableEnded) {
                         actualCallback?.();
                         return;
                     }
@@ -1167,14 +1261,26 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     origEnd.call(this, actualCallback);
                 })
                 .catch(() => {
-                    if (!response.destroyed) {
-                        origEnd.call(this, actualCallback);
+                    if (response.destroyed || response.writableEnded) {
+                        actualCallback?.();
+                        return;
                     }
+                    if (response.headersSent) {
+                        abortResponse();
+                        actualCallback?.();
+                        return;
+                    }
+                    response.removeHeader('Content-Encoding');
+                    response.removeHeader('Content-Length');
+                    origEnd.call(this, combined, actualCallback);
                 });
             return this;
         };
 
         response.flush = function zstdFlush() {
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                return;
+            }
             if (zstdStream && typeof zstdStream.flush === 'function') {
                 zstdStream.flush();
                 return;
