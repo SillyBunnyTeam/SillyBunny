@@ -8,7 +8,12 @@ const QIG_MODULE = '../public/scripts/extensions/quick-image-gen/index.js';
 const LEGACY_QUESTION = 'legacy browser-only settings';
 const POPUP_TYPE = { TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 };
 const POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
-const EVENT_TYPES = { SETTINGS_UPDATED: 'settings_updated', MESSAGE_RECEIVED: 'message_received', CHAT_CHANGED: 'chat_changed' };
+const EVENT_TYPES = {
+    SETTINGS_LOADED: 'settings_loaded',
+    SETTINGS_UPDATED: 'settings_updated',
+    MESSAGE_RECEIVED: 'message_received',
+    CHAT_CHANGED: 'chat_changed',
+};
 const HOST_STUB_MODULES = ['world-info.js', 'openai.js', 'utils.js', 'RossAscends-mods.js'];
 const CACHE_ID_KEY = 'qig_sync_cache_id';
 const CLAIM_KEY = 'qig_sync_cache_id_unconfirmed';
@@ -64,21 +69,36 @@ function seedLegacyProfile(profile) {
  * that goes through stores the settings and then emits SETTINGS_UPDATED, as the host does.
  * `inSession` runs after QIG's initialization, for host actions later in the same page load.
  */
-async function boot(profile, server, { settingsReady = false, legacyAnswer = 'cancel', userHandle = 'default-user', inSession = null } = {}) {
+async function boot(profile, server, {
+    settingsReady = false,
+    exposeSettingsReady = false,
+    failSave = false,
+    legacyAnswer = 'cancel',
+    userHandle = 'default-user',
+    inSession = null,
+    afterDeactivate = null,
+} = {}) {
     jest.resetModules();
     const extensionSettings = JSON.parse(JSON.stringify(server.settings.extension_settings));
     const eventSource = createEventSource();
     let hostReady = settingsReady;
     const questions = [];
     const ready = [];
+    const toasts = {
+        warning: jest.fn(),
+        error: jest.fn(),
+        info: jest.fn(),
+        success: jest.fn(),
+    };
     globalThis.localStorage = profile;
+    globalThis.toastr = toasts;
     globalThis.jQuery = callback => { ready.push(callback); };
     globalThis.fetch = jest.fn(async (url) => url === '/api/settings/get'
         ? Response.json({ settings: JSON.stringify(server.settings) })
         : new Response('', { status: 404 }));
 
     const saveSettings = jest.fn(async () => {
-        if (!hostReady) return;
+        if (!hostReady || failSave) return;
         server.settings = { ...server.settings, extension_settings: JSON.parse(JSON.stringify(extensionSettings)) };
         await eventSource.emit(EVENT_TYPES.SETTINGS_UPDATED);
     });
@@ -86,7 +106,7 @@ async function boot(profile, server, { settingsReady = false, legacyAnswer = 'ca
         extension_settings: extensionSettings,
         getContext: () => ({}),
     }));
-    jest.unstable_mockModule('../public/script.js', () => ({
+    const scriptMock = {
         saveSettings,
         saveSettingsDebounced: jest.fn(),
         generateQuietPrompt: jest.fn(),
@@ -97,7 +117,14 @@ async function boot(profile, server, { settingsReady = false, legacyAnswer = 'ca
         getRequestHeaders: () => ({}),
         eventSource,
         event_types: EVENT_TYPES,
-    }));
+    };
+    if (exposeSettingsReady) {
+        Object.defineProperty(scriptMock, 'settingsReady', {
+            enumerable: true,
+            get: () => hostReady,
+        });
+    }
+    jest.unstable_mockModule('../public/script.js', () => scriptMock);
     jest.unstable_mockModule('../public/scripts/popup.js', () => ({
         POPUP_TYPE,
         POPUP_RESULT,
@@ -123,17 +150,25 @@ async function boot(profile, server, { settingsReady = false, legacyAnswer = 'ca
     // Initialization stops at the UI, which this host does not provide. The settings
     // load and its first synchronization have finished by then.
     await qig.ensureQuickImageGenReady(0).catch(() => {});
-    await inSession?.({
+    const hostActions = {
         save: saveSettings,
         answerWelcome: () => {
             hostReady = true;
             return saveSettings();
         },
+        finishWelcome: async () => {
+            hostReady = true;
+            await eventSource.emit(EVENT_TYPES.SETTINGS_LOADED);
+        },
+        emitSettingsLoaded: () => eventSource.emit(EVENT_TYPES.SETTINGS_LOADED),
         emitSettingsUpdated: () => eventSource.emit(EVENT_TYPES.SETTINGS_UPDATED),
-    });
+    };
+    await inSession?.(hostActions);
     await new Promise(resolve => setTimeout(resolve, 0));
     qig.deactivate();
-    return { questions: questions.length, settings: extensionSettings['quick-image-gen'] };
+    await afterDeactivate?.(hostActions);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return { questions: questions.length, settings: extensionSettings['quick-image-gen'], toasts, saveSettings };
 }
 
 describe('Quick Image Gen legacy import question', () => {
@@ -155,7 +190,7 @@ describe('Quick Image Gen legacy import question', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
-        for (const name of ['window', 'addEventListener', 'removeEventListener', 'document', 'localStorage', 'jQuery', 'fetch']) {
+        for (const name of ['window', 'addEventListener', 'removeEventListener', 'document', 'localStorage', 'toastr', 'jQuery', 'fetch']) {
             delete globalThis[name];
         }
     });
@@ -409,5 +444,61 @@ describe('Quick Image Gen legacy import question', () => {
             },
         });
         expect(readbacksAfterBoot).toBe(0);
+    });
+
+    test('defers initial sync without warning toasts while settingsReady is false, then completes sync on SETTINGS_LOADED', async () => {
+        const profile = new MemoryStorage();
+        const server = createServer();
+        let warningsDuringWelcome = null;
+        let savesDuringWelcome = null;
+        const result = await boot(profile, server, {
+            settingsReady: false,
+            exposeSettingsReady: true,
+            inSession: async (host) => {
+                warningsDuringWelcome = globalThis.toastr.warning.mock.calls.length;
+                savesDuringWelcome = host.save.mock.calls.length;
+                expect(profile.getItem(CACHE_ID_KEY)).toBeNull();
+                expect(profile.getItem(CLAIM_KEY)).not.toBeNull();
+                await host.finishWelcome();
+                for (let index = 0; index < 10 && !profile.getItem(CACHE_ID_KEY); index++) {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+            },
+        });
+        expect(warningsDuringWelcome).toBe(0);
+        expect(savesDuringWelcome).toBe(0);
+        expect(result.toasts.warning).not.toHaveBeenCalled();
+        expect(serverQig(server)._syncCacheId).toBe(result.settings._syncCacheId);
+        expect(serverQig(server)._backupConfigurations).toHaveLength(3);
+        expect(profile.getItem(CACHE_ID_KEY)).toBe(result.settings._syncCacheId);
+        expect(profile.getItem(CLAIM_KEY)).toBeNull();
+        expect(profile.getItem('qig_sync_pending:qig_configurations')).toBeNull();
+    });
+
+    test('still warns on a genuine initial sync failure when settingsReady is true, without firing the gallery persistence warning on boot', async () => {
+        const profile = new MemoryStorage();
+        const server = createServer();
+        const result = await boot(profile, server, {
+            settingsReady: true,
+            exposeSettingsReady: true,
+            failSave: true,
+        });
+        const warningMessages = result.toasts.warning.mock.calls.map(([message]) => String(message));
+        expect(warningMessages).toContain('Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.');
+        expect(warningMessages.some(message => message.includes('Image is available for this session'))).toBe(false);
+    });
+
+    test('does not run deferred initial sync after deactivate()', async () => {
+        const profile = new MemoryStorage();
+        const server = createServer();
+        const result = await boot(profile, server, {
+            settingsReady: false,
+            exposeSettingsReady: true,
+            afterDeactivate: async (host) => {
+                await host.finishWelcome();
+            },
+        });
+        expect(result.saveSettings).not.toHaveBeenCalled();
+        expect(serverQig(server)).toBeUndefined();
     });
 });

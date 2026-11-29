@@ -1420,10 +1420,21 @@ async function confirmSyncCacheIdSaved(expectedId) {
 }
 
 let unconfirmedClaimLifecycle = null;
+let deferredInitialSyncLifecycle = null;
+let deferredInitialSyncInFlight = false;
+let deferredInitialSyncGeneration = 0;
 
 function disposeUnconfirmedClaimListener() {
     unconfirmedClaimLifecycle?.dispose();
     unconfirmedClaimLifecycle = null;
+}
+
+function disposeDeferredInitialSyncListener({ invalidate = false } = {}) {
+    if (invalidate) {
+        deferredInitialSyncGeneration += 1;
+    }
+    deferredInitialSyncLifecycle?.dispose();
+    deferredInitialSyncLifecycle = null;
 }
 
 function clearConfirmedUnconfirmedClaim(id) {
@@ -1467,11 +1478,84 @@ function removeUnconfirmedClaimWhenSaved(id) {
     const lifecycle = createLifecycleScope();
     unconfirmedClaimLifecycle = lifecycle;
     lifecycle.subscribe(hostScriptModule?.eventSource, hostScriptModule?.event_types?.SETTINGS_UPDATED, () => {
+        if (deferredInitialSyncInFlight) return;
         // SETTINGS_UPDATED has no payload and can belong to a save that started before the claim.
         void confirmSyncCacheIdSaved(id).then((confirmed) => {
             if (!confirmed) return;
             clearConfirmedUnconfirmedClaim(id);
         }).catch(() => { /* the next settings save checks again */ });
+    });
+}
+
+// SillyBunny divergence: while the host skips settings saves during first-run onboarding
+// (settingsReady === false), defer the initial flush until SETTINGS_LOADED so boot does not
+// fail or warn before Welcome finishes, and still claims account storage once saves unlock.
+function scheduleDeferredInitialSync({
+    syncCacheId,
+    canWriteSyncCacheId = false,
+    hasUnconfirmedClaim = false,
+    shouldCleanupLegacyReplacements = false,
+    localCacheWritesAllowed = false,
+    quarantinedLegacyCacheKeys = new Set(),
+    restoreTargets = [],
+}) {
+    disposeDeferredInitialSyncListener({ invalidate: true });
+    const generation = deferredInitialSyncGeneration;
+    const eventSource = hostScriptModule?.eventSource;
+    const eventType = hostScriptModule?.event_types?.SETTINGS_LOADED;
+    if (!eventSource || typeof eventSource.on !== "function" || !eventType) {
+        saveSettingsDebounced?.();
+        return;
+    }
+    const lifecycle = createLifecycleScope();
+    deferredInitialSyncLifecycle = lifecycle;
+    lifecycle.subscribe(eventSource, eventType, () => {
+        disposeDeferredInitialSyncListener();
+        if (generation !== deferredInitialSyncGeneration || deferredInitialSyncInFlight || syncCacheIdClaimed) return;
+        if (getSettings()?._syncCacheId !== syncCacheId) return;
+        deferredInitialSyncInFlight = true;
+        void (async () => {
+            try {
+                await flushSettingsBackup();
+                if (generation !== deferredInitialSyncGeneration) return;
+                clearPendingSyncMarkers();
+                if (shouldCleanupLegacyReplacements) {
+                    cleanupLegacyReplacementLocalStores();
+                }
+                let localCachesRefreshed = true;
+                if (localCacheWritesAllowed) {
+                    for (const { localKey, getter, readOnly } of restoreTargets) {
+                        if (readOnly) continue;
+                        if (quarantinedLegacyCacheKeys.has(localKey)) continue;
+                        if (localKey === CONTEXT_MEDIA_STORE_KEY && contextMediaQuarantined) continue;
+                        localCachesRefreshed = safeSetStorage(localKey, JSON.stringify(getter())) && localCachesRefreshed;
+                    }
+                }
+                if (getSettings()?._syncCacheId === syncCacheId) {
+                    syncCacheIdClaimed = true;
+                    if (canWriteSyncCacheId && localCachesRefreshed) {
+                        safeSetStorage(SYNC_CACHE_ID_KEY, syncCacheId);
+                    }
+                    try {
+                        clearConfirmedUnconfirmedClaim(syncCacheId);
+                    } catch {
+                        if (hasUnconfirmedClaim) removeUnconfirmedClaimWhenSaved(syncCacheId);
+                    }
+                    accountStorageScope = createAccountStorageScope(syncCacheId);
+                    promptHistory = accountStorageScope
+                        ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
+                        : [];
+                    galleryInitializationPromise = initializeGalleryRepository();
+                    await galleryInitializationPromise;
+                    log("Deferred initial settings synchronization completed");
+                }
+            } catch (error) {
+                log(`Deferred initial settings synchronization failed: ${error.message}`);
+                saveSettingsDebounced?.();
+            } finally {
+                deferredInitialSyncInFlight = false;
+            }
+        })();
     });
 }
 
@@ -4893,6 +4977,9 @@ async function loadSettings() {
     if (legacyReplacementMigrationPending) serverSettingsNeedSave = true;
     syncCacheIdClaimed = Boolean(savedCacheId);
     let initialServerSaveSucceeded = !serverSettingsNeedSave;
+    // SillyBunny divergence: the host keeps settingsReady false until first-run Welcome ends, so
+    // an immediate flush always fails and pops a warning over Welcome; defer until SETTINGS_LOADED.
+    const hostSettingsDeferred = hostScriptModule?.settingsReady === false;
     if (serverSettingsNeedSave) {
         if (localCacheWritesAllowed && !quarantinedLegacyCacheKeys.has("qig_configurations")) {
             const cacheSaved = safeSetStorage("qig_configurations", JSON.stringify(configurations), "Failed to cache configurations. Keep this tab open and retry.");
@@ -4901,13 +4988,26 @@ async function loadSettings() {
                 localCachesRefreshed = safeSetStorage(`${PENDING_SYNC_MARKER_PREFIX}qig_configurations`, "1") && localCachesRefreshed;
             }
         }
-        try {
-            await flushSettingsBackup();
-            initialServerSaveSucceeded = true;
-        } catch (error) {
-            log(`Initial settings synchronization failed: ${error.message}`);
-            qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
-            saveSettingsDebounced?.();
+        if (hostSettingsDeferred) {
+            log("Deferring initial settings synchronization until host settings are ready");
+            scheduleDeferredInitialSync({
+                syncCacheId: s._syncCacheId,
+                canWriteSyncCacheId: localCacheWritesAllowed && !legacySeedDeclined,
+                hasUnconfirmedClaim: Boolean(wroteUnconfirmedClaim || unconfirmedCacheId),
+                shouldCleanupLegacyReplacements: maySeedFromLocal && legacyReplacementMigrationPending,
+                localCacheWritesAllowed,
+                quarantinedLegacyCacheKeys,
+                restoreTargets,
+            });
+        } else {
+            try {
+                await flushSettingsBackup();
+                initialServerSaveSucceeded = true;
+            } catch (error) {
+                log(`Initial settings synchronization failed: ${error.message}`);
+                qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
+                saveSettingsDebounced?.();
+            }
         }
     } else {
         saveSettingsDebounced?.();
@@ -12272,8 +12372,15 @@ function warnGalleryEviction(event) {
 
 async function initializeGalleryRepository() {
     let repository = null;
+    // SillyBunny divergence: leave the gallery session-only without a toast when the server has
+    // not confirmed accountStorageScope yet or storage fails at boot before any image exists.
+    if (!accountStorageScope) {
+        galleryRepository = null;
+        sessionGallery = [];
+        renderOpenGallery();
+        return;
+    }
     try {
-        if (!accountStorageScope) throw new Error("Account storage identity is unavailable");
         repository = new GalleryRepository({
             createId: generateUUID,
             dbName: accountStorageScope.galleryDbName,
@@ -12291,7 +12398,6 @@ async function initializeGalleryRepository() {
         await repository?.close().catch(() => {});
         sessionGallery = [];
         log(`Gallery storage unavailable: ${error.message}`);
-        warnGalleryPersistence({ ephemeral: true });
     }
     renderOpenGallery();
 }
@@ -12351,6 +12457,7 @@ export function teardownQuickImageGen() {
     lifecycleCleanupInstalled = false;
     lifecycle?.dispose();
     disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
 }
 
 function installLifecycleCleanup() {
@@ -23936,6 +24043,7 @@ unregisterQuickImageGenCapability = registerExtensionCapability(extensionName, q
 export function deactivate() {
     abortExternalGenerationRun(activeExternalGenerationRun);
     disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
     unregisterQuickImageGenCapability?.();
     unregisterQuickImageGenCapability = null;
 }

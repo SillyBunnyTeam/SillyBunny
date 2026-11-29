@@ -145,6 +145,26 @@ test.describe('a first run', () => {
         await expect(page.locator('#chat > .welcomePanel .sbHomeTile[data-sb-home-key="getting-started"]')).toBeVisible();
     });
 
+    test('shows no startup or persona-change toasts across the first-run Welcome flow on mobile', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await boot(page, { firstRun: true, seen: false, withoutQuickImageGenSettings: true });
+
+        const host = hosts(page);
+        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
+        await page.evaluate(async () => {
+            const { getExtensionCapability } = await import('/scripts/sillybunny-conversation/extension-capabilities.js');
+            await getExtensionCapability('quick-image-gen').ensureReady();
+        });
+        await expect(page.locator('#toast-container > .toast, #sb-toast-overlay > .toast')).toHaveCount(0);
+
+        await next(host).click();
+        await shownPage(host).getByRole('textbox', { name: 'Your Name' }).fill('Ada');
+        await next(host).click();
+        await expect(titleOf(host)).toHaveText('What’s Next');
+        await waitForReady(page);
+        await expect(page.locator('#toast-container > .toast, #sb-toast-overlay > .toast')).toHaveCount(0);
+    });
+
     test('does not open a second Welcome when the app is ready', async ({ page }) => {
         await boot(page, { firstRun: true, seen: false });
         const host = hosts(page);
