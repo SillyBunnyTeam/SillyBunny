@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from '@jest/globals';
 import {
+    BUNDLED_INSTRUCT_MATRIX,
+    DEFAULT_CONTENT_DIR,
     GOLDEN_FIXTURE_MARKERS,
     GOLDEN_PROMPTS_DIR,
     GOLDEN_SCENARIOS,
+    UPDATE_GOLDEN_ENV_ALIAS,
     UPDATE_GOLDEN_ENV_VAR,
     assertGoldenPrompt,
     buildUnifiedLineDiff,
@@ -16,6 +19,7 @@ import {
     getGoldenFixturePath,
     loadGoldenFixture,
     shouldUpdateGoldenPrompts,
+    toInstructCaseId,
 } from './util/golden-prompts.js';
 
 const tempDirs = [];
@@ -32,11 +36,6 @@ afterEach(() => {
     }
 });
 
-/**
- * Verifies that every marker appears in `text` strictly after the previous marker.
- * @param {string} text
- * @param {string[]} orderedMarkers
- */
 function expectOrderedMarkers(text, orderedMarkers) {
     let cursor = -1;
     for (const marker of orderedMarkers) {
@@ -57,7 +56,7 @@ describe('golden prompt helper utilities', () => {
         }
     });
 
-    test('enables golden regeneration only when explicitly requested', () => {
+    test('enables golden regeneration only when explicitly requested via primary or alias env var', () => {
         expect(shouldUpdateGoldenPrompts({})).toBe(false);
         expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_VAR]: '' })).toBe(false);
         expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_VAR]: '0' })).toBe(false);
@@ -65,6 +64,9 @@ describe('golden prompt helper utilities', () => {
         expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_VAR]: '1' })).toBe(true);
         expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_VAR]: 'true' })).toBe(true);
         expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_VAR]: 'TRUE' })).toBe(true);
+        expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_ALIAS]: '1' })).toBe(true);
+        expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_ALIAS]: 'true' })).toBe(true);
+        expect(shouldUpdateGoldenPrompts({ [UPDATE_GOLDEN_ENV_ALIAS]: '0' })).toBe(false);
     });
 
     test('canonicalizes key order, prioritizes message fields, normalizes CRLF, and stabilizes only listed volatile keys', () => {
@@ -122,11 +124,9 @@ describe('golden prompt helper utilities', () => {
             ],
         };
 
-        // Missing fixture fails without writing anything in normal mode.
         expect(() => assertGoldenPrompt('sample-case', baseline, { dir, env: {} })).toThrow(/Missing golden prompt fixture/);
         expect(fs.existsSync(getGoldenFixturePath('sample-case', dir))).toBe(false);
 
-        // Opt-in mode creates the fixture.
         const updated = assertGoldenPrompt('sample-case', baseline, {
             dir,
             env: { [UPDATE_GOLDEN_ENV_VAR]: '1' },
@@ -134,7 +134,6 @@ describe('golden prompt helper utilities', () => {
         expect(updated.updated).toBe(true);
         expect(loadGoldenFixture('sample-case', dir)).toEqual(baseline);
 
-        // Normal mode passes even when object keys arrive in a different order.
         const reordered = {
             messages: [
                 { content: 'Main prompt.', role: 'system' },
@@ -146,7 +145,6 @@ describe('golden prompt helper utilities', () => {
         expect(matched.updated).toBe(false);
         expect(matched.matched).toBe(true);
 
-        // Perturbed payload fails with a readable diff and never overwrites the fixture.
         const perturbed = {
             ...baseline,
             messages: [
@@ -194,7 +192,7 @@ describe('golden prompt helper utilities', () => {
 });
 
 describe('committed golden prompt fixtures', () => {
-    test('fixture files on disk match GOLDEN_SCENARIOS 1:1', () => {
+    test('fixture files on disk match GOLDEN_SCENARIOS 1:1 with unique ids and no em dashes in titles', () => {
         const diskFiles = fs.readdirSync(GOLDEN_PROMPTS_DIR)
             .filter(name => name.endsWith('.json'))
             .sort();
@@ -202,7 +200,44 @@ describe('committed golden prompt fixtures', () => {
             .map(scenario => `${scenario.id}.json`)
             .sort();
 
+        expect(new Set(GOLDEN_SCENARIOS.map(scenario => scenario.id)).size).toBe(GOLDEN_SCENARIOS.length);
         expect(diskFiles).toEqual(expectedFiles);
+
+        for (const scenario of GOLDEN_SCENARIOS) {
+            expect(scenario.title).not.toContain('\u2014');
+        }
+
+        const smokeScenarios = GOLDEN_SCENARIOS.filter(scenario => scenario.smoke === true);
+        expect(smokeScenarios.map(scenario => scenario.id)).toEqual([
+            'chat-completion-openai-full',
+            'text-completion-instruct-llama3',
+        ]);
+    });
+
+    test('every bundled instruct preset in default/content/index.json has a committed Text Completion golden fixture', () => {
+        const indexEntries = JSON.parse(
+            fs.readFileSync(path.join(DEFAULT_CONTENT_DIR, 'index.json'), 'utf8'),
+        );
+        const bundledInstructNames = indexEntries
+            .filter(entry => entry.type === 'instruct')
+            .map((entry) => {
+                const preset = JSON.parse(
+                    fs.readFileSync(path.join(DEFAULT_CONTENT_DIR, entry.filename), 'utf8'),
+                );
+                return preset.name;
+            });
+
+        expect(bundledInstructNames).toHaveLength(39);
+        expect(BUNDLED_INSTRUCT_MATRIX.map(entry => entry.instructPresetName)).toEqual(bundledInstructNames);
+
+        const scenarioById = new Map(GOLDEN_SCENARIOS.map(scenario => [scenario.id, scenario]));
+        for (const presetName of bundledInstructNames) {
+            const caseId = toInstructCaseId(presetName);
+            const scenario = scenarioById.get(caseId);
+            expect(scenario).toBeDefined();
+            expect(scenario.kind).toBe('text-completion');
+            expect(fs.existsSync(getGoldenFixturePath(caseId))).toBe(true);
+        }
     });
 
     test.each(GOLDEN_SCENARIOS)('$id parses cleanly, is canonical, has no volatile leaks, and contains expected prompt sections', (scenario) => {
@@ -234,7 +269,7 @@ describe('committed golden prompt fixtures', () => {
             expect(typeof fixture.model).toBe('string');
             expect(fixture.model.length).toBeGreaterThan(0);
             expect(typeof fixture.chat_completion_source).toBe('string');
-            expect(fixture.type).toBe('normal');
+            expect(fixture.type).toBe(scenario.expectedType ?? 'normal');
             expect(fixture.stream).toBe(false);
             for (const message of fixture.messages) {
                 expect(typeof message.role).toBe('string');
@@ -253,7 +288,9 @@ describe('committed golden prompt fixtures', () => {
             expect(typeof fixture.model).toBe('string');
             expect(typeof fixture.api_type).toBe('string');
             expect(Array.isArray(fixture.stop)).toBe(true);
+            expect(fixture.stop.length).toBeGreaterThan(0);
             expect(Array.isArray(fixture.stopping_strings)).toBe(true);
+            expect(fixture.stopping_strings.length).toBeGreaterThan(0);
         },
     );
 
@@ -307,7 +344,128 @@ describe('committed golden prompt fixtures', () => {
         ]);
     });
 
-    test('Text Completion fixtures preserve story string, depth injections, instruct wrappers, and stopping strings', () => {
+    test('Chat Completion Author Note depths 0, 1, 2, and 4 place the note at distinct chat depths', () => {
+        const depth0 = extractPromptText(loadGoldenFixture('chat-completion-authors-note-depth-0'));
+        expectOrderedMarkers(depth0, [
+            GOLDEN_FIXTURE_MARKERS.chatTurn2,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAtDepth,
+            GOLDEN_FIXTURE_MARKERS.chatTurn3,
+            GOLDEN_FIXTURE_MARKERS.authorsNote,
+            GOLDEN_FIXTURE_MARKERS.charPostHistory,
+        ]);
+
+        const depth1 = extractPromptText(loadGoldenFixture('chat-completion-authors-note-depth-1'));
+        expectOrderedMarkers(depth1, [
+            GOLDEN_FIXTURE_MARKERS.chatTurn1,
+            GOLDEN_FIXTURE_MARKERS.chatTurn2,
+            GOLDEN_FIXTURE_MARKERS.authorsNote,
+            GOLDEN_FIXTURE_MARKERS.chatTurn3,
+        ]);
+
+        const depth2 = extractPromptText(loadGoldenFixture('chat-completion-openai-full'));
+        expectOrderedMarkers(depth2, [
+            GOLDEN_FIXTURE_MARKERS.chatTurn1,
+            GOLDEN_FIXTURE_MARKERS.authorsNote,
+            GOLDEN_FIXTURE_MARKERS.chatTurn2,
+            GOLDEN_FIXTURE_MARKERS.chatTurn3,
+        ]);
+
+        const depth4 = extractPromptText(loadGoldenFixture('chat-completion-authors-note-depth-4'));
+        expectOrderedMarkers(depth4, [
+            GOLDEN_FIXTURE_MARKERS.chatTurn0,
+            GOLDEN_FIXTURE_MARKERS.chatTurn1,
+            GOLDEN_FIXTURE_MARKERS.authorsNote,
+            GOLDEN_FIXTURE_MARKERS.chatTurn2,
+            GOLDEN_FIXTURE_MARKERS.chatTurn3,
+            GOLDEN_FIXTURE_MARKERS.chatTurn4,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAtDepth,
+            GOLDEN_FIXTURE_MARKERS.chatTurn5,
+        ]);
+
+        expect(depth0).not.toBe(depth1);
+        expect(depth1).not.toBe(depth2);
+    });
+
+    test('Chat Completion World Info positions place before, after, AN top/bottom, depth, and outlet in order', () => {
+        const wiPositions = loadGoldenFixture('chat-completion-world-info-positions');
+        const promptText = extractPromptText(wiPositions);
+        expectOrderedMarkers(promptText, [
+            GOLDEN_FIXTURE_MARKERS.worldInfoBefore,
+            GOLDEN_FIXTURE_MARKERS.personaDescription,
+            GOLDEN_FIXTURE_MARKERS.charDescription,
+            GOLDEN_FIXTURE_MARKERS.charScenario,
+            GOLDEN_FIXTURE_MARKERS.worldInfoOutlet,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAfter,
+            GOLDEN_FIXTURE_MARKERS.chatTurn1,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAnTop,
+            GOLDEN_FIXTURE_MARKERS.authorsNote,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAnBottom,
+            GOLDEN_FIXTURE_MARKERS.chatTurn2,
+            GOLDEN_FIXTURE_MARKERS.worldInfoAtDepth,
+            GOLDEN_FIXTURE_MARKERS.chatTurn3,
+        ]);
+        expect(promptText).not.toContain(`{{outlet::${GOLDEN_FIXTURE_MARKERS.worldInfoOutletName}}}`);
+        expect(promptText).not.toContain(GOLDEN_FIXTURE_MARKERS.worldInfoUntriggered);
+    });
+
+    test('Chat Completion example-dialogue modes and small-context budget trimming enforce priority and drop earliest turns', () => {
+        const stripped = extractPromptText(loadGoldenFixture('chat-completion-examples-stripped'));
+        expect(stripped).not.toContain('[Example Chat]');
+        expect(stripped).not.toContain(GOLDEN_FIXTURE_MARKERS.charExampleUser);
+        expect(stripped).not.toContain(GOLDEN_FIXTURE_MARKERS.charExampleAssistant);
+        expect(stripped).toContain(GOLDEN_FIXTURE_MARKERS.chatTurn0);
+        expect(stripped).toContain(GOLDEN_FIXTURE_MARKERS.chatTurn3);
+
+        const pinned = extractPromptText(loadGoldenFixture('chat-completion-examples-pinned'));
+        expect(pinned).toContain('[Example Chat]');
+        expect(pinned).toContain(GOLDEN_FIXTURE_MARKERS.charExampleUser);
+        expect(pinned).toContain(GOLDEN_FIXTURE_MARKERS.charExampleAssistant);
+        expect(pinned).toContain(GOLDEN_FIXTURE_MARKERS.chatTurn5);
+        expect(pinned).not.toContain(GOLDEN_FIXTURE_MARKERS.chatTurn0);
+        expect(pinned).not.toContain(GOLDEN_FIXTURE_MARKERS.chatTurn2);
+
+        const trimmed = extractPromptText(loadGoldenFixture('chat-completion-small-context-trim'));
+        expect(trimmed).toContain(GOLDEN_FIXTURE_MARKERS.charDescription);
+        expect(trimmed).toContain(GOLDEN_FIXTURE_MARKERS.chatTurn2);
+        expect(trimmed).toContain(GOLDEN_FIXTURE_MARKERS.chatTurn5);
+        expect(trimmed).not.toContain(GOLDEN_FIXTURE_MARKERS.chatTurn0);
+        expect(trimmed).not.toContain(GOLDEN_FIXTURE_MARKERS.charExampleUser);
+    });
+
+    test('Chat Completion group chat, continue, impersonate, and quiet modes emit distinct request shapes', () => {
+        const groupChat = loadGoldenFixture('chat-completion-group-chat');
+        expect(groupChat.group_names).toEqual([
+            GOLDEN_FIXTURE_MARKERS.charName,
+            GOLDEN_FIXTURE_MARKERS.minimalCharName,
+        ]);
+        expectOrderedMarkers(extractPromptText(groupChat), [
+            GOLDEN_FIXTURE_MARKERS.charDescription,
+            GOLDEN_FIXTURE_MARKERS.minimalDescription,
+            GOLDEN_FIXTURE_MARKERS.groupNewChatPrompt,
+            GOLDEN_FIXTURE_MARKERS.chatTurn0,
+            GOLDEN_FIXTURE_MARKERS.groupBramwellTurn,
+            GOLDEN_FIXTURE_MARKERS.groupUserTurn,
+            GOLDEN_FIXTURE_MARKERS.groupNudgePrompt,
+            GOLDEN_FIXTURE_MARKERS.charPostHistory,
+            GOLDEN_FIXTURE_MARKERS.groupContextPrompt,
+        ]);
+
+        const continueFixture = loadGoldenFixture('chat-completion-continue');
+        expect(continueFixture.type).toBe('continue');
+        expect(continueFixture.messages.at(-1).content).toBe(GOLDEN_FIXTURE_MARKERS.continueNudgePrompt);
+        expect(continueFixture.messages.at(-2).content).toBe(GOLDEN_FIXTURE_MARKERS.chatTurn2);
+
+        const impersonateFixture = loadGoldenFixture('chat-completion-impersonate');
+        expect(impersonateFixture.type).toBe('impersonate');
+        expect(impersonateFixture.messages.at(-1).content).toBe(GOLDEN_FIXTURE_MARKERS.impersonationPrompt);
+
+        const quietFixture = loadGoldenFixture('chat-completion-quiet-prompt');
+        expect(quietFixture.type).toBe('quiet');
+        expect(quietFixture.cacheScope).toBe('auxiliary');
+        expect(quietFixture.messages.at(-1).content).toBe(GOLDEN_FIXTURE_MARKERS.quietPromptResolved);
+    });
+
+    test('Text Completion fixtures preserve story string, instruct wrappers, sysprompt toggle, names toggle, and stopping strings', () => {
         const expectedTcOrder = [
             GOLDEN_FIXTURE_MARKERS.charSystemPrompt,
             GOLDEN_FIXTURE_MARKERS.mainPromptOriginal,
@@ -339,5 +497,19 @@ describe('committed golden prompt fixtures', () => {
         expectOrderedMarkers(story.prompt, expectedTcOrder);
         expect(story.prompt.endsWith('\nLyra Vance:')).toBe(true);
         expect(story.stop).toEqual(['\nRowan Hale:']);
+
+        const syspromptOff = loadGoldenFixture('text-completion-instruct-sysprompt-off');
+        expect(syspromptOff.prompt).not.toContain(GOLDEN_FIXTURE_MARKERS.charSystemPrompt);
+        expect(syspromptOff.prompt).not.toContain(GOLDEN_FIXTURE_MARKERS.mainPromptOriginal);
+        expect(syspromptOff.prompt).not.toContain(GOLDEN_FIXTURE_MARKERS.charPostHistory);
+        expect(syspromptOff.prompt).toContain(GOLDEN_FIXTURE_MARKERS.charDescription);
+        expect(syspromptOff.prompt).not.toBe(instruct.prompt);
+
+        const namesOff = loadGoldenFixture('text-completion-instruct-names-off');
+        expect(namesOff.prompt).not.toContain(`Rowan Hale: ${GOLDEN_FIXTURE_MARKERS.charExampleUser}`);
+        expect(namesOff.prompt).toContain(GOLDEN_FIXTURE_MARKERS.charExampleUser);
+        expect(namesOff.stop).not.toContain('\nRowan Hale:');
+        expect(namesOff.stop).toContain('<|eot_id|>');
+        expect(namesOff.prompt).not.toBe(instruct.prompt);
     });
 });
