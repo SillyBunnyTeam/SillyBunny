@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -115,6 +116,8 @@ export async function createFakeUpstreamServer() {
     let handler = null;
 
     const server = http.createServer(async (req, res) => {
+        // Closing loopback sockets after each reply avoids keep-alive ECONNRESET races between slow tests.
+        res.setHeader('Connection', 'close');
         try {
             const rawBody = await readStreamBuffer(req);
             const text = rawBody.toString('utf8');
@@ -541,7 +544,7 @@ export async function startContractApp({
     secrets = {},
     skipConfigInit = false,
 }) {
-    const { SecretManager } = await import('../../src/endpoints/secrets.js');
+    const { SECRETS_FILE, clearSecretsCache } = await import('../../src/endpoints/secrets.js');
     const { createUploadStorage } = await import('../../src/middleware/uploadStorage.js');
     const { default: multerMonkeyPatch } = await import('../../src/middleware/multerMonkeyPatch.js');
 
@@ -568,24 +571,47 @@ export async function startContractApp({
     }
 
     function seedSecrets(secretMap = {}) {
-        const manager = new SecretManager(currentDirs);
-        for (const [key, value] of Object.entries(secretMap)) {
-            if (value !== undefined && value !== null) {
-                manager.writeSecret(key, String(value));
-            }
+        const entries = Object.entries(secretMap).filter(([, value]) => value !== undefined && value !== null);
+        if (entries.length === 0) {
+            return;
         }
+        const secretsFile = path.join(currentDirs.root, SECRETS_FILE);
+        const stored = fs.existsSync(secretsFile)
+            ? JSON.parse(fs.readFileSync(secretsFile, 'utf8'))
+            : {};
+        for (const [key, value] of entries) {
+            if (!Array.isArray(stored[key])) {
+                stored[key] = [];
+            }
+            for (const existing of stored[key]) {
+                existing.active = false;
+            }
+            stored[key].push({
+                id: crypto.randomUUID(),
+                value: String(value),
+                label: 'Unlabeled',
+                active: true,
+            });
+        }
+        fs.writeFileSync(secretsFile, JSON.stringify(stored, null, 4), 'utf8');
+        clearSecretsCache();
     }
 
     function clearSecrets() {
-        const secretsFile = path.join(currentDirs.root, 'secrets.json');
+        const secretsFile = path.join(currentDirs.root, SECRETS_FILE);
         if (fs.existsSync(secretsFile)) {
             fs.unlinkSync(secretsFile);
         }
+        clearSecretsCache();
     }
 
     resetUser(secrets, handle);
 
     const app = express();
+    app.use((_req, res, next) => {
+        res.setHeader('Connection', 'close');
+        next();
+    });
     app.use(express.json({ limit: '50mb' }));
     app.use(express.urlencoded({ extended: true, limit: '50mb' }));
     app.use((req, _res, next) => {
@@ -628,7 +654,10 @@ export async function startContractApp({
         async postJson(route, body = {}) {
             const response = await originalGlobalFetch(`${baseUrl}${route}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Connection': 'close',
+                },
                 body: JSON.stringify(body),
             });
             return decodeFetchResponse(response);
@@ -641,6 +670,7 @@ export async function startContractApp({
             }
             const response = await originalGlobalFetch(`${baseUrl}${route}`, {
                 method: 'POST',
+                headers: { 'Connection': 'close' },
                 body: form,
             });
             return decodeFetchResponse(response);

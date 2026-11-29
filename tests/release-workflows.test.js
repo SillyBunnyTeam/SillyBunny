@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from '@jest/globals';
 import { parse } from 'yaml';
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readWorkflow = name => readFileSync(path.join(repoRoot, '.github', 'workflows', name), 'utf8');
 
 describe('release pipeline workflows', () => {
