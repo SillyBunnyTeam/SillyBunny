@@ -123,10 +123,10 @@ describeShell('start.sh run_server --smol gating', () => {
     });
 });
 
-// Neither Start.bat nor the Docker entrypoint can be executed on the CI runners,
-// and start.sh's Node-mode warning lives in top-level code the harness cannot
-// reach. Assert those branches are wired instead: without this, a launcher
-// silently drops the flag.
+// Running the full launchers or the Docker entrypoint triggers installs, updates, or
+// server startup, and top-level branches such as start.sh's Node warning sit outside
+// the functions extracted above. Assert those branches and shared settings from source
+// so that no launcher or workflow silently drifts.
 describe('launcher parity', () => {
     test('start.sh warns when the flag is set but Node.js was selected', () => {
         expect(startShSource).toMatch(/is_truthy "\$\{SILLYBUNNY_BUN_SMOL:-\}" && \[\[ "\$runtime_kind" == node \]\]/);

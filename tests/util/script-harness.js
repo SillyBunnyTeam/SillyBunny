@@ -1153,6 +1153,7 @@ export async function importScriptModule(options = {}) {
         await jest.unstable_mockModule(pub(relPath), () => finalMock);
     }
 
+    const origFetchDesc = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
     if (options.fetch) {
         globalThis.fetch = options.fetch;
     } else if (typeof globalThis.fetch !== 'function') {
@@ -1209,6 +1210,11 @@ export async function importScriptModule(options = {}) {
             }
             activeDebounceTimers.clear();
             script.cancelDebouncedChatSave?.();
+            if (origFetchDesc) {
+                Object.defineProperty(globalThis, 'fetch', origFetchDesc);
+            } else {
+                delete globalThis.fetch;
+            }
         },
     };
 }

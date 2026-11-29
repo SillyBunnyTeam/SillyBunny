@@ -2,9 +2,14 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importPowerUserModule } from '../util/power-user-harness.js';
 
+const activeCleanups = [];
+
 afterEach(() => {
-    document.body.innerHTML = '';
     jest.restoreAllMocks();
+    while (activeCleanups.length) {
+        activeCleanups.pop()();
+    }
+    document.body.innerHTML = '';
 });
 
 describe('isolated entity list sorting in power-user.js', () => {
@@ -19,6 +24,7 @@ describe('isolated entity list sorting in power-user.js', () => {
                 },
             },
         });
+        activeCleanups.push(loaded.cleanup);
         Object.assign(loaded.powerUser.power_user, {
             sort_field: 'name',
             sort_order: 'desc',

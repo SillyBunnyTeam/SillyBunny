@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML/module-wiring contracts. */
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +21,13 @@ document.body.innerHTML = `
     </select>
 `;
 
-const { powerUser, mocks, runReady } = await importPowerUserModule();
+const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
 const initialDefaults = structuredClone(powerUser.power_user);
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 function getFunctionSource(source, signature) {
     const start = source.indexOf(signature);

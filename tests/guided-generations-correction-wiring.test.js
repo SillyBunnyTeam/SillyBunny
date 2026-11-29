@@ -6,8 +6,12 @@ import { importGroupChatsModule } from './util/group-chats-module-harness.js';
 import { importScriptModule } from './util/script-harness.js';
 
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
+const activeLoaded = [];
 
 afterEach(() => {
+    while (activeLoaded.length) {
+        activeLoaded.pop().cleanup();
+    }
     delete globalThis.toastr;
     jest.restoreAllMocks();
 });
@@ -147,6 +151,7 @@ describe('Guided Correction generation wiring', () => {
                 },
             },
         });
+        activeLoaded.push(loaded);
         const { script } = loaded;
         script.changeMainAPI('openai');
         script.setOnlineStatus('connected');

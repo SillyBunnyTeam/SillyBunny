@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from './util/script-harness.js';
 
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
@@ -52,7 +52,20 @@ function createWorldInfoPeerMocks() {
 }
 
 describe('Pathfinder lifecycle integration', () => {
+    const activeLoaded = [];
+
+    function cleanupLoaded() {
+        while (activeLoaded.length) {
+            activeLoaded.pop().cleanup();
+        }
+    }
+
     beforeEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    afterEach(() => {
+        cleanupLoaded();
         jest.restoreAllMocks();
     });
 
@@ -101,6 +114,7 @@ describe('Pathfinder lifecycle integration', () => {
                 }),
             },
         });
+        activeLoaded.push(loadedChat);
         const worldInfoChat = await import(pub('scripts/world-info.js'));
         worldInfoChat.setWorldInfoSettings(
             { world_info: { globalSelect: ['Lore'] }, world_info_budget: 25, world_info_depth: 4 },
@@ -117,6 +131,7 @@ describe('Pathfinder lifecycle integration', () => {
 
         await loadedChat.script.Generate('normal', { suppressUserMessage: true }, false);
         expect(chatOrder).toEqual(['loadWorldInfo', 'WORLD_INFO_ACTIVATED:1', 'prepareOpenAIMessages']);
+        cleanupLoaded();
 
         // 2. Text-completion flow: real world-info.js emits WORLD_INFO_ACTIVATED before renderStoryString consumes extension prompts.
         const textOrder = [];
@@ -144,6 +159,7 @@ describe('Pathfinder lifecycle integration', () => {
                 }),
             },
         });
+        activeLoaded.push(loadedText);
         const worldInfoText = await import(pub('scripts/world-info.js'));
         worldInfoText.setWorldInfoSettings(
             { world_info: { globalSelect: ['Lore'] }, world_info_budget: 25, world_info_depth: 4 },
@@ -183,6 +199,7 @@ describe('Pathfinder lifecycle integration', () => {
                 }),
             },
         });
+        activeLoaded.push(loaded);
         loaded.script.changeMainAPI('openai');
         loaded.script.setOnlineStatus('connected');
         loaded.eventSource.on(loaded.script.event_types.GENERATION_AFTER_COMMANDS, () => {

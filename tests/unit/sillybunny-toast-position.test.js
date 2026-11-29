@@ -1,8 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contracts. */
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
 import { importPowerUserModule } from '../util/power-user-harness.js';
@@ -29,8 +28,12 @@ const POSITIONS = [
 const readSource = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const indexHtml = readSource('public/index.html');
 
-const { powerUser, mocks } = await importPowerUserModule({ mockToastPosition: true });
+const { powerUser, mocks, cleanup } = await importPowerUserModule({ mockToastPosition: true });
 const initialDefaults = structuredClone(powerUser.power_user);
+
+afterAll(() => {
+    cleanup();
+});
 
 /** A stand-in for the overlay that holds toasts; the real motion module moves it when the position changes. */
 function addOverlay(positionClass = 'toast-bottom-center') {

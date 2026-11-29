@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import * as realChatRenderLifecycle from '../public/scripts/chat-render-lifecycle/index.js';
 import { event_types } from '../public/scripts/events.js';
@@ -55,14 +54,25 @@ const STREAM_DOM = `
 
 const originalRaf = globalThis.requestAnimationFrame;
 const originalCaf = globalThis.cancelAnimationFrame;
+const activeScriptCleanups = [];
+
+function cleanupScriptModules() {
+    while (activeScriptCleanups.length) {
+        activeScriptCleanups.pop()();
+    }
+}
 
 afterEach(() => {
-    jest.restoreAllMocks();
-    globalThis.requestAnimationFrame = originalRaf;
-    globalThis.cancelAnimationFrame = originalCaf;
-    if (typeof globalThis.window !== 'undefined') {
-        globalThis.window.requestAnimationFrame = originalRaf;
-        globalThis.window.cancelAnimationFrame = originalCaf;
+    try {
+        cleanupScriptModules();
+    } finally {
+        jest.restoreAllMocks();
+        globalThis.requestAnimationFrame = originalRaf;
+        globalThis.cancelAnimationFrame = originalCaf;
+        if (typeof globalThis.window !== 'undefined') {
+            globalThis.window.requestAnimationFrame = originalRaf;
+            globalThis.window.cancelAnimationFrame = originalCaf;
+        }
     }
 });
 
@@ -114,6 +124,7 @@ async function createStreamingSession({
     pauseAfterChunks = true,
     pauseOnInitialSaveReply = false,
 } = {}) {
+    cleanupScriptModules();
     const frames = installManualFrames();
     const reasoningDomWrite = jest.fn();
     const applyStreamDomPatch = jest.fn((element, html) => { element.innerHTML = html; });
@@ -199,6 +210,7 @@ async function createStreamingSession({
             },
         },
     });
+    activeScriptCleanups.push(loaded.cleanup);
 
     const { script, eventSource, state, mocks } = loaded;
     const makeHtml = mocks['lib.js'].showdown.Converter().makeHtml;

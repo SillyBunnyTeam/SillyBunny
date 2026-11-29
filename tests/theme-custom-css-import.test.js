@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contracts. */
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +26,13 @@ document.body.innerHTML = `
     <button class="sb-theme-preset-reset" type="button"></button>
 `;
 
-const { powerUser, mocks, runReady } = await importPowerUserModule();
+const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
 const initialDefaults = structuredClone(powerUser.power_user);
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 function makeTheme(name, extra = {}) {
     return {

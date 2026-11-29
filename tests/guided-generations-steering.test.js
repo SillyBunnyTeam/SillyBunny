@@ -5,6 +5,13 @@ import { describe, test, expect, jest, beforeEach, afterEach } from '@jest/globa
 import { importScriptModule } from './util/script-harness.js';
 
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
+const activeScriptCleanups = [];
+
+function cleanupScriptModules() {
+    while (activeScriptCleanups.length) {
+        activeScriptCleanups.pop()();
+    }
+}
 
 /**
  * Shared peer mocks allowing real `public/scripts/utils.js` and `public/scripts/slash-commands.js`
@@ -88,6 +95,7 @@ function createSlashCommandMocks(commands) {
  * wired to the real `public/script.js` live `is_send_press` binding and `Generate` pipeline.
  */
 async function loadRealImpersonateHarness({ extensionSettings, context, restore }) {
+    cleanupScriptModules();
     const commands = new Map();
     const sendOpenAIRequest = jest.fn(async () => ({
         choices: [{ message: { content: 'Generated reply' } }],
@@ -124,6 +132,7 @@ async function loadRealImpersonateHarness({ extensionSettings, context, restore 
             },
         },
     });
+    activeScriptCleanups.push(loaded.cleanup);
 
     loaded.script.changeMainAPI('openai');
     loaded.script.setOnlineStatus('connected');
@@ -177,11 +186,16 @@ describe('Guided Generations steering commands', () => {
     let extensionSettings;
 
     afterEach(() => {
-        jest.useRealTimers();
-        jest.restoreAllMocks();
+        try {
+            cleanupScriptModules();
+        } finally {
+            jest.useRealTimers();
+            jest.restoreAllMocks();
+        }
     });
 
     beforeEach(async () => {
+        cleanupScriptModules();
         jest.useRealTimers();
 
         eventSource = createEventSource();
@@ -242,6 +256,7 @@ describe('Guided Generations steering commands', () => {
                 },
             },
         });
+        activeScriptCleanups.push(loaded.cleanup);
         eventTypes = loaded.script.event_types;
 
         textarea = document.getElementById('send_textarea');

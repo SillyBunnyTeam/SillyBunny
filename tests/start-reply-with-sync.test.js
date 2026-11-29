@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contract. */
-import { describe, expect, jest, test } from '@jest/globals';
+import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +14,12 @@ document.body.innerHTML = `
     <input id="chat-show-reply-prefix-checkbox" type="checkbox" />
 `;
 
-const { powerUser, mocks, runReady } = await importPowerUserModule();
+const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 await jest.unstable_mockModule(pub('scripts/kai-settings.js'), () => ({ kai_settings: {} }));
 await jest.unstable_mockModule(pub('scripts/nai-settings.js'), () => ({ convertNovelPreset: jest.fn() }));

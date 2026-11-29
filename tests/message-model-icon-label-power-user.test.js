@@ -7,7 +7,12 @@ const TOGGLES = [
     ['messageReasoningEffortEnabled', 'timestamp_reasoning_effort'],
 ];
 
+const activeCleanups = [];
+
 afterEach(() => {
+    while (activeCleanups.length) {
+        activeCleanups.pop()();
+    }
     document.body.innerHTML = '';
 });
 
@@ -18,7 +23,8 @@ describe('message model icon label power-user toggles', () => {
             <input id="messageReasoningEffortEnabled" type="checkbox" />
         `;
 
-        const { powerUser, mocks, runReady } = await importPowerUserModule();
+        const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
+        activeCleanups.push(cleanup);
         await runReady();
 
         for (const [id, setting] of TOGGLES) {

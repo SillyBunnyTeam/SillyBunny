@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and shipped JSON checks. */
-import { beforeEach, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +13,12 @@ const readJson = (...parts) => JSON.parse(readFileSync(path.join(repoRoot, ...pa
 const libadwaitaDark = readJson('default', 'content', 'themes', 'Libadwaita Dark.json');
 const libadwaitaLight = readJson('default', 'content', 'themes', 'Libadwaita Light.json');
 
-const { powerUser, mocks } = await importPowerUserModule();
+const { powerUser, mocks, cleanup } = await importPowerUserModule();
 const initialDefaults = structuredClone(powerUser.power_user);
+
+afterAll(() => {
+    cleanup();
+});
 
 function createLoadData() {
     return {

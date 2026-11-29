@@ -254,18 +254,6 @@ describe('install-prerequisites.sh Termux Bun bootstrap wiring', () => {
         expect(installStep).toBeGreaterThan(updateStep);
     });
 
-    test('repairs a half-installed glibc instead of repeating no-op installs', () => {
-        expect(bashPath).not.toBeNull();
-        const calls = execFileSync(bashPath, [repairHarnessPath], { encoding: 'utf8' }).trim().split(/\r?\n/);
-
-        expect(calls).toEqual([
-            'update -y',
-            'install -y glibc-repo',
-            'install -y glibc-runner',
-            'install -y --reinstall glibc glibc-runner',
-        ]);
-    });
-
     test('documents the repository and runner installs as separate transactions', () => {
         expect(readmeSource).toContain('pkg update && pkg install -y glibc-repo && pkg install -y glibc-runner');
         expect(readmeSource).not.toContain('pkg install glibc-repo glibc-runner');
@@ -278,6 +266,20 @@ describe('install-prerequisites.sh Termux Bun bootstrap wiring', () => {
         const termuxChecks = installBun.match(/is_termux/g) ?? [];
 
         expect(termuxChecks).toHaveLength(1);
+    });
+});
+
+describeShell('install-prerequisites.sh install_termux_glibc_runner', () => {
+    test('repairs a half-installed glibc instead of repeating no-op installs', () => {
+        expect(bashPath).not.toBeNull();
+        const calls = execFileSync(bashPath, [repairHarnessPath], { encoding: 'utf8' }).trim().split(/\r?\n/);
+
+        expect(calls).toEqual([
+            'update -y',
+            'install -y glibc-repo',
+            'install -y glibc-runner',
+            'install -y --reinstall glibc glibc-runner',
+        ]);
     });
 });
 

@@ -109,6 +109,18 @@ async function mountTabsViewport({
         },
     });
 
+    let cleanedUp = false;
+    const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        loaded.cleanup();
+        if (origMaxTouchPointsDesc) Object.defineProperty(navigator, 'maxTouchPoints', origMaxTouchPointsDesc);
+        else delete navigator.maxTouchPoints;
+        if (origPlatformDesc) Object.defineProperty(navigator, 'platform', origPlatformDesc);
+        else delete navigator.platform;
+    };
+    activeCleanups.push(cleanup);
+
     const docEl = document.documentElement;
     const sheld = document.getElementById('sheld');
     const topBar = document.getElementById('top-bar');
@@ -130,15 +142,7 @@ async function mountTabsViewport({
     });
     loaded.visualViewport.dispatchEvent(new Event('resize'));
 
-    activeCleanups.push(() => {
-        loaded.cleanup();
-        if (origMaxTouchPointsDesc) Object.defineProperty(navigator, 'maxTouchPoints', origMaxTouchPointsDesc);
-        else delete navigator.maxTouchPoints;
-        if (origPlatformDesc) Object.defineProperty(navigator, 'platform', origPlatformDesc);
-        else delete navigator.platform;
-    });
-
-    return { loaded, docEl };
+    return { loaded, docEl, cleanup };
 }
 
 describe('iOS overscroll blanking and keyboard composer displacement (#438)', () => {
@@ -193,6 +197,7 @@ describe('iOS overscroll blanking and keyboard composer displacement (#438)', ()
             isTouchOnlyDesktop: false,
         });
         expect(mobile.docEl.style.getPropertyValue('--sb-shell-measured-top-offset')).toBe('56px');
+        mobile.cleanup();
 
         const touchOnly = await mountTabsViewport({
             innerWidth: 1024,
@@ -214,6 +219,7 @@ describe('iOS overscroll blanking and keyboard composer displacement (#438)', ()
             isMobile: true,
         });
         expect(shiftedMobile.docEl.style.getPropertyValue('--sb-shell-measured-top-offset')).toBe('56px');
+        shiftedMobile.cleanup();
 
         const shiftedDesktop = await mountTabsViewport({
             innerWidth: 1280,

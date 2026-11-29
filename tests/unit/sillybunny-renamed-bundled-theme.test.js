@@ -1,15 +1,18 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 
 import { getRenamedBundledThemeName } from '../../public/scripts/sillybunny-theme-css.js';
 import { REVISED_THEMES, THEME_TEXT_REVISION } from '../../public/scripts/sillybunny-theme-revisions.js';
 import { importPowerUserModule } from '../util/power-user-harness.js';
 
 const libadwaitaDark = JSON.parse(readFileSync(new URL('../../default/content/themes/Libadwaita Dark.json', import.meta.url), 'utf8'));
-const { powerUser } = await importPowerUserModule();
+const { powerUser, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 describe('getRenamedBundledThemeName', () => {
     test('selects Libadwaita Dark when the saved selection is Libadwaita and no Libadwaita theme is loaded', () => {

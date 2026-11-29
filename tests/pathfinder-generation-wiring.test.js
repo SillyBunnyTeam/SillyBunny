@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { importScriptModule } from './util/script-harness.js';
 
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
+const activeLoaded = [];
 
 function deferred() {
     let resolve;
@@ -259,6 +260,7 @@ async function createHost({
             },
         },
     });
+    activeLoaded.push(loaded);
 
     // Import real injectPathfinderRetrieval first, then wrap only runSidecarRetrieval on sidecar-retrieval.js.
     const realSidecar = await import(pub('scripts/extensions/in-chat-agents/pathfinder/sidecar-retrieval.js'));
@@ -336,6 +338,9 @@ async function createHost({
 }
 
 afterEach(() => {
+    while (activeLoaded.length) {
+        activeLoaded.pop().cleanup();
+    }
     jest.restoreAllMocks();
 });
 

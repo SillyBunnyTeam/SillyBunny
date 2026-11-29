@@ -196,6 +196,45 @@ export function isPathInsideDirectory(parentDir, targetPath) {
     return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
+function resolveTempDirectory() {
+    try {
+        return fs.realpathSync.native(os.tmpdir());
+    } catch {
+        return os.tmpdir();
+    }
+}
+
+/**
+ * Clears and unrefs the race timer as soon as either branch settles so resolved checks never hold the event loop open.
+ * @template T, U
+ * @param {Promise<T>} promise
+ * @param {number} timeoutMs
+ * @param {() => U} onTimeout
+ * @returns {Promise<T | U>}
+ */
+async function raceWithTimeout(promise, timeoutMs, onTimeout) {
+    let timer = null;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise((resolve, reject) => {
+                timer = setTimeout(() => {
+                    try {
+                        resolve(onTimeout());
+                    } catch (error) {
+                        reject(error);
+                    }
+                }, timeoutMs);
+                timer.unref?.();
+            }),
+        ]);
+    } finally {
+        if (timer !== null) {
+            clearTimeout(timer);
+        }
+    }
+}
+
 /**
  * Stops a spawned server process tree cleanly across Windows and POSIX platforms.
  * @param {import('node:child_process').ChildProcess | null} child Spawned process
@@ -203,7 +242,7 @@ export function isPathInsideDirectory(parentDir, targetPath) {
  * @returns {Promise<void>}
  */
 async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
-    if (!child || child.exitCode !== null || child.signalCode !== null) {
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) {
         return;
     }
 
@@ -213,7 +252,7 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
 
     if (process.platform === 'win32') {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-        await Promise.race([exitPromise, new Promise(resolve => setTimeout(resolve, 2_000))]);
+        await raceWithTimeout(exitPromise, 2_000, () => undefined);
         return;
     }
 
@@ -231,14 +270,15 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
     };
 
     signalTarget('SIGTERM');
-    const exitedGracefully = await Promise.race([
+    const exitedGracefully = await raceWithTimeout(
         exitPromise.then(() => true),
-        new Promise(resolve => setTimeout(() => resolve(false), graceTimeoutMs)),
-    ]);
+        graceTimeoutMs,
+        () => false,
+    );
 
     if (!exitedGracefully && child.exitCode === null) {
         signalTarget('SIGKILL');
-        await Promise.race([exitPromise, new Promise(resolve => setTimeout(resolve, 2_000))]);
+        await raceWithTimeout(exitPromise, 2_000, () => undefined);
     }
 }
 
@@ -273,7 +313,7 @@ export async function startParityServer({
 }) {
     const normalizedRuntime = resolveParityRuntime(runtime);
     const port = await findFreePort();
-    const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), `sillybunny-parity-${normalizedRuntime}-`));
+    const dataRoot = fs.mkdtempSync(path.join(resolveTempDirectory(), `sillybunny-parity-${normalizedRuntime}-`));
     const { command, args, configPath } = buildServerLaunchSpec(normalizedRuntime, {
         port,
         dataRoot,
@@ -558,10 +598,9 @@ async function readUntil(reader, predicate, timeoutMs = 5_000) {
         if (remaining <= 0) {
             throw new Error(`Timed out waiting for streamed chunk. Received so far: ${JSON.stringify(collected)}`);
         }
-        const next = await Promise.race([
-            reader.read(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Stream read timed out')), remaining)),
-        ]);
+        const next = await raceWithTimeout(reader.read(), remaining, () => {
+            throw new Error('Stream read timed out');
+        });
         if (next.done) {
             break;
         }
@@ -903,10 +942,11 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
 
                 abortController.abort();
                 await directReader.cancel().catch(() => undefined);
-                const directCloseOutcome = await Promise.race([
+                const directCloseOutcome = await raceWithTimeout(
                     directClosedPromise,
-                    new Promise(resolve => setTimeout(() => resolve({ closed: false }), DEFAULT_CANCEL_TIMEOUT_MS)),
-                ]);
+                    DEFAULT_CANCEL_TIMEOUT_MS,
+                    () => ({ closed: false }),
+                );
                 assert.equal(directCloseOutcome.closed, true, 'Client disconnect did not propagate abort to upstream within 5s');
 
                 // 2. Resumable streamed generation cancelled explicitly through /api/resumable-generations/cancel.
@@ -938,17 +978,19 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
                 });
                 assert.equal(cancelResponse.status, 204, `POST /api/resumable-generations/cancel returned ${cancelResponse.status}`);
 
-                const resumableCloseOutcome = await Promise.race([
+                const resumableCloseOutcome = await raceWithTimeout(
                     resumableClosedPromise,
-                    new Promise(resolve => setTimeout(() => resolve({ closed: false }), DEFAULT_CANCEL_TIMEOUT_MS)),
-                ]);
+                    DEFAULT_CANCEL_TIMEOUT_MS,
+                    () => ({ closed: false }),
+                );
                 assert.equal(resumableCloseOutcome.closed, true, 'Resumable cancel did not propagate abort to upstream within 5s');
 
                 // Confirm the server finished the cancelled client response stream cleanly.
-                const tailRead = await Promise.race([
+                const tailRead = await raceWithTimeout(
                     resumableReader.read().then(result => result.done),
-                    new Promise(resolve => setTimeout(() => resolve(false), DEFAULT_CANCEL_TIMEOUT_MS)),
-                ]);
+                    DEFAULT_CANCEL_TIMEOUT_MS,
+                    () => false,
+                );
                 await resumableReader.cancel().catch(() => undefined);
                 assert.equal(tailRead, true, 'Cancelled resumable response stream did not close on the client side');
 

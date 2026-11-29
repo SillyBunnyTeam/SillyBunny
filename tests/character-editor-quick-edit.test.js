@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contracts. */
-import { beforeEach, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -18,9 +17,13 @@ document.body.innerHTML = `
     <input id="spoiler_free_mode" type="checkbox" />
 `;
 
-const { powerUser, mocks, runReady } = await importPowerUserModule();
+const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
 const initialDefaults = structuredClone(powerUser.power_user);
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 const emptyData = { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] };
 // Pre-seed migration markers so loadPowerUserSettings tests isolate quick-edit/spoiler-free saves.

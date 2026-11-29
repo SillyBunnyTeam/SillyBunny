@@ -22,6 +22,11 @@ const coreAssetPaths = [
 const STARTUP_RESOURCE_LIMIT = 854;
 const STARTUP_JS_BYTE_LIMIT = 13 * 1024 * 1024;
 
+// Multi-user servers make one extra startup request (`GET /api/users/me`) to load the current user profile.
+function startupResourceLimit(accountsEnabled) {
+    return STARTUP_RESOURCE_LIMIT + (accountsEnabled ? 1 : 0);
+}
+
 // The limits of the idle, streaming and Settings tests are read from `scripts/frontend-perf-budget.json`, the file that
 // `perf:frontend` uses, so that each of them has one number. The start-up resource count above is not read from there:
 // the measure script counts resources with a different wait and viewport, so its `resourceCount` is another
@@ -161,8 +166,7 @@ test.describe('frontend performance smoke', () => {
             };
         }, coreAssetPaths);
 
-        // Multi-user servers make one extra startup request (`GET /api/users/me`) to load the current user profile.
-        const resourceLimit = STARTUP_RESOURCE_LIMIT + (snapshot.accountsEnabled ? 1 : 0);
+        const resourceLimit = startupResourceLimit(snapshot.accountsEnabled);
         expect(snapshot.title).toBe('SillyBunny');
         expect(snapshot.hasShell).toBe(true);
         expect(snapshot.resourceCount).toBeLessThanOrEqual(resourceLimit);

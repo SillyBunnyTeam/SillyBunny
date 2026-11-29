@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,11 @@ const readText = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8
 const bundledTheme = JSON.parse(readText('default', 'content', 'themes', 'Libadwaita Dark.json'));
 const freshInstall = JSON.parse(readText('default', 'content', 'settings.json')).power_user;
 
-const { powerUser } = await importPowerUserModule();
+const { powerUser, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 const COLOR_KEYS = [
     'main_text_color', 'italics_text_color', 'underline_text_color', 'quote_text_color', 'blur_tint_color',

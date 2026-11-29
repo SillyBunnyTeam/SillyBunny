@@ -239,35 +239,42 @@ function createVisualViewportStub({ width = 1440, height = 900, offsetTop = 0, o
 }
 
 function evaluateMediaClause(clause, viewportWidth, viewportHeight, coarsePointer) {
-    const maxWidth = /max-width:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    const trimmed = clause.trim();
+    if (/^(?:only\s+)?(?:screen|all)$/i.test(trimmed)) {
+        return true;
+    }
+    if (/^(?:not\s+(?:screen|all)|(?:only\s+)?print)$/i.test(trimmed)) {
+        return false;
+    }
+    const maxWidth = /max-width:\s*(\d+(?:\.\d+)?)px/i.exec(trimmed);
     if (maxWidth) {
         return viewportWidth <= Number(maxWidth[1]);
     }
-    const minWidth = /min-width:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    const minWidth = /min-width:\s*(\d+(?:\.\d+)?)px/i.exec(trimmed);
     if (minWidth) {
         return viewportWidth >= Number(minWidth[1]);
     }
-    const maxHeight = /max-height:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    const maxHeight = /max-height:\s*(\d+(?:\.\d+)?)px/i.exec(trimmed);
     if (maxHeight) {
         return viewportHeight <= Number(maxHeight[1]);
     }
-    const minHeight = /min-height:\s*(\d+(?:\.\d+)?)px/i.exec(clause);
+    const minHeight = /min-height:\s*(\d+(?:\.\d+)?)px/i.exec(trimmed);
     if (minHeight) {
         return viewportHeight >= Number(minHeight[1]);
     }
-    if (/(?:any-)?pointer:\s*coarse/i.test(clause)) {
+    if (/(?:any-)?pointer:\s*coarse/i.test(trimmed)) {
         return coarsePointer;
     }
-    if (/(?:any-)?pointer:\s*fine/i.test(clause)) {
+    if (/(?:any-)?pointer:\s*fine/i.test(trimmed)) {
         return !coarsePointer;
     }
-    if (/(?:any-)?hover:\s*none/i.test(clause)) {
+    if (/(?:any-)?hover:\s*none/i.test(trimmed)) {
         return coarsePointer;
     }
-    if (/(?:any-)?hover:\s*hover/i.test(clause)) {
+    if (/(?:any-)?hover:\s*hover/i.test(trimmed)) {
         return !coarsePointer;
     }
-    if (/prefers-reduced-motion:\s*reduce/i.test(clause)) {
+    if (/prefers-reduced-motion:\s*reduce/i.test(trimmed)) {
         return true;
     }
     return null;
@@ -826,7 +833,7 @@ export async function importTabsModule(options = {}) {
         viewportHeight = height;
         if (coarse !== undefined) {
             coarsePointer = Boolean(coarse);
-        } else if (options.coarsePointer === undefined) {
+        } else if (options.coarsePointer === undefined && options.mobile === undefined) {
             coarsePointer = width <= 768;
         }
         window.innerWidth = width;

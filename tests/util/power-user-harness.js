@@ -25,7 +25,7 @@ let cachedJQuerySource = null;
  * @param {object} [options.utils] Extra overrides merged into `public/scripts/utils.js`.
  * @param {Function} [options.openAlert] Custom mock for `sillybunny-editor/dialog.js#openAlert`.
  * @param {boolean} [options.mockToastPosition] Mock `sillybunny-toast-position.js` to spy on its calls.
- * @returns {Promise<{ powerUser: typeof import('../../public/scripts/power-user.js'), mocks: Record<string, any>, runReady: () => Promise<void> }>}
+ * @returns {Promise<{ powerUser: typeof import('../../public/scripts/power-user.js'), mocks: Record<string, any>, runReady: () => Promise<void>, cleanup: () => void }>}
  */
 export async function importPowerUserModule({
     script: scriptOverrides = {},
@@ -35,24 +35,51 @@ export async function importPowerUserModule({
     openAlert: openAlertOverride = null,
     mockToastPosition = false,
 } = {}) {
+    const restorers = [];
+    const restoreProperty = (target, key, origDesc) => {
+        if (origDesc) {
+            Object.defineProperty(target, key, origDesc);
+        } else {
+            delete target[key];
+        }
+    };
+    const saveProperty = (target, key) => {
+        const origDesc = Object.getOwnPropertyDescriptor(target, key);
+        restorers.push(() => restoreProperty(target, key, origDesc));
+    };
+    const overrideProperty = (target, key, value) => {
+        saveProperty(target, key);
+        target[key] = value;
+    };
+    // Restore a guarded global only while our wrapper remains on target so Jest timer switches stay intact.
+    const overrideIfCurrent = (target, key, value) => {
+        const origDesc = Object.getOwnPropertyDescriptor(target, key);
+        restorers.push(() => {
+            if (target[key] === value) {
+                restoreProperty(target, key, origDesc);
+            }
+        });
+        target[key] = value;
+    };
+
     if (typeof globalThis.structuredClone !== 'function') {
-        globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
+        overrideProperty(globalThis, 'structuredClone', value => v8.deserialize(v8.serialize(value)));
     }
     if (typeof globalThis.CSS === 'undefined') {
-        globalThis.CSS = {
+        overrideProperty(globalThis, 'CSS', {
             supports: () => false,
             escape: value => String(value).replace(/([^\w-])/g, '\\$1'),
-        };
+        });
     }
     if (typeof globalThis.window !== 'undefined' && typeof globalThis.window.matchMedia !== 'function') {
-        globalThis.window.matchMedia = () => ({
+        overrideProperty(globalThis.window, 'matchMedia', () => ({
             matches: false,
             addEventListener: () => {},
             removeEventListener: () => {},
-        });
+        }));
     }
     if (typeof globalThis.getComputedStyle !== 'function') {
-        globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+        overrideProperty(globalThis, 'getComputedStyle', () => ({ getPropertyValue: () => '' }));
     }
     if (typeof globalThis.window !== 'undefined' && typeof globalThis.document?.head?.querySelector === 'function') {
         if (!globalThis.document.head.querySelector('meta[name=theme-color]')) {
@@ -60,16 +87,23 @@ export async function importPowerUserModule({
             meta.setAttribute('name', 'theme-color');
             meta.setAttribute('content', '');
             globalThis.document.head.appendChild(meta);
+            restorers.push(() => meta.remove());
         }
         if (typeof globalThis.$ !== 'function') {
+            saveProperty(globalThis, '$');
+            saveProperty(globalThis, 'jQuery');
+            if (globalThis.window !== globalThis) {
+                saveProperty(globalThis.window, '$');
+                saveProperty(globalThis.window, 'jQuery');
+            }
             cachedJQuerySource ??= readFileSync(pub('lib/jquery-3.5.1.min.js'), 'utf8');
             (0, eval)(cachedJQuerySource);
         }
     }
     if (typeof globalThis.HTMLElement === 'undefined') {
-        globalThis.HTMLElement = class HTMLElement {};
-        globalThis.HTMLInputElement = class HTMLInputElement {};
-        globalThis.HTMLSelectElement = class HTMLSelectElement {};
+        overrideProperty(globalThis, 'HTMLElement', class HTMLElement {});
+        overrideProperty(globalThis, 'HTMLInputElement', class HTMLInputElement {});
+        overrideProperty(globalThis, 'HTMLSelectElement', class HTMLSelectElement {});
     }
     if (typeof globalThis.document === 'undefined') {
         const fakeStyle = { setProperty: jest.fn(), removeProperty: jest.fn() };
@@ -80,7 +114,7 @@ export async function importPowerUserModule({
             contains: jest.fn(() => false),
         };
         const fakeMeta = { setAttribute: jest.fn(), getAttribute: () => '' };
-        globalThis.document = {
+        overrideProperty(globalThis, 'document', {
             documentElement: { style: fakeStyle, classList: fakeClassList, dataset: {} },
             body: { style: fakeStyle, classList: fakeClassList, dataset: {}, setAttribute: jest.fn(), removeAttribute: jest.fn(), appendChild: jest.fn(), append: jest.fn() },
             head: { appendChild: jest.fn(), querySelector: () => null },
@@ -90,29 +124,110 @@ export async function importPowerUserModule({
             createElement: () => ({ style: fakeStyle, classList: fakeClassList, dataset: {}, setAttribute: jest.fn(), addEventListener: jest.fn() }),
             addEventListener: jest.fn(),
             dispatchEvent: jest.fn(),
-        };
+        });
     }
     if (typeof globalThis.window === 'undefined') {
-        globalThis.window = {
+        overrideProperty(globalThis, 'window', {
             matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
             addEventListener: jest.fn(),
             dispatchEvent: jest.fn(),
             requestAnimationFrame: cb => cb(),
             localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-        };
+        });
     }
     if (!globalThis.toastr) {
-        globalThis.toastr = {
+        overrideProperty(globalThis, 'toastr', {
             options: {},
             info: jest.fn(),
             success: jest.fn(),
             warning: jest.fn(),
             error: jest.fn(),
             clear: jest.fn(),
+        });
+    }
+
+    const trackedNativeListeners = [];
+    if (typeof globalThis.document?.addEventListener === 'function' && typeof globalThis.document?.removeEventListener === 'function') {
+        const doc = globalThis.document;
+        const origDocAdd = doc.addEventListener.bind(doc);
+        overrideProperty(doc, 'addEventListener', function trackedDocAdd(type, listener, listenerOptions) {
+            trackedNativeListeners.push([doc, type, listener, listenerOptions]);
+            return origDocAdd(type, listener, listenerOptions);
+        });
+    }
+    if (typeof globalThis.window?.addEventListener === 'function' && typeof globalThis.window?.removeEventListener === 'function') {
+        const win = globalThis.window;
+        const origWinAdd = win.addEventListener.bind(win);
+        overrideProperty(win, 'addEventListener', function trackedWinAdd(type, listener, listenerOptions) {
+            trackedNativeListeners.push([win, type, listener, listenerOptions]);
+            return origWinAdd(type, listener, listenerOptions);
+        });
+    }
+
+    const trackedMutationObservers = [];
+    if (typeof globalThis.MutationObserver === 'function') {
+        const OrigMutationObserver = globalThis.MutationObserver;
+        class TrackedMutationObserver extends OrigMutationObserver {
+            constructor(callback) {
+                super(callback);
+                trackedMutationObservers.push(this);
+            }
+        }
+        overrideProperty(globalThis, 'MutationObserver', TrackedMutationObserver);
+        if (globalThis.window && globalThis.window !== globalThis) {
+            overrideProperty(globalThis.window, 'MutationObserver', TrackedMutationObserver);
+        }
+    }
+
+    const trackedTimeouts = new Set();
+    const trackedIntervals = new Set();
+    const origSetTimeout = typeof globalThis.setTimeout === 'function' ? globalThis.setTimeout.bind(globalThis) : null;
+    const origClearTimeout = typeof globalThis.clearTimeout === 'function' ? globalThis.clearTimeout.bind(globalThis) : null;
+    const origSetInterval = typeof globalThis.setInterval === 'function' ? globalThis.setInterval.bind(globalThis) : null;
+    const origClearInterval = typeof globalThis.clearInterval === 'function' ? globalThis.clearInterval.bind(globalThis) : null;
+    const installTimerWrapper = (name, wrapper) => {
+        overrideIfCurrent(globalThis, name, wrapper);
+        if (globalThis.window && globalThis.window !== globalThis && globalThis.window[name] !== wrapper) {
+            overrideIfCurrent(globalThis.window, name, wrapper);
+        }
+    };
+    if (origSetTimeout && origClearTimeout) {
+        const trackedSetTimeout = function trackedSetTimeout(fn, delay, ...args) {
+            let settled = false;
+            let id;
+            id = origSetTimeout(() => {
+                settled = true;
+                trackedTimeouts.delete(id);
+                if (typeof fn === 'function') fn(...args);
+            }, delay);
+            if (!settled) {
+                trackedTimeouts.add(id);
+            }
+            return id;
         };
+        const trackedClearTimeout = function trackedClearTimeout(id) {
+            trackedTimeouts.delete(id);
+            return origClearTimeout(id);
+        };
+        installTimerWrapper('setTimeout', trackedSetTimeout);
+        installTimerWrapper('clearTimeout', trackedClearTimeout);
+    }
+    if (origSetInterval && origClearInterval) {
+        const trackedSetInterval = function trackedSetInterval(fn, delay, ...args) {
+            const id = origSetInterval(fn, delay, ...args);
+            trackedIntervals.add(id);
+            return id;
+        };
+        const trackedClearInterval = function trackedClearInterval(id) {
+            trackedIntervals.delete(id);
+            return origClearInterval(id);
+        };
+        installTimerWrapper('setInterval', trackedSetInterval);
+        installTimerWrapper('clearInterval', trackedClearInterval);
     }
 
     const readyCallbacks = [];
+    let realJq = null;
     if (typeof globalThis.$ !== 'function') {
         const base = createNoopJQuery();
         const jq = (arg, ...rest) => {
@@ -124,10 +239,10 @@ export async function importPowerUserModule({
         };
         jq.fn = base.fn;
         jq.fx = { off: false };
-        globalThis.$ = jq;
-        globalThis.jQuery = jq;
+        overrideProperty(globalThis, '$', jq);
+        overrideProperty(globalThis, 'jQuery', jq);
     } else {
-        const realJq = globalThis.jQuery ?? globalThis.$;
+        realJq = globalThis.jQuery ?? globalThis.$;
         const wrappedJq = function (arg, ...rest) {
             if (typeof arg === 'function') {
                 readyCallbacks.push(arg);
@@ -138,19 +253,19 @@ export async function importPowerUserModule({
         Object.assign(wrappedJq, realJq);
         wrappedJq.fn = realJq.fn;
         if (typeof wrappedJq.fn.select2 !== 'function') {
-            wrappedJq.fn.select2 = function () { return this; };
+            overrideProperty(wrappedJq.fn, 'select2', function () { return this; });
         }
         if (typeof wrappedJq.fn.sortable !== 'function') {
-            wrappedJq.fn.sortable = function () { return this; };
+            overrideProperty(wrappedJq.fn, 'sortable', function () { return this; });
         }
         if (typeof wrappedJq.fn.colorpicker !== 'function') {
-            wrappedJq.fn.colorpicker = function () { return this; };
+            overrideProperty(wrappedJq.fn, 'colorpicker', function () { return this; });
         }
-        globalThis.$ = wrappedJq;
-        globalThis.jQuery = wrappedJq;
-        if (globalThis.window) {
-            globalThis.window.$ = wrappedJq;
-            globalThis.window.jQuery = wrappedJq;
+        overrideProperty(globalThis, '$', wrappedJq);
+        overrideProperty(globalThis, 'jQuery', wrappedJq);
+        if (globalThis.window && globalThis.window !== globalThis) {
+            overrideProperty(globalThis.window, '$', wrappedJq);
+            overrideProperty(globalThis.window, 'jQuery', wrappedJq);
         }
     }
 
@@ -459,6 +574,7 @@ export async function importPowerUserModule({
         await jest.unstable_mockModule(pub('scripts/sillybunny-toast-position.js'), () => toastPositionMock);
     }
 
+    let cleanedUp = false;
     const powerUser = await import('../../public/scripts/power-user.js');
     return {
         powerUser,
@@ -474,8 +590,64 @@ export async function importPowerUserModule({
             toastPosition: toastPositionMock,
         },
         runReady: async () => {
-            for (const callback of readyCallbacks) {
-                await callback();
+            while (readyCallbacks.length) {
+                const callbacks = readyCallbacks.splice(0);
+                for (const callback of callbacks) {
+                    await callback();
+                }
+            }
+        },
+        cleanup() {
+            if (cleanedUp) {
+                return;
+            }
+            cleanedUp = true;
+            if (origClearTimeout) {
+                for (const id of trackedTimeouts) {
+                    try {
+                        origClearTimeout(id);
+                    } catch {
+                        // Ignore errors because a caller may uninstall fake timers before cleanup runs.
+                    }
+                }
+            }
+            trackedTimeouts.clear();
+            if (origClearInterval) {
+                for (const id of trackedIntervals) {
+                    try {
+                        origClearInterval(id);
+                    } catch {
+                        // Ignore errors because a caller may uninstall fake timers before cleanup runs.
+                    }
+                }
+            }
+            trackedIntervals.clear();
+            for (const observer of trackedMutationObservers) {
+                observer.disconnect();
+            }
+            trackedMutationObservers.length = 0;
+            if (realJq) {
+                try {
+                    realJq(globalThis.document).off();
+                    realJq(globalThis.window).off();
+                } catch {
+                    // Swallow errors because jsdom may already have torn down document or window.
+                }
+            }
+            for (const [target, type, listener, listenerOptions] of trackedNativeListeners) {
+                try {
+                    target.removeEventListener(type, listener, listenerOptions);
+                } catch {
+                    // Swallow errors because jsdom targets may already be detached.
+                }
+            }
+            trackedNativeListeners.length = 0;
+            readyCallbacks.length = 0;
+            eventListeners.clear();
+            registeredCommands.clear();
+            storageMap.clear();
+            while (restorers.length) {
+                restorers.pop()();
             }
         },
     };

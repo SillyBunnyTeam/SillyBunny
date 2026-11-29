@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML/CSS contracts. */
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +9,11 @@ import { importPowerUserModule } from './util/power-user-harness.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8').replace(/\r\n/g, '\n');
 
-const { powerUser, mocks } = await importPowerUserModule();
+const { powerUser, mocks, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 describe('SillyBunny accent profile compatibility', () => {
     const indexSource = readSource('public', 'index.html');

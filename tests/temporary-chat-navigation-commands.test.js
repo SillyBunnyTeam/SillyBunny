@@ -3,13 +3,23 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importPowerUserModule } from './util/power-user-harness.js';
 
+const activeCleanups = [];
+
+function cleanupHarnesses() {
+    while (activeCleanups.length) {
+        activeCleanups.pop()();
+    }
+}
+
 afterEach(() => {
-    document.body.innerHTML = '';
     jest.restoreAllMocks();
+    cleanupHarnesses();
+    document.body.innerHTML = '';
 });
 
 describe('/random temporary chat navigation seam', () => {
     async function setupRandom({ flushResult = true } = {}) {
+        cleanupHarnesses();
         jest.resetModules();
         const log = [];
         const characters = [
@@ -31,6 +41,7 @@ describe('/random temporary chat navigation seam', () => {
                 reloadCurrentChat,
             },
         });
+        activeCleanups.push(loaded.cleanup);
         await loaded.runReady();
 
         // Pick index 1 ('Seraphina') deterministically.

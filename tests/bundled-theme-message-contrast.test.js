@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static CSS/theme-JSON contracts. */
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { MESSAGE_TEXT_CONTRAST, NAME_STYLES, PICTURE_STAND_INS, STYLE_SURFACES, lowestMessageContrast, lowestNameContrast, messageSurfaces, nameColours } from './helpers/theme-message-contrast.js';
@@ -11,7 +10,11 @@ const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json'
     .map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));
 const chatStylesSource = readFileSync(new URL('../public/css/sillybunny-chat-styles.css', import.meta.url), 'utf8');
 
-const { powerUser } = await importPowerUserModule();
+const { powerUser, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 /** The body class that each chat style puts on `<body>`, by the style's name in `STYLE_SURFACES`. */
 const STYLE_BODY_CLASSES = Object.freeze({

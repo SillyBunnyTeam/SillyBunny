@@ -61,9 +61,11 @@ function consumeBatchToken(line, pos, { stopAtDoubleEquals = false } = {}) {
 function consumeIfCondition(line, afterIfPos) {
     let pos = skipWhitespace(line, afterIfPos);
 
+    // cmd.exe requires /I before NOT in IF headers.
     if (/^\/i(?=\s)/i.test(line.slice(pos))) {
         pos = skipWhitespace(line, pos + 2);
     }
+
     if (/^not(?=\s)/i.test(line.slice(pos))) {
         pos = skipWhitespace(line, pos + 3);
     }
@@ -197,13 +199,13 @@ function inspectBatchBlockParentheses(source) {
         const rawLine = lines[index];
         const trimmed = rawLine.trim();
 
-        if (!trimmed || /^::/.test(trimmed)) {
+        if (!trimmed) {
             continue;
         }
 
-        // At top level, REM lines are comments and cannot alter block nesting.
-        // Inside a parenthesized block, cmd.exe still parses unescaped `)` on REM lines.
-        if (blockStack.length === 0 && /^rem(?:\s|$)/i.test(trimmed)) {
+        // At top level, REM and :: lines cannot alter block nesting.
+        // Inside a parenthesized block, cmd.exe still parses unescaped `)` on comment lines.
+        if (blockStack.length === 0 && (/^::/.test(trimmed) || /^rem(?:\s|$)/i.test(trimmed))) {
             continue;
         }
 
@@ -211,7 +213,7 @@ function inspectBatchBlockParentheses(source) {
         let escaped = false;
         let seenNonWhitespace = false;
         let commandPosition = true;
-        let inRemComment = false;
+        let inComment = false;
 
         for (let i = 0; i < rawLine.length; i++) {
             const ch = rawLine[i];
@@ -241,7 +243,7 @@ function inspectBatchBlockParentheses(source) {
                 continue;
             }
 
-            if (commandPosition && !inRemComment) {
+            if (commandPosition && !inComment) {
                 if (ch === '@') {
                     seenNonWhitespace = true;
                     continue;
@@ -261,8 +263,16 @@ function inspectBatchBlockParentheses(source) {
                 if (ch !== ')') {
                     const slice = rawLine.slice(i);
 
+                    if (!seenNonWhitespace && /^::/.test(slice)) {
+                        inComment = true;
+                        commandPosition = false;
+                        seenNonWhitespace = true;
+                        i += 1;
+                        continue;
+                    }
+
                     if (/^rem(?:\s|$)/i.test(slice)) {
-                        inRemComment = true;
+                        inComment = true;
                         commandPosition = false;
                         seenNonWhitespace = true;
                         i += 2;
@@ -348,7 +358,7 @@ function inspectBatchBlockParentheses(source) {
                 continue;
             }
 
-            if (!inRemComment) {
+            if (!inComment) {
                 if (ch === '|') {
                     if (rawLine[i + 1] === '|') {
                         i++;
@@ -443,6 +453,58 @@ describe('Windows batch launcher parenthesized block syntax (#672)', () => {
 
         expect(result.errors).toEqual([]);
         expect(result.finalDepth).toBe(0);
+    });
+
+    test('accepts if /i not before parenthesized blocks and rejects invalid if not /i ordering', () => {
+        const validBatch = [
+            '@echo off',
+            'if /i not "!_mode!"=="node" (',
+            '    echo bun',
+            ')',
+            '',
+        ].join('\r\n');
+
+        expect(inspectBatchBlockParentheses(validBatch)).toEqual({ errors: [], finalDepth: 0 });
+
+        const invalidBatch = [
+            '@echo off',
+            'if not /i "!_mode!"=="bun" (',
+            '    echo node',
+            ')',
+            '',
+        ].join('\r\n');
+
+        const invalidResult = inspectBatchBlockParentheses(invalidBatch);
+        expect(invalidResult.errors).toEqual([
+            expect.stringContaining('line 4: unmatched ")"'),
+        ]);
+    });
+
+    test('flags unescaped parentheses on :: comment lines inside blocks while allowing them at top level', () => {
+        const topLevelOnly = [
+            '@echo off',
+            ':: top-level note (with parens)',
+            'echo ok',
+            '',
+        ].join('\r\n');
+
+        expect(inspectBatchBlockParentheses(topLevelOnly)).toEqual({ errors: [], finalDepth: 0 });
+
+        const brokenBatch = [
+            '@echo off',
+            'if defined _flag (',
+            '    :: broken comment ) inside block',
+            '    echo still inside',
+            ')',
+            '',
+        ].join('\r\n');
+
+        const result = inspectBatchBlockParentheses(brokenBatch);
+
+        expect(result.errors).toEqual(expect.arrayContaining([
+            expect.stringContaining('line 3: unescaped ")" inside parenthesized block prematurely closes block'),
+            expect.stringContaining('line 5: unmatched ")"'),
+        ]));
     });
 });
 

@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static CSS/HTML contracts. */
-import { beforeEach, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,9 +20,13 @@ document.body.innerHTML = `
     <input id="blur_strength_counter" type="number" value="0" />
 `;
 
-const { powerUser, runReady } = await importPowerUserModule();
+const { powerUser, runReady, cleanup } = await importPowerUserModule();
 const initialDefaults = structuredClone(powerUser.power_user);
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 const emptyData = { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] };
 

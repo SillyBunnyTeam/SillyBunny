@@ -1,9 +1,13 @@
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 
 import { autoFixMarkdown } from '../public/scripts/auto-fix-markdown.js';
 import { importPowerUserModule } from './util/power-user-harness.js';
 
-const { powerUser } = await importPowerUserModule();
+const { powerUser, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 describe('auto-fix markdown wiring', () => {
     test('fixMarkdown keeps its export and delegates text and the display flag to autoFixMarkdown', () => {

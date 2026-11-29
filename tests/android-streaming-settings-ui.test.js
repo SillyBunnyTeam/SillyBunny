@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions and static HTML contracts. */
-import { describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,8 +22,12 @@ const androidSettingIds = [
 
 document.body.innerHTML = androidSettingIds.map(id => `<input id="${id}" type="checkbox" />`).join('\n');
 
-const { powerUser, mocks, runReady } = await importPowerUserModule();
+const { powerUser, mocks, runReady, cleanup } = await importPowerUserModule();
 await runReady();
+
+afterAll(() => {
+    cleanup();
+});
 
 describe('Android streaming settings UI', () => {
     test('keeps a persistent Android streaming settings section', () => {

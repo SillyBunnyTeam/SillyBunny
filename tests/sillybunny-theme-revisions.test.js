@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from '@jest/globals';
+import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import fs, { readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +19,11 @@ import {
 
 setConfigFilePath(fileURLToPath(new URL('../default/config.yaml', import.meta.url)));
 const { reconcileManagedBundledThemes } = await import('../src/endpoints/content-manager.js');
-const { powerUser } = await importPowerUserModule();
+const { powerUser, cleanup } = await importPowerUserModule();
+
+afterAll(() => {
+    cleanup();
+});
 
 const readJson = url => JSON.parse(readFileSync(url, 'utf8'));
 const bundled = name => readJson(new URL(`../default/content/themes/${name}.json`, import.meta.url));

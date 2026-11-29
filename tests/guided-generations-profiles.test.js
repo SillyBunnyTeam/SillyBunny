@@ -11,9 +11,13 @@ describe('Guided Generations profile and preset compatibility', () => {
     let managers;
     let getPresetManager;
     let script;
+    const activeLoaded = [];
 
     afterEach(() => {
         jest.useRealTimers();
+        while (activeLoaded.length) {
+            activeLoaded.pop().cleanup();
+        }
         jest.restoreAllMocks();
     });
 
@@ -81,6 +85,7 @@ describe('Guided Generations profile and preset compatibility', () => {
                 },
             },
         });
+        activeLoaded.push(loaded);
         script = loaded.script;
         script.changeMainAPI('openai');
     });
