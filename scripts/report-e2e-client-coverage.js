@@ -6,7 +6,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computePercent, folderForFile } from './check-unit-coverage.js';
+import { compareCodeUnits, computePercent, folderForFile, isEntryPoint } from './check-unit-coverage.js';
+
+export { isEntryPoint };
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
@@ -150,7 +152,7 @@ export function listClientModules(repoRoot = defaultRepoRoot) {
         files.push('public/script.js');
     }
     walkJsFiles(path.join(repoRoot, 'public', 'scripts'), repoRoot, files);
-    return files.sort((left, right) => left.localeCompare(right));
+    return files.sort(compareCodeUnits);
 }
 
 /**
@@ -163,7 +165,7 @@ export function readRawCoverageFiles(rawDir) {
     const entries = fs.readdirSync(rawDir, { withFileTypes: true })
         .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
         .map(entry => entry.name)
-        .sort((left, right) => left.localeCompare(right));
+        .sort(compareCodeUnits);
 
     return entries.map(name => ({
         file: name,
@@ -175,7 +177,7 @@ export function readRawCoverageFiles(rawDir) {
  * Aggregates worker coverage records against the repository's browser JS module inventory.
  */
 export function aggregateE2eClientCoverage({ repoRoot = defaultRepoRoot, rawRecords = [], clientModules } = {}) {
-    const modulesList = clientModules ? [...clientModules].sort((left, right) => left.localeCompare(right)) : listClientModules(repoRoot);
+    const modulesList = clientModules ? [...clientModules].sort(compareCodeUnits) : listClientModules(repoRoot);
     const knownModules = new Set(modulesList);
     const mergedByModule = new Map();
 
@@ -265,7 +267,7 @@ export function aggregateE2eClientCoverage({ repoRoot = defaultRepoRoot, rawReco
     }
 
     const folders = [...foldersMap.values()]
-        .sort((left, right) => left.folder.localeCompare(right.folder))
+        .sort((left, right) => compareCodeUnits(left.folder, right.folder))
         .map(bucket => ({
             folder: bucket.folder,
             reachedModules: bucket.reachedModules,
@@ -439,7 +441,7 @@ function runCli() {
     }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     try {
         runCli();
     } catch (error) {

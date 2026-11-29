@@ -3,6 +3,8 @@
 // Compares per-folder Jest V8 unit-test line coverage against scripts/unit-coverage-baseline.json.
 // Fails when any tracked folder drops below its baseline or disappears; improvements pass and only
 // raise the baseline when updated explicitly with --update-baseline.
+// The committed baseline uses tolerance: 0 captured on Linux CI because unprivileged Windows runs
+// skip file-symlink tests and can show minor line variance unless run with --tolerance.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +17,41 @@ const baselineVersion = 1;
 export const defaultReportPath = path.join(defaultRepoRoot, 'coverage', 'unit', 'coverage-summary.json');
 export const defaultBaselinePath = path.join(scriptDirectory, 'unit-coverage-baseline.json');
 export const UPDATE_COMMAND = 'node scripts/check-unit-coverage.js --update-baseline';
+
+export function compareCodeUnits(left, right) {
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return 0;
+}
+
+function toBasisPoints(percent) {
+    return Math.round(percent * 100);
+}
+
+function toleranceToBasisPoints(tolerance) {
+    // Floor after a tiny epsilon so exact two-decimal floats (such as 0.29 * 100) keep their bps while sub-bps values never round up.
+    return Math.floor(tolerance * 100 + 1e-9);
+}
+
+function resolveEntryPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    try {
+        return fs.realpathSync.native(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
+export function isEntryPoint(entryArg, moduleUrl) {
+    if (!entryArg) {
+        return false;
+    }
+    const left = resolveEntryPath(entryArg);
+    const right = resolveEntryPath(fileURLToPath(moduleUrl));
+    return process.platform === 'win32'
+        ? left.toLowerCase() === right.toLowerCase()
+        : left === right;
+}
 
 function toPosix(value) {
     return String(value).replace(/\\/g, '/');
@@ -184,7 +221,7 @@ export function aggregateCoverageSummary(summary, { repoRoot = defaultRepoRoot }
     }
 
     const folders = {};
-    for (const folder of [...buckets.keys()].sort((left, right) => left.localeCompare(right))) {
+    for (const folder of [...buckets.keys()].sort(compareCodeUnits)) {
         folders[folder] = finalizeBucket(buckets.get(folder));
     }
 
@@ -197,7 +234,7 @@ export function aggregateCoverageSummary(summary, { repoRoot = defaultRepoRoot }
 
 export function buildBaseline(aggregated, { tolerance = 0 } = {}) {
     const folders = {};
-    for (const folder of Object.keys(aggregated.folders).sort((left, right) => left.localeCompare(right))) {
+    for (const folder of Object.keys(aggregated.folders).sort(compareCodeUnits)) {
         folders[folder] = aggregated.folders[folder].lines.pct;
     }
 
@@ -253,7 +290,7 @@ export function compareToBaseline(aggregated, baseline, { tolerance } = {}) {
     const allFolders = [...new Set([
         ...Object.keys(baseline.folders),
         ...Object.keys(aggregated.folders),
-    ])].sort((left, right) => left.localeCompare(right));
+    ])].sort(compareCodeUnits);
 
     const rows = [];
     const drops = [];
@@ -303,11 +340,15 @@ export function compareToBaseline(aggregated, baseline, { tolerance } = {}) {
         }
 
         const baselinePct = baseline.folders[folder];
-        const delta = roundPercent(currentPct - baselinePct);
+        const currentBps = toBasisPoints(currentPct);
+        const baselineBps = toBasisPoints(baselinePct);
+        const toleranceBps = toleranceToBasisPoints(effectiveTolerance);
+        const delta = (currentBps - baselineBps) / 100;
         let status = 'OK';
-        if (currentPct + effectiveTolerance < baselinePct) {
+        // Compare integer basis points so binary float rounding (such as 63.55 + 0.3 < 63.85) never triggers false drops.
+        if (currentBps + toleranceBps < baselineBps) {
             status = 'DROP';
-        } else if (currentPct > baselinePct) {
+        } else if (currentBps > baselineBps) {
             status = 'UP';
         }
 
@@ -356,7 +397,7 @@ export function findBaselineDrops(previous, next) {
             continue;
         }
         const after = next.folders[folder];
-        if (after < before) {
+        if (toBasisPoints(after) < toBasisPoints(before)) {
             regressions.push({ folder, before, after, missing: false });
         }
     }
@@ -448,8 +489,32 @@ export function formatMarkdownSummary(comparison) {
     return lines.join('\n');
 }
 
+export function formatUsage() {
+    return `Usage: node scripts/check-unit-coverage.js [options]
+
+Compares per-folder Jest V8 unit-test line coverage against scripts/unit-coverage-baseline.json.
+
+Notes:
+  The committed baseline uses tolerance: 0 captured on Linux CI.
+  Unprivileged Windows runs skip file-symlink tests and can show minor line
+  variance unless run with an explicit --tolerance override.
+
+Options:
+  --report <path>        Path to Jest coverage-summary.json.
+  --baseline <path>      Path to the unit coverage baseline JSON.
+  --root <path>          Repository root used to normalize coverage paths.
+  --tolerance <pct>      Allowed percentage drop below baseline (0 to 100).
+  --update-baseline      Write current per-folder coverage as the new baseline.
+  --allow-drop           Permit lowering folder baselines with --update-baseline.
+  --summary-file <path>  Append the Markdown summary to this file.
+  --json                 Print comparison output as JSON.
+  --markdown             Print comparison output as Markdown.
+  -h, --help             Show this help.`;
+}
+
 export function parseArguments(argumentsList) {
     const options = {
+        help: false,
         json: false,
         markdown: false,
         updateBaseline: false,
@@ -458,7 +523,10 @@ export function parseArguments(argumentsList) {
 
     for (let index = 0; index < argumentsList.length; index++) {
         const argument = argumentsList[index];
-        if (argument === '--json') {
+        if (argument === '-h' || argument === '--help') {
+            options.help = true;
+            return options;
+        } else if (argument === '--json') {
             options.json = true;
         } else if (argument === '--markdown') {
             options.markdown = true;
@@ -501,6 +569,10 @@ function appendStepSummary(summaryPath, markdown) {
 
 function runCli() {
     const options = parseArguments(process.argv.slice(2));
+    if (options.help) {
+        console.log(formatUsage());
+        return;
+    }
     const repoRoot = options.root ?? defaultRepoRoot;
     const reportPath = options.report ?? (options.root ? path.join(repoRoot, 'coverage', 'unit', 'coverage-summary.json') : defaultReportPath);
     const baselinePath = options.baseline ?? (options.root ? path.join(repoRoot, 'scripts', 'unit-coverage-baseline.json') : defaultBaselinePath);
@@ -564,7 +636,7 @@ function runCli() {
     }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     try {
         runCli();
     } catch (error) {

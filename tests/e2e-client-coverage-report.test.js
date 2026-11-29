@@ -18,6 +18,7 @@ import {
     aggregateE2eClientCoverage,
     formatConsoleReport,
     formatMarkdownSummary,
+    isEntryPoint,
     isExcludedClientModule,
     listClientModules,
     mapClientUrlToRepoPath,
@@ -237,6 +238,39 @@ describe('e2e client module coverage aggregator and reporter', () => {
                 'public/scripts/openai.js',
                 'public/scripts/sillybunny-home/hero.js',
             ]);
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('sorts module lists, raw coverage files, and folders deterministically by code units', () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-sort-'));
+        try {
+            const rawDir = path.join(tmpRoot, 'raw');
+            fs.mkdirSync(rawDir, { recursive: true });
+            fs.writeFileSync(path.join(rawDir, 'worker-a.json'), JSON.stringify({ scripts: {} }), 'utf8');
+            fs.writeFileSync(path.join(rawDir, 'worker-B.json'), JSON.stringify({ scripts: {} }), 'utf8');
+            expect(readRawCoverageFiles(rawDir).map(entry => entry.file)).toEqual(['worker-B.json', 'worker-a.json']);
+
+            const report = aggregateE2eClientCoverage({
+                clientModules: [
+                    'public/scripts/alpha/a.js',
+                    'public/scripts/Beta/b.js',
+                ],
+                rawRecords: [],
+            });
+            expect(report.folders.map(item => item.folder)).toEqual([
+                'public/scripts/Beta/',
+                'public/scripts/alpha/',
+            ]);
+            expect(report.unreached).toEqual([
+                'public/scripts/Beta/b.js',
+                'public/scripts/alpha/a.js',
+            ]);
+
+            const reportUrl = new URL('../scripts/report-e2e-client-coverage.js', import.meta.url).href;
+            expect(isEntryPoint(reportScriptPath, reportUrl)).toBe(true);
+            expect(isEntryPoint('', reportUrl)).toBe(false);
         } finally {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }

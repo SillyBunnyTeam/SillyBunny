@@ -9,6 +9,7 @@ import {
     UPDATE_COMMAND,
     aggregateCoverageSummary,
     buildBaseline,
+    compareCodeUnits,
     compareToBaseline,
     computePercent,
     defaultBaselinePath,
@@ -16,6 +17,8 @@ import {
     folderForFile,
     formatConsoleReport,
     formatMarkdownSummary,
+    formatUsage,
+    isEntryPoint,
     normalizeCoverageFilePath,
     parseArguments,
     validateBaseline,
@@ -137,6 +140,81 @@ describe('unit coverage aggregation and ratchet comparison', () => {
         expect(compareToBaseline(slightlyLower, baseline, { tolerance: 0.5 }).ok).toBe(true);
     });
 
+    test('compares tolerance in integer basis points so 63.55 + 0.3 meets 63.85 without IEEE-754 false drops', () => {
+        const precisionBaseline = {
+            version: 1,
+            metric: 'lines',
+            tolerance: 0,
+            folders: { 'src/': 63.85 },
+        };
+        const atBoundary = aggregateCoverageSummary({
+            total: fileEntry(6355, 10000),
+            [path.join(sampleRoot, 'src', 'boundary.js')]: fileEntry(6355, 10000),
+        }, { repoRoot: sampleRoot });
+        expect(atBoundary.folders['src/'].lines.pct).toBe(63.55);
+
+        const passComparison = compareToBaseline(atBoundary, precisionBaseline, { tolerance: 0.3 });
+        expect(passComparison.ok).toBe(true);
+        expect(passComparison.drops).toEqual([]);
+        expect(passComparison.rows[0]).toMatchObject({
+            folder: 'src/',
+            baseline: 63.85,
+            current: 63.55,
+            delta: -0.3,
+            status: 'OK',
+        });
+
+        const belowBoundary = aggregateCoverageSummary({
+            total: fileEntry(6354, 10000),
+            [path.join(sampleRoot, 'src', 'boundary.js')]: fileEntry(6354, 10000),
+        }, { repoRoot: sampleRoot });
+        const dropComparison = compareToBaseline(belowBoundary, precisionBaseline, { tolerance: 0.3 });
+        expect(dropComparison.ok).toBe(false);
+        expect(dropComparison.rows[0].status).toBe('DROP');
+    });
+
+    test('does not round sub-basis-point tolerance up to 0.01% while preserving exact 2-decimal tolerances', () => {
+        const precisionBaseline = {
+            version: 1,
+            metric: 'lines',
+            tolerance: 0,
+            folders: { 'src/': 63.85 },
+        };
+        const oneBpsDrop = aggregateCoverageSummary({
+            total: fileEntry(6384, 10000),
+            [path.join(sampleRoot, 'src', 'sub-bps.js')]: fileEntry(6384, 10000),
+        }, { repoRoot: sampleRoot });
+        expect(oneBpsDrop.folders['src/'].lines.pct).toBe(63.84);
+
+        const subBpsResult = compareToBaseline(oneBpsDrop, precisionBaseline, { tolerance: 0.005 });
+        expect(subBpsResult.ok).toBe(false);
+        expect(subBpsResult.rows[0].status).toBe('DROP');
+
+        const atThirtyBpsDrop = aggregateCoverageSummary({
+            total: fileEntry(6355, 10000),
+            [path.join(sampleRoot, 'src', 'sub-bps.js')]: fileEntry(6355, 10000),
+        }, { repoRoot: sampleRoot });
+        expect(compareToBaseline(atThirtyBpsDrop, precisionBaseline, { tolerance: 0.3 }).ok).toBe(true);
+
+        const atTwentyNineBpsDrop = aggregateCoverageSummary({
+            total: fileEntry(6356, 10000),
+            [path.join(sampleRoot, 'src', 'sub-bps.js')]: fileEntry(6356, 10000),
+        }, { repoRoot: sampleRoot });
+        expect(compareToBaseline(atTwentyNineBpsDrop, precisionBaseline, { tolerance: 0.29 }).ok).toBe(true);
+    });
+
+    test('sorts folder keys deterministically by UTF-16 code units instead of locale order', () => {
+        const mixedCaseSummary = {
+            total: fileEntry(20, 40),
+            [path.join(sampleRoot, 'src', 'alpha', 'a.js')]: fileEntry(10, 20),
+            [path.join(sampleRoot, 'src', 'Beta', 'b.js')]: fileEntry(10, 20),
+        };
+        const sorted = aggregateCoverageSummary(mixedCaseSummary, { repoRoot: sampleRoot });
+        expect(Object.keys(sorted.folders)).toEqual(['src/Beta/', 'src/alpha/']);
+        expect(Object.keys(buildBaseline(sorted).folders)).toEqual(['src/Beta/', 'src/alpha/']);
+        expect(['a', 'B'].sort(compareCodeUnits)).toEqual(['B', 'a']);
+    });
+
     test('passes when a folder improves and suggests the update command', () => {
         const improved = aggregateCoverageSummary({
             ...sampleSummary,
@@ -194,16 +272,37 @@ describe('unit coverage aggregation and ratchet comparison', () => {
         expect(() => validateBaseline({ version: 1, metric: 'lines', tolerance: 0, folders: { 'src/': 120 } })).toThrow('Invalid unit coverage baseline');
     });
 
-    test('parses CLI arguments and rejects unknown or incomplete flags', () => {
+    test('parses CLI arguments, supports --help, and rejects unknown or incomplete flags', () => {
         const parsed = parseArguments(['--report', 'cov.json', '--baseline', 'base.json', '--tolerance', '0.25', '--update-baseline', '--allow-drop', '--markdown']);
+        expect(parsed.help).toBe(false);
         expect(parsed.updateBaseline).toBe(true);
         expect(parsed.allowDrop).toBe(true);
         expect(parsed.markdown).toBe(true);
         expect(parsed.tolerance).toBe(0.25);
+        expect(parseArguments(['--help']).help).toBe(true);
+        expect(parseArguments(['-h']).help).toBe(true);
+
+        const usage = formatUsage();
+        expect(usage).toContain('tolerance: 0');
+        expect(usage).toContain('Linux CI');
+        expect(usage).toContain('Windows');
+        expect(usage).toContain('symlink');
 
         expect(() => parseArguments(['--bogus'])).toThrow('Unknown argument');
         expect(() => parseArguments(['--report'])).toThrow('Missing value');
         expect(() => parseArguments(['--tolerance', '150'])).toThrow('Invalid value for --tolerance');
+    });
+
+    test('CLI --help exits 0 with Linux CI baseline note and isEntryPoint matches canonical paths', () => {
+        const helpRun = spawnSync(process.execPath, [scriptPath, '--help'], { encoding: 'utf8' });
+        expect(helpRun.status).toBe(0);
+        expect(helpRun.stdout).toContain('Linux CI');
+        expect(helpRun.stdout).toContain('Windows');
+
+        const moduleUrl = new URL('../scripts/check-unit-coverage.js', import.meta.url).href;
+        expect(isEntryPoint(scriptPath, moduleUrl)).toBe(true);
+        expect(isEntryPoint('', moduleUrl)).toBe(false);
+        expect(isEntryPoint(path.join(repoRoot, 'scripts', 'other.js'), moduleUrl)).toBe(false);
     });
 });
 

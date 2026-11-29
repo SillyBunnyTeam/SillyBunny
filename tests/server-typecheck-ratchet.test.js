@@ -9,13 +9,16 @@ import {
     BASELINE_VERSION,
     GLOBAL_DIAGNOSTIC_FILE,
     UPDATE_COMMAND,
+    appendStepSummary,
     buildBaseline,
     compareDiagnosticsToBaseline,
     defaultBaselinePath,
     defaultConfigPath,
+    extractNonBenignStderrLines,
     filterServerDiagnostics,
     formatComparisonReport,
     formatStepSummary,
+    isEntryPoint,
     isServerScopeFile,
     normalizeDiagnosticPath,
     parseArguments,
@@ -386,6 +389,87 @@ describe('server typecheck ratchet end-to-end with real tsc on a fixture', () =>
             fs.writeFileSync(fakeTsc, 'console.error("Error: Debug Failure. False expression."); process.exit(1);\n', 'utf8');
             expect(() => runTsc({ repoRoot: root, configPath: path.join(root, 'tsconfig.server.json'), tscPath: fakeTsc }))
                 .toThrow('TypeScript compiler crashed or failed unexpectedly');
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test('ignores benign Node warnings on stderr when tsc exits non-zero with parsed diagnostics', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-tsc-warn-'));
+        try {
+            const fakeTsc = path.join(root, 'fake-tsc.js');
+            fs.writeFileSync(fakeTsc, [
+                'console.log("src/sample.js(4,1): error TS2322: Type \'string\' is not assignable to type \'number\'.");',
+                'console.error("(node:1234) ExperimentalWarning: VM Modules is an experimental feature");',
+                'console.error("(Use `node --trace-warnings ...` to show where the warning was created)");',
+                'console.error("(node:1234) [DEP0040] DeprecationWarning: The punycode module is deprecated.");',
+                'console.error("Notice: NODE_OPTIONS applied");',
+                'process.exit(2);',
+            ].join('\n'), 'utf8');
+
+            const outcome = runTsc({ repoRoot: root, configPath: path.join(root, 'tsconfig.server.json'), tscPath: fakeTsc });
+            expect(outcome.status).toBe(2);
+            expect(outcome.allDiagnostics).toHaveLength(1);
+            expect(outcome.allDiagnostics[0]).toMatchObject({
+                file: 'src/sample.js',
+                code: 'TS2322',
+            });
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test('still classifies non-zero exit as a crash when diagnostics are empty or fatal stderr remains', () => {
+        expect(extractNonBenignStderrLines([
+            '(node:1234) ExperimentalWarning: something',
+            '    at emitWarning (node:internal/process/warning:1:1)',
+            '(Use `node --trace-warnings ...` to show where the warning was created)',
+            'DeprecationWarning: old api',
+            'NODE_OPTIONS=--max-old-space-size=4096',
+        ].join('\n'))).toEqual([]);
+
+        expect(extractNonBenignStderrLines([
+            '(node:1234) ExperimentalWarning: something',
+            'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory',
+        ].join('\n'))).toEqual([
+            'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory',
+        ]);
+
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-tsc-fatal-'));
+        try {
+            const emptyDiagTsc = path.join(root, 'empty-diag-tsc.js');
+            fs.writeFileSync(emptyDiagTsc, [
+                'console.error("(node:1234) ExperimentalWarning: benign alone is still a crash with no diagnostics");',
+                'process.exit(1);',
+            ].join('\n'), 'utf8');
+            expect(() => runTsc({ repoRoot: root, configPath: path.join(root, 'tsconfig.server.json'), tscPath: emptyDiagTsc }))
+                .toThrow('TypeScript compiler crashed or failed unexpectedly');
+
+            const mixedFatalTsc = path.join(root, 'mixed-fatal-tsc.js');
+            fs.writeFileSync(mixedFatalTsc, [
+                'console.log("src/sample.js(4,1): error TS2322: Type mismatch.");',
+                'console.error("(node:1234) ExperimentalWarning: benign warning");',
+                'console.error("Error: Debug Failure. False expression.");',
+                'process.exit(1);',
+            ].join('\n'), 'utf8');
+            expect(() => runTsc({ repoRoot: root, configPath: path.join(root, 'tsconfig.server.json'), tscPath: mixedFatalTsc }))
+                .toThrow('Error: Debug Failure. False expression.');
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test('appendStepSummary creates missing parent directories and resolves symlink-safe entry points', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-step-summary-'));
+        try {
+            const nestedSummary = path.join(root, 'nested', 'dir', 'summary.md');
+            appendStepSummary(nestedSummary, '## Server Typecheck Ratchet');
+            expect(fs.readFileSync(nestedSummary, 'utf8')).toBe('## Server Typecheck Ratchet\n');
+
+            const scriptUrl = new URL('../scripts/check-server-typecheck.js', import.meta.url).href;
+            expect(isEntryPoint(scriptPath, scriptUrl)).toBe(true);
+            expect(isEntryPoint('', scriptUrl)).toBe(false);
+            expect(isEntryPoint(path.join(root, 'other.js'), scriptUrl)).toBe(false);
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }

@@ -30,6 +30,46 @@ const COLON_DIAGNOSTIC_PATTERN = /^(.+?):(\d+):(\d+)\s+-\s+(error|warning)\s+(TS
 const GLOBAL_DIAGNOSTIC_PATTERN = /^(error|warning)\s+(TS\d+):\s+(.*)$/;
 const TS_CODE_PATTERN = /^TS\d+$/;
 const MAX_TSC_BUFFER_BYTES = 64 * 1024 * 1024;
+const BENIGN_NODE_WARNING_HEADER_PATTERNS = [
+    /^\(node:\d+\)\s+(?:\[[A-Z0-9_-]+\]\s+)?(?:ExperimentalWarning|DeprecationWarning|MaxListenersExceededWarning|TimeoutOverflowWarning|Warning):/,
+    /^(?:\[[A-Z0-9_-]+\]\s+)?(?:ExperimentalWarning|DeprecationWarning):/,
+    /^(?:\(node:\d+\)\s+)?(?:Warning|Notice|Note):\s+.*\bNODE_OPTIONS\b/i,
+    /^NODE_OPTIONS(?:=|\s+(?:notice|warning|info)\b)/i,
+];
+const BENIGN_NODE_WARNING_HINT_PATTERN = /^\(Use `[^`]+` to show where the warning was created\)$/;
+
+/**
+ * Filters out benign Node warning and NODE_OPTIONS notice lines from stderr.
+ * @param {string} stderr
+ * @returns {string[]}
+ */
+export function extractNonBenignStderrLines(stderr) {
+    const nonBenign = [];
+    let inBenignWarningTrace = false;
+
+    for (const rawLine of String(stderr ?? '').split(/\r?\n/)) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            inBenignWarningTrace = false;
+            continue;
+        }
+        if (BENIGN_NODE_WARNING_HINT_PATTERN.test(trimmed)) {
+            inBenignWarningTrace = false;
+            continue;
+        }
+        if (BENIGN_NODE_WARNING_HEADER_PATTERNS.some(pattern => pattern.test(trimmed))) {
+            inBenignWarningTrace = true;
+            continue;
+        }
+        if (inBenignWarningTrace && /^\s+at\s+/.test(rawLine)) {
+            continue;
+        }
+        inBenignWarningTrace = false;
+        nonBenign.push(trimmed);
+    }
+
+    return nonBenign;
+}
 
 function compareCodeUnits(left, right) {
     if (left < right) return -1;
@@ -358,11 +398,15 @@ export function runTsc({
     const stderr = result.stderr ?? '';
     const combinedOutput = stderr ? `${stdout}\n${stderr}` : stdout;
     const allDiagnostics = parseTscDiagnostics(combinedOutput, { repoRoot });
+    const nonBenignStderrLines = extractNonBenignStderrLines(stderr);
 
-    // A non-zero exit with stderr output (such as an internal Debug Failure or OOM crash) or
-    // with no parsed diagnostics must fail loudly instead of looking like zero errors.
-    if (result.status !== 0 && (stderr.trim().length > 0 || allDiagnostics.length === 0)) {
-        const detail = (stderr.trim() || stdout.trim() || '(no output)').split(/\r?\n/).slice(0, 20).join('\n');
+    // Non-zero exits with parsed diagnostics are normal while the baseline holds errors,
+    // so only missing diagnostics or non-benign stderr count as a compiler crash.
+    if (result.status !== 0 && (allDiagnostics.length === 0 || nonBenignStderrLines.length > 0)) {
+        const detailSource = nonBenignStderrLines.length > 0
+            ? nonBenignStderrLines.join('\n')
+            : (stderr.trim() || stdout.trim() || '(no output)');
+        const detail = detailSource.split(/\r?\n/).slice(0, 20).join('\n');
         throw new Error(`TypeScript compiler crashed or failed unexpectedly (exit ${result.status}):\n${detail}`);
     }
 
@@ -514,10 +558,11 @@ export function parseArguments(argumentsList) {
     return options;
 }
 
-function appendStepSummary(summaryPath, markdown) {
+export function appendStepSummary(summaryPath, markdown) {
     if (!summaryPath) {
         return;
     }
+    fs.mkdirSync(path.dirname(summaryPath), { recursive: true });
     fs.appendFileSync(summaryPath, `${markdown}\n`, 'utf8');
 }
 
@@ -581,18 +626,27 @@ function runCli() {
     }
 }
 
-function isEntryPoint(metaUrl, argv1) {
-    if (!argv1) {
+function resolveEntryPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    try {
+        return fs.realpathSync.native(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
+export function isEntryPoint(entryArg, moduleUrl) {
+    if (!entryArg) {
         return false;
     }
-    const left = path.resolve(argv1);
-    const right = path.resolve(fileURLToPath(metaUrl));
+    const left = resolveEntryPath(entryArg);
+    const right = resolveEntryPath(fileURLToPath(moduleUrl));
     return process.platform === 'win32'
         ? left.toLowerCase() === right.toLowerCase()
         : left === right;
 }
 
-if (isEntryPoint(import.meta.url, process.argv[1])) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     try {
         runCli();
     } catch (error) {
