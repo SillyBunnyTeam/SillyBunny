@@ -31,6 +31,21 @@ const dockerPublishWorkflowPath = path.join(repoRoot, '.github', 'workflows', 'd
 const dockerSmokeWorkflowPath = path.join(repoRoot, '.github', 'workflows', 'docker-smoke.yml');
 const prChecksWorkflowPath = path.join(repoRoot, '.github', 'workflows', 'pr-checks.yml');
 
+// GitHub's path filter: patterns apply in order, and the last pattern that matches decides, so a later positive
+// pattern includes a path again after a negation excluded it.
+function runsFor(patterns, file) {
+    // A `**/` segment may match no directory, as in the documented `docs/**/*.md` matching `docs/README.md`.
+    const toRegExp = glob => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\0').replace(/\*\*/g, '\x01').replace(/\*/g, '[^/]*').replace(/\0/g, '(?:.*/)?').replace(/\x01/g, '.*')}$`);
+    let included = false;
+    for (const pattern of patterns) {
+        const negated = pattern.startsWith('!');
+        if (toRegExp(negated ? pattern.slice(1) : pattern).test(file)) {
+            included = !negated;
+        }
+    }
+    return included;
+}
+
 const HEALTHY_STARTUP_LOGS = [
     'Mode: Default (Root)',
     'Resource not found, copying from defaults: config.yaml',
@@ -1160,14 +1175,35 @@ describe('Docker smoke CI workflow contracts', () => {
         expect(workflow.permissions).toEqual({ contents: 'read' });
 
         const paths = workflow.on.pull_request.paths;
+        const publishPaths = publish.on.push.paths;
         expect(paths[0]).toBe('**');
-        for (const ignored of publish.on.push['paths-ignore']) {
-            expect(paths).toContain(`!${ignored}`);
-        }
+        expect(publishPaths[0]).toBe('**');
+        expect(publish.on.push['paths-ignore']).toBeUndefined();
         expect(paths.slice(paths.findIndex(entry => entry.startsWith('!')) + 1).filter(entry => !entry.startsWith('!'))).toEqual(expect.arrayContaining([
             '.github/workflows/docker-smoke.yml',
             '.github/workflows/docker-publish.yml',
         ]));
+
+        // Both filters must treat every file alike, apart from the two workflow files that only the smoke filter re-includes.
+        const smokeOnly = new Set(['.github/workflows/docker-smoke.yml', '.github/workflows/docker-publish.yml']);
+        const samples = [
+            'README.md', 'docs/guide.md', 'docs/deep/page.md', 'tests/unit.test.js', '.github/workflows/ci.yml', '.github/pull_request_template.md',
+            'src/server-main.js', 'public/index.html', 'public/scripts/readme.md', 'public/lib/pkg/README.md', 'default/content/notes.md',
+            'default/content/index.json', 'package.json', 'Dockerfile', 'scripts/docker-smoke.js', 'plugins/notes.md',
+            ...smokeOnly,
+        ];
+        const differing = samples.filter(file => runsFor(paths, file) !== runsFor(publishPaths, file));
+        expect(differing.sort()).toEqual([...smokeOnly].sort());
+        for (const file of smokeOnly) {
+            expect([file, runsFor(paths, file)]).toEqual([file, true]);
+        }
+        // Markdown is skipped unless the image ships it.
+        for (const shipped of ['public/scripts/readme.md', 'public/lib/pkg/README.md', 'default/content/notes.md']) {
+            expect([shipped, runsFor(publishPaths, shipped)]).toEqual([shipped, true]);
+        }
+        for (const skipped of ['README.md', 'docs/guide.md', 'plugins/notes.md', '.github/pull_request_template.md']) {
+            expect([skipped, runsFor(publishPaths, skipped)]).toEqual([skipped, false]);
+        }
 
         const job = workflow.jobs['docker-smoke'];
         expect(job).toBeDefined();

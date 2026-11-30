@@ -5,9 +5,13 @@ on:
     types: [opened, synchronize, reopened]
     # The image bundles the whole application, so every file counts except the ones docker-publish.yml also ignores
     # on a push to staging. The two workflow files that build and test the image are the exceptions inside .github.
+    # Markdown under public/ and default/ ships in the image and is read by the app, so it re-enters after the
+    # Markdown exclusion; a later positive pattern includes a path again.
     paths:
       - '**'
       - '!**/*.md'
+      - 'public/**/*.md'
+      - 'default/**/*.md'
       - '!docs/**'
       - '!tests/**'
       - '!.github/**'

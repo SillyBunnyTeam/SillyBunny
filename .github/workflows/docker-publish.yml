@@ -9,11 +9,17 @@ on:
   push:
     branches:
       - staging
-    paths-ignore:
-      - '**/*.md'
-      - '.github/**'
-      - 'tests/**'
-      - 'docs/**'
+    # `paths-ignore` cannot re-include a path, so this uses `paths`. Markdown under public/ and default/ ships in the
+    # image and is read by the app, so it re-enters after the Markdown exclusion. Keep the exclusions in step with
+    # the pull_request filter of docker-smoke.yml.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'public/**/*.md'
+      - 'default/**/*.md'
+      - '!.github/**'
+      - '!tests/**'
+      - '!docs/**'
 
 permissions:
   contents: read
