@@ -1,0 +1,60 @@
+name: 🎨 Art Derive
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # The tests derive the shipped art again from its masters, so they read the masters, every shipped output,
+    # the files that hold the cache keys and the app's card parser with its dependencies.
+    paths:
+      - 'scripts/art/**'
+      - 'assets-src/art/**'
+      - 'public/img/**'
+      - 'public/*.ico'
+      - 'public/index.html'
+      - 'public/scripts/sillybunny-splash.js'
+      - 'public/scripts/sillybunny-home/art-sources.js'
+      - 'default/content/**'
+      - 'src/character-card-parser.js'
+      - 'src/sillybunny-managed-content.js'
+      - 'src/server-directory.js'
+      - 'src/png/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.npmrc'
+      - '.github/workflows/art-derive.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: art-derive-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  run-art-tests:
+    name: ✅ Check Art Derive
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install root dependencies
+        # The card tests load the app's card parser, whose packages come from the root node_modules.
+        run: npm ci --ignore-scripts
+
+      - name: Install art derive dependencies
+        run: npm ci --ignore-scripts --prefix scripts/art
+
+      - name: Run art derive tests
+        # The tests derive the shipped art again and compare it byte for byte, so a shipped picture edited by hand fails here.
+        run: npm test --prefix scripts/art
