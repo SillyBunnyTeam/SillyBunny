@@ -139,4 +139,27 @@ describe('the mobile viewport re-layout workaround of browser-fixes.js', () => {
         expect(observer.takeRecords()).toHaveLength(0);
         observer.disconnect();
     });
+
+    test('focusout clears a stranded visualViewport offset when document scroll is zero', () => {
+        const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        field.focus();
+
+        visualViewport.height = 500;
+        visualViewport.offsetTop = 180;
+        field.blur();
+        runFrame();
+        expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    });
+
+    test('restoreScroll viewport reset clears a stranded visualViewport offset when document scroll is zero', () => {
+        const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        visualViewport.height = 500;
+        visualViewport.offsetTop = 90;
+
+        window.dispatchEvent(new CustomEvent('sb-mobile-viewport-reset', { detail: { restoreScroll: true } }));
+        runFrame();
+        expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    });
 });

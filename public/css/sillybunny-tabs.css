@@ -185,7 +185,7 @@
 
 #top-bar {
     position: fixed !important;
-    top: 0 !important;
+    top: var(--sb-topbar-viewport-top, 0px) !important;
     left: 0;
     right: 0;
     z-index: var(--sb-z-shell);

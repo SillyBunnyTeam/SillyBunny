@@ -158,12 +158,16 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
         const scrollingElement = document.scrollingElement;
         const scrollLeft = Math.max(window.scrollX || 0, scrollingElement?.scrollLeft || 0);
         const scrollTop = Math.max(window.scrollY || 0, scrollingElement?.scrollTop || 0);
+        // SillyBunny: visual-viewport pans under interactive-widget=resizes-visual leave
+        // document scroll at 0; check visualViewport offsets too so blur/reset re-anchors.
+        const visualOffsetLeft = Math.max(0, window.visualViewport?.offsetLeft || 0);
+        const visualOffsetTop = Math.max(0, window.visualViewport?.offsetTop || 0);
 
-        if (scrollLeft <= 0 && scrollTop <= 0) {
+        if (scrollLeft <= 0 && scrollTop <= 0 && visualOffsetLeft <= 0 && visualOffsetTop <= 0) {
             return;
         }
 
-        if (scrollingElement instanceof Element) {
+        if (scrollingElement instanceof Element && (scrollLeft > 0 || scrollTop > 0)) {
             scrollingElement.scrollLeft = 0;
             scrollingElement.scrollTop = 0;
         }
@@ -239,7 +243,16 @@ function applyBrowserFixes() {
             clearInlineStyles(document.documentElement.style, ['position', 'top', 'left', 'right', 'bottom']);
             clearInlineStyles(document.body.style, ['position', 'top', 'left', 'right', 'bottom', 'transform']);
 
-            if (restoreScroll && ((document.scrollingElement?.scrollTop || 0) > 0 || (document.scrollingElement?.scrollLeft || 0) > 0)) {
+            // SillyBunny: include visualViewport offsets because resizes-visual pans leave scrollingElement at 0.
+            if (
+                restoreScroll
+                && (
+                    (document.scrollingElement?.scrollTop || 0) > 0
+                    || (document.scrollingElement?.scrollLeft || 0) > 0
+                    || (viewport?.offsetTop || 0) > 0
+                    || (viewport?.offsetLeft || 0) > 0
+                )
+            ) {
                 window.scrollTo(0, 0);
             }
         };

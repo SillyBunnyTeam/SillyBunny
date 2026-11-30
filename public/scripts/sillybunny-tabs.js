@@ -2568,7 +2568,7 @@ function getVisualViewportSize(fallbackViewport = getLayoutViewportSize()) {
         width,
         height,
         left: Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetLeft, 0))),
-        top: Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetTop, 0))),
+        top: Math.min(Math.max(0, fallbackHeight - height), Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetTop, 0)))),
         right: width,
         bottom: height,
     };
@@ -2704,7 +2704,7 @@ function resolveViewportBoundsFromSnapshot(snapshot = null) {
             width: visualWidth,
             height: visualHeight,
             left: Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetLeft, 0))),
-            top: Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetTop, 0))),
+            top: Math.min(Math.max(0, layoutHeight - visualHeight), Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetTop, 0)))),
             right: visualWidth,
             bottom: visualHeight,
         };
@@ -3071,11 +3071,9 @@ function getResolvedShellTopbarOffset() {
     const topBar = document.getElementById('top-bar');
     if (topBar instanceof HTMLElement && topBar.getClientRects().length > 0) {
         const topBarRect = topBar.getBoundingClientRect();
-        if (Number.isFinite(topBarRect.bottom)) {
-            const offset = topBarRect.bottom - docTop;
-            if (offset > 0) {
-                return offset;
-            }
+        const offset = isMobileViewportLike ? topBarRect.height : topBarRect.bottom - docTop;
+        if (Number.isFinite(offset) && offset > 0) {
+            return offset;
         }
     }
 

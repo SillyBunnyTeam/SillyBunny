@@ -3608,6 +3608,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-30, mobile 60 FPS sweep. |
 | Owner | Mobile shell and UI performance maintainer. |
 
+### `public/scripts/browser-fixes.js` and `public/index.html` - mobile visual-viewport pan anchor and stylesheet cache keys
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/browser-fixes.js`, `public/index.html`. |
+| Area | Mobile viewport anchoring under `interactive-widget=resizes-visual` when text selection pans `visualViewport.offsetTop`. |
+| Divergence reason | TODO(copy) |
+| Target seam | `resetDocumentScroll()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`; fork stylesheet `?v=` links in `public/index.html`. |
+| Adapter shape | Marked `SillyBunny:` checks in `public/scripts/browser-fixes.js` include `window.visualViewport?.offsetTop` and `offsetLeft` before skipping `window.scrollTo(0, 0)` on `focusout` or `{ restoreScroll: true }` resets; `public/index.html` bumps `?v=20261130c` on `sillybunny-tabs.css`, `sillybunny-mobile-shell.css`, and `sillybunny-mobile-navigation.css`. |
+| Protecting tests | `tests/browser-fixes-viewport.test.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-shell-lifecycle-wiring.test.js`. |
+| Validation | Root and `tests/` lint, `npm run check:frontend-budgets`, `node scripts/audit-design-rules.js --check`, Jest unit suites (`browser-fixes-viewport`, `mobile-shell-lifecycle-wiring`, `mobile-css-budgets`, `sillybunny-css-comment-hygiene`, `mobile-keyboard-focused-input-scroll`), Playwright viewport specs (`mobile-firefox-selection-viewport.e2e.js`, `mobile-ios26-keyboard-layout.e2e.js`), and live-server mobile/topbar/composer E2E specs. |
+| Rollback path | TODO(copy) |
+| Last reviewed | 2026-11-30, mobile Firefox text-selection viewport escape fix. |
+| Owner | TODO(copy) |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
