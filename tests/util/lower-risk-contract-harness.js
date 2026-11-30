@@ -79,8 +79,8 @@ export function streamChunksReply(chunks, contentType = 'text/plain; charset=utf
     };
 }
 
-// The routes under test turn every non-2xx upstream reply into a 500 without looking at the status
-// (none reads 401 or 429 apart from 500), so one JSON status and one non-JSON body cover the two parse paths.
+// No route under test reads the upstream status of an error reply, so one JSON error and one non-JSON error
+// cover every path.
 export const STANDARD_UPSTREAM_ERRORS = [
     ['500 Internal Server Error', jsonReply({ error: { message: 'Upstream failure' } }, 500)],
     ['502 non-JSON HTML', htmlErrorReply(502, '<html><body>502 Bad Gateway</body></html>')],
