@@ -1,22 +1,17 @@
 export const SMOKE_SPECS = [
     'sample',
-    'home-observers',
-
-    'conversation-start-picker',
-
     'chat-send-scroll',
-    'server-generation-commit',
-
-    'toast-position-setting',
-
-    'popup-scroll',
-    'mobile-shell-smoke',
-
-    'frontend/CoreBrowserParity',
 ];
 
-// Large specs contribute only their `@smoke`-tagged tests so the PR suite stays within budget.
+// Specs that contribute only their `@smoke`-tagged tests, so the PR suite stays within budget.
 export const SMOKE_TAGGED_SPECS = [
+    'server-generation-commit',
+    'conversation-start-picker',
+    'popup-scroll',
+    'mobile-shell-smoke',
+    'toast-position-setting',
+    'character-import',
+    'extension-module-identity',
     'character-list',
     'world-info-editor',
     'golden-prompts',

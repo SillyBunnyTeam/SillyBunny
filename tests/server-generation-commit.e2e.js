@@ -100,7 +100,7 @@ async function send(page, text) {
 }
 
 test.describe('server-owned chat generations', () => {
-    test('staying on the page after a leave-site prompt keeps the reply with the page', async ({ page }) => {
+    test('staying on the page after a leave-site prompt keeps the reply with the page @smoke', async ({ page }) => {
         test.setTimeout(120_000);
         const model = await startFakeModel(250);
         try {
@@ -232,7 +232,7 @@ for (const { name, options } of [
         },
     },
 ]) {
-    test.describe(`Stop during streamed reasoning on ${name}`, () => {
+    test.describe(`Stop during streamed reasoning on ${name}${name === 'desktop' ? ' @smoke' : ''}`, () => {
         test.use(options);
 
         test('keeps the reasoning that arrived as finished reasoning and saves the reply', async ({ page }) => {

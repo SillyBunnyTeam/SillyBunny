@@ -8,7 +8,7 @@ for (const viewport of [{ width: 1440, height: 800 }, { width: 390, height: 844 
     test.describe(`Import at ${viewport.width}px`, () => {
         test.use({ viewport });
 
-        test('multi-file partial failure stays, offers Chat and Edit, and Back restores results', async ({ page }) => {
+        test(`multi-file partial failure stays, offers Chat and Edit, and Back restores results${viewport.width === 1440 ? ' @smoke' : ''}`, async ({ page }) => {
             await bootImport(page);
             const previous = await currentAvatar(page);
             await page.setInputFiles('#sb_character_import_files', [upload(), upload('bad.json')]);
