@@ -2,17 +2,23 @@ name: 🌙 Nightly CI
 
 # Scheduled workflows only run from the default branch (release), but every scheduled run tests staging.
 # A passing run of staging sets the `nightly` commit status on its SHA, so unchanged nights are skipped.
-# A manual run can test another branch with the `ref` input; it then writes no status and opens no issue.
+# A manual run from a branch other than the default one can test that branch with `test-dispatch-branch`; it then
+# writes no status and opens no issue.
+#
+# No checkout takes its ref from an expression. A job checks out either the workflow's own commit (self mode) or
+# `refs/heads/staging`, and then pins the checkout to the SHA that the gate resolved after proving that SHA is on
+# staging. Scheduled and dispatched runs write the default branch's cache scope, and CodeQL flags code that runs from a
+# revision picked by an expression in such a run (actions/cache-poisoning/poisonable-step).
 
 on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch or commit SHA to test
-        type: string
-        default: staging
+      test-dispatch-branch:
+        description: Run against the commit of the branch this workflow was dispatched from, to test workflow changes before they merge (no commit status, no issue; refused on the default branch)
+        type: boolean
+        default: false
       force:
         description: Run even if this staging SHA already passed
         type: boolean
@@ -36,48 +42,59 @@ env:
 
 jobs:
   gate:
-    name: 🌙 Resolve ref
+    name: 🌙 Resolve commit
     runs-on: ubuntu-latest
     permissions:
       contents: read
       statuses: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
+      mode: ${{ steps.resolve.outputs.mode }}
       run: ${{ steps.resolve.outputs.run }}
       publish: ${{ steps.resolve.outputs.publish }}
 
     steps:
-      - name: Resolve the ref and check for an earlier passing run
+      - name: Resolve the commit and check for an earlier passing run
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          REF: ${{ inputs.ref || 'staging' }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SELF_SHA: ${{ github.sha }}
+          TEST_DISPATCH_BRANCH: ${{ inputs.test-dispatch-branch || false }}
           FORCE: ${{ inputs.force || false }}
         run: |
           set -euo pipefail
-          if ! grep -Eq '^[A-Za-z0-9._/-]+$' <<< "$REF"; then
-            echo "Invalid ref: $REF" >&2
-            exit 1
-          fi
-          if grep -Eq '^[0-9a-f]{40}$' <<< "$REF"; then
-            sha=$(gh api "repos/$REPOSITORY/commits/$REF" --jq .sha)
-          else
-            sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$REF" --jq .object.sha)
-          fi
-          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$sha"; then
-            echo "Unexpected commit SHA for $REF: $sha" >&2
-            exit 1
-          fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          # Only staging records a status, opens an issue and is skipped when it passed already.
-          if [ "$REF" != "staging" ]; then
-            echo "Testing $REF @ $sha; no status or issue is written for it."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$TEST_DISPATCH_BRANCH" = "true" ]; then
+            if [ "$DISPATCH_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "test-dispatch-branch needs a dispatch from a branch other than $DEFAULT_BRANCH; a run on $DEFAULT_BRANCH tests staging." >&2
+              exit 1
+            fi
+            if ! grep -Eq '^[0-9a-f]{40}$' <<< "$SELF_SHA"; then
+              echo "Unexpected commit SHA for $DISPATCH_REF: $SELF_SHA" >&2
+              exit 1
+            fi
+            echo "Testing $DISPATCH_REF @ $SELF_SHA; no status or issue is written for it."
+            {
+              echo "mode=self"
+              echo "sha=$SELF_SHA"
+              echo "publish=false"
+              echo "run=true"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "publish=true" >> "$GITHUB_OUTPUT"
+          sha=$(gh api "repos/$REPOSITORY/git/ref/heads/staging" --jq .object.sha)
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$sha"; then
+            echo "Unexpected commit SHA for staging: $sha" >&2
+            exit 1
+          fi
+          {
+            echo "mode=staging"
+            echo "sha=$sha"
+            echo "publish=true"
+          } >> "$GITHUB_OUTPUT"
           state=$(gh api "repos/$REPOSITORY/commits/$sha/status" --jq "[.statuses[] | select(.context == \"$NIGHTLY_STATUS_CONTEXT\")][0].state // \"\"")
           if [ "$FORCE" != "true" ] && [ "$state" = "success" ]; then
             echo "staging $sha already passed nightly; skipping."
@@ -96,11 +113,35 @@ jobs:
       CI: 'true'
 
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -183,11 +224,35 @@ jobs:
       PLAYWRIGHT_HTML_OPEN: never
 
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -270,7 +335,7 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/e2e-chromium-shards.yml
     with:
-      ref: ${{ needs.gate.outputs.sha }}
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
       shards: 12
       timeout-minutes: 60
       artifact-prefix: nightly-chromium
@@ -282,7 +347,7 @@ jobs:
     if: needs.gate.outputs.run == 'true' && github.event_name == 'workflow_dispatch' && inputs.coverage
     uses: ./.github/workflows/e2e-chromium-shards.yml
     with:
-      ref: ${{ needs.gate.outputs.sha }}
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
       shards: 16
       timeout-minutes: 60
       coverage: true
@@ -298,11 +363,35 @@ jobs:
     continue-on-error: true
 
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -369,11 +458,35 @@ jobs:
       BROWSER_SHARDS: '9'
 
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -511,11 +624,35 @@ jobs:
       FOUNDATION_SHARDS: '3'
 
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -600,7 +737,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.gate.outputs.sha }}
-          REF: ${{ inputs.ref || 'staging' }}
+          REF: ${{ needs.gate.outputs.mode == 'self' && github.ref_name || 'staging' }}
           PUBLISH: ${{ needs.gate.outputs.publish }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
