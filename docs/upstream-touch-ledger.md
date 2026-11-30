@@ -3613,14 +3613,14 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | --- | --- |
 | File | `public/scripts/browser-fixes.js`, `public/index.html`. |
 | Area | Mobile viewport anchoring under `interactive-widget=resizes-visual` when text selection pans `visualViewport.offsetTop`. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Under `interactive-widget=resizes-visual`, mobile browsers (notably Android Firefox) shrink `visualViewport.height` for the virtual keyboard while leaving the layout viewport at full screen height and `window.scrollY` at `0`. Dragging a text selection handle down in `#send_textarea` can pan `visualViewport.offsetTop > 0`, which previously escaped `resetDocumentScroll()` and `resetTransientViewportPosition()` because both early-returned whenever document scroll was `0`. Checking `window.visualViewport` offsets ensures `focusout` and `{ restoreScroll: true }` viewport resets clear stranded visual-viewport pans, and the `?v=20261130c` cache-key bumps in `public/index.html` prevent stale service-worker copies of the paired mobile shell stylesheets. |
 | Target seam | `resetDocumentScroll()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`; fork stylesheet `?v=` links in `public/index.html`. |
 | Adapter shape | Marked `SillyBunny:` checks in `public/scripts/browser-fixes.js` include `window.visualViewport?.offsetTop` and `offsetLeft` before skipping `window.scrollTo(0, 0)` on `focusout` or `{ restoreScroll: true }` resets; `public/index.html` bumps `?v=20261130c` on `sillybunny-tabs.css`, `sillybunny-mobile-shell.css`, and `sillybunny-mobile-navigation.css`. |
 | Protecting tests | `tests/browser-fixes-viewport.test.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-shell-lifecycle-wiring.test.js`. |
 | Validation | Root and `tests/` lint, `npm run check:frontend-budgets`, `node scripts/audit-design-rules.js --check`, Jest unit suites (`browser-fixes-viewport`, `mobile-shell-lifecycle-wiring`, `mobile-css-budgets`, `sillybunny-css-comment-hygiene`, `mobile-keyboard-focused-input-scroll`), Playwright viewport specs (`mobile-firefox-selection-viewport.e2e.js`, `mobile-ios26-keyboard-layout.e2e.js`), and live-server mobile/topbar/composer E2E specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Revert the marked `visualViewport` offset checks in `resetDocumentScroll()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`, restore the previous `?v=` stylesheet keys in `public/index.html` (if rolling back the paired CSS edits), remove the two visual-viewport reset cases in `tests/browser-fixes-viewport.test.js`, and drop `tests/mobile-firefox-selection-viewport.e2e.js`. No saved user data, locale files, or settings keys change. |
 | Last reviewed | 2026-11-30, mobile Firefox text-selection viewport escape fix. |
-| Owner | TODO(copy) |
+| Owner | UI shell and mobile integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
