@@ -785,12 +785,17 @@ describe('character list actions and editor sessions in script.js + sillybunny-c
         nameInput.dispatchEvent(new Event('input', { bubbles: true }));
         await flushDirty();
         window.dispatchEvent(new Event('pagehide'));
-        const backup = localStorage.getItem(`sb-editor-draft-default-${avatar}`);
+        // A draft carries the time it was written, which a slow runner can move between the two reads.
+        const draftContent = () => {
+            const { v, snapshot } = JSON.parse(localStorage.getItem(`sb-editor-draft-default-${avatar}`));
+            return { v, snapshot };
+        };
+        const backup = draftContent();
 
         finish();
         await new Promise(resolve => setTimeout(resolve, 20));
 
-        expect(localStorage.getItem(`sb-editor-draft-default-${avatar}`)).toBe(backup);
+        expect(draftContent()).toEqual(backup);
         document.getElementById('sb_character_editor_cancel').click();
         expect(nameInput.value).toBe(name);
     });
