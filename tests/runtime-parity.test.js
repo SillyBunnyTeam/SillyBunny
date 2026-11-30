@@ -13,6 +13,7 @@ import {
     isPathInsideDirectory,
     parseSseStreamText,
     resolveParityRuntime,
+    runChecksWithLimit,
     startFakeUpstreamServer,
 } from './util/runtime-parity-harness.js';
 
@@ -253,5 +254,36 @@ describe('local fake upstream server', () => {
             }
         }
         expect(outcome).toEqual({ closed: true });
+    });
+});
+
+describe('runtime parity check time limit', () => {
+    test('fails a check that never settles with its name and runs no later check', async () => {
+        const ran = [];
+        const checks = [
+            { id: 'fast', title: 'Fast check', run: async () => { ran.push('fast'); } },
+            { id: 'stuck', title: 'Stuck check', run: () => new Promise(() => {}) },
+            { id: 'later', title: 'Later check', run: async () => { ran.push('later'); } },
+        ];
+
+        await expect(runChecksWithLimit(checks, { checkTimeoutMs: 25 })).rejects.toThrow(/"stuck".*Stuck check.*25 ms/);
+        expect(ran).toEqual(['fast']);
+    });
+
+    test('reports each passing check with its title through the callback', async () => {
+        const passed = [];
+        const results = await runChecksWithLimit(
+            [{ id: 'one', title: 'One', run: async () => {} }],
+            { checkTimeoutMs: 1_000, onCheckPass: result => passed.push(result.id) },
+        );
+
+        expect(results.map(result => result.id)).toEqual(['one']);
+        expect(passed).toEqual(['one']);
+    });
+
+    test('keeps the original error of a check that fails inside the limit', async () => {
+        const checks = [{ id: 'broken', title: 'Broken', run: async () => { throw new Error('assertion failed'); } }];
+
+        await expect(runChecksWithLimit(checks, { checkTimeoutMs: 1_000 })).rejects.toThrow('assertion failed');
     });
 });

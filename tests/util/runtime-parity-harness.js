@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 const SUPPORTED_RUNTIMES = Object.freeze(['bun', 'node']);
 const DEFAULT_READY_TIMEOUT_MS = 120_000;
 const DEFAULT_CANCEL_TIMEOUT_MS = 5_000;
+export const DEFAULT_CHECK_TIMEOUT_MS = 30_000;
 const LOG_LINES_KEPT = 80;
 const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;]*[a-zA-Z]/;
 
@@ -579,7 +580,7 @@ async function readUntil(reader, predicate, timeoutMs = 5_000) {
     return collected;
 }
 
-export async function runParityChecks(server, upstream, { onCheckPass = null } = {}) {
+export async function runParityChecks(server, upstream, { onCheckPass = null, checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS } = {}) {
     /** @type {{ token: string, cookie: string } | null} */
     let session = null;
 
@@ -1073,10 +1074,23 @@ export async function runParityChecks(server, upstream, { onCheckPass = null } =
         },
     ];
 
+    return await runChecksWithLimit(checks, { checkTimeoutMs, onCheckPass });
+}
+
+/**
+ * Runs checks in order. A check that has not settled after `checkTimeoutMs` fails the run with its name, so a hung
+ * request surfaces as a named failure instead of using up the whole job timeout.
+ * @param {Array<{ id: string, title: string, run: () => Promise<void> }>} checks
+ * @param {{ checkTimeoutMs?: number, onCheckPass?: ((result: { id: string, title: string, durationMs: number }) => void) | null }} [options]
+ * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
+ */
+export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS, onCheckPass = null } = {}) {
     const results = [];
     for (const check of checks) {
         const startedAt = Date.now();
-        await check.run();
+        await raceWithTimeout(check.run(), checkTimeoutMs, () => {
+            throw new Error(`Parity check "${check.id}" (${check.title}) did not finish within ${checkTimeoutMs} ms.`);
+        });
         const result = {
             id: check.id,
             title: check.title,
