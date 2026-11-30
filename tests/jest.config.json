@@ -21,6 +21,7 @@
     "verbose": true,
     "workerIdleMemoryLimit": "512MB",
     "setupFiles": [
+        "<rootDir>/tests/util/process-core-module-setup.js",
         "<rootDir>/tests/util/http-server-keep-alive-setup.js"
     ],
     "testRunner": "<rootDir>/tests/util/v8-coverage-compact-test-runner.js",
