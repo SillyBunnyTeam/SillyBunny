@@ -12,7 +12,7 @@ const startNodeBatSource = readFileSync(path.join(repoRoot, 'Start-Node.bat'), '
 const dockerfileSource = readFileSync(path.join(repoRoot, 'Dockerfile'), 'utf8');
 const dockerEntrypointSource = readFileSync(path.join(repoRoot, 'docker', 'docker-entrypoint.sh'), 'utf8');
 const prChecksSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'pr-checks.yml'), 'utf8');
-const releaseE2ESource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'release-e2e.yml'), 'utf8');
+const chromiumShardsSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'e2e-chromium-shards.yml'), 'utf8');
 const prMetadataSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'pr-metadata.yml'), 'utf8');
 const serverGlobalSource = readFileSync(path.join(repoRoot, 'src', 'server-global.js'), 'utf8');
 const serverSource = readFileSync(path.join(repoRoot, 'server.js'), 'utf8');
@@ -227,7 +227,7 @@ describe('launcher parity', () => {
         expect(packageJson.packageManager).toBe('bun@1.4.4');
         expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
         expect(prChecksSource).toContain('bun-version: 1.4.4');
-        expect(releaseE2ESource).toContain('bun-version: 1.4.4');
+        expect(chromiumShardsSource).toContain('bun-version: 1.4.4');
         expect(packageJson.scripts['debug:node']).toBe('node --inspect server.js');
         expect(packageJson.scripts['start:global:node']).toBe('node --no-warnings server.js --global');
         expect(packageJson.scripts['start:no-csrf:node']).toBe('node --no-warnings server.js --disableCsrf');

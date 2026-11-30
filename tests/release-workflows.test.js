@@ -55,10 +55,29 @@ describe('release pipeline workflows', () => {
 
     test('release-e2e runs on every PR into release so it can be a required check', () => {
         const source = readWorkflow('release-e2e.yml');
+        const workflow = parse(source);
         const pullRequestBlock = source.slice(source.indexOf('  pull_request:'), source.indexOf('  push:'));
         expect(pullRequestBlock).toContain('- release');
         expect(pullRequestBlock).not.toContain('paths-ignore');
-        expect(parse(source).jobs['run-release-e2e']['runs-on']).toBe('ubuntu-24.04');
+
+        // Branch protection names this job, and a skipped required job would count as a pass.
+        const required = workflow.jobs['run-release-e2e'];
+        expect(required.name).toBe('Run Chromium E2E suite');
+        expect(required.needs).toBe('e2e-shards');
+        expect(required.if).toBe('always()');
+        expect(required.steps[0].env.SHARDS_RESULT).toBe('${{ needs.e2e-shards.result }}');
+        expect(required.steps[0].run).toContain('[ "$SHARDS_RESULT" != "success" ]');
+        expect(required.steps[0].run).toContain('exit 1');
+    });
+
+    test('release-e2e shards the suite over managed servers instead of one hand-started server', () => {
+        const source = readWorkflow('release-e2e.yml');
+        const shards = parse(source).jobs['e2e-shards'];
+        expect(shards.uses).toBe('./.github/workflows/e2e-chromium-shards.yml');
+        expect(shards.with.shards).toBeGreaterThan(1);
+        expect(shards.with.coverage).toBeUndefined();
+        expect(source).not.toContain('SILLYBUNNY_TEST_BASE_URL');
+        expect(source).not.toContain('server.js');
     });
 
     test('every third-party action in the new workflows is pinned to a full commit SHA', () => {
