@@ -9,6 +9,15 @@
     "testMatch": [
         "**/tests/**/?(*.)+(spec|test).[jt]s?(x)"
     ],
+    "testPathIgnorePatterns": [
+        "/node_modules/",
+        "<rootDir>/public/scripts/extensions/third-party/",
+        "<rootDir>/public/(chats|characters|User Avatars|backgrounds|groups|group chats|worlds|user|themes|OpenAI Settings|KoboldAI Settings|NovelAI Settings|TextGen Settings|instruct|context|movingUI|QuickReplies|assets|error)/"
+    ],
+    "modulePathIgnorePatterns": [
+        "<rootDir>/public/scripts/extensions/third-party/",
+        "<rootDir>/public/(chats|characters|User Avatars|backgrounds|groups|group chats|worlds|user|themes|OpenAI Settings|KoboldAI Settings|NovelAI Settings|TextGen Settings|instruct|context|movingUI|QuickReplies|assets|error)/"
+    ],
     "verbose": true,
     "workerIdleMemoryLimit": "512MB",
     "setupFiles": [
