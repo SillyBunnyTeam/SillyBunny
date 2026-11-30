@@ -172,6 +172,26 @@ describe('nightly workflow', () => {
         expect(stepLimit).toBeLessThan(browsers['timeout-minutes']);
         expect(run).toContain('--signal=SIGINT');
     });
+
+    test('keeps the browser shard job limit above the sum of its step limits with time for setup and uploads', () => {
+        const browsers = workflow.jobs['e2e-browsers'];
+        const limits = browsers.steps
+            .filter(step => /^timeout /.test(step.run ?? ''))
+            .map(step => {
+                const match = step.run.match(/--kill-after=(\d+)m (\d+)m /);
+                return Number(match[1]) + Number(match[2]);
+            });
+        expect(limits).toHaveLength(2);
+        expect(limits.reduce((sum, limit) => sum + limit, 0)).toBeLessThanOrEqual(browsers['timeout-minutes'] - 10);
+    });
+
+    test('stops the foundation shard run below its job limit so the reports are written', () => {
+        const foundation = workflow.jobs['e2e-foundation'];
+        const run = foundation.steps.find(step => step.name === 'Run foundation e2e shard').run;
+        const [, killAfter, limit] = run.match(/--kill-after=(\d+)m (\d+)m /);
+        expect(run).toContain('--signal=SIGINT');
+        expect(Number(killAfter) + Number(limit)).toBeLessThanOrEqual(foundation['timeout-minutes'] - 10);
+    });
 });
 
 describe('reusable Chromium shard workflow', () => {
@@ -195,6 +215,21 @@ describe('reusable Chromium shard workflow', () => {
         const checkout = findCheckoutStep(job);
         expect(checkout.with.ref).toBe('${{ inputs.ref }}');
         expect(checkout.with['persist-credentials']).toBe(false);
+    });
+
+    test('stops the test step at least ten minutes before the job limit and refuses a limit that disables that stop', () => {
+        const reduction = Number(runStep.run.match(/STEP_LIMIT_MINUTES - (\d+)\)\)m/)[1]);
+        expect(reduction).toBeGreaterThanOrEqual(10);
+        expect(runStep.run).toContain('--signal=SIGINT');
+
+        // A 0m timeout disables the limit, so the plan job must reject any job limit that makes the cap zero or less.
+        const planRun = shardsWorkflow.jobs.plan.steps.find(step => step.id === 'plan').run;
+        const floor = Number(planRun.match(/\$TIMEOUT_MINUTES" -le (\d+)/)[1]);
+        expect(floor).toBeGreaterThanOrEqual(reduction);
+        for (const call of ['e2e-chromium', 'e2e-chromium-coverage']) {
+            expect(workflow.jobs[call].with['timeout-minutes']).toBeGreaterThan(floor);
+        }
+        expect(shardsWorkflow.jobs.plan.steps.find(step => step.id === 'plan').env.TIMEOUT_MINUTES).toBe('${{ inputs.timeout-minutes }}');
     });
 
     test('keeps the flaky report and the diagnostics running after a failed or cancelled test step', () => {

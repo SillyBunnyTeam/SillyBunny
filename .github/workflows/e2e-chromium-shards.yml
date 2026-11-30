@@ -43,10 +43,16 @@ jobs:
         id: plan
         env:
           SHARDS: ${{ inputs.shards }}
+          TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         run: |
           set -euo pipefail
           if ! grep -Eq '^[1-9][0-9]*$' <<< "$SHARDS"; then
             echo "shards must be a positive whole number, not '$SHARDS'." >&2
+            exit 1
+          fi
+          # The test step stops 10 minutes before the job limit, and `timeout 0m` would disable that stop.
+          if ! grep -Eq '^[0-9]+$' <<< "$TIMEOUT_MINUTES" || [ "$TIMEOUT_MINUTES" -le 15 ]; then
+            echo "timeout-minutes must be a whole number above 15, not '$TIMEOUT_MINUTES'." >&2
             exit 1
           fi
           echo "shards=$(seq 1 "$SHARDS" | paste -sd, - | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
@@ -104,8 +110,8 @@ jobs:
       - name: Run Chromium e2e shard
         # SB_DEV disables prebuilt bundles so V8 E2E coverage records raw public/ scripts instead of hashed assets.
         # Both coverage variables stay empty on a run without coverage, and an empty value turns the feature off.
-        # The inner timeout ends the run with SIGINT 5 minutes before the job limit, so Playwright still writes its
-        # reports; the job limit would cancel the job and lose them.
+        # The inner timeout ends the run with SIGINT 10 minutes before the job limit, so Playwright still writes its
+        # reports and the setup and upload steps keep their time; the job limit would cancel the job and lose them.
         env:
           SB_DEV: ${{ inputs.coverage && '1' || '' }}
           SILLYBUNNY_E2E_COVERAGE_DIR: ${{ inputs.coverage && format('{0}/e2e-coverage-raw', runner.temp) || '' }}
@@ -120,7 +126,7 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           STEP_LIMIT_MINUTES: ${{ inputs.timeout-minutes }}
         run: |
-          timeout --signal=SIGINT --kill-after=2m "$((STEP_LIMIT_MINUTES - 5))m" \
+          timeout --signal=SIGINT --kill-after=2m "$((STEP_LIMIT_MINUTES - 10))m" \
             npm run test:e2e --prefix tests -- --shard="$SHARD/$SHARDS" --workers=2 --reporter=line,html,json
 
       - name: Report flaky and failed tests
