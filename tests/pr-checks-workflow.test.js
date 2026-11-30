@@ -28,10 +28,39 @@ describe('pull request checks workflow', () => {
         expect(workflow.jobs['run-tests'].name).toBe('✅ Run Unit Tests on PR');
         const installStep = workflow.jobs['run-tests'].steps.find(step => step.name === 'Install test dependencies');
         expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
-        const step = workflow.jobs['run-tests'].steps.find(candidate => candidate.name === 'Check agent template versions');
-        expect(step.run).toContain('"+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"');
+        const steps = workflow.jobs['run-tests'].steps;
+        const fetchStep = steps.find(candidate => candidate.name === 'Fetch the pull request merge ref');
+        expect(fetchStep.run).toContain('"+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"');
+        expect(fetchStep.env.BASE_REPOSITORY).toBe('${{ github.repository }}');
+        const step = steps.find(candidate => candidate.name === 'Check agent template versions');
         expect(step.run).toContain('node scripts/bump-agent-template-versions.js --check --base \'refs/remotes/pr/merge^1\' --head refs/remotes/pr/merge');
-        expect(step.env.BASE_REPOSITORY).toBe('${{ github.repository }}');
+        expect(steps.indexOf(fetchStep)).toBeLessThan(steps.indexOf(step));
+    });
+
+    test('keeps the agent template check visible when the coverage guard fails', () => {
+        const steps = workflow.jobs['run-tests'].steps;
+        const templateStep = steps.find(candidate => candidate.name === 'Check agent template versions');
+        const guardStep = steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
+        const coverageIndex = steps.findIndex(step => (step.run ?? '').includes('npm run test:unit:coverage'));
+        expect(templateStep.if).toContain('!cancelled()');
+        expect(steps.indexOf(templateStep)).toBeLessThan(coverageIndex);
+        expect(steps.indexOf(guardStep)).toBeLessThan(coverageIndex);
+    });
+
+    test('guards the unit coverage baseline against lowering unless the drop label is set', () => {
+        const steps = workflow.jobs['run-tests'].steps;
+        const guardStep = steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
+        expect(guardStep.if).toContain('coverage-baseline-drop');
+        expect(guardStep.if).toContain('!contains(');
+        expect(guardStep.run).toContain('node scripts/check-unit-coverage.js --base-ref');
+        expect(workflow.on.pull_request.types).toEqual(expect.arrayContaining(['labeled', 'unlabeled']));
+    });
+
+    test('pins the unit test runner image and Node version', () => {
+        const job = workflow.jobs['run-tests'];
+        expect(job['runs-on']).toMatch(/^ubuntu-\d+\.\d+$/);
+        const nodeVersion = job.steps.find(step => step.uses?.startsWith('actions/setup-node@')).with['node-version'];
+        expect(String(nodeVersion)).toMatch(/^24\.\d+\.\d+$/);
     });
 
     test('runs the full runtime parity suite under both Bun and Node.js and keeps required check names', () => {
@@ -97,6 +126,8 @@ describe('pull request checks workflow', () => {
         expect(commands).toContain('npm ci --ignore-scripts');
         expect(commands).toContain('npm ci --ignore-scripts --prefix tests');
         expect(commands).toContain('npm run test:unit --prefix tests');
+        expect(commands).toContain('--testTimeout=');
+        expect(job['timeout-minutes']).toBeGreaterThan(20);
     });
 
     test('runs the Chromium E2E smoke suite within the fifteen-minute PR timeout', () => {
@@ -121,7 +152,7 @@ describe('pull request checks workflow', () => {
         expect(commands).toContain('npm run init');
 
         const smokeStep = job.steps.find(step => step.name === 'Run Chromium E2E smoke suite');
-        expect(smokeStep.env).toEqual({
+        expect(smokeStep.env).toMatchObject({
             SILLYBUNNY_LAUNCHER: '1',
             SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1',
             SILLYBUNNY_TEST_SERVER_RUNTIME: 'bun',
@@ -129,7 +160,7 @@ describe('pull request checks workflow', () => {
             SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1',
             SILLYBUNNY_TEST_SERVER_LOG: '${{ runner.temp }}/sillybunny-server.log',
         });
-        expect(smokeStep.run).toBe('npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html');
+        expect(smokeStep.run).toContain('npm run test:e2e:smoke --prefix tests');
         expect(smokeStep.run).not.toContain('bun server.js');
         expect(smokeStep.run).not.toContain('e2e-servers-prime.js');
 
@@ -137,6 +168,69 @@ describe('pull request checks workflow', () => {
         const uploadStep = job.steps.find(step => step.name === 'Upload failure diagnostics');
         expect(logStep.if).toBe('failure() || cancelled()');
         expect(uploadStep.if).toBe('failure() || cancelled()');
+    });
+
+    test('reports flaky smoke tests from a JSON report even when the suite fails', () => {
+        const job = workflow.jobs['run-e2e-smoke'];
+        const smokeStep = job.steps.find(step => step.name === 'Run Chromium E2E smoke suite');
+        const reportStep = job.steps.find(step => (step.run ?? '').includes('scripts/report-playwright-flaky.js'));
+        expect(smokeStep.run).toMatch(/--reporter=\S*json/);
+        expect(smokeStep.env.PLAYWRIGHT_JSON_OUTPUT_FILE).toBe('${{ runner.temp }}/playwright-report.json');
+        expect(reportStep.if).toContain('always()');
+        expect(reportStep.run).toContain('$RUNNER_TEMP/playwright-report.json');
+        expect(job.steps.indexOf(reportStep)).toBeGreaterThan(job.steps.indexOf(smokeStep));
+    });
+
+    test('skips only the smoke steps, never the job, for changes that cannot affect the app', () => {
+        const job = workflow.jobs['run-e2e-smoke'];
+        expect(job.if).toBe('always()');
+        const scopeStep = job.steps.find(step => step.id === 'scope');
+        expect(scopeStep.env.BASE_SHA).toBe('${{ github.event.pull_request.base.sha }}');
+        expect(scopeStep.run).toContain('git diff --name-only');
+        expect(scopeStep.uses).toBeUndefined();
+        for (const name of ['Setup Node.js', 'Setup Bun', 'Install root dependencies', 'Install Chromium', 'Initialize server state', 'Run Chromium E2E smoke suite']) {
+            expect(job.steps.find(step => step.name === name).if).toContain('steps.scope.outputs.run');
+        }
+    });
+
+    test('keeps every required check behind no path filter or skippable job condition', () => {
+        expect(workflow.on.pull_request.paths).toBeUndefined();
+        expect(workflow.on.pull_request['paths-ignore']).toBeUndefined();
+        const required = {
+            'block-default-user-state': '✅ Block tracked default-user state',
+            'run-eslint': '✅ Check ESLint on PR',
+            'run-tests': '✅ Run Unit Tests on PR',
+            'frontend-budgets': '✅ Check Frontend Assets',
+            'run-bun-checks': '✅ Check Bun Runtime',
+        };
+        for (const [id, name] of Object.entries(required)) {
+            expect(workflow.jobs[id].name).toBe(name);
+            expect(workflow.jobs[id].if).toBe('always()');
+        }
+    });
+
+    test('moves Art Derive into its own path-filtered workflow with the same check name', () => {
+        expect(workflow.jobs['run-art-tests']).toBeUndefined();
+        const artWorkflow = parse(fs.readFileSync(new URL('../.github/workflows/art-derive.yml', import.meta.url), 'utf8'));
+        expect(artWorkflow.jobs['run-art-tests'].name).toBe('✅ Check Art Derive');
+        expect(artWorkflow.permissions).toEqual({ contents: 'read' });
+        expect(artWorkflow.on.pull_request.paths).toEqual(expect.arrayContaining([
+            'scripts/art/**',
+            'assets-src/art/**',
+            '.github/workflows/art-derive.yml',
+        ]));
+        expect(artWorkflow.concurrency.group).toContain('github.event.pull_request.number');
+    });
+
+    test('checks out without persisted credentials and passes no event data straight into run lines', () => {
+        const steps = ['pr-checks.yml', 'art-derive.yml'].flatMap(file => {
+            const parsed = parse(fs.readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8'));
+            return Object.values(parsed.jobs).flatMap(job => job.steps);
+        });
+        const checkouts = steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+        expect(checkouts.length).toBeGreaterThan(0);
+        expect(checkouts.filter(step => step.with['persist-credentials'] !== false)).toEqual([]);
+        expect(steps.filter(step => /\$\{\{\s*github\.event\./.test(step.run ?? ''))).toEqual([]);
     });
 
     test('pins every action to a full commit SHA', () => {

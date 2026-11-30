@@ -2,7 +2,8 @@ name: ✅ Pull Request Checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # labeled and unlabeled rerun the checks so that adding or removing the coverage-baseline-drop label takes effect.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -23,6 +24,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Ensure default-user state is not tracked
         run: |
@@ -46,6 +48,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         # Setup Node.js environment
@@ -79,6 +82,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -93,7 +97,8 @@ jobs:
 
   run-tests:
     name: ✅ Run Unit Tests on PR
-    runs-on: ubuntu-latest
+    # A pinned image and Node version keep the coverage numbers comparable between runs.
+    runs-on: ubuntu-24.04
     if: always()
 
     steps:
@@ -104,13 +109,33 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         # Setup Node.js environment
         # https://github.com/marketplace/actions/setup-node-js-environment
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.22.3
+
+      - name: Fetch the pull request merge ref
+        # The merge ref holds only this PR's changes on top of the base branch; fork checkouts do not have it.
+        env:
+          BASE_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags --depth=2 "https://github.com/$BASE_REPOSITORY.git" "+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"
+
+      - name: Check agent template versions
+        # Runs even when the coverage guard fails, so one failure does not hide the other.
+        if: ${{ !cancelled() }}
+        run: node scripts/bump-agent-template-versions.js --check --base 'refs/remotes/pr/merge^1' --head refs/remotes/pr/merge
+
+      - name: Guard unit coverage baseline against lowering
+        # The merged baseline is compared with the base branch's, so a PR that is behind a baseline raise is not blamed for it.
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'coverage-baseline-drop') }}
+        run: |
+          git show 'refs/remotes/pr/merge:scripts/unit-coverage-baseline.json' > "$RUNNER_TEMP/merged-unit-coverage-baseline.json"
+          node scripts/check-unit-coverage.js --base-ref 'refs/remotes/pr/merge^1' --baseline "$RUNNER_TEMP/merged-unit-coverage-baseline.json"
 
       - name: Install root dependencies
         run: npm ci --ignore-scripts
@@ -135,20 +160,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Check agent template versions
-        # The merge ref holds only this PR's changes on top of the base branch; fork checkouts do not have it.
-        env:
-          BASE_REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          git fetch --no-tags --depth=2 "https://github.com/$BASE_REPOSITORY.git" "+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"
-          node scripts/bump-agent-template-versions.js --check --base 'refs/remotes/pr/merge^1' --head refs/remotes/pr/merge
-
   run-tests-windows:
     name: ✅ Run Unit Tests on Windows
     runs-on: windows-latest
     if: always()
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -156,6 +172,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -171,7 +188,8 @@ jobs:
         run: npm ci --ignore-scripts --prefix tests
 
       - name: Run unit tests
-        run: npm run test:unit --prefix tests
+        # Windows file and process operations are slower than on Linux, so tests get a longer per-test limit.
+        run: npm run test:unit --prefix tests -- --testTimeout=20000
 
   frontend-budgets:
     name: ✅ Check Frontend Assets
@@ -184,6 +202,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -211,6 +230,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -263,6 +283,7 @@ jobs:
         with:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
+            persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -309,8 +330,38 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Detect changes that need the smoke suite
+        # The job always runs so that its required check reports; only the steps that cost time are skipped.
+        # A failure to compare leaves run=true, so the suite is never skipped by accident.
+        id: scope
+        env:
+          BASE_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          run_suite=true
+          if git fetch --no-tags --depth=1 "https://github.com/$BASE_REPOSITORY.git" "$BASE_SHA"; then
+            changed=0
+            needs_suite=0
+            while IFS= read -r -d '' file; do
+              changed=1
+              case "$file" in
+                # Markdown under these folders is read by the app at runtime.
+                public/*|default/*|src/*|plugins/*) needs_suite=1 ;;
+                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/*.test.js) ;;
+                *) needs_suite=1 ;;
+              esac
+            done < <(git diff --name-only -z "$BASE_SHA" HEAD)
+            if [ "$changed" = 1 ] && [ "$needs_suite" = 0 ]; then
+              run_suite=false
+              echo 'The pull request changes only documentation, Android, issue templates or unit tests, so the smoke suite is skipped.'
+            fi
+          fi
+          echo "run=$run_suite" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
+        if: steps.scope.outputs.run == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -320,26 +371,32 @@ jobs:
             tests/package-lock.json
 
       - name: Setup Bun
+        if: steps.scope.outputs.run == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
 
       - name: Install root dependencies
+        if: steps.scope.outputs.run == 'true'
         run: npm ci --ignore-scripts
 
       - name: Install test dependencies
+        if: steps.scope.outputs.run == 'true'
         env:
           NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
         run: npm ci --ignore-scripts --prefix tests
 
       - name: Install Chromium
+        if: steps.scope.outputs.run == 'true'
         working-directory: tests
         run: npx --no-install playwright install --with-deps chromium
 
       - name: Initialize server state
+        if: steps.scope.outputs.run == 'true'
         run: npm run init
 
       - name: Run Chromium E2E smoke suite
+        if: steps.scope.outputs.run == 'true'
         env:
           SILLYBUNNY_LAUNCHER: '1'
           SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
@@ -347,7 +404,12 @@ jobs:
           SILLYBUNNY_TEST_SERVERS: '1'
           SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
-        run: npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
+        run: npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html,json
+
+      - name: Report flaky and failed smoke tests
+        if: always() && steps.scope.outputs.run == 'true'
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-report.json"
 
       - name: Print server log on failure
         # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.

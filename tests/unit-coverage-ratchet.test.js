@@ -603,7 +603,7 @@ describe('committed unit coverage baseline contract', () => {
         const workflow = parse(fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'pr-checks.yml'), 'utf8'));
         const steps = workflow.jobs['run-tests'].steps;
         const testIndex = steps.findIndex(step => (step.run ?? '').includes('npm run test:unit:coverage --prefix tests'));
-        const ratchetIndex = steps.findIndex(step => (step.run ?? '').includes('node scripts/check-unit-coverage.js'));
+        const ratchetIndex = steps.findIndex(step => step.name === 'Check unit test coverage ratchet' && (step.run ?? '').includes('node scripts/check-unit-coverage.js'));
         const uploadStep = steps.find(step => step.name === 'Upload unit coverage summary');
 
         expect(testIndex).toBeGreaterThanOrEqual(0);
