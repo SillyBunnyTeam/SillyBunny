@@ -400,7 +400,7 @@ describe('e2e servers', () => {
         expect(() => cleanupServerDataRoots([{ dataRoot }])).not.toThrow();
     });
 
-    test('default, WebKit and Firefox Playwright configs retain traces and video on failure and inherit managed servers', async () => {
+    test('default, WebKit and Firefox Playwright configs keep traces and video of failures and inherit managed servers', async () => {
         const savedEnv = new Map(PLAYWRIGHT_CONFIG_ENV_VARS.map(name => [name, process.env[name]]));
         for (const name of PLAYWRIGHT_CONFIG_ENV_VARS) {
             delete process.env[name];
@@ -412,6 +412,7 @@ describe('e2e servers', () => {
 
             for (const config of [baseConfig, webkitConfig, firefoxConfig]) {
                 expect(config.retries).toBe(0);
+                // A local run has no retries, so a first-retry mode would record nothing there.
                 expect(config.use.trace).toBe('retain-on-failure');
                 expect(config.use.video).toBe('retain-on-failure');
                 expect(config.use.screenshot).toBe('only-on-failure');
@@ -427,13 +428,16 @@ describe('e2e servers', () => {
             }
             const ciResult = spawnSync(
                 process.execPath,
-                ['--input-type=module', '-e', `const { default: cfg } = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify({ retries: cfg.retries, baseURL: cfg.use?.baseURL ?? null }));`],
+                ['--input-type=module', '-e', `const { default: cfg } = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify({ retries: cfg.retries, baseURL: cfg.use?.baseURL ?? null, trace: cfg.use.trace, video: cfg.use.video }));`],
                 { env: { ...childEnv, CI: 'true', SILLYBUNNY_TEST_SERVERS: '0' }, encoding: 'utf8', timeout: 15_000 },
             );
             expect(ciResult.status).toBe(0);
             expect(JSON.parse(ciResult.stdout.trim())).toEqual({
                 retries: 1,
                 baseURL: MAINTAINER_DEFAULT_URL,
+                // Every CI run has one retry, and the first retry is the one that records.
+                trace: 'on-first-retry',
+                video: 'on-first-retry',
             });
 
             const localRefusal = spawnSync(

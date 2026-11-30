@@ -72,12 +72,11 @@ test.describe('managed e2e server and worker isolation', () => {
     test.skip(!servers, 'runs only when the Playwright config manages the test servers');
 
     // If a Playwright update stops importing the config in each worker, every worker would use the same server.
-    test('a worker uses a free ephemeral port for its parallel index and retains traces on failure', async ({ page, baseURL }, testInfo) => {
+    test('a worker uses a free ephemeral port for its parallel index', async ({ page, baseURL }, testInfo) => {
         const expected = getServerUrl(servers, testInfo.parallelIndex);
         expect(baseURL).toBe(expected);
         expect(baseUrlAtLoad).toBe(expected);
         expect(new URL(baseURL).port).not.toBe('4444');
-        expect(testInfo.project.use.trace).toBe('retain-on-failure');
 
         const response = await page.goto('/');
         expect(new URL(response.url()).origin).toBe(expected);

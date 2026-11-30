@@ -22,9 +22,9 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     use: {
         baseURL,
-        // SillyBunny: retain traces and video on failure so CI and local triage can inspect failed runs; Playwright requires retain-on-failure for video.
-        trace: 'retain-on-failure',
-        video: 'retain-on-failure',
+        // SillyBunny: CI records only the first retry of a failing test, because recording every test run slows a large sharded suite and a failed test always has that retry. A local run has no retries, so it keeps the recording of any failed test.
+        trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+        video: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
         screenshot: 'only-on-failure',
         // SillyBunny: the server and account storage state of this worker, plus request headers.
         ...sillyBunny.use,
