@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, jest, test } from '@jest/globals';
 import * as chevrotain from 'chevrotain';
 
@@ -34,7 +35,7 @@ const { createSettingsSync } = await import('../../public/scripts/sillybunny-set
 const { MacroEngine } = await import('../../public/scripts/macros/engine/MacroEngine.js');
 const { STOP_MARKER, WHITESPACE_MARKER } = await import('../../public/scripts/macros/sillybunny-whitespace-markers.js');
 
-const REPO_ROOT = path.resolve(process.cwd(), '..');
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function readRepoFile(relativePath) {
     return fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');

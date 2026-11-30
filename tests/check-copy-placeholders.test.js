@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 
 import { findPlaceholders, isExcluded, listCheckedFiles } from '../scripts/check-copy-placeholders.js';
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('check-copy-placeholders', () => {
     test('checks what the program shows and skips tooling and documentation', () => {
