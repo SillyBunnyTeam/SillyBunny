@@ -19,11 +19,17 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
 export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 const START_CLEANUP_WAIT_MS = 5_000;
 
-const EXPECTED_DATA_STATE_ENTRIES = Object.freeze([
-    '_storage',
-    'default-user',
-    'cookie-secret.txt',
-]);
+// First-run seeding writes the default user's folder before the server listens, so a volume that holds only
+// cookie-secret.txt means the data directory was not the one the server used.
+const USER_DATA_DIR = 'default-user';
+const COOKIE_SECRET_FILE = 'cookie-secret.txt';
+const STOP_TIMEOUT_SECONDS = 15;
+const HEALTHCHECK_ATTEMPTS = 10;
+
+// Mirrors docker/docker-compose.yml: the heartbeat makes src/healthcheck.js check something, and PUID/PGID select the su-exec path of the entrypoint.
+const COMPOSE_HEARTBEAT_INTERVAL_SECONDS = 2;
+const COMPOSE_FALLBACK_ID = 1000;
+export const DEFAULT_SMOKE_PASSES = Object.freeze(['default', 'compose']);
 
 export const EXIT = Object.freeze({
     ok: 0,
@@ -87,10 +93,17 @@ export function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
 Verifies that a built SillyBunny Docker image contains every required runtime
-command, starts cleanly in a fresh container with a temporary host data volume,
-answers HTTP readiness probes (GET / and GET /csrf-token), persists user data
-into the mounted volume, stays running after startup, and prints no fatal
-errors in its logs.
+command and passes two container runs.
+
+The default pass starts a fresh container with a temporary host data volume,
+answers HTTP readiness probes (GET / and GET /csrf-token), seeds the default
+user's folder in the volume, stays running after startup, and prints no fatal
+errors in its logs. It then starts a second container on the same volume and
+checks that the data survived.
+
+The compose pass mirrors docker/docker-compose.yml: PUID/PGID, a heartbeat,
+bind-mounted config, data, plugins and extensions folders, a restart policy,
+and the image healthcheck (bun src/healthcheck.js) run with docker exec.
 
 Options:
   --timeout-ms <ms>        Startup readiness timeout in ms (default: ${DEFAULT_STARTUP_TIMEOUT_MS}).
@@ -495,6 +508,34 @@ export function nativeTmpDir() {
     }
 }
 
+function listFiles(rootDir) {
+    const files = [];
+    const stack = [rootDir];
+    while (stack.length > 0) {
+        const currentDir = stack.pop();
+        for (const dirent of fs.readdirSync(currentDir, { withFileTypes: true })) {
+            const fullPath = path.join(currentDir, dirent.name);
+            if (dirent.isDirectory()) {
+                stack.push(fullPath);
+            } else if (dirent.isFile()) {
+                files.push(fullPath);
+            }
+        }
+    }
+    return files;
+}
+
+function listUserDataFiles(dataDir) {
+    const userDir = path.join(dataDir, USER_DATA_DIR);
+    let isDirectory = false;
+    try {
+        isDirectory = fs.statSync(userDir).isDirectory();
+    } catch {
+        isDirectory = false;
+    }
+    return isDirectory ? listFiles(userDir).map(file => path.relative(dataDir, file).split(path.sep).join('/')).sort() : [];
+}
+
 export function verifyMountedDataDir(dataDir) {
     if (!dataDir || !fs.existsSync(dataDir)) {
         throw new Error(`Mounted data directory "${dataDir}" does not exist.`);
@@ -505,29 +546,52 @@ export function verifyMountedDataDir(dataDir) {
         throw new Error(`Container did not write persistent data into mounted volume "${dataDir}".`);
     }
 
-    const hasExpectedState = EXPECTED_DATA_STATE_ENTRIES.some(name => entries.includes(name));
-    let fileCount = 0;
-    const stack = [dataDir];
-    while (stack.length > 0) {
-        const currentDir = stack.pop();
-        for (const dirent of fs.readdirSync(currentDir, { withFileTypes: true })) {
-            const fullPath = path.join(currentDir, dirent.name);
-            if (dirent.isDirectory()) {
-                stack.push(fullPath);
-            } else if (dirent.isFile()) {
-                fileCount++;
-            }
-        }
-    }
-
-    if (!hasExpectedState || fileCount === 0) {
+    const fileCount = listFiles(dataDir).length;
+    const userFileCount = listUserDataFiles(dataDir).length;
+    if (userFileCount === 0) {
         throw new Error(
-            `Mounted data directory "${dataDir}" lacks expected persistent user/data state `
-            + `(entries: ${entries.join(', ')}; files: ${fileCount}).`,
+            `Mounted data directory "${dataDir}" lacks expected persistent user/data state: `
+            + `${USER_DATA_DIR}/ must hold at least one seeded file `
+            + `(entries: ${entries.join(', ')}; files: ${fileCount}; ${USER_DATA_DIR} files: ${userFileCount}).`,
         );
     }
 
-    return { entries, fileCount };
+    return { entries, fileCount, userFileCount };
+}
+
+/**
+ * Reads what a second container on the same volume must still find: the cookie secret and the files in the
+ * default user's folder. Only files present in both of two reads count, so a temporary file from an atomic
+ * write that was renamed between the reads cannot fail the later comparison.
+ */
+function snapshotPersistedData(dataDir) {
+    let cookieSecret = null;
+    try {
+        cookieSecret = fs.readFileSync(path.join(dataDir, COOKIE_SECRET_FILE), 'utf8');
+    } catch {
+        cookieSecret = null;
+    }
+    return { cookieSecret, userFiles: listUserDataFiles(dataDir) };
+}
+
+function stableSnapshot(first, second) {
+    const secondFiles = new Set(second.userFiles);
+    return { cookieSecret: second.cookieSecret, userFiles: first.userFiles.filter(file => secondFiles.has(file)) };
+}
+
+function findLostPersistedData(before, dataDir) {
+    const after = snapshotPersistedData(dataDir);
+    const lost = [];
+    if (before.cookieSecret !== null && after.cookieSecret !== before.cookieSecret) {
+        lost.push(`${COOKIE_SECRET_FILE} changed or disappeared`);
+    }
+    const present = new Set(after.userFiles);
+    for (const file of before.userFiles) {
+        if (!present.has(file)) {
+            lost.push(`${file} disappeared`);
+        }
+    }
+    return lost;
 }
 
 async function removeTempDataDir(tempDataDir, { image, runDocker }) {
@@ -569,8 +633,13 @@ function signalExitCode(signal) {
     return typeof code === 'number' ? 128 + code : EXIT.failed;
 }
 
+function hostIdOrFallback(id) {
+    return Number.isInteger(id) && id > 0 ? id : COMPOSE_FALLBACK_ID;
+}
+
 export async function runDockerSmoke(image, {
     commands = REQUIRED_IMAGE_COMMANDS,
+    passes = DEFAULT_SMOKE_PASSES,
     containerPort = DEFAULT_CONTAINER_PORT,
     containerDataDir = DEFAULT_CONTAINER_DATA_DIR,
     startupTimeoutMs = DEFAULT_STARTUP_TIMEOUT_MS,
@@ -579,6 +648,8 @@ export async function runDockerSmoke(image, {
     requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     startCleanupWaitMs = START_CLEANUP_WAIT_MS,
     containerName = `sillybunny-smoke-${randomBytes(6).toString('hex')}`,
+    puid = hostIdOrFallback(process.getuid?.()),
+    pgid = hostIdOrFallback(process.getgid?.()),
     runDocker = defaultRunDocker,
     fetchFn = globalThis.fetch,
     allocatePort = findFreePort,
@@ -593,16 +664,19 @@ export async function runDockerSmoke(image, {
     if (!image || typeof image !== 'string') {
         throw new Error('A Docker image reference is required.');
     }
+    const unknownPasses = passes.filter(name => !DEFAULT_SMOKE_PASSES.includes(name));
+    if (unknownPasses.length > 0 || passes.length === 0) {
+        throw new Error(`Unknown or empty smoke pass list: ${passes.join(', ') || '(none)'}.`);
+    }
 
     log(`[docker-smoke] Checking ${commands.length} required commands in ${image}...`);
     const { checked: checkedCommands } = await checkRequiredCommands(image, { commands, runDocker });
     log(`[docker-smoke] All required commands present: ${checkedCommands.join(', ')}`);
 
-    const hostPort = await allocatePort('127.0.0.1');
-    const baseUrl = `http://127.0.0.1:${hostPort}`;
-    const tempDataDir = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-docker-smoke-'));
+    const containerAppHome = path.posix.dirname(containerDataDir);
     const interruptController = new AbortController();
-    let containerAttempted = false;
+    const startedContainers = new Set();
+    const tempRoots = [];
     let startPromise = null;
     let startSettled = false;
     let cleanupAttemptedBeforeStartSettled = false;
@@ -612,14 +686,16 @@ export async function runDockerSmoke(image, {
     let signalHandlersAttached = false;
 
     const runCleanupPass = async () => {
-        if (containerAttempted) {
+        for (const name of startedContainers) {
             try {
-                await runDocker(['rm', '-f', containerName], { timeoutMs: 15_000 });
+                await runDocker(['rm', '-f', name], { timeoutMs: 15_000 });
             } catch {
                 // Ignore cleanup failure so the caller keeps the primary smoke result.
             }
         }
-        await removeTempDataDir(tempDataDir, { image, runDocker });
+        for (const tempRoot of tempRoots) {
+            await removeTempDataDir(tempRoot, { image, runDocker });
+        }
     };
 
     const cleanupResources = async () => {
@@ -676,7 +752,7 @@ export async function runDockerSmoke(image, {
         }
         interruptedSignal = signal;
         detachSignalHandlers();
-        log(`[docker-smoke] Received ${signal}; cleaning up container ${containerName} and temporary data directory...`);
+        log(`[docker-smoke] Received ${signal}; cleaning up containers and temporary data directories...`);
         const cleanup = cleanupResources();
         cleanup.finally(() => {
             onSignalExit(signal);
@@ -690,19 +766,31 @@ export async function runDockerSmoke(image, {
         }
     };
 
-    try {
-        attachSignalHandlers();
-        log(`[docker-smoke] Starting ${image} as ${containerName} on 127.0.0.1:${hostPort}->${containerPort} (data: ${tempDataDir}->${containerDataDir})...`);
+    const pause = async (ms) => {
+        await waitForInterruptible(sleep(ms, interruptController.signal), interruptController.signal);
         throwIfInterrupted();
-        containerAttempted = true;
-        const pendingStart = runDocker([
-            'run',
-            '-d',
-            '--name', containerName,
-            '-p', `127.0.0.1:${hostPort}:${containerPort}`,
-            '-v', `${tempDataDir}:${containerDataDir}`,
-            image,
+    };
+
+    const inspectContainer = async (name, failureContext) => {
+        const inspectResult = await runDocker([
+            'inspect',
+            '--format',
+            '{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}',
+            name,
         ]);
+        throwIfInterrupted();
+        if (inspectResult.status !== 0) {
+            const detail = (inspectResult.stderr || inspectResult.stdout || 'inspect failed').trim();
+            throw new Error(`Failed to inspect container "${name}"${failureContext}: ${detail}`);
+        }
+        return parseInspectState(inspectResult.stdout);
+    };
+
+    const startContainer = async (name, args) => {
+        startedContainers.add(name);
+        startSettled = false;
+        cleanupAttemptedBeforeStartSettled = false;
+        const pendingStart = runDocker(args);
         startPromise = pendingStart;
         let startResult;
         try {
@@ -720,36 +808,32 @@ export async function runDockerSmoke(image, {
         throwIfInterrupted();
 
         if (startResult.status !== 0) {
-            const logs = await readContainerLogs(runDocker, containerName);
+            const logs = await readContainerLogs(runDocker, name);
             const detail = (startResult.stderr || startResult.stdout || startResult.error?.message || 'unknown error').trim();
             throw new Error(`Failed to start container for "${image}" (exit ${startResult.status}): ${detail}${formatLogsAppendix(logs)}`);
         }
+    };
 
+    const waitUntilReady = async (name, baseUrl) => {
         const deadline = now() + startupTimeoutMs;
-        let ready = false;
         let lastProbeDetail = 'no probe completed';
 
         while (true) {
             throwIfInterrupted();
-            const inspectResult = await runDocker([
-                'inspect',
-                '--format',
-                '{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}',
-                containerName,
-            ]);
-            throwIfInterrupted();
+            const state = await inspectContainer(name, '');
 
-            if (inspectResult.status !== 0) {
-                const detail = (inspectResult.stderr || inspectResult.stdout || 'inspect failed').trim();
-                throw new Error(`Failed to inspect container "${containerName}": ${detail}`);
-            }
-
-            const state = parseInspectState(inspectResult.stdout);
             if (!state.running) {
-                const logs = await readContainerLogs(runDocker, containerName);
+                const logs = await readContainerLogs(runDocker, name);
                 throw new Error(
-                    `Container "${containerName}" exited before becoming ready `
+                    `Container "${name}" exited before becoming ready `
                     + `(status: ${state.status}, exitCode: ${state.exitCode}, oomKilled: ${state.oomKilled}).`
+                    + formatLogsAppendix(logs),
+                );
+            }
+            if (state.restartCount > 0) {
+                const logs = await readContainerLogs(runDocker, name);
+                throw new Error(
+                    `Container "${name}" restarted ${state.restartCount} time(s) before becoming ready, which means it is crash looping.`
                     + formatLogsAppendix(logs),
                 );
             }
@@ -762,8 +846,7 @@ export async function runDockerSmoke(image, {
                 });
                 throwIfInterrupted();
                 if (probe.ready) {
-                    ready = true;
-                    break;
+                    return;
                 }
                 lastProbeDetail = probe.detail;
             } catch (error) {
@@ -775,43 +858,28 @@ export async function runDockerSmoke(image, {
                 break;
             }
 
-            await waitForInterruptible(sleep(pollIntervalMs, interruptController.signal), interruptController.signal);
-            throwIfInterrupted();
+            await pause(pollIntervalMs);
         }
 
-        if (!ready) {
-            const logs = await readContainerLogs(runDocker, containerName);
-            throw new Error(
-                `Container "${containerName}" did not become ready at ${baseUrl} within ${startupTimeoutMs} ms `
-                + `(last probe: ${lastProbeDetail}).`
-                + formatLogsAppendix(logs),
-            );
-        }
+        const logs = await readContainerLogs(runDocker, name);
+        throw new Error(
+            `Container "${name}" did not become ready at ${baseUrl} within ${startupTimeoutMs} ms `
+            + `(last probe: ${lastProbeDetail}).`
+            + formatLogsAppendix(logs),
+        );
+    };
 
+    const confirmStable = async (name, baseUrl) => {
         log(`[docker-smoke] Server answered at ${baseUrl}; waiting ${stabilizeMs} ms to confirm stability...`);
         if (stabilizeMs > 0) {
-            await waitForInterruptible(sleep(stabilizeMs, interruptController.signal), interruptController.signal);
-            throwIfInterrupted();
+            await pause(stabilizeMs);
         }
 
-        const postInspect = await runDocker([
-            'inspect',
-            '--format',
-            '{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}',
-            containerName,
-        ]);
-        throwIfInterrupted();
-
-        if (postInspect.status !== 0) {
-            const detail = (postInspect.stderr || postInspect.stdout || 'inspect failed').trim();
-            throw new Error(`Failed to inspect container "${containerName}" after stabilization: ${detail}`);
-        }
-
-        const postState = parseInspectState(postInspect.stdout);
+        const postState = await inspectContainer(name, ' after stabilization');
         if (!postState.running || postState.restartCount > 0) {
-            const logs = await readContainerLogs(runDocker, containerName);
+            const logs = await readContainerLogs(runDocker, name);
             throw new Error(
-                `Container "${containerName}" was not stable after startup `
+                `Container "${name}" was not stable after startup `
                 + `(running: ${postState.running}, status: ${postState.status}, `
                 + `exitCode: ${postState.exitCode}, restartCount: ${postState.restartCount}).`
                 + formatLogsAppendix(logs),
@@ -826,7 +894,7 @@ export async function runDockerSmoke(image, {
             });
             throwIfInterrupted();
             if (!stabilityProbe.ready) {
-                const logs = await readContainerLogs(runDocker, containerName);
+                const logs = await readContainerLogs(runDocker, name);
                 throw new Error(
                     `Server failed post-stabilization check (${stabilityProbe.detail}).`
                     + formatLogsAppendix(logs),
@@ -837,12 +905,16 @@ export async function runDockerSmoke(image, {
             if (error instanceof Error && error.message.includes('--- Container logs ---')) {
                 throw error;
             }
-            const logs = await readContainerLogs(runDocker, containerName);
+            const logs = await readContainerLogs(runDocker, name);
             const detail = error instanceof Error ? error.message : String(error);
             throw new Error(`Server failed post-stabilization check (${detail}).${formatLogsAppendix(logs)}`);
         }
+    };
 
-        const logs = await readContainerLogs(runDocker, containerName);
+    // Reads the logs again each time it runs, so the final scan before teardown sees lines that a later task wrote
+    // after the first scan, such as "Deferred startup maintenance failed".
+    const scanLogsForFatalLines = async (name) => {
+        const logs = await readContainerLogs(runDocker, name);
         throwIfInterrupted();
         const fatalLines = findFatalLogLines(logs);
         if (fatalLines.length > 0) {
@@ -850,28 +922,194 @@ export async function runDockerSmoke(image, {
                 .map(item => `  L${item.lineNumber} [${item.reason}]: ${item.line}`)
                 .join('\n');
             throw new Error(
-                `Found ${fatalLines.length} fatal error line(s) in container logs:\n${summary}`
+                `Found ${fatalLines.length} fatal error line(s) in container logs of "${name}":\n${summary}`
                 + formatLogsAppendix(logs),
             );
         }
+        return logs;
+    };
 
+    const verifyData = async (name, dataDir) => {
         let persistedData;
         try {
-            persistedData = verifyMountedDataDir(tempDataDir);
+            persistedData = verifyMountedDataDir(dataDir);
         } catch (error) {
+            const logs = await readContainerLogs(runDocker, name);
             const detail = error instanceof Error ? error.message : String(error);
             throw new Error(`${detail}${formatLogsAppendix(logs)}`);
         }
         log(`[docker-smoke] Verified persistent data in mounted volume (${persistedData.fileCount} file(s): ${persistedData.entries.join(', ')}).`);
+        return persistedData;
+    };
 
-        log(`[docker-smoke] Passed for ${image}.`);
-        return {
+    const runComposeHealthcheck = async (name, dataDir) => {
+        let lastDetail = 'no attempt completed';
+        for (let attempt = 1; attempt <= HEALTHCHECK_ATTEMPTS; attempt++) {
+            throwIfInterrupted();
+            const result = await runDocker(['exec', name, 'bun', 'src/healthcheck.js'], { timeoutMs: 15_000 });
+            throwIfInterrupted();
+            if (result.status === 0) {
+                // The script exits 0 without checking anything when the heartbeat is off, so the file proves it checked.
+                if (!fs.existsSync(path.join(dataDir, 'heartbeat.json'))) {
+                    const logs = await readContainerLogs(runDocker, name);
+                    throw new Error(
+                        `The healthcheck exited 0 in "${name}", but no heartbeat.json exists in "${dataDir}", so it checked nothing.`
+                        + formatLogsAppendix(logs),
+                    );
+                }
+                log(`[docker-smoke] Healthcheck (bun src/healthcheck.js) exited 0 in ${name}.`);
+                return;
+            }
+            lastDetail = `exit ${result.status}: ${(result.stderr || result.stdout || result.error?.message || 'no output').trim()}`;
+            await pause(pollIntervalMs);
+        }
+        const logs = await readContainerLogs(runDocker, name);
+        throw new Error(
+            `The healthcheck (bun src/healthcheck.js) never exited 0 in "${name}" (last attempt: ${lastDetail}).`
+            + formatLogsAppendix(logs),
+        );
+    };
+
+    const stopContainer = async (name) => {
+        const result = await runDocker(['stop', '--time', String(STOP_TIMEOUT_SECONDS), name], { timeoutMs: (STOP_TIMEOUT_SECONDS + 30) * 1000 });
+        throwIfInterrupted();
+        if (result.status !== 0) {
+            const detail = (result.stderr || result.stdout || result.error?.message || 'unknown error').trim();
+            throw new Error(`Failed to stop container "${name}": ${detail}`);
+        }
+    };
+
+    const makeTempRoot = () => {
+        const tempRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-docker-smoke-'));
+        tempRoots.push(tempRoot);
+        return tempRoot;
+    };
+
+    // A plain `docker run` with one data volume, then a second container on the same volume.
+    const defaultPass = {
+        label: 'default',
+        containerName,
+        prepare() {
+            const dataDir = makeTempRoot();
+            return { dataDir, runArgs: ['-v', `${dataDir}:${containerDataDir}`] };
+        },
+        restartOnSameVolume: true,
+    };
+
+    // The shape of docker/docker-compose.yml: PUID/PGID for the su-exec path, the heartbeat for the healthcheck,
+    // bind-mounted config, data, plugins and extensions folders, and a restart policy that hides crash loops.
+    const composePass = {
+        label: 'compose',
+        containerName: `${containerName}-compose`,
+        prepare() {
+            const root = makeTempRoot();
+            const folders = {
+                config: path.join(root, 'config'),
+                data: path.join(root, 'data'),
+                plugins: path.join(root, 'plugins'),
+                extensions: path.join(root, 'extensions'),
+            };
+            for (const folder of Object.values(folders)) {
+                fs.mkdirSync(folder, { recursive: true });
+            }
+            return {
+                dataDir: folders.data,
+                runArgs: [
+                    '--restart', 'unless-stopped',
+                    '-e', 'NODE_ENV=production',
+                    '-e', 'FORCE_COLOR=1',
+                    '-e', `SILLYTAVERN_HEARTBEATINTERVAL=${COMPOSE_HEARTBEAT_INTERVAL_SECONDS}`,
+                    '-e', `PUID=${puid}`,
+                    '-e', `PGID=${pgid}`,
+                    '-v', `${folders.config}:${containerAppHome}/config`,
+                    '-v', `${folders.data}:${containerDataDir}`,
+                    '-v', `${folders.plugins}:${containerAppHome}/plugins`,
+                    '-v', `${folders.extensions}:${containerAppHome}/public/scripts/extensions/third-party`,
+                ],
+            };
+        },
+        healthcheck: true,
+    };
+
+    const passDefinitions = { default: defaultPass, compose: composePass };
+
+    const runPass = async (definition) => {
+        const hostPort = await allocatePort('127.0.0.1');
+        const baseUrl = `http://127.0.0.1:${hostPort}`;
+        const { dataDir, runArgs } = definition.prepare();
+        const buildRunArgs = (name) => [
+            'run', '-d', '--name', name,
+            '-p', `127.0.0.1:${hostPort}:${containerPort}`,
+            ...runArgs,
             image,
-            containerName,
+        ];
+
+        log(`[docker-smoke] Starting ${image} as ${definition.containerName} (${definition.label} pass) on 127.0.0.1:${hostPort}->${containerPort} (data: ${dataDir}->${containerDataDir})...`);
+        throwIfInterrupted();
+        await startContainer(definition.containerName, buildRunArgs(definition.containerName));
+        await waitUntilReady(definition.containerName, baseUrl);
+        await confirmStable(definition.containerName, baseUrl);
+
+        let logs = await scanLogsForFatalLines(definition.containerName);
+        throwIfInterrupted();
+        const persistedData = await verifyData(definition.containerName, dataDir);
+        const firstSnapshot = snapshotPersistedData(dataDir);
+
+        if (definition.healthcheck) {
+            await runComposeHealthcheck(definition.containerName, dataDir);
+        }
+
+        // The last read before the container goes away, so lines logged after the first scan are not missed.
+        logs = await scanLogsForFatalLines(definition.containerName);
+
+        if (definition.restartOnSameVolume) {
+            const expected = stableSnapshot(firstSnapshot, snapshotPersistedData(dataDir));
+            const secondName = `${definition.containerName}-restart`;
+            log(`[docker-smoke] Stopping ${definition.containerName} and starting ${secondName} on the same volume...`);
+            await stopContainer(definition.containerName);
+            await startContainer(secondName, buildRunArgs(secondName));
+            await waitUntilReady(secondName, baseUrl);
+            await confirmStable(secondName, baseUrl);
+            await scanLogsForFatalLines(secondName);
+            await verifyData(secondName, dataDir);
+            const lost = findLostPersistedData(expected, dataDir);
+            if (lost.length > 0) {
+                const secondLogs = await readContainerLogs(runDocker, secondName);
+                throw new Error(
+                    `A second container on the same volume did not keep the first run's data: ${lost.join('; ')}.`
+                    + formatLogsAppendix(secondLogs),
+                );
+            }
+            logs = await scanLogsForFatalLines(secondName);
+        }
+
+        log(`[docker-smoke] ${definition.label} pass passed for ${image}.`);
+        return {
+            pass: definition.label,
+            containerName: definition.containerName,
             hostPort,
-            checkedCommands,
             logs,
             persistedData,
+        };
+    };
+
+    try {
+        attachSignalHandlers();
+        const results = [];
+        for (const name of passes) {
+            results.push(await runPass(passDefinitions[name]));
+        }
+
+        log(`[docker-smoke] Passed for ${image}.`);
+        const [first] = results;
+        return {
+            image,
+            containerName: first.containerName,
+            hostPort: first.hostPort,
+            checkedCommands,
+            logs: first.logs,
+            persistedData: first.persistedData,
+            passes: results,
         };
     } finally {
         detachSignalHandlers();

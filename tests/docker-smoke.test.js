@@ -58,20 +58,95 @@ function makeResponse(status, body = '') {
 }
 
 function extractMountedHostDir(dockerArgs, containerDataDir = DEFAULT_CONTAINER_DATA_DIR) {
-    const flagIndex = dockerArgs.indexOf('-v');
-    if (flagIndex === -1) {
-        return null;
-    }
-    const spec = dockerArgs[flagIndex + 1] ?? '';
     const suffix = `:${containerDataDir}`;
-    return spec.endsWith(suffix) ? spec.slice(0, -suffix.length) : null;
+    for (let index = 0; index < dockerArgs.length - 1; index++) {
+        if (dockerArgs[index] === '-v' && dockerArgs[index + 1].endsWith(suffix)) {
+            return dockerArgs[index + 1].slice(0, -suffix.length);
+        }
+    }
+    return null;
 }
 
 function seedMountedDataDir(hostDir) {
-    const storageDir = path.join(hostDir, '_storage');
-    fs.mkdirSync(storageDir, { recursive: true });
-    fs.writeFileSync(path.join(storageDir, 'default-user'), JSON.stringify({ handle: 'default-user' }), 'utf8');
-    fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'smoke-secret', 'utf8');
+    fs.mkdirSync(path.join(hostDir, 'default-user'), { recursive: true });
+    fs.writeFileSync(path.join(hostDir, 'default-user', 'settings.json'), '{}', 'utf8');
+    fs.mkdirSync(path.join(hostDir, '_storage'), { recursive: true });
+    const secretPath = path.join(hostDir, 'cookie-secret.txt');
+    if (!fs.existsSync(secretPath)) {
+        fs.writeFileSync(secretPath, 'smoke-secret', 'utf8');
+    }
+}
+
+const OK = { status: 0, stdout: '', stderr: '', error: null };
+
+/**
+ * A docker CLI stand-in that records calls and behaves like a healthy image: `run -d` seeds the mounted data folder
+ * the way first-run seeding does, and `exec` succeeds. Each handler may return a result to take over a command.
+ */
+function createFakeDocker(handlers = {}) {
+    const calls = [];
+    const logReads = {};
+    const runDocker = async (args) => {
+        calls.push(args);
+        const name = args.at(-1);
+        if (args[0] === 'run' && args.includes('--entrypoint')) {
+            return OK;
+        }
+        if (args[0] === 'run' && args[1] === '-d') {
+            const hostDir = extractMountedHostDir(args);
+            const custom = handlers.run?.(args, hostDir);
+            if (custom) {
+                return custom;
+            }
+            if (hostDir) {
+                seedMountedDataDir(hostDir);
+                if (args.includes('SILLYTAVERN_HEARTBEATINTERVAL=2')) {
+                    fs.writeFileSync(path.join(hostDir, 'heartbeat.json'), '{}', 'utf8');
+                }
+            }
+            return { ...OK, stdout: 'container-id\n' };
+        }
+        if (args[0] === 'inspect') {
+            return handlers.inspect?.(name) ?? { ...OK, stdout: 'true|running|0|false|0\n' };
+        }
+        if (args[0] === 'logs') {
+            logReads[name] = (logReads[name] ?? 0) + 1;
+            return handlers.logs?.(name, logReads[name]) ?? { ...OK, stdout: HEALTHY_STARTUP_LOGS };
+        }
+        if (args[0] === 'exec') {
+            return handlers.exec?.(args) ?? OK;
+        }
+        if (args[0] === 'stop') {
+            return handlers.stop?.(args) ?? OK;
+        }
+        if (args[0] === 'rm') {
+            return handlers.rm?.(args) ?? OK;
+        }
+        throw new Error(`Unexpected docker args: ${args.join(' ')}`);
+    };
+    return { runDocker, calls };
+}
+
+const readyFetch = async (url) => (
+    url.endsWith('/csrf-token')
+        ? makeResponse(200, JSON.stringify({ token: 'tok' }))
+        : makeResponse(200, '<html></html>')
+);
+
+function smokeOptions(overrides = {}) {
+    return {
+        containerName: 'sb',
+        stabilizeMs: 0,
+        allocatePort: async () => 45200,
+        fetchFn: readyFetch,
+        sleep: async () => {},
+        log: () => {},
+        ...overrides,
+    };
+}
+
+function runArgsOf(calls, name) {
+    return calls.find(call => call[0] === 'run' && call[1] === '-d' && call[3] === name);
 }
 
 describe('docker smoke CLI argument parsing', () => {
@@ -215,37 +290,12 @@ describe('required command inventory checks', () => {
 });
 
 describe('runDockerSmoke orchestration', () => {
-    test('runs commands, mounts temp data volume, polls readiness, verifies persistence and logs, and cleans up', async () => {
-        const dockerCalls = [];
+    test('default pass runs commands, mounts a temp data volume, polls readiness, verifies seeded data and logs, and cleans up', async () => {
         const fetchedUrls = [];
         const sleeps = [];
         let clock = 1000;
         let indexProbeCount = 0;
-        let mountedHostDir = null;
-
-        const runDocker = async (args) => {
-            dockerCalls.push(args);
-            if (args[0] === 'run' && args.includes('--entrypoint')) {
-                return { status: 0, stdout: '', stderr: '', error: null };
-            }
-            if (args[0] === 'run' && args[1] === '-d') {
-                mountedHostDir = extractMountedHostDir(args);
-                if (mountedHostDir) {
-                    seedMountedDataDir(mountedHostDir);
-                }
-                return { status: 0, stdout: 'container-id-123\n', stderr: '', error: null };
-            }
-            if (args[0] === 'inspect') {
-                return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
-            }
-            if (args[0] === 'logs') {
-                return { status: 0, stdout: HEALTHY_STARTUP_LOGS, stderr: '', error: null };
-            }
-            if (args[0] === 'rm') {
-                return { status: 0, stdout: 'sb-test\n', stderr: '', error: null };
-            }
-            throw new Error(`Unexpected docker args: ${args.join(' ')}`);
-        };
+        const { runDocker, calls } = createFakeDocker();
 
         const fetchFn = async (url) => {
             fetchedUrls.push(url);
@@ -256,18 +306,15 @@ describe('runDockerSmoke orchestration', () => {
                 }
                 return makeResponse(200, '<!doctype html><title>SillyBunny</title>');
             }
-            if (url.endsWith('/csrf-token')) {
-                return makeResponse(200, JSON.stringify({ token: 'abc123' }));
-            }
-            return makeResponse(404, 'Not Found');
+            return makeResponse(200, JSON.stringify({ token: 'abc123' }));
         };
 
         const result = await runDockerSmoke('sillybunny:smoke', {
-            containerName: 'sb-test',
+            ...smokeOptions({ containerName: 'sb-test', allocatePort: async () => 45123 }),
+            passes: ['default'],
             startupTimeoutMs: 10_000,
             stabilizeMs: 250,
             pollIntervalMs: 100,
-            allocatePort: async () => 45123,
             runDocker,
             fetchFn,
             sleep: async (ms) => {
@@ -275,83 +322,254 @@ describe('runDockerSmoke orchestration', () => {
                 clock += ms;
             },
             now: () => clock,
-            log: () => {},
         });
 
+        const firstRun = runArgsOf(calls, 'sb-test');
+        const mountedHostDir = extractMountedHostDir(firstRun);
         expect(result.hostPort).toBe(45123);
         expect(result.containerName).toBe('sb-test');
-        expect(result.persistedData.fileCount).toBe(2);
-        expect(result.persistedData.entries).toEqual(['_storage', 'cookie-secret.txt']);
-        expect(mountedHostDir).toBeTruthy();
+        expect(result.persistedData.userFileCount).toBeGreaterThan(0);
         expect(mountedHostDir.startsWith(path.join(nativeTmpDir(), 'sillybunny-docker-smoke-'))).toBe(true);
-        expect(dockerCalls[1]).toEqual([
+        expect(firstRun).toEqual([
             'run', '-d', '--name', 'sb-test',
             '-p', `127.0.0.1:45123:${DEFAULT_CONTAINER_PORT}`,
             '-v', `${mountedHostDir}:${DEFAULT_CONTAINER_DATA_DIR}`,
             'sillybunny:smoke',
         ]);
-        expect(fetchedUrls).toEqual([
+        expect(fetchedUrls.slice(0, 3)).toEqual([
             'http://127.0.0.1:45123/',
             'http://127.0.0.1:45123/',
-            'http://127.0.0.1:45123/csrf-token',
             'http://127.0.0.1:45123/csrf-token',
         ]);
-        expect(sleeps).toEqual([100, 250]);
-        expect(dockerCalls.at(-1)).toEqual(['rm', '-f', 'sb-test']);
+        expect(sleeps.slice(0, 2)).toEqual([100, 250]);
+        expect(calls.filter(call => call[0] === 'rm')).toEqual([['rm', '-f', 'sb-test'], ['rm', '-f', 'sb-test-restart']]);
         expect(fs.existsSync(mountedHostDir)).toBe(false);
     });
 
     test('fails when container writes no persistent data into the mounted volume and cleans up both', async () => {
-        const dockerCalls = [];
-        let mountedHostDir = null;
-
-        const runDocker = async (args) => {
-            dockerCalls.push(args);
-            if (args[0] === 'run' && args[1] === '-d') {
-                mountedHostDir = extractMountedHostDir(args);
-                return { status: 0, stdout: 'cid\n', stderr: '', error: null };
-            }
-            if (args[0] === 'inspect') {
-                return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
-            }
-            if (args[0] === 'logs') {
-                return { status: 0, stdout: HEALTHY_STARTUP_LOGS, stderr: '', error: null };
-            }
-            return { status: 0, stdout: '', stderr: '', error: null };
-        };
-
-        const fetchFn = async (url) => (
-            url.endsWith('/csrf-token')
-                ? makeResponse(200, JSON.stringify({ token: 'tok' }))
-                : makeResponse(200, '<html></html>')
-        );
+        const { runDocker, calls } = createFakeDocker({ run: () => ({ ...OK, stdout: 'cid\n' }) });
 
         await expect(runDockerSmoke('sillybunny:no-persist', {
-            containerName: 'sb-no-persist',
-            stabilizeMs: 0,
-            allocatePort: async () => 45128,
+            ...smokeOptions({ containerName: 'sb-no-persist' }),
+            passes: ['default'],
             runDocker,
-            fetchFn,
-            sleep: async () => {},
-            log: () => {},
         })).rejects.toThrow('Container did not write persistent data into mounted volume');
 
-        expect(mountedHostDir).toBeTruthy();
-        expect(dockerCalls.at(-1)).toEqual(['rm', '-f', 'sb-no-persist']);
+        const mountedHostDir = extractMountedHostDir(runArgsOf(calls, 'sb-no-persist'));
+        expect(calls.at(-1)).toEqual(['rm', '-f', 'sb-no-persist']);
         expect(fs.existsSync(mountedHostDir)).toBe(false);
     });
 
-    test('verifyMountedDataDir rejects empty directories and directories without expected persisted files', () => {
+    test('fails when the volume holds only the cookie secret and no seeded default-user files', async () => {
+        const { runDocker, calls } = createFakeDocker({
+            run: (args, hostDir) => {
+                fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'secret', 'utf8');
+                return { ...OK, stdout: 'cid\n' };
+            },
+        });
+
+        await expect(runDockerSmoke('sillybunny:secret-only', {
+            ...smokeOptions({ containerName: 'sb-secret-only' }),
+            passes: ['default'],
+            runDocker,
+        })).rejects.toThrow('lacks expected persistent user/data state');
+
+        expect(calls.some(call => call[0] === 'stop')).toBe(false);
+        expect(calls.at(-1)).toEqual(['rm', '-f', 'sb-secret-only']);
+    });
+
+    test('verifyMountedDataDir requires the seeded default-user folder with a file in it', () => {
         const tempRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sb-verify-data-'));
         try {
             expect(() => verifyMountedDataDir(tempRoot)).toThrow('did not write persistent data');
-            fs.mkdirSync(path.join(tempRoot, '_storage'));
+
+            fs.writeFileSync(path.join(tempRoot, 'cookie-secret.txt'), 'secret', 'utf8');
             expect(() => verifyMountedDataDir(tempRoot)).toThrow('lacks expected persistent user/data state');
+
+            fs.mkdirSync(path.join(tempRoot, '_storage'));
             fs.writeFileSync(path.join(tempRoot, '_storage', 'default-user'), '{}', 'utf8');
-            expect(verifyMountedDataDir(tempRoot)).toEqual({ entries: ['_storage'], fileCount: 1 });
+            expect(() => verifyMountedDataDir(tempRoot)).toThrow('lacks expected persistent user/data state');
+
+            fs.mkdirSync(path.join(tempRoot, 'default-user'));
+            expect(() => verifyMountedDataDir(tempRoot)).toThrow('lacks expected persistent user/data state');
+
+            fs.writeFileSync(path.join(tempRoot, 'default-user', 'settings.json'), '{}', 'utf8');
+            expect(verifyMountedDataDir(tempRoot)).toEqual({
+                entries: ['_storage', 'cookie-secret.txt', 'default-user'],
+                fileCount: 3,
+                userFileCount: 1,
+            });
         } finally {
             fs.rmSync(tempRoot, { recursive: true, force: true });
         }
+    });
+
+    test('starts a second container on the same volume after stopping the first and requires it to be ready with the data intact', async () => {
+        const { runDocker, calls } = createFakeDocker();
+
+        await runDockerSmoke('sillybunny:restart', {
+            ...smokeOptions({ containerName: 'sb-restart' }),
+            passes: ['default'],
+            runDocker,
+        });
+
+        const names = calls.map(call => call[0]);
+        const stopIndex = names.indexOf('stop');
+        const secondRunIndex = calls.findIndex(call => call[0] === 'run' && call[3] === 'sb-restart-restart');
+        expect(stopIndex).toBeGreaterThan(-1);
+        expect(calls[stopIndex].at(-1)).toBe('sb-restart');
+        expect(secondRunIndex).toBeGreaterThan(stopIndex);
+        expect(extractMountedHostDir(calls[secondRunIndex])).toBe(extractMountedHostDir(runArgsOf(calls, 'sb-restart')));
+        expect(calls.slice(secondRunIndex).some(call => call[0] === 'inspect' && call.at(-1) === 'sb-restart-restart')).toBe(true);
+    });
+
+    test('fails when the second container does not find the first run\'s data', async () => {
+        for (const wipe of [
+            hostDir => fs.rmSync(path.join(hostDir, 'default-user', 'settings.json')),
+            hostDir => fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'regenerated', 'utf8'),
+        ]) {
+            let runCount = 0;
+            const { runDocker, calls } = createFakeDocker({
+                run: (args, hostDir) => {
+                    runCount++;
+                    if (runCount === 2) {
+                        fs.writeFileSync(path.join(hostDir, 'default-user', 'other.json'), '{}', 'utf8');
+                        wipe(hostDir);
+                        return { ...OK, stdout: 'cid\n' };
+                    }
+                    return null;
+                },
+            });
+
+            await expect(runDockerSmoke('sillybunny:lost-data', {
+                ...smokeOptions({ containerName: 'sb-lost' }),
+                passes: ['default'],
+                runDocker,
+            })).rejects.toThrow('did not keep the first run\'s data');
+
+            expect(calls.filter(call => call[0] === 'rm').map(call => call.at(-1))).toEqual(['sb-lost', 'sb-lost-restart']);
+        }
+    });
+
+    test('compose pass mirrors docker-compose.yml: PUID and PGID, heartbeat, bind mounts, restart policy and a healthcheck exec', async () => {
+        const { runDocker, calls } = createFakeDocker();
+
+        await runDockerSmoke('sillybunny:compose', {
+            ...smokeOptions({ containerName: 'sb-c' }),
+            passes: ['compose'],
+            puid: 4321,
+            pgid: 4322,
+            runDocker,
+        });
+
+        const run = runArgsOf(calls, 'sb-c-compose');
+        const envValues = run.flatMap((arg, index) => (run[index - 1] === '-e' ? [arg] : []));
+        expect(envValues).toEqual(expect.arrayContaining(['PUID=4321', 'PGID=4322', 'SILLYTAVERN_HEARTBEATINTERVAL=2']));
+        expect(run.slice(run.indexOf('--restart'), run.indexOf('--restart') + 2)).toEqual(['--restart', 'unless-stopped']);
+        const mounts = run.flatMap((arg, index) => (run[index - 1] === '-v' ? [arg.slice(arg.indexOf(':') + 1)] : []));
+        expect(mounts).toEqual(expect.arrayContaining([
+            '/home/bun/app/config',
+            DEFAULT_CONTAINER_DATA_DIR,
+            '/home/bun/app/plugins',
+            '/home/bun/app/public/scripts/extensions/third-party',
+        ]));
+        expect(calls).toContainEqual(['exec', 'sb-c-compose', 'bun', 'src/healthcheck.js']);
+        expect(calls.some(call => call[0] === 'stop')).toBe(false);
+        const configMount = run.find(arg => arg.endsWith(':/home/bun/app/config'));
+        expect(fs.existsSync(configMount.slice(0, configMount.indexOf(':')))).toBe(false);
+    });
+
+    test('compose pass retries the healthcheck and fails when it never exits 0', async () => {
+        let attempts = 0;
+        const retrying = createFakeDocker({
+            exec: () => (++attempts < 3 ? { status: 1, stdout: '', stderr: 'Heartbeat file not found', error: null } : OK),
+        });
+        await runDockerSmoke('sillybunny:compose-retry', {
+            ...smokeOptions({ containerName: 'sb-retry' }),
+            passes: ['compose'],
+            runDocker: retrying.runDocker,
+        });
+        expect(attempts).toBe(3);
+
+        const failing = createFakeDocker({
+            exec: () => ({ status: 1, stdout: '', stderr: 'Server is unresponsive.', error: null }),
+        });
+        await expect(runDockerSmoke('sillybunny:compose-unhealthy', {
+            ...smokeOptions({ containerName: 'sb-unhealthy' }),
+            passes: ['compose'],
+            runDocker: failing.runDocker,
+        })).rejects.toThrow('never exited 0 in "sb-unhealthy-compose"');
+        expect(failing.calls.at(-1)).toEqual(['rm', '-f', 'sb-unhealthy-compose']);
+    });
+
+    test('compose pass fails when the healthcheck exits 0 without a heartbeat file to check', async () => {
+        const { runDocker } = createFakeDocker({
+            run: (args, hostDir) => {
+                seedMountedDataDir(hostDir);
+                return { ...OK, stdout: 'cid\n' };
+            },
+        });
+
+        await expect(runDockerSmoke('sillybunny:no-heartbeat', {
+            ...smokeOptions({ containerName: 'sb-no-heartbeat' }),
+            passes: ['compose'],
+            runDocker,
+        })).rejects.toThrow('so it checked nothing');
+    });
+
+    test('rejects an unknown or empty pass list', async () => {
+        await expect(runDockerSmoke('sillybunny:x', { passes: ['bogus'], runDocker: createFakeDocker().runDocker })).rejects.toThrow('Unknown or empty smoke pass list');
+        await expect(runDockerSmoke('sillybunny:x', { passes: [], runDocker: createFakeDocker().runDocker })).rejects.toThrow('Unknown or empty smoke pass list');
+    });
+
+    test('scans the logs again right before teardown so late failures are caught', async () => {
+        const late = createFakeDocker({
+            logs: (name, read) => ({ ...OK, stdout: read >= 2 ? `${HEALTHY_STARTUP_LOGS}\nDeferred startup maintenance failed.` : HEALTHY_STARTUP_LOGS }),
+        });
+        await expect(runDockerSmoke('sillybunny:late-fatal', {
+            ...smokeOptions({ containerName: 'sb-late' }),
+            passes: ['default'],
+            runDocker: late.runDocker,
+        })).rejects.toThrow('Deferred startup maintenance failed');
+        expect(late.calls.some(call => call[0] === 'stop')).toBe(false);
+
+        const lateSecond = createFakeDocker({
+            logs: (name, read) => ({
+                ...OK,
+                stdout: name === 'sb-late2-restart' && read >= 2 ? `${HEALTHY_STARTUP_LOGS}\nDeferred startup maintenance failed.` : HEALTHY_STARTUP_LOGS,
+            }),
+        });
+        await expect(runDockerSmoke('sillybunny:late-fatal-2', {
+            ...smokeOptions({ containerName: 'sb-late2' }),
+            passes: ['default'],
+            runDocker: lateSecond.runDocker,
+        })).rejects.toThrow('Deferred startup maintenance failed');
+    });
+
+    test('a container that restarts under its restart policy fails as a crash loop, in readiness and after stabilization', async () => {
+        const startup = createFakeDocker({ inspect: () => ({ ...OK, stdout: 'true|running|0|false|2\n' }) });
+        await expect(runDockerSmoke('sillybunny:loop', {
+            ...smokeOptions({ containerName: 'sb-loop' }),
+            passes: ['compose'],
+            runDocker: startup.runDocker,
+        })).rejects.toThrow('crash looping');
+
+        let inspects = 0;
+        const afterReady = createFakeDocker({
+            inspect: () => ({ ...OK, stdout: ++inspects === 1 ? 'true|running|0|false|0\n' : 'true|running|0|false|1\n' }),
+        });
+        await expect(runDockerSmoke('sillybunny:loop-late', {
+            ...smokeOptions({ containerName: 'sb-loop-late' }),
+            passes: ['compose'],
+            runDocker: afterReady.runDocker,
+        })).rejects.toThrow('was not stable after startup');
+    });
+
+    test('only the compose pass runs with a restart policy, so the restart-count check can fire', async () => {
+        const { runDocker, calls } = createFakeDocker();
+        await runDockerSmoke('sillybunny:policy', { ...smokeOptions({ containerName: 'sb-p' }), runDocker });
+        expect(runArgsOf(calls, 'sb-p')).not.toContain('--restart');
+        expect(runArgsOf(calls, 'sb-p-compose')).toContain('--restart');
     });
 
     test('SIGINT and SIGTERM tear down the active container and temp volume before exiting', async () => {
@@ -755,22 +973,7 @@ describe('runDockerSmoke orchestration', () => {
 
     test('default sleep keeps top-level await alive across readiness retries and stabilization', async () => {
         let indexCalls = 0;
-        const runDocker = async (args) => {
-            if (args[0] === 'run' && args[1] === '-d') {
-                const mountedDir = extractMountedHostDir(args);
-                if (mountedDir) {
-                    seedMountedDataDir(mountedDir);
-                }
-                return { status: 0, stdout: 'ok\n', stderr: '', error: null };
-            }
-            if (args[0] === 'inspect') {
-                return { status: 0, stdout: 'true|running|0|false|0\n', stderr: '', error: null };
-            }
-            if (args[0] === 'logs') {
-                return { status: 0, stdout: HEALTHY_STARTUP_LOGS, stderr: '', error: null };
-            }
-            return { status: 0, stdout: 'ok\n', stderr: '', error: null };
-        };
+        const { runDocker } = createFakeDocker();
         const fetchFn = async (url) => {
             if (url.endsWith('/')) {
                 indexCalls++;
@@ -784,6 +987,7 @@ describe('runDockerSmoke orchestration', () => {
 
         const inProcess = await runDockerSmoke('sillybunny:smoke', {
             containerName: 'sb-default-sleep',
+            passes: ['default'],
             startupTimeoutMs: 5_000,
             pollIntervalMs: 10,
             stabilizeMs: 10,
@@ -792,7 +996,8 @@ describe('runDockerSmoke orchestration', () => {
             log: () => {},
         });
         expect(inProcess.containerName).toBe('sb-default-sleep');
-        expect(indexCalls).toBe(2);
+        // One failed and one answered probe for the first container, one answered probe for the second.
+        expect(indexCalls).toBe(3);
 
         // Run through a fresh ESM process with top-level await; unref'd sleep/port handles would exit 13.
         const moduleUrl = new URL('../scripts/docker-smoke.js', import.meta.url).href;
@@ -808,7 +1013,11 @@ describe('runDockerSmoke orchestration', () => {
                     const suffix = ':' + DEFAULT_CONTAINER_DATA_DIR;
                     if (spec.endsWith(suffix)) {
                         const hostDir = spec.slice(0, -suffix.length);
-                        fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'secret', 'utf8');
+                        fs.mkdirSync(path.join(hostDir, 'default-user'), { recursive: true });
+                        fs.writeFileSync(path.join(hostDir, 'default-user', 'settings.json'), '{}', 'utf8');
+                        if (!fs.existsSync(path.join(hostDir, 'cookie-secret.txt'))) {
+                            fs.writeFileSync(path.join(hostDir, 'cookie-secret.txt'), 'secret', 'utf8');
+                        }
                     }
                     return { status: 0, stdout: 'ok\\n', stderr: '', error: null };
                 }
@@ -826,6 +1035,7 @@ describe('runDockerSmoke orchestration', () => {
             };
             const res = await runDockerSmoke('sillybunny:smoke', {
                 containerName: 'sb-tla-check',
+                passes: ['default'],
                 startupTimeoutMs: 5000,
                 pollIntervalMs: 20,
                 stabilizeMs: 20,
@@ -839,7 +1049,7 @@ describe('runDockerSmoke orchestration', () => {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
         });
-        expect(JSON.parse(output.trim())).toEqual({ containerName: 'sb-tla-check', tries: 2 });
+        expect(JSON.parse(output.trim())).toEqual({ containerName: 'sb-tla-check', tries: 3 });
     });
 
     test('isEntryPoint matches the canonical docker-smoke script path', () => {
@@ -891,26 +1101,34 @@ describe('Dockerfile command inventory alignment', () => {
 });
 
 describe('Docker smoke CI workflow contracts', () => {
-    test('docker-publish.yml gates both publish-release and publish-staging behind smoke', () => {
+    test('docker-publish.yml gates both publish jobs behind the smoke job on native amd64 and arm64 runners', () => {
         const source = fs.readFileSync(dockerPublishWorkflowPath, 'utf8');
         const workflow = parseYaml(source);
+        const smoke = workflow.jobs.smoke;
 
-        expect(workflow.jobs.smoke).toBeDefined();
-        expect(workflow.jobs.smoke.environment).toBeUndefined();
-        expect(workflow.jobs.smoke.permissions).toEqual({ contents: 'read' });
+        expect(smoke).toBeDefined();
+        expect(smoke.environment).toBeUndefined();
+        expect(smoke.permissions).toEqual({ contents: 'read' });
+        expect(smoke['runs-on']).toBe('${{ matrix.runner }}');
 
-        const checkoutStep = workflow.jobs.smoke.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+        const legs = smoke.strategy.matrix.include;
+        expect(legs.map(leg => leg.platform).sort()).toEqual(['linux/amd64', 'linux/arm64']);
+        expect(legs.find(leg => leg.platform === 'linux/amd64').runner).not.toMatch(/arm/);
+        expect(legs.find(leg => leg.platform === 'linux/arm64').runner).toMatch(/arm/);
+        expect(smoke.steps.some(step => step.uses?.startsWith('docker/setup-qemu-action@'))).toBe(false);
+
+        const checkoutStep = smoke.steps.find(step => step.uses?.startsWith('actions/checkout@'));
         expect(checkoutStep.with.ref).toContain('github.event.release.tag_name');
         expect(checkoutStep.with.ref).toContain('github.sha');
 
-        const buildStep = workflow.jobs.smoke.steps.find(step => step.uses?.startsWith('docker/build-push-action@'));
-        expect(buildStep.with.platforms).toBe('linux/amd64');
+        const buildStep = smoke.steps.find(step => step.uses?.startsWith('docker/build-push-action@'));
+        expect(buildStep.with.platforms).toBe('${{ matrix.platform }}');
         expect(buildStep.with.load).toBe(true);
         expect(buildStep.with.push).toBe(false);
         expect(buildStep.with.tags).toBe('sillybunny:smoke');
 
-        const smokeStep = workflow.jobs.smoke.steps.find(step => step.run?.includes('scripts/docker-smoke.js'));
-        expect(smokeStep.run).toBe('node scripts/docker-smoke.js sillybunny:smoke');
+        const smokeStep = smoke.steps.find(step => step.run?.includes('scripts/docker-smoke.js'));
+        expect(smokeStep.run).toContain('sillybunny:smoke');
 
         expect(workflow.jobs['publish-release'].needs).toEqual(['smoke']);
         expect(workflow.jobs['publish-staging'].needs).toEqual(['smoke']);
@@ -922,35 +1140,38 @@ describe('Docker smoke CI workflow contracts', () => {
         }
     });
 
-    test('docker-smoke.yml triggers on pull requests touching Docker files and pins every action SHA', () => {
+    test('smoke checkouts do not persist credentials', () => {
+        const publishJobs = parseYaml(fs.readFileSync(dockerPublishWorkflowPath, 'utf8')).jobs;
+        const smokeJobs = parseYaml(fs.readFileSync(dockerSmokeWorkflowPath, 'utf8')).jobs;
+        const checkouts = [...Object.values(publishJobs), ...Object.values(smokeJobs)]
+            .flatMap(job => job.steps)
+            .filter(step => step.uses?.startsWith('actions/checkout@'));
+        expect(checkouts.length).toBeGreaterThan(0);
+        expect(checkouts.filter(step => step.with['persist-credentials'] !== false)).toEqual([]);
+    });
+
+    test('docker-smoke.yml runs for every change that docker-publish.yml publishes, and pins every action SHA', () => {
         const smokeSource = fs.readFileSync(dockerSmokeWorkflowPath, 'utf8');
         const publishSource = fs.readFileSync(dockerPublishWorkflowPath, 'utf8');
         const prChecksSource = fs.readFileSync(prChecksWorkflowPath, 'utf8');
         const workflow = parseYaml(smokeSource);
+        const publish = parseYaml(publishSource);
 
         expect(workflow.permissions).toEqual({ contents: 'read' });
-        expect(workflow.on.pull_request.paths).toEqual(expect.arrayContaining([
-            'Dockerfile',
-            '.dockerignore',
-            'docker/**',
-            'package.json',
-            'package-lock.json',
-            'bun.lock',
-            'server.js',
-            'src/server-*.js',
-            'src/config-init.js',
-            'src/users.js',
-            'src/util.js',
-            'src/express-common.js',
-            'src/middleware/**',
-            'scripts/build-*.js',
-            'scripts/docker-smoke*',
+
+        const paths = workflow.on.pull_request.paths;
+        expect(paths[0]).toBe('**');
+        for (const ignored of publish.on.push['paths-ignore']) {
+            expect(paths).toContain(`!${ignored}`);
+        }
+        expect(paths.slice(paths.findIndex(entry => entry.startsWith('!')) + 1).filter(entry => !entry.startsWith('!'))).toEqual(expect.arrayContaining([
             '.github/workflows/docker-smoke.yml',
             '.github/workflows/docker-publish.yml',
         ]));
 
         const job = workflow.jobs['docker-smoke'];
         expect(job).toBeDefined();
+        expect(job.needs).toBeUndefined();
 
         const buildStep = job.steps.find(step => step.uses?.startsWith('docker/build-push-action@'));
         expect(buildStep.with.platforms).toBe('linux/amd64');
@@ -959,7 +1180,7 @@ describe('Docker smoke CI workflow contracts', () => {
         expect(buildStep.with.tags).toBe('sillybunny:smoke');
 
         const smokeStep = job.steps.find(step => step.run?.includes('scripts/docker-smoke.js'));
-        expect(smokeStep.run).toBe('node scripts/docker-smoke.js sillybunny:smoke');
+        expect(smokeStep.run).toContain('sillybunny:smoke');
 
         const knownRefs = new Set([
             ...extractActionRefs(publishSource),
@@ -971,5 +1192,26 @@ describe('Docker smoke CI workflow contracts', () => {
             expect(reference).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
             expect(knownRefs.has(reference)).toBe(true);
         }
+    });
+
+    test('docker-smoke.yml runs the native arm64 smoke only when the image build changes', () => {
+        const workflow = parseYaml(fs.readFileSync(dockerSmokeWorkflowPath, 'utf8'));
+        const armJob = workflow.jobs['docker-smoke-arm64'];
+        expect(armJob['runs-on']).toMatch(/arm/);
+        expect(armJob.needs).toEqual(['arm64-changes']);
+        expect(armJob.if).toContain('needs.arm64-changes.outputs.arm64');
+
+        const buildStep = armJob.steps.find(step => step.uses?.startsWith('docker/build-push-action@'));
+        expect(buildStep.with.platforms).toBe('linux/arm64');
+        expect(buildStep.with.push).toBe(false);
+        expect(armJob.steps.some(step => step.run?.includes('scripts/docker-smoke.js'))).toBe(true);
+
+        const changesStep = workflow.jobs['arm64-changes'].steps.find(step => step.id === 'scope');
+        expect(changesStep.uses).toBeUndefined();
+        for (const trigger of ['Dockerfile', 'docker/', '.dockerignore']) {
+            expect(changesStep.run).toContain(trigger);
+        }
+        expect(changesStep.env.BASE_SHA).toBe('${{ github.event.pull_request.base.sha }}');
+        expect(changesStep.run).toMatch(/arm64=true/);
     });
 });

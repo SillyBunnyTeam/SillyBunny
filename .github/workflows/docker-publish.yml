@@ -28,18 +28,31 @@ env:
 
 jobs:
   smoke:
-    name: 🐋 Smoke test Docker image
+    name: 🐋 Smoke test Docker image (${{ matrix.platform }})
     if: github.event_name == 'release' || github.event_name == 'push'
-    runs-on: ubuntu-latest
+    # Each platform runs on a native runner, so the image that ships is the image that is tested, without emulation.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            # The default cache scope is the one the publish jobs read.
+            cache_scope: ''
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cache_scope: ',scope=smoke-arm64'
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -54,12 +67,12 @@ jobs:
         with:
           context: .
           file: Dockerfile
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           load: true
           push: false
           tags: sillybunny:smoke
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha${{ matrix.cache_scope }}
+          cache-to: type=gha,mode=max${{ matrix.cache_scope }}
 
       - name: Run Docker smoke check
         run: node scripts/docker-smoke.js sillybunny:smoke
@@ -82,6 +95,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
 
       - name: Image metadata
         id: meta
@@ -145,6 +159,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Image metadata
         id: meta
