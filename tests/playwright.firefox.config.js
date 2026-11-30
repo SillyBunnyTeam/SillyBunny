@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import baseConfig from './playwright.config.js';
 import { restartCacheClearStatePath } from './helpers/restart-cache-clear-seed.js';
-import { DIALOG_SPECS } from './playwright.webkit.config.js';
+import { DIALOG_SPECS, getBrowserProjects } from './playwright.webkit.config.js';
 
 // The dialog specs of the WebKit config, which include the Welcome and About slides. Current and previous Firefox are a
 // supported baseline, and Gecko differs from Chromium in how it navigates, restyles and moves focus.
@@ -73,5 +73,5 @@ export default defineConfig({
         },
     }),
     // As in the WebKit config: a request that the app's service worker handles skips `page.route` stubs.
-    projects: [{ name: 'firefox', use: { browserName: 'firefox', serviceWorkers: 'block' } }],
+    projects: getBrowserProjects('firefox', { serviceWorkers: 'block' }),
 });

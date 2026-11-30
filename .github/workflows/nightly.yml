@@ -359,13 +359,13 @@ jobs:
       matrix:
         browser: [webkit, firefox]
         # Keep in step with BROWSER_SHARDS below.
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     # Firefox stays non-blocking until maintainers triage its first nightly run; the report job lists its failures.
     continue-on-error: ${{ matrix.browser == 'firefox' }}
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
-      BROWSER_SHARDS: '7'
+      BROWSER_SHARDS: '9'
 
     steps:
       - name: Checkout
@@ -418,7 +418,24 @@ jobs:
           SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
-        run: timeout --signal=SIGINT --kill-after=2m 40m npm run "test:e2e:$BROWSER" --prefix tests -- --shard="$SHARD/$BROWSER_SHARDS" --workers=2 --reporter=line,html,json
+        run: timeout --signal=SIGINT --kill-after=2m 40m npm run "test:e2e:$BROWSER" --prefix tests -- --project "$BROWSER" --shard="$SHARD/$BROWSER_SHARDS" --workers=2 --reporter=line,html,json
+
+      - name: Run frame-timing specs
+        # Frame-timing assertions need the CPU to themselves, so these specs have their own project on one worker.
+        # A project's worker limit does not keep other projects' workers away, so this runs after the shards' step in
+        # its own invocation, once per browser. It has its own result folders, because a run clears the earlier ones.
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-timing-server.log
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-timing-report.json
+          PLAYWRIGHT_HTML_REPORT: ${{ runner.temp }}/playwright-timing-report
+        run: timeout --signal=SIGINT --kill-after=2m 10m npm run "test:e2e:$BROWSER" --prefix tests -- --project "$BROWSER-timing" --workers=1 --output "$RUNNER_TEMP/timing-results" --reporter=line,html,json
 
       - name: Report flaky and failed tests
         id: flaky
@@ -433,6 +450,21 @@ jobs:
         with:
           name: nightly-${{ matrix.browser }}-flaky-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/flaky-tests.txt
+          retention-days: 1
+
+      - name: Report flaky and failed frame-timing tests
+        id: flaky_timing
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          LABEL: E2E ${{ matrix.browser }} frame-timing specs
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-timing-report.json" --label "$LABEL" --list-out "$RUNNER_TEMP/flaky-timing-tests.txt"
+
+      - name: Upload the frame-timing flaky test list
+        if: ${{ !cancelled() && matrix.shard == 1 && steps.flaky_timing.outputs.flaky_count > 0 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-${{ matrix.browser }}-flaky-timing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-timing-tests.txt
           retention-days: 1
 
       - name: Print server log on failure
@@ -450,6 +482,9 @@ jobs:
           name: nightly-${{ matrix.browser }}-shard-${{ matrix.shard }}-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/sillybunny-server.log
+            ${{ runner.temp }}/sillybunny-timing-server.log
+            ${{ runner.temp }}/playwright-timing-report/
+            ${{ runner.temp }}/timing-results/
             tests/playwright-report/
             tests/test-results/
           if-no-files-found: ignore
@@ -602,8 +637,8 @@ jobs:
           fi
 
           flaky=''
-          if compgen -G "$RUNNER_TEMP/flaky/*/flaky-tests.txt" > /dev/null; then
-            flaky=$(cat "$RUNNER_TEMP"/flaky/*/flaky-tests.txt | sort -u | head -n 50)
+          if compgen -G "$RUNNER_TEMP/flaky/*/flaky*.txt" > /dev/null; then
+            flaky=$(cat "$RUNNER_TEMP"/flaky/*/flaky*.txt | sort -u | head -n 50)
           fi
 
           if [ -n "$api_error" ]; then

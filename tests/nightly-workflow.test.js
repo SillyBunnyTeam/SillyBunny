@@ -144,6 +144,26 @@ describe('nightly workflow', () => {
         expect(foundation.steps.find(step => step.name === 'Run foundation e2e shard').run).toContain('$FOUNDATION_SHARDS');
     });
 
+    test('runs the frame-timing project of each browser alone on one worker, in shard 1 only', () => {
+        const steps = workflow.jobs['e2e-browsers'].steps;
+        const sharded = steps.find(step => step.name === 'Run browser e2e shard');
+        const timing = steps.find(step => step.name === 'Run frame-timing specs');
+
+        // The main project must leave the timing specs to the timing project, and select itself by name.
+        expect(sharded.run).toContain('--project "$BROWSER"');
+        expect(sharded.run).toContain('--shard=');
+        expect(timing.run).toContain('--project "$BROWSER-timing"');
+        expect(timing.run).toContain('--workers=1');
+        expect(timing.run).not.toContain('--shard');
+        // Both browsers get the step, and exactly one shard runs it, so the specs run once per browser.
+        expect(timing.if).toContain('matrix.shard == 1');
+        expect(timing.if).not.toContain('matrix.browser');
+        // The run clears the result folder of the earlier one, so it needs its own.
+        expect(timing.run).toContain('--output');
+        expect(timing.env.PLAYWRIGHT_HTML_REPORT).toBeDefined();
+        expect(timing.env.PLAYWRIGHT_JSON_OUTPUT_FILE).not.toBe(sharded.env.PLAYWRIGHT_JSON_OUTPUT_FILE);
+    });
+
     test('keeps each shard job below the job limit for the step that runs it', () => {
         // The step limit sits below the job limit so Playwright can still write its reports.
         const browsers = workflow.jobs['e2e-browsers'];

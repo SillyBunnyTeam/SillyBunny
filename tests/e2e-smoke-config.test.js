@@ -5,7 +5,7 @@ import { describe, expect, test } from '@jest/globals';
 
 import { SMOKE_SPECS, SMOKE_TAGGED_SPECS } from './e2e-smoke-specs.js';
 import smokeConfig from './playwright.smoke.config.js';
-import webkitConfig, { DIALOG_SPECS } from './playwright.webkit.config.js';
+import webkitConfig, { DIALOG_SPECS, TIMING_SPECS } from './playwright.webkit.config.js';
 import firefoxConfig, { FIREFOX_SPECS, NOT_RUNNABLE_IN_FIREFOX } from './playwright.firefox.config.js';
 import { parsePrimeCliArgs, resolvePrimeBrowser } from './e2e-servers-prime.js';
 
@@ -57,8 +57,12 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         expect(testsPackage.scripts['test:e2e:webkit']).toBe('playwright test --config playwright.webkit.config.js');
         expect(testsPackage.scripts['test:e2e:firefox']).toBe('playwright test --config playwright.firefox.config.js');
 
-        expect(webkitConfig.projects).toEqual([{ name: 'webkit', use: { browserName: 'webkit', serviceWorkers: 'block' } }]);
-        expect(firefoxConfig.projects).toEqual([{ name: 'firefox', use: { browserName: 'firefox', serviceWorkers: 'block' } }]);
+        for (const [browser, config] of [['webkit', webkitConfig], ['firefox', firefoxConfig]]) {
+            expect(config.projects.map(project => project.name)).toEqual([browser, `${browser}-timing`]);
+            for (const project of config.projects) {
+                expect(project.use).toEqual({ browserName: browser, serviceWorkers: 'block' });
+            }
+        }
         expect(webkitConfig.timeout).toBe(60_000);
         expect(firefoxConfig.timeout).toBe(60_000);
         const firefoxGlobalSetup = [firefoxConfig.globalSetup].flat().filter(Boolean);
@@ -66,6 +70,30 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
             ? firefoxGlobalSetup.some(entry => entry.endsWith('e2e-servers-prime.js'))
             : firefoxGlobalSetup.includes('./helpers/restart-cache-clear-seed.js');
         expect(hasExpectedGlobalSetup).toBe(true);
+    });
+
+    test('the frame-timing specs run in their own one-worker project and in no other', () => {
+        expect(TIMING_SPECS.length).toBeGreaterThan(0);
+        for (const spec of TIMING_SPECS) {
+            expect(DIALOG_SPECS).toContain(spec);
+        }
+
+        for (const config of [webkitConfig, firefoxConfig]) {
+            const [main, timing] = config.projects;
+            const matches = (project, spec) => project.testMatch?.some(glob => glob === `**/${spec}.e2e.js`) ?? false;
+            const ignores = (project, spec) => project.testIgnore.some(glob => glob === `**/${spec}.e2e.js`);
+
+            expect(timing.workers).toBe(1);
+            expect(main.workers).toBeUndefined();
+            for (const spec of TIMING_SPECS) {
+                expect(matches(timing, spec)).toBe(true);
+                expect(ignores(main, spec)).toBe(true);
+            }
+            // A project replaces the config's testIgnore, so each one must keep the folders that the suite leaves out.
+            for (const project of [main, timing]) {
+                expect(project.testIgnore).toEqual(expect.arrayContaining(['**/foundation/**', '**/audit/**']));
+            }
+        }
     });
 
     test('Firefox exclusions each document a reason and a RegExp pattern', () => {
