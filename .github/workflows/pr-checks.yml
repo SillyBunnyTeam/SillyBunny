@@ -128,8 +128,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: git fetch --no-tags --depth=2 "https://github.com/$BASE_REPOSITORY.git" "+refs/pull/$PR_NUMBER/merge:refs/remotes/pr/merge"
 
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        id: install-test-dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
       - name: Check agent template versions
-        # Runs even when the coverage guard fails, so one failure does not hide the other.
+        # Every check after the installs runs on its own condition, so one failing check does not hide the others.
         if: ${{ !cancelled() }}
         run: node scripts/bump-agent-template-versions.js --check --base 'refs/remotes/pr/merge^1' --head refs/remotes/pr/merge
 
@@ -138,6 +147,7 @@ jobs:
         # started. Labeling the pull request and rerunning therefore lifts the guard without a label trigger, which
         # would restart this workflow each time the labeling bot acts.
         # The merged baseline is compared with the base branch's, so a PR that is behind a baseline raise is not blamed for it.
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -154,18 +164,15 @@ jobs:
             exit 1
           fi
 
-      - name: Install root dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Install test dependencies
-        env:
-          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
-        run: npm ci --ignore-scripts --prefix tests
-
       - name: Run unit tests with coverage
+        id: unit-coverage
+        # The tests need the installed dependencies, so they are skipped when an install fails.
+        if: ${{ !cancelled() && steps.install-test-dependencies.outcome == 'success' }}
         run: npm run test:unit:coverage --prefix tests
 
       - name: Check unit test coverage ratchet
+        # The ratchet reads the coverage summary, which exists only after the unit run succeeded.
+        if: ${{ !cancelled() && steps.unit-coverage.outcome == 'success' }}
         run: node scripts/check-unit-coverage.js
 
       - name: Upload unit coverage summary

@@ -37,20 +37,35 @@ describe('pull request checks workflow', () => {
         expect(steps.indexOf(fetchStep)).toBeLessThan(steps.indexOf(step));
     });
 
-    test('keeps the agent template check visible when the coverage guard fails', () => {
+    test('reports the template check, the coverage guard and the unit tests independently of each other', () => {
         const steps = workflow.jobs['run-tests'].steps;
-        const templateStep = steps.find(candidate => candidate.name === 'Check agent template versions');
-        const guardStep = steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
-        const coverageIndex = steps.findIndex(step => (step.run ?? '').includes('npm run test:unit:coverage'));
-        expect(templateStep.if).toContain('!cancelled()');
-        expect(steps.indexOf(templateStep)).toBeLessThan(coverageIndex);
-        expect(steps.indexOf(guardStep)).toBeLessThan(coverageIndex);
+        const byName = name => steps.find(candidate => candidate.name === name);
+        const templateStep = byName('Check agent template versions');
+        const guardStep = byName('Guard unit coverage baseline against lowering');
+        const unitStep = steps.find(step => (step.run ?? '').includes('npm run test:unit:coverage'));
+        const installStep = byName('Install test dependencies');
+        for (const step of [templateStep, guardStep, unitStep]) {
+            expect(step.if).toContain('!cancelled()');
+        }
+        expect(installStep.if).toBeUndefined();
+        expect(unitStep.if).toContain(`steps.${installStep.id}.outcome == 'success'`);
+        expect(steps.indexOf(installStep)).toBeLessThan(steps.indexOf(unitStep));
+    });
+
+    test('runs the coverage ratchet only after the unit run succeeded', () => {
+        const steps = workflow.jobs['run-tests'].steps;
+        const unitStep = steps.find(step => (step.run ?? '').includes('npm run test:unit:coverage'));
+        const ratchetStep = steps.find(step => (step.run ?? '').includes('node scripts/check-unit-coverage.js') && !(step.run ?? '').includes('--base-ref'));
+        expect(unitStep.id).toBeTruthy();
+        expect(ratchetStep.if).toContain('!cancelled()');
+        expect(ratchetStep.if).toContain(`steps.${unitStep.id}.outcome == 'success'`);
+        expect(steps.indexOf(unitStep)).toBeLessThan(steps.indexOf(ratchetStep));
     });
 
     test('guards the unit coverage baseline against lowering unless the drop label is set at run time', () => {
         const job = workflow.jobs['run-tests'];
         const guardStep = job.steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
-        expect(guardStep.if).toBeUndefined();
+        expect(guardStep.if).toContain('!cancelled()');
         expect(guardStep.run).toContain('node scripts/check-unit-coverage.js --base-ref');
         expect(guardStep.run).toContain('coverage-baseline-drop');
         expect(guardStep.run).toContain('add the coverage-baseline-drop label');
