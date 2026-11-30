@@ -352,7 +352,7 @@ describe('server admin Android update gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toMatchObject({
-            error: 'TODO(copy)',
+            error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.',
             code: 'android_app_update_required',
             required,
             installed: 1,
@@ -389,7 +389,7 @@ describe('server admin Android update gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toMatchObject({
-            error: 'TODO(copy)',
+            error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.',
             code: 'android_app_update_required',
             stashed: true,
             stashPopWarning: expect.stringContaining('stash conflict'),
@@ -438,7 +438,7 @@ describe('server admin Android update gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toMatchObject({
-            error: 'TODO(copy)', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing',
+            error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing',
             repository: { branch: LOCAL_BRANCH, trackingBranch: TRACKING_BRANCH }, stashed: true, stashPopWarning: null,
         });
         expect(fixture.git.revparse.mock.calls.filter(([args]) => args.length === 1)).toEqual([[[TRACKING_BRANCH]]]);
@@ -562,7 +562,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'TODO(copy)', code: 'android_app_update_required', required, installed: 1, reason, branch: 'release', stashed: true, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required, installed: 1, reason, branch: 'release', stashed: true, stashPopWarning: null,
         });
         const { resolutionOrder, minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(resolutionOrder).toBeGreaterThan(fixture.git.branch.mock.invocationCallOrder[0]);
@@ -591,7 +591,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toMatchObject({
-            error: 'TODO(copy)',
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.',
             code: 'android_app_update_required',
             reason: 'newer',
             branch: 'release',
@@ -727,7 +727,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'TODO(copy)', code: 'android_app_update_required', required: 2, installed: 1, reason: 'newer', branch: 'release', stashed: false, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: 2, installed: 1, reason: 'newer', branch: 'release', stashed: false, stashPopWarning: null,
         });
         expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
@@ -747,7 +747,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'TODO(copy)', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing', branch: 'release', stashed: true, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing', branch: 'release', stashed: true, stashPopWarning: null,
         });
         const expectedRevparse = branch === LOCAL_BRANCH
             ? [[['--abbrev-ref', 'HEAD']], [['origin/release']]]
@@ -786,7 +786,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'TODO(copy)',
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.',
             code: 'android_app_update_required',
             required: expectedRequired,
             installed: 1,

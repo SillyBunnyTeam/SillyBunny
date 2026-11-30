@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- WebView screen (plan §4.5). Placeholder copy until humans write it. -->
+    <!-- WebView screen (plan §4.5). -->
     <string name="web_dialog_ok">Continue</string>
     <string name="web_dialog_cancel">Cancel</string>
-    <string name="web_dialog_leave_title">TODO(copy)</string>
+    <string name="web_dialog_leave_title">Leave this page?</string>
     <string name="web_dialog_leave">Leave</string>
     <string name="web_dialog_stay">Stay</string>
-    <string name="web_version_warning">TODO(copy)</string>
-    <string name="web_open_in_browser">TODO(copy)</string>
+    <string name="web_version_warning">Your Android System WebView is older than Chromium 111. Some SillyBunny features may not work until you update WebView.</string>
+    <string name="web_open_in_browser">Open in default browser</string>
     <string name="web_update_webview">Update WebView</string>
     <string name="web_dismiss">Dismiss</string>
-    <string name="web_load_failed">TODO(copy)</string>
+    <string name="web_load_failed">Couldn\'t load SillyBunny in this view.</string>
     <string name="web_retry">Try again</string>
-    <string name="web_no_browser">TODO(copy)</string>
+    <string name="web_no_browser">No browser app found to open SillyBunny in.</string>
 </resources>

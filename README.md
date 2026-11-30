@@ -24,6 +24,7 @@ English | [Deutsch](.github/readme-de_de.md) | [中文](.github/readme-zh_cn.md)
 * [Installation](#installation)
     * [Staging Branch](#staging-branch)
     * [macOS Notes](#macos-notes)
+    * [Android app (APK)](#android-app-apk)
     * [Termux (Android) Notes](#termux-android-notes)
     * [How to Update](#how-to-update)
 * [Project Goals](#project-goals-aka-why-we-made-this-fork)
@@ -148,19 +149,34 @@ If you already have a local `staging` branch, run `git switch staging` instead. 
 - Quarantine metadata from ZIP downloads: `xattr -dr com.apple.quarantine /path/to/SillyBunny`
 - Stripped permissions from unzip: `chmod +x Start*.command start*.sh scripts/*.sh`
 
-### TODO(copy)
+### Android app (APK)
 
-<!--
-MANDATORY: maintainers write this section about the Android app (APK). It is a placeholder (docs/android-apk-plan.md §8 and §9.13); add it to the Table of Contents once it is written.
-Cover:
-- The APK as the recommended way to run SillyBunny on Android 10 and later: the stable download links (plan §5.4), and which file to pick (arm64-v8a for 64-bit phones, which is nearly all of them; armeabi-v7a for phones that run only 32-bit apps).
-- First install: allowing "install unknown apps"; Android developer verification where it applies (plan §9.1); the notification permission and the battery-optimization prompt; the first-run download (about 180 to 190 MB) and the free storage it needs (about 1.34 GB).
-- Data: where it lives; backups (SillyBunny's backup download, and the Files app's access to data/); Repair; what uninstalling does (the keep-data prompt).
-- Node only: the APK bundles Node.js and does not package Bun for now (plan §9.10); Bun support outside the APK is unchanged.
-- Termux stays documented and supported (Android 9 and older, power users), and stays visible while the APK is not registered for developer verification (plan §9.1).
--->
+The Android APK is the recommended way to run SillyBunny on Android 10 and later. Installation instructions are below:
 
-TODO(copy)
+1. Download the latest stable APK from GitHub Releases:
+   - **64-bit phones (most devices):** [`SillyBunny-android-arm64-v8a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-arm64-v8a.apk)
+   - **32-bit-only phones:** [`SillyBunny-android-armeabi-v7a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-armeabi-v7a.apk)
+2. Open the downloaded APK and choose **Package Installer** if prompted. Allow installing unknown apps if Android asks, then confirm installing the app.
+   - On some devices (such as Play Protect prompts), you may also see an extra scan warning; choose **Install without scanning** to proceed.
+   - On devices that require Android developer verification for sideloaded apps, follow the system prompt to finish installation.
+3. Open **SillyBunny**, review the permission prompts, and continue:
+   - **Notifications:** shows setup progress and keeps the local server status visible.
+   - **Background use:** keeps Android from pausing/killing the local server when you switch apps.
+   - **Local network access (optional, Android 17+):** only needed if you connect to a local LLM server (Ollama/KCPP/LCPP/LM Studio, etc.) on your Wi-Fi network.
+4. Stay connected to the internet while first-run setup runs. SillyBunny automatically downloads itself and its npm packages (about 180 to 190 MB total) and checks for at least 1.34 GB of free storage.
+5. Once setup finishes, the local server starts automatically and SillyBunny opens inside the app. From there, using it works the same as on desktop.
+
+**Data and recovery:**
+
+- SillyBunny keeps its install and `data/` inside the app's private storage.
+- Please back up your data through SillyBunny's built-in backup download, or browse `data/` in your file manager (Android Files app).
+- If an update or install breaks, open **Settings > Repair installation** inside the app. Repair sidelines your current install, downloads a fresh copy, and migrates your data without deleting the previous folder (it stays under **Leftover folders** until you delete it).
+- Uninstalling the app wipes private app storage unless you choose Android's keep-data option when prompted. Please export a backup before uninstalling.
+
+**Runtime notes:**
+
+- The APK bundles Node.js and npm; it does not package Bun yet. Bun support on desktop, Docker, and Termux is unchanged.
+- Termux stays documented and supported below for Android 9 and older, and for terminal/power-user setups.
 
 ### Termux (Android) notes
 

@@ -1209,7 +1209,7 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
                 stashPopWarning = await restoreAutoStash(git, { reason: 'after the Android app update gate stopped the update' });
             }
             return response.status(409).json({
-                error: 'TODO(copy)',
+                error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.',
                 code: ANDROID_APP_UPDATE_REQUIRED,
                 required: androidAppGate.required,
                 installed: androidAppGate.installed,
@@ -1383,7 +1383,7 @@ router.post('/switch-branch', requireAdminMiddleware, async (request, response) 
                 stashed = false;
             }
             return response.status(409).json({
-                error: 'TODO(copy)',
+                error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.',
                 code: ANDROID_APP_UPDATE_REQUIRED,
                 required: androidAppGate.required,
                 installed: androidAppGate.installed,

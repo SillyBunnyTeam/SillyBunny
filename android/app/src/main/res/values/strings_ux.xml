@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="firstrun_local_network_title">TODO(copy)</string>
-    <string name="firstrun_local_network_body">TODO(copy)</string>
-    <string name="firstrun_local_network_allow">TODO(copy)</string>
-    <string name="firstrun_local_network_denied">TODO(copy)</string>
-    <string name="firstrun_local_network_blocked">TODO(copy)</string>
-    <string name="firstrun_local_network_granted">TODO(copy)</string>
-    <string name="settings_local_network">TODO(copy)</string>
-    <string name="settings_local_network_granted">TODO(copy)</string>
-    <string name="settings_local_network_not_granted">TODO(copy)</string>
-    <string name="settings_local_network_blocked">TODO(copy)</string>
-    <string name="settings_data_root_elsewhere">TODO(copy)</string>
-    <string name="documents_data_root_elsewhere">TODO(copy)</string>
+    <string name="firstrun_local_network_title">Local network (optional)</string>
+    <string name="firstrun_local_network_body">Only needed if you connect SillyBunny to a local LLM server on your Wi-Fi network (KCPP/Ollama/LM Studio/etc.). You can skip this if you use cloud APIs.</string>
+    <string name="firstrun_local_network_allow">Allow local network access</string>
+    <string name="firstrun_local_network_denied">Local network access denied. Local backends will be unreachable.</string>
+    <string name="firstrun_local_network_blocked">Blocked in Android settings. Open system settings to allow local network access.</string>
+    <string name="firstrun_local_network_granted">Local network access allowed</string>
+    <string name="settings_local_network">Local network access</string>
+    <string name="settings_local_network_granted">Local network access allowed. Tap to manage in system settings.</string>
+    <string name="settings_local_network_not_granted">Local network access turned off. Tap to allow access to LAN servers.</string>
+    <string name="settings_local_network_blocked">Blocked in Android settings. Tap to open system settings.</string>
+    <string name="settings_data_root_elsewhere">Custom dataRoot set in config.yaml; your file manager shows data/ only.</string>
+    <string name="documents_data_root_elsewhere">Shows data/ only; config.yaml points dataRoot elsewhere.</string>
 </resources>

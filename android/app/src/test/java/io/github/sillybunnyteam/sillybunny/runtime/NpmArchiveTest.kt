@@ -178,6 +178,6 @@ class NpmArchiveTest {
     private fun assertRejected(label: String = "", block: () -> Unit) {
         val error = assertThrows(label, RuntimeLayoutException::class.java) { block() }
         assertEquals(label, RuntimeLayoutException.Reason.NPM_ARCHIVE, error.reason)
-        assertEquals("TODO(copy)", error.message)
+        assertEquals(RuntimeLayoutException.MESSAGE, error.message)
     }
 }

@@ -58,7 +58,7 @@ function rejectRequest(res) {
     res.statusCode = 403;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    res.end('TODO(copy)');
+    res.end('Access denied. Open SillyBunny from the Android app.');
 }
 
 /**

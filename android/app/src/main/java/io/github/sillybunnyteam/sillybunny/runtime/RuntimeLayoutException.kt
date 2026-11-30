@@ -4,7 +4,7 @@ import java.io.IOException
 
 /**
  * The runtime layout could not be made to match the installed APK. [reason] says which part failed; the
- * message is the user-facing placeholder text, so callers may show it as is.
+ * message is user-facing error text, so callers may show it as is.
  */
 class RuntimeLayoutException(
     val reason: Reason,
@@ -31,6 +31,6 @@ class RuntimeLayoutException(
     }
 
     companion object {
-        const val MESSAGE = "TODO(copy)"
+        const val MESSAGE = "Couldn't verify or unpack the bundled runtime files."
     }
 }
