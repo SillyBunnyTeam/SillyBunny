@@ -40,6 +40,7 @@ import {
     animateOut,
     MOTION_FAST,
     prefersReducedMotion,
+    promoteTransitionClass,
     stopMotion,
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
@@ -884,26 +885,26 @@ const SB_SHORTCUT_LABELS = Object.freeze({
 });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-prompt-editor.css?v=20261130a', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
         { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-world-info-editor.css?v=20261130a', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-persona-editor.css?v=20261130a', id: 'deferred-persona-editor-css' },
@@ -922,7 +923,7 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/sillybunny-character-list.css?v=20261130a', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-import.css?v=20261118zg', id: 'deferred-character-import-css' },
     ],
@@ -931,17 +932,17 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/extensions-panel.css?v=20261120b', id: 'deferred-extensions-panel-css' },
     ],
     // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
     'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
     ],
     // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
     'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261130a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' },
     ],
 });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
@@ -11420,6 +11421,7 @@ const sbSettingsState = {
     closeGen: 0,
     pageAnimation: null,
     closeTimer: 0,
+    slideCleanup: null,
     // Mobile only: tracks whether the content pane is visible (true) or the
     // sidebar is visible (false). Always false on desktop.
     mobileContentView: false,
@@ -11430,6 +11432,7 @@ function getSettingsPage() {
 }
 
 function clearSettingsAnimationState() {
+    sbSettingsState.slideCleanup?.();
     const page = getSettingsPage();
     if (page?.classList.contains('sb-settings-page--opening') || page?.classList.contains('sb-settings-page--closing')) {
         page.classList.remove('sb-settings-page--opening', 'sb-settings-page--closing');
@@ -11741,7 +11744,10 @@ function buildSettingsPageFor(shellKey, tabId) {
             },
         });
         button.innerHTML = `<i class="fa-solid ${tab.icon}" aria-hidden="true"></i><span>${tab.label}</span>`;
-        button.addEventListener('click', () => activateSettingsTab(shellKey, tab.id));
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            activateSettingsTab(shellKey, tab.id);
+        });
         tabList.appendChild(button);
     }
 
@@ -11924,12 +11930,9 @@ function syncSettingsPaneInert() {
 
 function setSettingsMobileContentView(showContent) {
     const page = getSettingsPage();
-    if (!(page instanceof HTMLElement)) {
-        return;
-    }
-    if (avoidsAutoTextFocus()) {
-        blurActiveTextEntry();
-    }
+    if (!(page instanceof HTMLElement)) return;
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
+    const changed = page.classList.contains('sb-settings-page--content') !== showContent;
     sbSettingsState.mobileContentView = showContent;
     page.classList.toggle('sb-settings-page--content', showContent);
     syncSettingsPaneInert();
@@ -11941,13 +11944,17 @@ function setSettingsMobileContentView(showContent) {
     } else {
         cancelScheduledBackgroundGalleryMount();
     }
-
-    if (showContent) {
-        document.getElementById('sb-settings-close')?.focus({ preventScroll: true });
+    const focusTarget = () => {
+        if (!sbSettingsState.open || sbSettingsState.mobileContentView !== showContent) return;
+        const target = showContent ? document.getElementById('sb-settings-close') : document.querySelector('.sb-settings-tab[aria-selected="true"]');
+        target?.focus({ preventScroll: true });
+    };
+    if (changed && !page.hidden) {
+        const content = document.getElementById('sb-settings-content');
+        sbSettingsState.slideCleanup?.();
+        sbSettingsState.slideCleanup = promoteTransitionClass([document.getElementById('sb-settings-sidebar'), content], content, 'transform', { onFrame: focusTarget });
     } else {
-        // Return focus to the active sidebar tab when going back.
-        const activeTab = document.querySelector('.sb-settings-tab[aria-selected="true"]');
-        activeTab?.focus({ preventScroll: true });
+        focusTarget();
     }
 }
 
@@ -12032,25 +12039,17 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
 }
 
 function initSettingsPageClose() {
-    const closeButton = document.getElementById('sb-settings-close');
-    if (closeButton instanceof HTMLButtonElement && closeButton.dataset.sbBound !== 'true') {
-        closeButton.dataset.sbBound = 'true';
-        closeButton.addEventListener('click', closeSettingsPage);
-    }
-
-    const sidebarCloseButton = document.getElementById('sb-settings-sidebar-close');
-    if (sidebarCloseButton instanceof HTMLButtonElement && sidebarCloseButton.dataset.sbBound !== 'true') {
-        sidebarCloseButton.dataset.sbBound = 'true';
-        sidebarCloseButton.addEventListener('click', closeSettingsPage);
-    }
-
-    // Back button: mobile only. It returns from content view to sidebar view.
-    const backButton = document.getElementById('sb-settings-back');
-    if (backButton instanceof HTMLButtonElement && backButton.dataset.sbBound !== 'true') {
-        backButton.dataset.sbBound = 'true';
-        backButton.addEventListener('click', () => {
-            setSettingsMobileContentView(false);
-        });
+    const actions = [
+        ['sb-settings-close', closeSettingsPage],
+        ['sb-settings-sidebar-close', closeSettingsPage],
+        ['sb-settings-back', () => setSettingsMobileContentView(false)],
+    ];
+    for (const [id, fn] of actions) {
+        const button = document.getElementById(id);
+        if (button instanceof HTMLButtonElement && button.dataset.sbBound !== 'true') {
+            button.dataset.sbBound = 'true';
+            button.addEventListener('click', event => { event.stopPropagation(); fn(); });
+        }
     }
 
     if (!settingsPaneInertBound) {

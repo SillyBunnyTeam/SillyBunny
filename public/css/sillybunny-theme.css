@@ -4881,6 +4881,11 @@ body.reduced-motion *::after {
     animation: sb-menu-enter var(--sb-duration-fast) var(--sb-ease-out-cubic);
 }
 
+#options[data-sb-menu-sheet],
+#extensionsMenu[data-sb-menu-sheet] {
+    animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     #options,
     #extensionsMenu {
@@ -5940,6 +5945,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     font-family: var(--mainFontFamily);
     overflow: hidden;
+    contain: style;
 }
 
 .sb-dialog-host::backdrop {
@@ -5954,6 +5960,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     position: absolute;
     inset: 0;
     background: var(--sb-dialog-backdrop);
+    contain: strict;
 }
 
 .sb-dialog {
@@ -5972,6 +5979,8 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     overflow: hidden;
     isolation: isolate;
+    /* Keep style containment only: `contain: layout` would trap fixed-position toasts inside dialog.popup.sb-dialog. */
+    contain: style;
 }
 
 .sb-dialog * {

@@ -121,4 +121,22 @@ describe('the mobile viewport re-layout workaround of browser-fixes.js', () => {
         expect(rootPosition()).toBe('');
         expect(frames).toHaveLength(0);
     });
+
+    test('focusout and viewport reset do not dirty empty inline styles on html or body', () => {
+        document.documentElement.removeAttribute('style');
+        document.body.removeAttribute('style');
+        const observer = new MutationObserver(() => {});
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+        observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+        const button = document.createElement('button');
+        document.body.append(button);
+
+        button.focus();
+        button.blur();
+        window.dispatchEvent(new CustomEvent('sb-mobile-viewport-reset'));
+        runFrame();
+
+        expect(observer.takeRecords()).toHaveLength(0);
+        observer.disconnect();
+    });
 });

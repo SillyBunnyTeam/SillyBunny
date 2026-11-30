@@ -171,8 +171,13 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
         window.scrollTo(0, 0);
     };
 
-    const scheduleDocumentScrollReset = () => {
+    const scheduleDocumentScrollReset = (event) => {
         if (resetScheduled || shouldSuspendDocumentScrollReset()) {
+            return;
+        }
+        // SillyBunny: focusout only resumes a scroll reset after leaving an editable control;
+        // non-editable focus changes (buttons, sheets, menus) cannot dismiss a virtual keyboard.
+        if (event?.type === 'focusout' && !isEditableFocusTarget(event.target)) {
             return;
         }
 
@@ -219,18 +224,20 @@ function applyBrowserFixes() {
             lastScale = viewport?.scale || 1;
         };
 
+        // SillyBunny: only clear inline positioning properties that are actually set;
+        // unconditional empty writes on <html> and <body> dirty the document style attribute
+        // on every focusout and trigger full-document style recalculation.
+        const clearInlineStyles = (style, properties) => {
+            for (const property of properties) {
+                if (style[property]) {
+                    style[property] = '';
+                }
+            }
+        };
+
         const resetTransientViewportPosition = ({ restoreScroll = false } = {}) => {
-            document.documentElement.style.position = '';
-            document.documentElement.style.top = '';
-            document.documentElement.style.left = '';
-            document.documentElement.style.right = '';
-            document.documentElement.style.bottom = '';
-            document.body.style.position = '';
-            document.body.style.top = '';
-            document.body.style.left = '';
-            document.body.style.right = '';
-            document.body.style.bottom = '';
-            document.body.style.transform = '';
+            clearInlineStyles(document.documentElement.style, ['position', 'top', 'left', 'right', 'bottom']);
+            clearInlineStyles(document.body.style, ['position', 'top', 'left', 'right', 'bottom', 'transform']);
 
             if (restoreScroll && ((document.scrollingElement?.scrollTop || 0) > 0 || (document.scrollingElement?.scrollLeft || 0) > 0)) {
                 window.scrollTo(0, 0);

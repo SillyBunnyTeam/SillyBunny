@@ -19324,14 +19324,25 @@ jQuery(async function () {
 
     function showMenu() {
         showBookmarksButtons();
-        menu.fadeIn(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: mobile sheet presentation animates `#options` on the compositor via sheet-gestures.js;
+        // avoid jQuery fadeIn's 13ms opacity timer, jQuery `.show()`'s getComputedStyle flush, and Popper's forced layout pass on mobile sheets.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css({ display: 'flex', opacity: '' });
+        } else {
+            menu.fadeIn(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = true;
     }
 
     function hideMenu() {
-        menu.fadeOut(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: skip redundant Popper layout update when hidden as a mobile bottom sheet.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css('display', 'none');
+        } else {
+            menu.fadeOut(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = false;
     }
 
@@ -20055,11 +20066,27 @@ jQuery(async function () {
         if (drawerElement instanceof HTMLElement) {
             drawerElement.dispatchEvent(new CustomEvent('inline-drawer-toggle', { bubbles: true }));
         }
-        drawerContent.stop().slideToggle({
-            complete: () => {
-                $(this).css('height', '');
-            },
-        });
+        // SillyBunny: replace jQuery .slideToggle()'s 13ms inline-height timer (which forces full layout every frame
+        // and stalls mobile to <1 FPS) with an instant display switch + compositor-only reveal animation.
+        const drawerContentEl = drawerContent.get(0);
+        const isOpening = drawerContentEl instanceof HTMLElement
+            ? getComputedStyle(drawerContentEl).display === 'none'
+            : !drawerContent.is(':visible');
+        drawerContent.stop(true, true);
+        if (isOpening) {
+            drawerContent.show();
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+                || document.body?.classList.contains('reduced-motion') === true;
+            if (!reduced && drawerContentEl instanceof HTMLElement && typeof drawerContentEl.animate === 'function') {
+                drawerContentEl.animate(
+                    [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }],
+                    { duration: 180, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
+                );
+            }
+        } else {
+            drawerContent.hide();
+        }
+        $(this).css('height', '');
 
         // Set the height of "autoSetHeight" textareas within the inline-drawer to their scroll height
         if (!CSS.supports('field-sizing', 'content')) {

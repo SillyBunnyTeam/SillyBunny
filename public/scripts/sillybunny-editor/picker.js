@@ -605,7 +605,9 @@ function renderOptions(state) {
         renderPagedOptions(state, matches);
         return;
     }
-    const shown = matches;
+    const limit = Number.isFinite(state.pageSize) ? state.pageSize * state.pages : Infinity;
+    const shown = matches.length > limit ? matches.slice(0, limit) : matches;
+    const hasMore = shown.length < matches.length;
     const buckets = state.grouped ? groupBuckets(shown) : [[null, shown]];
     // A query that names no item exactly can become one: the item leads the list, under its own words.
     const typed = state.input.value.trim();
@@ -613,10 +615,11 @@ function renderOptions(state) {
         ? { value: CREATE_ITEM, label: typed, icon: 'fa-solid fa-plus', ariaLabel: state.create.label?.(typed) }
         : null;
 
-    // Keyboard order follows the visual order: the create item, then the grouped or plain matches.
+    // Keyboard order follows the visual order: the create item, then the grouped or plain matches, then Show More.
     state.filtered = [
         ...(createItem ? [createItem] : []),
         ...buckets.flatMap(([, entries]) => entries.map(entry => entry.item)),
+        ...(hasMore ? [SHOW_MORE_ITEM] : []),
     ];
     state.activeIndex = state.filtered.length ? Math.max(0, Math.min(state.activeIndex, state.filtered.length - 1)) : -1;
     syncFooter(state);
@@ -649,6 +652,12 @@ function renderOptions(state) {
         options.push(...bucketOptions);
         if (label !== null) nodes.push(createGroup(label, bucketOptions));
         else nodes.push(...bucketOptions);
+    }
+    if (hasMore) {
+        const more = getShowMoreOption(state);
+        setHidden(more, false);
+        options.push(more);
+        nodes.push(more);
     }
     const active = options[state.activeIndex];
     // Only the row that was active can still carry the class, and rewriting a class that does not change is a mutation.
@@ -990,7 +999,7 @@ function finishClose() {
     document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     state.input.setAttribute('aria-expanded', 'false');
     setTriggerExpanded(state.trigger, false);
-    if (state.restoreFocus && state.trigger.isConnected && !shouldSkipAutoFocus(state.trigger)) {
+    if (state.restoreFocus && state.trigger.isConnected && document.activeElement !== state.trigger && !shouldSkipAutoFocus(state.trigger)) {
         state.trigger.focus({ preventScroll: true });
     }
     state.onClose?.();
@@ -1228,7 +1237,9 @@ export function openPicker({
         const frame = createSheetFrame();
         frame.title.textContent = title;
         frame.element.setAttribute('aria-labelledby', frame.title.id || (frame.title.id = createId('sb-picker-title')));
-        buildPickerContent(state, frame.body);
+        // Build the initial list off-DOM so document-level MutationObservers scan one insertion instead of each row.
+        const staging = document.createDocumentFragment();
+        buildPickerContent(state, staging);
         hostOverlayLayer(frame.backdrop, frame.element);
         frame.element.addEventListener('keydown', onKeydown, true);
         state.input.addEventListener('input', onInput);
@@ -1239,6 +1250,7 @@ export function openPicker({
         };
         activePicker = state;
         renderOptions(state);
+        frame.body.replaceChildren(staging);
         frame.controller.open();
     } else {
         const popover = document.createElement('div');

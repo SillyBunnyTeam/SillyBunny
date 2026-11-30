@@ -1407,6 +1407,7 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 
 .sb-picker-sheet .sb-picker__list {
     max-block-size: 45dvh;
+    contain: layout style;
 }
 
 @media (pointer: coarse) {

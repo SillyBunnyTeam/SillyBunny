@@ -1,6 +1,6 @@
 /** Shared boxed-list row factories. Labels arrive translated; adopted controls retain their identity. */
 
-import { animateHeightFrom, play, stopMotion, MOTION_SLOW } from '../sillybunny-motion.js';
+import { play, stopMotion, MOTION_FAST, MOTION_SLOW } from '../sillybunny-motion.js';
 
 let nextRowId = 0;
 const reservedIds = new Map();
@@ -885,19 +885,28 @@ export function createPropertyRow({ label, value, field, id, selectable = true, 
     };
 }
 
-/** Reveals or hides an expander's content over the shared expander motion; with no motion it switches at once. */
+/** Reveals or hides an expander's content using compositor-only motion; with no motion it switches at once. */
 function revealContent(content, open) {
     stopMotion(content);
     if (open) {
         content.hidden = false;
-        animateHeightFrom(content, 0, { duration: MOTION_SLOW });
+        play(content, [
+            { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+            { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+        ], {
+            duration: MOTION_SLOW,
+            styles: { 'will-change': 'transform, opacity, clip-path' },
+        });
         return;
     }
-    play(content, [{ height: `${content.getBoundingClientRect().height}px` }, { height: '0px' }], {
-        duration: MOTION_SLOW,
+    play(content, [
+        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+        { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+    ], {
+        duration: MOTION_FAST,
         fill: 'forwards',
         inert: true,
-        styles: { 'box-sizing': 'border-box', overflow: 'hidden' },
+        styles: { 'will-change': 'transform, opacity, clip-path' },
         onFinish: () => { content.hidden = true; },
     });
 }
@@ -928,7 +937,8 @@ function bindExpander({ row, toggle, content, open = false, onToggle }) {
         }
         onToggle?.(expanded);
     }
-    toggle.addEventListener('click', () => {
+    toggle.addEventListener('click', event => {
+        event.stopPropagation();
         if (row.getAttribute('aria-disabled') !== 'true') setOpen(!isOpen());
     });
     return { isOpen, setOpen };

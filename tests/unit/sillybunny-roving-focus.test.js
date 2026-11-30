@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
-import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { bindRovingFocus } from '../../public/scripts/sillybunny-editor/list-focus.js';
 
 const press = (target, key, init = {}) => {
@@ -93,5 +93,20 @@ describe('bindRovingFocus', () => {
         c.setAttribute('aria-selected', 'true');
         await Promise.resolve();
         expect(stops(group)).toEqual([c]);
+    });
+
+    test('mutation-triggered sync updates Tab stops without forcing getComputedStyle', async () => {
+        binding = bindRovingFocus(group, { itemSelector: 'button', orientation: 'vertical', isSelected: button => button.getAttribute('aria-selected') === 'true' });
+        const [, b, c] = group.querySelectorAll('button');
+        const styleSpy = jest.spyOn(window, 'getComputedStyle');
+        try {
+            b.setAttribute('aria-selected', 'false');
+            c.setAttribute('aria-selected', 'true');
+            await Promise.resolve();
+            expect(stops(group)).toEqual([c]);
+            expect(styleSpy).not.toHaveBeenCalled();
+        } finally {
+            styleSpy.mockRestore();
+        }
     });
 });

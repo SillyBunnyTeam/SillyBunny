@@ -3339,6 +3339,7 @@ body.reduced-motion .sb-shell-main {
     align-items: stretch;
     background: var(--sb-layer-canvas);
     transform-origin: center 40%;
+    contain: style;
 }
 
 #sb-settings-page.sb-settings-page--opening,
@@ -3879,6 +3880,7 @@ body.reduced-motion .sb-search-entry {
     height: 100% !important;
     max-height: none !important;
     transform: none !important;
+    transition: none;
 }
 
 /* Mounted shells sit inside the full-screen settings page, not as floating mobile bottom sheets. */
@@ -4677,7 +4679,9 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     display: none;
 }
 
-/* Select-mirror row (AdwComboRow): the native select stays in the row as the source of truth, hidden. */
+/* Select-mirror row (AdwComboRow): the native select stays in the row as the source of truth, hidden.
+   `contain: strict` + `content-visibility: hidden` keep its 1x1 box intact for DOM/visibility checks
+   while skipping style/layout recalculation across hundreds of hidden `<option>` descendants. */
 .ds-select-row .ds-select-row__native {
     position: absolute;
     width: 1px;
@@ -4689,6 +4693,8 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
+    contain: strict;
+    content-visibility: hidden;
 }
 
 .ds-row.ds-select-row {
@@ -6749,6 +6755,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
         inset: 0;
         transform: translateX(0);
         transition: transform var(--sb-transition);
+        contain: layout style;
     }
 
     #sb-settings-content {
@@ -6756,6 +6763,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
         inset: 0;
         transform: translateX(100%);
         transition: transform var(--sb-transition);
+        contain: layout style;
     }
 
     /* When a tab is selected the sidebar slides left and the content slides in. */
@@ -6897,6 +6905,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     -webkit-overflow-scrolling: touch;
     padding: var(--sb-shell-panel-padding-block) var(--sb-shell-panel-padding-inline) var(--sb-shell-panel-bottom-padding);
     background: var(--sb-layer-view);
+    contain: layout style;
 }
 
 .sb-subpage-list {

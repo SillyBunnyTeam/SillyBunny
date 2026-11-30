@@ -3594,6 +3594,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, PR #1064 review: markers on upstream-identical lines removed, empty config handled, live Bun and Node.js probes. |
 | Owner | Server runtime and security integrator. |
 
+### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
+| Field | Value |
+| --- | --- |
+| File | `public/script.js`, `public/scripts/extensions.js`, `public/scripts/browser-fixes.js`. |
+| Area | Mobile UI responsiveness: `.inline-drawer-toggle`, `#options` / `#extensionsMenu` mobile sheets, and `focusout` viewport reset. |
+| Divergence reason | Upstream's `.inline-drawer-toggle` runs jQuery `.slideToggle()` (a 13 ms inline-height timer that forces full layout every frame and stalls mobile below 1 FPS on large settings panels); upstream's `#options` and `#extensionsMenu` handlers run jQuery `.fadeIn()`/`.fadeOut()` plus `Popper.update()` even while `sheet-gestures.js` presents them as mobile bottom sheets; and `browser-fixes.js` unconditionally writes 11 empty inline style properties on `<html>`/`<body>` and schedules a document scroll reset on every non-editable `focusout`, dirtying the root style attribute on every tap and focus change. |
+| Target seam | `showMenu()` / `hideMenu()` and `.inline-drawer-toggle` click handler in `public/script.js`; `#extensionsMenuButton` and outside-click handlers in `public/scripts/extensions.js`; `scheduleDocumentScrollReset()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`. |
+| Adapter shape | Marked `SillyBunny:` blocks: `public/script.js` switches `.inline-drawer-toggle` to instant `.show()`/`.hide()` plus a 180 ms compositor-only WAAPI `opacity`/`transform` reveal (skipped under reduced motion), and switches `#options` on `(max-width: 768px), (max-height: 360px)` to `.stop(true, true).css({ display: 'flex', opacity: '' })` / `.css('display', 'none')` without `optionsPopper.update()`; `public/scripts/extensions.js` uses the same mobile sheet `.css('display', ...)` fast path for `#extensionsMenu`; `public/scripts/browser-fixes.js` guards each of the 11 inline style clears in `resetTransientViewportPosition()` with `if (style[property])` and skips `scheduleDocumentScrollReset()` on `focusout` from non-editable targets. |
+| Protecting tests | `tests/browser-fixes-viewport.test.js`, `tests/mobile-shell-lifecycle-wiring.test.js`, `tests/composer-menu-sheets.e2e.js`, `tests/sillybunny-mobile-overlays.e2e.js`. |
+| Validation | Root and `tests/` lint, full `npm run test:unit`, `npm run check:frontend-budgets`, affected Playwright E2E specs, and before/after CDP 4x/1x CPU mobile frame-rate sweeps across Home, Backend, Customize, Characters, and Chat. |
+| Rollback path | Revert the marked `SillyBunny:` hunks in `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js`. No saved user data, locale files, or settings keys change. |
+| Last reviewed | 2026-11-30, mobile 60 FPS sweep. |
+| Owner | Mobile shell and UI performance maintainer. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

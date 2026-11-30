@@ -1370,7 +1370,7 @@ function boxCardBody(body) {
             current = [];
             continue;
         }
-        if (child.getBoundingClientRect().height === 0) {
+        if (child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0) {
             // A hidden branch beside a shown one is usually the rest of a tab set: Extensions and the
             // OpenAI presets both draw their panels as siblings and reveal one at a time. Skipping
             // those would leave the panel a user switches to outside the pill that holds the one they
@@ -1460,7 +1460,7 @@ function readDrawerTitle(drawer) {
 function boxDetailRows(scope) {
     let container = scope;
     for (let depth = 0; depth < 8; depth++) {
-        const visible = [...container.children].filter(child => child.getBoundingClientRect().height > 0);
+        const visible = [...container.children].filter(child => !child.hidden && child.style?.display !== 'none' && child.getBoundingClientRect().height > 0);
         if (visible.length !== 1 || visible[0].matches('script, style, hr')) {
             break;
         }
@@ -1482,7 +1482,7 @@ function boxDetailRows(scope) {
  */
 function hasVisibleRow(container) {
     for (const child of container.children) {
-        if (child.getBoundingClientRect().height > 0) {
+        if (!child.hidden && child.style?.display !== 'none' && child.getBoundingClientRect().height > 0) {
             return true;
         }
     }

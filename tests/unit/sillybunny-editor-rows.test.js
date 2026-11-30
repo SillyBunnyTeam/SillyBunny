@@ -127,8 +127,9 @@ describe('moveCaption', () => {
 function evaluateRows(exposed) {
     const source = readFileSync(new URL('../../public/scripts/sillybunny-editor/rows.js', import.meta.url), 'utf8').replace(/^import .*$/m, '');
     const motion = {
-        animateHeightFrom: () => null,
         stopMotion: () => {},
+        MOTION_EASE_OUT_CUBIC: 'cubic-bezier(0.33, 1, 0.68, 1)',
+        MOTION_FAST: 200,
         MOTION_SLOW: 250,
         play: (_element, _keyframes, { onFinish, onEnd } = {}) => {
             onFinish?.();
@@ -1698,11 +1699,17 @@ describe('createExpanderRow', () => {
             toggle.click();
             expect(content.hidden).toBe(false);
             expect(animate).toHaveBeenCalledTimes(1);
-            expect(animate.mock.calls[0][0]).toEqual([{ height: '0px' }, { height: '80px' }]);
+            expect(animate.mock.calls[0][0]).toEqual([
+                { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+                { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+            ]);
             expect(animate.mock.calls[0][1]).toMatchObject({ duration: 250 });
             toggle.click();
             expect(animate).toHaveBeenCalledTimes(2);
-            expect(animate.mock.calls[1][0]).toEqual([{ height: '80px' }, { height: '0px' }]);
+            expect(animate.mock.calls[1][0]).toEqual([
+                { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+                { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+            ]);
             expect(content.hidden).toBe(false);
             finish();
             await Promise.resolve();

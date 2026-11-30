@@ -620,6 +620,7 @@ body.reduced-motion :is(.sb-action-menu-item, .sb-action-menu-reaction) {
     padding: 0;
     border: 0;
     background: var(--sb-dialog-backdrop);
+    contain: strict;
     cursor: default;
 }
 
@@ -638,6 +639,7 @@ body.reduced-motion :is(.sb-action-menu-item, .sb-action-menu-reaction) {
     background: var(--sb-layer-drawer);
     color: var(--SmartThemeBodyColor);
     box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight);
+    contain: layout style;
 }
 
 .sb-action-sheet-header {

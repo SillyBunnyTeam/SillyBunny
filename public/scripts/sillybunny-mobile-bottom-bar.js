@@ -6,7 +6,7 @@
  */
 
 import { translate } from './i18n.js';
-import { MOTION_EASE_OUT_CUBIC, MOTION_EASE_OUT_QUAD, MOTION_FAST, MOTION_SLOW, animateHeightFrom, animateIn, originFrom, play, stopMotion } from './sillybunny-motion.js';
+import { MOTION_EASE_OUT_CUBIC, MOTION_EASE_OUT_QUAD, MOTION_FAST, MOTION_SLOW, animateIn, originFrom, play, stopMotion } from './sillybunny-motion.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
 import { HOME_STATE_CHANGED_EVENT, isHomeActive } from './sillybunny-home-state.js';
 
@@ -177,7 +177,11 @@ function ensureBarControls(bar) {
         const label = document.createElement('span');
         label.className = 'sb-bottom-chat-chip-label';
         chip.append(createIcon('fa-solid fa-comments'), label, createIcon('fa-solid fa-chevron-up'));
-        chip.addEventListener('click', () => (isSheetOpen() ? closeSheet() : openSheet()));
+        chip.addEventListener('click', event => {
+            event.stopPropagation();
+            if (isSheetOpen()) closeSheet();
+            else openSheet();
+        });
 
         const trayToggle = createBarButton('sb-bottom-chat-tray-toggle', 'fa-solid fa-puzzle-piece', translate('Extension Actions'));
         trayToggle.hidden = true;
@@ -291,21 +295,11 @@ function trayHasContent(element) {
     return !element.classList.contains('stih--hidden');
 }
 
-function getTrayFrame(element) {
-    const style = getComputedStyle(element);
-    return {
-        height: `${element.getBoundingClientRect().height}px`,
-        paddingTop: style.paddingTop,
-        paddingBottom: style.paddingBottom,
-        opacity: 1,
-        transform: 'none',
-    };
-}
+const TRAY_OPEN_FRAME = { opacity: 1, transform: 'none' };
+const TRAY_COLLAPSED = { opacity: 0, transform: 'translateY(8px) scale(0.94)' };
 
-const TRAY_COLLAPSED = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, transform: 'scale(0.94)' };
-
-// The tray unfolds out of its toggle (GtkRevealer slide plus a scale anchored on the button),
-// so the chip row rises while the extension buttons grow from where the user tapped.
+// The tray unfolds out of its toggle on the compositor (opacity + transform anchored on the button)
+// so opening and closing the extension tray causes zero per-frame layouts.
 function setTrayOpen(open) {
     const wasOpen = state.trayOpen;
     state.trayOpen = Boolean(open);
@@ -320,7 +314,6 @@ function setTrayOpen(open) {
         ? trayElements.filter(isVisible).map(element => ({
             element,
             display: getComputedStyle(element).display,
-            frame: getTrayFrame(element),
             origin: originFrom(state.trayToggle, element),
         }))
         : [];
@@ -332,21 +325,26 @@ function setTrayOpen(open) {
         return;
     }
     if (state.trayOpen) {
-        for (const element of trayElements.filter(isVisible)) {
-            play(element, [TRAY_COLLAPSED, getTrayFrame(element)], {
+        const opening = trayElements.filter(isVisible).map(element => ({
+            element,
+            origin: originFrom(state.trayToggle, element),
+        }));
+        for (const { element, origin } of opening) {
+            play(element, [TRAY_COLLAPSED, TRAY_OPEN_FRAME], {
                 duration: MOTION_SLOW,
-                styles: { overflow: 'hidden', 'box-sizing': 'border-box', 'transform-origin': originFrom(state.trayToggle, element) },
+                easing: MOTION_EASE_OUT_CUBIC,
+                styles: { 'transform-origin': origin, 'will-change': 'transform, opacity' },
             });
         }
         return;
     }
-    for (const { element, display, frame, origin } of closing) {
-        play(element, [frame, TRAY_COLLAPSED], {
+    for (const { element, display, origin } of closing) {
+        play(element, [TRAY_OPEN_FRAME, TRAY_COLLAPSED], {
             duration: MOTION_FAST,
             easing: MOTION_EASE_OUT_CUBIC,
             fill: 'forwards',
             inert: true,
-            styles: { display, overflow: 'hidden', 'box-sizing': 'border-box', 'transform-origin': origin, 'pointer-events': 'none' },
+            styles: { display, 'transform-origin': origin, 'pointer-events': 'none', 'will-change': 'transform, opacity' },
         });
     }
 }
@@ -360,15 +358,13 @@ function syncSearchMotion() {
     if (!state.mobile) {
         return;
     }
-    // ResizeObserver has not run for this change yet, so barHeight is still the old height.
-    animateHeightFrom(state.bar, state.barHeight);
     if (open) {
         const field = state.bar.querySelector(':scope > .sb-bottom-chat-search-field');
         for (const element of [field, state.searchClose].filter(isVisible)) {
             animateIn(element, [
                 { opacity: 0, transform: 'translateY(-6px)' },
                 { opacity: 1, transform: 'none' },
-            ], { duration: MOTION_SLOW });
+            ], { duration: MOTION_SLOW, styles: { 'will-change': 'transform, opacity' } });
         }
     }
 }

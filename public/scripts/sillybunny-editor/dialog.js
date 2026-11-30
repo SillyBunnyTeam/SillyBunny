@@ -459,16 +459,16 @@ export function createDialogFrame({ tier, className = '', size = 'fill', page = 
 function openMotion(frame) {
     const { surface, scrim, isSheet, host, page } = frame;
     if (page) {
-        animateIn(surface, [{ transform: 'translateX(100%)' }, { transform: 'none' }], SPRING_NAVIGATION);
+        animateIn(surface, [{ transform: 'translateX(100%)' }, { transform: 'none' }], { ...SPRING_NAVIGATION, styles: { 'will-change': 'transform' } });
         return;
     }
-    animateIn(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
+    animateIn(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
     if (isSheet()) {
-        animateIn(surface, [{ transform: 'translateY(100%)' }, { transform: 'none' }], SPRING_SHEET);
+        animateIn(surface, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
     } else if (host.dataset.tier === 'window') {
-        animateIn(surface, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], SPRING_SHEET);
+        animateIn(surface, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform, opacity' } });
     } else {
-        animateIn(surface, [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'none' }], SPRING_DIALOG);
+        animateIn(surface, [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'none' }], { ...SPRING_DIALOG, styles: { 'will-change': 'transform, opacity' } });
     }
 }
 
@@ -478,15 +478,25 @@ function closeMotion(frame, offset, done) {
     surface.style.removeProperty('transform');
     scrim.style.removeProperty('opacity');
     const options = { duration: MOTION_FAST, easing: MOTION_EASE_OUT_CUBIC, fill: 'forwards' };
-    if (!page) play(scrim, [{ opacity: 1 }, { opacity: 0 }], options);
+    if (!page) play(scrim, [{ opacity: 1 }, { opacity: 0 }], { ...options, styles: { 'will-change': 'opacity' } });
     let keyframes;
+    let willChange = 'transform, opacity';
     // A page over a sheet leaves downward after a swipe, and sideways after Back.
-    if (page && surface.hasAttribute('data-covers-sheet') && offset > 0) keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
-    else if (page) keyframes = [{ transform: 'none' }, { transform: 'translateX(100%)' }];
-    else if (isSheet()) keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
-    else if (host.dataset.tier === 'window') keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.98)' }];
-    else keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }];
-    play(surface, keyframes, { ...options, inert: true, onEnd: done });
+    if (page && surface.hasAttribute('data-covers-sheet') && offset > 0) {
+        keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
+        willChange = 'transform';
+    } else if (page) {
+        keyframes = [{ transform: 'none' }, { transform: 'translateX(100%)' }];
+        willChange = 'transform';
+    } else if (isSheet()) {
+        keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
+        willChange = 'transform';
+    } else if (host.dataset.tier === 'window') {
+        keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.98)' }];
+    } else {
+        keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }];
+    }
+    play(surface, keyframes, { ...options, inert: true, styles: { 'will-change': willChange }, onEnd: done });
 }
 
 function wrapTab(host, event) {
@@ -532,7 +542,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     if (responses) {
         const cancel = responseButton({ id: 'cancel', label: responses.cancel?.label ?? t`Cancel` });
         cancel.classList.add('sb-dialog__cancel');
-        cancel.addEventListener('click', () => onResponse('cancel', 'cancel'));
+        cancel.addEventListener('click', event => { event.stopPropagation(); onResponse('cancel', 'cancel'); });
         start.append(cancel);
         buttons.set('cancel', cancel);
         const affirmative = responses.affirmative;
@@ -540,13 +550,13 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
             const id = affirmative.id ?? 'affirmative';
             const node = responseButton({ ...affirmative, id, appearance: affirmative.appearance ?? 'suggested' });
             node.classList.add('sb-dialog__affirmative');
-            node.addEventListener('click', () => onResponse('affirmative', id));
+            node.addEventListener('click', event => { event.stopPropagation(); onResponse('affirmative', id); });
             end.append(node);
             buttons.set(id, node);
         }
     } else if (nested) {
         const back = createIconButton(t`Back`, 'arrow-left', 'sb-dialog__back');
-        back.addEventListener('click', () => onBack());
+        back.addEventListener('click', event => { event.stopPropagation(); onBack(); });
         start.append(back);
     }
     if (menu) {
@@ -557,7 +567,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     }
     if (!responses) {
         closeButton = createIconButton(t`Close`, 'xmark', 'sb-dialog__close');
-        closeButton.addEventListener('click', () => onResponse('close', 'close'));
+        closeButton.addEventListener('click', event => { event.stopPropagation(); onResponse('close', 'close'); });
         end.append(closeButton);
     }
 
@@ -868,7 +878,8 @@ export function openDialog({
         // Where animations cannot run, the height motion does not run either, and nothing needs to hold a height.
         if (typeof page.animate !== 'function') return;
         const hold = page.animate({ height: [`${height}px`, `${height}px`], flexShrink: [0, 0] }, { duration: 1, fill: 'both' });
-        hold.persist();
+        hold.finish?.();
+        hold.persist?.();
         pinnedPages.set(page, hold);
     }
 
@@ -982,13 +993,41 @@ export function openDialog({
         const border = height => ({ top: `${offset(height) - borderTop}px`, bottom: bottomEdge(height), ...sides });
         // Pages of a document window are on the View colour and the surface is on the Window colour, so the strip takes the colour of the page.
         const pageColour = getComputedStyle(topPage()?.view.page ?? pagesNode).backgroundColor;
-        const floor = height => ({ bottom: bottomEdge(height), height: `${paddingBottom + borderBottom}px`, backgroundColor: pageColour, ...sides });
-        clipped.push(
-            surface.animate([shows(start), shows(end)], options),
-            surface.animate([border(start), border(end)], { ...options, pseudoElement: '::after' }),
-            surface.animate([floor(start), floor(end)], { ...options, pseudoElement: '::before' }),
-            pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
-        );
+        const floorHeight = `${paddingBottom + borderBottom}px`;
+        if (sheet) {
+            // Bottom sheets rest on the bottom edge (bottomEdge is fixed), so translating `::after` moves its top border
+            // and top corners on the compositor with zero per-frame layouts, and `::before` stays fixed at the bottom.
+            const sheetBorder = height => ({
+                top: `${-borderTop}px`,
+                bottom: `${-borderBottom}px`,
+                ...sides,
+                transform: `translateY(${offset(height)}px)`,
+            });
+            const staticFloor = { bottom: `${-borderBottom}px`, height: floorHeight, backgroundColor: pageColour, ...sides };
+            const floorHold = surface.animate([staticFloor, staticFloor], { duration: 1, fill: 'both', pseudoElement: '::before' });
+            floorHold.finish?.();
+            clipped.push(
+                surface.animate([shows(start), shows(end)], options),
+                surface.animate([sheetBorder(start), sheetBorder(end)], { ...options, pseudoElement: '::after' }),
+                floorHold,
+                pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
+            );
+        } else {
+            // Floating dialogs keep `::before` at fixed bottom and translate it upward to avoid per-frame layout.
+            const floor = height => ({
+                bottom: `${-borderBottom}px`,
+                height: floorHeight,
+                backgroundColor: pageColour,
+                ...sides,
+                transform: `translateY(${-(full - height - offset(height))}px)`,
+            });
+            clipped.push(
+                surface.animate([shows(start), shows(end)], options),
+                surface.animate([border(start), border(end)], { ...options, pseudoElement: '::after' }),
+                surface.animate([floor(start), floor(end)], { ...options, pseudoElement: '::before' }),
+                pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
+            );
+        }
         const handle = surface.querySelector(':scope > .sb-dialog__handle');
         if (sheet && handle) clipped.push(handle.animate([{ translate: `50% ${offset(start)}px` }, { translate: `50% ${offset(end)}px` }], options));
         if (elapsed > 0) for (const animation of clipped) animation.currentTime = elapsed;
