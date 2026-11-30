@@ -52,7 +52,8 @@ jobs:
           echo "shards=$(seq 1 "$SHARDS" | paste -sd, - | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
 
   shard:
-    name: Chromium shard ${{ matrix.shard }}/${{ inputs.shards }}
+    # The prefix is in the name so a caller can find the legs of its own call in the jobs API.
+    name: ${{ inputs.artifact-prefix }} shard ${{ matrix.shard }}/${{ inputs.shards }}
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout-minutes }}
