@@ -79,9 +79,9 @@ export function streamChunksReply(chunks, contentType = 'text/plain; charset=utf
     };
 }
 
+// The routes under test turn every non-2xx upstream reply into a 500 without looking at the status
+// (none reads 401 or 429 apart from 500), so one JSON status and one non-JSON body cover the two parse paths.
 export const STANDARD_UPSTREAM_ERRORS = [
-    ['401 Unauthorized', jsonReply({ error: { message: 'Invalid API key' } }, 401)],
-    ['429 Too Many Requests', jsonReply({ error: { message: 'Rate limit exceeded' } }, 429)],
     ['500 Internal Server Error', jsonReply({ error: { message: 'Upstream failure' } }, 500)],
     ['502 non-JSON HTML', htmlErrorReply(502, '<html><body>502 Bad Gateway</body></html>')],
 ];
