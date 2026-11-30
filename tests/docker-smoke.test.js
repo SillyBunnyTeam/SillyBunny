@@ -481,7 +481,7 @@ describe('runDockerSmoke orchestration', () => {
         const envValues = run.flatMap((arg, index) => (run[index - 1] === '-e' ? [arg] : []));
         expect(envValues).toEqual(expect.arrayContaining(['PUID=4321', 'PGID=4322', 'SILLYTAVERN_HEARTBEATINTERVAL=2']));
         expect(run.slice(run.indexOf('--restart'), run.indexOf('--restart') + 2)).toEqual(['--restart', 'unless-stopped']);
-        const mounts = run.flatMap((arg, index) => (run[index - 1] === '-v' ? [arg.slice(arg.indexOf(':') + 1)] : []));
+        const mounts = run.flatMap((arg, index) => (run[index - 1] === '-v' ? [arg.slice(arg.lastIndexOf(':') + 1)] : []));
         expect(mounts).toEqual(expect.arrayContaining([
             '/home/bun/app/config',
             DEFAULT_CONTAINER_DATA_DIR,
@@ -491,7 +491,7 @@ describe('runDockerSmoke orchestration', () => {
         expect(calls).toContainEqual(['exec', 'sb-c-compose', 'bun', 'src/healthcheck.js']);
         expect(calls.some(call => call[0] === 'stop')).toBe(false);
         const configMount = run.find(arg => arg.endsWith(':/home/bun/app/config'));
-        expect(fs.existsSync(configMount.slice(0, configMount.indexOf(':')))).toBe(false);
+        expect(fs.existsSync(configMount.slice(0, configMount.lastIndexOf(':')))).toBe(false);
     });
 
     test('compose pass retries the healthcheck and fails when it never exits 0', async () => {
