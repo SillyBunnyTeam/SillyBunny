@@ -2,8 +2,7 @@ name: ✅ Pull Request Checks
 
 on:
   pull_request:
-    # labeled and unlabeled rerun the checks so that adding or removing the coverage-baseline-drop label takes effect.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -100,6 +99,10 @@ jobs:
     # A pinned image and Node version keep the coverage numbers comparable between runs.
     runs-on: ubuntu-24.04
     if: always()
+    permissions:
+      contents: read
+      # The labels endpoint is an issues endpoint that also serves pull requests; read access is enough.
+      issues: read
 
     steps:
       - name: Checkout Repository
@@ -131,11 +134,25 @@ jobs:
         run: node scripts/bump-agent-template-versions.js --check --base 'refs/remotes/pr/merge^1' --head refs/remotes/pr/merge
 
       - name: Guard unit coverage baseline against lowering
+        # The labels are read at run time, because "Re-run failed jobs" replays the event payload from when the run
+        # started. Labeling the pull request and rerunning therefore lifts the guard without a label trigger, which
+        # would restart this workflow each time the labeling bot acts.
         # The merged baseline is compared with the base branch's, so a PR that is behind a baseline raise is not blamed for it.
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'coverage-baseline-drop') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          labels="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/labels" --jq '.[].name')"
+          if grep -qxF 'coverage-baseline-drop' <<< "$labels"; then
+            echo '::notice::The coverage-baseline-drop label is set, so the coverage baseline guard is skipped.'
+            exit 0
+          fi
           git show 'refs/remotes/pr/merge:scripts/unit-coverage-baseline.json' > "$RUNNER_TEMP/merged-unit-coverage-baseline.json"
-          node scripts/check-unit-coverage.js --base-ref 'refs/remotes/pr/merge^1' --baseline "$RUNNER_TEMP/merged-unit-coverage-baseline.json"
+          if ! node scripts/check-unit-coverage.js --base-ref 'refs/remotes/pr/merge^1' --baseline "$RUNNER_TEMP/merged-unit-coverage-baseline.json"; then
+            echo '::error::To lower the coverage baseline on purpose, add the coverage-baseline-drop label to this pull request, then use "Re-run failed jobs".'
+            exit 1
+          fi
 
       - name: Install root dependencies
         run: npm ci --ignore-scripts

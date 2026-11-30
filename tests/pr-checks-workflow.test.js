@@ -47,13 +47,27 @@ describe('pull request checks workflow', () => {
         expect(steps.indexOf(guardStep)).toBeLessThan(coverageIndex);
     });
 
-    test('guards the unit coverage baseline against lowering unless the drop label is set', () => {
-        const steps = workflow.jobs['run-tests'].steps;
-        const guardStep = steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
-        expect(guardStep.if).toContain('coverage-baseline-drop');
-        expect(guardStep.if).toContain('!contains(');
+    test('guards the unit coverage baseline against lowering unless the drop label is set at run time', () => {
+        const job = workflow.jobs['run-tests'];
+        const guardStep = job.steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
+        expect(guardStep.if).toBeUndefined();
         expect(guardStep.run).toContain('node scripts/check-unit-coverage.js --base-ref');
-        expect(workflow.on.pull_request.types).toEqual(expect.arrayContaining(['labeled', 'unlabeled']));
+        expect(guardStep.run).toContain('coverage-baseline-drop');
+        expect(guardStep.run).toContain('add the coverage-baseline-drop label');
+        expect(guardStep.run).toContain('Re-run failed jobs');
+    });
+
+    test('reads the pull request labels through the API instead of the event payload or a label trigger', () => {
+        const job = workflow.jobs['run-tests'];
+        const guardStep = job.steps.find(candidate => candidate.name === 'Guard unit coverage baseline against lowering');
+        expect(workflow.on.pull_request.types).not.toEqual(expect.arrayContaining(['labeled']));
+        expect(workflow.on.pull_request.types).not.toEqual(expect.arrayContaining(['unlabeled']));
+        expect(JSON.stringify(job)).not.toContain('pull_request.labels');
+        expect(guardStep.run).toMatch(/gh api .*issues\/\$PR_NUMBER\/labels/);
+        expect(guardStep.env.GH_TOKEN).toBe('${{ github.token }}');
+        expect(guardStep.env.REPO).toBe('${{ github.repository }}');
+        expect(guardStep.env.PR_NUMBER).toBe('${{ github.event.pull_request.number }}');
+        expect(job.permissions).toEqual({ contents: 'read', issues: 'read' });
     });
 
     test('pins the unit test runner image and Node version', () => {
