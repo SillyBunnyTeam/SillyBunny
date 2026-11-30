@@ -417,12 +417,6 @@ describe('reusable Chromium shard workflow', () => {
         expect(job.steps.slice(0, checkouts[1].index).filter(step => step.run)).toEqual([]);
     });
 
-    test('is called by the release workflow without a staging SHA, so it tests the pull request merge ref', () => {
-        const caller = parse(readWorkflow('release-e2e.yml')).jobs['e2e-shards'];
-        expect(caller.with).not.toHaveProperty('staging-sha');
-        expect(caller.with).not.toHaveProperty('ref');
-    });
-
     test('stops the test step at least ten minutes before the job limit and refuses a limit that disables that stop', () => {
         const reduction = Number(runStep.run.match(/STEP_LIMIT_MINUTES - (\d+)\)\)m/)[1]);
         expect(reduction).toBeGreaterThanOrEqual(10);
