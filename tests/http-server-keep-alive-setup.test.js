@@ -48,6 +48,19 @@ describe('in-process test servers keep pooled sockets open', () => {
         expect(server.headersTimeout).toBe(5_678);
     });
 
+    test('close() returns soon after a request that was still running when it was called', async () => {
+        const server = http.createServer((req, res) => setTimeout(() => res.end('slow'), 50));
+        const url = await listen(server);
+
+        const reply = fetch(url).then(response => response.text());
+        await new Promise(resolve => setTimeout(resolve, 10));
+        const closed = new Promise(resolve => server.close(resolve));
+
+        expect(await reply).toBe('slow');
+        await closed;
+        servers.pop();
+    }, 10_000);
+
     test('a fetch after more than 5 s of blocked event loop reuses the pooled socket without a reset', async () => {
         const rawServer = http.createServer((req, res) => {
             req.resume();
