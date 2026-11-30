@@ -1,0 +1,175 @@
+name: Chromium E2E shards
+
+# Shared by nightly.yml and release-e2e.yml, so both run the default Playwright config the same way:
+# managed servers on each runner, no hand-started server.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or branch to test. Empty tests the ref of the calling workflow.
+        type: string
+        default: ''
+      shards:
+        description: Number of shards to split the suite into
+        type: number
+        required: true
+      timeout-minutes:
+        description: Time limit of each shard job
+        type: number
+        required: true
+      coverage:
+        description: Collect Chromium client coverage (serves raw public/ scripts) and upload the raw files
+        type: boolean
+        default: false
+      artifact-prefix:
+        description: Prefix of every artifact name, so two calls in one run do not collide
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+
+    steps:
+      - name: List the shard numbers
+        id: plan
+        env:
+          SHARDS: ${{ inputs.shards }}
+          TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[1-9][0-9]*$' <<< "$SHARDS"; then
+            echo "shards must be a positive whole number, not '$SHARDS'." >&2
+            exit 1
+          fi
+          # The test step stops 10 minutes before the job limit, and `timeout 0m` would disable that stop.
+          if ! grep -Eq '^[0-9]+$' <<< "$TIMEOUT_MINUTES" || [ "$TIMEOUT_MINUTES" -le 15 ]; then
+            echo "timeout-minutes must be a whole number above 15, not '$TIMEOUT_MINUTES'." >&2
+            exit 1
+          fi
+          echo "shards=$(seq 1 "$SHARDS" | paste -sd, - | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
+
+  shard:
+    # The prefix is in the name so a caller can find the legs of its own call in the jobs API.
+    name: ${{ inputs.artifact-prefix }} shard ${{ matrix.shard }}/${{ inputs.shards }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
+      - name: Install Chromium
+        working-directory: tests
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Initialize server state
+        run: npm run init
+
+      - name: Run Chromium e2e shard
+        # SB_DEV disables prebuilt bundles so V8 E2E coverage records raw public/ scripts instead of hashed assets.
+        # Both coverage variables stay empty on a run without coverage, and an empty value turns the feature off.
+        # The inner timeout ends the run with SIGINT 10 minutes before the job limit, so Playwright still writes its
+        # reports and the setup and upload steps keep their time; the job limit would cancel the job and lose them.
+        env:
+          SB_DEV: ${{ inputs.coverage && '1' || '' }}
+          SILLYBUNNY_E2E_COVERAGE_DIR: ${{ inputs.coverage && format('{0}/e2e-coverage-raw', runner.temp) || '' }}
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '2'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+          STEP_LIMIT_MINUTES: ${{ inputs.timeout-minutes }}
+        run: |
+          timeout --signal=SIGINT --kill-after=2m "$((STEP_LIMIT_MINUTES - 10))m" \
+            npm run test:e2e --prefix tests -- --shard="$SHARD/$SHARDS" --workers=2 --reporter=line,html,json
+
+      - name: Report flaky and failed tests
+        id: flaky
+        if: always()
+        env:
+          LABEL: Chromium shard ${{ matrix.shard }}/${{ inputs.shards }} (${{ inputs.artifact-prefix }})
+          FLAKY_LIST: ${{ runner.temp }}/flaky-tests.txt
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-report.json" --label "$LABEL" --list-out "$FLAKY_LIST"
+
+      - name: Upload the flaky test list
+        if: always() && steps.flaky.outputs.flaky_count > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-prefix }}-flaky-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-tests.txt
+          retention-days: 1
+
+      - name: Upload raw e2e client coverage shard
+        if: always() && inputs.coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-prefix }}-coverage-raw-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-coverage-raw/
+          if-no-files-found: ignore
+          retention-days: 1
+
+      - name: Print server log on failure
+        # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.
+        if: failure() || cancelled()
+        run: |
+          if [ -f "$RUNNER_TEMP/sillybunny-server.log" ]; then
+            cat "$RUNNER_TEMP/sillybunny-server.log"
+          fi
+
+      - name: Upload failure diagnostics
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-prefix }}-shard-${{ matrix.shard }}-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sillybunny-server.log
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
