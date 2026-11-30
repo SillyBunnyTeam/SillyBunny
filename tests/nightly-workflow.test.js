@@ -192,6 +192,47 @@ describe('nightly workflow', () => {
         expect(run).toContain('--signal=SIGINT');
         expect(Number(killAfter) + Number(limit)).toBeLessThanOrEqual(foundation['timeout-minutes'] - 10);
     });
+
+    test('keeps a cancelled run from recording a status or touching the failure issue', () => {
+        const condition = workflow.jobs.report.if;
+        expect(condition).toContain('!cancelled()');
+        expect(condition).toContain('needs.gate.outputs.run');
+        expect(condition).not.toContain('always()');
+    });
+
+    test('reads the most recent execution of every job, so legs that passed before a re-run stay counted', () => {
+        const run = workflow.jobs.report.steps.find(step => step.run?.includes('statuses/')).run;
+        expect(run).toMatch(/actions\/runs\/\$RUN_ID\/jobs\?filter=latest/);
+        expect(run).toContain('--paginate');
+        expect(run).not.toContain('/attempts/');
+    });
+
+    test('counts flaky lists of the result legs only, never those of the on-request coverage run', () => {
+        const pattern = workflow.jobs.report.steps.find(step => step.uses?.startsWith('actions/download-artifact@')).with.pattern;
+        const matcher = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+
+        const expand = (template, prefix) => template
+            .replace(/\$\{\{\s*inputs\.artifact-prefix\s*\}\}/g, prefix)
+            .replace(/\$\{\{\s*matrix\.browser\s*\}\}/g, 'webkit')
+            .replace(/\$\{\{\s*matrix\.leg\s*\}\}/g, 'node-server')
+            .replace(/\$\{\{[^}]*\}\}/g, '1');
+        const flakyUploads = (wf, prefix) => Object.values(wf.jobs)
+            .flatMap(job => job.steps ?? [])
+            .filter(step => step.uses?.startsWith('actions/upload-artifact@') && step.with.name.includes('-flaky-'))
+            .map(step => expand(step.with.name, prefix));
+
+        const counted = [
+            ...flakyUploads(workflow, ''),
+            ...flakyUploads(shardsWorkflow, workflow.jobs['e2e-chromium'].with['artifact-prefix']),
+        ];
+        expect(counted.length).toBeGreaterThanOrEqual(4);
+        expect(counted.filter(name => !matcher.test(name))).toEqual([]);
+
+        const coveragePrefix = workflow.jobs['e2e-chromium-coverage'].with['artifact-prefix'];
+        const notCounted = flakyUploads(shardsWorkflow, coveragePrefix);
+        expect(notCounted.length).toBeGreaterThan(0);
+        expect(notCounted.filter(name => matcher.test(name))).toEqual([]);
+    });
 });
 
 describe('reusable Chromium shard workflow', () => {
