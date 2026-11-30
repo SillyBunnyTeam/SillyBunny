@@ -9,6 +9,12 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readWorkflow = name => readFileSync(path.join(repoRoot, '.github', 'workflows', name), 'utf8');
 
 describe('release pipeline workflows', () => {
+    test('calls the reusable shard workflow without a staging SHA, so it tests the pull request merge ref', () => {
+        const caller = parse(readWorkflow('release-e2e.yml')).jobs['e2e-shards'];
+        expect(caller.with).not.toHaveProperty('staging-sha');
+        expect(caller.with).not.toHaveProperty('ref');
+    });
+
     test('draft release is tag-triggered, verified against package.json, and never publishes', () => {
         const source = readWorkflow('release.yml');
         expect(source).toContain('- \'v[0-9]+.[0-9]+.[0-9]+\'');
