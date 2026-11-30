@@ -6,8 +6,8 @@ name: Chromium E2E shards
 on:
   workflow_call:
     inputs:
-      ref:
-        description: Commit or branch to test. Empty tests the ref of the calling workflow.
+      staging-sha:
+        description: Commit of staging to test. Empty tests the commit of the calling workflow.
         type: string
         default: ''
       shards:
@@ -72,11 +72,35 @@ jobs:
       PLAYWRIGHT_HTML_OPEN: never
 
     steps:
-      - name: Checkout
+      - name: Checkout the caller commit
+        if: inputs.staging-sha == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
+
+      - name: Checkout staging
+        if: inputs.staging-sha != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: inputs.staging-sha != ''
+        env:
+          TARGET_COMMIT: ${{ inputs.staging-sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

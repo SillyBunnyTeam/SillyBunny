@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,15 +14,63 @@ const workflow = parse(source);
 const shardsSource = readWorkflow('e2e-chromium-shards.yml');
 const shardsWorkflow = parse(shardsSource);
 
-const GATE_SHA = '${{ needs.gate.outputs.sha }}';
+const SELF_MODE = 'needs.gate.outputs.mode == \'self\'';
+const STAGING_MODE = 'needs.gate.outputs.mode != \'self\'';
 // These jobs report on request or on a schedule of their own, so the nightly result does not wait for them.
 const OUTSIDE_RESULT = new Set(['gate', 'report', 'staleness', 'e2e-chromium-coverage', 'e2e-coverage-report']);
 
 // The gate resolves the SHA, the report reads job results, and the staleness reminder reads staging on purpose.
 const SKIPS_CHECKOUT = new Set(['gate', 'report', 'staleness']);
 
-function findCheckoutStep(job) {
-    return job.steps?.find(step => step.uses?.startsWith('actions/checkout@'));
+const isCheckout = step => step.uses?.startsWith('actions/checkout@');
+
+/**
+ * Runs the gate script in bash with a stub `gh` and returns the lines it wrote to a GITHUB_OUTPUT file.
+ * The stub answers the two API calls that the gate may make.
+ */
+function runGate(env) {
+    const gate = workflow.jobs.gate.steps[0];
+    const stub = `gh() {
+        case "$*" in
+            *git/ref/heads/staging*) echo "$STUB_STAGING_SHA" ;;
+            *commits/*/status*) echo "$STUB_STATE" ;;
+            *) echo "unexpected gh call: $*" >&2; return 1 ;;
+        esac
+    }
+    export -f gh
+    bash -c "$GATE_SCRIPT"`;
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'nightly-gate-'));
+    const outputFile = path.join(directory, 'output');
+    const baseEnv = {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: outputFile,
+        GATE_SCRIPT: gate.run,
+        REPOSITORY: 'SillyBunnyTeam/SillyBunny',
+        EVENT_NAME: 'schedule',
+        DISPATCH_REF: 'refs/heads/release',
+        DEFAULT_BRANCH: 'release',
+        SELF_SHA: 'b'.repeat(40),
+        TEST_DISPATCH_BRANCH: 'false',
+        FORCE: 'false',
+        NIGHTLY_STATUS_CONTEXT: 'nightly',
+        STUB_STAGING_SHA: 'a'.repeat(40),
+        STUB_STATE: '',
+        ...env,
+    };
+    try {
+        execFileSync('bash', ['-c', stub], { env: baseEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        const written = readFileSync(outputFile, 'utf8');
+        return { ok: true, outputs: Object.fromEntries(written.split('\n').filter(Boolean).map(line => line.split(/=(.*)/s).slice(0, 2))), stderr: '' };
+    } catch (error) {
+        return { ok: false, outputs: {}, stderr: String(error.stderr) };
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+/** Every checkout step of every job of a workflow, with the job it belongs to. */
+function allCheckouts(wf) {
+    return Object.entries(wf.jobs).flatMap(([name, job]) => (job.steps ?? []).filter(isCheckout).map(step => ({ name, step })));
 }
 
 describe('nightly workflow', () => {
@@ -34,24 +84,55 @@ describe('nightly workflow', () => {
         expect(local.filter(reference => !existsSync(path.join(repoRoot, reference)))).toEqual([]);
     });
 
-    test('runs on a schedule and tests the SHA that the gate resolved in every job', () => {
+    test('runs on a schedule and takes its test commit from the gate in every job', () => {
         expect(workflow.on.schedule).toHaveLength(1);
 
-        const refs = {};
-        const persisted = {};
-        for (const [name, job] of Object.entries(workflow.jobs)) {
-            if (SKIPS_CHECKOUT.has(name)) {
-                continue;
-            }
-            const checkout = findCheckoutStep(job);
-            refs[name] = checkout ? checkout.with.ref : job.with?.ref;
-            if (checkout) {
-                persisted[name] = checkout.with['persist-credentials'];
-            }
+        const testing = Object.entries(workflow.jobs).filter(([name]) => !SKIPS_CHECKOUT.has(name));
+        const direct = testing.filter(([, job]) => job.steps);
+        const called = testing.filter(([, job]) => job.uses);
+        expect(direct.length + called.length).toBe(testing.length);
+        expect(called.map(([name]) => name).sort()).toEqual(['e2e-chromium', 'e2e-chromium-coverage']);
+
+        for (const [name, job] of direct) {
+            const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
+            expect(checkouts).toHaveLength(2);
+            const [self, staging] = checkouts.map(({ step }) => step);
+
+            // The workflow's own commit: no ref, so a dispatch from a branch runs in that branch's cache scope.
+            expect({ name, if: self.if }).toEqual({ name, if: SELF_MODE });
+            expect(self.with).toEqual({ 'persist-credentials': false });
+
+            expect({ name, if: staging.if }).toEqual({ name, if: STAGING_MODE });
+            expect(staging.with).toEqual({ ref: 'refs/heads/staging', 'fetch-depth': 0, 'persist-credentials': false });
+
+            const pin = job.steps[checkouts[1].index + 1];
+            expect({ name, pin: pin.name }).toEqual({ name, pin: 'Pin checkout to resolved staging commit' });
+            expect(pin.if).toBe(STAGING_MODE);
+            expect(pin.env.TARGET_COMMIT).toBe('${{ needs.gate.outputs.sha }}');
+            expect(pin.run).toContain('grep -Eq \'^[0-9a-f]{40}$\' <<< "$TARGET_COMMIT"');
+            expect(pin.run.indexOf('git merge-base --is-ancestor "$TARGET_COMMIT" HEAD')).toBeGreaterThan(-1);
+            expect(pin.run.indexOf('git checkout --quiet --detach "$TARGET_COMMIT"')).toBeGreaterThan(pin.run.indexOf('--is-ancestor'));
+
+            // Nothing may run before the pin, or it would run on the tip of staging instead of the tested commit.
+            const beforePin = job.steps.slice(0, checkouts[1].index);
+            expect(beforePin.filter(step => step.run)).toEqual([]);
         }
-        expect(Object.keys(refs).sort()).toEqual(Object.keys(workflow.jobs).filter(name => !SKIPS_CHECKOUT.has(name)).sort());
-        expect(Object.values(refs).filter(ref => ref !== GATE_SHA)).toEqual([]);
-        expect(Object.values(persisted).filter(value => value !== false)).toEqual([]);
+
+        for (const [, job] of called) {
+            expect(job.with['staging-sha']).toBe('${{ needs.gate.outputs.mode == \'staging\' && needs.gate.outputs.sha || \'\' }}');
+            expect(job.with).not.toHaveProperty('ref');
+        }
+    });
+
+    test('never lets an expression choose the ref of a checkout, in the nightly or the shard workflow', () => {
+        const checkouts = [...allCheckouts(workflow), ...allCheckouts(shardsWorkflow)];
+        expect(checkouts.length).toBeGreaterThanOrEqual(10);
+        for (const { name, step } of checkouts) {
+            expect({ name, ref: String(step.with?.ref ?? '') }).toEqual({ name, ref: expect.not.stringContaining('${{') });
+            expect(step.with['persist-credentials']).toBe(false);
+        }
+        expect(source).not.toMatch(/^\s*ref:\s*\$\{\{/m);
+        expect(shardsSource).not.toMatch(/^\s*ref:\s*\$\{\{/m);
     });
 
     test('skips a staging SHA that already passed unless forced, and runs every gated job only then', () => {
@@ -66,16 +147,71 @@ describe('nightly workflow', () => {
         expect(ungated).toEqual([]);
     });
 
-    test('writes a status and the failure issue only for staging', () => {
+    test('writes a status and the failure issue only when the gate says to publish', () => {
         const reportRun = workflow.jobs.report.steps.find(step => step.run?.includes('statuses/')).run;
         const publishGuard = reportRun.indexOf('"$PUBLISH" != "true"');
         expect(publishGuard).toBeGreaterThan(-1);
         expect(reportRun.indexOf('statuses/')).toBeGreaterThan(publishGuard);
         expect(reportRun.indexOf('gh issue')).toBeGreaterThan(publishGuard);
-
-        const gateRun = workflow.jobs.gate.steps[0].run;
-        expect(gateRun).toMatch(/if \[ "\$REF" != "staging" \]; then[\s\S]*publish=false/);
+        expect(workflow.jobs.report.steps.find(step => step.run?.includes('statuses/')).env.PUBLISH).toBe('${{ needs.gate.outputs.publish }}');
         expect(workflow.jobs.report.permissions).not.toHaveProperty('contents', 'write');
+    });
+
+    test('offers a dispatch of the dispatched branch instead of a free-form ref', () => {
+        const inputs = workflow.on.workflow_dispatch.inputs;
+        expect(inputs).not.toHaveProperty('ref');
+        expect(inputs['test-dispatch-branch'].type).toBe('boolean');
+        expect(inputs['test-dispatch-branch'].default).toBe(false);
+        expect(inputs['test-dispatch-branch'].description).toMatch(/no commit status/i);
+        expect(source).not.toMatch(/inputs\.ref\b/);
+    });
+
+    describe('gate', () => {
+        const staging = 'a'.repeat(40);
+        const self = 'b'.repeat(40);
+
+        test('resolves the tip of staging on a schedule and publishes', () => {
+            const result = runGate({ EVENT_NAME: 'schedule' });
+            expect(result.ok).toBe(true);
+            expect(result.outputs).toMatchObject({ mode: 'staging', sha: staging, publish: 'true', run: 'true' });
+        });
+
+        test('ignores the flag outside a dispatch', () => {
+            const result = runGate({ EVENT_NAME: 'schedule', TEST_DISPATCH_BRANCH: 'true', DISPATCH_REF: 'refs/heads/feature' });
+            expect(result.outputs).toMatchObject({ mode: 'staging', sha: staging, publish: 'true' });
+        });
+
+        test('resolves staging on a dispatch without the flag, and skips a passed SHA unless forced', () => {
+            const dispatch = { EVENT_NAME: 'workflow_dispatch', DISPATCH_REF: 'refs/heads/feature', STUB_STATE: 'success' };
+            expect(runGate(dispatch).outputs).toMatchObject({ mode: 'staging', sha: staging, publish: 'true', run: 'false' });
+            expect(runGate({ ...dispatch, FORCE: 'true' }).outputs).toMatchObject({ mode: 'staging', publish: 'true', run: 'true' });
+            expect(runGate({ ...dispatch, STUB_STATE: 'failure' }).outputs).toMatchObject({ run: 'true' });
+        });
+
+        test('tests the dispatched commit without a status or issue when the flag is set on another branch', () => {
+            const result = runGate({ EVENT_NAME: 'workflow_dispatch', TEST_DISPATCH_BRANCH: 'true', DISPATCH_REF: 'refs/heads/feature', STUB_STATE: 'success' });
+            expect(result.ok).toBe(true);
+            expect(result.outputs).toMatchObject({ mode: 'self', sha: self, publish: 'false', run: 'true' });
+        });
+
+        test('refuses the flag on the default branch', () => {
+            const result = runGate({ EVENT_NAME: 'workflow_dispatch', TEST_DISPATCH_BRANCH: 'true', DISPATCH_REF: 'refs/heads/release' });
+            expect(result.ok).toBe(false);
+            expect(result.stderr).toContain('release');
+        });
+
+        test('refuses a SHA that is not 40 hex characters', () => {
+            expect(runGate({ STUB_STAGING_SHA: 'main' }).ok).toBe(false);
+            expect(runGate({ EVENT_NAME: 'workflow_dispatch', TEST_DISPATCH_BRANCH: 'true', DISPATCH_REF: 'refs/heads/feature', SELF_SHA: 'xyz' }).ok).toBe(false);
+        });
+
+        test('declares the mode output and publishes only in staging mode', () => {
+            expect(workflow.jobs.gate.outputs.mode).toBe('${{ steps.resolve.outputs.mode }}');
+            const run = workflow.jobs.gate.steps[0].run;
+            const selfBlock = run.slice(run.indexOf('mode=self'), run.indexOf('mode=staging'));
+            expect(selfBlock).toContain('publish=false');
+            expect(selfBlock).not.toContain('publish=true');
+        });
     });
 
     test('keeps one failure issue and one staleness reminder', () => {
@@ -258,10 +394,33 @@ describe('reusable Chromium shard workflow', () => {
         expect(shardsWorkflow.on.workflow_call.inputs.coverage.default).toBe(false);
     });
 
-    test('checks out the ref that the caller passes and keeps credentials out of the checkout', () => {
-        const checkout = findCheckoutStep(job);
-        expect(checkout.with.ref).toBe('${{ inputs.ref }}');
-        expect(checkout.with['persist-credentials']).toBe(false);
+    test('tests the caller commit, or a pinned staging SHA when the caller passes one', () => {
+        const inputs = shardsWorkflow.on.workflow_call.inputs;
+        expect(inputs).not.toHaveProperty('ref');
+        expect(inputs['staging-sha']).toMatchObject({ type: 'string', default: '' });
+
+        const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
+        expect(checkouts).toHaveLength(2);
+        const [caller, staging] = checkouts.map(({ step }) => step);
+
+        expect(caller.if).toBe('inputs.staging-sha == \'\'');
+        expect(caller.with).toEqual({ 'persist-credentials': false });
+        expect(staging.if).toBe('inputs.staging-sha != \'\'');
+        expect(staging.with).toEqual({ ref: 'refs/heads/staging', 'fetch-depth': 0, 'persist-credentials': false });
+
+        const pin = job.steps[checkouts[1].index + 1];
+        expect(pin.if).toBe('inputs.staging-sha != \'\'');
+        expect(pin.env.TARGET_COMMIT).toBe('${{ inputs.staging-sha }}');
+        expect(pin.run).toContain('grep -Eq \'^[0-9a-f]{40}$\' <<< "$TARGET_COMMIT"');
+        expect(pin.run).toContain('git merge-base --is-ancestor "$TARGET_COMMIT" HEAD');
+        expect(pin.run.indexOf('git checkout --quiet --detach "$TARGET_COMMIT"')).toBeGreaterThan(pin.run.indexOf('--is-ancestor'));
+        expect(job.steps.slice(0, checkouts[1].index).filter(step => step.run)).toEqual([]);
+    });
+
+    test('is called by the release workflow without a staging SHA, so it tests the pull request merge ref', () => {
+        const caller = parse(readWorkflow('release-e2e.yml')).jobs['e2e-shards'];
+        expect(caller.with).not.toHaveProperty('staging-sha');
+        expect(caller.with).not.toHaveProperty('ref');
     });
 
     test('stops the test step at least ten minutes before the job limit and refuses a limit that disables that stop', () => {
