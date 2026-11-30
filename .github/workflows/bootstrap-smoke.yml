@@ -5,6 +5,33 @@ on:
     branches:
       - staging
       - release
+    # The workflow installs and boots a checkout, so it only needs to run when a change can alter the installer,
+    # a launcher, the files a launcher runs, the server's startup path or the dependency set.
+    paths:
+      - 'scripts/bootstrap/**'
+      - 'start.sh'
+      - 'start-bun.sh'
+      - 'start-node.sh'
+      - '*.bat'
+      - '*.cmd'
+      - '*.command'
+      - '*.ps1'
+      - 'scripts/install-prerequisites.sh'
+      - 'scripts/Install-Prerequisites.ps1'
+      - 'scripts/self-update.*'
+      - 'scripts/Self-Update.ps1'
+      - 'scripts/dependency-state.js'
+      - 'scripts/seed-release-assets.js'
+      - 'scripts/lib/**'
+      - 'server.js'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'bun.lock'
+      - '.npmrc'
+      - 'default/**'
+      - 'plugins/package*.json'
+      - '.github/workflows/bootstrap-smoke.yml'
   workflow_dispatch:
 
 permissions:
@@ -59,6 +86,12 @@ jobs:
             secondary_launcher: start-node.sh
             fresh_bun: false
             fresh_node: true
+          # Linux arm64 also auto-switches to Node to dodge the Bun idle CPU bug, so the default leg asserts Node.
+          - os: ubuntu-24.04-arm
+            runtime: default
+            expect: node
+            secondary_launcher: start-node.sh
+            fresh_bun: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -554,9 +587,9 @@ jobs:
                   try {
                       $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4444/' -UseBasicParsing -TimeoutSec 2
                       if ($response.StatusCode -eq 200) { $ready = $true; break }
-                  } catch {
-                      Start-Sleep -Seconds 2
-                  }
+                  } catch {}
+                  # A response other than 200 does not throw, so the wait must sit outside the catch.
+                  Start-Sleep -Seconds 2
               }
               if (-not $ready) {
                   Get-Content -Path $log, $errLog -ErrorAction SilentlyContinue | Write-Host
@@ -651,9 +684,9 @@ jobs:
                   try {
                       $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4445/' -UseBasicParsing -TimeoutSec 2
                       if ($response.StatusCode -eq 200) { $ready = $true; break }
-                  } catch {
-                      Start-Sleep -Seconds 1
-                  }
+                  } catch {}
+                  # A response other than 200 does not throw, so the wait must sit outside the catch.
+                  Start-Sleep -Seconds 1
               }
               if (-not $ready) {
                   Get-Content -Path $log, $errLog -ErrorAction SilentlyContinue | Write-Host
