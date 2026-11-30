@@ -408,7 +408,9 @@ jobs:
 
       - name: Run browser e2e shard
         # SIGINT ends the run below the job timeout, so Playwright still writes its reports where a job-level
-        # cancellation would lose them.
+        # cancellation would lose them. Playwright runs directly, because the npm script of each browser chains both
+        # projects and would hand the project selection to its last command only.
+        working-directory: tests
         env:
           BROWSER: ${{ matrix.browser }}
           SHARD: ${{ matrix.shard }}
@@ -419,13 +421,14 @@ jobs:
           SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
-        run: timeout --signal=SIGINT --kill-after=2m 35m npm run "test:e2e:$BROWSER" --prefix tests -- --project "$BROWSER" --shard="$SHARD/$BROWSER_SHARDS" --workers=2 --reporter=line,html,json
+        run: timeout --signal=SIGINT --kill-after=2m 35m npx --no-install playwright test --config "playwright.$BROWSER.config.js" --project "$BROWSER" --shard="$SHARD/$BROWSER_SHARDS" --workers=2 --reporter=line,html,json
 
       - name: Run frame-timing specs
         # Frame-timing assertions need the CPU to themselves, so these specs have their own project on one worker.
         # A project's worker limit does not keep other projects' workers away, so this runs after the shards' step in
         # its own invocation, once per browser. It has its own result folders, because a run clears the earlier ones.
         if: ${{ !cancelled() && matrix.shard == 1 }}
+        working-directory: tests
         env:
           BROWSER: ${{ matrix.browser }}
           SILLYBUNNY_LAUNCHER: '1'
@@ -436,7 +439,7 @@ jobs:
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-timing-server.log
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-timing-report.json
           PLAYWRIGHT_HTML_REPORT: ${{ runner.temp }}/playwright-timing-report
-        run: timeout --signal=SIGINT --kill-after=2m 10m npm run "test:e2e:$BROWSER" --prefix tests -- --project "$BROWSER-timing" --workers=1 --output "$RUNNER_TEMP/timing-results" --reporter=line,html,json
+        run: timeout --signal=SIGINT --kill-after=2m 10m npx --no-install playwright test --config "playwright.$BROWSER.config.js" --project "$BROWSER-timing" --workers=1 --output "$RUNNER_TEMP/timing-results" --reporter=line,html,json
 
       - name: Report flaky and failed tests
         id: flaky

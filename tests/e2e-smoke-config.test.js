@@ -54,8 +54,11 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
     });
 
     test('WebKit and Firefox configs block service workers and keep browser projects explicit', () => {
-        expect(testsPackage.scripts['test:e2e:webkit']).toBe('playwright test --config playwright.webkit.config.js');
-        expect(testsPackage.scripts['test:e2e:firefox']).toBe('playwright test --config playwright.firefox.config.js');
+        // Timing specs need the CPU alone, so a local run starts the two projects one after the other.
+        for (const browser of ['webkit', 'firefox']) {
+            const base = `playwright test --config playwright.${browser}.config.js`;
+            expect(testsPackage.scripts[`test:e2e:${browser}`]).toBe(`${base} --project ${browser} && ${base} --project ${browser}-timing --workers=1`);
+        }
 
         for (const [browser, config] of [['webkit', webkitConfig], ['firefox', firefoxConfig]]) {
             expect(config.projects.map(project => project.name)).toEqual([browser, `${browser}-timing`]);

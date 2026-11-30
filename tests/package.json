@@ -9,8 +9,8 @@
         "test:parity": "node runtime-parity.js",
         "test:e2e": "playwright test",
         "test:e2e:smoke": "playwright test --config playwright.smoke.config.js",
-        "test:e2e:webkit": "playwright test --config playwright.webkit.config.js",
-        "test:e2e:firefox": "playwright test --config playwright.firefox.config.js",
+        "test:e2e:webkit": "playwright test --config playwright.webkit.config.js --project webkit && playwright test --config playwright.webkit.config.js --project webkit-timing --workers=1",
+        "test:e2e:firefox": "playwright test --config playwright.firefox.config.js --project firefox && playwright test --config playwright.firefox.config.js --project firefox-timing --workers=1",
         "test:foundation": "playwright test --config playwright.foundation.config.js",
         "lint": "eslint \"**/*.js\" ./*.js",
         "lint:fix": "eslint \"**/*.js\" ./*.js --fix"

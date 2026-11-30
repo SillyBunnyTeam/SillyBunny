@@ -152,6 +152,12 @@ describe('nightly workflow', () => {
         // The main project must leave the timing specs to the timing project, and select itself by name.
         expect(sharded.run).toContain('--project "$BROWSER"');
         expect(sharded.run).toContain('--shard=');
+        // The npm script of a browser chains both projects, so extra arguments would reach its last command only.
+        for (const step of [sharded, timing]) {
+            expect(step.run).not.toContain('npm run');
+            expect(step.run).toContain('playwright test --config "playwright.$BROWSER.config.js"');
+            expect(step['working-directory']).toBe('tests');
+        }
         expect(timing.run).toContain('--project "$BROWSER-timing"');
         expect(timing.run).toContain('--workers=1');
         expect(timing.run).not.toContain('--shard');
