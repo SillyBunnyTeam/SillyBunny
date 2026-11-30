@@ -267,6 +267,17 @@ describe('server typecheck baseline comparison and validation', () => {
             current: 1,
             delta: 1,
         });
+        const report = formatComparisonReport(comparison);
+        expect(report).toContain('--allow-increase');
+        expect(report).toContain(`${UPDATE_COMMAND} --allow-increase`);
+    });
+
+    test('does not suggest --allow-increase when only existing buckets grew', () => {
+        const increased = [
+            ...sampleDiagnostics,
+            { file: 'src/a.js', line: 33, column: 9, severity: 'error', code: 'TS2322', message: 'New type mismatch' },
+        ];
+        expect(formatComparisonReport(compareDiagnosticsToBaseline(increased, baseline))).not.toContain('--allow-increase');
     });
 
     test('validates baseline structure and rejects malformed baselines', () => {

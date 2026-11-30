@@ -7,6 +7,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareCodeUnits, isEntryPoint } from './ratchet-common.js';
+
+export { isEntryPoint };
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
@@ -63,12 +66,6 @@ export function extractNonBenignStderrLines(stderr) {
     }
 
     return nonBenign;
-}
-
-function compareCodeUnits(left, right) {
-    if (left < right) return -1;
-    if (left > right) return 1;
-    return 0;
 }
 
 function isPlainObject(value) {
@@ -433,6 +430,9 @@ export function formatComparisonReport(comparison) {
                 lines.push(formatDiagnosticLine(diagnostic));
             }
         }
+        if (comparison.regressions.some(regression => regression.baseline === 0)) {
+            lines.push(`A moved or renamed file keeps its old errors under the new path, which counts as a new bucket. If the errors already existed before the move, rebase the baseline with: ${UPDATE_COMMAND} --allow-increase`);
+        }
         return lines.join('\n');
     }
 
@@ -585,26 +585,6 @@ function runCli() {
     if (!comparison.passed) {
         process.exitCode = 1;
     }
-}
-
-function resolveEntryPath(targetPath) {
-    const resolved = path.resolve(targetPath);
-    try {
-        return fs.realpathSync.native(resolved);
-    } catch {
-        return resolved;
-    }
-}
-
-export function isEntryPoint(entryArg, moduleUrl) {
-    if (!entryArg) {
-        return false;
-    }
-    const left = resolveEntryPath(entryArg);
-    const right = resolveEntryPath(fileURLToPath(moduleUrl));
-    return process.platform === 'win32'
-        ? left.toLowerCase() === right.toLowerCase()
-        : left === right;
 }
 
 if (isEntryPoint(process.argv[1], import.meta.url)) {
