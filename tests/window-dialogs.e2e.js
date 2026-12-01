@@ -107,7 +107,7 @@ async function navigateExpandedResult(page, parent, viewport, view, exit, result
 
 async function addSecretAndDismiss(page, manager, viewport, state, exit) {
     const parent = await manager.elementHandle();
-    await manager.locator('[data-action="add-secret"]').click();
+    await manager.locator('.sb-dialog__header [data-action="add-secret"]').click();
     const addPage = await currentPopup(page, '#newSecretLabel');
     await expect(addPage).toHaveClass(/sb-dialog--dialog/);
     await expect(addPage).not.toHaveClass(/sb-dialog--alert/);
@@ -116,6 +116,8 @@ async function addSecretAndDismiss(page, manager, viewport, state, exit) {
     // A floating Dialog page follows its content; only a Window page, or a page over a sheet, keeps the height of what it covers.
     const [addHeight, managerHeight] = await Promise.all([addPage, manager].map(node => node.evaluate(element => element.offsetHeight)));
     expect(Math.abs(addHeight - managerHeight) <= 1).toBe(viewport.presentation === 'sheet');
+    await expect(addPage.locator('.ds-row-entry--floating')).toHaveCount(2);
+    await expect(addPage.locator('.popup-button-ok')).toHaveText('Add');
     await addPage.locator('textarea.popup-input').fill(SECRET_SENTINEL);
     await addPage.locator('#newSecretLabel').fill('  Added fixture  ');
     await expectNoSecretLeaks(page, state);
@@ -128,11 +130,23 @@ async function addSecretAndDismiss(page, manager, viewport, state, exit) {
     if (exit !== 'save') expect(state.secrets.filter(request => request.endpoint === 'write')).toEqual([]);
 }
 
+async function openSecretRowMenu(page, row) {
+    await row.scrollIntoViewIfNeeded();
+    await row.locator('.sb-secret-row__menu').click();
+    const menu = page.locator('#sb-action-menu');
+    await menu.waitFor({ state: 'visible' });
+    return menu;
+}
+
 async function renameSecretAndDismiss(page, manager, viewport, state, exit) {
-    await manager.locator('[data-action="rename-secret"][data-id="window-secret-23"]').click();
+    const row = manager.locator('.secretKeyManagerItem[data-sb-list-key="secret:window-secret-23"]');
+    const menu = await openSecretRowMenu(page, row);
+    await menu.locator('[role="menuitem"][data-action="rename-secret"]').click();
     const alert = await currentPopup(page, 'textarea.popup-input');
     await expect(alert).toHaveClass(/sb-dialog--alert/);
     await expect(alert).not.toHaveClass(/sb-dialog--page/);
+    await expect(alert.locator('.ds-row-entry--floating textarea.popup-input')).toHaveCount(1);
+    await expect(alert.locator('.popup-button-ok')).toHaveText('Rename');
     await alert.locator('.popup-input').fill('Renamed fixture');
     await captureWindowSurface(page, viewport, 'api-keys-rename-alert');
     await dismissPopup(page, alert, exit);
@@ -636,22 +650,39 @@ for (const viewport of WINDOW_VIEWPORTS) {
         await trackClipboard(page, browserName);
         const manager = await openApiKeyManager(page);
         await expectWindow(manager, viewport);
+        await expect(manager.locator('.sb-dialog__subtitle')).toHaveText('api_key_openai');
+        await expect(manager.locator('.secretKeyManagerHeader')).toHaveCount(0);
+        await expect(manager.locator('.sb-dialog__header .sb-secrets-search-toggle')).toBeVisible();
+        await expect(manager.locator('.sb-dialog__header [data-action="add-secret"]')).toBeVisible();
         const rows = manager.locator('.secretKeyManagerItem');
         await expect(rows).toHaveCount(SECRET_COUNT);
+        await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+        await expect(rows.first().locator('.sb-secret-status-chip')).toHaveText('Active');
+        await captureWindowSurface(page, viewport, 'api-keys-top');
         await rows.last().scrollIntoViewIfNeeded();
-        for (const action of ['rotate-secret', 'copy-secret', 'rename-secret', 'delete-secret']) {
-            await expectInsideBody(rows.last().locator(`[data-action="${action}"]`), manager);
-        }
+        await expectInsideBody(rows.last().locator('button[data-action="copy-secret"]'), manager);
+        await expectInsideBody(rows.last().locator('.sb-secret-row__menu'), manager);
         expect(await rows.last().evaluate(row => {
             const info = row.querySelector('.secretKeyManagerItemInfo').getBoundingClientRect();
-            const actions = row.querySelector('.secretKeyManagerItemActions').getBoundingClientRect();
-            return actions.left >= info.right - 1;
+            const suffix = row.querySelector('.sb-secret-row__suffix').getBoundingClientRect();
+            const visibleButtons = [...row.querySelectorAll('.sb-secret-row__suffix button')].filter(b => b.getClientRects().length > 0);
+            return visibleButtons.length === 2 && suffix.left >= info.right - 1;
         })).toBe(true);
-        await captureWindowSurface(page, viewport, 'api-keys-last-row');
-        await rows.last().locator('[data-action="rotate-secret"]').click();
+        // Header search filters rows live and restores on Escape.
+        await manager.locator('.sb-secrets-search-toggle').click();
+        await manager.locator('.sb-secrets-search input').fill('Window key 24');
+        await expect(manager.locator('.secretKeyManagerItem:not([hidden])')).toHaveCount(1);
+        await manager.locator('.sb-secrets-search input').press('Escape');
+        await manager.locator('.sb-secrets-search input').press('Escape');
+        await expect(manager.locator('.secretKeyManagerItem:not([hidden])')).toHaveCount(SECRET_COUNT);
+        await rows.last().scrollIntoViewIfNeeded();
+        // Clicking an inactive row rotates/activates it and moves the Active status chip.
+        await rows.last().click();
         await expect.poll(() => state.secrets.filter(request => request.endpoint === 'rotate')).toEqual([{ endpoint: 'rotate', key: 'api_key_openai', id: 'window-secret-23' }]);
         await expect(rows.last()).toHaveClass(/active/);
-        await rows.last().locator('[data-action="copy-secret"]').click();
+        await expect(rows.last().locator('.sb-secret-status-chip')).toHaveText('Active');
+        await captureWindowSurface(page, viewport, 'api-keys-last-row');
+        await rows.last().locator('button[data-action="copy-secret"]').click();
         await expect.poll(() => copiedText(page, browserName)).toBe(SECRET_SENTINEL);
         await expectNoSecretLeaks(page, state);
 
@@ -665,7 +696,10 @@ for (const viewport of WINDOW_VIEWPORTS) {
         }
         await expect.poll(() => state.secrets.filter(request => request.endpoint === 'rename')).toEqual([{ endpoint: 'rename', key: 'api_key_openai', id: 'window-secret-23', label: 'Renamed fixture' }]);
         await expect(rows.filter({ hasText: 'Renamed fixture' })).toHaveCount(1);
-        await manager.locator('[data-action="delete-secret"][data-id="window-secret-23"]').click();
+        const targetRow = manager.locator('.secretKeyManagerItem[data-sb-list-key="secret:window-secret-23"]');
+        const deleteMenu = await openSecretRowMenu(page, targetRow);
+        await captureWindowSurface(page, viewport, 'api-keys-row-menu');
+        await deleteMenu.locator('[role="menuitem"][data-action="delete-secret"]').click();
         const confirmation = await currentPopup(page, '.popup-button-cancel');
         await confirmation.locator('.popup-button-cancel').click();
         await expectParentRestored(page, confirmation, manager);

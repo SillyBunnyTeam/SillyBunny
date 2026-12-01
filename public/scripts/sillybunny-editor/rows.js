@@ -675,7 +675,7 @@ function floatingEntryRow({ label, subtitle, field, control, suffix, secret, cap
     title.htmlFor = control.id;
     // The key status belongs to the field, before the pencil, where AdwEntryRow keeps its indicator; the buttons after it
     // are separate targets, set apart by the separator the stylesheet draws before them.
-    const keyStatus = secret ? secretStatus(control, secret) : null;
+    const keyStatus = secret && (secret.savedText || secret.missingText) ? secretStatus(control, secret) : null;
     fieldBox.append(title, control, ...(capsLock ? [capsLock] : []), ...(keyStatus ? [keyStatus.status] : []), createEntryEditIcon());
     line.append(fieldBox);
     const trailing = [];

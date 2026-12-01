@@ -5303,7 +5303,7 @@ dialog.popup.sb-dialog--window:has(.sb-creator-notes-fullscreen) .sb-creator-not
     overflow-wrap: anywhere;
 }
 
-dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) :is(.popup-input, .popup-inputs) {
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) > .popup-body > :is(.popup-input, .popup-inputs) {
     flex: 0 0 auto;
     width: auto;
     margin: 0 16px 16px;
