@@ -316,7 +316,7 @@ describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
         const tabsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs.js');
         const powerUserSource = readRepoFile('public', 'scripts', 'power-user.js');
 
-        expect(browserFixesSource).toContain('import { subscribeViewport } from \'./viewport-coordinator.js\';');
+        expect(browserFixesSource).toMatch(/import \{[^}]*\bsubscribeViewport\b[^}]*\} from '\.\/viewport-coordinator\.js';/);
         expect(browserFixesSource).not.toContain('viewport?.addEventListener(');
         expect(browserFixesSource).not.toContain('window.addEventListener(\'resize\', fixFunkyPositioning');
         // The one direct listener pins the root inside the rotation event; the coordinator's frame applies the fix and releases it.

@@ -9,8 +9,21 @@
 
 export const VIEWPORT_DELTA_THRESHOLD_PX = 1;
 export const VIEWPORT_CSS_DELTA_THRESHOLD_PX = VIEWPORT_DELTA_THRESHOLD_PX;
+export const HOST_KEYBOARD_INSET_EVENT = 'sb:host-keyboard-inset';
 
 const PASSIVE_EVENT_OPTIONS = Object.freeze({ passive: true });
+const MAX_HOST_KEYBOARD_INSET_PX = 4096;
+
+let hostKeyboardInsetPx = 0;
+
+/**
+ * Returns the latest host-supplied keyboard overlap inset in CSS pixels (used on Android APK
+ * WebView where the WebView surface stays constant-size while the IME animates).
+ * @returns {number}
+ */
+export function getHostKeyboardInset() {
+    return hostKeyboardInsetPx;
+}
 
 function isEventTargetLike(target) {
     return Boolean(
@@ -47,6 +60,7 @@ export function readViewportSnapshot({
     win = globalThis.window ?? globalThis,
     doc = globalThis.document ?? null,
     visualViewport = undefined,
+    hostKeyboardInset = undefined,
 } = {}) {
     const vv = visualViewport !== undefined ? visualViewport : (win?.visualViewport ?? null);
     const docEl = doc?.documentElement ?? null;
@@ -57,12 +71,18 @@ export function readViewportSnapshot({
     const rawVisualWidth = toFiniteNumber(vv?.width, 0);
     const rawVisualHeight = toFiniteNumber(vv?.height, 0);
     const width = rawVisualWidth > 0 ? rawVisualWidth : layoutWidth;
-    const height = rawVisualHeight > 0 ? rawVisualHeight : layoutHeight;
+    const baseHeight = rawVisualHeight > 0 ? rawVisualHeight : layoutHeight;
     const offsetTop = toFiniteNumber(vv?.offsetTop, 0);
     const offsetLeft = toFiniteNumber(vv?.offsetLeft, 0);
     const rawScale = toFiniteNumber(vv?.scale, 1);
     const scale = rawScale > 0 ? rawScale : 1;
-    const keyboardInset = Math.max(0, layoutHeight - height - offsetTop);
+    const resolvedHostInset = hostKeyboardInset !== undefined
+        ? Math.max(0, Math.min(MAX_HOST_KEYBOARD_INSET_PX, Math.round(toFiniteNumber(hostKeyboardInset, 0))))
+        : hostKeyboardInsetPx;
+    const height = resolvedHostInset > 0
+        ? Math.min(baseHeight, Math.max(0, layoutHeight - resolvedHostInset - offsetTop))
+        : baseHeight;
+    const keyboardInset = Math.max(0, layoutHeight - height - offsetTop, resolvedHostInset);
 
     return {
         layoutWidth,
@@ -388,11 +408,16 @@ export function createViewportCoordinator({
         visualViewport: attachedVisualViewport ?? resolveVisualViewport(),
     });
 
+    const notifyHostKeyboardInset = (insetPx) => {
+        enqueueEvent('visualViewport', 'host-ime', { type: 'host-ime', insetPx });
+    };
+
     return {
         start,
         dispose,
         subscribe,
         syncNow,
+        notifyHostKeyboardInset,
         getSnapshot,
         isAttached: () => attached,
         hasPendingFrame: () => rafHandle !== null,
@@ -401,6 +426,30 @@ export function createViewportCoordinator({
 }
 
 let defaultCoordinator = null;
+
+/**
+ * Updates the host-supplied keyboard inset (in CSS px), mirrors it onto `--sb-keyboard-inset`,
+ * and schedules one coalesced `ViewportCoordinator` frame for all viewport subscribers.
+ * @param {number} insetPx
+ * @param {{ doc?: Document|null }} [options]
+ * @returns {number}
+ */
+export function setHostKeyboardInset(insetPx, { doc = globalThis.document ?? null } = {}) {
+    const clamped = Math.max(0, Math.min(MAX_HOST_KEYBOARD_INSET_PX, Math.round(toFiniteNumber(insetPx, 0))));
+    const root = doc?.documentElement ?? null;
+    if (root?.style) {
+        const value = `${clamped}px`;
+        if (root.style.getPropertyValue('--sb-keyboard-inset') !== value) {
+            root.style.setProperty('--sb-keyboard-inset', value);
+        }
+    }
+    if (clamped === hostKeyboardInsetPx) {
+        return clamped;
+    }
+    hostKeyboardInsetPx = clamped;
+    defaultCoordinator?.notifyHostKeyboardInset(clamped);
+    return clamped;
+}
 
 /**
  * Returns the shared application ViewportCoordinator singleton.
@@ -436,4 +485,5 @@ export function getViewportSnapshot() {
 export function resetDefaultViewportCoordinator() {
     defaultCoordinator?.dispose();
     defaultCoordinator = null;
+    hostKeyboardInsetPx = 0;
 }

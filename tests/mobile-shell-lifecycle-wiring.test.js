@@ -594,9 +594,9 @@ describe('mobile shell lifecycle wiring', () => {
         // a blanket carve-out.
         expect(browserFixesSource).not.toContain('isMobileShellPanelEditable');
         expect(browserFixesSource).not.toContain('sb-shell-panel-scroller');
-        expect(browserFixesSource).toContain('if ((window.innerHeight || 0) - viewport.height <= 80 && viewport.offsetTop <= 2) {');
+        expect(browserFixesSource).toContain('if (layoutHeight - visibleHeight <= 80 && visualTop <= 2) {');
         expect(browserFixesSource).toContain('const scrollTop = Math.max(window.scrollY || 0, document.scrollingElement?.scrollTop || 0);');
-        expect(browserFixesSource).toContain('return activeElement.getBoundingClientRect().bottom + scrollTop > viewport.height - 8;');
+        expect(browserFixesSource).toContain('return activeElement.getBoundingClientRect().bottom + scrollTop > visibleHeight - 8;');
     });
 
     test('routes inline drawer decisions through the lifecycle seam', () => {

@@ -12,6 +12,7 @@ import {
 } from '../sillybunny-motion.js';
 import { blockUpstreamDrawerClose } from '../sillybunny-sheet.js';
 import { closeActionMenu, openActionMenu } from '../sillybunny-action-menu.js';
+import { HOST_KEYBOARD_INSET_EVENT, getHostKeyboardInset } from '../viewport-coordinator.js';
 import { closePicker } from './picker.js';
 import { createListSearch } from './list-search.js';
 import { bindSheetGestures } from './sheet-gestures.js';
@@ -288,7 +289,8 @@ export function bindKeyboardInset(host, { onInsetChange = null } = {}) {
     let previousInset = null;
     function sync() {
         frame = 0;
-        const inset = viewport ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
+        const visualInset = viewport ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
+        const inset = Math.max(visualInset, getHostKeyboardInset());
         host.style.setProperty('--sb-dialog-keyboard-inset', `${inset}px`);
         if (inset !== previousInset) onInsetChange?.(inset);
         previousInset = inset;
@@ -302,12 +304,14 @@ export function bindKeyboardInset(host, { onInsetChange = null } = {}) {
     };
     viewport?.addEventListener('resize', schedule, { passive: true });
     viewport?.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener(HOST_KEYBOARD_INSET_EVENT, schedule, { passive: true });
     host.addEventListener('focusin', schedule);
     sync();
     return () => {
         if (frame) cancelAnimationFrame(frame);
         viewport?.removeEventListener('resize', schedule);
         viewport?.removeEventListener('scroll', schedule);
+        window.removeEventListener(HOST_KEYBOARD_INSET_EVENT, schedule);
         host.removeEventListener('focusin', schedule);
         host.style.removeProperty('--sb-dialog-keyboard-inset');
     };

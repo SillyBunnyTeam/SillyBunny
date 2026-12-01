@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -146,16 +150,42 @@ internal fun WebScreenContent(
         }
     }
     val fullscreen = shell.fullscreen
-    BackHandler(enabled = fullscreen != null || shell.canGoBack) { shell.onBack() }
+    BackHandler(enabled = fullscreen != null || shell.hasWebBackTarget || shell.canGoBack) { shell.onBack() }
     PermissionRequests(shell)
+    val handlesHostIme = shell.handlesHostImeInsets
+    val lastAppliedImeMode = remember { arrayOf<Boolean?>(null) }
+    val webViewInsets = if (handlesHostIme) {
+        WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    } else {
+        WindowInsets.safeDrawing
+    }
     Box(modifier.fillMaxSize().background(colorResource(R.color.libadwaita_view)).debugTestTags()) {
         AndroidView(
-            factory = { viewContext -> FrameLayout(viewContext).also(shell::mount) },
+            factory = { viewContext ->
+                FrameLayout(viewContext).also { container ->
+                    shell.mount(container)
+                    WebHostInsets.attach(
+                        container = container,
+                        handlesHostImeInsets = { shell.handlesHostImeInsets },
+                        onImeInsetChanged = shell::updateHostImeInset,
+                    )
+                }
+            },
+            update = { container ->
+                // Re-dispatch insets whenever host IME handling flips (e.g. entering/leaving OpenRouter sign-in).
+                if (lastAppliedImeMode[0] != handlesHostIme) {
+                    lastAppliedImeMode[0] = handlesHostIme
+                    ViewCompat.requestApplyInsets(container)
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(webViewInsets)
                 .testTag(WebScreenTags.CONTENT),
-            onRelease = shell::unmount,
+            onRelease = { container ->
+                WebHostInsets.detach(container)
+                shell.unmount(container)
+            },
         )
         if (shell.loadFailed) {
             LoadFailedPanel(onRetry = shell::retry, onOpenInBrowser = openInBrowser)

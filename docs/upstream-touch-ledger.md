@@ -3622,6 +3622,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-30, mobile Firefox text-selection viewport escape fix. |
 | Owner | UI shell and mobile integrator. |
 
+### `public/scripts/browser-fixes.js` and `public/index.html` - Android APK host IME keyboard inset guard and stylesheet cache keys
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/browser-fixes.js`, `public/index.html`. |
+| Area | Mobile viewport anchoring when the Android APK WebView keeps a constant surface size and delivers native IME keyboard overlap through `--sb-keyboard-inset` / `ViewportCoordinator`. |
+| Divergence reason | On Android 11+ WebView, resizing the WebView surface via `WindowInsets.safeDrawing` re-layouts the DOM on every frame of the IME animation. Keeping the WebView at `systemBars ∪ displayCutout` and streaming `WindowInsetsCompat.Type.ime()` through `ViewportCoordinator` (`host-ime` events) eliminates frame-by-frame relayouts, but `browser-fixes.js` would otherwise treat the large `host-ime` height delta after `focusout` as a funky viewport change (`documentElement.style.position = 'fixed'`) and would ignore host insets in `wouldResetHideFocusedEditable()`. Bumping `?v=20261201a` on `sillybunny-theme.css` and `sillybunny-message-actions.css` ensures bottom sheets pick up `--sb-keyboard-inset`. |
+| Target seam | `wouldResetHideFocusedEditable()` and the `subscribeViewport()` callback in `public/scripts/browser-fixes.js`; fork stylesheet `?v=` links in `public/index.html`. |
+| Adapter shape | Marked `SillyBunny:` hunks in `public/scripts/browser-fixes.js` fold `getHostKeyboardInset()` into the visible-height check of `wouldResetHideFocusedEditable()` and update `lastViewportHeight` without running `applyPositionFix()` on `meta?.types?.has('host-ime')`; `public/index.html` bumps `?v=20261201a` on `sillybunny-theme.css` and `sillybunny-message-actions.css`. |
+| Protecting tests | `tests/android-host-bridge.test.js`, `tests/browser-fixes-viewport.test.js`, `tests/stylesheet-cache-keys.test.js`, `tests/perf-viewport-template-tabs-split.test.js`, `WebHostBridgeTest.kt`, `WebHostInsetsTest.kt`, `WebShellTest.kt`. |
+| Validation | Root ESLint, `npm run check:frontend-budgets`, `npm run check:design-rules`, `npm run check:frontend-contracts`, Jest unit suites, Playwright mobile shell/sheet/picker E2E specs, and Gradle `:app:testDebugUnitTest :app:lintDebug`. |
+| Rollback path | Revert the marked `SillyBunny:` hunks in `public/scripts/browser-fixes.js`, restore `?v=20261130b` in `public/index.html` along with the paired `--sb-keyboard-inset` CSS rules, and revert `WebHostInsets.kt` / `WebScreen.kt` to `WindowInsets.safeDrawing`. No saved user data, locale files, or settings keys change. |
+| Last reviewed | 2026-12-01, Android APK Wave 2 (`APK-4`) host IME insets. |
+| Owner | Android APK and mobile shell maintainer. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

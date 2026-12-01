@@ -9,6 +9,7 @@ import { translate } from './i18n.js';
 import { MOTION_EASE_OUT_CUBIC, MOTION_EASE_OUT_QUAD, MOTION_FAST, MOTION_SLOW, animateIn, originFrom, play, stopMotion } from './sillybunny-motion.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
 import { HOME_STATE_CHANGED_EVENT, isHomeActive } from './sillybunny-home-state.js';
+import { initAndroidHostBridge } from './sillybunny-android-bridge.js';
 
 const SHEET_ID = 'sb-bottom-chat-sheet';
 const SHEET_TITLE_ID = 'sb-bottom-chat-sheet-title';
@@ -398,6 +399,7 @@ export function initializeMobileBottomBar() {
         return;
     }
     state.initialized = true;
+    initAndroidHostBridge();
     document.addEventListener(HOME_STATE_CHANGED_EVENT, syncBarShown);
 
     const bar = document.getElementById('sb-bottom-chat-bar');

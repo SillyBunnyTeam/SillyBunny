@@ -85,6 +85,8 @@ internal class WebShell(
     /** The OpenRouter origin whose sign-in may load in-app; device tests pass a fixture origin. */
     private val openRouter: Uri = WebNavigationPolicy.OPENROUTER_ORIGIN.toUri(),
     private val staticAssets: StaticAssetInterceptor? = StaticAssetInterceptor.forContext(appContext),
+    hostBridgePlatform: WebHostBridgePlatform = AndroidWebHostBridgePlatform,
+    private val hostImeSupported: () -> Boolean = WebHostInsets::isSupported,
 ) {
     private val appContext: Context = appContext.applicationContext
 
@@ -98,6 +100,20 @@ internal class WebShell(
 
     var canGoBack by mutableStateOf(false)
         private set
+
+    /** True when the loaded SillyBunny document has an open overlay/sheet/dialog/subpage Back can close. */
+    var hasWebBackTarget by mutableStateOf(false)
+        private set
+
+    /** True once the origin-pinned host bridge reported ready for the active SillyBunny document. */
+    var hostBridgeReady by mutableStateOf(false)
+        private set
+
+    private var inExternalSignIn by mutableStateOf(false)
+
+    /** True when the active app document consumes native host IME insets without resizing the WebView. */
+    val handlesHostImeInsets: Boolean
+        get() = hostBridgeReady && !inExternalSignIn && hostImeSupported()
 
     var fullscreen by mutableStateOf<FullscreenView?>(null)
         private set
@@ -141,6 +157,13 @@ internal class WebShell(
     /** Set when the frontend started the OpenRouter sign-in in-app; cleared once the app origin loads again. */
     @Volatile
     private var openRouterArmed = false
+
+    private val hostBridge = WebHostBridge(
+        appContext = this.appContext,
+        platform = hostBridgePlatform,
+        onBackTargetChanged = { hasWebBackTarget = it },
+        onReadyChanged = { hostBridgeReady = it },
+    )
 
     init {
         val provider = platform.currentWebViewPackage(this.appContext)
@@ -212,10 +235,13 @@ internal class WebShell(
         }
     }
 
-    /** Back: leaves fullscreen first, then WebView history. False when there was nothing to undo. */
+    /** Back: leaves fullscreen first, then closes one SillyBunny overlay, then WebView history. */
     fun onBack(): Boolean {
         if (fullscreen != null) {
             exitFullscreen()
+            return true
+        }
+        if (hasWebBackTarget && hostBridge.dispatchBack()) {
             return true
         }
         val view = webView ?: return false
@@ -226,6 +252,11 @@ internal class WebShell(
         }
         view.goBack()
         return true
+    }
+
+    /** Forwards native host IME overlap in CSS px to the active SillyBunny document (APK-4). */
+    fun updateHostImeInset(cssPx: Int) {
+        hostBridge.updateImeInset(cssPx)
     }
 
     fun exitFullscreen() {
@@ -341,6 +372,7 @@ internal class WebShell(
         configureSettings(view, appContext)
         view.webViewClient = ShellWebViewClient(app)
         view.webChromeClient = ShellChromeClient(app)
+        hostBridge.attach(view, app)
     }
 
     private fun teardownWebView() {
@@ -349,6 +381,8 @@ internal class WebShell(
         canGoBack = false
         clearHistoryOnFirstLoad = false
         openRouterArmed = false
+        inExternalSignIn = false
+        hostBridge.detach()
         dialog?.let {
             dialog = null
             it.complete(false)
@@ -428,6 +462,8 @@ internal class WebShell(
             val starts = WebNavigationPolicy.isAppUrl(page, app) && WebNavigationPolicy.isOpenRouterStart(url, openRouter, app)
             if (!inFlow && !starts) return null
             openRouterArmed = true
+            inExternalSignIn = true
+            hostBridge.onLeavingAppOrigin()
             // A new window for it opens in place, like one for the app origin.
             if (newWindow) view.loadUrl(url.toString())
             return newWindow
@@ -435,6 +471,7 @@ internal class WebShell(
         if (!inFlow) return null
         val target = WebNavigationPolicy.openRouterReturn(url, app) ?: return null
         openRouterArmed = false
+        inExternalSignIn = false
         // Not from inside shouldOverrideUrlLoading: the cancelled navigation ends first.
         handler.post { if (webView === view && !isReleased) view.loadUrl(target) }
         return true
@@ -556,8 +593,15 @@ internal class WebShell(
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (view !== webView) return
+            val uri = url?.toUri()
             // Back on the app origin: the OpenRouter sign-in is over, or was left.
-            if (view === webView && WebNavigationPolicy.isAppUrl(url?.toUri(), app)) openRouterArmed = false
+            if (WebNavigationPolicy.isAppUrl(uri, app)) {
+                openRouterArmed = false
+                inExternalSignIn = false
+            } else if (url != null && url != BLANK) {
+                hostBridge.onLeavingAppOrigin()
+            }
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -829,6 +873,8 @@ internal class WebShell(
         @SuppressLint("SetJavaScriptEnabled") // The frontend is a JavaScript app; only its exact origin loads.
         private fun configureSettings(view: WebView, appContext: Context) {
             view.setBackgroundColor(ContextCompat.getColor(appContext, R.color.libadwaita_view))
+            // Keep foreground rendering at full priority while still allowing reclaim when backgrounded (APK-5).
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
             view.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true

@@ -1,0 +1,238 @@
+package io.github.sillybunnyteam.sillybunny.web
+
+import android.content.Context
+import android.net.Uri
+import android.webkit.WebView
+import androidx.annotation.MainThread
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Receives text messages from the document-start host script; [reply] is document-bound. */
+internal fun interface HostBridgeListener {
+    fun onMessage(text: String, sourceOrigin: Uri, isMainFrame: Boolean, reply: (String) -> Unit)
+}
+
+/** Removes an installed [WebHostBridge] listener and document-start script. */
+internal fun interface InstalledHostBridge {
+    fun remove()
+}
+
+/** Seam around `WebViewCompat` so [WebHostBridge] and [WebShell] stay unit-testable under Robolectric. */
+internal interface WebHostBridgePlatform {
+    fun loadScript(context: Context): String
+
+    /**
+     * Registers the origin-pinned message listener and document-start script on [webView] for
+     * [origin] only. Returns null when the WebView provider lacks the required features or refuses them.
+     */
+    fun install(
+        webView: WebView,
+        origin: String,
+        script: String,
+        listener: HostBridgeListener,
+    ): InstalledHostBridge?
+}
+
+internal object AndroidWebHostBridgePlatform : WebHostBridgePlatform {
+    const val BRIDGE_NAME = "sillybunnyHost"
+    const val SCRIPT_ASSET = "web/shell-bridge.js"
+
+    @Volatile
+    private var cachedScript: String? = null
+
+    override fun loadScript(context: Context): String =
+        cachedScript ?: context.assets.open(SCRIPT_ASSET).bufferedReader().use { it.readText() }
+            .also { cachedScript = it }
+
+    override fun install(
+        webView: WebView,
+        origin: String,
+        script: String,
+        listener: HostBridgeListener,
+    ): InstalledHostBridge? {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            return null
+        }
+        val rules = setOf(origin)
+        try {
+            WebViewCompat.addWebMessageListener(webView, BRIDGE_NAME, rules) { _, message, sourceOrigin, isMainFrame, reply ->
+                if (message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+                val text = message.data ?: return@addWebMessageListener
+                listener.onMessage(text, sourceOrigin, isMainFrame) { payload -> reply.postMessage(payload) }
+            }
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: UnsupportedOperationException) {
+            return null
+        } catch (_: LinkageError) {
+            return null
+        }
+        val scriptHandle = try {
+            WebViewCompat.addDocumentStartJavaScript(webView, script, rules)
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: LinkageError) {
+            null
+        }
+        if (scriptHandle == null) {
+            runCatching { WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME) }
+            return null
+        }
+        return InstalledHostBridge {
+            runCatching { scriptHandle.remove() }
+            runCatching { WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME) }
+        }
+    }
+}
+
+/**
+ * Origin-pinned, zero-`addJavascriptInterface` host bridge between [WebShell] and SillyBunny's
+ * top-level web document (APK-3 Back gesture dismissal and APK-4 host IME keyboard insets).
+ *
+ * Security invariants:
+ * - Installed only for the exact app origin (`setOf(app.url)`).
+ * - Drops every message whose `isMainFrame` is false or whose `sourceOrigin` does not match [app].
+ * - Tracks per-document identity (`doc` from `ready` / `bye`) so stale messages from an unloading
+ *   document cannot overwrite state of a newly loaded document, and native -> web messages travel
+ *   strictly over the document-bound `JavaScriptReplyProxy` (never `evaluateJavascript`).
+ */
+@MainThread
+internal class WebHostBridge(
+    private val appContext: Context,
+    private val platform: WebHostBridgePlatform = AndroidWebHostBridgePlatform,
+    private val onBackTargetChanged: (Boolean) -> Unit,
+    private val onReadyChanged: (Boolean) -> Unit,
+) {
+    private var app: AppOrigin? = null
+    private var installed: InstalledHostBridge? = null
+    private var activeDoc: String? = null
+    private var replyProxy: ((String) -> Unit)? = null
+    private var hasBackTarget = false
+    private var ready = false
+    private var lastImeInsetPx = 0
+    private var lastDeliveredImeInsetPx: Int? = null
+
+    fun attach(webView: WebView, app: AppOrigin) {
+        detach()
+        this.app = app
+        val script = try {
+            platform.loadScript(appContext)
+        } catch (_: Exception) {
+            return
+        }
+        installed = platform.install(webView, app.url, script, ::onMessage)
+    }
+
+    /** Clears active document state immediately when the main frame navigates to a non-app origin. */
+    fun onLeavingAppOrigin() {
+        activeDoc = null
+        replyProxy = null
+        lastDeliveredImeInsetPx = null
+        setBackTarget(false)
+        setReady(false)
+    }
+
+    /** Sends a single Back gesture request to the active app document; false if nothing is open or ready. */
+    fun dispatchBack(): Boolean {
+        val reply = replyProxy
+        if (!hasBackTarget || reply == null) {
+            setBackTarget(false)
+            return false
+        }
+        reply(BACK_MESSAGE)
+        return true
+    }
+
+    /** Forwards the current host IME bottom overlap in CSS px to the active app document. */
+    fun updateImeInset(cssPx: Int) {
+        val clamped = cssPx.coerceIn(0, MAX_INSET_PX)
+        lastImeInsetPx = clamped
+        deliverImeInsetIfReady(force = false)
+    }
+
+    fun detach() {
+        installed?.remove()
+        installed = null
+        app = null
+        activeDoc = null
+        replyProxy = null
+        lastDeliveredImeInsetPx = null
+        setBackTarget(false)
+        setReady(false)
+    }
+
+    private fun onMessage(text: String, sourceOrigin: Uri, isMainFrame: Boolean, reply: (String) -> Unit) {
+        val currentApp = app ?: return
+        if (!isMainFrame || !WebNavigationPolicy.isAppUrl(sourceOrigin, currentApp)) return
+        if (text.length > MAX_MESSAGE_CHARS) return
+        val json = try {
+            JSONObject(text)
+        } catch (_: JSONException) {
+            return
+        }
+        val doc = json.optString("doc").takeIf { it.isNotEmpty() && it.length <= MAX_DOC_CHARS } ?: return
+        when (json.optString("t")) {
+            "ready" -> {
+                activeDoc = doc
+                replyProxy = reply
+                lastDeliveredImeInsetPx = null
+                setBackTarget(false)
+                setReady(true)
+                if (lastImeInsetPx > 0) {
+                    deliverImeInsetIfReady(force = true)
+                }
+            }
+            "bye" -> {
+                if (doc == activeDoc) {
+                    onLeavingAppOrigin()
+                }
+            }
+            "backState" -> {
+                if (doc != activeDoc) return
+                if (json.has("canDismiss") && json.opt("canDismiss") is Boolean) {
+                    setBackTarget(json.optBoolean("canDismiss"))
+                }
+            }
+            "backResult" -> {
+                if (doc != activeDoc) return
+                if (json.has("handled") && json.opt("handled") == false) {
+                    setBackTarget(false)
+                }
+            }
+        }
+    }
+
+    private fun deliverImeInsetIfReady(force: Boolean) {
+        val reply = replyProxy ?: return
+        if (!ready) return
+        if (!force && lastDeliveredImeInsetPx == lastImeInsetPx) return
+        lastDeliveredImeInsetPx = lastImeInsetPx
+        reply("""{"t":"imeInset","px":$lastImeInsetPx}""")
+    }
+
+    private fun setBackTarget(value: Boolean) {
+        if (hasBackTarget == value) return
+        hasBackTarget = value
+        onBackTargetChanged(value)
+    }
+
+    private fun setReady(value: Boolean) {
+        if (ready == value) return
+        ready = value
+        onReadyChanged(value)
+    }
+
+    private companion object {
+        const val MAX_MESSAGE_CHARS = 1024
+        const val MAX_DOC_CHARS = 64
+        const val MAX_INSET_PX = 4096
+        const val BACK_MESSAGE = """{"t":"back"}"""
+    }
+}

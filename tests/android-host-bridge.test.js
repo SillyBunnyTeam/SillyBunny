@@ -1,0 +1,557 @@
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+import {
+    ANDROID_HOST_SYMBOL,
+    BACK_STATE_DIRTY_EVENT,
+    handleBackGesture,
+    hasBackTarget,
+    initAndroidHostBridge,
+    resolveTopmostBackTarget,
+} from '../public/scripts/sillybunny-android-bridge.js';
+import {
+    HOST_KEYBOARD_INSET_EVENT,
+    createViewportCoordinator,
+    getHostKeyboardInset,
+    readViewportSnapshot,
+    resetDefaultViewportCoordinator,
+    setHostKeyboardInset,
+    subscribeViewport,
+} from '../public/scripts/viewport-coordinator.js';
+import { keyboardInset as toastKeyboardInset } from '../public/scripts/sillybunny-toast-placement.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const shellBridgeSource = readFileSync(path.join(repoRoot, 'android', 'app', 'src', 'main', 'assets', 'web', 'shell-bridge.js'), 'utf8');
+
+function createStyleStore() {
+    const props = new Map();
+    return {
+        getPropertyValue: name => props.get(name) ?? '',
+        setProperty: (name, value) => props.set(name, String(value)),
+        removeProperty: name => props.delete(name),
+    };
+}
+
+function createFakeElement({
+    tagName = 'DIV',
+    id = '',
+    classes = [],
+    attrs = {},
+    hidden = false,
+    inert = false,
+    connected = true,
+    children = [],
+    parent = null,
+    onClick = null,
+} = {}) {
+    const classSet = new Set(classes);
+    const attrMap = new Map(Object.entries(attrs));
+    const listeners = new Map();
+    const el = {
+        tagName: tagName.toUpperCase(),
+        id,
+        hidden,
+        inert,
+        isConnected: connected,
+        parentElement: parent,
+        children: [...children],
+        style: createStyleStore(),
+        classList: {
+            contains: name => classSet.has(name),
+            add: name => classSet.add(name),
+            remove: name => classSet.delete(name),
+        },
+        hasAttribute: name => attrMap.has(name) || (name === 'hidden' && el.hidden) || (name === 'inert' && el.inert),
+        getAttribute: name => attrMap.get(name) ?? null,
+        setAttribute: (name, val) => attrMap.set(name, String(val)),
+        removeAttribute: name => attrMap.delete(name),
+        addEventListener(type, fn) {
+            if (!listeners.has(type)) listeners.set(type, []);
+            listeners.get(type).push(fn);
+        },
+        dispatchEvent(event) {
+            event.target = el;
+            for (const fn of listeners.get(event.type) ?? []) {
+                fn(event);
+            }
+            return !event.defaultPrevented;
+        },
+        click() {
+            onClick?.(el);
+        },
+        closest(selector) {
+            const parts = selector.split(',').map(s => s.trim());
+            let cur = el;
+            while (cur) {
+                for (const part of parts) {
+                    if (part === '[hidden]' && cur.hidden) return cur;
+                    if (part === '[inert]' && cur.inert) return cur;
+                    if (part === '[aria-hidden="true"]' && cur.getAttribute('aria-hidden') === 'true') return cur;
+                    if (part.startsWith('.') && cur.classList.contains(part.slice(1))) return cur;
+                }
+                cur = cur.parentElement;
+            }
+            return null;
+        },
+        getClientRects: () => (el.hidden ? [] : [{ width: 100, height: 100 }]),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+    };
+    for (const child of el.children) {
+        child.parentElement = el;
+    }
+    return el;
+}
+
+class FakeEvent {
+    constructor(type, init = {}) {
+        this.type = type;
+        this.cancelable = Boolean(init.cancelable);
+        this.bubbles = Boolean(init.bubbles);
+        this.key = init.key;
+        this.code = init.code;
+        this.detail = init.detail;
+        this.defaultPrevented = false;
+    }
+    preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
+    }
+}
+
+describe('Android WebView document-start shell-bridge.js (APK-3 / APK-4)', () => {
+    function runBridgeScript({ isSubframe = false } = {}) {
+        const posted = [];
+        const windowListeners = new Map();
+        const bridgeListeners = [];
+        const style = createStyleStore();
+        const bridge = {
+            postMessage: msg => posted.push(JSON.parse(msg)),
+            addEventListener: (type, fn) => {
+                if (type === 'message') bridgeListeners.push(fn);
+            },
+        };
+        const sandbox = {
+            sillybunnyHost: bridge,
+            document: { documentElement: { style } },
+            crypto: {
+                getRandomValues: arr => arr.fill(0xab),
+            },
+            Event: FakeEvent,
+            CustomEvent: FakeEvent,
+            addEventListener: (type, fn) => {
+                if (!windowListeners.has(type)) windowListeners.set(type, []);
+                windowListeners.get(type).push(fn);
+            },
+            dispatchEvent: (event) => {
+                for (const fn of windowListeners.get(event.type) ?? []) fn(event);
+            },
+        };
+        sandbox.window = sandbox;
+        sandbox.globalThis = sandbox;
+        sandbox.top = isSubframe ? {} : sandbox;
+        vm.runInNewContext(shellBridgeSource, sandbox);
+        return {
+            sandbox,
+            posted,
+            style,
+            windowListeners,
+            sendFromNative: obj => bridgeListeners.forEach(fn => fn({ data: JSON.stringify(obj) })),
+        };
+    }
+
+    test('deletes global bridge handle, exposes frozen symbol API, posts ready/bye, and dedups backState', () => {
+        const { sandbox, posted, windowListeners } = runBridgeScript();
+        expect('sillybunnyHost' in sandbox).toBe(false);
+        const host = sandbox[ANDROID_HOST_SYMBOL];
+        expect(host).toBeDefined();
+        expect(Object.isFrozen(host)).toBe(true);
+        expect(posted).toEqual([{ t: 'ready', doc: 'ab'.repeat(16) }]);
+
+        host.reportBackState(true);
+        host.reportBackState(true);
+        host.reportBackState(false);
+        expect(posted.slice(1)).toEqual([
+            { t: 'backState', canDismiss: true, doc: 'ab'.repeat(16) },
+            { t: 'backState', canDismiss: false, doc: 'ab'.repeat(16) },
+        ]);
+
+        for (const fn of windowListeners.get('pagehide') ?? []) fn(new FakeEvent('pagehide'));
+        expect(posted.at(-1)).toEqual({ t: 'bye', doc: 'ab'.repeat(16) });
+    });
+
+    test('does nothing in subframes', () => {
+        const { sandbox, posted } = runBridgeScript({ isSubframe: true });
+        expect(sandbox[ANDROID_HOST_SYMBOL]).toBeUndefined();
+        expect(posted).toEqual([]);
+    });
+
+    test('dispatches native back requests and applies clamped host IME insets', () => {
+        const { sandbox, posted, style, windowListeners, sendFromNative } = runBridgeScript();
+        const host = sandbox[ANDROID_HOST_SYMBOL];
+
+        // Without handler, reports handled=false.
+        sendFromNative({ t: 'back' });
+        expect(posted.at(-1)).toEqual({ t: 'backResult', handled: false, doc: 'ab'.repeat(16) });
+
+        // With handler returning true, reports handled=true.
+        const onBack = jest.fn(() => true);
+        host.onBack(onBack);
+        sendFromNative({ t: 'back' });
+        expect(onBack).toHaveBeenCalledTimes(1);
+        expect(posted.at(-1)).toEqual({ t: 'backResult', handled: true, doc: 'ab'.repeat(16) });
+
+        // Native IME inset updates CSS var, listeners, and CustomEvent.
+        const received = [];
+        const events = [];
+        windowListeners.set(HOST_KEYBOARD_INSET_EVENT, [e => events.push(e.detail.insetPx)]);
+        host.onKeyboardInset(px => received.push(px));
+
+        sendFromNative({ t: 'imeInset', px: 288.4 });
+        expect(style.getPropertyValue('--sb-keyboard-inset')).toBe('288px');
+        expect(host.getKeyboardInset()).toBe(288);
+        expect(received).toEqual([288]);
+        expect(events).toEqual([288]);
+
+        // Clamps negative and extreme values.
+        sendFromNative({ t: 'imeInset', px: -20 });
+        expect(style.getPropertyValue('--sb-keyboard-inset')).toBe('0px');
+        expect(host.getKeyboardInset()).toBe(0);
+    });
+});
+
+describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
+    function makeMockDoc({
+        dialogs = [],
+        popups = [],
+        universalSearch = null,
+        sidePanels = [],
+        floatingDrawers = [],
+        settingsPage = null,
+        settingsSubpages = [],
+        settingsListEditors = [],
+        settingsSearchRow = null,
+        settingsSearchToggle = null,
+        settingsBackBtn = null,
+        settingsCloseBtn = null,
+        pageListEditors = [],
+        openChatSearch = null,
+        chatSearchToggle = null,
+    } = {}) {
+        const docListeners = new Map();
+        const byId = new Map();
+        if (universalSearch) byId.set('sb-universal-search', universalSearch);
+        if (settingsPage) byId.set('sb-settings-page', settingsPage);
+        if (settingsSearchRow) byId.set('sb-settings-sidebar-search-row', settingsSearchRow);
+        if (settingsSearchToggle) byId.set('sb-settings-search-toggle', settingsSearchToggle);
+        if (settingsBackBtn) byId.set('sb-settings-back', settingsBackBtn);
+        if (settingsCloseBtn) byId.set('sb-settings-close', settingsCloseBtn);
+
+        if (settingsPage) {
+            settingsPage.querySelectorAll = selector => {
+                if (selector.includes('sb-subpage--open')) return settingsSubpages;
+                if (selector.includes('sb-list-editor')) return settingsListEditors;
+                return [];
+            };
+        }
+
+        const doc = {
+            defaultView: {
+                Event: FakeEvent,
+                KeyboardEvent: FakeEvent,
+                getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+            },
+            body: createFakeElement({ tagName: 'BODY' }),
+            documentElement: createFakeElement({ tagName: 'HTML' }),
+            getElementById: id => byId.get(id) ?? null,
+            querySelector: selector => {
+                if (selector === '.sb-bottom-chat-search-open') return openChatSearch;
+                if (selector === '.sb-bottom-chat-search-toggle') return chatSearchToggle;
+                return null;
+            },
+            querySelectorAll: selector => {
+                if (selector.startsWith('dialog[open]')) return dialogs;
+                if (selector.includes('.sb-picker-sheet')) return popups;
+                if (selector.includes('.sb-side-panel')) return sidePanels;
+                if (selector.includes('.drawer-content.openDrawer')) return floatingDrawers;
+                if (selector.includes('.sb-list-editor')) return pageListEditors;
+                return [];
+            },
+            addEventListener: (type, fn) => {
+                if (!docListeners.has(type)) docListeners.set(type, []);
+                docListeners.get(type).push(fn);
+            },
+            removeEventListener: () => {},
+            dispatchEvent: event => {
+                for (const fn of docListeners.get(event.type) ?? []) fn(event);
+                return !event.defaultPrevented;
+            },
+        };
+        return doc;
+    }
+
+    test('returns false when no overlay or subview is open', () => {
+        const doc = makeMockDoc();
+        expect(hasBackTarget(doc)).toBe(false);
+        expect(handleBackGesture(doc)).toBe(false);
+    });
+
+    test('dismisses overlays in exact single-surface priority order', () => {
+        const calls = [];
+        const popup = createFakeElement({ classes: ['sb-picker-sheet'] });
+        popup.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                calls.push('popup');
+                popup.hidden = true;
+            }
+        });
+
+        const dialog = createFakeElement({ tagName: 'DIALOG', attrs: { open: '' } });
+        dialog.querySelectorAll = selector => (selector.includes('.sb-picker-sheet') ? [popup] : []);
+        dialog.addEventListener('cancel', e => {
+            e.preventDefault();
+            calls.push('dialog');
+            dialog.removeAttribute('open');
+            dialog.hidden = true;
+        });
+
+        const universalSearch = createFakeElement({ id: 'sb-universal-search', classes: ['is-open'] });
+        const sidePanelClose = createFakeElement({
+            tagName: 'BUTTON',
+            classes: ['sb-side-panel__close'],
+            onClick: () => {
+                calls.push('side-panel');
+                sidePanel.hidden = true;
+            },
+        });
+        const sidePanel = createFakeElement({ classes: ['sb-side-panel'] });
+        sidePanel.querySelector = s => (s === '.sb-side-panel__close' ? sidePanelClose : null);
+
+        const subpageBack = createFakeElement({
+            tagName: 'BUTTON',
+            classes: ['sb-subpage-back'],
+            onClick: () => {
+                calls.push('settings-subpage');
+                subpage.classList.remove('sb-subpage--open');
+                subpage.hidden = true;
+            },
+        });
+        const subpage = createFakeElement({ classes: ['sb-subpage', 'sb-subpage--open'] });
+        subpage.querySelector = s => (s === '.sb-subpage-back' ? subpageBack : null);
+
+        const settingsBackBtn = createFakeElement({
+            id: 'sb-settings-back',
+            tagName: 'BUTTON',
+            onClick: () => {
+                calls.push('settings-mobile-content');
+                settingsPage.classList.remove('sb-settings-page--content');
+                settingsBackBtn.hidden = true;
+            },
+        });
+        const settingsCloseBtn = createFakeElement({
+            id: 'sb-settings-close',
+            tagName: 'BUTTON',
+            onClick: () => {
+                calls.push('settings-page');
+                settingsPage.hidden = true;
+            },
+        });
+        const settingsPage = createFakeElement({
+            id: 'sb-settings-page',
+            classes: ['sb-settings-page--content'],
+        });
+
+        const doc = makeMockDoc({
+            dialogs: [dialog],
+            popups: [popup],
+            universalSearch,
+            sidePanels: [sidePanel],
+            settingsPage,
+            settingsSubpages: [subpage],
+            settingsBackBtn,
+            settingsCloseBtn,
+        });
+        doc.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && universalSearch.classList.contains('is-open')) {
+                calls.push('universal-search');
+                universalSearch.classList.remove('is-open');
+                universalSearch.hidden = true;
+            }
+        });
+
+        // Step through one Back swipe per layer:
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('popup-layer');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('dialog');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('universal-search');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('side-panel');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-subpage');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-mobile-content');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-page');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(hasBackTarget(doc)).toBe(false);
+        expect(handleBackGesture(doc)).toBe(false);
+        expect(calls).toEqual([
+            'popup',
+            'dialog',
+            'universal-search',
+            'side-panel',
+            'settings-subpage',
+            'settings-mobile-content',
+            'settings-page',
+        ]);
+    });
+
+    test('initAndroidHostBridge binds host callbacks and syncs state on dirty events', () => {
+        const reportedStates = [];
+        let registeredBack = null;
+        let registeredInset = null;
+        const insetUpdates = [];
+        const popup = createFakeElement({ classes: ['sb-action-sheet'], hidden: true });
+        popup.addEventListener('keydown', e => {
+            if (e.key === 'Escape') popup.hidden = true;
+        });
+        const doc = makeMockDoc({ popups: [popup] });
+        const win = {};
+        const fakeHost = {
+            reportBackState: val => reportedStates.push(val),
+            onBack: fn => {
+                registeredBack = fn;
+                return () => { registeredBack = null; };
+            },
+            getKeyboardInset: () => 240,
+            onKeyboardInset: fn => {
+                registeredInset = fn;
+                return () => { registeredInset = null; };
+            },
+        };
+
+        const controller = initAndroidHostBridge({
+            win,
+            doc,
+            host: fakeHost,
+            onKeyboardInset: px => insetUpdates.push(px),
+        });
+
+        expect(win.SillyBunnyShell).toBeDefined();
+        expect(reportedStates).toEqual([false]);
+        expect(insetUpdates).toEqual([240]);
+
+        popup.hidden = false;
+        doc.dispatchEvent(new FakeEvent(BACK_STATE_DIRTY_EVENT));
+        expect(reportedStates.at(-1)).toBe(true);
+
+        expect(registeredBack()).toBe(true);
+        expect(popup.hidden).toBe(true);
+        expect(reportedStates.at(-1)).toBe(false);
+
+        registeredInset(300);
+        expect(insetUpdates).toEqual([240, 300]);
+
+        controller.dispose();
+        expect(registeredBack).toBeNull();
+        expect(registeredInset).toBeNull();
+    });
+});
+
+describe('APK-4 host IME insets across ViewportCoordinator and Toast placement', () => {
+    afterEach(() => {
+        resetDefaultViewportCoordinator();
+    });
+
+    test('ViewportCoordinator folds host keyboard inset into height without double-counting visualViewport', () => {
+        const fakeWin = { innerWidth: 412, innerHeight: 915, visualViewport: { width: 412, height: 915, offsetTop: 0, offsetLeft: 0, scale: 1 } };
+        const fakeDoc = { documentElement: { clientWidth: 412, clientHeight: 915, style: createStyleStore() } };
+
+        // Baseline: zero host inset keeps height = 915.
+        expect(readViewportSnapshot({ win: fakeWin, doc: fakeDoc })).toMatchObject({ height: 915, keyboardInset: 0 });
+
+        // Constant-size Android WebView: visualViewport stays 915 while host IME inset = 300.
+        setHostKeyboardInset(300, { doc: fakeDoc });
+        expect(getHostKeyboardInset()).toBe(300);
+        expect(fakeDoc.documentElement.style.getPropertyValue('--sb-keyboard-inset')).toBe('300px');
+        expect(readViewportSnapshot({ win: fakeWin, doc: fakeDoc })).toMatchObject({ height: 615, keyboardInset: 300 });
+
+        // If Chromium ALSO shrunk visualViewport.height to 615, height stays 615 (zero double-counting).
+        fakeWin.visualViewport.height = 615;
+        expect(readViewportSnapshot({ win: fakeWin, doc: fakeDoc })).toMatchObject({ height: 615, keyboardInset: 300 });
+
+        // Resetting host inset to 0 restores full height.
+        fakeWin.visualViewport.height = 915;
+        setHostKeyboardInset(0, { doc: fakeDoc });
+        expect(readViewportSnapshot({ win: fakeWin, doc: fakeDoc })).toMatchObject({ height: 915, keyboardInset: 0 });
+    });
+
+    test('setHostKeyboardInset dispatches host-ime event to ViewportCoordinator subscribers', () => {
+        const frames = [];
+        const coordinator = createViewportCoordinator({
+            win: { innerWidth: 400, innerHeight: 800, addEventListener: () => {}, removeEventListener: () => {} },
+            doc: { documentElement: { clientWidth: 400, clientHeight: 800 } },
+            visualViewport: { width: 400, height: 800, offsetTop: 0, offsetLeft: 0, scale: 1, addEventListener: () => {}, removeEventListener: () => {} },
+            requestAnimationFrameRef: cb => { frames.push(cb); return frames.length; },
+            cancelAnimationFrameRef: () => {},
+        });
+        const received = [];
+        coordinator.subscribe((snapshot, meta) => {
+            received.push({ height: snapshot.height, keyboardInset: snapshot.keyboardInset, hasHostIme: meta.types.has('host-ime') });
+        }, { sources: ['visualViewport'] });
+
+        setHostKeyboardInset(250, { doc: { documentElement: { style: createStyleStore() } } });
+        coordinator.notifyHostKeyboardInset(250);
+        expect(frames).toHaveLength(1);
+        frames[0](0);
+        expect(received).toEqual([{ height: 550, keyboardInset: 250, hasHostIme: true }]);
+        coordinator.dispose();
+    });
+
+    test('toast keyboardInset honors host keyboard inset even when visualViewport stays full height', () => {
+        const fullViewport = { height: 915, offsetTop: 0 };
+        expect(toastKeyboardInset(fullViewport, 915, 0)).toBe(0);
+        expect(toastKeyboardInset(fullViewport, 915, 280)).toBe(280);
+        // Never double-counts when visualViewport already shrank.
+        expect(toastKeyboardInset({ height: 635, offsetTop: 0 }, 915, 280)).toBe(280);
+        // Works with setHostKeyboardInset default parameter too.
+        setHostKeyboardInset(310, { doc: { documentElement: { style: createStyleStore() } } });
+        expect(toastKeyboardInset(fullViewport, 915)).toBe(310);
+        expect(subscribeViewport).toBeDefined();
+    });
+
+    test('initAndroidHostBridge merges onto win.SillyBunnyShell without clobbering or freezing existing methods', () => {
+        const openTab = jest.fn();
+        const win = { SillyBunnyShell: { openTab } };
+        const doc = {
+            defaultView: {},
+            body: createFakeElement({ tagName: 'BODY' }),
+            documentElement: createFakeElement({ tagName: 'HTML' }),
+            getElementById: () => null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        };
+
+        const controller = initAndroidHostBridge({ win, doc, host: null });
+        expect(win.SillyBunnyShell.openTab).toBe(openTab);
+        expect(typeof win.SillyBunnyShell.hasBackTarget).toBe('function');
+        expect(typeof win.SillyBunnyShell.handleBackGesture).toBe('function');
+        expect(Object.isExtensible(win.SillyBunnyShell)).toBe(true);
+        // Must still allow sillybunny-tabs.js to attach further methods later.
+        win.SillyBunnyShell.openGlobalSearch = () => {};
+        expect(typeof win.SillyBunnyShell.openGlobalSearch).toBe('function');
+        controller.dispose();
+    });
+});

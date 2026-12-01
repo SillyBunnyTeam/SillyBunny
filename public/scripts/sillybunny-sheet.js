@@ -69,6 +69,7 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         }
         sheet.hidden = false;
         backdrop.hidden = false;
+        document.dispatchEvent(new Event('sb-host-back-state-dirty'));
         // AdwBottomSheet: rises from the bottom edge over a fading scrim.
         animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
         animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
@@ -141,6 +142,7 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         };
         exit(sheet, [{ transform: sheetFrom }, { transform: 'translateY(100%)' }], () => {
             sheet.hidden = true;
+            document.dispatchEvent(new Event('sb-host-back-state-dirty'));
         }, sheetDisplay, 'transform');
         exit(backdrop, [{ opacity: backdropFrom }, { opacity: 0 }], () => {
             backdrop.hidden = true;

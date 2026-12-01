@@ -55,7 +55,8 @@ class WebShellTest {
     private fun shell(
         policy: WebPermissionPolicy = WebPermissionPolicy.DEFAULT,
         openRouter: Uri = Uri.parse(WebNavigationPolicy.OPENROUTER_ORIGIN),
-    ): WebShell = WebShell(context, platform, policy, { now }, openRouter).also { shells += it }
+        hostBridgePlatform: WebHostBridgePlatform = AndroidWebHostBridgePlatform,
+    ): WebShell = WebShell(context, platform, policy, { now }, openRouter, hostBridgePlatform = hostBridgePlatform).also { shells += it }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -63,8 +64,9 @@ class WebShellTest {
     private fun loaded(
         policy: WebPermissionPolicy = WebPermissionPolicy.DEFAULT,
         openRouter: Uri = Uri.parse(WebNavigationPolicy.OPENROUTER_ORIGIN),
+        hostBridgePlatform: WebHostBridgePlatform = AndroidWebHostBridgePlatform,
     ): WebShell {
-        val shell = shell(policy, openRouter)
+        val shell = shell(policy, openRouter, hostBridgePlatform)
         shell.bind(session, address, chooser, downloads)
         platform.cookies.last().done(true)
         return shell
@@ -143,6 +145,9 @@ class WebShellTest {
         assertNotNull(view.chrome)
         // The shell never takes the download hooks; WebDownloads owns them.
         assertNull(shadowOf(view).downloadListener)
+        // APK-5: foreground renderer stays at IMPORTANT priority while waiving when backgrounded.
+        assertEquals(WebView.RENDERER_PRIORITY_IMPORTANT, view.recordedRendererPriority)
+        assertEquals(true, view.recordedWaivedWhenNotVisible)
     }
 
     @Test
@@ -536,6 +541,60 @@ class WebShellTest {
         // History is used up, so Back goes to the system.
         assertFalse(shell.onBack())
         assertFalse(shell.canGoBack)
+    }
+
+    @Test
+    fun backPrioritizesFullscreenThenWebOverlayThenHistoryAndResetsOnExternalOrigin() {
+        var capturedListener: HostBridgeListener? = null
+        val hostPlatform = object : WebHostBridgePlatform {
+            override fun loadScript(context: Context): String = "// bridge"
+            override fun install(
+                webView: WebView,
+                origin: String,
+                script: String,
+                listener: HostBridgeListener,
+            ): InstalledHostBridge {
+                capturedListener = listener
+                return InstalledHostBridge { capturedListener = null }
+            }
+        }
+        val shell = loaded(hostBridgePlatform = hostPlatform)
+        val view = platform.views.single()
+        val replies = mutableListOf<String>()
+        val originUri = Uri.parse(origin)
+
+        assertFalse(shell.handlesHostImeInsets)
+        requireNotNull(capturedListener).onMessage("""{"t":"ready","doc":"d1"}""", originUri, true, replies::add)
+        assertTrue(shell.hostBridgeReady)
+        assertEquals(WebHostInsets.isSupported(), shell.handlesHostImeInsets)
+
+        // Open fullscreen + web overlay + history entry.
+        var hidden = 0
+        view.chrome.onShowCustomView(View(context), WebChromeClient.CustomViewCallback { hidden++ })
+        requireNotNull(capturedListener).onMessage("""{"t":"backState","doc":"d1","canDismiss":true}""", originUri, true, replies::add)
+        shadowOf(view).pushEntryToHistory("$origin/")
+        shadowOf(view).pushEntryToHistory("$origin/page2")
+
+        // 1. Fullscreen wins first.
+        assertTrue(shell.onBack())
+        assertEquals(1, hidden)
+        assertTrue(replies.isEmpty())
+
+        // 2. Web overlay wins before history.
+        assertTrue(shell.onBack())
+        assertEquals(listOf("""{"t":"back"}"""), replies)
+        assertEquals(0, shadowOf(view).goBackInvocations)
+
+        // Page reports no remaining overlay -> history runs next.
+        requireNotNull(capturedListener).onMessage("""{"t":"backState","doc":"d1","canDismiss":false}""", originUri, true, replies::add)
+        assertFalse(shell.hasWebBackTarget)
+        assertTrue(shell.onBack())
+        assertEquals(1, shadowOf(view).goBackInvocations)
+
+        // Navigating to OpenRouter clears host bridge readiness so WebScreen falls back to safeDrawing.
+        view.client.onPageStarted(view, "https://openrouter.ai/auth", null)
+        assertFalse(shell.handlesHostImeInsets)
+        assertFalse(shell.hasWebBackTarget)
     }
 
     @Test

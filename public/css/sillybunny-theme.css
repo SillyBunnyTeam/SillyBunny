@@ -4906,7 +4906,7 @@ body.reduced-motion #extensionsMenu {
 @media screen and (max-width: 768px), screen and (max-height: 360px) {
     :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] {
         position: fixed !important;
-        inset: auto 0 0 0 !important;
+        inset: auto 0 var(--sb-keyboard-inset, 0px) 0 !important;
         margin: 0 !important;
         transform: none !important;
         border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
@@ -4915,7 +4915,7 @@ body.reduced-motion #extensionsMenu {
         box-sizing: border-box;
         inline-size: auto;
         max-inline-size: none;
-        max-block-size: min(80dvh, 40rem);
+        max-block-size: min(80dvh, calc(100dvh - var(--sb-keyboard-inset, 0px) - 24px), 40rem);
         padding: 6px 6px calc(12px + env(safe-area-inset-bottom, 0px));
         overflow-y: auto;
         /* The handle's cover strip reaches past the handle on both sides and the sheet must not scroll sideways to it. */

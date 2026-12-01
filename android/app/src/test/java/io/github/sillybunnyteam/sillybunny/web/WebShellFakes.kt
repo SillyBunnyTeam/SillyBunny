@@ -64,9 +64,18 @@ internal class FakeWebShellPlatform(private val log: EventLog) : WebShellPlatfor
 }
 
 internal class RecordingWebView(context: Context, private val name: String, private val log: EventLog) : WebView(context) {
+    var recordedRendererPriority: Int? = null
+    var recordedWaivedWhenNotVisible: Boolean? = null
+
     override fun loadUrl(url: String) {
         log += "load $name $url"
         super.loadUrl(url)
+    }
+
+    override fun setRendererPriorityPolicy(rendererRequestedPriority: Int, waivedWhenNotVisible: Boolean) {
+        recordedRendererPriority = rendererRequestedPriority
+        recordedWaivedWhenNotVisible = waivedWhenNotVisible
+        super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
     }
 
     override fun destroy() {

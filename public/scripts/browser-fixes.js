@@ -1,7 +1,7 @@
 import { getParsedUA, isMobile } from './RossAscends-mods.js';
 import { createMobileDocumentPanTouchStart, shouldBlockMobileDocumentPan } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
-import { subscribeViewport } from './viewport-coordinator.js'; // SillyBunny: share a single rAF-batched viewport listener across shell modules.
+import { getHostKeyboardInset, subscribeViewport } from './viewport-coordinator.js'; // SillyBunny: share a single rAF-batched viewport listener and Android host IME inset across shell modules.
 
 const isFirefox = () => /firefox/i.test(navigator.userAgent);
 
@@ -128,21 +128,30 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
     const wouldResetHideFocusedEditable = () => {
         const viewport = window.visualViewport;
         const activeElement = document.activeElement;
+        const hostInset = getHostKeyboardInset();
 
-        if (!viewport || !(activeElement instanceof HTMLElement)) {
+        if ((!viewport && hostInset <= 0) || !(activeElement instanceof HTMLElement)) {
             return false;
         }
 
-        if ((window.innerHeight || 0) - viewport.height <= 80 && viewport.offsetTop <= 2) {
+        // SillyBunny: account for native Android host IME insets when the WebView stays constant-size.
+        const layoutHeight = window.innerHeight || 0;
+        const visualTop = viewport?.offsetTop || 0;
+        const baseHeight = viewport?.height || layoutHeight;
+        const visibleHeight = hostInset > 0
+            ? Math.min(baseHeight, Math.max(0, layoutHeight - hostInset - visualTop))
+            : baseHeight;
+
+        if (layoutHeight - visibleHeight <= 80 && visualTop <= 2) {
             return false;
         }
 
         // Resetting shifts client rects down by the removed scroll and leaves
-        // [0, viewport.height] visible. The margin stays under the clearance
+        // [0, visibleHeight] visible. The margin stays under the clearance
         // syncMobileFocusedInputScroll parks fields at, so a field that machinery
         // already revealed reads as visible and the reset still runs.
         const scrollTop = Math.max(window.scrollY || 0, document.scrollingElement?.scrollTop || 0);
-        return activeElement.getBoundingClientRect().bottom + scrollTop > viewport.height - 8;
+        return activeElement.getBoundingClientRect().bottom + scrollTop > visibleHeight - 8;
     };
 
     const shouldSuspendDocumentScrollReset = () => suspendWhileEditing
@@ -375,6 +384,12 @@ function applyBrowserFixes() {
             if (meta?.types?.has('orientationchange')) {
                 updateViewportBaseline();
                 applyPositionFix({ force: true });
+                return;
+            }
+
+            // SillyBunny: Android APK native IME animations keep the WebView constant-size and never need a root position: fixed flash.
+            if (meta?.types?.has('host-ime')) {
+                lastViewportHeight = Math.round(snapshot?.height ?? viewport?.height ?? window.innerHeight ?? 0);
                 return;
             }
 
