@@ -3552,6 +3552,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-28, PR #1064 review: markers on upstream-identical lines removed, empty config handled, live Bun and Node.js probes. |
 | Owner | Server runtime and security integrator. |
 
+### `public/scripts/utils.js` - `runAfterAnimation()` waits for the control's own `animationend`
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/utils.js`. |
+| Area | Popup opening and exit: `Popup.show()` and `Popup.#hide()` in `public/scripts/popup.js` call `runAfterAnimation()` on the `<dialog>`. |
+| Divergence reason | Upstream resolves on any `animationend` that reaches the control, and the event bubbles. A descendant whose animation ended first (the Extensions manager's delayed spinner reveal, a 0 s animation after a 200 ms delay) ended the dialog's opening phase early: `opening` was removed and `onOpen` ran while the dialog's own 472 ms animation was still running. WebKit starts animation clocks while `showModal()` computes style, so it showed this at the first frame. |
+| Target seam | `runAfterAnimation()` in `public/scripts/utils.js`; no SillyBunny module owns the function because every popup goes through it. |
+| Adapter shape | The `animationend` listener ignores events whose `target` is not the control, removes itself and clears the 500 ms fallback timer when the wait ends, and keeps the fallback. A `::backdrop` animation still counts, because its event targets the dialog. The only callers are the two in `public/scripts/popup.js`, and both pass the dialog. |
+| Protecting tests | `tests/unit/run-after-animation.test.js`; `tests/utility-dialog-first-paint.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
+| Validation | 2026-11-30: the unit test fails on the unguarded listener and passes with the guard; the two first-paint specs in the WebKit, Chromium and Firefox configs; `npm run lint`, `npm run lint --prefix tests`, `npm run test:unit`, `npm run check:frontend-budgets`. |
+| Rollback path | Restore the upstream `Promise.race` body of `runAfterAnimation()` and remove `tests/unit/run-after-animation.test.js`. No persisted settings or user data formats change. |
+| Last reviewed | 2026-11-30. |
+| Owner | Dialog surfaces integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
