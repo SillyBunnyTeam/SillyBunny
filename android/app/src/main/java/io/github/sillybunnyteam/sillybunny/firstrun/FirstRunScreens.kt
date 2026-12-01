@@ -453,18 +453,18 @@ private fun RuntimeCard(selected: RuntimeEngine, actions: FirstRunActions) {
             Text(stringResource(R.string.firstrun_runtime_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.firstrun_runtime_body), style = MaterialTheme.typography.bodyMedium)
             RuntimeOptionRow(
-                title = R.string.firstrun_runtime_node_title,
-                summary = R.string.firstrun_runtime_node_summary,
-                selected = selected == RuntimeEngine.NODE,
-                tag = "firstrun_runtime_node",
-                onClick = { actions.selectRuntime(RuntimeEngine.NODE) },
-            )
-            RuntimeOptionRow(
                 title = R.string.firstrun_runtime_bun_title,
                 summary = R.string.firstrun_runtime_bun_summary,
                 selected = selected == RuntimeEngine.BUN,
                 tag = "firstrun_runtime_bun",
                 onClick = { actions.selectRuntime(RuntimeEngine.BUN) },
+            )
+            RuntimeOptionRow(
+                title = R.string.firstrun_runtime_node_title,
+                summary = R.string.firstrun_runtime_node_summary,
+                selected = selected == RuntimeEngine.NODE,
+                tag = "firstrun_runtime_node",
+                onClick = { actions.selectRuntime(RuntimeEngine.NODE) },
             )
         }
     }

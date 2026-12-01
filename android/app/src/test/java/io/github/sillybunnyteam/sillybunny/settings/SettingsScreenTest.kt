@@ -525,7 +525,10 @@ class SettingsScreenTest {
             ),
         )
         compose.waitUntil(5_000) { exists(SettingsTags.RUNTIME_USE_BUN) }
+        entry(SettingsTags.RUNTIME_USE_BUN).assertIsOn()
+        entry(SettingsTags.RUNTIME_USE_BUN).performClick()
         entry(SettingsTags.RUNTIME_USE_BUN).assertIsOff()
+        assertEquals(RuntimeEngine.NODE, AppSettings(context).runtimeEngine)
         entry(SettingsTags.RUNTIME_USE_BUN).performClick()
         entry(SettingsTags.RUNTIME_USE_BUN).assertIsOn()
         assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)

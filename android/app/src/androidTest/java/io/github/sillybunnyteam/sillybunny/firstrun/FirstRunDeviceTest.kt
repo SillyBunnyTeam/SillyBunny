@@ -63,9 +63,10 @@ class FirstRunDeviceTest {
         FirstRunUi.click("firstrun_continue")
         assertTrue(FirstRunUi.shown("firstrun_install_latest"))
         val job = fixture.host.jobs.single()
+        val expectedRuntimeFlag = if (fixture.paths.hasBun) "--use-bun" else "--use-node"
         assertEquals(
             listOf(
-                "--no-start", "--dir", fixture.paths.checkoutDir.path, "--ref", BuildConfig.DEFAULT_REF, "--use-node",
+                "--no-start", "--dir", fixture.paths.checkoutDir.path, "--ref", BuildConfig.DEFAULT_REF, expectedRuntimeFlag,
                 "--repo", BuildConfig.REPO_URL,
             ),
             job.args,

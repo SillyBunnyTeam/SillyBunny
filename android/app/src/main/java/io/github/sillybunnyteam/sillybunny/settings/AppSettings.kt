@@ -3,14 +3,14 @@ package io.github.sillybunnyteam.sillybunny.settings
 import android.content.Context
 import androidx.core.content.edit
 
-/** Server JavaScript runtime engine choice (APK-10b). Node.js is always the default. */
+/** Server JavaScript runtime engine choice (APK-10b). Bun is the default when bundled; Node.js is used otherwise. */
 enum class RuntimeEngine(val id: String) {
     NODE("node"),
     BUN("bun"),
     ;
 
     companion object {
-        fun fromId(raw: String?): RuntimeEngine = entries.firstOrNull { it.id == raw } ?: NODE
+        fun fromId(raw: String?): RuntimeEngine = entries.firstOrNull { it.id == raw } ?: BUN
     }
 }
 
@@ -26,9 +26,9 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean(AUTO_UPDATE_GIT, true)
         set(value) = preferences.edit { putBoolean(AUTO_UPDATE_GIT, value) }
 
-    /** Server runtime engine: Node.js (default) or optional Bun when bundled (APK-10b). */
+    /** Server runtime engine: dedicated Bun (default when bundled) or dedicated Node.js (APK-10b). */
     var runtimeEngine: RuntimeEngine
-        get() = RuntimeEngine.fromId(preferences.getString(RUNTIME_ENGINE, RuntimeEngine.NODE.id))
+        get() = RuntimeEngine.fromId(preferences.getString(RUNTIME_ENGINE, RuntimeEngine.BUN.id))
         set(value) = preferences.edit { putString(RUNTIME_ENGINE, value.id) }
 
     private companion object {

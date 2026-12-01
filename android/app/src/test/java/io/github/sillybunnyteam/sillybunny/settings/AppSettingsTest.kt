@@ -23,11 +23,11 @@ class AppSettingsTest {
     }
 
     @Test
-    fun runtimeEngineDefaultsToNodeAndPersistsBunSelection() {
-        assertEquals(RuntimeEngine.NODE, AppSettings(context).runtimeEngine)
-        AppSettings(context).runtimeEngine = RuntimeEngine.BUN
+    fun runtimeEngineDefaultsToBunAndPersistsNodeSelection() {
         assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
         AppSettings(context).runtimeEngine = RuntimeEngine.NODE
         assertEquals(RuntimeEngine.NODE, AppSettings(context).runtimeEngine)
+        AppSettings(context).runtimeEngine = RuntimeEngine.BUN
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
     }
 }

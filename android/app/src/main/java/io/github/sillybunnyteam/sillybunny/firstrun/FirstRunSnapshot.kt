@@ -13,7 +13,7 @@ internal data class FirstRunSnapshot(
     val failure: FirstRunFailure? = null,
     val notifications: NotificationStatus = NotificationStatus.NOT_ASKED,
     val battery: BatteryStatus = BatteryStatus.NOT_EXEMPT,
-    val runtime: RuntimeEngine = RuntimeEngine.NODE,
+    val runtime: RuntimeEngine? = null,
     val cancelRequested: Boolean = false,
     val logsOpen: Boolean = false,
 ) {
@@ -25,7 +25,7 @@ internal data class FirstRunSnapshot(
         putBoolean(KEY_CELLULAR, cellular)
         putString(KEY_NOTIFICATIONS, notifications.name)
         putString(KEY_BATTERY, battery.name)
-        putString(KEY_RUNTIME, runtime.name)
+        runtime?.let { putString(KEY_RUNTIME, it.name) }
         putBoolean(KEY_CANCEL, cancelRequested)
         putBoolean(KEY_LOGS, logsOpen)
         when (failure) {
@@ -111,7 +111,7 @@ internal data class FirstRunSnapshot(
                 notifications = enumOrNull<NotificationStatus>(bundle.getString(KEY_NOTIFICATIONS))
                     ?: NotificationStatus.NOT_ASKED,
                 battery = enumOrNull<BatteryStatus>(bundle.getString(KEY_BATTERY)) ?: BatteryStatus.NOT_EXEMPT,
-                runtime = enumOrNull<RuntimeEngine>(bundle.getString(KEY_RUNTIME)) ?: RuntimeEngine.NODE,
+                runtime = enumOrNull<RuntimeEngine>(bundle.getString(KEY_RUNTIME)),
                 cancelRequested = bundle.getBoolean(KEY_CANCEL),
                 logsOpen = bundle.getBoolean(KEY_LOGS),
             )

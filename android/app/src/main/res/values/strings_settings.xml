@@ -40,8 +40,8 @@
     <string name="settings_update_result_signer_mismatch">Update signing certificate does not match this app. Install blocked.</string>
     <string name="settings_update_result_invalid_package">Downloaded update failed verification.</string>
     <string name="settings_runtime_node">Node.js</string>
-    <string name="settings_runtime_bun">Bun (experimental)</string>
-    <string name="settings_runtime_use_bun">Use Bun runtime (experimental)</string>
+    <string name="settings_runtime_bun">Bun</string>
+    <string name="settings_runtime_use_bun">Use Bun runtime</string>
     <string name="settings_runtime_use_bun_summary">Runs SillyBunny and installs packages with dedicated Bun instead of Node.js. Switching reinstalls dependencies on the next server restart.</string>
     <string name="settings_battery">Background use</string>
     <string name="settings_battery_exempt">Unrestricted background operations</string>

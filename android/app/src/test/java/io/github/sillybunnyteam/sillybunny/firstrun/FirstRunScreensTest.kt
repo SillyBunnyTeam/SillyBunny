@@ -292,25 +292,28 @@ class FirstRunScreensTest {
             FirstRunUiState(
                 stage = FirstRunStage.Welcome,
                 runtimeSelectionAvailable = true,
-                selectedRuntime = RuntimeEngine.NODE,
+                selectedRuntime = RuntimeEngine.BUN,
             ),
         )
         exists("firstrun_runtime")
-        compose.onNodeWithTag("firstrun_runtime_node").assertIsSelected()
-        compose.onNodeWithTag("firstrun_runtime_bun").assertIsNotSelected()
+        compose.onNodeWithTag("firstrun_runtime_bun").assertIsSelected()
+        compose.onNodeWithTag("firstrun_runtime_node").assertIsNotSelected()
 
-        tap("firstrun_runtime_bun")
-        assertEquals(listOf("selectRuntime:BUN"), actions.calls)
+        tap("firstrun_runtime_node")
+        assertEquals(listOf("selectRuntime:NODE"), actions.calls)
 
         update(
             FirstRunUiState(
                 stage = FirstRunStage.Welcome,
                 runtimeSelectionAvailable = true,
-                selectedRuntime = RuntimeEngine.BUN,
+                selectedRuntime = RuntimeEngine.NODE,
             ),
         )
-        compose.onNodeWithTag("firstrun_runtime_bun").assertIsSelected()
-        compose.onNodeWithTag("firstrun_runtime_node").assertIsNotSelected()
+        compose.onNodeWithTag("firstrun_runtime_node").assertIsSelected()
+        compose.onNodeWithTag("firstrun_runtime_bun").assertIsNotSelected()
+
+        tap("firstrun_runtime_bun")
+        assertEquals(listOf("selectRuntime:NODE", "selectRuntime:BUN"), actions.calls)
     }
 
     /** Records each action by name. */

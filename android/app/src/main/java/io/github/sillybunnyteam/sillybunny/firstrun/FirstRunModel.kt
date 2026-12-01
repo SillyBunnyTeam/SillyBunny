@@ -127,7 +127,7 @@ data class FirstRunUiState(
     val localNetwork: LocalNetworkStatus = LocalNetworkStatus.NOT_REQUIRED,
     /** Shown on Welcome only when this APK bundles both Node.js and Bun (APK-10b). */
     val runtimeSelectionAvailable: Boolean = false,
-    val selectedRuntime: RuntimeEngine = RuntimeEngine.NODE,
+    val selectedRuntime: RuntimeEngine = RuntimeEngine.BUN,
     val visible: Boolean = false,
     val logs: FirstRunLogView? = null,
     val confirmingCancel: Boolean = false,

@@ -748,37 +748,53 @@ class FirstRunControllerTest {
     }
 
     @Test
-    fun selectingBunOnWelcomePersistsSettingSurvivesSaveAndRunsUseBunInstall() = runTest {
+    fun bunIsDefaultWhenBundledAndSelectingNodePersistsSurvivesSaveAndRunsUseNodeInstall() = runTest {
         // Without libbun.so the runtime chooser stays hidden and selection stays on Node.
         val nodeOnly = controller()
         assertFalse(nodeOnly.state.value.runtimeSelectionAvailable)
+        assertEquals(RuntimeEngine.NODE, nodeOnly.state.value.selectedRuntime)
         nodeOnly.selectRuntime(RuntimeEngine.BUN)
         assertEquals(RuntimeEngine.NODE, nodeOnly.state.value.selectedRuntime)
 
-        // With libbun.so bundled, Welcome offers dedicated Node vs Bun and forwards --use-bun.
+        // With libbun.so bundled, Welcome defaults to Bun and forwards --use-bun.
         fixture.paths.bun.writeBytes(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()))
         val withBun = controller()
         assertTrue(withBun.state.value.runtimeSelectionAvailable)
-        assertEquals(RuntimeEngine.NODE, withBun.state.value.selectedRuntime)
-
-        withBun.selectRuntime(RuntimeEngine.BUN)
         assertEquals(RuntimeEngine.BUN, withBun.state.value.selectedRuntime)
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
 
-        val restored = controller(restored = withBun.saveState())
+        withBun.continueFromWelcome()
+        runCurrent()
+        assertEquals(1, fixture.host.jobs.size)
+        val bunJob = fixture.host.jobs.single()
+        assertEquals(
+            FirstRunInstall.args(fixture.paths, FirstRunFixture.REF, RuntimeEngine.BUN),
+            bunJob.args,
+        )
+        assertTrue(bunJob.args.contains("--use-bun"))
+        assertTrue(FirstRunInstall.isFirstRunJob(bunJob, fixture.paths, FirstRunFixture.REF))
+
+        // Choosing Node.js persists, survives saveState, and forwards --use-node.
+        fixture.host.setup.value = SetupState.Idle
+        fixture.host.jobs.clear()
+        val switchingToNode = controller()
+        assertEquals(RuntimeEngine.BUN, switchingToNode.state.value.selectedRuntime)
+        switchingToNode.selectRuntime(RuntimeEngine.NODE)
+        assertEquals(RuntimeEngine.NODE, switchingToNode.state.value.selectedRuntime)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(RuntimeEngine.NODE, AppSettings(context).runtimeEngine)
+
+        val restored = controller(restored = switchingToNode.saveState())
         assertTrue(restored.state.value.runtimeSelectionAvailable)
-        assertEquals(RuntimeEngine.BUN, restored.state.value.selectedRuntime)
+        assertEquals(RuntimeEngine.NODE, restored.state.value.selectedRuntime)
 
         restored.continueFromWelcome()
         runCurrent()
-        assertEquals(1, fixture.host.jobs.size)
-        val job = fixture.host.jobs.single()
+        val nodeJob = fixture.host.jobs.single()
         assertEquals(
-            FirstRunInstall.args(fixture.paths, FirstRunFixture.REF, RuntimeEngine.BUN),
-            job.args,
+            FirstRunInstall.args(fixture.paths, FirstRunFixture.REF, RuntimeEngine.NODE),
+            nodeJob.args,
         )
-        assertTrue(job.args.contains("--use-bun"))
-        assertTrue(FirstRunInstall.isFirstRunJob(job, fixture.paths, FirstRunFixture.REF))
+        assertTrue(nodeJob.args.contains("--use-node"))
+        assertTrue(FirstRunInstall.isFirstRunJob(nodeJob, fixture.paths, FirstRunFixture.REF))
     }
 }
