@@ -14,7 +14,6 @@ function insertDetailsStylesheetLink() {
     link.id = DETAILS_STYLESHEET.id;
     link.rel = 'stylesheet';
     link.type = 'text/css';
-    link.media = 'print';
     link.href = DETAILS_STYLESHEET.href;
     customStyle.before(link);
 }
