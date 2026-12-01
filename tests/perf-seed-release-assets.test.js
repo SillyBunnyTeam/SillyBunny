@@ -22,6 +22,20 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 // src/prebuilt-lib.js and src/frontend-assets.js only exist once the prebuilt-lib and frontend-asset builds are
 // merged, and a seeder that finds them validates what it unpacks. Tests pin the world they test with these.
 const NO_HELPER_MODULES = Object.freeze({ prebuiltLib: null, frontendAssets: null });
+// Synthetic local tarballs in this suite have no Sigstore provenance, so bypass attestation checks here.
+const PASS_TEST_ATTESTATION = () => {};
+const TEST_SEEDER_SHIM = [
+    'import process from \'node:process\';',
+    'import { parseSeedReleaseAssetsArgs, seedReleaseAssets } from \'./seed-release-assets.real.js\';',
+    'const result = await seedReleaseAssets({ ...parseSeedReleaseAssetsArgs(process.argv.slice(2)), verifyAttestation: () => {} });',
+    'if (!result.ok) { process.exitCode = 1; }',
+    '',
+].join('\n');
+
+function installTestSeeder(scriptsDir) {
+    fs.copyFileSync(path.join(repoRoot, 'scripts', 'seed-release-assets.js'), path.join(scriptsDir, 'seed-release-assets.real.js'));
+    fs.writeFileSync(path.join(scriptsDir, 'seed-release-assets.js'), TEST_SEEDER_SHIM);
+}
 
 function sha256Hex(data) {
     return crypto.createHash('sha256').update(data).digest('hex');
@@ -387,6 +401,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.0',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -403,6 +418,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.0',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -423,6 +439,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.1',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -460,6 +477,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl,
             optional: false,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -471,6 +489,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl,
             optional: true,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -482,6 +501,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl: 'http://example.com/releases',
             optional: false,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -492,6 +512,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             repoDir: fixtureRepo,
             tag: 'v2.0.2',
             baseUrl,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: { SILLYBUNNY_SKIP_RELEASE_ASSETS: '1' },
             stdout: () => {},
             stderr: () => {},
@@ -523,6 +544,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 tag: 'v2.3.0',
                 baseUrl,
                 optional: true,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -565,6 +587,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 tag: 'v2.3.1',
                 baseUrl,
                 optional: false,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -710,6 +733,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 baseUrl,
                 optional: true,
                 helpers: NO_HELPER_MODULES,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -802,6 +826,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                     tag: 'v2.3.0',
                     baseUrl: releaseHost.url,
                     helpers: NO_HELPER_MODULES,
+                    verifyAttestation: PASS_TEST_ATTESTATION,
                     env: makeGitEnv(),
                     stdout: () => {},
                     stderr: () => {},
@@ -925,6 +950,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                         res.end(sums);
                         return;
                     }
+                    if (!req.url.endsWith('/sillybunny-prebuilt-lib.tar.gz')) {
+                        res.writeHead(404);
+                        res.end();
+                        return;
+                    }
                     res.writeHead(200, { 'Content-Length': String(declared) });
                     res.write('the start of a tarball that never comes');
                 });
@@ -945,6 +975,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                     if (req.url.endsWith('/SHA256SUMS')) {
                         res.writeHead(200);
                         res.end(sums);
+                        return;
+                    }
+                    if (!req.url.endsWith('/sillybunny-prebuilt-lib.tar.gz')) {
+                        res.writeHead(404);
+                        res.end();
                         return;
                     }
                     streamBody(res, stats, { chunkBytes: 64 * 1024, limitBytes: 150 * MIB });
@@ -1026,6 +1061,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 baseUrl,
                 optional: true,
                 helpers: modules,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -1223,9 +1259,8 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
             git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
             git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
             fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
-            for (const script of ['seed-release-assets.js', 'self-update.sh']) {
-                fs.copyFileSync(path.join(repoRoot, 'scripts', script), path.join(upstreamDir, 'scripts', script));
-            }
+            installTestSeeder(path.join(upstreamDir, 'scripts'));
+            fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), path.join(upstreamDir, 'scripts', 'self-update.sh'));
             fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version }));
             fs.writeFileSync(path.join(upstreamDir, '.gitignore'), '/dist\n');
             if (withHelperModules) {
@@ -1385,9 +1420,9 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
         git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
         git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
         fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
-        fs.copyFileSync(path.join(repoRoot, 'scripts', 'seed-release-assets.js'), path.join(upstreamDir, 'scripts', 'seed-release-assets.js'));
+        installTestSeeder(path.join(upstreamDir, 'scripts'));
         fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version: '2.1.0' }));
-        git(upstreamDir, 'add', 'package.json', 'scripts/seed-release-assets.js');
+        git(upstreamDir, 'add', 'package.json', 'scripts/seed-release-assets.js', 'scripts/seed-release-assets.real.js');
         git(upstreamDir, 'commit', '--quiet', '-m', 'v2.1.0');
         git(upstreamDir, 'remote', 'add', 'origin', remoteDir);
         git(upstreamDir, 'push', '--quiet', '-u', 'origin', 'release');

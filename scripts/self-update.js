@@ -440,7 +440,7 @@ export function runSelfUpdate({
             cwd: repoDir,
             env,
             encoding: 'utf8',
-            timeout: 20_000,
+            timeout: 30_000,
             windowsHide: true,
         });
         for (const line of String(seedResult.stdout || '').split(/\r?\n/)) {

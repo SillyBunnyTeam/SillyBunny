@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +11,32 @@ import zlib from 'node:zlib';
 
 const DEFAULT_REPO_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_RELEASE_DOWNLOAD_BASE = 'https://github.com/SillyBunnyTeam/SillyBunny/releases/download';
+export const DEFAULT_ATTESTATION_REPO = 'SillyBunnyTeam/SillyBunny';
+export const DEFAULT_ATTESTATION_SIGNER_WORKFLOW = 'SillyBunnyTeam/SillyBunny/.github/workflows/release.yml';
+export const ATTESTATION_HOSTNAME = 'github.com';
+export const ATTESTATION_BUNDLE_FILENAME = 'release-attestations.jsonl';
+const ATTESTATION_PREDICATE_TYPE = 'https://slsa.dev/provenance/v1';
+const ATTESTATION_OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
+const REQUIRED_GH_ATTESTATION_FLAGS = Object.freeze([
+    '--repo',
+    '--signer-workflow',
+    '--deny-self-hosted-runners',
+    '--predicate-type',
+    '--cert-oidc-issuer',
+    '--bundle',
+    '--source-ref',
+    '--source-digest',
+    '--hostname',
+]);
+const MAX_ATTESTATION_BUNDLE_BYTES = 4 * 1024 * 1024;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const RELEASE_TAG_RE = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 const DEFAULT_TIMEOUT_MS = 15_000;
-// The launch path waits for this step before it starts the server, so one deadline covers every request of the run.
-const OPTIONAL_SEED_DEADLINE_MS = 6_000;
+// Cap the initial SHA256SUMS fetch so an unreachable host aborts launch quickly.
+const OPTIONAL_CHECKSUMS_TIMEOUT_MS = 6_000;
+// Cover downloads and cold Sigstore TUF refreshes for both tarballs under one launch-path deadline.
+const OPTIONAL_SEED_DEADLINE_MS = 20_000;
 // Holds the tag of a release that publishes no tarballs, so the launch path asks for it only once.
 const NO_ASSETS_STAMP_FILENAME = '.release-assets-none';
 const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
@@ -342,10 +364,157 @@ function isRegularFile(filePath) {
 
 class ReleaseAssetMismatchError extends Error {}
 
+class ReleaseAssetAttestationError extends Error {}
+
 class HttpStatusError extends Error {
     constructor(status, url) {
         super(`HTTP ${status} fetching ${url}`);
         this.status = status;
+    }
+}
+
+/**
+ * Pins verification to hosted GitHub Actions SLSA v1 provenance.
+ * Prefixes `tag` with `refs/tags/`, lowercases `sourceDigest`, and omits `--source-digest` unless it is 40 hex chars.
+ * @param {object} options
+ * @param {string} options.filePath Local path to the downloaded tarball
+ * @param {string} [options.bundlePath] Local path to a Sigstore `.jsonl` bundle for unauthenticated verification
+ * @param {string} [options.repo=DEFAULT_ATTESTATION_REPO] GitHub `<owner>/<repo>`
+ * @param {string} [options.signerWorkflow=DEFAULT_ATTESTATION_SIGNER_WORKFLOW] Signer workflow path
+ * @param {string} [options.hostname=ATTESTATION_HOSTNAME] GitHub host pinned against `GH_HOST` overrides
+ * @param {string} [options.tag] Release tag name (e.g. `v2.0.0`)
+ * @param {string} [options.sourceDigest] 40-hex commit SHA for `--source-digest`
+ * @returns {string[]}
+ */
+export function buildGhAttestationVerifyArgs({
+    filePath,
+    bundlePath = '',
+    repo = DEFAULT_ATTESTATION_REPO,
+    signerWorkflow = DEFAULT_ATTESTATION_SIGNER_WORKFLOW,
+    hostname = ATTESTATION_HOSTNAME,
+    tag = '',
+    sourceDigest = '',
+}) {
+    const args = [
+        'attestation',
+        'verify',
+        filePath,
+        '--hostname',
+        hostname,
+        '--repo',
+        repo,
+        '--signer-workflow',
+        signerWorkflow,
+        '--deny-self-hosted-runners',
+        '--predicate-type',
+        ATTESTATION_PREDICATE_TYPE,
+        '--cert-oidc-issuer',
+        ATTESTATION_OIDC_ISSUER,
+    ];
+    if (bundlePath) {
+        args.push('--bundle', bundlePath);
+    }
+    if (tag) {
+        args.push('--source-ref', `refs/tags/${tag}`);
+    }
+    if (sourceDigest && GIT_SHA_RE.test(sourceDigest)) {
+        args.push('--source-digest', sourceDigest.toLowerCase());
+    }
+    return args;
+}
+
+function checkGhAttestationAvailable({ env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS, deadlineMs = 0, spawnSyncImpl = spawnSync } = {}) {
+    const probeTimeoutMs = Math.min(timeoutMs, deadlineMs > 0 ? deadlineMs : Infinity, 5_000);
+    const result = spawnSyncImpl('gh', ['attestation', 'verify', '--help'], {
+        env,
+        encoding: 'utf8',
+        timeout: probeTimeoutMs,
+        windowsHide: true,
+    });
+    const helpText = String(result.stdout || '');
+    if (!result.error && result.status === 0 && REQUIRED_GH_ATTESTATION_FLAGS.every(flag => helpText.includes(flag))) {
+        return { ok: true };
+    }
+    return {
+        ok: false,
+        reason: 'GitHub CLI (gh) with attestation verification support is required to verify release attestations.',
+    };
+}
+
+function firstLine(text) {
+    return String(text || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .find(Boolean) || '';
+}
+
+function verifyTarballWithGh({
+    tarballName,
+    gzBuffer,
+    bundleBuffer = null,
+    repo = DEFAULT_ATTESTATION_REPO,
+    signerWorkflow = DEFAULT_ATTESTATION_SIGNER_WORKFLOW,
+    hostname = ATTESTATION_HOSTNAME,
+    tag = '',
+    sourceDigest = '',
+    env = process.env,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    spawnSyncImpl = spawnSync,
+}) {
+    const attestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-attest-'));
+
+    try {
+        if (process.platform !== 'win32') {
+            fs.chmodSync(attestDir, 0o700);
+        }
+
+        const filePath = path.join(attestDir, path.basename(tarballName));
+        fs.writeFileSync(filePath, gzBuffer, { mode: 0o600 });
+
+        let bundlePath = '';
+        if (bundleBuffer) {
+            bundlePath = path.join(attestDir, ATTESTATION_BUNDLE_FILENAME);
+            fs.writeFileSync(bundlePath, bundleBuffer, { mode: 0o600 });
+        }
+
+        const args = buildGhAttestationVerifyArgs({
+            filePath,
+            bundlePath,
+            repo,
+            signerWorkflow,
+            hostname,
+            tag,
+            sourceDigest,
+        });
+        const result = spawnSyncImpl('gh', args, {
+            env,
+            encoding: 'utf8',
+            timeout: timeoutMs,
+            windowsHide: true,
+        });
+
+        if (result.error) {
+            if (result.error.code === 'ETIMEDOUT') {
+                throw new Error(`Timed out after ${timeoutMs} ms verifying attestation for ${tarballName}.`);
+            }
+            if (result.error.code === 'ENOENT') {
+                throw new ReleaseAssetAttestationError('GitHub CLI (gh) is required to verify release attestations.');
+            }
+            throw new ReleaseAssetAttestationError(`Attestation verification failed for ${tarballName}: ${result.error.message}`);
+        }
+
+        if (result.status !== 0) {
+            const detail = firstLine(result.stderr)
+                || firstLine(result.stdout)
+                || (result.signal ? `gh terminated by ${result.signal}` : `gh exited ${result.status}`);
+            throw new ReleaseAssetAttestationError(`Attestation verification failed for ${tarballName} (${detail}); refusing to install.`);
+        }
+    } finally {
+        try {
+            fs.rmSync(attestDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+        } catch {
+            // Best-effort temp cleanup so a transient scanner lock cannot fail a verified install.
+        }
     }
 }
 
@@ -562,15 +731,21 @@ export async function fetchBufferWithLimit(url, { timeoutMs = DEFAULT_TIMEOUT_MS
 }
 
 /**
- * Seeds `dist/lib/` and `dist/frontend/` from verified GitHub Release tarballs when `HEAD` matches a release tag.
+ * Seeds `dist/lib/` and `dist/frontend/` from GitHub Release tarballs verified with `gh attestation verify`.
+ * Fails closed without modifying `dist/` when `gh` is absent or verification fails, returning `ok: true` when `optional` and `ok: false` otherwise.
  * @param {object} [options]
  * @param {boolean} [options.optional=false]
  * @param {string} [options.repoDir=DEFAULT_REPO_DIR]
  * @param {string} [options.tag]
  * @param {string} [options.baseUrl]
  * @param {number} [options.timeoutMs=DEFAULT_TIMEOUT_MS] Limit for each request
- * @param {number} [options.deadlineMs] Limit for all requests together; defaults to a few seconds when `optional` and to none otherwise
+ * @param {number} [options.deadlineMs] Limit for all requests together; defaults to `OPTIONAL_SEED_DEADLINE_MS` when `optional` and to none otherwise
  * @param {{ prebuiltLib?: object | null, frontendAssets?: object | null }} [options.helpers] Replaces the helper modules in `src/`; `null` stands for a module that is absent
+ * @param {string} [options.attestationRepo=DEFAULT_ATTESTATION_REPO] Repository passed to `gh attestation verify --repo`
+ * @param {string} [options.attestationSignerWorkflow=DEFAULT_ATTESTATION_SIGNER_WORKFLOW] Workflow passed to `gh attestation verify --signer-workflow`
+ * @param {(ctx: { env: NodeJS.ProcessEnv, timeoutMs: number }) => ({ ok: boolean, reason?: string } | Promise<{ ok: boolean, reason?: string }>)} [options.checkAttestationTool] Availability check override
+ * @param {(ctx: object) => (void | Promise<void>)} [options.verifyAttestation] Attestation verifier override; bypasses the default `gh` availability probe unless `checkAttestationTool` is also supplied
+ * @param {typeof spawnSync} [options.spawnSyncImpl] `spawnSync` override for `gh` execution
  * @param {NodeJS.ProcessEnv} [options.env=process.env]
  * @param {typeof globalThis.fetch} [options.fetchImpl]
  * @param {(msg: string) => void} [options.stdout]
@@ -585,6 +760,11 @@ export async function seedReleaseAssets({
     timeoutMs = DEFAULT_TIMEOUT_MS,
     deadlineMs = optional ? OPTIONAL_SEED_DEADLINE_MS : 0,
     helpers = undefined,
+    attestationRepo = DEFAULT_ATTESTATION_REPO,
+    attestationSignerWorkflow = DEFAULT_ATTESTATION_SIGNER_WORKFLOW,
+    checkAttestationTool = undefined,
+    verifyAttestation = undefined,
+    spawnSyncImpl = spawnSync,
     env = process.env,
     fetchImpl = globalThis.fetch,
     stdout = msg => console.log(msg),
@@ -636,12 +816,26 @@ export async function seedReleaseAssets({
         return { ok: true, seeded: [], skipped: ['no-assets'] };
     }
 
-    const seeded = [];
-    const skipped = [];
-    let mismatched = false;
     const describeFailure = reason => (optional
         ? `Skipping release asset seed (${resolvedTag}): ${reason}`
         : `Failed to seed release assets (${resolvedTag}): ${reason}`);
+
+    // Check gh before any download so hosts without attestation support neither fetch untrusted tarballs nor spend launch-path network budget.
+    const toolAvailability = typeof checkAttestationTool === 'function'
+        ? await checkAttestationTool({ env, timeoutMs })
+        : typeof verifyAttestation === 'function'
+            ? { ok: true }
+            : checkGhAttestationAvailable({ env, timeoutMs, deadlineMs, spawnSyncImpl });
+    if (!toolAvailability?.ok) {
+        if (!optional) {
+            stderr(describeFailure(toolAvailability?.reason || 'GitHub CLI (gh) with attestation verification support is required to verify release attestations.'));
+        }
+        return { ok: optional, seeded: [], skipped: ['attestation-unavailable'] };
+    }
+
+    const seeded = [];
+    const skipped = [];
+    let mismatched = false;
 
     const startedAt = Date.now();
     const requestLimits = () => {
@@ -656,7 +850,11 @@ export async function seedReleaseAssets({
         const sumsUrl = `${effectiveBaseUrl}/${encodeURIComponent(resolvedTag)}/SHA256SUMS`;
         let sumsBuffer;
         try {
-            sumsBuffer = await fetchBufferWithLimit(sumsUrl, { ...requestLimits(), maxBytes: MAX_CHECKSUMS_BYTES, fetchImpl });
+            const sumsLimits = requestLimits();
+            if (optional) {
+                sumsLimits.timeoutMs = Math.min(sumsLimits.timeoutMs, OPTIONAL_CHECKSUMS_TIMEOUT_MS);
+            }
+            sumsBuffer = await fetchBufferWithLimit(sumsUrl, { ...sumsLimits, maxBytes: MAX_CHECKSUMS_BYTES, fetchImpl });
         } catch (error) {
             // Only a 404 means "this release has no assets". A timeout or a network error says nothing about the release.
             if (optional && error instanceof HttpStatusError && error.status === 404) {
@@ -666,6 +864,32 @@ export async function seedReleaseAssets({
             throw error;
         }
         const checksums = parseSha256Sums(sumsBuffer.toString('utf8'));
+
+        // Fetch the shipped Sigstore bundle once when any missing target is present so unauthenticated gh can verify without GitHub API credentials.
+        let attestationBundleBuffer = null;
+        const hasDownloadableTarget = missingTargets.some((target) => {
+            const sha = checksums.get(target.tarballName);
+            return Boolean(sha && SHA256_HEX_RE.test(sha));
+        });
+        if (hasDownloadableTarget) {
+            const bundleUrl = `${effectiveBaseUrl}/${encodeURIComponent(resolvedTag)}/${ATTESTATION_BUNDLE_FILENAME}`;
+            try {
+                attestationBundleBuffer = await fetchBufferWithLimit(bundleUrl, {
+                    ...requestLimits(),
+                    maxBytes: MAX_ATTESTATION_BUNDLE_BYTES,
+                    fetchImpl,
+                });
+                if (attestationBundleBuffer.length === 0) {
+                    throw new Error(`Empty attestation bundle ${ATTESTATION_BUNDLE_FILENAME}.`);
+                }
+            } catch (error) {
+                if (error instanceof HttpStatusError && error.status === 404) {
+                    attestationBundleBuffer = null;
+                } else {
+                    throw error;
+                }
+            }
+        }
 
         for (const target of missingTargets) {
             const expectedSha = checksums.get(target.tarballName);
@@ -679,6 +903,34 @@ export async function seedReleaseAssets({
             const actualSha = crypto.createHash('sha256').update(gzBuffer).digest('hex');
             if (actualSha !== expectedSha) {
                 throw new Error(`SHA-256 mismatch for ${target.tarballName} (${actualSha} !== ${expectedSha}).`);
+            }
+
+            try {
+                const verifyContext = {
+                    target,
+                    tarballName: target.tarballName,
+                    gzBuffer,
+                    bundleBuffer: attestationBundleBuffer,
+                    repo: attestationRepo,
+                    signerWorkflow: attestationSignerWorkflow,
+                    tag: resolvedTag,
+                    sourceDigest: currentHeadSha,
+                    env,
+                    ...requestLimits(),
+                };
+                if (typeof verifyAttestation === 'function') {
+                    await verifyAttestation(verifyContext);
+                } else {
+                    verifyTarballWithGh({ ...verifyContext, spawnSyncImpl });
+                }
+            } catch (error) {
+                if (!(error instanceof ReleaseAssetAttestationError)) {
+                    throw error;
+                }
+                skipped.push(`${target.key}:attestation-failed`);
+                mismatched = true;
+                stderr(describeFailure(error.message));
+                continue;
             }
 
             const destDir = path.join(repoDir, target.destRelative);
