@@ -77,9 +77,9 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/timeli
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     appendConversationChatMessage,
     ensureConversationChatLoaded,
-    getConversationAttachmentSummary: message => (message?.extra?.file?.name ? `Attached file: ${message.extra.file.name}` : ''),
-    getConversationFileAttachments: message => (message?.extra?.file ? [message.extra.file] : []),
-    getConversationMediaAttachments: message => (Array.isArray(message?.extra?.media) ? message.extra.media : []),
+    getConversationAttachmentSummary: message => (message?.extra?.files?.[0]?.name ? `Attached file: ${message.extra.files[0].name}` : ''),
+    getConversationFileAttachments: message => (Array.isArray(message?.extra?.files) ? message.extra.files.filter(item => item?.url) : []),
+    getConversationMediaAttachments: message => (Array.isArray(message?.extra?.media) ? message.extra.media.filter(item => item?.url) : []),
     getConversationMessages: () => [],
     updateLastUserActivity,
 }));
@@ -117,6 +117,22 @@ function attachFiles(files) {
     Object.defineProperty(fileInput, 'files', {
         configurable: true,
         value: files,
+    });
+}
+
+// A file input that forgets its files when the page clears it, as a real one does.
+function holdFiles(files) {
+    let held = files;
+    Object.defineProperty(fileInput, 'files', {
+        configurable: true,
+        get: () => held,
+    });
+    Object.defineProperty(fileInput, 'value', {
+        configurable: true,
+        get: () => '',
+        set: () => {
+            held = [];
+        },
     });
 }
 
@@ -231,7 +247,7 @@ describe('submitConversationInput concurrency and draft safety', () => {
         const note = { name: 'notes.txt', type: 'text/plain', size: 12 };
         attachFiles([note]);
         populateFileAttachment.mockImplementationOnce(async (messageInput) => {
-            messageInput.extra.file = { name: 'notes.txt' };
+            messageInput.extra.files = [{ url: '/user/files/notes.txt', name: 'notes.txt' }];
             messageInput.extra.media = [{ url: '/img.png' }];
         });
         appendFileContent.mockResolvedValueOnce('Contents of notes.txt');
@@ -246,5 +262,59 @@ describe('submitConversationInput concurrency and draft safety', () => {
         expect(appendFileContent).toHaveBeenCalledTimes(1);
         expect(promptContext).toContain('Attached file: notes.txt');
         expect(promptContext).toContain('Attached file text: Contents of notes.txt');
+    });
+
+    describe('an attachment that does not upload', () => {
+        const notes = { name: 'notes.txt', type: 'text/plain', size: 12 };
+        const photo = { name: 'photo.png', type: 'image/png', size: 34 };
+
+        beforeEach(() => {
+            input.value = 'Draft with an attachment';
+        });
+
+        function expectNothingSent() {
+            expect(appendConversationChatMessage).not.toHaveBeenCalled();
+            expect(sendQueue).toHaveLength(0);
+            expect(processSendQueue).not.toHaveBeenCalled();
+            expect(input.value).toBe('Draft with an attachment');
+            expect(conversationState.conversationUploadActive).toBe(false);
+        }
+
+        test('keeps the draft and the file and sends nothing when the upload fails', async () => {
+            holdFiles([notes]);
+            // populateFileAttachment() reports its own failures with a toast and resolves, leaving the message without the file.
+            populateFileAttachment.mockResolvedValueOnce(undefined);
+
+            await submitConversationInput();
+
+            expectNothingSent();
+            expect(fileInput.files).toHaveLength(1);
+        });
+
+        test('sends nothing when only some of the files upload', async () => {
+            holdFiles([notes, photo]);
+            populateFileAttachment.mockImplementationOnce(async (messageInput) => {
+                messageInput.extra.media = [{ url: '/user/images/photo.png' }];
+            });
+
+            await submitConversationInput();
+
+            expectNothingSent();
+            expect(fileInput.files).toHaveLength(2);
+        });
+
+        test('sends the message and clears the box when every file uploads', async () => {
+            holdFiles([notes]);
+            populateFileAttachment.mockImplementationOnce(async (messageInput) => {
+                messageInput.extra.files = [{ url: '/user/files/notes.txt', name: 'notes.txt' }];
+            });
+
+            await submitConversationInput();
+
+            expect(appendConversationChatMessage).toHaveBeenCalledTimes(1);
+            expect(sendQueue).toHaveLength(1);
+            expect(input.value).toBe('');
+            expect(fileInput.files).toHaveLength(0);
+        });
     });
 });
