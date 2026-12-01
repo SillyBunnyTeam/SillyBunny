@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,6 +33,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 
 /**
  * The first-run flow's entry point (plan §4.3). It reports the activity's started state to [controller], runs
@@ -146,6 +151,8 @@ fun FirstRunScreen(
                 controller.localNetworkPermission?.let { localNetworkLauncher.launch(it) }
             }
 
+            override fun selectRuntime(engine: RuntimeEngine) = controller.selectRuntime(engine)
+
             override fun continueFromWelcome() {
                 val permission = AndroidNotificationPermission.requestPermission()
                 if (permission != null && controller.state.value.notifications == NotificationStatus.NOT_ASKED) {
@@ -200,6 +207,8 @@ interface FirstRunActions {
     fun skipBatteryExemption()
 
     fun requestLocalNetwork()
+
+    fun selectRuntime(engine: RuntimeEngine)
 
     fun continueFromWelcome()
 
@@ -265,7 +274,14 @@ internal fun FirstRunContent(state: FirstRunUiState, actions: FirstRunActions) {
     } else {
         when (val stage = state.stage) {
             FirstRunStage.Loading -> ProgressScreen("firstrun_loading", R.string.firstrun_loading)
-            FirstRunStage.Welcome -> WelcomeScreen(state.notifications, state.battery, state.localNetwork, actions)
+            FirstRunStage.Welcome -> WelcomeScreen(
+                notifications = state.notifications,
+                battery = state.battery,
+                localNetwork = state.localNetwork,
+                runtimeSelectionAvailable = state.runtimeSelectionAvailable,
+                selectedRuntime = state.selectedRuntime,
+                actions = actions,
+            )
             FirstRunStage.Checking -> ProgressScreen("firstrun_checking", R.string.firstrun_checking)
             is FirstRunStage.MeteredWarning -> MeteredScreen(stage.cellular, actions)
             FirstRunStage.Preparing -> ProgressScreen("firstrun_preparing", R.string.firstrun_preparing)
@@ -364,11 +380,16 @@ private fun WelcomeScreen(
     notifications: NotificationStatus,
     battery: BatteryStatus,
     localNetwork: LocalNetworkStatus,
+    runtimeSelectionAvailable: Boolean,
+    selectedRuntime: RuntimeEngine,
     actions: FirstRunActions,
 ) {
     ScreenColumn("firstrun_welcome") {
         Title(R.string.firstrun_welcome_title)
         Body(R.string.firstrun_welcome_body)
+        if (runtimeSelectionAvailable) {
+            RuntimeCard(selectedRuntime, actions)
+        }
         if (notifications != NotificationStatus.NOT_REQUIRED) {
             OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("firstrun_notifications")) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -418,6 +439,64 @@ private fun WelcomeScreen(
             LocalNetworkCard(localNetwork, actions)
         }
         ActionButton(R.string.firstrun_continue, "firstrun_continue", actions::continueFromWelcome)
+    }
+}
+
+/** Shown only when this APK bundles both Node.js and Bun, so users can pick dedicated Node or Bun upfront. */
+@Composable
+private fun RuntimeCard(selected: RuntimeEngine, actions: FirstRunActions) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("firstrun_runtime")) {
+        Column(
+            modifier = Modifier.padding(16.dp).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.firstrun_runtime_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.firstrun_runtime_body), style = MaterialTheme.typography.bodyMedium)
+            RuntimeOptionRow(
+                title = R.string.firstrun_runtime_node_title,
+                summary = R.string.firstrun_runtime_node_summary,
+                selected = selected == RuntimeEngine.NODE,
+                tag = "firstrun_runtime_node",
+                onClick = { actions.selectRuntime(RuntimeEngine.NODE) },
+            )
+            RuntimeOptionRow(
+                title = R.string.firstrun_runtime_bun_title,
+                summary = R.string.firstrun_runtime_bun_summary,
+                selected = selected == RuntimeEngine.BUN,
+                tag = "firstrun_runtime_bun",
+                onClick = { actions.selectRuntime(RuntimeEngine.BUN) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RuntimeOptionRow(
+    @StringRes title: Int,
+    @StringRes summary: Int,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = 4.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

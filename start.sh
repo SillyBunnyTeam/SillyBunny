@@ -423,12 +423,7 @@ if is_termux; then
 fi
 
 resolve_package_manager_kind() {
-    # SillyBunny: Android APK Hybrid Mode (APK-10b) keeps package installs on bundled npm
-    # (100% .npmrc supply-chain policy parity) even when server.js runs under optional Bun.
-    if is_android_app; then
-        printf '%s\n' node
-        return 0
-    fi
+    # SillyBunny: dedicated Pure Bun uses bun install and dedicated Node uses npm ci.
     printf '%s\n' "${1:-$runtime_kind}"
 }
 
@@ -473,7 +468,13 @@ prepare_package_install() {
             restore_package_lock_after_install=1
         fi
     else
-        install_args=(install --frozen-lockfile --no-progress --no-summary)
+        if is_android_app; then
+            # SillyBunny: Pure Bun on Android (APK-10b) enforces .npmrc-equivalent supply-chain guards
+            # (no lifecycle scripts, 7-day release age) and copyfile backend for Android storage.
+            install_args=(install --frozen-lockfile --ignore-scripts --minimum-release-age=604800 --backend=copyfile --no-progress --no-summary)
+        else
+            install_args=(install --frozen-lockfile --no-progress --no-summary)
+        fi
         if [[ "$dependency_profile" != *development ]]; then
             install_args+=(--production)
         fi
@@ -488,6 +489,17 @@ prepare_package_install() {
             && git diff --quiet -- bun.lock; then
             restore_bun_lock_after_install=1
         fi
+    fi
+}
+
+# SillyBunny: when switching from dedicated Node to dedicated Bun on Android, remove the previous
+# npm-managed node_modules tree so Bun builds a clean tree and never leaves a stale node-* marker behind.
+prepare_android_runtime_switch() {
+    is_android_app || return 0
+    [[ "$package_manager_kind" == bun ]] || return 0
+    local marker="$SCRIPT_DIR/node_modules/.sillybunny-dependencies.json"
+    if [[ -f "$marker" ]] && grep -q '"node-' "$marker" 2>/dev/null; then
+        rm -rf "$SCRIPT_DIR/node_modules" || true
     fi
 }
 
@@ -513,22 +525,29 @@ run_package_install() {
     "$PACKAGE_MANAGER_CMD" "${fallback_args[@]}"
 }
 
-# SillyBunny: clear npm download caches after Android APK installs to keep app storage bounded.
+# SillyBunny: clear package-manager download caches after Android APK installs to keep app storage bounded.
 cleanup_android_npm_cache() {
     is_android_app || return 0
-    [[ "$package_manager_kind" == node ]] || return 0
-    if [[ -n "${HOME:-}" && -d "$HOME/.npm" ]]; then
-        rm -rf "$HOME/.npm" || true
-    fi
-    if [[ -n "${TMPDIR:-}" && -d "$TMPDIR/npm-cache" ]]; then
-        rm -rf "$TMPDIR/npm-cache" || true
+    if [[ "$package_manager_kind" == node ]]; then
+        if [[ -n "${HOME:-}" && -d "$HOME/.npm" ]]; then
+            rm -rf "$HOME/.npm" || true
+        fi
+        if [[ -n "${TMPDIR:-}" && -d "$TMPDIR/npm-cache" ]]; then
+            rm -rf "$TMPDIR/npm-cache" || true
+        fi
+    elif [[ "$package_manager_kind" == bun ]]; then
+        if [[ -n "${BUN_INSTALL_CACHE_DIR:-}" && -d "$BUN_INSTALL_CACHE_DIR" ]]; then
+            rm -rf "$BUN_INSTALL_CACHE_DIR" || true
+        fi
+        if [[ -n "${HOME:-}" && -d "$HOME/.bun/install/cache" ]]; then
+            rm -rf "$HOME/.bun/install/cache" || true
+        fi
     fi
 }
 
 # SillyBunny: delegate Android node_modules pruning to the self-contained helper (preserves LICENSE*/NOTICE* and referenced entrypoints).
 prune_android_node_modules() {
     is_android_app || return 0
-    [[ "$package_manager_kind" == node ]] || return 0
     [[ -d "$SCRIPT_DIR/node_modules" && -f "$SCRIPT_DIR/scripts/prune-android-node-modules.js" ]] || return 0
     "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules" >/dev/null 2>&1 || true
 }
@@ -579,8 +598,9 @@ else
             echo "Installing Bun packages..."
         fi
 
+        prepare_android_runtime_switch
         run_package_install
-        # SillyBunny: reclaim Android APK cache/artifact space immediately after npm ci.
+        # SillyBunny: reclaim Android APK cache/artifact space immediately after package install.
         cleanup_android_npm_cache
         prune_android_node_modules
 

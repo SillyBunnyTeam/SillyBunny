@@ -1,6 +1,7 @@
 package io.github.sillybunnyteam.sillybunny.firstrun
 
 import android.os.Bundle
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 
 /**
  * The minimal state saved across process death. Lines, the setup log and the checkout state are not saved:
@@ -12,6 +13,7 @@ internal data class FirstRunSnapshot(
     val failure: FirstRunFailure? = null,
     val notifications: NotificationStatus = NotificationStatus.NOT_ASKED,
     val battery: BatteryStatus = BatteryStatus.NOT_EXEMPT,
+    val runtime: RuntimeEngine = RuntimeEngine.NODE,
     val cancelRequested: Boolean = false,
     val logsOpen: Boolean = false,
 ) {
@@ -23,6 +25,7 @@ internal data class FirstRunSnapshot(
         putBoolean(KEY_CELLULAR, cellular)
         putString(KEY_NOTIFICATIONS, notifications.name)
         putString(KEY_BATTERY, battery.name)
+        putString(KEY_RUNTIME, runtime.name)
         putBoolean(KEY_CANCEL, cancelRequested)
         putBoolean(KEY_LOGS, logsOpen)
         when (failure) {
@@ -62,6 +65,7 @@ internal data class FirstRunSnapshot(
         private const val KEY_CELLULAR = "cellular"
         private const val KEY_NOTIFICATIONS = "notifications"
         private const val KEY_BATTERY = "battery"
+        private const val KEY_RUNTIME = "runtime"
         private const val KEY_CANCEL = "cancelRequested"
         private const val KEY_LOGS = "logsOpen"
         private const val KEY_FAILURE = "failure"
@@ -107,6 +111,7 @@ internal data class FirstRunSnapshot(
                 notifications = enumOrNull<NotificationStatus>(bundle.getString(KEY_NOTIFICATIONS))
                     ?: NotificationStatus.NOT_ASKED,
                 battery = enumOrNull<BatteryStatus>(bundle.getString(KEY_BATTERY)) ?: BatteryStatus.NOT_EXEMPT,
+                runtime = enumOrNull<RuntimeEngine>(bundle.getString(KEY_RUNTIME)) ?: RuntimeEngine.NODE,
                 cancelRequested = bundle.getBoolean(KEY_CANCEL),
                 logsOpen = bundle.getBoolean(KEY_LOGS),
             )

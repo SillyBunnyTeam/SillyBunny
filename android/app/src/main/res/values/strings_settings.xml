@@ -42,7 +42,7 @@
     <string name="settings_runtime_node">Node.js</string>
     <string name="settings_runtime_bun">Bun (experimental)</string>
     <string name="settings_runtime_use_bun">Use Bun runtime (experimental)</string>
-    <string name="settings_runtime_use_bun_summary">Runs the SillyBunny server with Bun while keeping package installs on npm; changes apply once restarted.</string>
+    <string name="settings_runtime_use_bun_summary">Runs SillyBunny and installs packages with dedicated Bun instead of Node.js. Switching reinstalls dependencies on the next server restart.</string>
     <string name="settings_battery">Background use</string>
     <string name="settings_battery_exempt">Unrestricted background operations</string>
     <string name="settings_battery_not_exempt">Restricted by battery optimization. Tap to allow background operation.</string>

@@ -229,7 +229,40 @@ describe('self-update dependency install', () => {
         expect(install).toEqual({ command: NPM_INSTALL_COMMAND, stdout: 'npm ok', stderr: '' });
     });
 
-    test('Android APK Hybrid Mode keeps package installs on npm even when running under Bun (APK-10b)', async () => {
+    test('Android APK Pure Bun mode runs hardened bun install when running under Bun (APK-10b)', async () => {
+        const directory = createProject({ bunLock: true, packageLock: true });
+        const calls = [];
+        const expectedArgs = [
+            'install',
+            '--frozen-lockfile',
+            '--production',
+            '--ignore-scripts',
+            '--minimum-release-age=604800',
+            '--backend=copyfile',
+            '--no-progress',
+            '--no-summary',
+        ];
+
+        const install = await installUpdateDependencies({
+            directory,
+            platform: 'linux',
+            env: { SILLYBUNNY_ANDROID_APP: '1' },
+            bunRuntime: true,
+            commandExists: () => true,
+            run: recordRuns(calls),
+        });
+
+        expect(calls).toEqual([
+            ['bun', expectedArgs, directory],
+        ]);
+        expect(install).toEqual({
+            command: `bun ${expectedArgs.join(' ')}`,
+            stdout: 'bun ok',
+            stderr: '',
+        });
+    });
+
+    test('Android APK dedicated Node mode keeps npm ci even when bun is installed (APK-10b)', async () => {
         const directory = createProject({ bunLock: true, packageLock: true });
         const calls = [];
 
@@ -237,7 +270,7 @@ describe('self-update dependency install', () => {
             directory,
             platform: 'linux',
             env: { SILLYBUNNY_ANDROID_APP: '1' },
-            bunRuntime: true,
+            bunRuntime: false,
             commandExists: () => true,
             run: recordRuns(calls),
         });

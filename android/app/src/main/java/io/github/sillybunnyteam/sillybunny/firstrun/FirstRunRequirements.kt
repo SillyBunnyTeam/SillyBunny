@@ -3,28 +3,41 @@ package io.github.sillybunnyteam.sillybunny.firstrun
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import java.io.File
 
-/** The first-run `install.sh` job (plan §4.3 step 4). There is no runtime picker and no branch picker. */
+/** The first-run `install.sh` job (plan §4.3 step 4). Passes `--use-bun` or `--use-node` per selected runtime. */
 object FirstRunInstall {
     /**
-     * `install.sh --no-start --dir <checkoutDir> --ref <ref> --use-node --repo <BuildConfig.REPO_URL>`. The
-     * explicit `--repo` lets debug builds clone the fixture remote that `-PdebugRepoUrl` names; release builds
+     * `install.sh --no-start --dir <checkoutDir> --ref <ref> <--use-node|--use-bun> --repo <BuildConfig.REPO_URL>`.
+     * The explicit `--repo` lets debug builds clone the fixture remote that `-PdebugRepoUrl` names; release builds
      * pass the official URL, which is also install.sh's default.
      */
-    fun args(paths: RuntimePaths, ref: String): List<String> =
+    fun args(paths: RuntimePaths, ref: String, runtimeEngine: RuntimeEngine = RuntimeEngine.NODE): List<String> =
         listOf(
-            "--no-start", "--dir", paths.checkoutDir.path, "--ref", ref, "--use-node", "--repo", BuildConfig.REPO_URL,
+            "--no-start",
+            "--dir",
+            paths.checkoutDir.path,
+            "--ref",
+            ref,
+            if (runtimeEngine == RuntimeEngine.BUN) "--use-bun" else "--use-node",
+            "--repo",
+            BuildConfig.REPO_URL,
         )
 
-    fun job(script: File, paths: RuntimePaths, ref: String): SetupJob =
-        SetupJob(script = script, args = args(paths, ref), workingDir = paths.filesDir)
+    fun job(
+        script: File,
+        paths: RuntimePaths,
+        ref: String,
+        runtimeEngine: RuntimeEngine = RuntimeEngine.NODE,
+    ): SetupJob = SetupJob(script = script, args = args(paths, ref, runtimeEngine), workingDir = paths.filesDir)
 
     /**
-     * True for a job with exactly the first-run arguments, so a recreated controller recognises an install it
-     * did not start itself. Repair's jobs add `--migrate-from`, so they never match.
+     * True for a job with exactly the first-run arguments (Node or Bun), so a recreated controller recognises an
+     * install it did not start itself. Repair's jobs add `--migrate-from`, so they never match.
      */
-    fun isFirstRunJob(job: SetupJob, paths: RuntimePaths, ref: String): Boolean = job.args == args(paths, ref)
+    fun isFirstRunJob(job: SetupJob, paths: RuntimePaths, ref: String): Boolean =
+        job.args == args(paths, ref, RuntimeEngine.NODE) || job.args == args(paths, ref, RuntimeEngine.BUN)
 }
 
 /**

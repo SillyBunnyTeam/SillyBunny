@@ -1,6 +1,7 @@
 package io.github.sillybunnyteam.sillybunny.firstrun
 
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 
 /** The notification-permission row on the Welcome screen (plan §4.3 step 1). A denial never blocks anything. */
 enum class NotificationStatus {
@@ -124,6 +125,9 @@ data class FirstRunUiState(
     val battery: BatteryStatus = BatteryStatus.NOT_EXEMPT,
     /** The optional Welcome item; it never blocks or delays Continue. */
     val localNetwork: LocalNetworkStatus = LocalNetworkStatus.NOT_REQUIRED,
+    /** Shown on Welcome only when this APK bundles both Node.js and Bun (APK-10b). */
+    val runtimeSelectionAvailable: Boolean = false,
+    val selectedRuntime: RuntimeEngine = RuntimeEngine.NODE,
     val visible: Boolean = false,
     val logs: FirstRunLogView? = null,
     val confirmingCancel: Boolean = false,

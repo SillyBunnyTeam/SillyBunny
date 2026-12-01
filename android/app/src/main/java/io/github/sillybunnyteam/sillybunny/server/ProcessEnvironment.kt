@@ -85,8 +85,8 @@ internal class ProcessEnvironment(
             environment["SILLYBUNNY_ANDROID_APP_VERSION_CODE"] = versionCode.toString()
             environment["SILLYBUNNY_ANDROID_STATUS_DIR"] = paths.statusDir.absolutePath
             if (bunActive) {
-                // Hybrid Mode (APK-10b): execute server.js on Bun (--smol for mobile RAM budgets)
-                // while start.sh and server-admin.js keep all package installs on bundled npm.
+                // Dedicated Pure Bun mode (APK-10b): install and execute SillyBunny with Bun
+                // (--smol for mobile RAM budgets, isolated temp/cache dirs inside app cache).
                 environment["SILLYBUNNY_USE_BUN"] = "1"
                 environment["SILLYBUNNY_BUN_SMOL"] = "1"
                 environment["BUN_TMPDIR"] = paths.tmpDir.absolutePath

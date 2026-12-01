@@ -57,6 +57,7 @@ class RepairController internal constructor(
     private val dispatcher: CoroutineDispatcher,
     private val stopTimeoutMillis: Long,
     private val moveAside: (RuntimePaths, Instant) -> File,
+    private val useBun: () -> Boolean = { false },
 ) {
     /**
      * @param installScript the laid-out `install.sh`.
@@ -78,9 +79,10 @@ class RepairController internal constructor(
         clock: () -> Instant = Instant::now,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         stopTimeoutMillis: Long = DEFAULT_STOP_TIMEOUT_MILLIS,
+        useBun: () -> Boolean = { false },
     ) : this(
         context, paths, serverHost, maintenance, installScript, isVisible, onServerStartDeferred, store,
-        defaultRef, clock, dispatcher, stopTimeoutMillis, BrokenCheckouts::moveAside,
+        defaultRef, clock, dispatcher, stopTimeoutMillis, BrokenCheckouts::moveAside, useBun,
     )
 
     private val appContext: Context = context.applicationContext ?: context
@@ -634,7 +636,7 @@ class RepairController internal constructor(
         paths.checkoutDir.path,
         "--ref",
         ref,
-        "--use-node",
+        if (useBun() && paths.hasBun) "--use-bun" else "--use-node",
         "--repo",
         BuildConfig.REPO_URL,
         "--migrate-from",

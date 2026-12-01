@@ -4,6 +4,12 @@
     <string name="firstrun_loading">Getting ready</string>
     <string name="firstrun_welcome_title">Set up SillyBunny</string>
     <string name="firstrun_welcome_body">Welcome to SillyBunny! This wizard will help you download SillyBunny and its packages directly from GitHub and npm, and will auto-start a local server for you.\n\nPlease review the following permissions:</string>
+    <string name="firstrun_runtime_title">Runtime</string>
+    <string name="firstrun_runtime_body">Choose which JavaScript runtime to install and run SillyBunny with. You can switch later in Settings.</string>
+    <string name="firstrun_runtime_node_title">Node.js (Recommended)</string>
+    <string name="firstrun_runtime_node_summary">Dedicated Node.js runtime and npm package manager.</string>
+    <string name="firstrun_runtime_bun_title">Bun (Experimental)</string>
+    <string name="firstrun_runtime_bun_summary">Dedicated Bun runtime and package manager for faster startup.</string>
     <string name="firstrun_notifications_title">Notifications</string>
     <string name="firstrun_notifications_body">This access shows setup progress, and keeps the local server status visible while SillyBunny runs.</string>
     <string name="firstrun_notifications_allow">Allow notifications</string>

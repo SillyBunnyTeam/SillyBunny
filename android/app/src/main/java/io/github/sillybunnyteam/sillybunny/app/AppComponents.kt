@@ -28,6 +28,8 @@ import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.ServerManager
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import io.github.sillybunnyteam.sillybunny.update.ServerController
 import io.github.sillybunnyteam.sillybunny.web.WebScreen
 import kotlinx.coroutines.CoroutineDispatcher
@@ -129,6 +131,7 @@ internal class AppComponents(
                 isVisible = { manager.activityVisible },
                 onServerStartDeferred = { deferred.set(true) },
                 store = store,
+                useBun = { AppSettings(app).runtimeEngine == RuntimeEngine.BUN },
             )
             return AppComponents(
                 paths = paths,

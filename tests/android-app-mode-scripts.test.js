@@ -34,7 +34,7 @@ describe('Android app script sources', () => {
     });
 
     test('APK helper functions remain extractable for shell checks', () => {
-        for (const name of ['is_android_app', 'is_termux', 'prefer_node_runtime', 'resolve_package_manager_kind', 'prune_android_node_modules']) {
+        for (const name of ['is_android_app', 'is_termux', 'prefer_node_runtime', 'resolve_package_manager_kind', 'prepare_android_runtime_switch', 'prune_android_node_modules']) {
             expect(extractShellFunction(launcherSource, name)).toMatch(new RegExp(`^${name}\\(\\) \\{`));
         }
         // Never exec Node inside start.sh (preserves exit-75/77 restart loop and StopEscalation parent-child tree).
@@ -240,39 +240,48 @@ describePosix('Android app launcher without prerequisite installation', () => {
         expect(result.stdout).toBe('Dependencies are up to date.\nEntering SillyBunny...\n');
         expect(result.stderr).toBe('');
         const calls = readFileSync(callsFile, 'utf8');
-        // Hybrid Mode (APK-10b): Android keeps package installs on bundled npm (node-production)
-        // even when server.js runs under optional Bun.
-        expect(calls).toContain(`${runtime}: ${workDir}/scripts/dependency-state.js check node-production\n`);
+        // Dedicated mode (APK-10b): Node checks node-production and Pure Bun checks bun-production.
+        expect(calls).toContain(`${runtime}: ${workDir}/scripts/dependency-state.js check ${runtime}-production\n`);
         expect(calls).toContain(`${runtime}: ${workDir}/src/server-init.js\n`);
         expect(calls).toContain(`${runtime}: ${runtime === 'node' ? '--no-warnings ' : ''}server.js --port 54321\n`);
     });
 
-    test('APK Hybrid Bun mode keeps npm for dependency installs while launching server.js with bun --smol', () => {
-        const hybridDir = mkdtempSync(path.join(tmpdir(), 'sb-android-hybrid-bun-'));
-        const hybridBin = path.join(hybridDir, 'bin');
-        const callsFile = path.join(hybridDir, 'calls');
+    test('APK Pure Bun mode runs hardened bun install, clears stale Node node_modules on switch, and launches bun --smol', () => {
+        const bunDir = mkdtempSync(path.join(tmpdir(), 'sb-android-pure-bun-'));
+        const bunBin = path.join(bunDir, 'bin');
+        const callsFile = path.join(bunDir, 'calls');
+        const bunCache = path.join(bunDir, 'bun-cache');
         try {
-            mkdirSync(hybridBin);
-            mkdirSync(path.join(hybridDir, 'scripts'));
-            writeFileSync(path.join(hybridDir, 'start.sh'), launcherSource);
-            writeFileSync(path.join(hybridDir, 'package-lock.json'), '{}\n');
+            mkdirSync(bunBin);
+            mkdirSync(path.join(bunDir, 'scripts'));
+            mkdirSync(path.join(bunDir, 'node_modules'), { recursive: true });
+            mkdirSync(bunCache, { recursive: true });
+            writeFileSync(path.join(bunCache, 'cached.tgz'), 'cache');
+            writeFileSync(path.join(bunDir, 'start.sh'), launcherSource);
+            writeFileSync(path.join(bunDir, 'bun.lock'), '{}\n');
+            writeFileSync(path.join(bunDir, 'node_modules', 'stale-from-npm.txt'), 'stale');
             writeFileSync(
-                path.join(hybridBin, 'bun'),
+                path.join(bunDir, 'node_modules', '.sillybunny-dependencies.json'),
+                '{"version":1,"profiles":{"node-production":{"hash":"abc"}}}\n',
+            );
+            writeFileSync(
+                path.join(bunBin, 'bun'),
                 '#!/bin/bash\nprintf \'bun: %s\\n\' "$*" >> "$TEST_CALLS"\nif [[ "$1" == */dependency-state.js && "$2" == check ]]; then exit 1; fi\n',
                 { mode: 0o755 },
             );
             for (const cmd of ['node', 'npm']) {
                 writeFileSync(
-                    path.join(hybridBin, cmd),
+                    path.join(bunBin, cmd),
                     `#!/bin/bash\nprintf '${cmd}: %s\\n' "$*" >> "$TEST_CALLS"\n`,
                     { mode: 0o755 },
                 );
             }
-            const result = spawnSync('bash', [path.join(hybridDir, 'start.sh'), '--skip-self-update', '--port', '54321'], {
-                cwd: hybridDir,
+            const result = spawnSync('bash', [path.join(bunDir, 'start.sh'), '--skip-self-update', '--port', '54321'], {
+                cwd: bunDir,
                 env: launcherEnv({
-                    PATH: `${hybridBin}${path.delimiter}${process.env.PATH}`,
+                    PATH: `${bunBin}${path.delimiter}${process.env.PATH}`,
                     HOME: homeDir,
+                    BUN_INSTALL_CACHE_DIR: bunCache,
                     SILLYBUNNY_ANDROID_APP: '1',
                     SILLYBUNNY_USE_BUN: '1',
                     SILLYBUNNY_BUN_SMOL: '1',
@@ -283,12 +292,17 @@ describePosix('Android app launcher without prerequisite installation', () => {
             });
             expect(result.status).toBe(0);
             const calls = readFileSync(callsFile, 'utf8');
-            expect(calls).toContain(`bun: ${hybridDir}/scripts/dependency-state.js check node-production\n`);
-            expect(calls).toContain('npm: ci --no-audit --no-fund --omit=dev\n');
-            expect(calls).not.toContain('bun: install');
+            expect(calls).toContain(`bun: ${bunDir}/scripts/dependency-state.js check bun-production\n`);
+            expect(calls).toContain(
+                'bun: install --frozen-lockfile --ignore-scripts --minimum-release-age=604800 --backend=copyfile --no-progress --no-summary --production\n',
+            );
+            expect(calls).not.toContain('npm:');
+            expect(calls).toContain(`bun: ${bunDir}/scripts/dependency-state.js mark bun-production\n`);
             expect(calls).toContain('bun: --smol server.js --port 54321\n');
+            expect(existsSync(path.join(bunDir, 'node_modules', 'stale-from-npm.txt'))).toBe(false);
+            expect(existsSync(bunCache)).toBe(false);
         } finally {
-            rmSync(hybridDir, { recursive: true, force: true });
+            rmSync(bunDir, { recursive: true, force: true });
         }
     });
 

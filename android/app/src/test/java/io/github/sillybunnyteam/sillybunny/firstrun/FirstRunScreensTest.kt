@@ -4,11 +4,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -280,6 +283,36 @@ class FirstRunScreensTest {
         assertEquals(listOf("closeLogs"), actions.calls)
     }
 
+    @Test
+    fun runtimeChooserAppearsOnWelcomeOnlyWhenBundledAndForwardsSelection() {
+        show(FirstRunUiState(stage = FirstRunStage.Welcome, runtimeSelectionAvailable = false))
+        absent("firstrun_runtime")
+
+        update(
+            FirstRunUiState(
+                stage = FirstRunStage.Welcome,
+                runtimeSelectionAvailable = true,
+                selectedRuntime = RuntimeEngine.NODE,
+            ),
+        )
+        exists("firstrun_runtime")
+        compose.onNodeWithTag("firstrun_runtime_node").assertIsSelected()
+        compose.onNodeWithTag("firstrun_runtime_bun").assertIsNotSelected()
+
+        tap("firstrun_runtime_bun")
+        assertEquals(listOf("selectRuntime:BUN"), actions.calls)
+
+        update(
+            FirstRunUiState(
+                stage = FirstRunStage.Welcome,
+                runtimeSelectionAvailable = true,
+                selectedRuntime = RuntimeEngine.BUN,
+            ),
+        )
+        compose.onNodeWithTag("firstrun_runtime_bun").assertIsSelected()
+        compose.onNodeWithTag("firstrun_runtime_node").assertIsNotSelected()
+    }
+
     /** Records each action by name. */
     private class RecordingActions : FirstRunActions {
         val calls = mutableListOf<String>()
@@ -298,6 +331,10 @@ class FirstRunScreensTest {
 
         override fun requestLocalNetwork() {
             calls += "requestLocalNetwork"
+        }
+
+        override fun selectRuntime(engine: RuntimeEngine) {
+            calls += "selectRuntime:${engine.name}"
         }
 
         override fun continueFromWelcome() {

@@ -7,6 +7,7 @@ import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkAccess
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -150,6 +151,13 @@ class FirstRunController(
     /** Neither the exemption dialog nor the settings list could be opened. */
     fun onBatteryExemptionUnavailable() = skipBatteryExemption()
 
+    /** Picks the JavaScript runtime to install and launch (only effective when Bun is bundled in the APK). */
+    fun selectRuntime(engine: RuntimeEngine) {
+        if (!paths.hasBun) return
+        dependencies.appSettings.runtimeEngine = engine
+        mutableState.update { it.copy(selectedRuntime = engine) }
+    }
+
     /** Continue from Welcome, whatever the permission and exemption answers were. */
     fun continueFromWelcome() {
         if (state.value.stage != FirstRunStage.Welcome) return
@@ -267,6 +275,7 @@ class FirstRunController(
             failure = (current.stage as? FirstRunStage.Failed)?.failure,
             notifications = current.notifications,
             battery = current.battery,
+            runtime = current.selectedRuntime,
             cancelRequested = cancelRequested,
             logsOpen = current.logs != null,
         ).toBundle()
@@ -274,10 +283,18 @@ class FirstRunController(
 
     private suspend fun restore() {
         val saved = restored
+        val canChooseRuntime = paths.hasBun
+        val initialRuntime = if (canChooseRuntime) {
+            saved?.runtime ?: dependencies.appSettings.runtimeEngine
+        } else {
+            RuntimeEngine.NODE
+        }
         mutableState.update {
             it.copy(
                 notifications = currentNotifications(saved?.notifications ?: NotificationStatus.NOT_ASKED),
                 battery = currentBattery(saved?.battery ?: BatteryStatus.NOT_EXEMPT),
+                runtimeSelectionAvailable = canChooseRuntime,
+                selectedRuntime = initialRuntime,
             )
         }
         // Read before any stage shows, so that Welcome never appears without its local-network item.
@@ -451,7 +468,11 @@ class FirstRunController(
     }
 
     private suspend fun startInstall() {
-        val job = FirstRunInstall.job(dependencies.installScript, paths, dependencies.defaultRef)
+        val runtimeEngine = if (paths.hasBun) state.value.selectedRuntime else RuntimeEngine.NODE
+        if (paths.hasBun) {
+            dependencies.appSettings.runtimeEngine = runtimeEngine
+        }
+        val job = FirstRunInstall.job(dependencies.installScript, paths, dependencies.defaultRef, runtimeEngine)
         cancelRequested = false
         sawRunning = false
         val started = try {

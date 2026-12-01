@@ -5,6 +5,7 @@ import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.settings.AndroidLocalNetworkAccess
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkAccess
 import java.io.File
 import java.time.Clock
@@ -86,6 +87,7 @@ class FirstRunDependencies(
     val network: NetworkProbe = ConnectivityNetworkProbe(context),
     val checkout: CheckoutInspector = FileCheckoutInspector(paths.checkoutDir),
     val setupLog: SetupLogReader = SetupLogFileReader(File(paths.logsDir, SETUP_LOG_FILE_NAME)),
+    val appSettings: AppSettings = AppSettings(context),
     val clock: Clock = Clock.systemUTC(),
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {

@@ -252,6 +252,7 @@ class ServerManager internal constructor(
                 dependencies.autoUpdate(),
                 launchToken = null,
                 maxOldSpaceSizeMb = dependencies.nodeMaxOldSpaceSizeMb(),
+                useBun = dependencies.useBun(),
             ),
         )
     }

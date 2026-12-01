@@ -32,11 +32,12 @@ Verified live via `python3 -I -B android/runtime/fetch-bun.py --fetch-release 1.
 - Adding `libbun.so` (`arm64-v8a`) adds **~46.7 MiB** compressed to the APK (bringing a full `arm64-v8a` APK from ~70 MiB to ~117 MiB, well under `MAX_APK_BYTES = 300 MiB` in `android/release/manifest-rules.mjs`).
 - Because Bun staging is opt-in (`android/runtime/bun-out/`), default Node-only builds remain untouched with **0 bytes** added.
 
-### 1.3 Supply-Chain Policy Parity — Hybrid Mode Architecture
-SillyBunny's Android APK enforces strict `.npmrc` supply-chain rules (`min-release-age=7`, `ignore-scripts=true`, `allow-git=none`, `allow-file=none`) via the bundled, pinned `npm` (`11.20.0`). Rather than relying on `bun install` parity or risking `bun.lock` drift, the Android APK runs in **Hybrid Mode**:
-- **Dependency installs (`install.sh`, `start.sh`, and in-app `src/endpoints/server-admin.js` updates):** Always stay on bundled `npm ci --no-audit --no-fund --omit=dev` whenever `SILLYBUNNY_ANDROID_APP=1`, preserving 100% `.npmrc` policy enforcement and avoiding dependency re-installs when toggling engines.
-- **Server execution (`start.sh`):** When the user enables **Use Bun runtime (experimental)** in Android Settings (and `libbun.so` is bundled), `ProcessEnvironment` sets `SILLYBUNNY_USE_BUN=1`, `SILLYBUNNY_BUN_SMOL=1`, `BUN_TMPDIR`, and `BUN_INSTALL_CACHE_DIR`, launching `bun --smol server.js`.
-- **Node.js remains the default:** `AppSettings.runtimeEngine` defaults to `NODE` and automatically falls back to `SILLYBUNNY_USE_NODE=1` on Node-only APKs.
+### 1.3 Dedicated Coexistence & Supply-Chain Policy Parity
+Dedicated **Node.js** (`node` + `npm`) and dedicated **Pure Bun** (`bun` + `bun install`) coexist inside opt-in Bun builds:
+- **First-run runtime chooser:** On APKs that bundle `libbun.so`, the first-run Welcome screen lets the user choose **Node.js (Recommended)** or **Bun (Experimental)** before installing, persisting `AppSettings.runtimeEngine` and passing `--use-node` or `--use-bun` to `install.sh`. Node-only APKs hide this chooser completely.
+- **Dedicated Node.js mode (`SILLYBUNNY_USE_NODE=1`, default):** Uses `npm ci --no-audit --no-fund --omit=dev` (enforcing `.npmrc`) and launches `node --no-warnings server.js`.
+- **Dedicated Pure Bun mode (`SILLYBUNNY_USE_BUN=1`):** Uses `bun install --frozen-lockfile --production --ignore-scripts --minimum-release-age=604800 --backend=copyfile --no-progress --no-summary` across `start.sh` and in-app updates (`src/endpoints/server-admin.js`), clears `$BUN_INSTALL_CACHE_DIR`, prunes dead `node_modules` files, and launches `bun --smol server.js`.
+- **In-app switching (`Settings -> Runtime`):** Switching Node ↔ Bun invalidates the warm-boot stamp and cleanly replaces `node_modules` for the newly selected runtime on the next server restart (`prepare_android_runtime_switch` clears npm's `node_modules` + stale `node-*` marker before Pure Bun installs; `npm ci` cleanly replaces Bun's `node_modules` when switching back to Node).
 
 ### 1.4 Licensing & Public Release Gate
 - Bun itself is MIT-licensed, and statically links **WebKit / JavaScriptCore** (LGPL-2.1 / BSD-2-Clause) along with BoringSSL, mimalloc, zlib, and Zig runtime components.

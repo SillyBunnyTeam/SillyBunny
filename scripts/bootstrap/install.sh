@@ -465,7 +465,13 @@ seed_release_assets() {
     [[ -f "$seed_script" ]] || return 0
 
     local runtime_bin=''
-    if is_android_app || [[ "$runtime_override" == node ]]; then
+    if [[ "$runtime_override" == bun ]]; then
+        if have_command bun; then
+            runtime_bin='bun'
+        elif have_command node; then
+            runtime_bin='node'
+        fi
+    elif is_android_app || [[ "$runtime_override" == node ]]; then
         if have_command node; then
             runtime_bin='node'
         elif have_command bun; then
