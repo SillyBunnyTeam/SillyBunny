@@ -7,8 +7,10 @@ import {
     CONNECTION_ATTRIBUTE,
     createConnectionReflection,
     getConnectionState,
+    isStatusCheckPending,
     setConnectionStatus,
     setStatusCheckPending,
+    waitForPendingStatusCheck,
 } from '../../public/scripts/sillybunny-connection-state.js';
 
 describe('getConnectionState', () => {
@@ -120,6 +122,43 @@ describe('the connection reflection', () => {
         reflection.setStatus('no_connection');
         expect(getRoot).toHaveBeenCalled();
     });
+
+    test('waitForIdle resolves immediately when idle, waits for setPending(false), and stops on abort or timeout', async () => {
+        const root = document.createElement('div');
+        const reflection = createConnectionReflection(() => root);
+
+        expect(reflection.isPending()).toBe(false);
+        await expect(reflection.waitForIdle({ timeoutMs: 500 })).resolves.toBeUndefined();
+
+        reflection.setPending(true);
+        expect(reflection.isPending()).toBe(true);
+        let settled = false;
+        const waiting = reflection.waitForIdle({ timeoutMs: 5000 }).then(() => {
+            settled = true;
+        });
+        await Promise.resolve();
+        expect(settled).toBe(false);
+
+        reflection.setPending(false);
+        await waiting;
+        expect(settled).toBe(true);
+        expect(reflection.isPending()).toBe(false);
+
+        reflection.setPending(true);
+        const controller = new AbortController();
+        let abortedWaitSettled = false;
+        const abortedWait = reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal }).then(() => {
+            abortedWaitSettled = true;
+        });
+        await Promise.resolve();
+        expect(abortedWaitSettled).toBe(false);
+        controller.abort();
+        await abortedWait;
+        expect(abortedWaitSettled).toBe(true);
+
+        await expect(reflection.waitForIdle({ timeoutMs: 10 })).resolves.toBeUndefined();
+        reflection.setPending(false);
+    });
 });
 
 describe('the app-wide hooks', () => {
@@ -142,7 +181,11 @@ describe('the app-wide hooks', () => {
 
         setConnectionStatus('Valid');
         setStatusCheckPending(true);
+        expect(isStatusCheckPending()).toBe(true);
+        const idle = waitForPendingStatusCheck({ timeoutMs: 1000 });
         setStatusCheckPending(false);
+        expect(isStatusCheckPending()).toBe(false);
+        void idle;
 
         expect(onDocument).not.toHaveBeenCalled();
         expect(onWindow).not.toHaveBeenCalled();

@@ -3523,6 +3523,10 @@ function rebuildModelIdSearchControl(control, { preserveQuery = false } = {}) {
     if (!staticEntries.some(entry => entry.type === 'group' && entry.dynamic) && dynamicOptions.length > 0) {
         const dynamicGroup = document.createElement('optgroup');
         dynamicGroup.label = t`From API`;
+        // SillyBunny: keep the dynamic group ID on dynamic-only selects such as #model_linkapi_select.
+        if (control.dynamicGroupId) {
+            dynamicGroup.id = control.dynamicGroupId;
+        }
         dynamicGroup.setAttribute('data-sb-model-id-generated', 'true');
         dynamicOptions
             .filter(option => !favoriteValues.has(option.value))
@@ -4814,19 +4818,15 @@ function saveModelList(data) {
     }
 
     // LinkAPI - dynamic list only (models are scoped to the active key's group)
+    // SillyBunny: rebuild through the search control so #linkapi_other_models stays populated and custom or profile-selected IDs are preserved.
     if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
-        $('#linkapi_other_models').empty();
-        model_list.forEach((model) => {
-            $('#linkapi_other_models').append(
-                $('<option>', { value: model.id, text: model.id }),
-            );
-        });
-        if (model_list.length > 0) {
-            const selectedModel = model_list.map(m => m.id).includes(oai_settings.linkapi_model)
-                ? oai_settings.linkapi_model
-                : model_list[0]?.id || oai_settings.linkapi_model;
-            $('#model_linkapi_select').val(selectedModel).trigger('change');
-            $('#linkapi_model_id').val(selectedModel);
+        if (model_list.length > 0 && !oai_settings.linkapi_model) {
+            oai_settings.linkapi_model = model_list[0].id;
+        }
+        refreshModelIdSearchControlsForSource(chat_completion_sources.LINKAPI);
+        if (oai_settings.linkapi_model) {
+            $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
+            $('#linkapi_model_id').val(oai_settings.linkapi_model);
         }
     }
 
@@ -9661,6 +9661,8 @@ function toggleChatCompletionForms() {
     } else if (oai_settings.chat_completion_source == chat_completion_sources.WORKERS_AI) {
         $('#model_workers_ai_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
+        // SillyBunny: populate Current/dynamic options before triggering change so linkapi_model is selectable immediately.
+        refreshModelIdSearchControlsForSource(chat_completion_sources.LINKAPI);
         $('#linkapi_model_id').val(oai_settings.linkapi_model);
         $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.KOBOLDCPP) {
@@ -11580,9 +11582,21 @@ export function initOpenAI() {
         oai_settings.zai_model = String($(this).val());
         saveSettingsDebounced();
     });
+    // SillyBunny: sync #model_linkapi_select and trigger onModelChange on input so /model and profile switches update LinkAPI limits and UI.
     $('#linkapi_model_id').on('input', function () {
-        oai_settings.linkapi_model = String($(this).val());
-        saveSettingsDebounced();
+        const value = String($(this).val());
+        oai_settings.linkapi_model = value;
+
+        if (value.trim()) {
+            const isFocused = document.activeElement === this;
+            void onModelChange.call(this);
+            if (isFocused && $(this).val() !== value) {
+                $(this).val(value);
+            }
+        } else {
+            updateModelIdSearchFavoriteButtons();
+            saveSettingsDebounced();
+        }
     });
     $('#vertexai_model_id').on('input', function () {
         oai_settings.vertexai_model = String($(this).val());

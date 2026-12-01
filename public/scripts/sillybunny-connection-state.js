@@ -32,6 +32,18 @@ export function createConnectionReflection(getRoot = () => document.documentElem
     /** @type {string | undefined} */
     let status;
     let pending = false;
+    /** @type {Set<() => void>} */
+    const idleWaiters = new Set();
+
+    function notifyIdleWaiters() {
+        if (pending || idleWaiters.size === 0) {
+            return;
+        }
+        for (const resolve of [...idleWaiters]) {
+            idleWaiters.delete(resolve);
+            resolve();
+        }
+    }
 
     function reflect() {
         const root = getRoot();
@@ -55,6 +67,40 @@ export function createConnectionReflection(getRoot = () => document.documentElem
         setPending(value) {
             pending = Boolean(value);
             reflect();
+            notifyIdleWaiters();
+        },
+        /** @returns {boolean} Whether a status check is currently in flight. */
+        isPending() {
+            return pending;
+        },
+        /**
+         * Resolves once no status check is in flight, when `signal` aborts, or after `timeoutMs`.
+         * @param {{ timeoutMs?: number, signal?: AbortSignal | null }} [options]
+         * @returns {Promise<void>}
+         */
+        waitForIdle({ timeoutMs = 5000, signal = null } = {}) {
+            if (!pending || signal?.aborted || timeoutMs <= 0) {
+                return Promise.resolve();
+            }
+
+            return new Promise(resolve => {
+                let timer = null;
+                const finish = () => {
+                    idleWaiters.delete(finish);
+                    if (timer !== null) {
+                        clearTimeout(timer);
+                        timer = null;
+                    }
+                    signal?.removeEventListener('abort', finish);
+                    resolve();
+                };
+
+                idleWaiters.add(finish);
+                signal?.addEventListener('abort', finish, { once: true });
+                if (Number.isFinite(timeoutMs)) {
+                    timer = setTimeout(finish, timeoutMs);
+                }
+            });
         },
     };
 }
@@ -63,3 +109,5 @@ const reflection = createConnectionReflection();
 
 export const setConnectionStatus = reflection.setStatus;
 export const setStatusCheckPending = reflection.setPending;
+export const isStatusCheckPending = reflection.isPending;
+export const waitForPendingStatusCheck = reflection.waitForIdle;
