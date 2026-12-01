@@ -316,7 +316,6 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     abstract val npmDirectory: DirectoryProperty
 
     /** Optional Bun staging directory (APK-10b: bun.json + <abi>/libbun.so); unset on Node-only builds. */
-    @get:Optional
     @get:Internal
     abstract val bunDirectory: DirectoryProperty
 
