@@ -340,7 +340,10 @@ export async function openAuditGroupEditor(page) {
     if (await page.locator('#rm_group_members .group_member').first().isVisible()) {
         return;
     }
-    await page.waitForFunction(async () => (await import('/scripts/group-chats.js')).groups.length > 0);
+    await page.evaluate(async () => {
+        window.sbMenuGroupChats = await import('/scripts/group-chats.js');
+    });
+    await page.waitForFunction(() => window.sbMenuGroupChats.groups.length > 0);
     await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'groups'));
     await page.locator('.sb-character-list[data-mounted="true"]').waitFor({ state: 'visible' });
     await page.evaluate(async ({ name }) => {

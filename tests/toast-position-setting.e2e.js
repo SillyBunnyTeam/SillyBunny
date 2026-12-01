@@ -136,7 +136,7 @@ for (const viewport of VIEWPORTS) {
             expect((await placeOf(page, page.locator(TOAST_FORM_SELECTOR))).vertical).toBe('top');
         });
 
-        test('a saved choice is applied when the page loads again, in the select and for the next toast', async ({ page }) => {
+        test(`a saved choice is applied when the page loads again, in the select and for the next toast${viewport.width === 1440 ? ' @smoke' : ''}`, async ({ page }) => {
             const kept = await keepSavesInPage(page);
             await boot(page);
             await openAppearance(page);

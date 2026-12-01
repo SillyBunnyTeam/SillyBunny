@@ -1,0 +1,134 @@
+name: 🐋 Docker Image Smoke
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # The image bundles the whole application, so every file counts except the ones docker-publish.yml also ignores
+    # on a push to staging. The two workflow files that build and test the image are the exceptions inside .github.
+    # Markdown under public/ and default/ ships in the image and is read by the app, so it re-enters after the
+    # Markdown exclusion; a later positive pattern includes a path again.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'public/**/*.md'
+      - 'default/**/*.md'
+      - '!docs/**'
+      - '!tests/**'
+      - '!.github/**'
+      - '.github/workflows/docker-smoke.yml'
+      - '.github/workflows/docker-publish.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  docker-smoke:
+    name: 🐋 Smoke test Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build single-platform image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: sillybunny:smoke
+          cache-from: type=gha
+
+      - name: Run Docker smoke check
+        run: node scripts/docker-smoke.js sillybunny:smoke
+
+  arm64-changes:
+    name: 🐋 Detect arm64 image changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      arm64: ${{ steps.scope.outputs.arm64 }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Detect changes to how the image is built
+        # Application code is the same on both platforms, so the arm64 run only adds value when the image build changes.
+        # A failure to compare leaves arm64=true, so the check is never skipped by accident.
+        id: scope
+        env:
+          BASE_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          arm64=true
+          if git fetch --no-tags --depth=1 "https://github.com/$BASE_REPOSITORY.git" "$BASE_SHA"; then
+            arm64=false
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                Dockerfile|.dockerignore|docker/*|.github/workflows/docker-smoke.yml|.github/workflows/docker-publish.yml|scripts/docker-smoke*) arm64=true ;;
+              esac
+            done < <(git diff --name-only -z "$BASE_SHA" HEAD)
+          fi
+          echo "arm64=$arm64" >> "$GITHUB_OUTPUT"
+
+  docker-smoke-arm64:
+    name: 🐋 Smoke test Docker image (linux/arm64)
+    needs: [arm64-changes]
+    if: needs.arm64-changes.outputs.arm64 == 'true'
+    # A native arm64 runner tests the image that ships for arm64 hosts without emulation.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build single-platform image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: sillybunny:smoke
+          cache-from: type=gha,scope=smoke-arm64
+
+      - name: Run Docker smoke check
+        run: node scripts/docker-smoke.js sillybunny:smoke

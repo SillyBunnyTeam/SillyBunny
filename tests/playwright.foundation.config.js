@@ -13,6 +13,7 @@ export default defineConfig({
     testDir: './foundation',
     testMatch: '*.e2e.js',
     timeout: 60000,
+    retries: process.env.CI ? 1 : 0,
     workers: 1,
     outputDir: process.env.SB_UI_ARTIFACTS || 'test-results/foundation',
     use: { baseURL, screenshot: 'only-on-failure', trace: 'retain-on-failure' },

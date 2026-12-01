@@ -7,6 +7,15 @@ const theme = sheet('theme');
 const tabs = sheet('tabs');
 const shell = sheet('editor-shell');
 
+/** Parsing a stylesheet is the cost of a call, and the tests ask about the same three sheets many times. */
+const parsedRules = new Map();
+const parseRules = source => {
+    if (!parsedRules.has(source)) {
+        parsedRules.set(source, parse(source).stylesheet.rules);
+    }
+    return parsedRules.get(source);
+};
+
 /** The declarations of every rule that has `selector` as one of its selectors, in source order, with the at-rules around it. */
 function rulesFor(source, selector) {
     const found = [];
@@ -18,7 +27,7 @@ function rulesFor(source, selector) {
             if (entry.rules) visit(entry.rules, [...context, entry.media ?? entry.type]);
         }
     };
-    visit(parse(source).stylesheet.rules, []);
+    visit(parseRules(source), []);
     return found;
 }
 

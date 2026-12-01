@@ -1,42 +1,43 @@
-import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
 
 import { CHAT_COMPLETION_SOURCES } from '../src/constants.js';
 import { setConfigFilePath } from '../src/util.js';
+import { importOpenAiModule } from './util/openai-harness.js';
 
-const actualNodeFetch = (await import('node-fetch')).default;
+const { default: actualNodeFetch } = await import('node-fetch');
 const nodeFetchMock = jest.fn((url, options) => actualNodeFetch(url, options));
 await jest.unstable_mockModule('node-fetch', () => ({
     default: nodeFetchMock,
 }));
 
-const readSource = (relativePath) => fs.readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
-
-const indexSource = readSource('../public/index.html');
-const openAiSource = readSource('../public/scripts/openai.js');
-const chatCompletionsSource = readSource('../src/endpoints/backends/chat-completions.js');
+const { openai } = await importOpenAiModule();
+const initialDefaults = structuredClone(openai.oai_settings);
+const indexSource = fs.readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 
 describe('DeepSeek reasoning effort', () => {
     /** @type {import('http').Server} */
     let appServer;
     let baseUrl;
+    let capturedBody;
     const tempDirs = [];
 
     beforeAll(async () => {
-        const configRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-deepseek-config-'));
-        tempDirs.push(configRoot);
+        const configRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-deepseek-config-'));
         const configPath = path.join(configRoot, 'config.yaml');
         fs.copyFileSync(fileURLToPath(new URL('../default/config.yaml', import.meta.url)), configPath);
+        tempDirs.push(configRoot);
         setConfigFilePath(configPath);
 
         const { router: chatCompletionsRouter } = await import('../src/endpoints/backends/chat-completions.js');
-        const userRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-deepseek-user-'));
+        const { SecretManager, SECRET_KEYS } = await import('../src/endpoints/secrets.js');
+        const userRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-deepseek-user-'));
         tempDirs.push(userRoot);
+        new SecretManager({ root: userRoot, backups: userRoot }).writeSecret(SECRET_KEYS.DEEPSEEK, 'deepseek-test-key');
 
         const app = express();
         app.use(express.json());
@@ -45,15 +46,31 @@ describe('DeepSeek reasoning effort', () => {
             next();
         });
         app.use('/api/backends/chat-completions', chatCompletionsRouter);
+
         await new Promise((resolve) => {
             appServer = app.listen(0, '127.0.0.1', resolve);
         });
         baseUrl = `http://127.0.0.1:${appServer.address().port}`;
     });
 
+    beforeEach(() => {
+        Object.assign(openai.oai_settings, structuredClone(initialDefaults));
+        capturedBody = undefined;
+        nodeFetchMock.mockReset();
+        nodeFetchMock.mockImplementation(async (_url, options) => {
+            capturedBody = JSON.parse(options?.body ?? '{}');
+            return new Response(JSON.stringify({
+                choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+            }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        });
+    });
+
     afterAll(async () => {
         if (appServer) {
-            await new Promise((resolve, reject) => appServer.close(err => err ? reject(err) : resolve()));
+            await new Promise((resolve, reject) => appServer.close(error => error ? reject(error) : resolve()));
         }
         for (const dir of tempDirs.splice(0)) {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -61,6 +78,20 @@ describe('DeepSeek reasoning effort', () => {
         nodeFetchMock.mockImplementation((url, options) => actualNodeFetch(url, options));
     });
 
+    function sendDeepSeek(overrides = {}) {
+        return fetch(`${baseUrl}/api/backends/chat-completions/generate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_completion_source: CHAT_COMPLETION_SOURCES.DEEPSEEK,
+                model: 'deepseek-flash',
+                stream: false,
+                max_tokens: 128,
+                messages: [{ role: 'user', content: 'Question' }],
+                ...overrides,
+            }),
+        });
+    }
     test('exposes the reasoning effort control and a DeepSeek-specific hint', () => {
         const wrapper = indexSource.match(/<div class="flex-container flexFlowColumn wide100p textAlignCenter marginTop10" data-source="([^"]*)">\s*<div class="flex-container oneline-dropdown"[^>]*>\s*<label for="openai_reasoning_effort">/);
 
@@ -74,77 +105,119 @@ describe('DeepSeek reasoning effort', () => {
         expect(genericCaption[1].split(',')).not.toContain('deepseek');
     });
 
-    test('keeps DeepSeek out of the string-effort resolver so max is not collapsed to high', () => {
-        const sources = openAiSource.match(/const reasoningEffortSources = \[([\s\S]*?)\];/);
+    test('preserves DeepSeek max effort on the client instead of collapsing it to high', async () => {
+        const { generate_data } = await openai.createGenerationParameters(
+            {
+                ...openai.oai_settings,
+                chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+                reasoning_effort: openai.reasoning_effort_types.max,
+            },
+            'deepseek-v4-pro',
+            'normal',
+            [{ role: 'user', content: 'Hello' }],
+        );
 
-        expect(sources).not.toBeNull();
-        expect(sources[1]).not.toContain('DEEPSEEK');
+        expect(generate_data.reasoning_effort).toBe('max');
     });
 
-    test('forwards the effort to DeepSeek for thinking models only, mapping min to low', () => {
-        const handler = chatCompletionsSource.match(/async function sendDeepSeekRequest\(request, response\) \{([\s\S]*?)\n\}/);
+    test.each([
+        ['min', 'minimal'],
+        ['low', 'low'],
+        ['high', 'high'],
+        ['max', 'max'],
+    ])('forwards %s as %s to DeepSeek thinking models', async (effort, expected) => {
+        const response = await sendDeepSeek({ model: 'deepseek-reasoner', reasoning_effort: effort });
 
-        expect(handler).not.toBeNull();
-        expect(handler[1]).toContain('const isThinkingModel = /(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i.test(String(request.body.model || \'\'));');
-        expect(handler[1]).toContain('if (isThinkingModel && request.body.reasoning_effort && ![\'auto\', \'none\'].includes(request.body.reasoning_effort)) {');
-        expect(handler[1]).toContain('bodyParams[\'reasoning_effort\'] = toWireReasoningEffort(request.body.reasoning_effort);');
+        expect(response.status).toBe(200);
+        expect(capturedBody.reasoning_effort).toBe(expected);
     });
 
-    test('offers deepseek-flash and deepseek-v4-pro, both of which the server treats as thinking models', () => {
+    test.each(['auto', 'none'])('omits reasoning_effort on DeepSeek thinking models for %s', async (effort) => {
+        const response = await sendDeepSeek({ model: 'deepseek-v4-pro', reasoning_effort: effort });
+
+        expect(response.status).toBe(200);
+        expect(Object.hasOwn(capturedBody, 'reasoning_effort')).toBe(false);
+    });
+
+    test('omits reasoning_effort for non-thinking DeepSeek models', async () => {
+        const response = await sendDeepSeek({ model: 'deepseek-chat', reasoning_effort: 'high' });
+
+        expect(response.status).toBe(200);
+        expect(Object.hasOwn(capturedBody, 'reasoning_effort')).toBe(false);
+    });
+
+    test('offers deepseek-flash and deepseek-v4-pro, both of which the server treats as thinking models', async () => {
         const picker = indexSource.match(/<select id="model_deepseek_select">([\s\S]*?)<\/select>/);
 
         expect(picker).not.toBeNull();
         const modelIds = [...picker[1].matchAll(/value="([^"]*)"/g)].map(m => m[1]);
         expect(modelIds).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
-        expect(openAiSource).toContain('deepseek_model: \'deepseek-flash\',');
+        expect(initialDefaults.deepseek_model).toBe('deepseek-flash');
 
-        // Every shipped default must satisfy the handler's isThinkingModel test, or the dropdown silently does nothing.
         for (const model of modelIds) {
-            expect(/(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i.test(model)).toBe(true);
+            capturedBody = undefined;
+            const response = await sendDeepSeek({ model, reasoning_effort: 'max' });
+            expect(response.status).toBe(200);
+            expect(capturedBody.reasoning_effort).toBe('max');
         }
     });
 
-    test('exposes inline media for DeepSeek and recognizes both deepseek-flash and legacy vision ids', () => {
+    test('exposes inline media for DeepSeek and recognizes both deepseek-flash and legacy vision ids', async () => {
         const mediaBlock = indexSource.match(/<div class="range-block" data-source="([^"]*)">\s*<label for="openai_media_inlining"/);
         expect(mediaBlock).not.toBeNull();
         expect(mediaBlock[1].split(',')).toContain('deepseek');
 
-        const visionList = openAiSource.match(/const visionSupportedModels = \[([\s\S]*?)\];/);
-        expect(visionList).not.toBeNull();
-        expect(visionList[1]).toContain('\'deepseek-flash\'');
-        expect(visionList[1]).toContain('\'deepseek-v4-flash-vision-exp\'');
-        expect(openAiSource).toContain('/deepseek-(?:flash|v4-flash)/i.test(model)');
+        for (const model of ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']) {
+            Object.assign(openai.oai_settings, {
+                chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+                deepseek_model: model,
+                media_inlining: true,
+            });
+            expect(openai.isImageInliningSupported()).toBe(true);
+        }
+
+        Object.assign(openai.oai_settings, {
+            chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+            deepseek_model: 'deepseek-v4-pro',
+            media_inlining: true,
+        });
+        expect(openai.isImageInliningSupported()).toBe(false);
+
+        const imageBlock = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } };
+        for (const model of ['deepseek-flash', 'deepseek-v4-flash']) {
+            const { generate_data } = await openai.createGenerationParameters(
+                {
+                    ...openai.oai_settings,
+                    chat_completion_source: openai.chat_completion_sources.DEEPSEEK,
+                    deepseek_model: model,
+                },
+                model,
+                'normal',
+                [
+                    { role: 'system', content: [{ type: 'text', text: 'System' }, imageBlock] },
+                    { role: 'assistant', content: [imageBlock] },
+                    { role: 'user', content: [{ type: 'text', text: 'Look' }, imageBlock] },
+                ],
+            );
+
+            expect(generate_data.messages).toEqual([
+                { role: 'system', content: [{ type: 'text', text: 'System' }] },
+                { role: 'user', content: [{ type: 'text', text: 'Look' }, imageBlock] },
+            ]);
+        }
     });
 
     test('deepseek-flash forwards reasoning_effort and adds reasoning_content to tool_call messages', async () => {
-        let capturedBody = null;
-        nodeFetchMock.mockReset();
-        nodeFetchMock.mockImplementation(async (_url, options) => {
-            capturedBody = JSON.parse(options?.body ?? '{}');
-            return new Response(JSON.stringify({
-                id: 'ds-test',
-                choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
-            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-        });
-
-        const res = await fetch(`${baseUrl}/api/backends/chat-completions/generate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                chat_completion_source: CHAT_COMPLETION_SOURCES.DEEPSEEK,
-                reverse_proxy: 'https://api.deepseek.com',
-                proxy_password: 'test-key',
-                model: 'deepseek-flash',
-                stream: false,
-                reasoning_effort: 'high',
-                tools: [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }],
-                tool_choice: 'auto',
-                messages: [
-                    { role: 'user', content: 'Check weather' },
-                    { role: 'assistant', content: '', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'lookup', arguments: '{}' } }] },
-                    { role: 'tool', tool_call_id: 'call_1', content: 'Sunny' },
-                ],
-            }),
+        const res = await sendDeepSeek({
+            model: 'deepseek-flash',
+            reasoning_effort: 'high',
+            tools: [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }],
+            tool_choice: 'auto',
+            messages: [
+                { role: 'user', content: 'Check weather' },
+                { role: 'assistant', content: '', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'lookup', arguments: '{}' } }] },
+                { role: 'tool', tool_call_id: 'call_1', content: 'Sunny' },
+            ],
         });
 
         expect(res.status).toBe(200);
@@ -156,30 +229,72 @@ describe('DeepSeek reasoning effort', () => {
 });
 
 describe('saved DeepSeek model migration', () => {
-    const migrate = openAiSource.match(/function migrateChatCompletionSettings\(settings\) \{[\s\S]*?\n\}/)[0];
-    const migrateSettings = settings => runInNewContext(`(${migrate})(settings); settings`, {
-        settings,
-        migrateNanoGptProviderSettings: () => {},
-        legacy_group_nudge_prompt: 'legacy',
-        default_group_nudge_prompt: 'default',
-        character_names_behavior: {},
-        chat_completion_sources: CHAT_COMPLETION_SOURCES,
-        custom_prompt_post_processing_types: {},
-        reasoning_effort_types: {},
+    const savedGlobals = {};
+    let originalText;
+
+    beforeAll(() => {
+        for (const [key, fallback] of [
+            ['HTMLElement', class {}],
+            ['HTMLSelectElement', class {}],
+            ['window', {
+                requestAnimationFrame: () => 0,
+                setTimeout: () => 0,
+            }],
+            ['document', {
+                getElementById: () => null,
+                querySelector: () => null,
+                querySelectorAll: () => [],
+                createElement: () => ({}),
+            }],
+        ]) {
+            if (typeof global[key] === 'undefined') {
+                savedGlobals[key] = undefined;
+                global[key] = fallback;
+            }
+        }
+        const chain = global.$();
+        originalText = chain.text;
+        chain.text = (...args) => (args.length > 0 ? chain : '');
+    });
+
+    afterAll(() => {
+        if (originalText) {
+            global.$().text = originalText;
+        }
+        for (const key of Object.keys(savedGlobals)) {
+            delete global[key];
+        }
+    });
+
+    function loadMigratedSettings(savedSettings) {
+        const persisted = { ...savedSettings };
+        openai.loadOpenAISettings({ openai_settings: [], openai_setting_names: [] }, persisted);
+        return persisted;
+    }
+
+    beforeEach(() => {
+        Object.assign(openai.oai_settings, structuredClone(initialDefaults));
     });
 
     test.each(['deepseek-chat', 'deepseek-reasoner', 'deepseek-coder', 'deepseek-v4-flash'])('moves a saved %s selection to deepseek-flash', (saved) => {
-        expect(migrateSettings({ deepseek_model: saved })).toEqual({ deepseek_model: 'deepseek-flash' });
+        const persisted = loadMigratedSettings({ deepseek_model: saved });
+        expect(persisted.deepseek_model).toBe('deepseek-flash');
+        expect(openai.oai_settings.deepseek_model).toBe('deepseek-flash');
     });
 
     test.each(['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash-vision-exp', 'my-proxy/deepseek-chat', 'deepseek-chat-custom', ''])('leaves a saved %p selection alone', (saved) => {
-        expect(migrateSettings({ deepseek_model: saved })).toEqual({ deepseek_model: saved });
+        const persisted = loadMigratedSettings({ deepseek_model: saved });
+        expect(persisted.deepseek_model).toBe(saved);
+        expect(openai.oai_settings.deepseek_model).toBe(saved);
     });
 
     test('does not add a DeepSeek model to settings that have none, and runs twice to the same result', () => {
-        expect(migrateSettings({})).toEqual({});
+        const empty = loadMigratedSettings({});
+        expect(Object.hasOwn(empty, 'deepseek_model')).toBe(false);
 
-        const once = migrateSettings({ deepseek_model: 'deepseek-chat' });
-        expect(migrateSettings({ ...once })).toEqual(once);
+        const once = loadMigratedSettings({ deepseek_model: 'deepseek-chat' });
+        const twice = loadMigratedSettings({ deepseek_model: once.deepseek_model });
+        expect(once.deepseek_model).toBe('deepseek-flash');
+        expect(twice.deepseek_model).toBe(once.deepseek_model);
     });
 });

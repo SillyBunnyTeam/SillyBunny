@@ -277,13 +277,13 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         await waitForAnimationFrames(page, 3);
     });
 
-    test('primary chat starts without off-canvas document overflow', async ({ page }) => {
+    test('primary chat starts without off-canvas document overflow @smoke', async ({ page }) => {
         const overflow = await getDocumentOverflow(page);
         expect(overflow.horizontal).toBeLessThanOrEqual(1);
         expect(overflow.vertical).toBeLessThanOrEqual(1);
     });
 
-    test('settings page opens without off-canvas document overflow', async ({ page }, testInfo) => {
+    test('settings page opens without off-canvas document overflow @smoke', async ({ page }, testInfo) => {
         await openLeftShell(page);
 
         const settingsPage = page.locator('#sb-settings-page');
@@ -371,7 +371,7 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         await expect(chip).toBeFocused();
     });
 
-    test('opening each overlay closes competing mobile surfaces', async ({ page }) => {
+    test('opening each overlay closes competing mobile surfaces @smoke', async ({ page }) => {
         await openLeftShell(page);
 
         await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
@@ -815,7 +815,7 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         await expectNoDocumentOverflow(page);
     });
 
-    test('composer stays on screen through keyboard-style viewport shrink', async ({ page }, testInfo) => {
+    test('composer stays on screen through keyboard-style viewport shrink @smoke', async ({ page }, testInfo) => {
         await selectSampleCharacter(page);
         await page.setViewportSize({ width: 390, height: 500 });
 

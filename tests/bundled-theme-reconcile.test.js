@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 
@@ -22,7 +23,8 @@ jest.unstable_mockModule('../src/endpoints/thumbnails.js', () => ({ invalidateTh
 let contentManager;
 
 const tempRoots = [];
-const bundledThemesDirectory = path.join(process.cwd(), '..', 'default', 'content', 'themes');
+const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
+const bundledThemesDirectory = path.join(testsDirectory, '..', 'default', 'content', 'themes');
 
 // Dark V 1.0 palette shipped under the Libadwaita name by pre-release seeds.
 const LIBADWAITA_QUOTE_COLORS = {
@@ -62,7 +64,7 @@ afterEach(() => {
 describe('bundled Libadwaita theme reconcile', () => {
     test('replaces byte-identical stale pre-release seeds with the bundled theme', () => {
         const directories = makeThemesDirectory();
-        const staleDirectory = path.join(process.cwd(), 'fixtures', 'stale-libadwaita-themes');
+        const staleDirectory = path.join(testsDirectory, 'fixtures', 'stale-libadwaita-themes');
 
         for (const name of ['Libadwaita Light.json']) {
             fs.copyFileSync(path.join(staleDirectory, name), path.join(directories.themes, name));
@@ -115,7 +117,7 @@ describe('bundled Libadwaita theme reconcile', () => {
 });
 
 describe('retired bundled theme Libadwaita, renamed Libadwaita Dark', () => {
-    const fixturesDirectory = path.join(process.cwd(), 'fixtures', 'stale-libadwaita-themes');
+    const fixturesDirectory = path.join(testsDirectory, 'fixtures', 'stale-libadwaita-themes');
     // One unedited copy for each version of Libadwaita.json that was shipped.
     const SHIPPED_COPIES = [
         'pr-870-Libadwaita.json',
@@ -161,7 +163,7 @@ describe('retired bundled theme Libadwaita, renamed Libadwaita Dark', () => {
 
 describe('bundled theme text contrast revision', () => {
     const themeFile = 'Everforest Dark.json';
-    const previousCopy = () => fs.readFileSync(path.join(process.cwd(), 'fixtures', 'stale-bundled-themes', themeFile));
+    const previousCopy = () => fs.readFileSync(path.join(testsDirectory, 'fixtures', 'stale-bundled-themes', themeFile));
 
     test('replaces an unmodified copy of the previous bundled theme with the revised one', () => {
         const directories = makeThemesDirectory();
@@ -198,7 +200,7 @@ describe('bundled theme text contrast revision', () => {
 });
 
 describe('bundled theme revisions that only pre-release builds shipped', () => {
-    const stalePath = (...parts) => path.join(process.cwd(), 'fixtures', ...parts);
+    const stalePath = (...parts) => path.join(testsDirectory, 'fixtures', ...parts);
 
     test.each([
         ['Everforest Dark.json', stalePath('stale-bundled-themes', 'pre-release', 'Everforest Dark.json')],
