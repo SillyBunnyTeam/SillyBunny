@@ -213,7 +213,7 @@ class TagTests(MirrorFixture):
                        | {pin['sha256'] for pin in sources.download_pins(self.lock)}
                        | {self.lock['termux']['buildSystems'][0]['sha256']})
         self.assertEqual(mirror.root_digests(self.runtime, self.lock), roots)
-        self.assertEqual(len(roots), 7 + 10 + 1)
+        self.assertEqual(len(roots), 5 + 10 + 1)
         body = json.dumps({'schema': 1, 'digests': roots}, separators=(',', ':')).encode('ascii')
         self.assertEqual(self.tag(), 'inputs-' + sha256(body)[:12])
 
@@ -287,7 +287,7 @@ class StageTests(MirrorFixture):
 
     def assert_staged(self, rows):
         expected = self.expected_titles()
-        self.assertEqual(len(expected), 21)
+        self.assertEqual(len(expected), 19)
         self.assertEqual({title: (media_type, digest) for title, media_type, digest in rows}, expected)
         self.assertEqual([title for title, _, _ in rows], sorted(expected))
         self.assertEqual(len({digest for _, _, digest in rows}), len(rows))

@@ -661,7 +661,7 @@ describe('smoke-guard', () => {
     test('the repository lock is either fully pinned or fully unpinned', () => {
         const decision = evaluateRuntimeLockFile(path.join(REPO_ROOT, 'android', 'runtime.lock'));
         expect(decision.ok).toBe(true);
-        expect(Object.keys(decision.abis).sort()).toEqual(['arm64-v8a', 'armeabi-v7a', 'x86_64']);
+        expect(Object.keys(decision.abis).sort()).toEqual(['arm64-v8a', 'x86_64']);
     });
 
     test('a skip is a notice and a job-summary line; a failure is an error; a run is outputs only', () => {

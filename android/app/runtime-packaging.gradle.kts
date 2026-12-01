@@ -725,8 +725,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
 
 /**
  * Checks the built APKs: every runtime native matches runtime-manifest.json, every 64-bit ELF has 16 KB
- * PT_LOAD alignment (ARM32 is reported, not failed), natives stay compressed for extraction, and the
- * runtime assets match the manifest.
+ * PT_LOAD alignment, natives stay compressed for extraction, and the runtime assets match the manifest.
  */
 abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:InputFiles
@@ -756,7 +755,6 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
         problems.check(apks.isNotEmpty()) { "no APK in ${apkDirectory.get().asFile}" }
         val packagedAbis = abis.get().toSortedSet()
         val seen = sortedSetOf<String>()
-        val arm32 = mutableListOf<String>()
         for (apk in apks) {
             lines += "${apk.name} (${apk.length()} bytes)"
             ZipFile(apk).use { zip ->
@@ -778,7 +776,7 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
                         }
                     }
                 }
-                libs.forEach { entry -> checkNative(zip, entry, expectedNatives, problems, lines, arm32) }
+                libs.forEach { entry -> checkNative(zip, entry, expectedNatives, problems, lines) }
                 val packagedManifest = zip.getEntry("assets/${PrepareSillyBunnyRuntime.MANIFEST}")
                 problems.check(packagedManifest != null && sha256(zip.getInputStream(packagedManifest)) == manifestRecord) {
                     "${apk.name}: assets/${PrepareSillyBunnyRuntime.MANIFEST} differs from the generated manifest"
@@ -793,10 +791,6 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
             }
         }
         problems.check(seen == packagedAbis) { "packaged runtime ABIs $seen, expected $packagedAbis" }
-        if (arm32.isNotEmpty()) {
-            // Termux's ARM32 packages are 4 KB-aligned by design (P4-T); report them, never fail.
-            logger.lifecycle("SillyBunny runtime: ${arm32.size} ARM32 natives keep 4 KB PT_LOAD alignment: ${arm32.joinToString()}")
-        }
         report.get().asFile.apply {
             parentFile.mkdirs()
             writeText(lines.joinToString("\n", postfix = "\n"))
@@ -811,7 +805,6 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
         expected: Map<*, *>,
         problems: RuntimeProblems,
         lines: MutableList<String>,
-        arm32: MutableList<String>,
     ) {
         val (abi, name) = entry.name.split('/', limit = 3).let { it[1] to it.getOrElse(2) { "" } }
         val head = zip.getInputStream(entry).use { it.readNBytes(1 shl 16) }
@@ -833,10 +826,8 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
         val minimum = aligns.minOrNull() ?: 0L
         val role = if (wanted != null) "runtime" else "other"
         lines += "  ${entry.name}: $role, ELF$elfClass, ${aligns.size} PT_LOAD, min align 0x${minimum.toString(16)}, sha256 ${record.sha256}"
-        if (elfClass == 64) {
-            problems.check(aligns.isNotEmpty() && minimum >= 0x4000) { "${entry.name} has PT_LOAD alignment below 16 KB" }
-        } else if (minimum < 0x4000) {
-            arm32 += name
+        problems.check(elfClass == 64 && aligns.isNotEmpty() && minimum >= 0x4000) {
+            "${entry.name} must be a 64-bit ELF with PT_LOAD alignment >= 16 KB"
         }
     }
 
@@ -899,7 +890,6 @@ val runtimeNodeTarball: File? = providers.gradleProperty("sillybunny.nodeTarball
     }?.let { rootProject.file("runtime/cache/sources/objects/$it") }
 val trampolineTargets = mapOf(
     "arm64-v8a" to "aarch64-linux-android",
-    "armeabi-v7a" to "armv7a-linux-androideabi",
     "x86_64" to "x86_64-linux-android",
 )
 val trampolineTasks = mutableMapOf<String, TaskProvider<BuildSillyBunnyTrampoline>>()

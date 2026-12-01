@@ -118,7 +118,7 @@ const PINNED_LOCK = {
     node: {
         version: '24.22.0',
         source: { tarball: 'node-v24.22.0.tar.xz', tarballSha256: 'f'.repeat(64) },
-        binaries: { 'arm64-v8a': pinnedBinary('arm64-v8a'), 'armeabi-v7a': pinnedBinary('armeabi-v7a') },
+        binaries: { 'arm64-v8a': pinnedBinary('arm64-v8a') },
     },
     npm: { version: '11.10.0', source: 'node' },
 };
@@ -500,7 +500,6 @@ function manifestFixture({ versionCode = 1, prerelease = false, inputsHash = HAS
         inputsHash,
         assets: {
             'arm64-v8a': { name: 'SillyBunny-android-arm64-v8a.apk', sha256: 'cd'.repeat(32), size: 131073 },
-            'armeabi-v7a': { name: 'SillyBunny-android-armeabi-v7a.apk', sha256: 'ef'.repeat(32), size: 131000 },
         },
         runtime: { node: '24.22.0', bun: null, git: '2.56.0', bash: '5.3.20', npm: '11.10.0' },
     };
@@ -527,7 +526,7 @@ describe('release decision (§6.1)', () => {
         const decision = decide({ previous });
         expect(decision).toMatchObject({ action: 'reattach', versionCode: 2, highestPreviousVersionCode: 2 });
         expect(decision.previous).toMatchObject({ tag: 'v2.2.0', releaseTag: 'v2.2.0', versionCode: 2, inputsHash: HASH_B, draft: false });
-        expect(decision.previous.assets).toEqual({ 'arm64-v8a': 'SillyBunny-android-arm64-v8a.apk', 'armeabi-v7a': 'SillyBunny-android-armeabi-v7a.apk' });
+        expect(decision.previous.assets).toEqual({ 'arm64-v8a': 'SillyBunny-android-arm64-v8a.apk' });
         expect(decision.reasons[0]).toMatch(/inputsHash matches the most recent stable release v2\.2\.0/);
     });
 
@@ -674,7 +673,7 @@ describe('release decision (§6.1)', () => {
         expect(unpinnedIn(PINNED_LOCK)).toEqual([]);
 
         // Each release ABI needs the published binary's OCI digest, SHA-256 and size.
-        for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+        for (const abi of ['arm64-v8a']) {
             for (const changes of [{ digest: null }, { sha256: null }, { size: null }, { digest: 'd'.repeat(64) }, { digest: `sha256:${'D'.repeat(64)}` },
                 { sha256: 'e'.repeat(63) }, { size: 0 }, { size: 1.5 }, { size: '94787384' }]) {
                 expect(unpinnedIn(withNodeBinary(abi, changes))).toEqual(['node']);
@@ -897,12 +896,13 @@ describe('android-update.json validation mirrors UpdateManifest.kt', () => {
         const text = manifestText(manifest => {
             manifest.signingCertSha256 = SIGNER.toUpperCase().match(/../g).join(':');
             manifest.inputsHash = 'EF'.repeat(32);
-            manifest.assets['armeabi-v7a'].sha256 = 'CD'.repeat(32);
+            manifest.assets['arm64-v8a'].sha256 = 'CD'.repeat(32);
+            manifest.assets.x86_64 = { name: 'SillyBunny-android-x86_64.apk', sha256: 'EF'.repeat(32), size: 131000 };
             manifest.extra = { unknown: [1, 'two', null] };
         });
         const manifest = accepts(text);
         expect(manifest).toMatchObject({ versionCode: 2n, signingCert: SIGNER, inputsHash: 'ef'.repeat(32), minSdk: 29 });
-        expect(accepts(text, { abi: 'armeabi-v7a', sdk: 29 }).assets['armeabi-v7a'].sha256).toBe('cd'.repeat(32));
+        expect(accepts(text, { abi: 'x86_64', sdk: 29 }).assets.x86_64.sha256).toBe('ef'.repeat(32));
         expect(accepts(text, {}).versionName).toBe('1.2.0');
     });
 
@@ -946,17 +946,17 @@ describe('android-update.json validation mirrors UpdateManifest.kt', () => {
     test('validates every asset without path or ABI traversal', () => {
         for (const name of ['../update.apk', '/update.apk', 'a/b.apk', 'a\\b.apk', 'a%2fb.apk', 'a?b.apk', 'a#b.apk', 'a..b.apk', '.apk', 'a.apk.exe', 'a\u0000.apk', 'a.APK', `${'a'.repeat(193)}.apk`]) {
             rejects(manifestText(manifest => {
-                manifest.assets['armeabi-v7a'].name = name;
+                manifest.assets['arm64-v8a'].name = name;
             }));
         }
         // [A-Za-z0-9][A-Za-z0-9._-]{0,191}\.apk: at most 192 characters before ".apk".
         for (const name of [`${'a'.repeat(192)}.apk`, 'a_b-c.d.apk', '0.apk']) {
             expect(accepts(manifestText(manifest => {
-                manifest.assets['armeabi-v7a'].name = name;
-            }), { abi: 'armeabi-v7a', sdk: 29 }).assets['armeabi-v7a'].name).toBe(name);
+                manifest.assets['arm64-v8a'].name = name;
+            }), { abi: 'arm64-v8a', sdk: 29 }).assets['arm64-v8a'].name).toBe(name);
         }
         rejects(manifestText(manifest => {
-            manifest.assets['armeabi-v7a'].name = manifest.assets['arm64-v8a'].name;
+            manifest.assets.x86_64 = { ...manifest.assets['arm64-v8a'] };
         }));
         const extraAsset = (abi, name = 'extra.apk') => manifestText(manifest => {
             manifest.assets[abi] = { ...manifest.assets['arm64-v8a'], name };
@@ -964,14 +964,14 @@ describe('android-update.json validation mirrors UpdateManifest.kt', () => {
         for (const abi of ['../arm64-v8a', 'arm64/v8a', 'ARM64', '', 'a'.repeat(33), '_x', '-x']) {
             rejects(extraAsset(abi));
         }
-        expect(Object.keys(accepts(extraAsset(`x86_64-${'a'.repeat(25)}`)).assets)).toHaveLength(3);
+        expect(Object.keys(accepts(extraAsset(`x86_64-${'a'.repeat(25)}`)).assets)).toHaveLength(2);
         const manyAssets = count => manifestText(manifest => {
             for (let index = 0; index < count; index++) {
                 manifest.assets[`abi${index}`] = { ...manifest.assets['arm64-v8a'], name: `a${index}.apk` };
             }
         });
-        expect(Object.keys(accepts(manyAssets(14)).assets)).toHaveLength(16);
-        rejects(manyAssets(15));
+        expect(Object.keys(accepts(manyAssets(15)).assets)).toHaveLength(16);
+        rejects(manyAssets(16));
         rejects(manifestText(manifest => {
             manifest.assets['arm64-v8a'] = 'SillyBunny-android-arm64-v8a.apk';
         }));
@@ -1094,7 +1094,7 @@ describe('android-update.json validation mirrors UpdateManifest.kt', () => {
 
 const RUNTIME = { node: '24.22.0', bun: null, git: '2.56.0', bash: '5.3.20', npm: '11.10.0' };
 const RUNTIME_VERSIONS = { node: '24.22.0', npm: '11.10.0', git: '2.56.0', bash: '5.3.20' };
-const ASSETS = { 'arm64-v8a': { sha256: 'cd'.repeat(32), size: 1000 }, 'armeabi-v7a': { sha256: 'ef'.repeat(32), size: 900 } };
+const ASSETS = { 'arm64-v8a': { sha256: 'cd'.repeat(32), size: 1000 } };
 
 // A minimal ZIP writer for APK fixtures. Entries are deflated (method 8) unless they say otherwise;
 // `raw` replaces the stored bytes, and `crc`/`size` override the recorded values. `beforeDirectory`
@@ -1142,7 +1142,7 @@ function zipArchive(entries, { beforeDirectory = Buffer.alloc(0), comment = '' }
 }
 
 // An APK stand-in with the assets/runtime-manifest.json that runtime-packaging.gradle.kts writes.
-function fakeApk({ versions = RUNTIME_VERSIONS, abis = ['arm64-v8a', 'armeabi-v7a'], padding = 4096, runtimeManifest, withRuntimeManifest = true } = {}) {
+function fakeApk({ versions = RUNTIME_VERSIONS, abis = ['arm64-v8a'], padding = 4096, runtimeManifest, withRuntimeManifest = true } = {}) {
     const entries = [{ name: 'AndroidManifest.xml', data: randomBytes(padding), method: 0 }];
     if (withRuntimeManifest) {
         const natives = Object.fromEntries(abis.map(abi => [abi, { natives: { 'libnode.so': { sha256: '00'.repeat(32), size: 1 } } }]));
@@ -1166,7 +1166,7 @@ function lockFixture(overrides = {}) {
     const deb = { filename: 'pool/main/x.deb', sha256: '00'.repeat(32) };
     return {
         schema: 1,
-        abis: ['arm64-v8a', 'armeabi-v7a', 'x86_64'],
+        abis: ['arm64-v8a', 'x86_64'],
         termux: {
             repository: 'https://packages-cf.termux.dev/apt/termux-main',
             packages: [
@@ -1183,21 +1183,18 @@ function lockFixture(overrides = {}) {
 }
 
 describe('android-update.json generation (§5.4)', () => {
-    test('builds the schema v1 manifest the app accepts on both ABIs', () => {
+    test('builds the schema v1 manifest the app accepts on arm64-v8a', () => {
         const { manifest, text } = buildManifest(FIELDS);
         expect(Object.keys(manifest)).toEqual(['schema', 'versionCode', 'versionName', 'prerelease', 'releaseTag', 'defaultRef', 'minSdk',
             'signingCertSha256', 'inputsHash', 'assets', 'runtime']);
         expect(manifest).toMatchObject({ schema: 1, defaultRef: 'release', signingCertSha256: SIGNER.toUpperCase().match(/../g).join(':') });
         expect(manifest.assets).toEqual({
             'arm64-v8a': { name: 'SillyBunny-android-arm64-v8a.apk', sha256: 'cd'.repeat(32), size: 1000 },
-            'armeabi-v7a': { name: 'SillyBunny-android-armeabi-v7a.apk', sha256: 'ef'.repeat(32), size: 900 },
         });
         expect(manifest.runtime).toEqual(RUNTIME);
         expect(text.endsWith('}\n')).toBe(true);
         expect(JSON.parse(text)).toEqual(manifest);
-        for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
-            expect(validateManifestText(text, { abi, sdk: 29, stableChannel: true }).signingCert).toBe(SIGNER);
-        }
+        expect(validateManifestText(text, { abi: 'arm64-v8a', sdk: 29, stableChannel: true }).signingCert).toBe(SIGNER);
         const candidate = buildManifest({ ...FIELDS, prerelease: true, releaseTag: 'v2.0.0-rc.1', defaultRef: 'staging' }).manifest;
         expect(candidate).toMatchObject({ prerelease: true, defaultRef: 'staging' });
         expect(formatSigningCert(SIGNER.toUpperCase().match(/../g).join(':').toLowerCase())).toBe(manifest.signingCertSha256);
@@ -1222,8 +1219,8 @@ describe('android-update.json generation (§5.4)', () => {
             [{ inputsHash: 'ab' }, /inputsHash/],
             [{ minSdk: 0 }, /minSdk must be a positive integer/],
             [{ signingCertSha256: 'a'.repeat(63) }, /signing certificate SHA-256/],
-            [{ assets: { 'arm64-v8a': ASSETS['arm64-v8a'] } }, /exactly arm64-v8a and armeabi-v7a, not arm64-v8a$/],
-            [{ assets: { ...ASSETS, x86_64: ASSETS['arm64-v8a'] } }, /not arm64-v8a, armeabi-v7a, x86_64/],
+            [{ assets: {} }, /exactly arm64-v8a, not none$/],
+            [{ assets: { ...ASSETS, x86_64: ASSETS['arm64-v8a'] } }, /not arm64-v8a, x86_64/],
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'CD'.repeat(32), size: 1000 } } }, /arm64-v8a APK sha256/],
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'cd'.repeat(32), size: 0 } } }, /arm64-v8a APK size/],
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'cd'.repeat(32), size: MAX_APK_BYTES + 1 } } }, /arm64-v8a APK size/],
@@ -1302,14 +1299,13 @@ function badging({ abi, packageName = 'io.github.sillybunnyteam.sillybunny', ver
 }
 
 const TOOLS = { apksigner: { command: 'apksigner', args: [] }, aapt2: { command: 'aapt2', args: ['--x'] } };
-const APK_FILES = { 'arm64-v8a': '/apks/app-arm64-v8a.apk', 'armeabi-v7a': '/apks/app-armeabi-v7a.apk' };
+const APK_FILES = { 'arm64-v8a': '/apks/app-arm64-v8a.apk' };
 
 function fakeTools({ signer = () => ({ status: 0, stdout: APKSIGNER_V3(SIGNER), stderr: '' }), badge = abi => ({ status: 0, stdout: badging({ abi }), stderr: '' }) } = {}) {
     const calls = [];
     const run = (command, args) => {
         calls.push([command, ...args]);
-        const file = args.at(-1);
-        const abi = file.includes('armeabi-v7a') ? 'armeabi-v7a' : 'arm64-v8a';
+        const abi = 'arm64-v8a';
         return { error: null, ...(command === 'apksigner' ? signer(abi) : badge(abi)) };
     };
     return { run, calls };
@@ -1333,12 +1329,10 @@ describe('APK checks with apksigner and aapt2', () => {
     test('accepts matching APKs and runs each tool on each APK', () => {
         const { run, calls } = fakeTools();
         const notes = verifyApksWithTools({ apks: APK_FILES, manifest, tools: TOOLS, run });
-        expect(notes).toEqual([`apksigner and aapt2 checked 2 APKs: versionCode 2, signer ${manifest.signingCertSha256}`]);
+        expect(notes).toEqual([`apksigner and aapt2 checked 1 APK: versionCode 2, signer ${manifest.signingCertSha256}`]);
         expect(calls).toEqual([
             ['apksigner', 'verify', '--verbose', '--print-certs', APK_FILES['arm64-v8a']],
             ['aapt2', '--x', 'dump', 'badging', APK_FILES['arm64-v8a']],
-            ['apksigner', 'verify', '--verbose', '--print-certs', APK_FILES['armeabi-v7a']],
-            ['aapt2', '--x', 'dump', 'badging', APK_FILES['armeabi-v7a']],
         ]);
     });
 
@@ -1349,14 +1343,13 @@ describe('APK checks with apksigner and aapt2', () => {
             [{ signer: () => ({ status: 0, stdout: APKSIGNER_TWO, stderr: '' }) }, /has 2 signers/],
             [{ signer: () => ({ status: 0, stdout: `V3.0 Signer: certificate SHA-256 digest: ${SIGNER}\nV3.1 Signer: certificate SHA-256 digest: ${OTHER_SIGNER}\n`, stderr: '' }) }, /has 2 signers/],
             [{ signer: () => ({ status: 0, stdout: 'Verifies\n', stderr: '' }) }, /has 0 signers/],
-            [{ signer: abi => ({ status: 0, stdout: APKSIGNER_V3(abi === 'armeabi-v7a' ? OTHER_SIGNER : SIGNER), stderr: '' }) }, /armeabi-v7a APK is signed by certificate 88c7/],
             [{ badge: abi => ({ status: 0, stdout: badging({ abi, versionCode: 3 }), stderr: '' }) }, /versionCode 3 is not 2/],
             [{ badge: abi => ({ status: 0, stdout: badging({ abi, versionName: '1.2.1' }), stderr: '' }) }, /versionName "1\.2\.1" is not "1\.2\.0"/],
             [{ badge: abi => ({ status: 0, stdout: badging({ abi, packageName: 'io.github.sillybunnyteam.sillybunny.debug' }), stderr: '' }) }, /package io\.github\.sillybunnyteam\.sillybunny\.debug is not/],
             [{ badge: abi => ({ status: 0, stdout: badging({ abi, debuggable: true }), stderr: '' }) }, /it is debuggable/],
             [{ badge: abi => ({ status: 0, stdout: badging({ abi, minSdk: 30 }), stderr: '' }) }, /minSdk 30 is not 29/],
             [{ badge: () => ({ status: 0, stdout: badging({ abi: 'x86_64' }), stderr: '' }) }, /native code is x86_64, not arm64-v8a alone/],
-            [{ badge: abi => ({ status: 0, stdout: badging({ abi, native: '\'arm64-v8a\' \'armeabi-v7a\'' }), stderr: '' }) }, /native code is arm64-v8a armeabi-v7a/],
+            [{ badge: abi => ({ status: 0, stdout: badging({ abi, native: '\'arm64-v8a\' \'x86_64\'' }), stderr: '' }) }, /native code is arm64-v8a x86_64/],
             [{ badge: () => ({ status: 1, stdout: '', stderr: 'error: not an APK\n' }) }, /aapt2 cannot read the arm64-v8a APK: error: not an APK/],
         ];
         for (const [behaviour, message] of cases) {
@@ -1371,7 +1364,7 @@ describe('APK checks with apksigner and aapt2', () => {
             .toEqual([expect.stringMatching(/^apksigner not found .*skipped its APK checks$/), expect.stringMatching(/^aapt2 not found/)]);
         expect(calls).toEqual([]);
         expect(verifyApksWithTools({ apks: APK_FILES, manifest, tools: { ...TOOLS, aapt2: null }, run }))
-            .toEqual([expect.stringMatching(/^aapt2 not found/), expect.stringMatching(/^apksigner checked 2 APKs/)]);
+            .toEqual([expect.stringMatching(/^aapt2 not found/), expect.stringMatching(/^apksigner checked 1 APK/)]);
         expect(() => verifyApksWithTools({ apks: APK_FILES, manifest, tools: { ...TOOLS, apksigner: null }, mode: 'require', run })).toThrow(/apksigner was not found and --verify-tools require/);
     });
 
@@ -1424,24 +1417,25 @@ describe('APK checks with apksigner and aapt2', () => {
 
     test('generates a manifest from APK files and checks them', async () => {
         const dir = path.join(workDir, `apks-${++repoCount}`);
-        const contents = { 'arm64-v8a': fakeApk({ padding: 4096 }), 'armeabi-v7a': fakeApk({ padding: 3000 }) };
-        writeFiles(dir, { 'app-arm64-v8a-release.apk': contents['arm64-v8a'], 'app-armeabi-v7a-release.apk': contents['armeabi-v7a'], 'empty.apk': '' });
-        const apks = { 'arm64-v8a': path.join(dir, 'app-arm64-v8a-release.apk'), 'armeabi-v7a': path.join(dir, 'app-armeabi-v7a-release.apk') };
-        const sizes = { 'arm64-v8a': contents['arm64-v8a'].length, 'armeabi-v7a': contents['armeabi-v7a'].length };
+        const contents = { 'arm64-v8a': fakeApk({ padding: 4096 }) };
+        const otherBytes = fakeApk({ padding: 3000 });
+        writeFiles(dir, { 'app-arm64-v8a-release.apk': contents['arm64-v8a'], 'other.apk': otherBytes, 'empty.apk': '' });
+        const apks = { 'arm64-v8a': path.join(dir, 'app-arm64-v8a-release.apk') };
+        const sizes = { 'arm64-v8a': contents['arm64-v8a'].length };
         const { run } = fakeTools();
         const fields = { ...FIELDS };
         delete fields.assets;
         delete fields.runtime;
         const result = await generateManifest({ ...fields, apks, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0', tools: TOOLS, run });
-        for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+        for (const abi of ['arm64-v8a']) {
             expect(result.manifest.assets[abi]).toEqual({
                 name: `SillyBunny-android-${abi}.apk`,
                 sha256: createHash('sha256').update(contents[abi]).digest('hex'),
                 size: sizes[abi],
             });
         }
-        const runtimeNote = 'assets/runtime-manifest.json of 2 APKs matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a, armeabi-v7a';
-        expect(result.notes).toEqual([runtimeNote, expect.stringMatching(/^apksigner and aapt2 checked 2 APKs/)]);
+        const runtimeNote = 'assets/runtime-manifest.json of 1 APK matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a';
+        expect(result.notes).toEqual([runtimeNote, expect.stringMatching(/^apksigner and aapt2 checked 1 APK/)]);
         const skipped = await generateManifest({ ...fields, apks, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0', verifyTools: 'skip', run: () => {
             throw new Error('tools must not run');
         } });
@@ -1449,10 +1443,10 @@ describe('APK checks with apksigner and aapt2', () => {
         expect(skipped.notes).toEqual([runtimeNote, expect.stringMatching(/--verify-tools skip/)]);
 
         const failures = [
-            [{ apks: { 'arm64-v8a': apks['arm64-v8a'] } }, /exactly arm64-v8a and armeabi-v7a/],
-            [{ apks: { ...apks, 'armeabi-v7a': path.join(dir, 'missing.apk') } }, /armeabi-v7a APK .* cannot be read: ENOENT/],
-            [{ apks: { ...apks, 'armeabi-v7a': dir } }, /is not a regular file/],
-            [{ apks: { ...apks, 'armeabi-v7a': path.join(dir, 'empty.apk') } }, /is 0 bytes/],
+            [{ apks: {} }, /exactly arm64-v8a/],
+            [{ apks: { 'arm64-v8a': path.join(dir, 'missing.apk') } }, /arm64-v8a APK .* cannot be read: ENOENT/],
+            [{ apks: { 'arm64-v8a': dir } }, /is not a regular file/],
+            [{ apks: { 'arm64-v8a': path.join(dir, 'empty.apk') } }, /is 0 bytes/],
             [{ verifyTools: 'maybe' }, /--verify-tools must be auto, require, skip/],
             [{ nodeVersion: undefined }, /pass --node-version/],
         ];
@@ -1464,15 +1458,15 @@ describe('APK checks with apksigner and aapt2', () => {
 
         // A re-attach checks downloaded files against the manifest they came with.
         const parsed = validateManifestText(result.text);
-        expect(await checkApksAgainstManifest(parsed, apks)).toEqual(['arm64-v8a', 'armeabi-v7a']);
-        writeFiles(dir, { 'same-size.apk': randomBytes(sizes['armeabi-v7a']) });
+        expect(await checkApksAgainstManifest(parsed, apks)).toEqual(['arm64-v8a']);
+        writeFiles(dir, { 'same-size.apk': randomBytes(sizes['arm64-v8a']) });
         const reattachFailures = [
-            [{ ...apks, 'armeabi-v7a': path.join(dir, 'same-size.apk') },
-                new RegExp(`armeabi-v7a APK .*same-size\\.apk has ${sizes['armeabi-v7a']} bytes and SHA-256 [0-9a-f]{64}; android-update\\.json lists ${sizes['armeabi-v7a']} bytes`)],
-            [{ ...apks, 'arm64-v8a': apks['armeabi-v7a'] }, new RegExp(`arm64-v8a APK .* has ${sizes['armeabi-v7a']} bytes .* lists ${sizes['arm64-v8a']} bytes`)],
-            [{ 'arm64-v8a': apks['arm64-v8a'] }, /must be exactly the manifest's arm64-v8a, armeabi-v7a, not arm64-v8a$/],
-            [{ ...apks, x86_64: apks['arm64-v8a'] }, /not arm64-v8a, armeabi-v7a, x86_64$/],
-            [{ ...apks, 'armeabi-v7a': path.join(dir, 'missing.apk') }, /cannot be read: ENOENT/],
+            [{ 'arm64-v8a': path.join(dir, 'same-size.apk') },
+                new RegExp(`arm64-v8a APK .*same-size\\.apk has ${sizes['arm64-v8a']} bytes and SHA-256 [0-9a-f]{64}; android-update\\.json lists ${sizes['arm64-v8a']} bytes`)],
+            [{ 'arm64-v8a': path.join(dir, 'other.apk') }, new RegExp(`arm64-v8a APK .* has ${otherBytes.length} bytes .* lists ${sizes['arm64-v8a']} bytes`)],
+            [{}, /must be exactly the manifest's arm64-v8a, not none$/],
+            [{ ...apks, x86_64: apks['arm64-v8a'] }, /not arm64-v8a, x86_64$/],
+            [{ 'arm64-v8a': path.join(dir, 'missing.apk') }, /cannot be read: ENOENT/],
         ];
         for (const [files, message] of reattachFailures) {
             await expect(checkApksAgainstManifest(parsed, files)).rejects.toThrow(message);
@@ -1487,8 +1481,8 @@ describe('the runtime that each APK bundles', () => {
             good: fakeApk(),
             node: fakeApk({ versions: { ...RUNTIME_VERSIONS, node: '24.23.0' } }),
             noNpm: fakeApk({ versions: { node: '24.22.0', git: '2.56.0', bash: '5.3.20' } }),
-            x86: fakeApk({ abis: ['arm64-v8a', 'armeabi-v7a', 'x86_64'] }),
-            single: fakeApk({ abis: ['armeabi-v7a'] }),
+            x86: fakeApk({ abis: ['arm64-v8a', 'x86_64'] }),
+            single: fakeApk({ abis: ['x86_64'] }),
             missing: fakeApk({ withRuntimeManifest: false }),
             notJson: fakeApk({ runtimeManifest: '{"schema":1,' }),
             noAbis: fakeApk({ runtimeManifest: JSON.stringify({ schema: 1, versions: RUNTIME_VERSIONS }) }),
@@ -1497,22 +1491,22 @@ describe('the runtime that each APK bundles', () => {
         writeFiles(dir, Object.fromEntries(Object.entries(files).map(([name, bytes]) => [`${name}.apk`, bytes])));
         const apk = name => path.join(dir, `${name}.apk`);
         const manifest = buildManifest(FIELDS).manifest;
-        const good = { 'arm64-v8a': apk('good'), 'armeabi-v7a': apk('good') };
+        const good = { 'arm64-v8a': apk('good') };
         expect(checkApkRuntimeManifests(manifest, good))
-            .toBe('assets/runtime-manifest.json of 2 APKs matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a, armeabi-v7a');
-        expect(readApkRuntimeManifest('arm64-v8a', apk('x86'))).toEqual({ versions: RUNTIME_VERSIONS, abis: ['arm64-v8a', 'armeabi-v7a', 'x86_64'] });
+            .toBe('assets/runtime-manifest.json of 1 APK matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a');
+        expect(readApkRuntimeManifest('arm64-v8a', apk('x86'))).toEqual({ versions: RUNTIME_VERSIONS, abis: ['arm64-v8a', 'x86_64'] });
         const cases = [
-            ['node', 'the armeabi-v7a APK\'s assets/runtime-manifest.json names node 24.23.0, but android-update.json would say 24.22.0'],
-            ['noNpm', 'the armeabi-v7a APK\'s assets/runtime-manifest.json names no npm version, but android-update.json would say 11.10.0'],
-            ['x86', 'the armeabi-v7a APK\'s assets/runtime-manifest.json describes the ABIs arm64-v8a, armeabi-v7a, x86_64, not exactly arm64-v8a, armeabi-v7a; build release APKs without -PincludeX86_64'],
-            ['single', 'describes the ABIs armeabi-v7a, not exactly arm64-v8a, armeabi-v7a'],
-            ['missing', `the armeabi-v7a APK ${apk('missing')} has no assets/runtime-manifest.json; release builds package it (runtime-packaging.gradle.kts)`],
-            ['notJson', 'the armeabi-v7a APK\'s assets/runtime-manifest.json is not schema 1 JSON with "versions" and "abis"'],
+            ['node', 'the arm64-v8a APK\'s assets/runtime-manifest.json names node 24.23.0, but android-update.json would say 24.22.0'],
+            ['noNpm', 'the arm64-v8a APK\'s assets/runtime-manifest.json names no npm version, but android-update.json would say 11.10.0'],
+            ['x86', 'the arm64-v8a APK\'s assets/runtime-manifest.json describes the ABIs arm64-v8a, x86_64, not exactly arm64-v8a; build release APKs without -PincludeX86_64'],
+            ['single', 'describes the ABIs x86_64, not exactly arm64-v8a'],
+            ['missing', `the arm64-v8a APK ${apk('missing')} has no assets/runtime-manifest.json; release builds package it (runtime-packaging.gradle.kts)`],
+            ['notJson', 'the arm64-v8a APK\'s assets/runtime-manifest.json is not schema 1 JSON with "versions" and "abis"'],
             ['noAbis', 'is not schema 1 JSON with "versions" and "abis"'],
-            ['notZip', `the armeabi-v7a APK ${apk('notZip')} cannot be read as an APK: it has no ZIP end of central directory record`],
+            ['notZip', `the arm64-v8a APK ${apk('notZip')} cannot be read as an APK: it has no ZIP end of central directory record`],
         ];
         for (const [name, message] of cases) {
-            expect(() => checkApkRuntimeManifests(manifest, { ...good, 'armeabi-v7a': apk(name) })).toThrow(message);
+            expect(() => checkApkRuntimeManifests(manifest, { 'arm64-v8a': apk(name) })).toThrow(message);
         }
 
         // Generation applies the check whatever --verify-tools says; a lock pin the APKs do not bundle fails.
@@ -1522,8 +1516,8 @@ describe('the runtime that each APK bundles', () => {
         const skip = { verifyTools: 'skip', run: () => {
             throw new Error('tools must not run');
         } };
-        await expect(generateManifest({ ...fields, ...skip, apks: { ...good, 'arm64-v8a': apk('x86') }, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
-            .rejects.toThrow(/arm64-v8a APK's assets\/runtime-manifest\.json describes the ABIs arm64-v8a, armeabi-v7a, x86_64/);
+        await expect(generateManifest({ ...fields, ...skip, apks: { 'arm64-v8a': apk('x86') }, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
+            .rejects.toThrow(/arm64-v8a APK's assets\/runtime-manifest\.json describes the ABIs arm64-v8a, x86_64/);
         const pinned = lockFixture({ node: { version: '24.23.0' }, npm: { version: '11.10.0' } });
         await expect(generateManifest({ ...fields, ...skip, apks: good, runtimeLock: pinned }))
             .rejects.toThrow('the arm64-v8a APK\'s assets/runtime-manifest.json names node 24.22.0, but android-update.json would say 24.23.0');
@@ -1717,55 +1711,54 @@ describe('command-line interfaces', () => {
     test('update-manifest writes a manifest that its validator accepts', () => {
         const dir = path.join(workDir, `cli-${++repoCount}`);
         const arm64 = fakeApk({ padding: 2048 });
-        const armv7 = fakeApk({ padding: 1024 });
+        const other = fakeApk({ padding: 1024 });
         writeFiles(dir, {
             'arm64.apk': arm64,
-            'armv7.apk': armv7,
+            'other.apk': other,
             'runtime.lock': JSON.stringify(lockFixture()),
             'app-version.properties': 'versionCode=7\nversionName=1.7.0\n',
         });
         const out = path.join(dir, 'android-update.json');
         const common = ['--prerelease', 'false', '--release-tag', 'v2.1.0', '--inputs-hash', HASH_A, '--signing-cert-sha256', SIGNER,
-            '--min-sdk', '29', '--apk', `arm64-v8a=${path.join(dir, 'arm64.apk')}`, '--apk', `armeabi-v7a=${path.join(dir, 'armv7.apk')}`,
+            '--min-sdk', '29', '--apk', `arm64-v8a=${path.join(dir, 'arm64.apk')}`,
             '--runtime-lock', path.join(dir, 'runtime.lock'), '--node-version', '24.22.0', '--npm-version', '11.10.0', '--verify-tools', 'skip'];
         const generated = runNode('update-manifest.mjs', [...common, '--app-version', path.join(dir, 'app-version.properties'), '--out', out]);
         expect(generated.status).toBe(0);
-        expect(generated.stderr).toBe('update-manifest: assets/runtime-manifest.json of 2 APKs matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a, armeabi-v7a\n'
+        expect(generated.stderr).toBe('update-manifest: assets/runtime-manifest.json of 1 APK matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a\n'
             + 'update-manifest: --verify-tools skip: the APKs were not checked with apksigner or aapt2\n');
         expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({ versionCode: 7, versionName: '1.7.0', defaultRef: 'release', releaseTag: 'v2.1.0' });
         const printed = runNode('update-manifest.mjs', [...common, '--version-code', '7', '--version-name', '1.7.0']);
         expect(printed.stdout).toBe(readFileSync(out, 'utf8'));
 
-        const valid = runNode('update-manifest.mjs', ['--validate', out, '--abi', 'armeabi-v7a', '--sdk', '29', '--prerelease', 'false']);
+        const valid = runNode('update-manifest.mjs', ['--validate', out, '--abi', 'arm64-v8a', '--sdk', '29', '--prerelease', 'false']);
         expect(valid.status).toBe(0);
-        expect(JSON.parse(valid.stdout)).toMatchObject({ valid: true, versionCode: '7', prerelease: false, abis: ['arm64-v8a', 'armeabi-v7a'] });
+        expect(JSON.parse(valid.stdout)).toMatchObject({ valid: true, versionCode: '7', prerelease: false, abis: ['arm64-v8a'] });
         const wrongChannel = runNode('update-manifest.mjs', ['--validate', out, '--prerelease', 'true']);
         expect(wrongChannel.status).toBe(1);
         expect(wrongChannel.stderr).toBe('update-manifest: android-update.json prerelease is false, expected true\n');
 
         // The re-attach check: the downloaded manifest and APKs of the previous release.
-        const apkArgs = ['--apk', `arm64-v8a=${path.join(dir, 'arm64.apk')}`, '--apk', `armeabi-v7a=${path.join(dir, 'armv7.apk')}`];
+        const apkArgs = ['--apk', `arm64-v8a=${path.join(dir, 'arm64.apk')}`];
         const reattach = runNode('update-manifest.mjs', ['--validate', out, '--prerelease', 'false', '--inputs-hash', HASH_A, ...apkArgs]);
         expect(reattach.status).toBe(0);
         expect(JSON.parse(reattach.stdout)).toMatchObject({
             inputsHash: HASH_A,
-            assets: { 'arm64-v8a': 'SillyBunny-android-arm64-v8a.apk', 'armeabi-v7a': 'SillyBunny-android-armeabi-v7a.apk' },
-            checkedApks: ['arm64-v8a', 'armeabi-v7a'],
+            assets: { 'arm64-v8a': 'SillyBunny-android-arm64-v8a.apk' },
+            checkedApks: ['arm64-v8a'],
         });
         const otherHash = runNode('update-manifest.mjs', ['--validate', out, '--inputs-hash', HASH_B, ...apkArgs]);
         expect(otherHash.status).toBe(1);
         expect(otherHash.stderr).toBe(`update-manifest: android-update.json inputsHash is ${HASH_A}, expected ${HASH_B}\n`);
         expect(runNode('update-manifest.mjs', ['--validate', out, '--inputs-hash', HASH_A.toUpperCase()]).status).toBe(2);
-        const swapped = runNode('update-manifest.mjs', ['--validate', out, '--apk', `arm64-v8a=${path.join(dir, 'armv7.apk')}`,
-            '--apk', `armeabi-v7a=${path.join(dir, 'arm64.apk')}`]);
+        const swapped = runNode('update-manifest.mjs', ['--validate', out, '--apk', `arm64-v8a=${path.join(dir, 'other.apk')}`]);
         expect(swapped.status).toBe(1);
-        expect(swapped.stderr).toMatch(new RegExp(`^update-manifest: the arm64-v8a APK .*armv7\\.apk has ${armv7.length} bytes and SHA-256 [0-9a-f]{64}; android-update\\.json lists ${arm64.length} bytes and [0-9a-f]{64}\\n$`));
+        expect(swapped.stderr).toMatch(new RegExp(`^update-manifest: the arm64-v8a APK .*other\\.apk has ${other.length} bytes and SHA-256 [0-9a-f]{64}; android-update\\.json lists ${arm64.length} bytes and [0-9a-f]{64}\\n$`));
         const wrongRuntime = runNode('update-manifest.mjs', [...common.map(arg => (arg === '11.10.0' ? '11.19.1' : arg)), '--version-code', '7', '--version-name', '1']);
         expect(wrongRuntime.status).toBe(1);
         expect(wrongRuntime.stderr).toBe('update-manifest: the arm64-v8a APK\'s assets/runtime-manifest.json names npm 11.10.0, but android-update.json would say 11.19.1\n');
-        const partial = runNode('update-manifest.mjs', ['--validate', out, ...apkArgs.slice(0, 2)]);
-        expect(partial.status).toBe(1);
-        expect(partial.stderr).toBe('update-manifest: the APKs must be exactly the manifest\'s arm64-v8a, armeabi-v7a, not arm64-v8a\n');
+        const extraAbi = runNode('update-manifest.mjs', ['--validate', out, ...apkArgs, '--apk', `x86_64=${path.join(dir, 'other.apk')}`]);
+        expect(extraAbi.status).toBe(1);
+        expect(extraAbi.stderr).toBe('update-manifest: the APKs must be exactly the manifest\'s arm64-v8a, not arm64-v8a, x86_64\n');
 
         writeFileSync(out, readFileSync(out, 'utf8').replace('"versionCode": 7', '"versionCode": 7.0'));
         expect(runNode('update-manifest.mjs', ['--validate', out]).status).toBe(1);
@@ -1777,11 +1770,11 @@ describe('command-line interfaces', () => {
         expect(runNode('update-manifest.mjs', ['--validate', out, '--apk', 'arm64-v8a']).status).toBe(2);
         expect(runNode('update-manifest.mjs', [...common, '--version-code', '7', '--version-name', '1', '--apk', 'arm64-v8a=x.apk']).stderr)
             .toBe('update-manifest: --apk arm64-v8a is given twice\n');
-        const oneApk = common.slice();
-        oneApk.splice(oneApk.indexOf(`armeabi-v7a=${path.join(dir, 'armv7.apk')}`) - 1, 2);
-        const missingAbi = runNode('update-manifest.mjs', [...oneApk, '--version-code', '7', '--version-name', '1']);
+        const noApk = common.slice();
+        noApk.splice(noApk.indexOf(`arm64-v8a=${path.join(dir, 'arm64.apk')}`) - 1, 2);
+        const missingAbi = runNode('update-manifest.mjs', [...noApk, '--version-code', '7', '--version-name', '1']);
         expect(missingAbi.status).toBe(1);
-        expect(missingAbi.stderr).toBe('update-manifest: release APKs must be exactly arm64-v8a and armeabi-v7a, not arm64-v8a\n');
+        expect(missingAbi.stderr).toBe('update-manifest: release APKs must be exactly arm64-v8a, not none\n');
         const missing = runNode('update-manifest.mjs', common.filter(arg => arg !== '--prerelease' && arg !== 'false'));
         expect(missing.status).toBe(2);
         expect(missing.stderr).toBe('update-manifest: --prerelease is required\n');

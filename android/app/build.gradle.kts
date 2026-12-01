@@ -179,7 +179,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            include("arm64-v8a")
             if (providers.gradleProperty("includeX86_64").isPresent) {
                 include("x86_64")
             }

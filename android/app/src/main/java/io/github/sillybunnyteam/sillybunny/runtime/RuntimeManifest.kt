@@ -53,7 +53,7 @@ class RuntimeManifest private constructor(
         /** Packaged natives are always `lib*.so`: the only names the package manager extracts. */
         internal val NATIVE_NAME = Regex("lib[A-Za-z0-9_.+-]+\\.so")
 
-        private val ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        private val ABIS = setOf("arm64-v8a", "x86_64")
         private val VERSIONS = listOf("node", "npm", "git", "bash")
         private val REQUIRED_NATIVES = setOf(
             "libbash.so",

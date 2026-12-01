@@ -2,7 +2,7 @@
 # Signs the release APKs (plan §6.3) in release.yml's signing job, the only job that receives the signing secrets.
 #
 # Usage: android/release/sign-release-apks.sh <unsigned-dir> <out-dir>
-#   unsigned-dir  holds SillyBunny-android-<abi>-unsigned.apk for arm64-v8a and armeabi-v7a (build-release-apks.sh)
+#   unsigned-dir  holds SillyBunny-android-<abi>-unsigned.apk for arm64-v8a (build-release-apks.sh)
 #   out-dir       absent or empty. Receives SillyBunny-android-<abi>.apk, the asset names android-update.json uses
 # Environment: ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (the
 # android-signing environment's secrets); ANDROID_HOME or ANDROID_SDK_ROOT with the build-tools version that
@@ -56,7 +56,7 @@ step() {
 [ "$#" -eq 2 ] || fail_with 2 usage
 in=$1
 out=$2
-abis=(arm64-v8a armeabi-v7a)
+abis=(arm64-v8a)
 package=io.github.sillybunnyteam.sillybunny
 
 root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)

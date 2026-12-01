@@ -316,7 +316,6 @@ jobs:
           --default-ref "$DEFAULT_REF" --inputs-hash "$INPUTS_HASH" --signing-cert-sha256 "$CERTIFICATE"
           --min-sdk "$MIN_SDK"
           --apk "arm64-v8a=$RUNNER_TEMP/android-release/SillyBunny-android-arm64-v8a.apk"
-          --apk "armeabi-v7a=$RUNNER_TEMP/android-release/SillyBunny-android-armeabi-v7a.apk"
           --verify-tools require --apksigner "$BUILD_TOOLS/apksigner" --aapt2 "$BUILD_TOOLS/aapt2"
           --out "$RUNNER_TEMP/android-release/android-update.json"
 

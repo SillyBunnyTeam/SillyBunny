@@ -6,7 +6,7 @@
 # Usage: android/release/build-release-apks.sh <staging|release> <out-dir>
 #   staging    a prerelease build: -PdefaultRef=staging
 #   release    a stable build: -PdefaultRef=release
-#   out-dir    absent or empty. Receives SillyBunny-android-<abi>-unsigned.apk for arm64-v8a and armeabi-v7a,
+#   out-dir    absent or empty. Receives SillyBunny-android-<abi>-unsigned.apk for arm64-v8a,
 #              which sign-release-apks.sh signs, and the sources archive SillyBunny-android-sources.tar.zst.
 # Exit 0 when built, 1 when a check or step fails, 2 on a usage error. A failure prints a message line and
 # one JSON line {"code": ..., ...} on stderr.
@@ -86,14 +86,14 @@ mkdir -p "$out"
 out=$(CDPATH='' cd -- "$out" && pwd)
 
 run_step fetch-termux bash "$runtime/fetch-termux.sh" --mirror-only
-run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a --abi armeabi-v7a
+run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a
 run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"
 run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline
 run_step check-staged-runtime node "$root/android/release/check-staged-runtime.mjs"
 run_step assemble-release bash -c 'cd "$1/android" && ./gradlew --no-daemon --console=plain "-PdefaultRef=$2" :app:assembleRelease' \
     gradle "$root" "$channel"
 
-for abi in arm64-v8a armeabi-v7a; do
+for abi in arm64-v8a; do
     apk="$root/android/app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
     [ -f "$apk" ] || fail apk-missing file "$apk"
     cp "$apk" "$out/SillyBunny-android-$abi-unsigned.apk"

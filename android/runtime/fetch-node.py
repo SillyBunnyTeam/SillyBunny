@@ -70,8 +70,6 @@ MIN_NPM = (11, 10, 0)
 ABIS = {
     'arm64-v8a': {'machine': 183, 'machineName': 'EM_AARCH64', 'bits': 64, 'interpreter': '/system/bin/linker64',
                   'cpu': 'arm64', 'hostArch': 'x64', 'triple': 'aarch64-linux-android'},
-    'armeabi-v7a': {'machine': 40, 'machineName': 'EM_ARM', 'bits': 32, 'interpreter': '/system/bin/linker',
-                    'cpu': 'arm', 'hostArch': 'ia32', 'triple': 'armv7a-linux-androideabi'},
     'x86_64': {'machine': 62, 'machineName': 'EM_X86_64', 'bits': 64, 'interpreter': '/system/bin/linker64',
                'cpu': 'x64', 'hostArch': 'x64', 'triple': 'x86_64-linux-android'},
 }
@@ -379,9 +377,6 @@ def check_config(abi, source, ndk, api):
         # Temporal needs Node's cargo build, which targets the build host and not Android (see build-node.sh).
         'v8_enable_temporal_support': 0,
     }
-    if abi == 'armeabi-v7a':
-        # S2.1 §4: ARMv7 builds as arm_version 7, VFPv3, default float ABI, no Thumb.
-        expected.update({'arm_version': '7', 'arm_fpu': 'vfpv3', 'arm_float_abi': 'default', 'arm_thumb': 0})
     actual = {key: variables.get(key) for key in expected}
     if actual != expected:
         fail('node-config', abi=abi, expected=expected, actual=actual)
@@ -538,8 +533,6 @@ def audit_elf(path, abi, api=29):
             for index in range(shnum):
                 if reader.unpack(sh_layout, shoff + index * sh_size)[1] == SHT_SYMTAB:
                     fail('elf-not-stripped', abi=abi)
-        if abi == 'armeabi-v7a' and (flags & EF_ARM_EABI_MASK != EF_ARM_EABI_VER5 or flags & EF_ARM_ABI_FLOAT_HARD):
-            fail('elf-arm-abi', abi=abi, flags=flags)
     return {
         'abi': abi, 'sha256': sha256, 'size': size, 'machine': expected['machineName'], 'class': bits,
         'interpreter': interpreter, 'androidApi': api, 'needed': needed, 'flags': flags,
@@ -707,7 +700,7 @@ def stage_local(pins, locals_):
 def abi_path(value):
     abi, separator, path = value.partition('=')
     if not separator or abi not in ABIS or not path:
-        raise argparse.ArgumentTypeError('expected ABI=PATH, where ABI is arm64-v8a, armeabi-v7a or x86_64')
+        raise argparse.ArgumentTypeError('expected ABI=PATH, where ABI is arm64-v8a or x86_64')
     return abi, Path(path)
 
 

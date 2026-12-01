@@ -4,7 +4,7 @@
 // Generate:
 //   node android/release/update-manifest.mjs --prerelease <true|false> --release-tag <tag>
 //       --inputs-hash <hex> --signing-cert-sha256 <hex|AA:BB:..> --min-sdk <n>
-//       --apk arm64-v8a=<file> --apk armeabi-v7a=<file>
+//       --apk arm64-v8a=<file>
 //       [--default-ref <staging|release>] [--version-code <n> --version-name <name>] [--app-version <file>]
 //       [--runtime-lock <file>] [--node-version <x.y.z>] [--npm-version <x.y.z>]
 //       [--verify-tools <auto|require|skip>] [--apksigner <path>] [--aapt2 <path>] [--out <file>]
@@ -15,7 +15,7 @@
 //     --signing-cert-sha256  the expected SHA-256 of the release signing certificate (apksigner's
 //                            "certificate SHA-256 digest" or keytool's colon form); written as AA:BB:...
 //     --min-sdk              the APKs' minSdk (29 today)
-//     --apk                  once per ABI, exactly arm64-v8a and armeabi-v7a. Upload each file under the
+//     --apk                  once per ABI, exactly arm64-v8a. Upload each file under the
 //                            asset name the manifest gives it, SillyBunny-android-<abi>.apk
 //     --default-ref          optional; must match the channel
 //     --version-code, --version-name
@@ -461,7 +461,8 @@ export function checkApkRuntimeManifests(manifest, apks) {
         }
     }
     const { node, npm, git, bash } = manifest.runtime;
-    return `${RUNTIME_MANIFEST_ENTRY} of ${RELEASE_ABIS.length} APKs matches: node ${node}, npm ${npm}, git ${git}, bash ${bash}, ABIs ${releaseAbis}`;
+    const apkCount = `${RELEASE_ABIS.length} ${RELEASE_ABIS.length === 1 ? 'APK' : 'APKs'}`;
+    return `${RUNTIME_MANIFEST_ENTRY} of ${apkCount} matches: node ${node}, npm ${npm}, git ${git}, bash ${bash}, ABIs ${releaseAbis}`;
 }
 
 function compareVersionNames(left, right) {
@@ -681,7 +682,8 @@ export function verifyApksWithTools({ apks, manifest, tools, mode = 'auto', run 
     }
     if (tools.apksigner || tools.aapt2) {
         const checked = [tools.apksigner && 'apksigner', tools.aapt2 && 'aapt2'].filter(Boolean).join(' and ');
-        notes.push(`${checked} checked ${RELEASE_ABIS.length} APKs: versionCode ${manifest.versionCode}, signer ${manifest.signingCertSha256}`);
+        const apkCount = `${RELEASE_ABIS.length} ${RELEASE_ABIS.length === 1 ? 'APK' : 'APKs'}`;
+        notes.push(`${checked} checked ${apkCount}: versionCode ${manifest.versionCode}, signer ${manifest.signingCertSha256}`);
     }
     return notes;
 }

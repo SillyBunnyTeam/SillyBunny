@@ -60,7 +60,6 @@ def extract_members(payload, members):
 def elf_metadata(abi='x86_64', **changes):
     machine, bits = {
         'arm64-v8a': ('EM_AARCH64', 64),
-        'armeabi-v7a': ('EM_ARM', 32),
         'x86_64': ('EM_X86_64', 64),
     }[abi]
     data = {
@@ -249,7 +248,7 @@ class MirrorDebTests(ScratchTestCase):
         del self.lock['mirror']
         self.fetch()
         self.assertEqual(self.asked, [])
-        self.assertEqual(len(self.downloaded), 3)
+        self.assertEqual(len(self.downloaded), 2)
 
 
 class MirrorLockTests(ScratchTestCase):
@@ -448,15 +447,15 @@ class ElfValidationTests(unittest.TestCase):
         return result
 
     def test_accepts_matching_architectures_and_resolved_dependencies(self):
-        for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+        for abi in ('arm64-v8a', 'x86_64'):
             with self.subTest(abi=abi):
                 data = elf_metadata(abi)
                 self.assertIs(self.validate(data, abi), data)
 
     def test_rejects_wrong_machine_class_byte_order_and_type(self):
-        for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+        for abi in ('arm64-v8a', 'x86_64'):
             for field, value in (
-                ('machine', 'EM_386'), ('class', 64 if abi == 'armeabi-v7a' else 32),
+                ('machine', 'EM_386'), ('class', 32),
                 ('littleEndian', False), ('type', 'ET_EXEC'),
             ):
                 with self.subTest(abi=abi, field=field):
@@ -527,10 +526,6 @@ class ElfValidationTests(unittest.TestCase):
             with self.subTest(load=load):
                 with self.assertRaisesRegex(ValueError, 'Invalid ELF LOAD alignment'):
                     self.validate(elf_metadata(loads=[load]))
-
-    def test_valid_32bit_4k_load_need_not_be_16k_congruent(self):
-        data = elf_metadata('armeabi-v7a', loads=[{'p_offset': 0x1000, 'p_vaddr': 0x2000, 'p_align': 0x1000}])
-        self.assertIs(self.validate(data, 'armeabi-v7a'), data)
 
 
 if __name__ == '__main__':

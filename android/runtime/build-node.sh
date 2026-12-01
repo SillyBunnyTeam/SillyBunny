@@ -3,7 +3,7 @@
 #
 #   android/runtime/build-node.sh <abi> [output-dir]
 #
-# <abi> is arm64-v8a, armeabi-v7a or x86_64. Writes <output-dir>/libnode.so (the stripped `node` executable) and
+# <abi> is arm64-v8a or x86_64. Writes <output-dir>/libnode.so (the stripped `node` executable) and
 # <output-dir>/node-build.json (provenance, no timestamps); the default output-dir is
 # android/runtime/cache/node-build/out/<abi>. Stage the result for the app with fetch-node.py --local.
 #
@@ -49,7 +49,6 @@ abi=$1
 # S2.1 §4: android-configure architecture, V8 CPU name and NDK target triple per ABI.
 case "$abi" in
     arm64-v8a) arch=arm64 cpu=arm64 triple=aarch64-linux-android ;;
-    armeabi-v7a) arch=arm cpu=arm triple=armv7a-linux-androideabi ;;
     x86_64) arch=x86_64 cpu=x64 triple=x86_64-linux-android ;;
     *) fail unknown-abi ;;
 esac
@@ -115,11 +114,6 @@ step=host
 work=$build_root/work/$abi
 rm -rf -- "$work"
 mkdir -p -- "$work"
-if [[ $abi == armeabi-v7a ]]; then
-    # S2.1 §3: the 32-bit host mksnapshot links with g++ -m32, which needs the i386 libraries of g++-multilib.
-    printf 'int main() { return 0; }\n' > "$work/m32.cc"
-    g++ -m32 -o "$work/m32" "$work/m32.cc" || fail host-multilib
-fi
 (( $(df --output=avail -B1 -- "$build_root" | tail -n 1) > 4 * 1024 ** 3 )) || fail low-disk
 
 step=extract
@@ -133,20 +127,13 @@ for name in "${NODE_PATCHES[@]}"; do
 done
 
 step=configure
-# S2.1 §4: API-level NDK drivers, explicit 16 KB pages and a static C++ runtime for every ABI, and for ARMv7 NDK
-# Clang -m32 host compilers with the g++ -m32 host linker.
+# S2.1 §4: API-level NDK drivers, explicit 16 KB pages and a static C++ runtime for every ABI.
 export PATH="$toolchain:$PATH"
 export CC="$toolchain/$triple$NODE_API-clang"
 export CXX="$toolchain/$triple$NODE_API-clang++"
 export AR="$toolchain/llvm-ar"
 export RANLIB="$toolchain/llvm-ranlib"
 export CC_host=gcc CXX_host=g++ AR_host=ar LINK_host=g++ LDFLAGS_host=
-if [[ $abi == armeabi-v7a ]]; then
-    export CC_host="$toolchain/clang -m32" CXX_host="$toolchain/clang++ -m32" LINK_host='g++ -m32'
-    # Node 26's simdutf in V8 makes 8-byte atomic accesses. i386 aligns 64-bit types to 4 bytes, so Clang calls
-    # libatomic's generic __atomic_load and __atomic_store instead of inlining them; g++-multilib has its i386 copy.
-    export LDFLAGS_host=-latomic
-fi
 export LDFLAGS='-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -static-libstdc++'
 export GYP_CROSSCOMPILE=1
 export GYP_DEFINES="target_arch=$cpu v8_target_arch=$cpu android_target_arch=$cpu host_os=linux OS=android android_ndk_path=$ndk"

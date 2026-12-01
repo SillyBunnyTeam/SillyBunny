@@ -95,7 +95,6 @@ jobs:
       matrix:
         abi:
           - arm64-v8a
-          - armeabi-v7a
           - x86_64
     steps:
       - name: Checkout Repository
@@ -103,11 +102,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # g++-multilib provides the i386 libraries the armeabi-v7a host tools link against (S2.1 §6).
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends build-essential python3 make git curl unzip patch xz-utils gpgv g++-multilib
+          sudo apt-get install --yes --no-install-recommends build-essential python3 make git curl unzip patch xz-utils gpgv
 
       # Fetches the pinned Node tarball (checked against the signed SHASUMS256.txt) and the pinned NDK zip, applies
       # the patch series, configures with S2.1's recipe, builds in a fresh tree, strips and audits libnode.so.
@@ -211,13 +209,6 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest_arm64_v8a }}
           push-to-registry: true
 
-      - name: Attest armeabi-v7a
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest_armeabi_v7a }}
-          push-to-registry: true
-
       - name: Attest x86_64
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -274,7 +265,7 @@ jobs:
           git push --force origin "$branch"
           body_file="$RUNNER_TEMP/digest-pr-body.md"
           {
-            echo "This PR pins the Node runtime that this workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) built, and published to Github CR for the 3 processor types (ARM64/ARMEABI/x86_64). It writes each build's digest, the SHA-256 hash, and size into the runtime lock file."
+            echo "This PR pins the Node runtime that this workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) built, and published to GitHub Container Registry for arm64-v8a and x86_64. It writes each build's digest, SHA-256 hash, and size into the runtime lock file."
             echo
             echo "The lock's new hash is also written into the \`android/runtime/sources.lock\` file."
             echo

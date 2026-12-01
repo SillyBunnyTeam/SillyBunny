@@ -42,7 +42,7 @@ export function isPlainObject(value) {
 export const RUNTIME_PINS = Object.freeze(['node', 'npm']);
 
 /** The ABIs of the release APKs (§5.4); update-manifest.mjs takes exactly these. */
-export const RELEASE_ABIS = Object.freeze(['arm64-v8a', 'armeabi-v7a']);
+export const RELEASE_ABIS = Object.freeze(['arm64-v8a']);
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const OCI_DIGEST = /^sha256:[0-9a-f]{64}$/;

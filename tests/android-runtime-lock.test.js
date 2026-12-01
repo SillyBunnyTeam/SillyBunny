@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const runtimeLock = JSON.parse(readFileSync(new URL('../android/runtime.lock', import.meta.url), 'utf8'));
-const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
+const ABIS = ['arm64-v8a', 'x86_64'];
 const NODE_PATCHES = new URL('../android/runtime/patches/node/', import.meta.url);
 const GHCR_REPOSITORY = /^ghcr\.io(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*){2,}$/;
 
@@ -32,7 +32,7 @@ describe('Android runtime lock', () => {
         expect(runtimeLock.schema).toBe(1);
     });
 
-    test('lists exactly the three supported ABIs without duplicates', () => {
+    test('lists exactly the two supported ABIs without duplicates', () => {
         expect(Array.isArray(runtimeLock.abis)).toBe(true);
         expect(runtimeLock.abis).toHaveLength(ABIS.length);
         expect(new Set(runtimeLock.abis).size).toBe(ABIS.length);

@@ -67,7 +67,7 @@ def make_elf(abi='x86_64', *, machine=None, align=0x4000, needed=('libc.so', 'li
     wide = bits == 64
     machine = info['machine'] if machine is None else machine
     interpreter = info['interpreter'] if interpreter is None else interpreter
-    flags = (0x5000200 if abi == 'armeabi-v7a' else 0) if flags is None else flags
+    flags = 0 if flags is None else flags
     ehsize, phsize, shsize = (64, 56, 64) if wide else (52, 32, 40)
     phnum = 6
     position = ehsize + phnum * phsize
@@ -235,7 +235,7 @@ class PatchSetTests(LockFixture):
         pins = node.load_pins(REAL_RUNTIME_LOCK, REAL_SOURCES_LOCK)
         self.assertEqual(pins.version, NODE_VERSION)
         self.assertEqual(pins.npm_version, NPM_VERSION)
-        self.assertEqual(pins.abis, ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+        self.assertEqual(pins.abis, ['arm64-v8a', 'x86_64'])
         self.assertEqual(pins.tag('x86_64'), f'node-{NODE_VERSION}-{PATCH_SET[:12]}-x86_64')
 
     def test_patch_set_hash_is_sha256_of_gnu_sha256sum_text_lines_in_series_order(self):
@@ -346,7 +346,7 @@ class NodeLockTests(LockFixture):
                 self.assert_code('node-binary-pin', self.pins)
 
     def test_binaries_must_cover_exactly_the_runtime_abis(self):
-        self.edit_runtime(lambda runtime: runtime['node']['binaries'].pop('armeabi-v7a'))
+        self.edit_runtime(lambda runtime: runtime['node']['binaries'].pop('arm64-v8a'))
         self.assert_code('node-binaries-abis', self.pins)
 
     def test_repository_must_be_a_ghcr_repository(self):
@@ -411,9 +411,9 @@ class ElfAuditTests(PipelineTestCase):
     def test_each_rule_rejects_its_defect(self):
         cases = [
             ('elf-machine', 'x86_64', {'machine': 183}),
-            ('elf-class', 'armeabi-v7a', {'bits': 64}),
+            ('elf-class', 'arm64-v8a', {'bits': 32}),
             ('elf-load-alignment', 'x86_64', {'align': 0x1000}),
-            ('elf-load-alignment', 'armeabi-v7a', {'align': 0x1000}),
+            ('elf-load-alignment', 'arm64-v8a', {'align': 0x1000}),
             ('elf-load-alignment', 'arm64-v8a', {'align': 0x6000}),
             ('elf-needed', 'x86_64', {'needed': ('libc.so', 'libc++_shared.so')}),
             ('elf-needed', 'x86_64', {'needed': ('libm.so',)}),
@@ -421,12 +421,10 @@ class ElfAuditTests(PipelineTestCase):
             ('elf-android-api', 'x86_64', {'api': 30}),
             ('elf-not-pie', 'x86_64', {'kind': 2}),
             ('elf-not-pie', 'x86_64', {'pie': False}),
-            ('elf-text-relocations', 'armeabi-v7a', {'textrel': True}),
+            ('elf-text-relocations', 'arm64-v8a', {'textrel': True}),
             ('elf-stack', 'x86_64', {'stack_flags': 7}),
             ('elf-relro', 'arm64-v8a', {'relro_end': 0x7800}),
             ('elf-not-stripped', 'x86_64', {'symtab': True}),
-            ('elf-arm-abi', 'armeabi-v7a', {'flags': 0x5000400}),
-            ('elf-arm-abi', 'armeabi-v7a', {'flags': 0x4000000}),
         ]
         for code, abi, change in cases:
             with self.subTest(code=code, change=change):
@@ -453,8 +451,6 @@ class ConfigCheckTests(PipelineTestCase):
             'node_use_node_snapshot': 'false', 'node_use_node_code_cache': 'false', 'v8_enable_webassembly': 1,
             'v8_enable_temporal_support': 0, 'icu_ver_major': '78',
         }
-        if abi == 'armeabi-v7a':
-            variables.update({'arm_version': '7', 'arm_fpu': 'vfpv3', 'arm_float_abi': 'default', 'arm_thumb': 0})
         variables.update(changes)
         source = self.directory / f'source-{abi}'
         (source / 'out').mkdir(parents=True, exist_ok=True)
@@ -472,9 +468,8 @@ class ConfigCheckTests(PipelineTestCase):
                 self.assertEqual(result['driver'], node.ABIS[abi]['triple'] + '29-clang')
 
     def test_wrong_target_host_icu_or_snapshot_settings_fail(self):
-        cases = [('x86_64', {'host_arch': 'ia32'}), ('armeabi-v7a', {'host_arch': 'x64'}), ('x86_64', {'icu_small': 'true'}),
+        cases = [('x86_64', {'host_arch': 'ia32'}), ('arm64-v8a', {'host_arch': 'ia32'}), ('x86_64', {'icu_small': 'true'}),
                  ('arm64-v8a', {'node_use_node_snapshot': 'true'}), ('x86_64', {'OS': 'linux'}),
-                 ('armeabi-v7a', {'arm_fpu': 'neon'}), ('armeabi-v7a', {'arm_float_abi': 'hard'}),
                  ('arm64-v8a', {'v8_enable_temporal_support': 1})]
         for abi, change in cases:
             with self.subTest(abi=abi, change=change):
@@ -1161,9 +1156,9 @@ class BuildInputTests(LockFixture):
         signature = {'status': 'verified', 'signers': ['C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C']}
         with mock.patch.object(node, 'verified_source', return_value=(tarball, signature)), \
                 mock.patch.object(node, 'fetch_ndk', return_value=self.directory / 'ndk.zip') as ndk:
-            text = self.run_inputs('--build-inputs', 'armeabi-v7a', '--offline')
+            text = self.run_inputs('--build-inputs', 'arm64-v8a', '--offline')
             ndk.assert_not_called()
-            with_ndk = self.run_inputs('--build-inputs', 'armeabi-v7a', '--with-ndk')
+            with_ndk = self.run_inputs('--build-inputs', 'arm64-v8a', '--with-ndk')
             ndk.assert_called_once()
         script = self.directory / 'inputs.sh'
         script.write_text(text, encoding='utf-8')
@@ -1171,7 +1166,7 @@ class BuildInputTests(LockFixture):
                                 '"$NODE_SIGNATURE" "$NODE_SIGNERS" "$NODE_API" "$NODE_ICU" "$NDK_REVISION" "[$NDK_ZIP]" '
                                 '"${NODE_PATCHES[@]}"', 'inputs', str(script)],
                                check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()
-        self.assertEqual(shown, [str(tarball), f'node-v{NODE_VERSION}.tar.xz', f'node-{NODE_VERSION}-{PATCH_SET[:12]}-armeabi-v7a', 'verified',
+        self.assertEqual(shown, [str(tarball), f'node-v{NODE_VERSION}.tar.xz', f'node-{NODE_VERSION}-{PATCH_SET[:12]}-arm64-v8a', 'verified',
                                  'C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C', '29', 'full-icu', '30.0.16248370', '[]',
                                  '0001-v8-x64-posix-trap-sources.patch', '0002-zlib-android-getauxval.patch',
                                  '0003-v8-arm64-host-trap-sources.patch'])
@@ -1242,8 +1237,6 @@ class BuildScriptTests(unittest.TestCase):
     def test_recipe_keeps_s21_flags_and_gates(self):
         text = self.SCRIPT.read_text(encoding='utf-8')
         for fragment in ("LDFLAGS='-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -static-libstdc++'",
-                         'CC_host="$toolchain/clang -m32" CXX_host="$toolchain/clang++ -m32" LINK_host=\'g++ -m32\'',
-                         'export LDFLAGS_host=-latomic',
                          './android-configure "$ndk" "$NODE_API" "$arch"', "grep -q 'INFO: configure completed successfully'",
                          '--check-config', '--strip-all', '--audit', 'patch --batch --forward --fuzz=0',
                          'make -j"$jobs"', 'GYP_CROSSCOMPILE=1'):
@@ -1252,7 +1245,7 @@ class BuildScriptTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('bash'), 'bash is not installed')
     def test_script_parses_and_refuses_unknown_abis_and_job_counts(self):
         subprocess.run(['bash', '-n', str(self.SCRIPT)], check=True)
-        for arguments, environment, code in ((['mips'], {}, 'unknown-abi'), ([], {}, 'usage'),
+        for arguments, environment, code in ((['mips'], {}, 'unknown-abi'), (['armeabi-v7a'], {}, 'unknown-abi'), ([], {}, 'usage'),
                                              (['x86_64'], {'NODE_BUILD_JOBS': '0'}, 'invalid-jobs'),
                                              (['x86_64'], {'NODE_BUILD_JOBS': '4; rm -rf /'}, 'invalid-jobs')):
             with self.subTest(arguments=arguments, environment=environment):

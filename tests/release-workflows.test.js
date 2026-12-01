@@ -259,7 +259,6 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
         expect(step.run).toMatch(/^node android\/release\/update-manifest\.mjs --prerelease "\$PRERELEASE" --release-tag "\$TAG" /);
         for (const part of ['--inputs-hash "$INPUTS_HASH"', '--signing-cert-sha256 "$CERTIFICATE"', '--min-sdk "$MIN_SDK"', '--verify-tools require',
             '--apk "arm64-v8a=$RUNNER_TEMP/android-release/SillyBunny-android-arm64-v8a.apk"',
-            '--apk "armeabi-v7a=$RUNNER_TEMP/android-release/SillyBunny-android-armeabi-v7a.apk"',
             '--out "$RUNNER_TEMP/android-release/android-update.json"']) {
             expect(step.run).toContain(part);
         }
@@ -363,7 +362,7 @@ describe('Android release scripts', () => {
         // build-sources.sh caches the Node source files from the mirror before build-npm.py reads them offline.
         const order = [
             'run_step fetch-termux bash "$runtime/fetch-termux.sh" --mirror-only\n',
-            'run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a --abi armeabi-v7a',
+            'run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a',
             'run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"',
             'run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline\n',
             'run_step check-staged-runtime node "$root/android/release/check-staged-runtime.mjs"',
@@ -409,13 +408,13 @@ const PINNED_LOCK = {
         version: '24.22.0',
         source: { tarball: 'node-v24.22.0.tar.xz', tarballSha256: 'f'.repeat(64) },
         patchSet: { sha256: '1494da0071c0'.padEnd(64, '0') },
-        binaries: { 'arm64-v8a': pinnedBinary('arm64-v8a'), 'armeabi-v7a': pinnedBinary('armeabi-v7a') },
+        binaries: { 'arm64-v8a': pinnedBinary('arm64-v8a') },
     },
     npm: { version: '11.19.1', source: 'node' },
 };
 const UNPINNED_LOCK = {
     ...PINNED_LOCK,
-    node: { ...PINNED_LOCK.node, binaries: { ...PINNED_LOCK.node.binaries, 'armeabi-v7a': { ...pinnedBinary('armeabi-v7a'), digest: null, sha256: null, size: null } } },
+    node: { ...PINNED_LOCK.node, binaries: { ...PINNED_LOCK.node.binaries, 'arm64-v8a': { ...pinnedBinary('arm64-v8a'), digest: null, sha256: null, size: null } } },
 };
 
 function manifestFixture({ versionCode = 1, prerelease = false, inputsHash = HASH_A, releaseTag, assets, signingCertSha256 = SIGNER } = {}) {
@@ -431,7 +430,6 @@ function manifestFixture({ versionCode = 1, prerelease = false, inputsHash = HAS
         inputsHash,
         assets: assets ?? {
             'arm64-v8a': { name: 'SillyBunny-android-arm64-v8a.apk', sha256: 'cd'.repeat(32), size: 131073 },
-            'armeabi-v7a': { name: 'SillyBunny-android-armeabi-v7a.apk', sha256: 'ef'.repeat(32), size: 131000 },
         },
         runtime: { node: '24.22.0', bun: null, git: '2.56.0', bash: '5.3.20', npm: '11.19.1' },
     };
@@ -496,12 +494,12 @@ function stagedFixture() {
     const nodeJson = {
         schema: 1,
         version: '24.22.0',
-        abis: Object.fromEntries(['arm64-v8a', 'armeabi-v7a'].map(abi => [abi, { sha256: pinnedBinary(abi).sha256, size: pinnedBinary(abi).size }])),
+        abis: Object.fromEntries(['arm64-v8a'].map(abi => [abi, { sha256: pinnedBinary(abi).sha256, size: pinnedBinary(abi).size }])),
         source: {
             kind: 'ghcr',
             repository: 'ghcr.io/sillybunnyteam/sillybunny-android-runtime',
             patchSetSha256: PINNED_LOCK.node.patchSet.sha256,
-            artifacts: Object.fromEntries(['arm64-v8a', 'armeabi-v7a'].map(abi => [abi, { tag: pinnedBinary(abi).tag, digest: pinnedBinary(abi).digest }])),
+            artifacts: Object.fromEntries(['arm64-v8a'].map(abi => [abi, { tag: pinnedBinary(abi).tag, digest: pinnedBinary(abi).digest }])),
             tarball,
         },
     };
@@ -529,15 +527,14 @@ describe('the staged runtime check (check-staged-runtime.mjs)', () => {
             'mismatch node.json source.patchSetSha256',
             'mismatch node.json source.artifacts',
             'mismatch node.json source.artifacts.arm64-v8a',
-            'mismatch node.json source.artifacts.armeabi-v7a',
         ]);
         expect(problems(({ nodeJson }) => {
             nodeJson.abis.x86_64 = { sha256: '6'.repeat(64), size: 1 };
         })).toEqual(['mismatch node.json abis']);
         expect(problems(({ nodeJson }) => {
             nodeJson.abis['arm64-v8a'].size += 1;
-            nodeJson.source.artifacts['armeabi-v7a'].digest = `sha256:${'7'.repeat(64)}`;
-        })).toEqual(['mismatch node.json abis.arm64-v8a', 'mismatch node.json source.artifacts.armeabi-v7a']);
+            nodeJson.source.artifacts['arm64-v8a'].digest = `sha256:${'7'.repeat(64)}`;
+        })).toEqual(['mismatch node.json source.artifacts.arm64-v8a', 'mismatch node.json abis.arm64-v8a']);
         expect(problems(({ nodeJson, npmJson }) => {
             delete nodeJson.source.tarball;
             npmJson.version = '11.0.0';
@@ -564,7 +561,7 @@ describe('the staged runtime check (check-staged-runtime.mjs)', () => {
                 mkdirSync(path.dirname(file), { recursive: true });
                 writeFileSync(file, bytes);
             };
-            for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+            for (const abi of ['arm64-v8a']) {
                 const bytes = randomBytes(lock.node.binaries[abi].size);
                 write(path.join(dir, 'node-out', abi, 'libnode.so'), bytes);
                 lock.node.binaries[abi].sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -580,7 +577,7 @@ describe('the staged runtime check (check-staged-runtime.mjs)', () => {
                 '--runtime-lock', path.join(dir, 'runtime.lock'), '--node-out', path.join(dir, 'node-out'), '--npm-out', path.join(dir, 'npm-out')], { encoding: 'utf8' });
             const passed = run();
             expect([passed.status, passed.stderr]).toEqual([0, '']);
-            expect(JSON.parse(passed.stdout)).toEqual({ node: '24.22.0', npm: '11.19.1', abis: ['arm64-v8a', 'armeabi-v7a'], source: 'ghcr', tarball: 'node-v24.22.0.tar.xz' });
+            expect(JSON.parse(passed.stdout)).toEqual({ node: '24.22.0', npm: '11.19.1', abis: ['arm64-v8a'], source: 'ghcr', tarball: 'node-v24.22.0.tar.xz' });
             write(path.join(dir, 'npm-out', 'npm.zip'), Buffer.concat([npmZip.subarray(1), Buffer.from('x')]));
             const failed = run();
             expect(failed.status).toBe(1);
@@ -613,7 +610,6 @@ const STORAGE = 'https://release-assets.githubusercontent.test';
 function fakeRelease({ release: changes = {}, apks: apkChanges = {}, extraAssets = [], readBack } = {}) {
     const apks = {
         'arm64-v8a': randomBytes(4099),
-        'armeabi-v7a': randomBytes(2051),
     };
     const assets = Object.fromEntries(Object.entries(apks).map(([abi, bytes]) => [abi, {
         name: `SillyBunny-android-${abi}.apk`,
@@ -689,7 +685,7 @@ describe('attaching android-update.json to the draft (attach-update-manifest.mjs
         expect(summary.manifest).toEqual({ name: 'android-update.json', size: fake.manifestBytes.length, sha256: createHash('sha256').update(fake.manifestBytes).digest('hex') });
         const order = fake.calls.map(call => `${call.method} ${call.url.split('?')[0]}`);
         const post = order.indexOf(`POST ${UPLOAD}`);
-        expect(post).toBeGreaterThan(order.lastIndexOf(`GET ${STORAGE}/asset-2`));
+        expect(order.lastIndexOf(`GET ${STORAGE}/asset-1`)).toBeGreaterThan(-1);
         expect(order.lastIndexOf(`GET ${STORAGE}/asset-1`)).toBeLessThan(post);
         expect(order.slice(post + 1)).toEqual([`GET ${API}/repos/team/app/releases/assets/99`, `GET ${STORAGE}/asset-99`]);
         // The token reaches only the API and upload hosts, never the asset storage host.
@@ -702,7 +698,7 @@ describe('attaching android-update.json to the draft (attach-update-manifest.mjs
     test('uploads nothing unless every APK the manifest lists is on the draft with its size and SHA-256', async () => {
         const cases = [
             [{ release: { assets: [] } }, 'apk-asset-count'],
-            [{ apks: { 'armeabi-v7a': randomBytes(2051) } }, 'apk-asset-mismatch'],
+            [{ apks: { 'arm64-v8a': randomBytes(4099) } }, 'apk-asset-mismatch'],
             [{ apks: { 'arm64-v8a': randomBytes(4098) } }, 'apk-asset-mismatch'],
             [{ release: { draft: false } }, 'release-not-draft'],
             [{ release: { prerelease: false } }, 'prerelease-mismatch'],
@@ -784,7 +780,7 @@ function writeAndroidFiles(temp, { releaseTag = 'v2.3.0', sources = true, signin
     const dir = path.join(temp, 'android-release');
     mkdirSync(dir, { recursive: true });
     const assets = {};
-    for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+    for (const abi of ['arm64-v8a']) {
         const bytes = randomBytes(1024);
         writeFileSync(path.join(dir, `SillyBunny-android-${abi}.apk`), bytes);
         assets[abi] = { name: `SillyBunny-android-${abi}.apk`, sha256: sha256Of(bytes), size: bytes.length };
@@ -1021,7 +1017,6 @@ describePosix('release.yml step scripts (POSIX)', () => {
         expect([built.code, built.outputs]).toEqual([0, { 'has-assets': 'true', 'dir': path.join(build, 'release-assets') }]);
         expect(sums(built.outputs.dir)).toEqual([
             'SillyBunny-android-arm64-v8a.apk',
-            'SillyBunny-android-armeabi-v7a.apk',
             'SillyBunny-android-sources.tar.zst',
             'android-update.json',
             'install.ps1',
@@ -1063,7 +1058,7 @@ describePosix('release.yml step scripts (POSIX)', () => {
         const dir = mkdtempSync(path.join(temp, 'create-'));
         const assets = path.join(dir, 'assets');
         mkdirSync(assets);
-        for (const name of ['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-armeabi-v7a.apk', 'SillyBunny-android-sources.tar.zst', 'android-update.json', 'install.sh']) {
+        for (const name of ['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'android-update.json', 'install.sh']) {
             writeFileSync(path.join(assets, name), name);
         }
         const bin = makeBin(dir, { gh: 'printf \'%s\\n\' "$@" > "$GH_ARGS"\nprintf \'%s\\n\' "$GH_PRINTS"\n' });
@@ -1076,7 +1071,7 @@ describePosix('release.yml step scripts (POSIX)', () => {
         expect(stable.outputs).toEqual({ url: DRAFT_URL });
         expect(stable.args).toEqual([
             'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--latest',
-            ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-armeabi-v7a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
+            ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
         // Without a usable URL the manifest step fails; drafting itself stays as before.
@@ -1102,11 +1097,11 @@ describePosix('release.yml step scripts (POSIX)', () => {
         mkdirSync(runner);
         const result = run(runner);
         expect(result.code).toBe(0);
-        expect(readdirSync(path.join(runner, 'android-release')).sort()).toEqual(['SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-armeabi-v7a.apk', 'android-update.json']);
+        expect(readdirSync(path.join(runner, 'android-release')).sort()).toEqual(['SillyBunny-android-arm64-v8a.apk', 'android-update.json']);
         for (const name of readdirSync(previous)) {
             expect(readFileSync(path.join(runner, 'android-release', name)).equals(readFileSync(path.join(previous, name)))).toBe(true);
         }
-        writeFileSync(path.join(previous, 'SillyBunny-android-armeabi-v7a.apk'), randomBytes(1024));
+        writeFileSync(path.join(previous, 'SillyBunny-android-arm64-v8a.apk'), randomBytes(1024));
         const tampered = path.join(dir, 'tampered');
         mkdirSync(tampered);
         expect(run(tampered).code).toBe(1);
@@ -1146,7 +1141,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'android/runtime/build-npm.py': logLine,
             'android/runtime/build-sources.sh': `${logLine}touch "\${@: -1}"\n`,
             'android/release/check-staged-runtime.mjs': '',
-            'android/gradlew': `${logLine}[ -z "$FAIL_GRADLE" ] || exit 7\nfor abi in arm64-v8a armeabi-v7a; do mkdir -p app/build/outputs/apk/release; echo "$abi" > "app/build/outputs/apk/release/app-$abi-release-unsigned.apk"; done\n`,
+            'android/gradlew': `${logLine}[ -z "$FAIL_GRADLE" ] || exit 7\nfor abi in arm64-v8a; do mkdir -p app/build/outputs/apk/release; echo "$abi" > "app/build/outputs/apk/release/app-$abi-release-unsigned.apk"; done\n`,
         });
         const bin = makeBin(path.join(temp, 'build-tools'), {
             java: 'echo "    java.specification.version = ${FAKE_JAVA:-21}" >&2\n',
@@ -1165,13 +1160,13 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
         expect([built.status, built.stderr.includes('build-release-apks.sh failed:')]).toEqual([0, false]);
         expect(built.log).toEqual([
             'fetch-termux.sh --mirror-only',
-            'fetch-node.py --abi arm64-v8a --abi armeabi-v7a',
+            'fetch-node.py --abi arm64-v8a',
             `build-sources.sh --mirror-only --require-node --output ${out}/SillyBunny-android-sources.tar.zst`,
             'build-npm.py --offline',
             `node ${root}/android/release/check-staged-runtime.mjs`,
             'gradlew --no-daemon --console=plain -PdefaultRef=release :app:assembleRelease',
         ]);
-        expect(readdirSync(out).sort()).toEqual(['SillyBunny-android-arm64-v8a-unsigned.apk', 'SillyBunny-android-armeabi-v7a-unsigned.apk', 'SillyBunny-android-sources.tar.zst']);
+        expect(readdirSync(out).sort()).toEqual(['SillyBunny-android-arm64-v8a-unsigned.apk', 'SillyBunny-android-sources.tar.zst']);
         expect(run(['staging', path.join(temp, 'build-out-staging')]).log.at(-1)).toBe('gradlew --no-daemon --console=plain -PdefaultRef=staging :app:assembleRelease');
 
         expect(lastJson(run(['release', out]).stderr)).toEqual({ code: 'output-not-empty', dir: out });
@@ -1194,7 +1189,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'echo "minSdkVersion:\'29\'"',
             'echo "targetSdkVersion:\'37\'"',
             'if grep -qx debuggable "$3"; then echo application-debuggable; fi',
-            'echo "native-code: \'$abi\'"',
+            'echo "native-code: \'${FAKE_NATIVE_CODE:-$abi}\'"',
             '',
         ].join('\n'),
         zipalign: [
@@ -1235,7 +1230,6 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'echo "Verified using v4 scheme (APK Signature Scheme v4): false"',
             'echo "Number of signers: 1"',
             'cert=$FAKE_CERT',
-            'if [ "$abi" = armeabi-v7a ] && [ -n "$FAKE_CERT_V7A" ]; then cert=$FAKE_CERT_V7A; fi',
             'echo "V3.0 Signer: certificate SHA-256 digest: $cert"',
             '',
         ].join('\n'),
@@ -1252,7 +1246,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
         }
         const unsigned = path.join(temp, `${name}-unsigned`);
         mkdirSync(unsigned);
-        for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+        for (const abi of ['arm64-v8a']) {
             writeFileSync(path.join(unsigned, `SillyBunny-android-${abi}-unsigned.apk`), `abi=${abi}\n${debuggable ? 'debuggable\n' : ''}`);
         }
         const expected = path.join(temp, `${name}-keystore`);
@@ -1286,7 +1280,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
         const result = setup.run();
         expect([result.status, result.stderr.includes('sign-release-apks.sh failed:')]).toEqual([0, false]);
         expect(JSON.parse(result.stdout)).toEqual({ signingCertSha256: CERT, minSdk: 29, targetSdk: 37, buildTools: setup.tools });
-        expect(readdirSync(setup.out).sort()).toEqual(['SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-armeabi-v7a.apk']);
+        expect(readdirSync(setup.out).sort()).toEqual(['SillyBunny-android-arm64-v8a.apk']);
         expect(existsSync(setup.keystore)).toBe(false);
         const lines = result.log.trim().split('\n');
         const arm = [
@@ -1297,7 +1291,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'apksigner verify --min-sdk-version 29 --max-sdk-version 37 --verbose --print-certs',
             'apksigner verify --min-sdk-version 24 --max-sdk-version 27 --verbose',
         ];
-        expect(lines.map(line => arm.find(prefix => line.startsWith(prefix)) ?? line)).toEqual([...arm, ...arm]);
+        expect(lines.map(line => arm.find(prefix => line.startsWith(prefix)) ?? line)).toEqual(arm);
         const sign = lines.find(line => line.startsWith('apksigner sign'));
         expect(sign).toContain('--ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias release --key-pass env:ANDROID_KEY_PASSWORD');
         expect(sign).toContain('--v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false');
@@ -1316,7 +1310,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             [{ FAKE_VERIFY_FAIL: '1' }, 'verify-failed'],
             [{ FAKE_IDSIG: '1' }, 'v4-signature-written'],
             [{ FAKE_ALIGN_STATUS: '1' }, 'not-aligned'],
-            [{ FAKE_CERT_V7A: 'd0'.repeat(32) }, 'certificate-mismatch'],
+            [{ FAKE_NATIVE_CODE: 'x86_64' }, 'apk-native-code'],
             [{ FAKE_PACKAGE: 'io.github.other' }, 'apk-package'],
             [{ ANDROID_KEY_PASSWORD: '' }, 'signing-variable-missing'],
             [{ ANDROID_KEYSTORE_B64: '%%%' }, 'keystore-not-base64'],

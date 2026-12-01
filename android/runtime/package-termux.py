@@ -28,7 +28,6 @@ _SPEC.loader.exec_module(sources)
 
 ABI_ARCHES = {
     'arm64-v8a': ('aarch64', 'EM_AARCH64', 64),
-    'armeabi-v7a': ('arm', 'EM_ARM', 32),
     'x86_64': ('x86_64', 'EM_X86_64', 64),
 }
 PREFIX = 'data/data/com.termux/files/usr/'
@@ -117,7 +116,7 @@ def validate_lock(lock):
     if not isinstance(lock, dict) or type(lock.get('schema')) is not int or lock['schema'] != 1:
         raise ValueError('runtime.lock must use schema 1')
     if not isinstance(lock.get('abis'), list) or sorted(lock['abis']) != sorted(ABI_ARCHES):
-        raise ValueError('runtime.lock must list exactly arm64-v8a, armeabi-v7a and x86_64')
+        raise ValueError('runtime.lock must list exactly arm64-v8a and x86_64')
     for key in ('node', 'bun', 'npm'):
         if key not in lock or (lock[key] is not None and not isinstance(lock[key], dict)):
             raise ValueError(f'runtime.lock {key} must be null or an object')

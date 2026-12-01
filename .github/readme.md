@@ -153,11 +153,9 @@ If you already have a local `staging` branch, run `git switch staging` instead. 
 
 ### Android app (APK)
 
-The Android APK is the recommended way to run SillyBunny on Android 10 and later. Installation instructions are below:
+The Android APK is the recommended way to run SillyBunny on 64-bit Android 10 and later. Installation instructions are below:
 
-1. Download the latest stable APK from GitHub Releases:
-   - **64-bit phones (most devices):** [`SillyBunny-android-arm64-v8a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-arm64-v8a.apk)
-   - **32-bit-only phones:** [`SillyBunny-android-armeabi-v7a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-armeabi-v7a.apk)
+1. Download the latest stable APK from GitHub Releases: [`SillyBunny-android-arm64-v8a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-arm64-v8a.apk)
 2. Open the downloaded APK and choose **Package Installer** if prompted. Allow installing unknown apps if Android asks, then confirm installing the app.
    - On some devices (such as Play Protect prompts), you may also see an extra scan warning; choose **Install without scanning** to proceed.
    - On devices that require Android developer verification for sideloaded apps, follow the system prompt to finish installation.
@@ -178,7 +176,7 @@ The Android APK is the recommended way to run SillyBunny on Android 10 and later
 **Runtime notes:**
 
 - The APK bundles Node.js and npm; it does not package Bun yet. Bun support on desktop, Docker, and Termux is unchanged.
-- Termux stays documented and supported below for Android 9 and older, and for terminal/power-user setups.
+- Termux stays documented and supported below for Android 9 and older, 32-bit-only phones, and terminal/power-user setups.
 
 ### Termux (Android) notes
 
