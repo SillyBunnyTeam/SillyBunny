@@ -164,6 +164,44 @@ class FetchBunTests(unittest.TestCase):
             out = fetch_bun.extract_bun_from_zip(archive, 'bun-linux-aarch64-android/bun', Path(tmp) / 'out' / 'bun')
             self.assertEqual(out.read_bytes(), payload)
 
+    def test_bun_notices_component_verifies_committed_license_provenance(self):
+        notices_spec = importlib.util.spec_from_file_location('notices', Path(__file__).parent / 'notices.py')
+        notices = importlib.util.module_from_spec(notices_spec)
+        notices_spec.loader.exec_module(notices)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bun_dir = tmp_dir / 'bun-out'
+            bun_dir.mkdir()
+            (bun_dir / 'bun.json').write_text(
+                json.dumps({
+                    'schema': 1,
+                    'version': '1.4.5',
+                    'source': {'kind': 'github-release', 'repository': 'https://github.com/oven-sh/bun'},
+                    'abis': {},
+                }),
+                encoding='utf-8',
+            )
+            item = notices.bun_component(bun_dir, Path(__file__).parent / 'licenses' / 'bun')
+            self.assertEqual(item['id'], 'bun')
+            self.assertEqual(item['section'], 'bun')
+            self.assertEqual(item['version'], '1.4.5')
+            self.assertEqual(item['spdx'], 'MIT AND LGPL-2.1-only')
+            self.assertEqual(item['sourceUrl'], 'https://github.com/oven-sh/bun')
+            self.assertEqual(len(item['licenses']), 1)
+            self.assertIn(b'JavaScriptCore', item['licenses'][0]['contents'])
+
+            # Tampered license text must fail closed against provenance.json.
+            tampered = tmp_dir / 'bad-licenses'
+            tampered.mkdir()
+            (tampered / 'provenance.json').write_bytes(
+                (Path(__file__).parent / 'licenses' / 'bun' / 'provenance.json').read_bytes()
+            )
+            (tampered / 'LICENSE.md').write_text('tampered', encoding='utf-8')
+            with self.assertRaises(notices.NoticesError) as ctx:
+                notices.bun_component(bun_dir, tampered)
+            self.assertEqual(ctx.exception.code, 'bun-license-sha256')
+
 
 if __name__ == '__main__':
     unittest.main()

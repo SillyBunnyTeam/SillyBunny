@@ -36,9 +36,12 @@ GENERATION_FAILED = 'The third-party notices could not be generated.'
 NOTICES_NAME = 'THIRD_PARTY_NOTICES'
 INDEX_NAME = 'THIRD_PARTY_NOTICES.json'
 SECTIONS = ('android', 'node', 'npm', 'termux')
+ALL_SECTIONS = ('android', 'bun', 'node', 'npm', 'termux')
 NPM_LICENSES = ROOT / 'licenses' / 'npm'
 # Supplied texts are shown under their committed path, so the notices never present them as the package's own file.
 NPM_LICENSES_LABEL = 'android/runtime/licenses/npm'
+BUN_LICENSES = ROOT / 'licenses' / 'bun'
+BUN_LICENSES_LABEL = 'android/runtime/licenses/bun'
 NODE_PATCHES_DIR = ROOT / 'patches' / 'node'
 NODE_PATCHES_LABEL = 'android/runtime/patches/node'
 # "substitute": not the package's own text (it has none anywhere upstream); such a text must explain itself in a note.
@@ -255,7 +258,7 @@ def license_input(path, relative):
 def component(identifier, section, name, version, spdx, source_url, licenses):
     for field, value in (('id', identifier), ('name', name), ('version', version)):
         text(value, field)
-    if section not in SECTIONS:
+    if section not in ALL_SECTIONS:
         fail('section', section=section)
     spdx_expression(spdx, 'spdx')
     https_url(source_url, 'sourceUrl')
@@ -613,6 +616,38 @@ def extract_node_inputs(tarball, node, work):
     return root, root / NODE_NPM_PATH
 
 
+def bun_component(bun_dir, bun_licenses):
+    bun_root = safe_path(bun_dir)
+    directory(bun_root)
+    metadata, _ = read_json(bun_root / 'bun.json')
+    if type(metadata.get('schema')) is not int or metadata['schema'] != 1:
+        fail('bun-schema')
+    version = text(metadata.get('version'), 'bun.version')
+    source = metadata.get('source')
+    repository = 'https://github.com/oven-sh/bun'
+    if isinstance(source, dict) and isinstance(source.get('repository'), str):
+        repository = https_url(source['repository'], 'bun.source.repository')
+    licenses_root = safe_path(bun_licenses)
+    directory(licenses_root)
+    provenance, _ = read_json(licenses_root / 'provenance.json')
+    if not isinstance(provenance, dict) or not isinstance(provenance.get('texts'), list) or not provenance['texts']:
+        fail('bun-license-provenance')
+    spdx = spdx_expression(provenance.get('spdx'), 'bun.spdx')
+    licenses = []
+    for entry in provenance['texts']:
+        if not isinstance(entry, dict):
+            fail('bun-license-provenance')
+        relative = relative_path(entry.get('file'), 'bun.texts.file')
+        expected_sha = text(entry.get('sha256'), 'bun.texts.sha256').lower()
+        if not SHA256.fullmatch(expected_sha):
+            fail('bun-license-provenance')
+        loaded = license_input(licenses_root / relative, BUN_LICENSES_LABEL + '/' + relative)
+        if loaded['sha256'] != expected_sha:
+            fail('bun-license-sha256', file=relative)
+        licenses.append(loaded)
+    return component('bun', 'bun', 'Bun', version, spdx, repository, licenses)
+
+
 def android_components(android_libraries):
     path = safe_path(android_libraries)
     document, _ = read_json(path)
@@ -652,11 +687,11 @@ def validate_components(components):
         identities[identity] = metadata
 
 
-def render(components, sections, runtime_sha256, sources_sha256):
+def render(components, sections, runtime_sha256, sources_sha256, section_names=SECTIONS):
     validate_components(components)
     output = bytearray(b'THIRD_PARTY_NOTICES\n\n')
     records = []
-    for section in SECTIONS:
+    for section in section_names:
         output.extend(('## ' + section + '\n\n').encode('utf-8'))
         for item in sorted((item for item in components if item['section'] == section), key=lambda value: value['id']):
             start = len(output)
@@ -686,10 +721,10 @@ def render(components, sections, runtime_sha256, sources_sha256):
 def generate(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sources.lock',
              licenses_root=ROOT / 'out' / 'licenses', node_source=None, npm_root=None,
              android_libraries=None, require_node=False, output_root=None, node_tarball=None,
-             npm_licenses=NPM_LICENSES):
+             npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES):
     if node_tarball is None:
         return generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries,
-                             require_node, output_root, npm_licenses)
+                             require_node, output_root, npm_licenses, bun_dir=bun_dir, bun_licenses=bun_licenses)
     if node_source is not None or npm_root is not None:
         fail('node-input-conflict')
     # The tarball's members are read into a scratch tree, so the extracted-tree path below checks them the same way.
@@ -697,11 +732,12 @@ def generate(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sou
         sources, _ = read_json(sources_lock)
         node_source, npm_root = extract_node_inputs(node_tarball, sources.get('node'), work)
         return generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries,
-                             require_node, output_root, npm_licenses, inputs=[node_tarball])
+                             require_node, output_root, npm_licenses, inputs=[node_tarball],
+                             bun_dir=bun_dir, bun_licenses=bun_licenses)
 
 
 def generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries, require_node,
-                  output_root, npm_licenses=NPM_LICENSES, inputs=()):
+                  output_root, npm_licenses=NPM_LICENSES, inputs=(), bun_dir=None, bun_licenses=BUN_LICENSES):
     runtime, runtime_bytes = read_json(runtime_lock)
     sources, sources_bytes = read_json(sources_lock)
     runtime_sha256 = sha256(runtime_bytes)
@@ -728,26 +764,32 @@ def generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_ro
             components.extend(items)
         sections[name] = {'status': 'not-bundled' if pin is None else 'bundled',
                           'inputStatus': 'not-supplied' if source is None else 'provided'}
+    section_names = ALL_SECTIONS if bun_dir is not None else SECTIONS
+    if bun_dir is not None:
+        components.append(bun_component(bun_dir, bun_licenses))
+        sections['bun'] = {'status': 'bundled', 'inputStatus': 'provided'}
     libraries = [] if android_libraries is None else android_components(android_libraries)
     if require_node and not libraries:
         fail('android-license-input')
     components.extend(libraries)
     sections['android'] = {'status': 'not-supplied' if android_libraries is None else 'bundled' if libraries else 'placeholder',
                            'inputStatus': 'not-supplied' if android_libraries is None else 'provided'}
-    for section in SECTIONS:
+    for section in section_names:
         sections[section]['components'] = sorted(item['id'] for item in components if item['section'] == section)
     if output_root is not None:
         output = safe_path(output_root)
         inputs = [runtime_lock, sources_lock, licenses_root, *inputs]
-        inputs += [path for path in (node_source, npm_root, android_libraries) if path is not None]
+        inputs += [path for path in (node_source, npm_root, android_libraries, bun_dir) if path is not None]
         if supplements is not None:
             inputs.append(npm_licenses)
+        if bun_dir is not None:
+            inputs.append(bun_licenses)
         inputs += [license['inputPath'] for item in components for license in item['licenses']]
         for value in inputs:
             path = safe_path(value)
             if path == output or output in path.parents or path in output.parents:
                 fail('output-input-overlap', path=str(path))
-    return render(components, sections, runtime_sha256, sha256(sources_bytes))
+    return render(components, sections, runtime_sha256, sha256(sources_bytes), section_names=section_names)
 
 
 def validate_output(contents, index):
@@ -763,13 +805,15 @@ def validate_output(contents, index):
         fail('notices-sha256')
     components = index.get('components')
     sections = index.get('sections')
-    if not isinstance(components, list) or not isinstance(sections, dict) or set(sections) != set(SECTIONS):
+    if (not isinstance(components, list) or not isinstance(sections, dict)
+            or set(sections) not in (set(SECTIONS), set(ALL_SECTIONS))):
         fail('index-components')
+    active_sections = ALL_SECTIONS if 'bun' in sections else SECTIONS
     identifiers = set()
     ordered = []
     previous_end = 0
     for item in components:
-        if not isinstance(item, dict) or item.get('section') not in SECTIONS:
+        if not isinstance(item, dict) or item.get('section') not in active_sections:
             fail('index-component')
         for field in ('id', 'name', 'version'):
             text(item.get(field), field)
@@ -812,7 +856,7 @@ def validate_output(contents, index):
             fail('license-duplicate', component=item['id'])
     if ordered != sorted(ordered):
         fail('index-component-order')
-    for name in SECTIONS:
+    for name in active_sections:
         section = sections[name]
         expected = sorted(item['id'] for item in components if item['section'] == name)
         if (not isinstance(section, dict) or section.get('components') != expected
@@ -898,14 +942,15 @@ def publish(contents, index, output_root=ROOT / 'out' / 'assets'):
 def build(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sources.lock',
           licenses_root=ROOT / 'out' / 'licenses', node_source=None, npm_root=None,
           android_libraries=None, require_node=False, output_root=ROOT / 'out' / 'assets', node_tarball=None,
-          npm_licenses=NPM_LICENSES):
+          npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES):
     contents, index = generate(runtime_lock, sources_lock, licenses_root, node_source, npm_root,
-                               android_libraries, require_node, output_root, node_tarball, npm_licenses)
+                               android_libraries, require_node, output_root, node_tarball, npm_licenses,
+                               bun_dir=bun_dir, bun_licenses=bun_licenses)
     return publish(contents, index, output_root)
 
 
 INVALID_ARGUMENTS = 'Invalid arguments. Run notices.py --help for the options.'
-USAGE = 'Usage: notices.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--licenses-root DIR] [--output-root DIR] [--node-source DIR] [--npm-root DIR] [--node-tarball FILE] [--npm-licenses DIR] [--android-libraries FILE] [--require-node]'
+USAGE = 'Usage: notices.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--licenses-root DIR] [--output-root DIR] [--node-source DIR] [--npm-root DIR] [--node-tarball FILE] [--npm-licenses DIR] [--bun-dir DIR] [--bun-licenses DIR] [--android-libraries FILE] [--require-node]'
 HELP = USAGE + '''
 
 Generate THIRD_PARTY_NOTICES and its JSON index for the APK.
@@ -920,6 +965,8 @@ Options:
   --npm-root DIR            Read the npm package tree (deps/npm) from this directory, taken from the extracted Node source. Not allowed with --node-tarball.
   --node-tarball FILE       Read the Node and npm licenses from the pinned Node source tarball, which must match sources.lock. Not allowed with --node-source or --npm-root.
   --npm-licenses DIR        Read license texts for npm packages that ship none from this directory instead of android/runtime/licenses/npm.
+  --bun-dir DIR             Include optional Bun attribution from this staged bun-out directory (reads bun.json).
+  --bun-licenses DIR        Read committed Bun license texts from this directory instead of android/runtime/licenses/bun.
   --android-libraries FILE  Read the Android library list from this JSON file, written by the Gradle build of the app. The license texts it names sit beside it.
   --require-node            Fail unless runtime.lock pins Node and npm and every input they and the Android libraries need is supplied. Release builds use this.
 '''
@@ -946,6 +993,8 @@ def main(arguments=None):
     parser.add_argument('--npm-root', type=Path, help='Read the npm package tree (deps/npm) from this directory, taken from the extracted Node source. Not allowed with --node-tarball.')
     parser.add_argument('--node-tarball', type=Path, help='Read the Node and npm licenses from the pinned Node source tarball, which must match sources.lock. Not allowed with --node-source or --npm-root.')
     parser.add_argument('--npm-licenses', type=Path, default=NPM_LICENSES, help='Read license texts for npm packages that ship none from this directory instead of android/runtime/licenses/npm.')
+    parser.add_argument('--bun-dir', type=Path, help='Include optional Bun attribution from this staged bun-out directory (reads bun.json).')
+    parser.add_argument('--bun-licenses', type=Path, default=BUN_LICENSES, help='Read committed Bun license texts from this directory instead of android/runtime/licenses/bun.')
     parser.add_argument('--android-libraries', type=Path, help='Read the Android library list from this JSON file, written by the Gradle build of the app. The license texts it names sit beside it.')
     parser.add_argument('--require-node', action='store_true', help='Fail unless runtime.lock pins Node and npm and every input they and the Android libraries need is supplied. Release builds use this.')
     args = parser.parse_args(arguments)

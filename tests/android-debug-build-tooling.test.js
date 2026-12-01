@@ -23,6 +23,10 @@ describe('Android debug build tooling (APK-8)', () => {
         // Never touches release signing secrets or environments.
         expect(source).not.toMatch(/ANDROID_KEYSTORE_|android-signing|assembleRelease/);
         expect(source).toContain('bash android/runtime/fetch-prebuilt.sh');
+        expect(source).toContain('--with-bun "$BUN_VERSION"');
+        expect(workflow.on.workflow_dispatch.inputs.with_bun.type).toBe('boolean');
+        expect(workflow.on.workflow_dispatch.inputs.with_bun.default).toBe(false);
+        expect(workflow.on.workflow_dispatch.inputs.bun_version.default).toBe('1.4.5');
         expect(source).toContain('-PdebugDefaultRef=$DEFAULT_REF');
         expect(source).toContain(':app:assembleDebug');
     });

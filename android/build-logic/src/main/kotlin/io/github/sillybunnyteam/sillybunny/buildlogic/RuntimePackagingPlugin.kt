@@ -241,6 +241,17 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val nodePatches: DirectoryProperty
 
+    /** Optional bun.json from staged bun-out (APK-10b); triggers Bun + WebKit/JSC attribution in THIRD_PARTY_NOTICES. */
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val bunMetadata: RegularFileProperty
+
+    @get:Optional
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val bunLicenses: DirectoryProperty
+
     /** NoticesPlugin's output: android-libraries.json and the license texts it names. */
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -268,6 +279,12 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
             "--android-libraries", androidLibraries.get().file(LibraryNotices.FILE).asFile.path,
             "--output-root", File(out, "assets").path,
         )
+        if (bunMetadata.isPresent && bunLicenses.isPresent) {
+            arguments += listOf(
+                "--bun-dir", bunMetadata.get().asFile.parentFile.path,
+                "--bun-licenses", bunLicenses.get().asFile.path,
+            )
+        }
         if (requireNode.get()) arguments += "--require-node"
         val errors = ByteArrayOutputStream()
         val result = execOperations.exec { spec ->
@@ -1034,6 +1051,10 @@ class RuntimePackagingPlugin : Plugin<Project> {
                 task.nodeTarball.set(runtimeNodeTarball)
                 task.npmLicenses.set(rootDir.dir("runtime/licenses/npm"))
                 task.nodePatches.set(rootDir.dir("runtime/patches/node"))
+                if (includeBun) {
+                    task.bunMetadata.set(File(runtimeBunDir, "bun.json"))
+                    task.bunLicenses.set(rootDir.dir("runtime/licenses/bun"))
+                }
                 // NoticesPlugin registers this task; flatMap wires both the output dir and the task dependency.
                 val libraryNoticesTask = project.tasks.named(
                     "generate${variantName}SillyBunnyLibraryNotices",
