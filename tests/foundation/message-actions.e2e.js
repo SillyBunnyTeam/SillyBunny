@@ -20,6 +20,14 @@ test.beforeEach(async ({ page, baseURL }) => {
         }
         return route.continue();
     });
+    // Quick Image Gen raises an async gallery-storage warning toast on the accountless foundation server that covers top message controls.
+    await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.textContent = ':is(#toast-container, #sb-toast-overlay) { display: none !important; }';
+            document.head.append(style);
+        }, { once: true });
+    });
 });
 
 async function seedChat(page, { longName = false } = {}) {

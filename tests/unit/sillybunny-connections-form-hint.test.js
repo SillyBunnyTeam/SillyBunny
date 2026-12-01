@@ -129,8 +129,15 @@ describe('the Connections build places script-shown nodes the same whenever it r
             .filter(({ node }) => hiddenInMarkup(node) || emptyWithId(node));
     }
 
+    // The build of an unchanged block is the same for every candidate node, so it is made once per block.
+    const hiddenBuilds = new Map();
+    function hiddenBuild(selector) {
+        if (!hiddenBuilds.has(selector)) hiddenBuilds.set(selector, build(selector));
+        return hiddenBuilds.get(selector);
+    }
+
     function placementDiffers(selector, index) {
-        return build(selector) !== build(selector, block => show(block.querySelectorAll('*')[index]));
+        return hiddenBuild(selector) !== build(selector, block => show(block.querySelectorAll('*')[index]));
     }
 
     test('the five provider blocks are found in the panel', () => {
@@ -156,11 +163,13 @@ describe('the Connections build places script-shown nodes the same whenever it r
         const original = markup.querySelector('#kobold_api');
         const holder = original.querySelector('#api_url_text').parentElement;
         holder.insertAdjacentHTML('beforeend', scratch);
+        hiddenBuilds.delete('#kobold_api');
         try {
             const index = [...original.querySelectorAll('*')].findIndex(node => node.id === 'sb_scratch_line');
             expect(placementDiffers('#kobold_api', index)).toBe(true);
         } finally {
             markup.querySelector('#sb_scratch_line')?.remove();
+            hiddenBuilds.delete('#kobold_api');
         }
     }, 120_000);
 });

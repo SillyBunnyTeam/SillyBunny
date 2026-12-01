@@ -2,6 +2,7 @@ import { chromium, expect, test, webkit } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { pauseClockSoon } from './helpers/page-clock.js';
 import { measureEvenness, measureLayeredEvenness, readFigures } from './helpers/pixel-evenness.js';
 import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 
@@ -51,9 +52,11 @@ async function launch(testInfo, { scale, width, height, motion = false }) {
     const browser = isWebKit
         ? await webkit.launch()
         : await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] });
+    const { baseURL, storageState } = testInfo.project.use;
     const context = await browser.newContext({
         ...(isWebKit ? { viewport: { width, height }, deviceScaleFactor: scale } : { viewport: null }),
-        baseURL: testInfo.project.use.baseURL,
+        baseURL,
+        ...(storageState ? { storageState } : {}),
         serviceWorkers: 'block',
         reducedMotion,
     });
@@ -350,7 +353,7 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
  * opaque pixel of the result as an even block. The page must have been opened with the clock installed.
  */
 async function expectLayersEven(page, { scale, step, selector, readOptions, minimumLayers }) {
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 20));
+    await pauseClockSoon(page);
     try {
         const [figure] = await readFigures(page, readOptions);
         const drawnStep = Math.round((figure.width * scale) / figure.nativeWidth);

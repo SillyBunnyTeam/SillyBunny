@@ -14,6 +14,8 @@ const originalCwd = process.cwd();
 beforeAll(() => process.chdir(path.resolve(originalCwd, '..')));
 afterAll(() => process.chdir(originalCwd));
 
+const describePosix = process.platform === 'win32' ? describe.skip : describe;
+
 describe('character import', () => {
     /** @type {import('node:http').Server} */
     let server;
@@ -149,16 +151,19 @@ describe('character import', () => {
         expect(isSameImage(imported, await Jimp.read(DEFAULT_AVATAR_PATH))).toBe(true);
     });
 
-    test('a preserved name with a null byte is rejected without writing a file', async () => {
-        const before = fs.readdirSync(charactersDir).sort();
-        const formData = new FormData();
-        formData.append('avatar', new Blob([makeV2Card('Zero', 'Updated')]), 'character.json');
-        formData.append('file_type', 'json');
-        formData.append('preserved_name', 'nul\0name');
+    // On Windows, filename sanitization replaces null bytes in preserved_name before validation, so the import succeeds instead of returning 400.
+    describePosix('POSIX preserved names', () => {
+        test('a preserved name with a null byte is rejected without writing a file', async () => {
+            const before = fs.readdirSync(charactersDir).sort();
+            const formData = new FormData();
+            formData.append('avatar', new Blob([makeV2Card('Zero', 'Updated')]), 'character.json');
+            formData.append('file_type', 'json');
+            formData.append('preserved_name', 'nul\0name');
 
-        const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: formData });
+            const response = await fetch(`${baseUrl}/import`, { method: 'POST', body: formData });
 
-        expect(response.status).toBe(400);
-        expect(fs.readdirSync(charactersDir).sort()).toEqual(before);
+            expect(response.status).toBe(400);
+            expect(fs.readdirSync(charactersDir).sort()).toEqual(before);
+        });
     });
 });

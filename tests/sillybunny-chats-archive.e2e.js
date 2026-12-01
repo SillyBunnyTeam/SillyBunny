@@ -1045,8 +1045,16 @@ test('Stop Scan releases the scan token and cursor and rolls back the partial or
         return fulfillJson(route, archivePage([orphanRow('late-orphan', SECOND_ORPHAN_HASH)], null, FIRST_READ_TOKEN, 2));
     });
     await openArchive(page);
-    await (await openSearch(page)).fill('orphan');
-    await openMenuItem(page, 'Find Orphaned Files');
+    const field = await openSearch(page);
+    await openMenu(page);
+    // The content search fires SEARCH_CONTENT_DEBOUNCE_MS after the query changes. A Playwright click between the two can
+    // take longer than that on a loaded runner (WebKit on two cores took up to 700 ms), and the search then runs before
+    // the scan starts. Typing and choosing the item in one task starts the scan with the search still pending.
+    await field.evaluate(input => {
+        input.value = 'orphan';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.includes('Find Orphaned Files')).click();
+    });
     await started;
     await settleSearchDebounce(page);
     expect(searchedScopes(archive, 'orphan')).toEqual([]);

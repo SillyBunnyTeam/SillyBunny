@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -7,12 +7,9 @@ import yauzl from 'yauzl';
 import { DEFAULT_USER } from '../src/constants.js';
 import { readReply, startAccountServer } from './util/user-account-harness.js';
 
-const harness = await startAccountServer();
-
 jest.setTimeout(30000);
 
 const SOURCE_HANDLE = 'backup-source';
-const targetRoot = harness.userRoot(DEFAULT_USER.handle);
 
 // A Linux file name can hold a backslash or a colon. Windows cannot create these files, so there is nothing to back up there.
 const describeWhereNamesAllowed = process.platform === 'win32' ? describe.skip : describe;
@@ -27,6 +24,10 @@ const ODD_FILES = {
     '..\\characters\\hero.json': '{"odd":"hero"}',
     'chats/back\\slash.json': '{"odd":"slash"}',
 };
+
+let harness;
+let targetRoot;
+let admin;
 
 function writeSourceFolder() {
     const sourceRoot = harness.userRoot(SOURCE_HANDLE);
@@ -65,19 +66,22 @@ function listEntryNames(zipBuffer) {
     });
 }
 
-let admin;
-
-beforeEach(async () => {
-    await harness.reset();
-    fs.rmSync(harness.userRoot(SOURCE_HANDLE), { recursive: true, force: true, maxRetries: 5 });
-    admin = await harness.loginAs(DEFAULT_USER);
-});
-
-afterAll(async () => {
-    await harness.close();
-});
-
 describeWhereNamesAllowed('a backup of a user folder with file names that the restore refuses as they are', () => {
+    beforeAll(async () => {
+        harness = await startAccountServer();
+        targetRoot = harness.userRoot(DEFAULT_USER.handle);
+    });
+
+    beforeEach(async () => {
+        await harness.reset();
+        fs.rmSync(harness.userRoot(SOURCE_HANDLE), { recursive: true, force: true, maxRetries: 5 });
+        admin = await harness.loginAs(DEFAULT_USER);
+    });
+
+    afterAll(async () => {
+        await harness?.close();
+    });
+
     test.each([
         ['streaming path', undefined],
         ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],

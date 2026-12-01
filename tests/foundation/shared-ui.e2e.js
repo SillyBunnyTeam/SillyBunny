@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { keepSavesInPage } from '../helpers/saves-in-page.js';
 
 const fixture = fs.readFileSync(new URL('./controls.html', import.meta.url), 'utf8');
 const themes = {
@@ -481,7 +482,17 @@ test('banner: one title and one button, placed by the space, revealed with the t
 });
 
 test('application shell baseline and reduced motion', async ({ page }, testInfo) => {
-    await page.route('**/api/settings/save', route => route.fulfill({ json: {} }));
+    await keepSavesInPage(page);
+    // Quick Image Gen can start its first settings sync before the page's settings are ready, which is frequent on
+    // WebKit. The sync confirmation then times out, and its warnings stay until dismissed and cover #sb-settings-close
+    // on a phone. The toasts are hidden as protectMaintainerServer hides them.
+    await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.textContent = ':is(#toast-container, #sb-toast-overlay) { display: none !important; }';
+            document.head.append(style);
+        }, { once: true });
+    });
     await page.goto('/');
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'presets'));

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
+import { PRIMED_WORLD_INFO_ALERT_FLAGS } from '../e2e-servers-prime.js';
 import { applyWelcomeSettings } from '../helpers/welcome-dialog.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -24,6 +25,10 @@ fs.mkdirSync(userRoot, { recursive: true });
 const settings = JSON.parse(fs.readFileSync(path.join(root, 'default/content/settings.json'), 'utf8'));
 settings.firstRun = false;
 applyWelcomeSettings(settings);
+settings.accountStorage = {
+    ...(settings.accountStorage && typeof settings.accountStorage === 'object' ? settings.accountStorage : {}),
+    ...Object.fromEntries(PRIMED_WORLD_INFO_ALERT_FLAGS.map(key => [key, 'true'])),
+};
 fs.writeFileSync(path.join(userRoot, 'settings.json'), JSON.stringify(settings));
 
 const server = spawn(process.env.SB_UI_TEST_RUNTIME || process.execPath, ['server.js', '--configPath', configPath], {

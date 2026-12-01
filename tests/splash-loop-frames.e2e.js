@@ -1,5 +1,6 @@
 import { chromium, expect, test, webkit } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { pauseClockSoon } from './helpers/page-clock.js';
 
 /*
  * The loops of the splash as they ship: the manifests and frames of `/img/sillybunny/`, with nothing replaced. A loop
@@ -20,9 +21,11 @@ async function launch(testInfo, { scale, width, height, motion }) {
     const browser = isWebKit
         ? await webkit.launch()
         : await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`] });
+    const { baseURL, storageState } = testInfo.project.use;
     const context = await browser.newContext({
         ...(isWebKit ? { viewport: { width, height }, deviceScaleFactor: scale } : { viewport: null }),
-        baseURL: testInfo.project.use.baseURL,
+        baseURL,
+        ...(storageState ? { storageState } : {}),
         serviceWorkers: 'block',
         reducedMotion: motion ? 'no-preference' : 'reduce',
     });
@@ -218,7 +221,7 @@ test.describe('the loops on whole device pixels', () => {
                         await page.addStyleTag({ content: '.sb-boot-effect { display: none !important; }' });
                         // Some of the loop has to have played, so a frame after the first is on the screen too.
                         await page.clock.runFor(1300);
-                        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 20));
+                        await pauseClockSoon(page);
 
                         const mascot = page.locator('.sb-boot-mascot');
                         const unit = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('.sb-boot-splash')).getPropertyValue('--sb-boot-px')));
