@@ -96,9 +96,11 @@ function wrapInWindowPopup(contentNode) {
     heading.className = 'sb-dialog__title';
     heading.textContent = 'OpenAI';
     titles.append(heading);
+    const controls = document.createElement('div');
+    controls.className = 'popup-controls';
     const closeButton = document.createElement('button');
     closeButton.className = 'popup-button-close sb-dialog__close';
-    header.append(titles, closeButton);
+    header.append(titles, controls, closeButton);
 
     const body = document.createElement('div');
     body.className = 'popup-body';
@@ -108,7 +110,7 @@ function wrapInWindowPopup(contentNode) {
     body.append(content);
     dlg.append(header, body);
     document.body.append(dlg);
-    return { dlg, header, titles, content, closeButton };
+    return { dlg, header, titles, controls, content, closeButton };
 }
 
 describe('secret key manager deferred styles', () => {
@@ -160,13 +162,45 @@ describe('createSecretKeyManagerAdapter', () => {
 
         const addButton = popup.header.querySelector('.sb-dialog__header-end button[data-action="add-secret"]');
         expect(addButton).not.toBeNull();
+        expect(addButton.type).toBe('button');
         expect(addButton.classList.contains('sb-dialog__icon-button')).toBe(true);
+        expect(addButton.classList.contains('sb-header-icon-button')).toBe(false);
         expect(addButton.getAttribute('aria-label')).toBe('Add Secret');
         expect(addButton.querySelector('span')?.hidden).toBe(true);
+        expect(popup.controls.parentElement).toBe(popup.header);
+        expect(popup.header.querySelector('.sb-dialog__header-end .popup-controls')).toBeNull();
 
         const searchToggle = popup.header.querySelector('.sb-dialog__header-start .sb-secrets-search-toggle');
         expect(searchToggle).not.toBeNull();
+        expect(searchToggle.classList.contains('sb-dialog__search-toggle')).toBe(true);
         expect(searchToggle.hidden).toBe(false);
+
+        const searchInput = popup.dlg.querySelector('.sb-secrets-search input');
+        expect(searchInput?.classList.contains('text_pole')).toBe(true);
+        expect(searchInput?.classList.contains('sb-dialog__entry')).toBe(true);
+        expect(searchInput?.classList.contains('sb-dialog__search-input')).toBe(true);
+        expect(searchInput?.getAttribute('role')).toBe('searchbox');
+
+        options.onClose();
+    });
+
+    test('keeps Back in header-start and chain Close in header-end when opened as a pushed page', () => {
+        const root = buildManagerTemplate();
+        const adapter = createSecretKeyManagerAdapter(root, { key: 'api_key_openai', name: 'OpenAI' });
+        const popup = wrapInWindowPopup(root);
+        popup.closeButton.classList.add('sb-dialog__back');
+        const chainClose = document.createElement('button');
+        chainClose.className = 'sb-dialog__close sb-dialog__chain-close';
+        popup.header.append(chainClose);
+
+        const options = adapter.dialogOptions();
+        options.onOpening(popup);
+
+        const headerStart = popup.header.querySelector(':scope > .sb-dialog__header-start');
+        const headerEnd = popup.header.querySelector(':scope > .sb-dialog__header-end');
+        expect(headerStart?.firstElementChild).toBe(popup.closeButton);
+        expect(headerEnd?.contains(chainClose)).toBe(true);
+        expect(headerEnd?.contains(popup.closeButton)).toBe(false);
 
         options.onClose();
     });
@@ -405,8 +439,14 @@ describe('buildSecretsViewer', () => {
         expect(copied).toEqual([sentinel]);
 
         // Search filters by provider name or key id only.
-        popup.header.querySelector('.sb-secrets-view-search-toggle').click();
+        const viewSearchToggle = popup.header.querySelector('.sb-secrets-view-search-toggle');
+        expect(viewSearchToggle?.classList.contains('sb-dialog__search-toggle')).toBe(true);
+        viewSearchToggle.click();
         const input = popup.dlg.querySelector('.sb-secrets-view-search input');
+        expect(input?.classList.contains('text_pole')).toBe(true);
+        expect(input?.classList.contains('sb-dialog__entry')).toBe(true);
+        expect(input?.classList.contains('sb-dialog__search-input')).toBe(true);
+        expect(input?.getAttribute('role')).toBe('searchbox');
         input.value = 'claude';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         expect(rows[0].hidden).toBe(true);

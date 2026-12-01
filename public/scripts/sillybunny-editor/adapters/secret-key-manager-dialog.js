@@ -72,14 +72,15 @@ function buildSearchControls({ idPrefix, placeholder }) {
 
     const input = document.createElement('input');
     input.type = 'search';
-    input.className = 'sb-dialog__entry sb-dialog__search-input';
+    input.className = 'text_pole sb-dialog__entry sb-dialog__search-input';
+    input.setAttribute('role', 'searchbox');
     input.placeholder = placeholder;
     input.setAttribute('aria-label', placeholder);
 
     entry.append(glyph, input);
     field.append(entry);
 
-    const toggle = iconButton(t`Search`, 'magnifying-glass', `${idPrefix}-search-toggle`);
+    const toggle = iconButton(t`Search`, 'magnifying-glass', `sb-dialog__search-toggle ${idPrefix}-search-toggle`);
     toggle.setAttribute('aria-controls', field.id);
 
     return { field, input, toggle };
@@ -92,9 +93,15 @@ function mountHeaderSlots(header, closeButton) {
 
     const headerEnd = header.querySelector(':scope > .sb-dialog__header-end') ?? document.createElement('div');
     headerEnd.className = 'sb-dialog__header-end';
-    const responseControls = header.querySelector(':scope > .popup-controls');
-    if (responseControls) headerEnd.append(responseControls);
-    if (closeButton instanceof HTMLElement && closeButton.parentElement !== headerEnd) headerEnd.append(closeButton);
+    const chainClose = header.querySelector(':scope > .sb-dialog__chain-close');
+    if (closeButton instanceof HTMLElement) {
+        if (closeButton.classList.contains('sb-dialog__back')) {
+            if (closeButton.parentElement !== headerStart) headerStart.prepend(closeButton);
+            if (chainClose instanceof HTMLElement && chainClose.parentElement !== headerEnd) headerEnd.append(chainClose);
+        } else if (closeButton.parentElement !== headerEnd) {
+            headerEnd.append(closeButton);
+        }
+    }
     if (!headerEnd.parentElement) header.append(headerEnd);
 
     return { headerStart, headerEnd };
@@ -391,8 +398,9 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
                 const { headerStart, headerEnd } = mountHeaderSlots(header, popup.closeButton);
 
                 // Move upstream Add Secret into the header bar as an icon button while keeping its click handler.
+                addButton.type = 'button';
                 addButton.classList.remove('menu_button', 'menu_button_icon');
-                addButton.classList.add('sb-dialog__icon-button', 'sb-header-icon-button', 'sb-secrets-add-button');
+                addButton.classList.add('sb-dialog__icon-button', 'sb-secrets-add-button');
                 const addLabel = textOf(addButton) || t`Add Secret`;
                 addButton.title = addLabel;
                 addButton.setAttribute('aria-label', addLabel);
@@ -406,7 +414,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
                 const controls = buildSearchControls({ idPrefix: 'sb-secrets', placeholder: t`Search` });
                 searchField = controls.field;
                 searchToggle = controls.toggle;
-                headerStart.prepend(searchToggle);
+                headerStart.append(searchToggle);
                 header.after(searchField);
 
                 statusNode = document.createElement('div');
@@ -682,7 +690,7 @@ export function buildSecretsViewer(data, friendlyNames, { onCopy }) {
                     const controls = buildSearchControls({ idPrefix: 'sb-secrets-view', placeholder: t`Search` });
                     searchField = controls.field;
                     searchToggle = controls.toggle;
-                    headerStart.prepend(searchToggle);
+                    headerStart.append(searchToggle);
                     header.after(searchField);
 
                     statusNode = document.createElement('div');

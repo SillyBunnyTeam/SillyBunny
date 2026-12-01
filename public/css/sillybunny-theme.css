@@ -5309,7 +5309,8 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) > .popup-body 
     margin: 0 16px 16px;
 }
 
-dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls {
+dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls,
+dialog.popup.sb-dialog > .sb-dialog__header > .sb-dialog__header-end > .popup-controls {
     display: contents;
 }
 
@@ -5322,8 +5323,18 @@ dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls > .sb-dialog__bott
     inset: auto 0 0;
 }
 
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-start {
+    grid-column: 1;
+    grid-row: 1;
+}
+
 dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__titles {
     grid-column: 2;
+    grid-row: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end {
+    grid-column: 3;
     grid-row: 1;
 }
 
@@ -5346,30 +5357,46 @@ dialog.popup.sb-dialog .sb-dialog__header .popup-button-ok {
     justify-self: end;
 }
 
-dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+/* Match openDialog's close button whether Close or Back sits directly in the header or inside a header slot. */
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
     position: static;
     display: grid;
     place-items: center;
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
     box-sizing: border-box;
     width: 40px;
     min-width: 40px;
+    max-width: none;
+    inline-size: 40px;
+    min-inline-size: 40px;
+    max-inline-size: none;
     height: 40px;
     min-height: 40px;
+    max-height: none;
+    block-size: 40px;
+    min-block-size: 40px;
+    max-block-size: none;
     margin: 0;
     padding: 0;
     border-radius: var(--sb-radius-pill);
-    font-size: calc(var(--mainFontSize) * 1.1);
+    font-size: var(--mainFontSize);
     opacity: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
 }
 
 /* Header end slots keep custom actions before Close, regardless of insertion order. */
 dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end > :is(.popup-button-close, .sb-dialog__close) {
     order: 999;
-    position: static;
     flex: 0 0 auto;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header :is(.popup-button-close, .sb-dialog__close):not([disabled]):active {
+    transform: none;
 }
 
 dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close.sb-dialog__back {
@@ -6542,11 +6569,16 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
     }
 
     .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close),
-    dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+    dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+    dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
         width: 44px;
         min-width: 44px;
+        inline-size: 44px;
+        min-inline-size: 44px;
         height: 44px;
         min-height: 44px;
+        block-size: 44px;
+        min-block-size: 44px;
     }
 }
 
@@ -7571,6 +7603,39 @@ body.reduced-motion .toast {
     .tooltip.bs-tooltip-auto[data-popper-placement^="right"] .arrow::before {
         border-right-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
     }
+}
+
+/* SillyTavern-Tooltips subtracts the dialog's rect offset assuming backdrop-filter makes dialog.popup
+   a fixed containing block. SillyBunny removes backdrop-filter on shell layers, so settled popups
+   anchor fixed tooltips to the viewport and need the raw cursor coordinates. */
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip {
+    left: calc(var(--left) * 1px);
+    top: calc(var(--top) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-h {
+    left: unset;
+    right: calc(var(--right) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-v {
+    top: unset;
+    bottom: calc(var(--bottom) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active {
+    max-width: min(50vw, calc(100vw - var(--left) * 1px - 10px));
+    max-height: calc(100vh - var(--top) * 1px - 10px);
+    max-height: calc(100dvh - var(--top) * 1px - 10px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-h {
+    max-width: min(50vw, calc(100vw - var(--right) * 1px - 10px));
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-v {
+    max-height: calc(100vh - var(--bottom) * 1px - 10px);
+    max-height: calc(100dvh - var(--bottom) * 1px - 10px);
 }
 
 /* Composer frame: view layer, single border, no gradient, no accent wash on focus.

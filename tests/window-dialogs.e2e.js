@@ -44,16 +44,95 @@ test('Regex debugger keeps its two-column rows coherent at 1024×768', async ({ 
     await captureWindowSurface(page, viewport, 'regex-debugger');
 });
 
-test.describe('coarse-pointer Data Bank close target', () => {
+test.describe('coarse-pointer window header targets', () => {
     test.use({ hasTouch: true });
     for (const viewport of WINDOW_VIEWPORTS) {
-        test(`keeps Close at 44×44 at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+        test(`keeps Data Bank Close at 44×44 at ${viewport.width}×${viewport.height}`, async ({ page }) => {
             await bootWindowDialogs(page, viewport);
             const manager = await openDataBank(page);
             const close = await manager.locator('.popup-button-close').boundingBox();
             expect(close).toMatchObject({ width: 44, height: 44 });
         });
+
+        test(`keeps API Keys Add and Close at 44×44 with 6px spacing at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openApiKeyManager(page);
+            const add = await manager.locator('.sb-dialog__header [data-action="add-secret"]').boundingBox();
+            const close = await manager.locator('.popup-button-close').boundingBox();
+            expect(add).toMatchObject({ width: 44, height: 44 });
+            expect(close).toMatchObject({ width: 44, height: 44 });
+            expect(Math.round(close.x - (add.x + add.width))).toBe(6);
+        });
     }
+});
+
+test('Settled dialog.popup keeps SillyTavern-Tooltips aligned in normal and flipped placements', async ({ page }) => {
+    const viewport = { width: 1440, height: 900, presentation: 'floating' };
+    await bootWindowDialogs(page, viewport);
+    const manager = await openApiKeyManager(page);
+    await expectWindow(manager, viewport);
+
+    // Mirror SillyTavern-Tooltips' fixed-position rules so this guards against the dialog backdrop-filter offset regression without needing the third-party extension installed.
+    await page.addStyleTag({
+        content: `
+            .sttt--tooltip {
+                position: fixed;
+                left: calc((var(--left) - var(--layer-left)) * 1px);
+                top: calc((var(--top) - var(--layer-top)) * 1px);
+                max-width: 50vw;
+                padding: 4px 8px;
+                pointer-events: none;
+            }
+            .sttt--tooltip.sttt--flip-h {
+                left: unset;
+                right: calc((var(--right) - var(--layer-left)) * 1px);
+            }
+            .sttt--tooltip.sttt--flip-v {
+                top: unset;
+                bottom: calc((var(--bottom) - var(--layer-top)) * 1px);
+            }
+        `,
+    });
+
+    const measurements = await manager.evaluate(dlg => {
+        const layer = dlg.getBoundingClientRect();
+        const tt = document.createElement('div');
+        tt.className = 'sttt--tooltip sttt--active';
+        tt.textContent = 'Add Secret';
+        tt.style.setProperty('--layer-left', `${layer.left}`);
+        tt.style.setProperty('--layer-top', `${layer.top}`);
+        dlg.append(tt);
+
+        const normalCursor = { x: 700, y: 200 };
+        tt.style.setProperty('--left', `${normalCursor.x + 10}`);
+        tt.style.setProperty('--top', `${normalCursor.y + 15}`);
+        const normalRect = tt.getBoundingClientRect();
+
+        const flippedCursor = { x: 1410, y: 885 };
+        tt.style.setProperty('--right', `${window.innerWidth - flippedCursor.x}`);
+        tt.style.setProperty('--bottom', `${window.innerHeight - flippedCursor.y}`);
+        tt.classList.add('sttt--flip-h', 'sttt--flip-v');
+        const flippedRect = tt.getBoundingClientRect();
+
+        tt.remove();
+        return {
+            layerLeft: layer.left,
+            layerTop: layer.top,
+            backdropFilter: getComputedStyle(dlg).backdropFilter,
+            normalDeltaX: Math.round(normalRect.left - normalCursor.x),
+            normalDeltaY: Math.round(normalRect.top - normalCursor.y),
+            flippedDeltaRight: Math.round(flippedRect.right - flippedCursor.x),
+            flippedDeltaBottom: Math.round(flippedRect.bottom - flippedCursor.y),
+        };
+    });
+
+    expect(measurements.layerLeft).toBeGreaterThan(50);
+    expect(measurements.layerTop).toBeGreaterThan(20);
+    expect(measurements.backdropFilter).toBe('none');
+    expect(measurements.normalDeltaX).toBe(10);
+    expect(measurements.normalDeltaY).toBe(15);
+    expect(measurements.flippedDeltaRight).toBe(0);
+    expect(measurements.flippedDeltaBottom).toBe(0);
 });
 
 async function flushSettings(page) {
@@ -654,6 +733,22 @@ for (const viewport of WINDOW_VIEWPORTS) {
         await expect(manager.locator('.secretKeyManagerHeader')).toHaveCount(0);
         await expect(manager.locator('.sb-dialog__header .sb-secrets-search-toggle')).toBeVisible();
         await expect(manager.locator('.sb-dialog__header [data-action="add-secret"]')).toBeVisible();
+        const headerParity = await manager.evaluate(dlg => {
+            const add = dlg.querySelector('.sb-dialog__header [data-action="add-secret"]');
+            const close = dlg.querySelector('.sb-dialog__header .popup-button-close');
+            const addRect = add.getBoundingClientRect();
+            const closeRect = close.getBoundingClientRect();
+            const addStyle = getComputedStyle(add);
+            const closeStyle = getComputedStyle(close);
+            return {
+                add: { width: Math.round(addRect.width), height: Math.round(addRect.height), borderRadius: addStyle.borderRadius, fontSize: addStyle.fontSize, opacity: addStyle.opacity },
+                close: { width: Math.round(closeRect.width), height: Math.round(closeRect.height), borderRadius: closeStyle.borderRadius, fontSize: closeStyle.fontSize, opacity: closeStyle.opacity },
+                gap: Math.round(closeRect.left - addRect.right),
+            };
+        });
+        expect(headerParity.close).toEqual(headerParity.add);
+        expect(headerParity.close).toMatchObject({ width: 40, height: 40, borderRadius: '999px', opacity: '1' });
+        expect(headerParity.gap).toBe(6);
         const rows = manager.locator('.secretKeyManagerItem');
         await expect(rows).toHaveCount(SECRET_COUNT);
         await expect(rows.first()).toHaveAttribute('aria-current', 'true');
@@ -670,6 +765,7 @@ for (const viewport of WINDOW_VIEWPORTS) {
         })).toBe(true);
         // Header search filters rows live and restores on Escape.
         await manager.locator('.sb-secrets-search-toggle').click();
+        await expectSharedDialogEntryStyles(manager.locator('.sb-secrets-search input'));
         await manager.locator('.sb-secrets-search input').fill('Window key 24');
         await expect(manager.locator('.secretKeyManagerItem:not([hidden])')).toHaveCount(1);
         await manager.locator('.sb-secrets-search input').press('Escape');

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import {
     bootWindowContentDialogs, CUSTOM_BODY_YAML, EXPOSED_SECRET_SENTINEL, expectDialogFrame, expectWindowFrame,
@@ -486,8 +487,15 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
         await expectWindowFrame(popup, viewport);
         await expectOneWindowScroller(popup);
         await expect(popup.locator('.sb-dialog__title')).toHaveText('View Hidden API Keys');
+        const closeMetrics = await popup.locator('.popup-button-close').evaluate(node => {
+            const rect = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            return { width: Math.round(rect.width), height: Math.round(rect.height), borderRadius: style.borderRadius, opacity: style.opacity };
+        });
+        expect(closeMetrics).toEqual({ width: 40, height: 40, borderRadius: '999px', opacity: '1' });
         expect(await popup.locator('.sb-secrets-view-list').evaluate((list, sentinel) => list.textContent.includes(sentinel), EXPOSED_SECRET_SENTINEL)).toBe(true);
         await popup.locator('.sb-secrets-view-search-toggle').click();
+        await expectSharedDialogEntryStyles(popup.locator('.sb-secrets-view-search input'));
         await popup.locator('.sb-secrets-view-search input').fill('qa-secret');
         await expect(popup.locator('.sb-secrets-view-row:not([hidden])')).toHaveCount(1);
         await popup.locator('.sb-secrets-view-search input').fill('no-such-provider');
