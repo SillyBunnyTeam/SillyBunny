@@ -1,6 +1,7 @@
 package io.github.sillybunnyteam.sillybunny.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +56,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -94,6 +99,7 @@ internal object AppTags {
     const val STOPPED = "app_stopped"
     const val STOPPED_START = "app_stopped_start"
     const val BAR = "app_bar"
+    const val BAR_LOGO = "app_bar_logo"
     const val OPEN_SETTINGS = "app_open_settings"
     const val OPEN_IN_BROWSER = "app_open_in_browser"
     const val WEB = "app_web"
@@ -433,6 +439,12 @@ private fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?) {
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Image(
+            painter = painterResource(R.drawable.ic_app_bar_logo),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp).testTag(AppTags.BAR_LOGO),
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleMedium,

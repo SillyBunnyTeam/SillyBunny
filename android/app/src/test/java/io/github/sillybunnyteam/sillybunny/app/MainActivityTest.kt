@@ -194,6 +194,7 @@ class MainActivityTest {
         assertEquals(web.width, content.width, 1f)
         assertEquals(web.bottom, content.bottom, 1f)
         assertTrue("content $content in $web", content.height > web.height / 2)
+        compose.onNodeWithTag(AppTags.BAR_LOGO).assertIsDisplayed()
         compose.onNodeWithTag(AppTags.OPEN_IN_BROWSER).assertIsDisplayed()
         compose.onNodeWithTag(AppTags.OPEN_SETTINGS).assertIsDisplayed()
     }

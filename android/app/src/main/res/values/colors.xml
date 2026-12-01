@@ -29,7 +29,6 @@
     <color name="shadow_ink">#000006</color>
     <!-- Header bar bottom shade line (rgba(0, 0, 6, 0.36)) -->
     <color name="libadwaita_headerbar_shade">#5C000006</color>
-    <!-- The bunny's muzzle color. On a dark background such as the web manifest's #202124, the bunny's dark outline
-         disappears. -->
-    <color name="ic_launcher_background">#FFF9F2</color>
+    <!-- Soft lavender backdrop matching assets-src/art/master/logo/logo.svg and platform-512.png. -->
+    <color name="ic_launcher_background">#F5E9FF</color>
 </resources>
