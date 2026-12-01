@@ -119,7 +119,9 @@ describe('Android runtime workflow', () => {
         expect(build.run).toBe('bash android/runtime/build-node.sh "$ABI" "$RUNNER_TEMP/node-out/$ABI"');
         expect(build.env).toMatchObject({ ABI: '${{ matrix.abi }}', NODE_BUILD_JOBS: '4', NODE_REQUIRE_SIGNATURE: '1' });
         expect(build.env.NODE_NDK_DIR).toBeUndefined();
-        expect(jobs.build.steps.find(step => step.name === 'Install build tools').run).toMatch(/g\+\+-multilib/);
+        const installToolsRun = jobs.build.steps.find(step => step.name === 'Install build tools').run;
+        expect(installToolsRun).toMatch(/build-essential/);
+        expect(installToolsRun).not.toMatch(/g\+\+-multilib/);
     });
 
     test('plans a build for dispatches and for pushes only while a digest is unpinned', () => {
