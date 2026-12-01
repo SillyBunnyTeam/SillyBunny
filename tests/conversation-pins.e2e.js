@@ -110,7 +110,10 @@ async function openApp(page) {
         if (!context.characters.length) {
             await context.getCharacters();
         }
-        return context.characters.filter(character => character.avatar).slice(0, 2).map(character => ({ avatar: character.avatar, name: character.name }));
+        // Prefer Seraphina over the bundled assistants because SillyBunny Lexicon describes Home chat rows as "pinned".
+        const candidates = context.characters.filter(character => character.avatar);
+        candidates.sort((left, right) => Number(right.avatar === 'default_Seraphina.png') - Number(left.avatar === 'default_Seraphina.png'));
+        return candidates.slice(0, 2).map(character => ({ avatar: character.avatar, name: character.name }));
     }, `http://127.0.0.1:${model.port}`);
 }
 
@@ -146,10 +149,13 @@ async function openConversation(page, { avatar }) {
 }
 
 async function settleWrites(page) {
-    await page.waitForFunction(async () => {
-        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
-        return !conversationData.hasPendingWrites();
-    }, null, { timeout: 30_000 });
+    await expect.poll(
+        () => page.evaluate(async () => {
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            return !conversationData.hasPendingWrites();
+        }),
+        { timeout: 30_000 },
+    ).toBe(true);
 }
 
 async function closeTab(page) {

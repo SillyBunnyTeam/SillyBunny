@@ -243,3 +243,24 @@ test('recent chats settings first frame shows two spin rows with a range subtitl
     expect(first.contentHeadings).toEqual([]);
     expect(first.looseLabels).toBe(0);
 });
+
+// `animationend` bubbles, so an animation that ends on a descendant of the dialog must not end the opening phase.
+test('a descendant animationend does not end the dialog opening phase', async ({ page }) => {
+    await bootUtilityDialogs(page, UTILITY_VIEWPORTS[0], MOTION_ON);
+    await warmUpPopups(page);
+    const result = await page.evaluate(async () => {
+        const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
+        const popup = new Popup('<span class="descendant"></span>', POPUP_TYPE.TEXT);
+        const done = popup.show();
+        const openingAtOnce = popup.dlg.hasAttribute('opening');
+        popup.dlg.querySelector('.descendant').dispatchEvent(new AnimationEvent('animationend', { bubbles: true, animationName: 'descendant-animation' }));
+        // Enough microtask turns for the callback of a wait that the event resolved.
+        for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+        const openingAfterDescendant = popup.dlg.hasAttribute('opening');
+        popup.okButton.click();
+        await done;
+        return { openingAtOnce, openingAfterDescendant };
+    });
+    expect(result.openingAtOnce, 'the dialog has an opening animation').toBe(true);
+    expect(result.openingAfterDescendant, 'the dialog is still opening after a descendant animation ended').toBe(true);
+});

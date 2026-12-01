@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from '@jest/globals';
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(path.join(repoRoot, '.github', 'workflows', 'design-reference.yml'), 'utf8');
 
 describe('design reference workflow', () => {

@@ -381,7 +381,15 @@ const SETTINGS_PICKERS = [
 async function openSettingsAt(browser, { baseURL, locale, timezoneId }, id, viewport) {
     const surface = SURFACES.find(candidate => candidate.id === id);
     const variant = { viewport };
-    const context = await browser.newContext({ ...variantContextOptions(variant), baseURL, locale, timezoneId });
+    const { storageState, serviceWorkers } = test.info().project.use;
+    const context = await browser.newContext({
+        ...variantContextOptions(variant),
+        baseURL,
+        locale,
+        timezoneId,
+        ...(storageState ? { storageState } : {}),
+        ...(serviceWorkers ? { serviceWorkers } : {}),
+    });
     const page = await context.newPage();
     await bootSurfaceApp(page, baseURL, { variant, needs: surface.needs ?? [] });
     await openSurface(page, surface, { viewport });

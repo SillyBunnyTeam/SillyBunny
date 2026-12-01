@@ -220,7 +220,8 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(entrypoint).not.toContain('bun run init');
     });
 
-    describe('the Dockerfile step that builds the prebuilt assets', () => {
+    // The Dockerfile RUN block executes under /bin/sh, which Windows does not provide.
+    (process.platform === 'win32' ? describe.skip : describe)('the Dockerfile step that builds the prebuilt assets', () => {
         // Runs the real RUN text from the Dockerfile with /bin/sh -c, as the image build does, with stub node, bun and chown
         // commands. A stub frontend build leaves output in dist/frontend before it exits, like a build that stops half way.
         function runBuildStep({ failing = {}, withFrontendScript = true } = {}) {
@@ -1301,7 +1302,10 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
             });
         }
 
-        test.each([['js'], ['sh']])('self-update.%s asks for the tarballs once per release and says nothing on the 404', async (kind) => {
+        // Windows skips the shell updater because bash rejects native Windows drive paths.
+        const updaterKinds = process.platform === 'win32' ? [['js']] : [['js'], ['sh']];
+
+        test.each(updaterKinds)('self-update.%s asks for the tarballs once per release and says nothing on the 404', async (kind) => {
             const cloneDir = createReleaseClone(`release-clone-404-${kind}`, '2.4.0');
             const requestedUrls = [];
             const baseUrl = await listen((req, res) => {
@@ -1331,7 +1335,7 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
             expect(requestedUrls).toEqual(['/v2.4.0/SHA256SUMS']);
         });
 
-        describe.each([['js'], ['sh']])('self-update.%s with helper modules in src/', (kind) => {
+        describe.each(updaterKinds)('self-update.%s with helper modules in src/', (kind) => {
             const hashOf = (cloneDir, prefix) => sha256Hex(`${prefix}${fs.readFileSync(path.join(cloneDir, 'package.json'), 'utf8')}`);
             const tarballsFor = (libHash, frontendHash) => {
                 const libTar = makeUstarArchive([
@@ -1386,24 +1390,26 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
         });
 
         test('both updaters stop waiting for a server that never answers within the seed deadline', async () => {
-            const jsClone = createReleaseClone('release-clone-stall-js', '2.5.0');
-            const shClone = createReleaseClone('release-clone-stall-sh', '2.5.0');
+            const clones = updaterKinds.map(([kind]) => ({
+                kind,
+                cloneDir: createReleaseClone(`release-clone-stall-${kind}`, '2.5.0'),
+            }));
             const baseUrl = await listen(() => {});
 
-            const [js, sh] = await Promise.all([
-                runUpdater('js', jsClone, baseUrl),
-                runUpdater('sh', shClone, baseUrl),
-            ]);
+            const results = await Promise.all(
+                clones.map(({ kind, cloneDir }) => runUpdater(kind, cloneDir, baseUrl)),
+            );
             server.closeAllConnections();
 
-            for (const result of [js, sh]) {
+            for (const result of results) {
                 expect(result.status).toBe(0);
                 expect(result.stderr).toContain('Skipping release asset seed (v2.5.0): Timed out');
                 // A request timeout of 15 s per request, up to three requests, was the limit before.
                 expect(result.elapsedMs).toBeLessThan(12_000);
             }
-            expect(fs.existsSync(path.join(jsClone, 'dist', '.release-assets-none'))).toBe(false);
-            expect(fs.existsSync(path.join(shClone, 'dist', '.release-assets-none'))).toBe(false);
+            for (const { cloneDir } of clones) {
+                expect(fs.existsSync(path.join(cloneDir, 'dist', '.release-assets-none'))).toBe(false);
+            }
         }, 30_000);
     });
 

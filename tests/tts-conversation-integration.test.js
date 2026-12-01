@@ -1,41 +1,20 @@
+/** @jest-environment jsdom */
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { getExtensionCapability } from '../public/scripts/sillybunny-conversation/extension-capabilities.js';
+import { SimpleMutex } from '../public/scripts/util/SimpleMutex.js';
+import { loadTtsModule } from './util/tts-module-harness.js';
 
+const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
 const capabilityRegistryKey = Symbol.for('sillybunny.extensionCapabilities');
-const ttsSource = readFileSync(fileURLToPath(new URL('../public/scripts/extensions/tts/index.js', import.meta.url)), 'utf8');
 
-function getFunctionSource(name) {
-    const asyncStart = ttsSource.indexOf(`async function ${name}(`);
-    const exportedAsyncStart = ttsSource.indexOf(`export async function ${name}(`);
-    const exportedStart = ttsSource.indexOf(`export function ${name}(`);
-    let start = asyncStart >= 0 ? asyncStart : ttsSource.indexOf(`function ${name}(`);
-    if (exportedAsyncStart >= 0) start = ttsSource.indexOf('async function', exportedAsyncStart);
-    else if (exportedStart >= 0 && (start < 0 || exportedStart < start)) start = ttsSource.indexOf('function', exportedStart);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const bodyStart = ttsSource.indexOf('{', ttsSource.indexOf(')', ttsSource.indexOf('(', start)));
-    let depth = 0;
-    for (let index = bodyStart; index < ttsSource.length; index++) {
-        if (ttsSource[index] === '{') depth++;
-        if (ttsSource[index] === '}' && --depth === 0) return ttsSource.slice(start, index + 1);
+let activeHarness = null;
+
+async function drainMacrotasks(rounds = 5) {
+    for (let i = 0; i < rounds; i++) {
+        await new Promise(resolve => setTimeout(resolve, 0));
     }
-    throw new Error(`Unable to extract ${name}`);
-}
-
-function createTtsContext(values = {}) {
-    return vm.createContext({ ...values });
-}
-
-function evaluateInContext(name, context) {
-    const fn = vm.runInContext(`(${getFunctionSource(name)})`, context);
-    context[name] = fn;
-    return fn;
-}
-
-function evaluateFunction(name, values = {}) {
-    return evaluateInContext(name, createTtsContext(values));
 }
 
 function installCapabilityRegistry(entries) {
@@ -45,25 +24,18 @@ function installCapabilityRegistry(entries) {
     });
 }
 
-function createEpochAwareAddAudioJob(context, audioJobQueue) {
-    // Mirrors the shipped addAudioJob epoch guard: stale-epoch chunks are dropped.
-    return async function addAudioJob(response, char, epoch) {
-        const current = context.isTtsEpochCurrent(epoch);
-        current && audioJobQueue.push({ response, char, epoch });
-        return current ? { audioBlob: response, mimeType: '' } : null;
-    };
-}
-
 async function importConversationTts() {
     jest.resetModules();
-    await jest.unstable_mockModule('../public/script.js', () => ({ name1: 'User' }));
-    await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-store-utils.js', () => ({
+    await jest.unstable_mockModule(pub('script.js'), () => ({ name1: 'User' }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-store-utils.js'), () => ({
         getConversationAttachmentSummary: jest.fn(() => '[Attachment]'),
     }));
-    return import('../public/scripts/sillybunny-conversation/tts.js');
+    return import(pub('scripts/sillybunny-conversation/tts.js'));
 }
 
 afterEach(() => {
+    activeHarness?.cleanup();
+    activeHarness = null;
     delete globalThis[capabilityRegistryKey];
     delete globalThis.toastr;
     jest.restoreAllMocks();
@@ -126,7 +98,6 @@ describe('TTS Conversation integration', () => {
             && chatId === 'branch-a'
             && personaId === 'persona-a'
         ));
-        // The conversation is named by its persona and group, and each chat holds the messages that were written to it.
         const getConversationAddress = jest.fn((_avatar, { chatId = '', groupId = '', personaId = '' } = {}) => ({ conversationId: `${personaId}|${groupId}`, chatId: chatId || 'main' }));
         const commitChat = jest.fn((address, edit) => {
             const key = `${address.conversationId}|${address.chatId}`;
@@ -136,13 +107,13 @@ describe('TTS Conversation integration', () => {
             edit(chats.get(key));
         });
 
-        await jest.unstable_mockModule('../public/scripts/RossAscends-mods.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/RossAscends-mods.js'), () => ({
             getMessageTimeStamp: jest.fn(() => 'now'),
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/constants.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/constants.js'), () => ({
             SAFE_TOAST_OPTIONS: {},
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/context.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
             getActiveConversationChat: jest.fn(() => null),
             getConversationAddress,
             getConversationGroupIdForAvatar: jest.fn(() => 'group-a'),
@@ -151,25 +122,25 @@ describe('TTS Conversation integration', () => {
             getCurrentCharName: jest.fn(() => 'Speaker'),
             parsePositiveInt: jest.fn(value => Number(value) || 0),
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-data-browser.js'), () => ({
             conversationData: { commitChat, chat: jest.fn(() => null) },
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/notifications.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({
             isConversationActive,
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/render-scheduler.js'), () => ({
             scheduleTimelineRender,
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/settings-store.js'), () => ({
             getConversationSessionMarker: jest.fn(() => 0),
             resetFollowupCount: jest.fn(),
             setConversationSessionMarker: jest.fn(),
             setLastUserActivity: jest.fn(),
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/typing.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/typing.js'), () => ({
             stripPreviewText: jest.fn(value => String(value || '').trim()),
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-store-utils.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-store-utils.js'), () => ({
             getConversationAttachmentLabels: jest.fn(() => []),
             getConversationAttachmentSummary: jest.fn(() => ''),
             getConversationFileAttachments: jest.fn(() => []),
@@ -182,11 +153,11 @@ describe('TTS Conversation integration', () => {
             resolveConversationReminderChatId: jest.fn(() => 'branch-a'),
             safeParseMessages: jest.fn(messages => messages),
         }));
-        await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/tts.js', () => ({
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/tts.js'), () => ({
             narrateConversationMessage,
         }));
 
-        const { appendConversationChatMessage } = await import('../public/scripts/sillybunny-conversation/conversation-store.js');
+        const { appendConversationChatMessage } = await import(pub('scripts/sillybunny-conversation/conversation-store.js'));
         appendConversationChatMessage('speaker.png', { mes: 'other persona', role: 'character' }, {
             chatId: 'branch-a',
             groupId: 'group-a',
@@ -208,14 +179,12 @@ describe('TTS Conversation integration', () => {
             groupId: 'group-a',
             personaId: 'persona-a',
         });
-        // Every message is written to the chat it names; only the visible one is narrated.
         expect([...chats.keys()].sort()).toEqual(['persona-a|group-a|branch-a', 'persona-a|group-a|branch-b', 'persona-a|group-b|branch-a', 'persona-b|group-a|branch-a']);
         expect(chats.get('persona-a|group-a|branch-a').messages).toEqual([visibleMessage]);
         expect(narrateConversationMessage).toHaveBeenCalledTimes(1);
         expect(narrateConversationMessage).toHaveBeenCalledWith(visibleMessage, { isStillVisible: expect.any(Function) });
         expect(scheduleTimelineRender).toHaveBeenCalledTimes(1);
 
-        // The revalidation callback tracks live thread identity, not a stale value.
         const { isStillVisible } = narrateConversationMessage.mock.calls[0][1];
         expect(isStillVisible()).toBe(true);
         isConversationActive.mockReturnValue(false);
@@ -223,44 +192,72 @@ describe('TTS Conversation integration', () => {
     });
 
     test('narrate revalidates visibility immediately before enqueue; manual Speak is unaffected', async () => {
-        const context = createTtsContext({
-            DEFAULT_VOICE_MARKER: '[Default Voice]',
-            console: { warn: jest.fn() },
-            ensureTtsProviderLoaded: jest.fn(async () => {}),
-            extension_settings: { tts: { enabled: true, auto_generation: true, narrate_user: true } },
-            hasVoiceMapForSpeaker: jest.fn(() => true),
-            initVoiceMap: jest.fn(async () => {}),
-            processAndQueueTtsMessage: jest.fn(),
-            resetTtsPlayback: jest.fn(),
-            toastr: { info: jest.fn(), warning: jest.fn() },
-            ttsShellInitializationPromise: Promise.resolve(),
-            window: { _ttsExtensionInitialized: true },
-            wrapper: { update: jest.fn(async () => {}) },
+        let visible = true;
+        let flipVisibilityOnFetch = false;
+        let loadAttempts = 0;
+        const generateTts = jest.fn(async () => 'data:audio/wav;base64,');
+
+        class VisibilityProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings(settings) {
+                loadAttempts += 1;
+                if (loadAttempts === 1) throw new Error('initial load offline');
+                this.settings = settings || {};
+            }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() {
+                if (flipVisibilityOnFetch) {
+                    flipVisibilityOnFetch = false;
+                    visible = false;
+                }
+                return [{ name: 'Voice One', voice_id: 'voice-1', lang: 'en-US' }];
+            }
+            async getVoice(name) { return { name, voice_id: 'voice-1' }; }
+            async generateTts(text, voiceId, key, signal) { return generateTts(text, voiceId, key, signal); }
+        }
+
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        activeHarness = await loadTtsModule({
+            ttsSettings: {
+                enabled: true,
+                auto_generation: true,
+                narrate_user: true,
+                currentProvider: 'VisTest',
+                VisTest: { voiceMap: { '[Default Voice]': 'Voice One', Mona: 'Voice One' } },
+            },
         });
-        const narrateTtsMessage = evaluateInContext('narrateTtsMessage', context);
+        activeHarness.ttsModule.registerTtsProvider('VisTest', VisibilityProvider);
+        await activeHarness.ttsModule.init();
+        await drainMacrotasks();
+        expect(loadAttempts).toBe(1);
+        expect(warnSpy).toHaveBeenCalled();
+
         const message = { name: 'Mona', mes: 'Hello' };
 
-        let visible = true;
-        context.initVoiceMap.mockImplementationOnce(async () => { visible = false; });
-        await expect(narrateTtsMessage(message, { isStillVisible: () => visible })).resolves.toBe(false);
-        expect(context.processAndQueueTtsMessage).not.toHaveBeenCalled();
+        flipVisibilityOnFetch = true;
+        await expect(activeHarness.ttsModule.narrateTtsMessage(message, { isStillVisible: () => visible })).resolves.toBe(false);
+        await drainMacrotasks();
+        expect(generateTts).not.toHaveBeenCalled();
+        expect(loadAttempts).toBe(2);
 
-        // Manual Speak ignores visibility revalidation entirely.
-        await expect(narrateTtsMessage(message, { manual: true, isStillVisible: () => false })).resolves.toBe(true);
-        expect(context.resetTtsPlayback).toHaveBeenCalledTimes(1);
-        expect(context.processAndQueueTtsMessage).toHaveBeenCalledTimes(1);
+        await expect(activeHarness.ttsModule.narrateTtsMessage(message, { manual: true, isStillVisible: () => false })).resolves.toBe(true);
+        await drainMacrotasks();
+        expect(activeHarness.cancelTtsPlay).toHaveBeenCalledTimes(1);
+        expect(generateTts).toHaveBeenCalledTimes(1);
 
-        await expect(narrateTtsMessage(message, { isStillVisible: () => true })).resolves.toBe(true);
-        expect(context.processAndQueueTtsMessage).toHaveBeenCalledTimes(2);
-        // Auto narration retried provider readiness on each call instead of failing permanently.
-        expect(context.ensureTtsProviderLoaded).toHaveBeenCalledTimes(3);
+        await expect(activeHarness.ttsModule.narrateTtsMessage(message, { isStillVisible: () => true })).resolves.toBe(true);
+        await drainMacrotasks();
+        expect(generateTts).toHaveBeenCalledTimes(2);
     });
 
     test('provider loads run in order and A -> B -> A ends on A without reusing the stale A promise', async () => {
-        const createQueue = evaluateFunction('createTtsProviderLoadQueue');
+        activeHarness = await loadTtsModule();
         const releases = [];
         const events = [];
-        const queue = createQueue(async provider => {
+        const queue = activeHarness.ttsModule.createTtsProviderLoadQueue(async provider => {
             events.push(`start:${provider}`);
             await new Promise(resolve => releases.push(resolve));
             events.push(`end:${provider}`);
@@ -288,8 +285,8 @@ describe('TTS Conversation integration', () => {
     });
 
     test('serialized provider queue continues after a failed load', async () => {
-        const createQueue = evaluateFunction('createTtsProviderLoadQueue');
-        const queue = createQueue(async provider => {
+        activeHarness = await loadTtsModule();
+        const queue = activeHarness.ttsModule.createTtsProviderLoadQueue(async provider => {
             if (provider === 'broken') throw new Error('broken');
             return provider;
         });
@@ -299,11 +296,11 @@ describe('TTS Conversation integration', () => {
     });
 
     test('voice-map requests coalesce unrestricted and speaker flags without dropping either', async () => {
-        const createInitializer = evaluateFunction('createTtsVoiceMapInitializer', { Set, Array, String, Boolean });
+        activeHarness = await loadTtsModule();
         let releaseFirst;
         const firstGate = new Promise(resolve => { releaseFirst = resolve; });
         const calls = [];
-        const request = createInitializer(async (unrestricted, speakers) => {
+        const request = activeHarness.ttsModule.createTtsVoiceMapInitializer(async (unrestricted, speakers) => {
             calls.push([unrestricted, [...speakers].sort()]);
             if (calls.length === 1) await firstGate;
         });
@@ -316,214 +313,315 @@ describe('TTS Conversation integration', () => {
         await restricted;
         expect(calls).toEqual([[false, ['Mona']], [true, ['Rin']]]);
 
-        const failingRequest = createInitializer(async () => { throw new Error('voices failed'); });
+        const failingRequest = activeHarness.ttsModule.createTtsVoiceMapInitializer(async () => { throw new Error('voices failed'); });
         await expect(failingRequest(false)).rejects.toThrow('voices failed');
     });
 
-    test('unrestricted voice maps include the persona and requested speakers with multivoice expansion', () => {
-        const context = createTtsContext({
-            DEFAULT_VOICE_MARKER: '[Default Voice]',
-            extension_settings: { tts: { multi_voice_enabled: true } },
-            getContext: () => ({
-                characters: [{ name: 'Roleplay' }],
-                groupId: null,
-                name1: 'Traveler',
-                name2: 'Roleplay',
-            }),
-            onlyUnique: (value, index, array) => array.indexOf(value) === index,
+    test('unrestricted voice maps include the persona and requested speakers with multivoice expansion', async () => {
+        activeHarness = await loadTtsModule({
+            characters: [{ name: 'Roleplay' }],
+            groupId: null,
+            name1: 'Traveler',
+            name2: 'Roleplay',
+            ttsSettings: { multi_voice_enabled: true },
         });
-        evaluateInContext('expandCharactersForMultiVoice', context);
-        const getCharacters = evaluateInContext('getCharacters', context);
 
-        const names = getCharacters(true, ['Mona']);
+        const names = activeHarness.ttsModule.getCharacters(true, ['Mona']);
         expect(names).toContain('[Default Voice]');
         expect(names).toContain('Traveler ("Quotes")');
         expect(names).toContain('Mona ("Quotes")');
         expect(names).toContain('Mona (*Text inside asterisks*)');
         expect(names).toContain('Mona (Other text)');
 
-        context.extension_settings.tts.multi_voice_enabled = false;
-        const plain = getCharacters(true, ['Mona']);
+        activeHarness.extension_settings.tts.multi_voice_enabled = false;
+        const plain = activeHarness.ttsModule.getCharacters(true, ['Mona']);
         expect(plain).toEqual(expect.arrayContaining(['[Default Voice]', 'Roleplay', 'Traveler', 'Mona']));
     });
 
-    test('speaker mapping resolves expanded multivoice keys and gates enqueue', () => {
-        const context = createTtsContext({
-            DEFAULT_VOICE_MARKER: '[Default Voice]',
-            DISABLED_VOICE_MARKER: 'disabled',
-            extension_settings: { tts: { multi_voice_enabled: false } },
-            voiceMap: {},
+    test('speaker mapping resolves expanded multivoice keys and gates enqueue', async () => {
+        const generateTts = jest.fn(async () => 'data:audio/wav;base64,');
+        class VoiceMapProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings(settings) { this.settings = settings || {}; }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() {
+                return [
+                    { name: 'voice-default', voice_id: 'id-default', lang: 'en-US' },
+                    { name: 'voice-dialogue', voice_id: 'id-dialogue', lang: 'en-US' },
+                    { name: 'voice-action', voice_id: 'id-action', lang: 'en-US' },
+                    { name: 'voice-other', voice_id: 'id-other', lang: 'en-US' },
+                ];
+            }
+            async getVoice(voiceName) { return { name: voiceName, voice_id: `id-${voiceName}` }; }
+            async generateTts(text, voiceId, key, signal) { return generateTts(text, voiceId, key, signal); }
+        }
+
+        activeHarness = await loadTtsModule({
+            characters: [{ name: 'Mona' }, { name: 'Rin' }],
+            chat: [{ name: 'Rin', mes: 'hi' }],
+            ttsSettings: {
+                enabled: true,
+                auto_generation: true,
+                multi_voice_enabled: false,
+                currentProvider: 'MapTest',
+                MapTest: {
+                    voiceMap: {
+                        '[Default Voice]': '',
+                        Mona: '[Default Voice]',
+                    },
+                },
+            },
         });
-        evaluateInContext('resolveSpeakerVoiceMapEntry', context);
-        const hasVoiceMapForSpeaker = evaluateInContext('hasVoiceMapForSpeaker', context);
+        activeHarness.ttsModule.registerTtsProvider('MapTest', VoiceMapProvider);
+        await activeHarness.ttsModule.init();
+        await drainMacrotasks();
 
-        expect(hasVoiceMapForSpeaker('Mona')).toBe(false);
-        context.voiceMap.Mona = '[Default Voice]';
-        expect(hasVoiceMapForSpeaker('Mona')).toBe(false);
-        context.voiceMap['[Default Voice]'] = 'voice-default';
-        expect(hasVoiceMapForSpeaker('Mona')).toBe(true);
+        await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'Hello' }, { unrestrictedVoiceMap: true }))
+            .resolves.toBe(false);
+        expect(generateTts).not.toHaveBeenCalled();
 
-        context.extension_settings.tts.multi_voice_enabled = true;
-        expect(hasVoiceMapForSpeaker('Rin')).toBe(false);
-        context.voiceMap['Rin ("Quotes")'] = 'voice-dialogue';
-        context.voiceMap['Rin (*Text inside asterisks*)'] = 'voice-action';
-        context.voiceMap['Rin (Other text)'] = 'voice-other';
-        expect(hasVoiceMapForSpeaker('Rin')).toBe(true);
-        // Plain-name lookups (e.g. /speak) resolve through the expanded key.
-        expect(context.resolveSpeakerVoiceMapEntry('Rin')).toBe('voice-other');
+        activeHarness.extension_settings.tts.MapTest.voiceMap['[Default Voice]'] = 'voice-default';
+        await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'Hello' }, { unrestrictedVoiceMap: true }))
+            .resolves.toBe(true);
+        await drainMacrotasks();
+        expect(generateTts).toHaveBeenCalledWith('Hello', 'id-voice-default', 'Mona', expect.any(AbortSignal));
+
+        generateTts.mockClear();
+        activeHarness.extension_settings.tts.multi_voice_enabled = true;
+        activeHarness.extension_settings.tts.MapTest.voiceMap['[Default Voice]'] = '';
+        await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Rin', mes: 'Hey' }, { unrestrictedVoiceMap: true }))
+            .resolves.toBe(false);
+        expect(generateTts).not.toHaveBeenCalled();
+
+        Object.assign(activeHarness.extension_settings.tts.MapTest.voiceMap, {
+            'Rin ("Quotes")': 'voice-dialogue',
+            'Rin (*Text inside asterisks*)': 'voice-action',
+            'Rin (Other text)': 'voice-other',
+        });
+        await expect(activeHarness.ttsModule.narrateTtsMessage({ name: 'Rin', mes: 'Plain line' }, { unrestrictedVoiceMap: true }))
+            .resolves.toBe(true);
+        await drainMacrotasks();
+        expect(generateTts).toHaveBeenCalledWith('Plain line', 'id-voice-other', 'Rin (Other text)', expect.any(AbortSignal));
+
+        generateTts.mockClear();
+        activeHarness.state.name2 = 'Rin';
+        const speakCommand = activeHarness.slashCommands.get('speak');
+        await speakCommand.callback({ voice: 'Rin' }, 'Slash speech');
+        await drainMacrotasks();
+        expect(generateTts).toHaveBeenCalledWith('Slash speech', 'id-voice-other', 'Rin (Other text)', expect.any(AbortSignal));
     });
 
-    function createMutexQueueScenario(SimpleMutex) {
-        // Mirrors processTtsQueue(): each worker pass drains one job, then must
-        // wake itself up again while SimpleMutex is still marked busy.
-        return async function runScenario(scheduleWakeupFactory) {
-            const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const processed = [];
-            const ttsJobQueue = ['job1', 'job2'];
-            let scheduleWakeup;
-            const wrapper = new SimpleMutex(async () => {
-                const job = ttsJobQueue.shift();
-                await Promise.resolve();
-                job && processed.push(job);
-                ttsJobQueue.length > 0 && scheduleWakeup();
-            });
-            scheduleWakeup = scheduleWakeupFactory(wrapper);
-            await wrapper.update();
-            await delay(15);
-            return processed;
-        };
-    }
-
     test('queue wakeup survives real SimpleMutex release timing where a microtask is swallowed', async () => {
-        const { SimpleMutex } = await import('../public/scripts/util/SimpleMutex.js');
-        const runScenario = createMutexQueueScenario(SimpleMutex);
-
-        // A microtask wakeup runs before SimpleMutex clears isBusy and is dropped.
-        const microtaskResult = await runScenario(wrapper => () => queueMicrotask(() => void wrapper.update()));
-        expect(microtaskResult).toEqual(['job1']);
-
-        // The shipped macrotask wakeup observes the released mutex and drains the queue.
-        const macrotaskResult = await runScenario(wrapper => {
-            const context = createTtsContext({ setTimeout, wrapper });
-            return evaluateInContext('scheduleTtsQueueWakeup', context);
+        const microtaskProcessed = [];
+        const microtaskQueue = ['job1', 'job2'];
+        const microtaskWrapper = new SimpleMutex(async () => {
+            const job = microtaskQueue.shift();
+            await Promise.resolve();
+            if (job) microtaskProcessed.push(job);
+            if (microtaskQueue.length > 0) queueMicrotask(() => void microtaskWrapper.update());
         });
-        expect(macrotaskResult).toEqual(['job1', 'job2']);
+        await microtaskWrapper.update();
+        await new Promise(resolve => setTimeout(resolve, 15));
+        expect(microtaskProcessed).toEqual(['job1']);
+
+        const spoken = [];
+        class MultiJobProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings(settings) { this.settings = settings || {}; }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() { return [{ name: 'Voice One', voice_id: 'v1', lang: 'en-US' }]; }
+            async getVoice(name) { return { name, voice_id: 'v1' }; }
+            async generateTts(text) {
+                spoken.push(text);
+                return 'data:audio/wav;base64,';
+            }
+        }
+
+        activeHarness = await loadTtsModule({
+            ttsSettings: {
+                enabled: true,
+                auto_generation: true,
+                narrate_by_paragraphs: true,
+                currentProvider: 'WakeupTest',
+                WakeupTest: { voiceMap: { '[Default Voice]': 'Voice One', Mona: 'Voice One' } },
+            },
+        });
+        activeHarness.ttsModule.registerTtsProvider('WakeupTest', MultiJobProvider);
+        await activeHarness.ttsModule.init();
+        await drainMacrotasks();
+
+        await activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'First paragraph\nSecond paragraph' }, { manual: true });
+        await drainMacrotasks(8);
+        expect(spoken).toEqual(['First paragraph', 'Second paragraph']);
     });
 
     test('epoch guards discard late chunks and every started job gets one terminal event', async () => {
-        const emitted = [];
-        const audioJobQueue = [];
-        const context = createTtsContext({
-            AbortController,
-            AbortSignal,
-            Promise,
-            Symbol,
-            addAudioJob: undefined,
-            audioJobQueue,
-            completeTtsJob: jest.fn(),
-            currentTtsJob: { id: 7 },
-            eventSource: { emit: jest.fn(async (event, payload) => { emitted.push([event, payload]); }) },
-            event_types: { TTS_JOB_STARTED: 'started', TTS_AUDIO_READY: 'ready', TTS_JOB_COMPLETE: 'complete' },
-            extension_settings: { rvc: { enabled: false } },
-            isTtsProcessing: () => false,
-            processAudioJobQueue: jest.fn(async () => {}),
-            ttsGenerationAbortController: null,
-            ttsPlaybackEpoch: 1,
-            ttsProvider: null,
-        });
-        context.globalThis = context;
-        evaluateInContext('isTtsEpochCurrent', context);
-        context.addAudioJob = createEpochAwareAddAudioJob(context, audioJobQueue);
-        evaluateInContext('pumpAsyncTtsResponses', context);
-        const tts = evaluateInContext('tts', context);
+        let generateImpl = async () => 'chunk-single';
+        let capturedSignal = null;
 
-        // Success path: single response, terminal success, provider got an abort signal.
-        let providerSignal = null;
-        context.ttsProvider = {
-            generateTts: jest.fn(async (_text, _voice, _key, signal) => {
-                providerSignal = signal;
-                return 'chunk';
-            }),
-        };
-        await tts('hello', 'voice-1', 'Mona');
-        expect(providerSignal).toBeInstanceOf(AbortSignal);
-        expect(audioJobQueue).toHaveLength(1);
-        expect(context.completeTtsJob).toHaveBeenCalledTimes(1);
-        expect(emitted.filter(([event]) => event === 'complete')).toEqual([
-            ['complete', expect.objectContaining({ status: 'success' })],
+        class StreamingProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings(settings) { this.settings = settings || {}; }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() { return [{ name: 'Voice One', voice_id: 'voice-1', lang: 'en-US' }]; }
+            async getVoice(name) { return { name, voice_id: 'voice-1' }; }
+            async generateTts(text, voiceId, key, signal) {
+                capturedSignal = signal;
+                return generateImpl(text, voiceId, key, signal);
+            }
+        }
+
+        activeHarness = await loadTtsModule({
+            ttsSettings: {
+                enabled: true,
+                auto_generation: true,
+                currentProvider: 'EpochTest',
+                EpochTest: { voiceMap: { '[Default Voice]': 'Voice One', Mona: 'Voice One' } },
+            },
+        });
+        activeHarness.ttsModule.registerTtsProvider('EpochTest', StreamingProvider);
+        await activeHarness.ttsModule.init();
+        await drainMacrotasks();
+
+        const emitted = [];
+        activeHarness.eventSource.emit.mockImplementation(async (event, payload) => {
+            emitted.push([event, payload]);
+            const handlers = [...(activeHarness.eventSource.listeners.get(event) || [])];
+            for (const handler of handlers) {
+                await handler(payload);
+            }
+        });
+
+        await activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'hello' }, { messageId: 7, manual: true });
+        await drainMacrotasks();
+
+        expect(capturedSignal).toBeInstanceOf(AbortSignal);
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_AUDIO_READY)).toHaveLength(1);
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_JOB_COMPLETE)).toEqual([
+            [activeHarness.event_types.TTS_JOB_COMPLETE, expect.objectContaining({ messageId: 7, status: 'success' })],
         ]);
 
-        // Cancellation path: reset (epoch bump) between generator chunks.
         emitted.length = 0;
-        audioJobQueue.length = 0;
-        context.completeTtsJob.mockClear();
         let releaseSecond;
         const secondGate = new Promise(resolve => { releaseSecond = resolve; });
-        async function* chunks() {
+        generateImpl = async () => (async function* chunks() {
             yield 'first';
             await secondGate;
             yield 'second';
-        }
-        context.ttsProvider = { generateTts: jest.fn(async () => chunks()) };
-        const cancelled = tts('hello again', 'voice-1', 'Mona');
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(audioJobQueue).toHaveLength(1);
-        context.ttsPlaybackEpoch = 2;
-        context.ttsGenerationAbortController?.abort();
-        releaseSecond();
-        await cancelled;
+        })();
 
-        expect(audioJobQueue).toHaveLength(1);
-        expect(context.completeTtsJob).not.toHaveBeenCalled();
-        expect(emitted.filter(([event]) => event === 'complete')).toEqual([
-            ['complete', expect.objectContaining({ status: 'cancelled' })],
+        await activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'hello again' }, { messageId: 8, manual: true });
+        await drainMacrotasks(3);
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_AUDIO_READY)).toHaveLength(1);
+        expect(capturedSignal.aborted).toBe(false);
+
+        await activeHarness.eventSource.emit(activeHarness.event_types.MESSAGE_SWIPED);
+        expect(capturedSignal.aborted).toBe(true);
+        releaseSecond();
+        await drainMacrotasks(4);
+
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_AUDIO_READY)).toHaveLength(1);
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_JOB_COMPLETE)).toEqual([
+            [activeHarness.event_types.TTS_JOB_COMPLETE, expect.objectContaining({ messageId: 8, status: 'cancelled' })],
         ]);
     });
 
     test('a failed provider job still emits exactly one terminal failure event', async () => {
-        const emitted = [];
-        const context = createTtsContext({
-            AbortController,
-            AbortSignal,
-            Promise,
-            Symbol,
-            addAudioJob: async () => null,
-            completeTtsJob: jest.fn(),
-            currentTtsJob: { id: 3 },
-            eventSource: { emit: jest.fn(async (event, payload) => { emitted.push([event, payload]); }) },
-            event_types: { TTS_JOB_STARTED: 'started', TTS_AUDIO_READY: 'ready', TTS_JOB_COMPLETE: 'complete' },
-            extension_settings: { rvc: { enabled: false } },
-            ttsGenerationAbortController: null,
-            ttsPlaybackEpoch: 1,
-            ttsProvider: { generateTts: jest.fn(async () => { throw new Error('provider exploded'); }) },
-        });
-        context.globalThis = context;
-        evaluateInContext('isTtsEpochCurrent', context);
-        evaluateInContext('pumpAsyncTtsResponses', context);
-        const tts = evaluateInContext('tts', context);
+        class ExplodingProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings(settings) { this.settings = settings || {}; }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() { return [{ name: 'Voice One', voice_id: 'voice-1', lang: 'en-US' }]; }
+            async getVoice(name) { return { name, voice_id: 'voice-1' }; }
+            async generateTts() { throw new Error('provider exploded'); }
+        }
 
-        await expect(tts('text', 'voice', 'Mona')).rejects.toThrow('provider exploded');
-        expect(emitted.filter(([event]) => event === 'complete')).toEqual([
-            ['complete', expect.objectContaining({ status: 'error' })],
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        activeHarness = await loadTtsModule({
+            ttsSettings: {
+                enabled: true,
+                auto_generation: true,
+                currentProvider: 'FailTest',
+                FailTest: { voiceMap: { '[Default Voice]': 'Voice One', Mona: 'Voice One' } },
+            },
+        });
+        activeHarness.ttsModule.registerTtsProvider('FailTest', ExplodingProvider);
+        await activeHarness.ttsModule.init();
+        await drainMacrotasks();
+
+        const emitted = [];
+        activeHarness.eventSource.emit.mockImplementation(async (event, payload) => {
+            emitted.push([event, payload]);
+        });
+
+        await activeHarness.ttsModule.narrateTtsMessage({ name: 'Mona', mes: 'text' }, { messageId: 3, manual: true });
+        await drainMacrotasks();
+
+        expect(emitted.filter(([event]) => event === activeHarness.event_types.TTS_JOB_COMPLETE)).toEqual([
+            [activeHarness.event_types.TTS_JOB_COMPLETE, expect.objectContaining({ messageId: 3, status: 'error' })],
         ]);
-        expect(context.completeTtsJob).not.toHaveBeenCalled();
+        expect(activeHarness.toastr.error).toHaveBeenCalledWith(expect.stringContaining('provider exploded'));
     });
 
-    test('capability registration happens at activation start, before shell/provider work finishes', () => {
-        const initStart = ttsSource.indexOf('export function init()');
-        const registerCallIndex = ttsSource.indexOf('registerTtsCapability();', initStart);
-        const shellAssignIndex = ttsSource.indexOf('ttsShellInitializationPromise = initializeTtsExtension()', initStart);
-        expect(registerCallIndex).toBeGreaterThan(initStart);
-        expect(shellAssignIndex).toBeGreaterThan(registerCallIndex);
-        // Provider load failures are non-fatal for shell initialization.
-        expect(ttsSource).toContain('ttsProviderReadinessPromise = loadTtsProvider(extension_settings.tts.currentProvider);');
-        expect(ttsSource).toContain('void ttsProviderReadinessPromise.catch(');
-        // Direct import of the QIG entrypoint stays banned in the shared registry world.
-        expect(ttsSource).toContain('registerExtensionCapability(\'tts\'');
+    test('capability registration happens at activation start, before shell/provider work finishes', async () => {
+        let resolveTemplate;
+        const templatePromise = new Promise(resolve => { resolveTemplate = resolve; });
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        class FailingInitProvider {
+            constructor() {
+                this.settings = {};
+                this.settingsHtml = '';
+            }
+            async loadSettings() { throw new Error('provider boot failed'); }
+            async checkReady() {}
+            async fetchTtsVoiceObjects() { return []; }
+        }
+
+        activeHarness = await loadTtsModule({
+            renderExtensionTemplateAsync: jest.fn(() => templatePromise),
+            ttsSettings: {
+                enabled: false,
+                currentProvider: 'BootFail',
+            },
+        });
+        activeHarness.ttsModule.registerTtsProvider('BootFail', FailingInitProvider);
+
+        expect(getExtensionCapability('tts')).toBeNull();
+        const initPromise = activeHarness.ttsModule.init();
+
+        const capability = getExtensionCapability('tts');
+        expect(capability).toEqual(expect.objectContaining({
+            ensureReady: expect.any(Function),
+            narrateTtsMessage: expect.any(Function),
+        }));
+
+        resolveTemplate('<div id="tts_settings"><select id="tts_provider"></select><input type="checkbox" id="tts_enabled"><div id="tts_voicemap_block"></div><form id="tts_provider_settings"></form><input id="tts_voices"></div>');
+        await expect(initPromise).resolves.toBeUndefined();
+        await drainMacrotasks();
+        expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('TTS provider initialization failed'),
+            expect.any(Error),
+        );
+
+        activeHarness.ttsModule.deactivate();
+        expect(getExtensionCapability('tts')).toBeNull();
     });
 
     test('createTtsVoiceMapInitializer exposes pending() while in flight and clears it on settle', async () => {
-        const createTtsVoiceMapInitializer = evaluateFunction('createTtsVoiceMapInitializer', { Promise, Set, Array, Boolean, String });
+        activeHarness = await loadTtsModule();
         let releaseFirst;
         let runs = 0;
         const initialize = jest.fn(async () => {
@@ -532,7 +630,7 @@ describe('TTS Conversation integration', () => {
                 await new Promise(resolve => { releaseFirst = resolve; });
             }
         });
-        const requestInit = createTtsVoiceMapInitializer(initialize);
+        const requestInit = activeHarness.ttsModule.createTtsVoiceMapInitializer(initialize);
 
         expect(requestInit.pending()).toBeNull();
         const first = requestInit(false, ['Alice']);
@@ -544,103 +642,190 @@ describe('TTS Conversation integration', () => {
         await first;
         expect(requestInit.pending()).toBeNull();
         expect(initialize).toHaveBeenCalledTimes(2);
+
+        const failingInit = activeHarness.ttsModule.createTtsVoiceMapInitializer(async () => {
+            throw new Error('init failed');
+        });
+        await expect(failingInit()).rejects.toThrow('init failed');
+        expect(failingInit.pending()).toBeNull();
     });
 
     test('processTtsQueue holds unmapped speakers while voice map init is pending, wakes on settle, and warns after the hold timeout', async () => {
-        let nowMs = 1000;
-        let resolveInit;
-        let pendingPromise = new Promise(resolve => { resolveInit = resolve; });
-        const scheduleTtsQueueWakeup = jest.fn();
-        const warn = jest.fn();
-        const voiceMap = { MappedChar: 'voice-mapped' };
-        const ttsJobQueue = [{ name: 'UnmappedChar', mes: 'Hello' }];
+        jest.useFakeTimers();
+        try {
+            const generateTts = jest.fn(async () => 'data:audio/wav;base64,');
+            const processText = jest.fn(async text => text);
+            const voices = [
+                { name: 'Voice Mapped', voice_id: 'voice-mapped', lang: 'en-US' },
+                { name: 'Voice Unmapped', voice_id: 'voice-unmapped', lang: 'en-US' },
+            ];
+            let nextVoiceFetch = null;
 
-        const context = createTtsContext({
-            Date: { now: () => nowMs },
-            WeakSet,
-            VOICE_MAP_HOLD_TIMEOUT: 10000,
-            voiceMapWakeupAttachedPromises: new WeakSet(),
-            currentTtsJob: null,
-            ttsJobQueue,
-            audioPaused: false,
-            voiceMap,
-            requestVoiceMapInitialization: { pending: () => pendingPromise },
-            hasVoiceMapForSpeaker: name => Boolean(voiceMap[name]),
-            scheduleTtsQueueWakeup,
-            console: { debug: jest.fn(), log: jest.fn(), warn, error: jest.fn() },
-            extension_settings: { tts: { multi_voice_enabled: false } },
-            DEFAULT_VOICE_MARKER: '[Default Voice]',
-            DISABLED_VOICE_MARKER: 'disabled',
-            processTtsJob: jest.fn(),
-            completeTtsJob: jest.fn(),
-            resetTtsPlayback: jest.fn(),
-            toastr: { error: jest.fn(), info: jest.fn() },
-        });
-        const processTtsQueue = evaluateInContext('processTtsQueue', context);
+            class PendingVoiceMapProvider {
+                constructor() {
+                    this.settings = {};
+                    this.settingsHtml = '';
+                }
+                async loadSettings(settings) { this.settings = settings || {}; }
+                async checkReady() {}
+                async fetchTtsVoiceObjects() {
+                    if (nextVoiceFetch) {
+                        const pending = nextVoiceFetch;
+                        nextVoiceFetch = null;
+                        return pending;
+                    }
+                    return voices;
+                }
+                async getVoice(name) {
+                    const match = voices.find(voice => voice.name === name);
+                    return match || { name, voice_id: name };
+                }
+                async processText(text) { return processText(text); }
+                async generateTts(text, voiceId, key, signal) { return generateTts(text, voiceId, key, signal); }
+            }
 
-        // Unmapped speaker stays queued while init is pending and attaches wakeup once.
-        await processTtsQueue();
-        expect(ttsJobQueue).toHaveLength(1);
-        expect(context.currentTtsJob).toBeNull();
-        await processTtsQueue();
-        expect(ttsJobQueue).toHaveLength(1);
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+            activeHarness = await loadTtsModule({
+                chatId: 'chat-1',
+                name1: 'MappedChar',
+                name2: 'InitialChar',
+                characters: [{ name: 'InitialChar' }, { name: 'UnmappedChar' }, { name: 'StillUnmapped' }],
+                chat: [],
+                ttsSettings: {
+                    enabled: true,
+                    auto_generation: true,
+                    currentProvider: 'HoldTest',
+                    HoldTest: {
+                        voiceMap: {
+                            '[Default Voice]': '',
+                            MappedChar: 'Voice Mapped',
+                            UnmappedChar: 'Voice Unmapped',
+                        },
+                    },
+                },
+            });
+            activeHarness.ttsModule.registerTtsProvider('HoldTest', PendingVoiceMapProvider);
+            await activeHarness.ttsModule.init();
+            await jest.advanceTimersByTimeAsync(0);
+            warnSpy.mockClear();
 
-        // Resolving init triggers scheduleTtsQueueWakeup exactly once.
-        resolveInit();
-        await pendingPromise;
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(scheduleTtsQueueWakeup).toHaveBeenCalledTimes(1);
+            let resolveFirstInit;
+            nextVoiceFetch = new Promise(resolve => { resolveFirstInit = resolve; });
+            activeHarness.state.chatId = 'chat-2';
+            activeHarness.state.name2 = 'UnmappedChar';
+            const firstInit = activeHarness.ttsModule.initVoiceMap();
+            await Promise.resolve();
 
-        // Mapped speaker is never held even while a new init is pending.
-        pendingPromise = new Promise(() => {});
-        ttsJobQueue.length = 0;
-        ttsJobQueue.push({ name: 'MappedChar', mes: 'Immediate', segmentType: 'dialogue', segmentText: 'Immediate' });
-        context.tts = jest.fn(async () => {});
-        context.accountStorage = { getItem: () => null, setItem: jest.fn() };
-        context.ttsProvider = { getVoice: jest.fn(async () => ({ voice_id: 'v1' })) };
-        await processTtsQueue();
-        expect(ttsJobQueue).toHaveLength(0);
-        expect(warn).not.toHaveBeenCalled();
+            activeHarness.state.chat = [{ name: 'UnmappedChar', mes: 'Hello', is_user: false }];
+            await activeHarness.eventSource.emit(activeHarness.event_types.CHARACTER_MESSAGE_RENDERED, 0);
+            await jest.advanceTimersByTimeAsync(2000);
+            expect(processText).not.toHaveBeenCalled();
+            expect(generateTts).not.toHaveBeenCalled();
+            expect(warnSpy).not.toHaveBeenCalled();
 
-        // After VOICE_MAP_HOLD_TIMEOUT elapses, an unmapped speaker proceeds with a warning.
-        context.currentTtsJob = null;
-        ttsJobQueue.push({ name: 'StillUnmapped', mes: 'Late', segmentType: 'dialogue', segmentText: 'Late' });
-        await processTtsQueue();
-        expect(ttsJobQueue).toHaveLength(1);
-        nowMs += 10000;
-        await processTtsQueue();
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('10000ms'));
-        expect(ttsJobQueue).toHaveLength(0);
+            resolveFirstInit(voices);
+            await firstInit;
+            // Advance less than UPDATE_INTERVAL so settlement itself must wake the queue instead of the polling timer.
+            await jest.advanceTimersByTimeAsync(50);
+            expect(generateTts).toHaveBeenCalledTimes(1);
+            expect(generateTts).toHaveBeenCalledWith('Hello', 'voice-unmapped', 'UnmappedChar', expect.any(AbortSignal));
+            expect(warnSpy).not.toHaveBeenCalled();
+
+            nextVoiceFetch = new Promise(() => {});
+            void activeHarness.ttsModule.initVoiceMap();
+            await Promise.resolve();
+
+            activeHarness.state.chat.push({ name: 'MappedChar', mes: 'Immediate', is_user: false });
+            await activeHarness.eventSource.emit(
+                activeHarness.event_types.CHARACTER_MESSAGE_RENDERED,
+                activeHarness.state.chat.length - 1,
+            );
+            await jest.advanceTimersByTimeAsync(50);
+            expect(generateTts).toHaveBeenCalledTimes(2);
+            expect(generateTts).toHaveBeenLastCalledWith('Immediate', 'voice-mapped', 'MappedChar', expect.any(AbortSignal));
+            expect(warnSpy).not.toHaveBeenCalled();
+
+            activeHarness.state.chat.push({ name: 'StillUnmapped', mes: 'Late', is_user: false });
+            await activeHarness.eventSource.emit(
+                activeHarness.event_types.CHARACTER_MESSAGE_RENDERED,
+                activeHarness.state.chat.length - 1,
+            );
+            await jest.advanceTimersByTimeAsync(0);
+            await jest.advanceTimersByTimeAsync(9999);
+            expect(warnSpy).not.toHaveBeenCalled();
+            expect(processText).not.toHaveBeenCalledWith('Late');
+
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('10000ms'));
+            expect(processText).toHaveBeenCalledWith('Late');
+        } finally {
+            activeHarness?.cleanup();
+            activeHarness = null;
+            jest.useRealTimers();
+        }
     });
 
     test('onChatChanged stops waiting for a hung initVoiceMap after VOICE_MAP_INIT_TIMEOUT and warns', async () => {
         jest.useFakeTimers();
         try {
-            const warn = jest.fn();
-            const context = createTtsContext({
-                Promise,
-                delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
-                console: { debug: jest.fn(), log: jest.fn(), warn, error: jest.fn() },
-                onGenerationEnded: jest.fn(async () => {}),
-                resetTtsPlayback: jest.fn(),
-                initVoiceMap: jest.fn(() => new Promise(() => {})),
-                lastMessage: 'previous',
-            });
-            context.VOICE_MAP_INIT_TIMEOUT = 3000;
-            evaluateInContext('waitForVoiceMapInit', context);
-            const onChatChanged = evaluateInContext('onChatChanged', context);
+            let hangVoiceFetch = false;
 
+            class HungVoiceProvider {
+                constructor() {
+                    this.settings = {};
+                    this.settingsHtml = '';
+                }
+                async loadSettings(settings) { this.settings = settings || {}; }
+                async checkReady() {}
+                async fetchTtsVoiceObjects() {
+                    if (hangVoiceFetch) {
+                        return new Promise(() => {});
+                    }
+                    return [{ name: 'Voice One', voice_id: 'voice-1', lang: 'en-US' }];
+                }
+                async getVoice(name) { return { name, voice_id: 'voice-1' }; }
+                async generateTts() { return 'data:audio/wav;base64,'; }
+            }
+
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+            activeHarness = await loadTtsModule({
+                ttsSettings: {
+                    enabled: true,
+                    auto_generation: true,
+                    currentProvider: 'HungTest',
+                    HungTest: {
+                        voiceMap: {
+                            '[Default Voice]': 'Voice One',
+                            Mona: 'Voice One',
+                        },
+                    },
+                },
+            });
+            activeHarness.ttsModule.registerTtsProvider('HungTest', HungVoiceProvider);
+            await activeHarness.ttsModule.init();
+            await jest.advanceTimersByTimeAsync(0);
+            warnSpy.mockClear();
+
+            hangVoiceFetch = true;
             let settled = false;
-            const run = onChatChanged().then(() => { settled = true; });
+            const run = activeHarness.eventSource
+                .emit(activeHarness.event_types.CHAT_CHANGED)
+                .then(() => { settled = true; });
+            await Promise.resolve();
+            await Promise.resolve();
+
             await jest.advanceTimersByTimeAsync(2999);
             expect(settled).toBe(false);
-            expect(warn).not.toHaveBeenCalled();
+            expect(warnSpy).not.toHaveBeenCalled();
+
             await jest.advanceTimersByTimeAsync(1);
             await run;
             expect(settled).toBe(true);
-            expect(warn).toHaveBeenCalledWith(expect.stringContaining('3000ms'));
-            expect(context.lastMessage).toBeNull();
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('3000ms'));
+            expect(activeHarness.cancelTtsPlay).toHaveBeenCalled();
         } finally {
+            activeHarness?.cleanup();
+            activeHarness = null;
             jest.useRealTimers();
         }
     });
@@ -649,64 +834,89 @@ describe('TTS Conversation integration', () => {
         jest.useFakeTimers();
         try {
             const narrated = [];
-            const context = createTtsContext({
-                Promise, Set, Array, Boolean, String, WeakSet,
-                Date,
-                delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
-                console: { debug: jest.fn(), log: jest.fn(), warn: jest.fn(), error: jest.fn() },
-                extension_settings: { tts: { multi_voice_enabled: false } },
-                DEFAULT_VOICE_MARKER: '[Default Voice]',
-                DISABLED_VOICE_MARKER: 'disabled',
-                voiceMap: { OldChar: 'voice-old' },
-                ttsJobQueue: [],
-                currentTtsJob: null,
-                audioPaused: false,
-                lastMessage: 'previous',
-                onGenerationEnded: jest.fn(async () => {}),
-                resetTtsPlayback: jest.fn(),
-                scheduleTtsQueueWakeup: jest.fn(),
-                toastr: { error: jest.fn(), info: jest.fn() },
-                accountStorage: { getItem: () => null, setItem: jest.fn() },
-                ttsProvider: { getVoice: jest.fn(async entry => ({ voice_id: entry })) },
-                tts: jest.fn(async (text, voiceId) => { narrated.push({ text, voiceId }); }),
-            });
-            context.VOICE_MAP_INIT_TIMEOUT = 3000;
-            context.VOICE_MAP_HOLD_TIMEOUT = 10000;
-            context.voiceMapWakeupAttachedPromises = new WeakSet();
-            for (const name of ['createTtsVoiceMapInitializer', 'resolveSpeakerVoiceMapEntry', 'hasVoiceMapForSpeaker', 'waitForVoiceMapInit', 'onChatChanged', 'processTtsQueue']) {
-                evaluateInContext(name, context);
-            }
-            let finishInit;
-            // The provider answers after 5 s: past the chat switch wait, inside the hold timeout.
-            const initialize = jest.fn(() => new Promise(resolve => {
-                finishInit = () => {
-                    context.voiceMap = { NewChar: 'voice-new' };
-                    resolve();
-                };
-            }));
-            context.requestVoiceMapInitialization = context.createTtsVoiceMapInitializer(initialize);
-            context.initVoiceMap = () => context.requestVoiceMapInitialization();
+            const voices = [
+                { name: 'Voice Old', voice_id: 'voice-old', lang: 'en-US' },
+                { name: 'Voice New', voice_id: 'voice-new', lang: 'en-US' },
+            ];
+            let nextVoiceFetch = null;
 
-            const switching = context.onChatChanged();
+            class SlowSwitchProvider {
+                constructor() {
+                    this.settings = {};
+                    this.settingsHtml = '';
+                }
+                async loadSettings(settings) { this.settings = settings || {}; }
+                async checkReady() {}
+                async fetchTtsVoiceObjects() {
+                    if (nextVoiceFetch) {
+                        const pending = nextVoiceFetch;
+                        nextVoiceFetch = null;
+                        return pending;
+                    }
+                    return voices;
+                }
+                async getVoice(name) {
+                    const match = voices.find(voice => voice.name === name);
+                    return match || { name, voice_id: name };
+                }
+                async generateTts(text, voiceId) {
+                    narrated.push({ text, voiceId });
+                    return 'data:audio/wav;base64,';
+                }
+            }
+
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+            activeHarness = await loadTtsModule({
+                chatId: 'chat-old',
+                name1: 'User',
+                name2: 'OldChar',
+                characters: [{ name: 'OldChar' }, { name: 'NewChar' }],
+                chat: [{ name: 'OldChar', mes: 'Previous', is_user: false }],
+                ttsSettings: {
+                    enabled: true,
+                    auto_generation: true,
+                    currentProvider: 'SwitchTest',
+                    SwitchTest: {
+                        voiceMap: {
+                            '[Default Voice]': '',
+                            OldChar: 'Voice Old',
+                            NewChar: 'Voice New',
+                        },
+                    },
+                },
+            });
+            activeHarness.ttsModule.registerTtsProvider('SwitchTest', SlowSwitchProvider);
+            await activeHarness.ttsModule.init();
+            await jest.advanceTimersByTimeAsync(0);
+            warnSpy.mockClear();
+
+            let resolveSwitchVoices;
+            nextVoiceFetch = new Promise(resolve => { resolveSwitchVoices = resolve; });
+            activeHarness.state.chatId = 'chat-new';
+            activeHarness.state.name2 = 'NewChar';
+            activeHarness.state.chat = [{ name: 'NewChar', mes: 'Hello', is_user: false }];
+
+            const switching = activeHarness.eventSource.emit(activeHarness.event_types.CHAT_CHANGED);
+            await Promise.resolve();
+            await Promise.resolve();
             await jest.advanceTimersByTimeAsync(3000);
             await switching;
-            expect(context.requestVoiceMapInitialization.pending()).not.toBeNull();
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('3000ms'));
 
-            // The first message of the new chat is queued while the old chat's voice map is still in place.
-            context.ttsJobQueue.push({ name: 'NewChar', mes: 'Hello', segmentType: 'dialogue', segmentText: 'Hello' });
-            await context.processTtsQueue();
-            expect(context.ttsJobQueue).toHaveLength(1);
+            await activeHarness.eventSource.emit(activeHarness.event_types.CHARACTER_MESSAGE_RENDERED, 0);
+            await jest.advanceTimersByTimeAsync(0);
             expect(narrated).toEqual([]);
 
             await jest.advanceTimersByTimeAsync(2000);
-            finishInit();
-            await jest.advanceTimersByTimeAsync(0);
-            expect(context.scheduleTtsQueueWakeup).toHaveBeenCalledTimes(1);
+            expect(narrated).toEqual([]);
 
-            await context.processTtsQueue();
-            expect(context.ttsJobQueue).toHaveLength(0);
+            resolveSwitchVoices(voices);
+            await jest.advanceTimersByTimeAsync(50);
             expect(narrated).toEqual([{ text: 'Hello', voiceId: 'voice-new' }]);
+            expect(warnSpy).toHaveBeenCalledTimes(1);
         } finally {
+            activeHarness?.cleanup();
+            activeHarness = null;
             jest.useRealTimers();
         }
     });
