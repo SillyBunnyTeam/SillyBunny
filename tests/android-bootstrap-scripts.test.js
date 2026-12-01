@@ -52,6 +52,28 @@ function runPrerequisites(args, androidApp) {
     });
 }
 
+describe('APK bootstrap release asset seeding contract', () => {
+    test('install.sh calls seed_release_assets non-fatally after cloning and before starting', () => {
+        const mainBody = extractShellFunction(installerSource, 'main');
+        const cloneAt = mainBody.indexOf('clone_install');
+        const macosNodeAt = mainBody.indexOf('install_macos_node', cloneAt);
+        const seedAt = mainBody.indexOf('seed_release_assets', macosNodeAt);
+        const startAt = mainBody.indexOf('start_install', seedAt);
+        expect(cloneAt).toBeGreaterThan(-1);
+        expect(macosNodeAt).toBeGreaterThan(cloneAt);
+        expect(seedAt).toBeGreaterThan(macosNodeAt);
+        expect(startAt).toBeGreaterThan(seedAt);
+
+        const seedBody = extractShellFunction(installerSource, 'seed_release_assets');
+        expect(seedBody).toContain('SILLYBUNNY_SKIP_RELEASE_ASSETS');
+        expect(seedBody).toContain('SILLYBUNNY_RELEASE_ASSET_BASE_URL');
+        expect(seedBody).toContain('is_official_repo');
+        expect(seedBody).toContain('scripts/seed-release-assets.js');
+        expect(seedBody).toContain('.release-assets-none');
+        expect(seedBody).toContain('--optional --repo "$install_dir" --tag "$release_tag" || true');
+    });
+});
+
 describePosix('APK prerequisites installer', () => {
     test.each([
         { args: [] },
@@ -453,5 +475,99 @@ describePosix('Android bootstrap against a bare fixture upstream', () => {
         expect(git(desktopTarget, 'tag', '-l')).toContain('v2.0.0');
         expect(existsSync(path.join(desktopTarget, 'docs', 'guide.md'))).toBe(true);
         expect(existsSync(path.join(desktopTarget, 'tests', 'sample.test.js'))).toBe(true);
+    });
+
+    test('seed_release_assets seeds release branch and pinned tags non-fatally while skipping staging, opt-out, and custom repos', () => {
+        const seed = path.join(workDir, 'seed-assets-src');
+        const bare = path.join(workDir, 'seed-assets-upstream.git');
+        const logFile = path.join(workDir, 'seed-invocations.log');
+        const fakeSeeder = [
+            'const fs = require("node:fs");',
+            'const logPath = process.env.TEST_SEED_LOG;',
+            'if (logPath) fs.appendFileSync(logPath, JSON.stringify(process.argv.slice(2)) + "\\n");',
+            'if (process.env.TEST_SEED_FAIL === "1") process.exit(23);',
+        ].join('\n');
+
+        writeFile(path.join(seed, 'package.json'), '{"name":"sillybunny","version":"2.4.0"}\n');
+        writeFile(path.join(seed, 'start.sh'), 'exit 0\n');
+        writeFile(path.join(seed, 'scripts', 'self-update.sh'), 'exit 0\n');
+        writeFile(path.join(seed, 'scripts', 'seed-release-assets.js'), `${fakeSeeder}\n`);
+        writeFile(path.join(seed, 'android', 'min-app-version'), '1\n');
+        git(workDir, 'init', '--quiet', '--initial-branch=release', seed);
+        git(seed, 'add', '-A');
+        git(seed, 'commit', '--quiet', '-m', 'release 2.4.0');
+        git(seed, 'tag', 'v2.4.0');
+        git(seed, 'checkout', '--quiet', '-b', 'staging');
+        writeFile(path.join(seed, 'package.json'), '{"name":"sillybunny","version":"2.5.0-dev"}\n');
+        git(seed, 'commit', '--quiet', '-am', 'staging dev');
+        git(seed, 'checkout', '--quiet', 'release');
+        git(workDir, 'clone', '--quiet', '--bare', seed, bare);
+        git(bare, 'config', 'uploadpack.allowFilter', 'true');
+
+        const readLog = () => (existsSync(logFile)
+            ? readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+            : []);
+        const resetLog = () => rmSync(logFile, { force: true });
+
+        // 1. Custom repo without SILLYBUNNY_RELEASE_ASSET_BASE_URL must not reach out for official release assets.
+        resetLog();
+        const customTarget = path.join(workDir, 'seed-custom-repo');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', customTarget, '--ref', 'release', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        // 2. Shallow --no-tags APK clone of release branch resolves v2.4.0 from package.json and invokes seeder.
+        resetLog();
+        const releaseTarget = path.join(workDir, 'seed-apk-release');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', releaseTarget, '--ref', 'release', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', releaseTarget, '--tag', 'v2.4.0']]);
+
+        // 3. Shallow --no-tags APK clone of a pinned tag resolves the tag from --ref even without local tag refs.
+        resetLog();
+        const tagTarget = path.join(workDir, 'seed-apk-tag');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', tagTarget, '--ref', 'v2.4.0', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', tagTarget, '--tag', 'v2.4.0']]);
+
+        // 4. Untagged staging branch skips seeding.
+        resetLog();
+        const stagingTarget = path.join(workDir, 'seed-apk-staging');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', stagingTarget, '--ref', 'staging', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        // 5. SILLYBUNNY_SKIP_RELEASE_ASSETS=1 disables seeding.
+        resetLog();
+        const skipTarget = path.join(workDir, 'seed-apk-skip');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', skipTarget, '--ref', 'release', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            SILLYBUNNY_SKIP_RELEASE_ASSETS: '1',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        // 6. Seeder failures stay non-fatal so first-run setup still succeeds and falls back to raw public/.
+        resetLog();
+        const failTarget = path.join(workDir, 'seed-apk-nonfatal');
+        expect(runInstaller(['--repo', `file://${bare}`, '--no-start', '--dir', failTarget, '--ref', 'release', '--use-node'], {
+            SILLYBUNNY_ANDROID_APP: '1',
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+            TEST_SEED_FAIL: '1',
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', failTarget, '--tag', 'v2.4.0']]);
     });
 });

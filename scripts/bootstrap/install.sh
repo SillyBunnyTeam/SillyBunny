@@ -440,6 +440,74 @@ clone_install() {
     fi
 }
 
+is_official_repo() {
+    local normalized="${repo%/}"
+    normalized="${normalized%.git}"
+    [[ "$normalized" == 'https://github.com/SillyBunnyTeam/SillyBunny' ]]
+}
+
+# Best-effort seeding of prebuilt dist/lib and dist/frontend from GitHub Release
+# tarballs during fresh installs (including Android APK first run and Repair).
+# Falls back silently to raw public/ when the ref has no release assets or the
+# network is unavailable.
+seed_release_assets() {
+    case "$(printf '%s' "${SILLYBUNNY_SKIP_RELEASE_ASSETS:-}" | tr '[:upper:]' '[:lower:]')" in
+        1|true|yes|on) return 0 ;;
+    esac
+
+    # Avoid hitting github.com when installing from a local fixture or third-party fork
+    # unless a custom release-asset base URL is explicitly configured.
+    if [[ -z "${SILLYBUNNY_RELEASE_ASSET_BASE_URL:-}" ]] && ! is_official_repo; then
+        return 0
+    fi
+
+    local seed_script="$install_dir/scripts/seed-release-assets.js"
+    [[ -f "$seed_script" ]] || return 0
+
+    local runtime_bin=''
+    if is_android_app || [[ "$runtime_override" == node ]]; then
+        if have_command node; then
+            runtime_bin='node'
+        elif have_command bun; then
+            runtime_bin='bun'
+        fi
+    elif have_command bun; then
+        runtime_bin='bun'
+    elif have_command node; then
+        runtime_bin='node'
+    fi
+    [[ -n "$runtime_bin" ]] || return 0
+
+    local release_tag=''
+    release_tag="$(git -C "$install_dir" describe --tags --exact-match HEAD 2>/dev/null || true)"
+    if [[ ! "$release_tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+        release_tag=''
+        local current_branch=''
+        current_branch="$(git -C "$install_dir" symbolic-ref --short -q HEAD 2>/dev/null || true)"
+        if [[ -z "$current_branch" && "$ref" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            # Shallow --no-tags clones of a release tag land on detached HEAD without local tags.
+            release_tag="$ref"
+        elif [[ "$current_branch" == 'release' && -f "$install_dir/package.json" ]]; then
+            local pkg_version=''
+            pkg_version="$("$runtime_bin" -e 'try{const v=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version||"";if(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v))process.stdout.write("v"+v);}catch{}' "$install_dir/package.json" 2>/dev/null || true)"
+            if [[ "$pkg_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                release_tag="$pkg_version"
+            fi
+        fi
+    fi
+    [[ -n "$release_tag" ]] || return 0
+
+    # seed-release-assets.js writes this file when the release publishes no tarballs.
+    local no_assets_tag=''
+    if [[ -f "$install_dir/dist/.release-assets-none" ]]; then
+        IFS= read -r no_assets_tag < "$install_dir/dist/.release-assets-none" || true
+        no_assets_tag="${no_assets_tag%$'\r'}"
+        [[ "$no_assets_tag" != "$release_tag" ]] || return 0
+    fi
+
+    "$runtime_bin" "$seed_script" --optional --repo "$install_dir" --tag "$release_tag" || true
+}
+
 update_install() {
     log "SillyBunny is already installed in $install_dir. Updating it instead of reinstalling."
     if (( ref_overridden )); then
@@ -632,6 +700,7 @@ main() {
     fi
 
     install_macos_node
+    seed_release_assets
 
     start_install
 }
