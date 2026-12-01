@@ -6,6 +6,7 @@ import { TextDecoder } from 'node:util';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
 import { fsyncDirectorySync } from './util.js';
+import { hasWindowsPathStatZeroDev, sameFileDev, sameFileIdentity } from './file-identity.js';
 
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -86,22 +87,33 @@ export function extractStatTuple(stats) {
 }
 
 /**
- * Returns true only when all 5 stat fields are non-zero and the timestamps do not look like those of a coarse volume
+ * Returns true only when all 5 stat fields are non-zero (or `dev === 0n` is explicitly tolerated
+ * for Windows libuv < 1.50 path-based stats) and the timestamps do not look like those of a coarse volume
  * (see `COARSE_TIMESTAMP_MODULO_NS`).
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} tuple
+ * @param {{ allowZeroDev?: boolean }} [options]
  * @returns {boolean}
  */
-export function isReliableStatTuple(tuple) {
+export function isReliableStatTuple(tuple, { allowZeroDev = false } = {}) {
     if (!tuple) {
         return false;
     }
-    if (tuple.dev === 0n || tuple.ino === 0n || tuple.size === 0n || tuple.mtimeNs === 0n || tuple.ctimeNs === 0n) {
+    if ((!allowZeroDev && tuple.dev === 0n) || tuple.ino === 0n || tuple.size === 0n || tuple.mtimeNs === 0n || tuple.ctimeNs === 0n) {
         return false;
     }
     if (tuple.mtimeNs % COARSE_TIMESTAMP_MODULO_NS === 0n && tuple.ctimeNs % COARSE_TIMESTAMP_MODULO_NS === 0n) {
         return false;
     }
     return true;
+}
+
+/**
+ * Runtime stat-tuple reliability check that tolerates Windows libuv < 1.50 path stats reporting `dev === 0n`.
+ * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} tuple
+ * @returns {boolean}
+ */
+export function isReliablePathStatTuple(tuple) {
+    return isReliableStatTuple(tuple, { allowZeroDev: hasWindowsPathStatZeroDev() });
 }
 
 /**
@@ -189,14 +201,15 @@ export function confirmFileContentSync(filePath, expectedSha256, expectedTuple =
 }
 
 /**
- * Compares two 5-field bigint stat tuples for exact equality.
+ * Compares two 5-field bigint stat tuples, tolerating `dev === 0n` on Windows libuv < 1.50
+ * and requiring exact equality on `ino`, `size`, `mtimeNs`, and `ctimeNs`.
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} left
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} right
  * @returns {boolean}
  */
 export function statTuplesEqual(left, right) {
     return Boolean(left && right)
-        && left.dev === right.dev
+        && sameFileDev(left.dev, right.dev)
         && left.ino === right.ino
         && left.size === right.size
         && left.mtimeNs === right.mtimeNs
@@ -223,7 +236,7 @@ export function isValidUtf8Buffer(buffer) {
 /**
  * Extracts a comparable stat tuple from `BigIntStats` (preferred, avoiding NTFS 64-bit `ino` precision loss)
  * or standard number-based `Stats` for ChatInfo caching.
- * Returns null when fields are missing/zero or appear to come from a coarse 1-second filesystem.
+ * Returns null when fields are missing/zero (except `dev === 0` on Windows libuv < 1.50) or appear to come from a coarse 1-second filesystem.
  * @param {import('node:fs').BigIntStats|import('node:fs').Stats|null|undefined} stats
  * @returns {{ dev: bigint|number, ino: bigint|number, size: bigint|number, mtimeNs: bigint|number, ctimeNs: bigint|number }|null}
  */
@@ -231,11 +244,12 @@ export function extractChatInfoStatTuple(stats) {
     if (!stats) {
         return null;
     }
+    const allowZeroDev = hasWindowsPathStatZeroDev();
     if (typeof stats.size === 'bigint') {
         const tuple = extractStatTuple(stats);
-        return isReliableStatTuple(tuple) ? tuple : null;
+        return isReliableStatTuple(tuple, { allowZeroDev }) ? tuple : null;
     }
-    if (typeof stats.dev !== 'number' || !Number.isFinite(stats.dev) || stats.dev === 0
+    if (typeof stats.dev !== 'number' || !Number.isFinite(stats.dev) || (!allowZeroDev && stats.dev === 0)
         || typeof stats.ino !== 'number' || !Number.isFinite(stats.ino) || stats.ino === 0
         || typeof stats.size !== 'number' || !Number.isFinite(stats.size) || stats.size <= 0
         || typeof stats.mtimeMs !== 'number' || !Number.isFinite(stats.mtimeMs) || stats.mtimeMs === 0
@@ -421,7 +435,7 @@ export class ChatStateCache {
             return null;
         }
         const tuple = extractStatTuple(stats);
-        if (!isReliableStatTuple(tuple)) {
+        if (!isReliablePathStatTuple(tuple)) {
             return null;
         }
         const entry = this.get(filePath);
@@ -452,7 +466,7 @@ export class ChatStateCache {
      */
     set(filePath, entryData) {
         const tuple = extractStatTuple(entryData);
-        if (!isReliableStatTuple(tuple)) {
+        if (!isReliablePathStatTuple(tuple)) {
             this.invalidate(filePath);
             return null;
         }
@@ -567,7 +581,7 @@ export class ChatInfoCache {
         if (!entry) {
             return null;
         }
-        if (entry.dev !== tuple.dev
+        if (!sameFileDev(entry.dev, tuple.dev)
             || entry.ino !== tuple.ino
             || entry.size !== tuple.size
             || entry.mtimeNs !== tuple.mtimeNs
@@ -969,9 +983,9 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
             const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
             const pathStats = fs.lstatSync(filePath, { bigint: true });
             const matchesExpectedIdentity = !expectedFileIdentity
-                || (descriptorStats.dev === expectedFileIdentity.dev && descriptorStats.ino === expectedFileIdentity.ino);
+                || sameFileIdentity(descriptorStats, expectedFileIdentity);
             if (!descriptorStats.isFile() || !pathStats.isFile()
-                || descriptorStats.dev !== pathStats.dev || descriptorStats.ino !== pathStats.ino
+                || !sameFileIdentity(descriptorStats, pathStats)
                 || !matchesExpectedIdentity) {
                 throw Object.assign(new Error(`Refused to overwrite a replaced file: ${filePath}`), { code: 'ESTALE' });
             }
@@ -981,7 +995,7 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
 
             const descriptorTuple = extractStatTuple(descriptorStats);
             const pathTuple = extractStatTuple(pathStats);
-            if (expectedStatTuple && isReliableStatTuple(expectedStatTuple)) {
+            if (expectedStatTuple && isReliablePathStatTuple(expectedStatTuple)) {
                 if (!statTuplesEqual(descriptorTuple, expectedStatTuple) || !statTuplesEqual(pathTuple, expectedStatTuple)) {
                     throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
                 }
@@ -1039,7 +1053,7 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
 
             const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
             const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-            if (finalDescriptorStats.dev !== finalPathStats.dev || finalDescriptorStats.ino !== finalPathStats.ino
+            if (!sameFileIdentity(finalDescriptorStats, finalPathStats)
                 || finalDescriptorStats.nlink !== 1n || finalPathStats.nlink !== 1n) {
                 throw Object.assign(new Error(`Refused to finish writing a replaced or hard-linked file: ${filePath}`), { code: 'ESTALE' });
             }
@@ -1091,7 +1105,7 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
  * @returns {{ linked: true, tuple: object|null, bumpedMtime: boolean } | { linked: false }}
  */
 export function tryHardLinkPreWriteBackupSync(sourceLatestPath, destinationBackupPath, expectedSourceTuple, newestExistingMtimeMs = null, expectedSourceSha256 = null) {
-    if (!sourceLatestPath || !expectedSourceTuple || !isReliableStatTuple(expectedSourceTuple)) {
+    if (!sourceLatestPath || !expectedSourceTuple || !isReliablePathStatTuple(expectedSourceTuple)) {
         return { linked: false };
     }
 

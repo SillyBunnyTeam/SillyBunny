@@ -1,6 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 pushd %~dp0
+REM SillyBunny: defer NODE_COMPILE_CACHE until its Windows NTFS ACL is checked so helper Node runs never load untrusted bytecode.
+set "SILLYBUNNY_REQUESTED_COMPILE_CACHE=!NODE_COMPILE_CACHE!"
+set "NODE_COMPILE_CACHE="
 
 set "PATH=%USERPROFILE%\.bun\bin;%ProgramFiles%\nodejs;%ProgramFiles(x86)%\nodejs;%APPDATA%\npm;%LocalAppData%\Volta\bin;%USERPROFILE%\scoop\shims;%ProgramFiles%\Git\cmd;%ProgramFiles(x86)%\Git\cmd;%LocalAppData%\Programs\Git\cmd;%LocalAppData%\SillyBunny\MinGit\cmd;%PATH%"
 set "_need_git=0"
@@ -241,15 +244,16 @@ if "!_warm_boot_hit!"=="1" (
             ) else (
                 echo Installing packages via npm ^(Node.js mode^)...
             )
+            REM SillyBunny: NODE_ENV=production makes npm omit devDependencies unless --include=dev is explicit.
             if exist package-lock.json (
                 if "!_dependency_profile!"=="node-development" (
-                    call npm ci --no-audit --no-fund --loglevel=error
+                    call npm ci --no-audit --no-fund --include=dev --loglevel=error
                 ) else (
                     call npm ci --no-audit --no-fund --omit=dev --loglevel=error
                 )
             ) else (
                 if "!_dependency_profile!"=="node-development" (
-                    call npm install --no-audit --no-fund --loglevel=error
+                    call npm install --no-audit --no-fund --include=dev --loglevel=error
                 ) else (
                     call npm install --no-audit --no-fund --omit=dev --loglevel=error
                 )
@@ -325,26 +329,32 @@ if "!_bun_smol!"=="1" if "!_server_runtime!"=="node" (
     echo [SillyBunny] For Bun with --smol, use Start-Bun.bat.
 )
 
-REM SillyBunny: enable Node V8 bytecode compile cache outside git-tracked paths.
-if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\.cache\sillybunny-v8"
+REM SillyBunny: disable delayed expansion while capturing the verified cache path so exclamation marks in paths stay literal.
+setlocal disabledelayedexpansion
+if "%_server_runtime%"=="node" (
+    call :configure_compile_cache
+) else (
+    set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
+)
 
 :server_loop
-if "!_server_runtime!"=="node" (
+if "%_server_runtime%"=="node" (
     node --no-warnings server.js %*
-) else if "!_bun_smol!"=="1" (
+) else if "%_bun_smol%"=="1" (
     REM Bun grows the JSC heap freely while RAM looks plentiful; --smol trades
     REM throughput for much more aggressive GC on memory-constrained hosts.
     bun --smol server.js %*
 ) else (
     bun server.js %*
 )
-set "_server_exit=!errorlevel!"
-if "!_server_exit!"=="75" (
+set "_server_exit=%errorlevel%"
+if "%_server_exit%"=="75" (
     echo.
     echo [SillyBunny] Restarting server...
     set SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH=1
     goto server_loop
 )
+endlocal
 
 :end
 pause
@@ -426,4 +436,17 @@ for %%P in ("package.json" "package-lock.json" "bun.lock" "default\config.yaml" 
     )
 )
 set "_boot_stamp=v1;!_dependency_profile!;!NODE_ENV!;!_head_state!!_files_state!"
+exit /b 0
+
+:configure_compile_cache
+if defined NODE_DISABLE_COMPILE_CACHE (
+    set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
+    exit /b 0
+)
+if exist "src\node-compile-cache.js" (
+    set "NODE_DISABLE_COMPILE_CACHE=1"
+    for /f "usebackq delims=" %%C in (`node "src\node-compile-cache.js" --print-dir`) do set "NODE_COMPILE_CACHE=%%C"
+    set "NODE_DISABLE_COMPILE_CACHE="
+)
+set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
 exit /b 0

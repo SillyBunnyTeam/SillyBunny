@@ -27,7 +27,7 @@ import {
     getEntryRawBuffer,
     getEntryRawText,
     getLatestBackupFileInfo,
-    isReliableStatTuple,
+    isReliablePathStatTuple,
     isStatTupleRacy,
     isValidUtf8Buffer,
     maybeInjectChatIoFault,
@@ -38,6 +38,8 @@ import {
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
 } from '../chat-io-fastpath.js';
+// SillyBunny: tolerate libuv < 1.50 Windows lstat dev === 0 when matching against fstat dev.
+import { sameFileIdentity } from '../file-identity.js';
 import {
     CHAT_HEADER_FIXED_UP_SYMBOL,
     CHAT_RAW_ROWS_SYMBOL,
@@ -558,7 +560,7 @@ function checkDuplicateChatBackup(directory, prefix, incomingNormalizedHash) {
     if (cached
         && cached.filePath === latestInfo.filePath
         && latestInfo.tuple
-        && isReliableStatTuple(latestInfo.tuple)
+        && isReliablePathStatTuple(latestInfo.tuple)
         && statTuplesEqual(latestInfo.tuple, cached.tuple)
         && !isStatTupleRacy(cached.tuple)) {
         return {
@@ -573,7 +575,7 @@ function checkDuplicateChatBackup(directory, prefix, incomingNormalizedHash) {
     }
 
     const latestNormalizedHash = computeNormalizedBackupHash(latestBackupData);
-    if (latestInfo.tuple && isReliableStatTuple(latestInfo.tuple)) {
+    if (latestInfo.tuple && isReliablePathStatTuple(latestInfo.tuple)) {
         backupDedupeCache.set(directory, prefix, {
             filePath: latestInfo.filePath,
             tuple: withValidationTime(latestInfo.tuple, validatedAtNs),
@@ -645,7 +647,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             tryWriteFileSync(backupFile, data);
         }
 
-        if (isRegularBackup && normalizedHash && writtenTuple && isReliableStatTuple(writtenTuple)) {
+        if (isRegularBackup && normalizedHash && writtenTuple && isReliablePathStatTuple(writtenTuple)) {
             backupDedupeCache.set(directory, prefix, {
                 filePath: backupFile,
                 tuple: writtenTuple,
@@ -748,7 +750,7 @@ function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options 
             }
         }
 
-        if (writtenTuple && isReliableStatTuple(writtenTuple)) {
+        if (writtenTuple && isReliablePathStatTuple(writtenTuple)) {
             backupDedupeCache.set(directory, prefix, {
                 filePath: backupFile,
                 tuple: writtenTuple,
@@ -1173,14 +1175,14 @@ function readChatFileSnapshot(filePath) {
 
         const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
         const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-        const pathChanged = finalPathStats.dev !== initialPathStats.dev || finalPathStats.ino !== initialPathStats.ino;
+        const pathChanged = !sameFileIdentity(finalPathStats, initialPathStats);
         const descriptorChanged = finalDescriptorStats.dev !== initialDescriptorStats.dev
             || finalDescriptorStats.ino !== initialDescriptorStats.ino
             || finalDescriptorStats.size !== initialDescriptorStats.size
             || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs
             || finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
         const regularPathChangedTarget = initialPathStats.isFile()
-            && (initialDescriptorStats.dev !== initialPathStats.dev || initialDescriptorStats.ino !== initialPathStats.ino);
+            && !sameFileIdentity(initialDescriptorStats, initialPathStats);
         if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength) {
             throw Object.assign(new Error(`Chat file changed while it was being read: ${filePath}`), { code: 'ESTALE' });
         }
@@ -1200,8 +1202,7 @@ function readChatFileSnapshot(filePath) {
 function assertChatFileSnapshotCurrent(filePath, expectedSnapshot) {
     const currentSnapshot = readChatFileSnapshot(filePath);
     if (!currentSnapshot
-        || currentSnapshot.pathStats.dev !== expectedSnapshot.pathStats.dev
-        || currentSnapshot.pathStats.ino !== expectedSnapshot.pathStats.ino
+        || !sameFileIdentity(currentSnapshot.pathStats, expectedSnapshot.pathStats)
         || currentSnapshot.hash !== expectedSnapshot.hash) {
         throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
     }
@@ -1679,10 +1680,14 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
             if (cachedEntry) {
                 preserveFileIdentity = pathStats.isFile() && pathStats.nlink === 1n;
                 replaceFileOnly = !preserveFileIdentity;
-                expectedFileIdentity = { dev: pathStats.dev, ino: pathStats.ino };
+                const resolvedDev = cachedEntry.dev || pathStats.dev;
+                expectedFileIdentity = { dev: resolvedDev, ino: pathStats.ino, birthtimeNs: pathStats.birthtimeNs };
                 expectedFileHash = cachedEntry.sha256;
                 currentSha256 = cachedEntry.sha256;
-                currentStatTuple = withValidationTime(extractStatTuple(pathStats), cachedEntry.validatedAtNs);
+                const pathTuple = extractStatTuple(pathStats);
+                currentStatTuple = pathTuple
+                    ? withValidationTime({ ...pathTuple, dev: resolvedDev }, cachedEntry.validatedAtNs)
+                    : null;
                 diskLines = cachedEntry.lines;
                 diskParsedHeader = cachedEntry.header;
                 diskValidated = true;
@@ -1743,11 +1748,16 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
     if (existingFile) {
         if (currentSnapshot) {
             const activeFileStats = currentSnapshot.pathStats;
-            const descriptorMatchesPath = currentSnapshot.descriptorStats.dev === activeFileStats.dev
-                && currentSnapshot.descriptorStats.ino === activeFileStats.ino;
+            const descriptorMatchesPath = activeFileStats.isFile()
+                && !activeFileStats.isSymbolicLink()
+                && sameFileIdentity(currentSnapshot.descriptorStats, activeFileStats);
             preserveFileIdentity = activeFileStats.isFile() && activeFileStats.nlink === 1n && descriptorMatchesPath;
             replaceFileOnly = !preserveFileIdentity;
-            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
+            expectedFileIdentity = {
+                dev: (descriptorMatchesPath && currentSnapshot.descriptorStats.dev) || activeFileStats.dev,
+                ino: activeFileStats.ino,
+                birthtimeNs: activeFileStats.birthtimeNs,
+            };
             expectedFileHash = currentSnapshot.hash;
             currentSha256 = currentSnapshot.hash;
             currentStatTuple = descriptorMatchesPath
@@ -1759,7 +1769,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
         } else if (!cachedEntry) {
             const activeFileStats = fs.lstatSync(filePath, { bigint: true });
             replaceFileOnly = true;
-            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
+            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino, birthtimeNs: activeFileStats.birthtimeNs };
         }
 
         // An existing chat that cannot be read can be neither checked nor backed up, so never overwrite it blind.
@@ -1986,7 +1996,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
 
     // SillyBunny: a tuple that an external same-size write could have left unchanged (see `isStatTupleRacy`) proves
     // nothing about the bytes on disk, so the checks below fall back to comparing content for it.
-    const settledStatTuple = (currentStatTuple && isReliableStatTuple(currentStatTuple) && !isStatTupleRacy(currentStatTuple))
+    const settledStatTuple = (currentStatTuple && isReliablePathStatTuple(currentStatTuple) && !isStatTupleRacy(currentStatTuple))
         ? currentStatTuple
         : null;
 
@@ -2059,7 +2069,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
         }
 
         chatInfoCache.invalidate(filePath);
-        if (postWriteStatTuple && isReliableStatTuple(postWriteStatTuple)) {
+        if (postWriteStatTuple && isReliablePathStatTuple(postWriteStatTuple)) {
             chatStateCache.set(filePath, {
                 ...postWriteStatTuple,
                 sha256: nextSha256,
@@ -2091,7 +2101,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                 latestEqualsActive: hasRecoverySnapshot || cachedEntry.latestEqualsActive,
                 normalizedBackupHash: persistedNormalizedBackupHash,
             });
-        } else if (currentStatTuple && isReliableStatTuple(currentStatTuple) && diskValidated && diskParsedHeader) {
+        } else if (currentStatTuple && isReliablePathStatTuple(currentStatTuple) && diskValidated && diskParsedHeader) {
             const isCanonical = diskSplit?.isCanonical === true;
             chatStateCache.set(filePath, {
                 ...currentStatTuple,
