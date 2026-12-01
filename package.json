@@ -153,6 +153,7 @@
         "changelog:merged-prs": "node scripts/update-changelog-merged-prs.js",
         "version:bump": "node scripts/bump-version.js",
         "version:check": "node scripts/bump-version.js --check",
+        "android:dev": "node scripts/android-dev-sync.js",
         "plugins:update": "bun plugins.js update",
         "plugins:install": "bun plugins.js install"
     },
