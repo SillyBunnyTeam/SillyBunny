@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -201,7 +202,7 @@ test.describe('the module of the sprite slot', () => {
     test('is not requested under the default chat style and is requested once after a switch to Echo', async ({ page }) => {
         const requests = [];
         page.on('request', request => {
-            if (new URL(request.url()).pathname === MODULE_PATH) requests.push(request.url());
+            if (matchesAssetPath(request.url(), MODULE_PATH)) requests.push(request.url());
         });
 
         await openChat(page, { chatDisplay: 0 });

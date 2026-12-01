@@ -22,6 +22,7 @@ const processSendQueue = jest.fn();
 const queueForcedConversationReply = jest.fn();
 const populateFileAttachment = jest.fn();
 const appendFileContent = jest.fn();
+const toastrWarning = jest.fn();
 
 await jest.unstable_mockModule('../public/script.js', () => ({
     get is_send_press() {
@@ -130,6 +131,8 @@ beforeEach(() => {
     input = document.getElementById(CHROME_IDS.input);
     sendButton = document.getElementById(CHROME_IDS.send);
     fileInput = document.getElementById(CHROME_IDS.fileInput);
+
+    window.toastr = { warning: toastrWarning };
 
     onlineStatus = 'Connected';
     currentAvatar = 'Nova.png';
@@ -246,5 +249,20 @@ describe('submitConversationInput concurrency and draft safety', () => {
         expect(appendFileContent).toHaveBeenCalledTimes(1);
         expect(promptContext).toContain('Attached file: notes.txt');
         expect(promptContext).toContain('Attached file text: Contents of notes.txt');
+    });
+
+    test('preserves draft and does not send when attachment upload fails even with draft text present', async () => {
+        const note = { name: 'notes.txt', type: 'text/plain', size: 12 };
+        attachFiles([note]);
+        input.value = 'Draft with failed file';
+        populateFileAttachment.mockResolvedValueOnce(undefined);
+
+        await submitConversationInput();
+
+        expect(toastrWarning).toHaveBeenCalledWith('No attachments were added. Try a different file.');
+        expect(appendConversationChatMessage).not.toHaveBeenCalled();
+        expect(sendQueue).toHaveLength(0);
+        expect(input.value).toBe('Draft with failed file');
+        expect(conversationState.conversationUploadActive).toBe(false);
     });
 });

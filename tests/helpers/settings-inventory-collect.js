@@ -30,7 +30,7 @@ export function installInventoryApi({ secretNames = [], saveDelay = 1000 } = {})
     const nativeSetTimeout = window.setTimeout;
     const nativeClearTimeout = window.clearTimeout;
     window.setTimeout = function (handler, delay, ...rest) {
-        if (delay !== saveDelay || typeof handler !== 'function' || !new Error().stack.includes('/scripts/utils.js')) {
+        if (delay !== saveDelay || typeof handler !== 'function' || !/\/scripts\/utils(?:-[0-9a-f]{12})?\.js/.test(new Error().stack || '')) {
             return nativeSetTimeout.call(this, handler, delay, ...rest);
         }
         const id = nativeSetTimeout.call(this, function (...args) {

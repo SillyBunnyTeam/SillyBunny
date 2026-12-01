@@ -6,6 +6,7 @@ import { WELCOME_COPY } from './helpers/copy-welcome.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { PINNED_ASSISTANT_ACCOUNT } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { copiedText, trackClipboard } from './helpers/browser-neutral.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
@@ -1715,7 +1716,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/scripts/sillybunny-about.js*', route => route.abort());
+                const aboutRoute = assetRouteRegex('/scripts/sillybunny-about.js');
+                await page.route(aboutRoute, route => route.abort());
 
                 await menuButton(page).click();
                 await page.getByRole('menuitem', { name: 'About SillyBunny', exact: true }).click();
@@ -1730,7 +1732,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await toast.locator('.toast-close-button').click();
                 await expect(toast).toHaveCount(0);
 
-                await page.unroute('**/scripts/sillybunny-about.js*');
+                await page.unroute(aboutRoute);
                 const host = await openFromMenu(page, 'About SillyBunny');
                 await expect(host).toHaveAccessibleName('About SillyBunny');
             });
@@ -1952,7 +1954,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 expect(text).toMatch(/Enabled extensions: \d+/);
 
                 await current.getByRole('button', { name: 'Copy', exact: true }).click();
-                await expect.poll(() => copiedText(page, browserName)).toBe(text);
+                await expect.poll(async () => (await copiedText(page, browserName)).replace(/\r\n/g, '\n')).toBe(text);
                 await expect(current.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
                 await expect(current.locator('.sr-only[aria-live="polite"]')).toHaveText('Copied');
                 await expect(current.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
@@ -2258,7 +2260,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/getting-started-window.js*', route => route.abort());
+                const gettingStartedRoute = assetRouteRegex('/scripts/sillybunny-home/getting-started-window.js');
+                await page.route(gettingStartedRoute, route => route.abort());
 
                 await homeTile(page, 'getting-started').click();
 
@@ -2266,7 +2269,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Getting Started window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/getting-started-window.js*');
+                await page.unroute(gettingStartedRoute);
                 const host = await openFromTile(page, 'getting-started');
                 await expect(host).toHaveAccessibleName('Getting Started');
             });
@@ -2446,7 +2449,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/bundled-extras-window.js*', route => route.abort());
+                const extrasRoute = assetRouteRegex('/scripts/sillybunny-home/bundled-extras-window.js');
+                await page.route(extrasRoute, route => route.abort());
 
                 await homeTile(page, 'extras').click();
 
@@ -2454,7 +2458,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Bundled Extras window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/bundled-extras-window.js*');
+                await page.unroute(extrasRoute);
                 await homeTile(page, 'extras').click();
                 await expect(hosts(page)).toHaveAccessibleName('Bundled Extras');
             });
@@ -2496,7 +2500,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/assistant-picker.js*', route => route.abort());
+                const pickerRoute = assetRouteRegex('/scripts/sillybunny-home/assistant-picker.js');
+                await page.route(pickerRoute, route => route.abort());
 
                 await chooseAssistant(page).click();
 
@@ -2504,7 +2509,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Choose Assistant window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/assistant-picker.js*');
+                await page.unroute(pickerRoute);
                 await chooseAssistant(page).click();
                 await expect(hosts(page)).toHaveAccessibleName('Choose Assistant');
             });

@@ -259,10 +259,15 @@ test.describe('The profile of a character', () => {
 
     test('Edit Talkativeness in the Character opens the editor at the slider of the card', async ({ page }) => {
         const { avatars } = await openDetailsApp(page);
+        const expectedTalkativeness = await page.evaluate(async (avatar) => {
+            const { getTalkativeness } = await import('/scripts/sillybunny-conversation/talkativeness.js');
+            return getTalkativeness(avatar).toFixed(2);
+        }, avatars[0]);
+        expect(expectedTalkativeness).toMatch(/^(?:0\.\d{2}|1\.00)$/);
         const { conversationId } = await seedAndOpen(page, { avatar: avatars[0] });
         await openDetails(page, conversationId, { page: 'profile', avatar: avatars[0] });
 
-        await expect(shownPage(page).locator('[data-sb-editor-field="character-talkativeness"]')).toContainText('0.50');
+        await expect(shownPage(page).locator('[data-sb-editor-field="character-talkativeness"]')).toContainText(expectedTalkativeness);
         await shownPage(page).getByRole('button', { name: 'Edit Talkativeness in the Character' }).click();
         await expect(page.locator(DETAILS_HOST)).toHaveCount(0);
         await expect(page.locator('#talkativeness_slider')).toBeVisible({ timeout: 15_000 });

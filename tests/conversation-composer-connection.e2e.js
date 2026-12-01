@@ -3,6 +3,7 @@ import { resetConversations, seedConversation, uniquePersona } from './helpers/c
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { toastWithText } from './helpers/toasts.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -142,14 +143,16 @@ for (const width of [390, 1440]) {
         test.setTimeout(60000);
         await page.setViewportSize({ width, height: 900 });
         await openConversation(page, baseURL);
-        await page.route('**/scripts/sillybunny-conversation/chats.js', route => route.fulfill({
-            contentType: 'application/javascript',
-            body: `export function populateFileAttachment() {
-                return new Promise((resolve, reject) => {
-                    window.rejectConversationAttachment = () => reject(new Error('Attachment upload failed'));
-                });
-            }`,
-        }));
+        let releaseUpload;
+        let uploadStarted = false;
+        const uploadHeld = new Promise(resolve => {
+            releaseUpload = resolve;
+        });
+        await page.route('**/api/files/upload', async route => {
+            uploadStarted = true;
+            await uploadHeld;
+            return route.fulfill({ status: 500, contentType: 'text/plain', body: 'Attachment upload failed' });
+        });
 
         const input = page.locator('#sb_conversation_input');
         const send = page.locator('#sb_conversation_send');
@@ -161,9 +164,9 @@ for (const width of [390, 1440]) {
             const { setOnlineStatus } = await import('/script.js');
             const { submitConversationInput } = await import('/scripts/sillybunny-conversation/attachments.js');
             setOnlineStatus('Connected');
-            window.conversationAttachmentSubmission = submitConversationInput().catch(error => error.message);
+            window.conversationAttachmentSubmission = submitConversationInput();
         });
-        await expect.poll(() => page.evaluate(() => typeof window.rejectConversationAttachment)).toBe('function');
+        await expect.poll(() => uploadStarted).toBe(true);
         await expect(send).toBeDisabled();
 
         await page.evaluate(async () => {
@@ -174,13 +177,63 @@ for (const width of [390, 1440]) {
         });
         await expect(send).toBeDisabled();
         await expect(input).toHaveAttribute('placeholder', 'Not connected to API!');
-        expect(await page.evaluate(async () => {
-            window.rejectConversationAttachment();
-            return await window.conversationAttachmentSubmission;
-        })).toBe('Attachment upload failed');
+        releaseUpload();
+        await page.evaluate(async () => {
+            await window.conversationAttachmentSubmission;
+        });
 
         await expect(send).toBeDisabled();
         await expect(input).toHaveValue('Draft with an attachment');
         await expect(page.locator('.sb-conversation-message-text').filter({ hasText: 'Draft with an attachment' })).toHaveCount(0);
+        await expect(page.locator('#toast-container [data-sb-connection-notice="not-connected"]')).toHaveCount(1);
+        await expect(toastWithText(page, 'No attachments were added.')).toHaveCount(0);
+    });
+
+    test(`Conversation Send stays disabled and preserves draft when disconnected during a succeeding upload at ${width}px`, async ({ page, baseURL }) => {
+        test.setTimeout(60000);
+        await page.setViewportSize({ width, height: 900 });
+        await openConversation(page, baseURL);
+        let releaseUpload;
+        let uploadStarted = false;
+        const uploadHeld = new Promise(resolve => {
+            releaseUpload = resolve;
+        });
+        await page.route('**/api/files/upload', async route => {
+            uploadStarted = true;
+            await uploadHeld;
+            return route.fulfill({ status: 200, json: { path: '/user/files/draft.txt' } });
+        });
+
+        const input = page.locator('#sb_conversation_input');
+        const send = page.locator('#sb_conversation_send');
+        await input.fill('Draft with a slow upload');
+        await page.locator('#sb_conversation_file_input').setInputFiles({
+            name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent attachment'),
+        });
+        await page.evaluate(async () => {
+            const { setOnlineStatus } = await import('/script.js');
+            const { submitConversationInput } = await import('/scripts/sillybunny-conversation/attachments.js');
+            setOnlineStatus('Connected');
+            window.conversationAttachmentSubmission = submitConversationInput();
+        });
+        await expect.poll(() => uploadStarted).toBe(true);
+        await expect(send).toBeDisabled();
+
+        await page.evaluate(async () => {
+            const { setOnlineStatus } = await import('/script.js');
+            const { flushConversationRenders } = await import('/scripts/sillybunny-conversation/render-scheduler.js');
+            setOnlineStatus('no_connection');
+            flushConversationRenders();
+        });
+        await expect(send).toBeDisabled();
+        releaseUpload();
+        await page.evaluate(async () => {
+            await window.conversationAttachmentSubmission;
+        });
+
+        await expect(send).toBeDisabled();
+        await expect(input).toHaveValue('Draft with a slow upload');
+        await expect(page.locator('.sb-conversation-message-text').filter({ hasText: 'Draft with a slow upload' })).toHaveCount(0);
+        await expect(page.locator('#toast-container [data-sb-connection-notice="not-connected"]')).toHaveCount(1);
     });
 }

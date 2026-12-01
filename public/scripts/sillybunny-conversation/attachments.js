@@ -302,6 +302,10 @@ export async function submitConversationInput() {
         if (!await ensureConversationChatLoaded(avatar, { chatId, groupId, personaId })) {
             return;
         }
+        if (online_status === 'no_connection') {
+            notifyNotConnected();
+            return;
+        }
         const settings = getSettings(avatar, { groupId, personaId });
 
         if (!text && !pendingFiles.length) {
@@ -331,12 +335,20 @@ export async function submitConversationInput() {
                 extra: buildConversationUserMessageExtra(),
             };
             await populateConversationUserAttachments(messageInput);
+            if (online_status === 'no_connection') {
+                notifyNotConnected();
+                return;
+            }
             const attachmentContext = await buildConversationAttachmentPromptContext(messageInput, text);
             if (attachmentContext) {
                 attachmentContextParts.push(attachmentContext);
             }
-            if (!String(messageInput.mes || '').trim() && !getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
+            if (!getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
                 toastr.warning('No attachments were added. Try a different file.');
+                return;
+            }
+            if (online_status === 'no_connection') {
+                notifyNotConnected();
                 return;
             }
 
@@ -350,6 +362,10 @@ export async function submitConversationInput() {
                 triggerMessages.push(message);
             }
         } else {
+            if (online_status === 'no_connection') {
+                notifyNotConnected();
+                return;
+            }
             const replyTarget = consumeConversationReplyTarget(avatar, { chatId, groupId, personaId });
             let includeReplyTarget = true;
             for (const messageText of splitChatroomMessages(text)) {

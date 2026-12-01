@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
+import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR } from './helpers/toasts.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -49,7 +50,7 @@ async function openConversation(page, baseURL, { messages, chooser = false } = {
         if (url.origin !== origin) {
             return route.abort();
         }
-        if (url.pathname.endsWith('/sillybunny-conversation/emoji/emoji-chooser.js') && chooser) {
+        if (matchesAssetPath(url.pathname, '/scripts/sillybunny-conversation/emoji/emoji-chooser.js') && chooser) {
             return route.fulfill({ contentType: 'text/javascript', body: FAKE_CHOOSER });
         }
         if (url.pathname === '/api/extensions/discover') {
@@ -396,6 +397,7 @@ test.describe('with a pointer', () => {
         await message.locator(TOOLBAR_REACTION).nth(2).click();
         await expect(popover).toBeVisible();
         await popover.locator('.sb-emoji-search-entry').fill('party popper');
+        await expect(popover.getByRole('option', { name: 'party popper', exact: true })).toBeVisible();
         await page.keyboard.press('Enter');
 
         await expect(popover).toBeHidden();

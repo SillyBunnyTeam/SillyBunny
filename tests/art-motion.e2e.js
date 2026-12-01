@@ -3,6 +3,7 @@ import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 import { LAYER_EDGE_BIAS_CSS_PX } from '../public/scripts/sillybunny-home/pixel-art.js';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 /*
@@ -348,13 +349,22 @@ async function openHomeWithMovingHero(page, { scene = HERO_SCENE, moving: extra 
     await page.clock.setFixedTime(new Date(2026, 9, 30, 12, 0));
     await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/scripts/sillybunny-home/art-sources.js*', async (route) => {
-        const response = await route.fetch();
-        const source = await response.text();
+    await page.route(assetRouteRegex('/scripts/sillybunny-home/art-sources.js'), async (route) => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.has('sb_orig')) {
+            return route.continue();
+        }
+        url.searchParams.set('sb_orig', '1');
         const table = JSON.stringify({ 'hero-duo': 'hero-duo--breath.json', ...extra });
-        const moving = source.replace(/const PIXEL_MOTION = Object\.freeze\(\{[^}]*\}\);/, `const PIXEL_MOTION = Object.freeze(${table});`);
-        if (moving === source) throw new Error('The table of moving art is not where the test expects it.');
-        await route.fulfill({ response, body: moving });
+        const origSpec = JSON.stringify(`${url.pathname}${url.search}`);
+        return route.fulfill({
+            contentType: 'application/javascript; charset=utf-8',
+            body: [
+                `export { ART_VERSION, getHeroCentre, getPixelArt, listPixelArtIds, pictureUrl } from ${origSpec};`,
+                `const OVERRIDE_PIXEL_MOTION = Object.freeze(${table});`,
+                'export function getPixelMotionFile(id) { return OVERRIDE_PIXEL_MOTION[id] ?? null; }',
+            ].join('\n'),
+        });
     });
     await page.route('**/img/sillybunny/*--*', (route) => {
         const file = new URL(route.request().url()).pathname.split('/').pop();
