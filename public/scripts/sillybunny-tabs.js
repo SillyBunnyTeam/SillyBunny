@@ -7024,7 +7024,7 @@ function buildUniversalSearchRow() {
                 event.preventDefault();
                 clearUniversalSearch({ blur: true });
             }
-        });
+        }, true);
         sbState.universalSearch.dismissBound = true;
     }
 
