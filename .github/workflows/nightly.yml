@@ -1,15 +1,30 @@
 name: 🌙 Nightly CI
 
-# Scheduled workflows only run from the default branch (release), but every run tests staging.
-# A passing run sets the `nightly` commit status on the staging SHA, so unchanged nights are skipped.
+# Scheduled workflows only run from the default branch (release), but every scheduled run tests staging.
+# A passing run of staging sets the `nightly` commit status on its SHA, so unchanged nights are skipped.
+# A manual run from a branch other than the default one can test that branch with `test-dispatch-branch`; it then
+# writes no status and opens no issue.
+#
+# No checkout takes its ref from an expression. A job checks out either the workflow's own commit (self mode) or
+# `refs/heads/staging`, and then pins the checkout to the SHA that the gate resolved after proving that SHA is on
+# staging. Scheduled and dispatched runs write the default branch's cache scope, and CodeQL flags code that runs from a
+# revision picked by an expression in such a run (actions/cache-poisoning/poisonable-step).
 
 on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
+      test-dispatch-branch:
+        description: Run against the commit of the branch this workflow was dispatched from, to test workflow changes before they merge (no commit status, no issue; refused on the default branch)
+        type: boolean
+        default: false
       force:
         description: Run even if this staging SHA already passed
+        type: boolean
+        default: false
+      coverage:
+        description: Also run the Chromium suite with client coverage and report it (not part of the result)
         type: boolean
         default: false
 
@@ -27,27 +42,60 @@ env:
 
 jobs:
   gate:
-    name: 🌙 Resolve staging SHA
+    name: 🌙 Resolve commit
     runs-on: ubuntu-latest
     permissions:
       contents: read
       statuses: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
+      mode: ${{ steps.resolve.outputs.mode }}
       run: ${{ steps.resolve.outputs.run }}
+      publish: ${{ steps.resolve.outputs.publish }}
 
     steps:
-      - name: Check for an earlier passing run
+      - name: Resolve the commit and check for an earlier passing run
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SELF_SHA: ${{ github.sha }}
+          TEST_DISPATCH_BRANCH: ${{ inputs.test-dispatch-branch || false }}
           FORCE: ${{ inputs.force || false }}
         run: |
           set -euo pipefail
-          sha=$(gh api "repos/$REPOSITORY/commits/staging" --jq .sha)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          state=$(gh api "repos/$REPOSITORY/commits/$sha/statuses" --jq "[.[] | select(.context == \"$NIGHTLY_STATUS_CONTEXT\")][0].state // \"\"")
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$TEST_DISPATCH_BRANCH" = "true" ]; then
+            if [ "$DISPATCH_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "test-dispatch-branch needs a dispatch from a branch other than $DEFAULT_BRANCH; a run on $DEFAULT_BRANCH tests staging." >&2
+              exit 1
+            fi
+            if ! grep -Eq '^[0-9a-f]{40}$' <<< "$SELF_SHA"; then
+              echo "Unexpected commit SHA for $DISPATCH_REF: $SELF_SHA" >&2
+              exit 1
+            fi
+            echo "Testing $DISPATCH_REF @ $SELF_SHA; no status or issue is written for it."
+            {
+              echo "mode=self"
+              echo "sha=$SELF_SHA"
+              echo "publish=false"
+              echo "run=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$(gh api "repos/$REPOSITORY/git/ref/heads/staging" --jq .object.sha)
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$sha"; then
+            echo "Unexpected commit SHA for staging: $sha" >&2
+            exit 1
+          fi
+          {
+            echo "mode=staging"
+            echo "sha=$sha"
+            echo "publish=true"
+          } >> "$GITHUB_OUTPUT"
+          state=$(gh api "repos/$REPOSITORY/commits/$sha/status" --jq "[.statuses[] | select(.context == \"$NIGHTLY_STATUS_CONTEXT\")][0].state // \"\"")
           if [ "$FORCE" != "true" ] && [ "$state" = "success" ]; then
             echo "staging $sha already passed nightly; skipping."
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -56,21 +104,44 @@ jobs:
           fi
 
   checks:
-    name: 🌙 Lint, tests, budgets, boot smoke and e2e
+    name: 🌙 Lint, unit tests, budgets and runtime parity
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       CI: 'true'
-      PLAYWRIGHT_HTML_OPEN: never
-      SILLYBUNNY_TEST_BASE_URL: http://127.0.0.1:4444
 
     steps:
-      - name: Checkout staging
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -84,7 +155,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.4.4
 
       - name: Install root dependencies
         run: npm ci --ignore-scripts
@@ -113,52 +184,11 @@ jobs:
       - name: Initialize server state
         run: npm run init
 
-      - name: Node boot smoke
-        # Scoped to the boot steps: unit tests assert these launcher flags are unset.
-        env:
-          SILLYBUNNY_LAUNCHER: '1'
-          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/node-boot.log"
-          node server.js --browserLaunchEnabled=false > "$log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          deadline=$((SECONDS + 120))
-          until curl --fail --silent --max-time 2 "$SILLYBUNNY_TEST_BASE_URL/" > /dev/null; do
-            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
-              echo 'Node server did not become ready.' >&2
-              cat "$log" >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          echo 'Node server is up.'
+      - name: Node runtime parity checks
+        run: node tests/runtime-parity.js --runtime node --log-file "$RUNNER_TEMP/node-parity-server.log"
 
-      - name: Install Chromium
-        working-directory: tests
-        run: npx --no-install playwright install --with-deps chromium
-
-      - name: Bun boot smoke and e2e
-        env:
-          SILLYBUNNY_LAUNCHER: '1'
-          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/sillybunny-server.log"
-          bun server.js --browserLaunchEnabled=false > "$log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          deadline=$((SECONDS + 120))
-          until curl --fail --silent --max-time 2 "$SILLYBUNNY_TEST_BASE_URL/" > /dev/null; do
-            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
-              echo 'Bun server did not become ready.' >&2
-              cat "$log" >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          npm run test:e2e --prefix tests -- --workers=1 --reporter=line,html
+      - name: Bun runtime parity checks
+        run: bun tests/runtime-parity.js --runtime bun --log-file "$RUNNER_TEMP/bun-parity-server.log"
 
       - name: Upload failure diagnostics
         # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.
@@ -167,8 +197,516 @@ jobs:
         with:
           name: nightly-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/node-boot.log
+            ${{ runner.temp }}/node-parity-server.log
+            ${{ runner.temp }}/bun-parity-server.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-smoke:
+    name: 🌙 E2E smoke ${{ matrix.leg }}
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The PR smoke check runs Bun servers with per-worker accounts; these legs cover the other server modes.
+          - leg: node-server
+            runtime: node
+            isolate: '1'
+          - leg: single-user
+            runtime: bun
+            isolate: '0'
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+
+    steps:
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
+      - name: Install Chromium
+        working-directory: tests
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Initialize server state
+        run: npm run init
+
+      - name: Run Chromium E2E smoke suite
+        env:
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          SILLYBUNNY_TEST_SERVER_RUNTIME: ${{ matrix.runtime }}
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: ${{ matrix.isolate }}
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
+        run: npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html,json
+
+      - name: Report flaky and failed tests
+        id: flaky
+        if: always()
+        env:
+          LABEL: E2E smoke ${{ matrix.leg }}
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-report.json" --label "$LABEL" --list-out "$RUNNER_TEMP/flaky-tests.txt"
+
+      - name: Upload the flaky test list
+        if: always() && steps.flaky.outputs.flaky_count > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-smoke-flaky-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-tests.txt
+          retention-days: 1
+
+      - name: Print server log on failure
+        # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.
+        if: failure() || cancelled()
+        run: |
+          if [ -f "$RUNNER_TEMP/sillybunny-server.log" ]; then
+            cat "$RUNNER_TEMP/sillybunny-server.log"
+          fi
+
+      - name: Upload failure diagnostics
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-smoke-${{ matrix.leg }}-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
             ${{ runner.temp }}/sillybunny-server.log
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-chromium:
+    name: 🌙 Chromium E2E
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-chromium-shards.yml
+    with:
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
+      shards: 12
+      timeout-minutes: 60
+      artifact-prefix: nightly-chromium
+
+  # Client coverage serves raw scripts and is only a reach report, so it runs on request and never decides the result.
+  e2e-chromium-coverage:
+    name: 🌙 Chromium coverage E2E
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && github.event_name == 'workflow_dispatch' && inputs.coverage
+    uses: ./.github/workflows/e2e-chromium-shards.yml
+    with:
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
+      shards: 16
+      timeout-minutes: 60
+      coverage: true
+      # Not under the nightly- prefix, so the report job's flaky-list pattern never counts this reach-only run.
+      artifact-prefix: cov-nightly
+
+  e2e-coverage-report:
+    name: 🌙 E2E client coverage report
+    needs: [gate, e2e-chromium-coverage]
+    if: always() && needs.gate.outputs.run == 'true' && github.event_name == 'workflow_dispatch' && inputs.coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Download raw e2e client coverage shards
+        # The pattern has no run attempt, so shards that passed on attempt 1 still count when failed shards are re-run.
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cov-nightly-coverage-raw-shard-*
+          path: ${{ runner.temp }}/e2e-coverage-shards
+          merge-multiple: false
+
+      - name: Report e2e client module coverage
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/e2e-coverage-shards
+          MERGED_DIR: ${{ runner.temp }}/e2e-coverage-raw
+        run: |
+          set -euo pipefail
+          mkdir -p "$MERGED_DIR"
+          if [ -d "$SHARDS_DIR" ]; then
+            shard_index=0
+            while IFS= read -r -d '' file; do
+              shard_index=$((shard_index + 1))
+              cp "$file" "$MERGED_DIR/shard-${shard_index}-$(basename "$file")"
+            done < <(find "$SHARDS_DIR" -type f -name '*.json' -print0 | sort -z)
+          fi
+          if [ -n "$(ls -A "$MERGED_DIR" 2>/dev/null)" ]; then
+            node scripts/report-e2e-client-coverage.js \
+              --dir "$MERGED_DIR" \
+              --json-out "$RUNNER_TEMP/e2e-client-coverage/report.json" \
+              --markdown-out "$RUNNER_TEMP/e2e-client-coverage/report.md"
+          else
+            echo 'No e2e client coverage files were produced.'
+          fi
+
+      - name: Upload e2e client coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-e2e-client-coverage-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-client-coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-browsers:
+    name: 🌙 E2E ${{ matrix.browser }} shard ${{ matrix.shard }}
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+        # Keep in step with BROWSER_SHARDS below.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    # Firefox stays non-blocking until maintainers triage its first nightly run; the report job lists its failures.
+    continue-on-error: ${{ matrix.browser == 'firefox' }}
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+      BROWSER_SHARDS: '9'
+
+    steps:
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
+      - name: Install browser
+        working-directory: tests
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npx --no-install playwright install --with-deps "$BROWSER"
+
+      - name: Initialize server state
+        run: npm run init
+
+      - name: Run browser e2e shard
+        # SIGINT ends the run below the job timeout, so Playwright still writes its reports where a job-level
+        # cancellation would lose them. Playwright runs directly, because the npm script of each browser chains both
+        # projects and would hand the project selection to its last command only.
+        working-directory: tests
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SHARD: ${{ matrix.shard }}
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
+        run: timeout --signal=SIGINT --kill-after=2m 35m npx --no-install playwright test --config "playwright.$BROWSER.config.js" --project "$BROWSER" --shard="$SHARD/$BROWSER_SHARDS" --workers=2 --reporter=line,html,json
+
+      - name: Run frame-timing specs
+        # Frame-timing assertions need the CPU to themselves, so these specs have their own project on one worker.
+        # A project's worker limit does not keep other projects' workers away, so this runs after the shards' step in
+        # its own invocation, once per browser. It has its own result folders, because a run clears the earlier ones.
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        working-directory: tests
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          SILLYBUNNY_TEST_SERVER_RUNTIME: bun
+          SILLYBUNNY_TEST_SERVERS: '1'
+          SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
+          SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-timing-server.log
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-timing-report.json
+          PLAYWRIGHT_HTML_REPORT: ${{ runner.temp }}/playwright-timing-report
+        run: timeout --signal=SIGINT --kill-after=2m 10m npx --no-install playwright test --config "playwright.$BROWSER.config.js" --project "$BROWSER-timing" --workers=1 --output "$RUNNER_TEMP/timing-results" --reporter=line,html,json
+
+      - name: Report flaky and failed tests
+        id: flaky
+        if: always()
+        env:
+          LABEL: E2E ${{ matrix.browser }} shard ${{ matrix.shard }}
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-report.json" --label "$LABEL" --list-out "$RUNNER_TEMP/flaky-tests.txt"
+
+      - name: Upload the flaky test list
+        if: always() && steps.flaky.outputs.flaky_count > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-${{ matrix.browser }}-flaky-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-tests.txt
+          retention-days: 1
+
+      - name: Report flaky and failed frame-timing tests
+        id: flaky_timing
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          LABEL: E2E ${{ matrix.browser }} frame-timing specs
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-timing-report.json" --label "$LABEL" --list-out "$RUNNER_TEMP/flaky-timing-tests.txt"
+
+      - name: Upload the frame-timing flaky test list
+        if: ${{ !cancelled() && matrix.shard == 1 && steps.flaky_timing.outputs.flaky_count > 0 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-${{ matrix.browser }}-flaky-timing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-timing-tests.txt
+          retention-days: 1
+
+      - name: Print server log on failure
+        # A job-level timeout cancels the job, where `failure()` is false; without this the log is lost.
+        if: failure() || cancelled()
+        run: |
+          if [ -f "$RUNNER_TEMP/sillybunny-server.log" ]; then
+            cat "$RUNNER_TEMP/sillybunny-server.log"
+          fi
+
+      - name: Upload failure diagnostics
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-${{ matrix.browser }}-shard-${{ matrix.shard }}-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sillybunny-server.log
+            ${{ runner.temp }}/sillybunny-timing-server.log
+            ${{ runner.temp }}/playwright-timing-report/
+            ${{ runner.temp }}/timing-results/
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-foundation:
+    name: 🌙 Foundation E2E (Chromium & WebKit) shard ${{ matrix.shard }}
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with FOUNDATION_SHARDS below. Each job starts its own server, on a fixed port.
+        shard: [1, 2, 3]
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+      FOUNDATION_SHARDS: '3'
+
+    steps:
+      - name: Checkout the dispatched commit
+        if: needs.gate.outputs.mode == 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout staging
+        if: needs.gate.outputs.mode != 'self'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/staging
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin checkout to resolved staging commit
+        if: needs.gate.outputs.mode != 'self'
+        env:
+          TARGET_COMMIT: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eq '^[0-9a-f]{40}$' <<< "$TARGET_COMMIT"; then
+            echo "Invalid staging commit SHA: $TARGET_COMMIT" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TARGET_COMMIT" HEAD; then
+            echo "Resolved commit $TARGET_COMMIT is not an ancestor of staging ($(git rev-parse HEAD))." >&2
+            exit 1
+          fi
+          git checkout --quiet --detach "$TARGET_COMMIT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install test dependencies
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+        run: npm ci --ignore-scripts --prefix tests
+
+      - name: Install Chromium and WebKit
+        working-directory: tests
+        run: npx --no-install playwright install --with-deps chromium webkit
+
+      - name: Run foundation e2e shard
+        # SIGINT ends the run below the job timeout, so Playwright still writes its reports where a job-level
+        # cancellation would lose them. The gap to the job limit covers setup and uploads.
+        working-directory: tests
+        env:
+          SHARD: ${{ matrix.shard }}
+          SILLYBUNNY_LAUNCHER: '1'
+          SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH: '1'
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
+        run: timeout --signal=SIGINT --kill-after=2m 33m npx --no-install playwright test --config playwright.foundation.config.js --shard="$SHARD/$FOUNDATION_SHARDS" --reporter=line,html,json
+
+      - name: Report flaky and failed tests
+        id: flaky
+        if: always()
+        env:
+          LABEL: Foundation E2E shard ${{ matrix.shard }}
+        run: node scripts/report-playwright-flaky.js "$RUNNER_TEMP/playwright-report.json" --label "$LABEL" --list-out "$RUNNER_TEMP/flaky-tests.txt"
+
+      - name: Upload the flaky test list
+        if: always() && steps.flaky.outputs.flaky_count > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-foundation-flaky-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-tests.txt
+          retention-days: 1
+
+      - name: Upload failure diagnostics
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-foundation-shard-${{ matrix.shard }}-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
             tests/playwright-report/
             tests/test-results/
           if-no-files-found: ignore
@@ -176,44 +714,128 @@ jobs:
 
   report:
     name: 🌙 Report result
-    needs: [gate, checks]
-    if: always() && needs.gate.outputs.run == 'true'
+    needs: [gate, checks, e2e-smoke, e2e-chromium, e2e-browsers, e2e-foundation]
+    # A cancelled run must not record a failure status or touch the failure issue.
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       issues: write
       statuses: write
 
     steps:
+      - name: Download the flaky test lists
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: nightly-*-flaky-*
+          path: ${{ runner.temp }}/flaky
+          merge-multiple: false
+
       - name: Record status and update the failure issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.gate.outputs.sha }}
-          RESULT: ${{ needs.checks.result }}
+          REF: ${{ needs.gate.outputs.mode == 'self' && github.ref_name || 'staging' }}
+          PUBLISH: ${{ needs.gate.outputs.publish }}
+          RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          case "$RESULT" in
-            success) state=success ;;
-            cancelled) state=error ;;
-            *) state=failure ;;
-          esac
+          short="${SHA:0:9}"
+
+          # `needs.<job>.result` reports success for a matrix whose failed legs are continue-on-error and says nothing
+          # about single legs, so every leg's own conclusion is read from the jobs API. The `latest` filter returns the
+          # most recent execution of each job, so legs that passed on an earlier attempt stay listed after
+          # "Re-run failed jobs".
+          jobs_file="$RUNNER_TEMP/jobs.tsv"
+          api_error=''
+          if ! gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --paginate \
+            --jq '.jobs[] | [.name, (.conclusion // "none")] | @tsv' > "$jobs_file"; then
+            api_error='The job list of this run could not be read.'
+            : > "$jobs_file"
+          fi
+
+          blocking_problems=()
+          # A group with no job counts as a problem, because a skipped or never-created leg is not a pass.
+          check_group() {
+            local label=$1 pattern=$2 count bad
+            count=$(awk -F'\t' -v p="$pattern" '$1 ~ p' "$jobs_file" | wc -l)
+            bad=$(awk -F'\t' -v p="$pattern" '$1 ~ p && $2 != "success" { printf "%s (%s); ", $1, $2 }' "$jobs_file")
+            if [ "$count" -eq 0 ]; then
+              blocking_problems+=("$label: no job ran")
+            elif [ -n "$bad" ]; then
+              blocking_problems+=("$label: ${bad%; }")
+            fi
+          }
+          check_group checks 'Lint, unit tests'
+          check_group smoke 'E2E smoke'
+          check_group chromium 'nightly-chromium shard'
+          check_group webkit 'E2E webkit '
+          check_group foundation 'Foundation E2E'
+
+          firefox_problems=$(awk -F'\t' '$1 ~ "E2E firefox " && $2 != "success" { printf "%s (%s); ", $1, $2 }' "$jobs_file")
+          firefox_problems="${firefox_problems%; }"
+          if ! awk -F'\t' '$1 ~ "E2E firefox " { found = 1 } END { exit !found }' "$jobs_file"; then
+            firefox_problems='no job ran'
+          fi
+
+          flaky=''
+          if compgen -G "$RUNNER_TEMP/flaky/*/flaky*.txt" > /dev/null; then
+            flaky=$(cat "$RUNNER_TEMP"/flaky/*/flaky*.txt | sort -u | head -n 50)
+          fi
+
+          if [ -n "$api_error" ]; then
+            state=error
+          elif [ "${#blocking_problems[@]}" -eq 0 ]; then
+            state=success
+          else
+            state=failure
+          fi
+
+          body="$RUNNER_TEMP/report.md"
+          {
+            echo "Nightly on \`$REF\` @ $short: **$state**. $RUN_URL"
+            if [ -n "$api_error" ]; then
+              echo
+              echo "$api_error"
+            fi
+            if [ "${#blocking_problems[@]}" -gt 0 ]; then
+              echo
+              echo "Blocking failures:"
+              printf -- '- %s\n' "${blocking_problems[@]}"
+            fi
+            if [ -n "$firefox_problems" ]; then
+              echo
+              echo "Firefox (does not affect the result): $firefox_problems"
+            fi
+            if [ -n "$flaky" ]; then
+              echo
+              echo "Flaky tests (passed only on retry):"
+              while IFS= read -r line; do echo "- \`$line\`"; done <<< "$flaky"
+            fi
+          } > "$body"
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PUBLISH" != "true" ]; then
+            echo "Not writing a status or an issue for $REF."
+            exit 0
+          fi
+
           gh api "repos/$GH_REPO/statuses/$SHA" -f state="$state" -f context="$NIGHTLY_STATUS_CONTEXT" -f target_url="$RUN_URL" > /dev/null
 
           gh label create "$FAILURE_LABEL" --color B60205 > /dev/null 2>&1 || true
           issue=$(gh issue list --label "$FAILURE_LABEL" --state open --limit 1 --json number --jq '.[0].number // ""')
-          short="${SHA:0:9}"
 
           if [ "$state" = "success" ]; then
             if [ -n "$issue" ]; then
               gh issue close "$issue" --comment "Passing again on \`staging\` @ $short: $RUN_URL"
             fi
-          elif [ "$state" = "failure" ]; then
-            if [ -n "$issue" ]; then
-              gh issue comment "$issue" --body "Still failing on \`staging\` @ $short: $RUN_URL"
-            else
-              gh issue create --label "$FAILURE_LABEL" --title "Nightly CI failing on staging" --body "Failing on \`staging\` @ $short: $RUN_URL"
-            fi
+          elif [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file "$body"
+          else
+            gh issue create --label "$FAILURE_LABEL" --title "Nightly CI failing on staging" --body-file "$body"
           fi
 
   staleness:
@@ -227,8 +849,9 @@ jobs:
       - name: Checkout staging
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: staging
+          ref: refs/heads/staging
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Open, update or close the reminder issue
         env:
