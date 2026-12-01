@@ -1,6 +1,7 @@
 package io.github.sillybunnyteam.sillybunny
 
 import android.content.ComponentCallbacks2
+import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -29,6 +30,7 @@ import io.github.sillybunnyteam.sillybunny.settings.LeftoverFolderCounter
 import io.github.sillybunnyteam.sillybunny.settings.SettingsDependencies
 import io.github.sillybunnyteam.sillybunny.update.AppUpdater
 import io.github.sillybunnyteam.sillybunny.update.UpdateActivityHook
+import io.github.sillybunnyteam.sillybunny.web.ShareIntentHandler
 import io.github.sillybunnyteam.sillybunny.web.WebShell
 import io.github.sillybunnyteam.sillybunny.web.openInBrowser
 import kotlinx.coroutines.launch
@@ -50,6 +52,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         components = AppComponents.get(this)
         preferences = LaunchPreferences(this)
+        if (savedInstanceState == null) {
+            handleIncomingShareIntent(intent)
+        }
         // Set before the launch check runs, so that an APK install can stop the server and restore it.
         AppUpdater.forActivity(this).serverController = components.serverController
         // Keep SillyBunny's asynchronous updater separate from server startup and later activity work.
@@ -100,6 +105,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
+    }
+
     override fun onStart() {
         super.onStart()
         components.onActivityStarted(this)
@@ -133,6 +144,16 @@ class MainActivity : ComponentActivity() {
         WebShell.onTrimMemory(this, level)
         if (::components.isInitialized && shouldTrimServerMemory(level)) {
             (components.server as? ServerManager)?.requestTrimMemory()
+        }
+    }
+
+    private fun handleIncomingShareIntent(incoming: Intent?) {
+        if (!ShareIntentHandler.isShareIntent(incoming)) return
+        lifecycleScope.launch(components.io) {
+            val payload = ShareIntentHandler.extract(this@MainActivity, incoming)
+            if (payload != null) {
+                components.pendingShare.value = payload
+            }
         }
     }
 

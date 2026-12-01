@@ -421,17 +421,181 @@ export function resolveThemeBarState(doc = document) {
     return { dark: luminance < 128, color: rgb.hex };
 }
 
+const ALLOWED_SHARE_MIME_TYPES = new Set(['image/png', 'application/json']);
+const SHARE_PREVIEW_LIMIT = 200;
+
+/**
+ * Decodes a validated Android share file payload into a browser `File`, or returns null when malformed.
+ * @param {object} payload
+ * @param {typeof File} [FileCtor=globalThis.File]
+ * @returns {File|null}
+ */
+export function decodeShareFile(payload, FileCtor = globalThis.File) {
+    if (!payload || payload.kind !== 'file') {
+        return null;
+    }
+    const { fileName, mimeType, base64 } = payload;
+    if (
+        typeof fileName !== 'string'
+        || !fileName.trim()
+        || typeof mimeType !== 'string'
+        || !ALLOWED_SHARE_MIME_TYPES.has(mimeType)
+        || typeof base64 !== 'string'
+        || !base64.length
+        || typeof FileCtor !== 'function'
+    ) {
+        return null;
+    }
+    let bytes;
+    try {
+        if (typeof globalThis.atob === 'function') {
+            const binary = globalThis.atob(base64);
+            bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+        } else if (typeof globalThis.Buffer === 'function') {
+            bytes = new Uint8Array(globalThis.Buffer.from(base64, 'base64'));
+        } else {
+            return null;
+        }
+    } catch {
+        return null;
+    }
+    if (!bytes.length) {
+        return null;
+    }
+    return new FileCtor([bytes], fileName.trim(), { type: mimeType });
+}
+
+async function defaultConfirmShare({ title, message, okLabel }, { doc, win }) {
+    if (doc && typeof doc.createElement === 'function') {
+        try {
+            const { Popup, POPUP_TYPE, POPUP_RESULT } = await import('./popup.js');
+            const body = doc.createElement('div');
+            const paragraph = doc.createElement('p');
+            paragraph.textContent = message;
+            body.append(paragraph);
+            const popup = new Popup(body, POPUP_TYPE.CONFIRM, null, {
+                title,
+                okButton: okLabel,
+                tier: 'alert',
+            });
+            const result = await popup.show();
+            return result === POPUP_RESULT.AFFIRMATIVE;
+        } catch {
+            // Fall through to native confirm when popup UI is unavailable.
+        }
+    }
+    if (typeof win?.confirm === 'function') {
+        return Boolean(win.confirm(`${title}\n\n${message}`));
+    }
+    return false;
+}
+
+async function defaultImportSharedFile(file) {
+    const { runCharacterImport } = await import('../script.js');
+    await runCharacterImport({ files: [file], source: 'drop', policy: 'select-last' });
+}
+
+/**
+ * Handles a validated Android `ACTION_SEND` payload after explicit user confirmation (APK-11).
+ * Never silently imports files or overwrites composer state without user approval.
+ * @param {object} payload
+ * @param {object} [options]
+ * @param {Window|typeof globalThis} [options.win=globalThis.window ?? globalThis]
+ * @param {Document|null} [options.doc=globalThis.document ?? null]
+ * @param {(kind?: string) => boolean} [options.triggerHaptic]
+ * @param {(request: { title: string, message: string, okLabel: string }, env: { doc: Document|null, win: Window|typeof globalThis }) => Promise<boolean>|boolean} [options.confirmShare]
+ * @param {(file: File) => Promise<void>|void} [options.importSharedFile]
+ * @returns {Promise<boolean>} True if the user confirmed and the share action ran.
+ */
+export async function handleIncomingAndroidShare(payload, {
+    win = globalThis.window ?? globalThis,
+    doc = globalThis.document ?? null,
+    triggerHaptic = () => false,
+    confirmShare = defaultConfirmShare,
+    importSharedFile = defaultImportSharedFile,
+} = {}) {
+    if (!payload || typeof payload !== 'object') {
+        return false;
+    }
+
+    if (payload.kind === 'file') {
+        const file = decodeShareFile(payload, win?.File ?? globalThis.File);
+        if (!file) {
+            return false;
+        }
+        const confirmed = await confirmShare({
+            title: 'Import Shared File',
+            message: `Import "${file.name}" into SillyBunny?`,
+            okLabel: 'Import',
+        }, { doc, win });
+        if (!confirmed) {
+            return false;
+        }
+        triggerHaptic('confirm');
+        await importSharedFile(file);
+        return true;
+    }
+
+    if (payload.kind === 'text' && typeof payload.text === 'string' && payload.text.trim().length > 0) {
+        const text = payload.text.trim();
+        const preview = text.length > SHARE_PREVIEW_LIMIT
+            ? `${text.slice(0, SHARE_PREVIEW_LIMIT)}…`
+            : text;
+        const textarea = doc?.getElementById?.('send_textarea') ?? null;
+        const hasComposer = Boolean(textarea && 'value' in textarea);
+        const confirmed = await confirmShare({
+            title: 'Shared Text',
+            message: hasComposer
+                ? `Insert this shared text into the message composer?\n\n${preview}`
+                : `Copy this shared text to the clipboard?\n\n${preview}`,
+            okLabel: hasComposer ? 'Insert' : 'Copy',
+        }, { doc, win });
+        if (!confirmed) {
+            return false;
+        }
+        if (hasComposer) {
+            const existing = String(textarea.value ?? '');
+            textarea.value = existing.trim().length > 0 ? `${existing}\n${text}` : text;
+            const EventCtor = win?.Event ?? globalThis.Event;
+            if (typeof EventCtor === 'function' && typeof textarea.dispatchEvent === 'function') {
+                textarea.dispatchEvent(new EventCtor('input', { bubbles: true }));
+            }
+            if (typeof textarea.focus === 'function') {
+                textarea.focus();
+            }
+            triggerHaptic('confirm');
+            return true;
+        }
+        if (typeof win?.navigator?.clipboard?.writeText === 'function') {
+            await win.navigator.clipboard.writeText(text);
+            win?.toastr?.info?.('Copied shared text to clipboard.');
+            triggerHaptic('confirm');
+            return true;
+        }
+        return false;
+    }
+
+    return false;
+}
+
 let bridgeController = null;
 
 /**
  * Initializes `window.SillyBunnyShell` and, when running inside the SillyBunny Android WebView,
- * binds the origin-pinned `sillybunny.androidHost` bridge for Back gestures and host IME insets.
+ * binds the origin-pinned `sillybunny.androidHost` bridge for Back gestures, host IME insets,
+ * theme bar sync, native haptics, and validated `ACTION_SEND` share payloads.
  * Safe to call repeatedly; returns a teardown function for tests.
  * @param {object} [options]
  * @param {Window|typeof globalThis} [options.win=globalThis.window ?? globalThis]
  * @param {Document|null} [options.doc=globalThis.document ?? null]
  * @param {object|null} [options.host]
  * @param {(px: number) => void} [options.onKeyboardInset=setHostKeyboardInset]
+ * @param {(payload: object) => Promise<boolean>|boolean|void} [options.onShare]
+ * @param {(request: { title: string, message: string, okLabel: string }, env: { doc: Document|null, win: Window|typeof globalThis }) => Promise<boolean>|boolean} [options.confirmShare]
+ * @param {(file: File) => Promise<void>|void} [options.importSharedFile]
  * @param {{ requireRects?: boolean }} [options.visibilityOptions]
  * @returns {{ syncBackState: () => boolean, dispose: () => void }}
  */
@@ -440,6 +604,9 @@ export function initAndroidHostBridge({
     doc = globalThis.document ?? null,
     host = undefined,
     onKeyboardInset = setHostKeyboardInset,
+    onShare = undefined,
+    confirmShare = defaultConfirmShare,
+    importSharedFile = defaultImportSharedFile,
     visibilityOptions = { requireRects: true },
 } = {}) {
     const isDefaultGlobal = win === (globalThis.window ?? globalThis) && doc === (globalThis.document ?? null) && host === undefined;
@@ -544,6 +711,26 @@ export function initAndroidHostBridge({
                 }
             }
             cleanups.push(activeHost.onKeyboardInset(px => onKeyboardInset(px)));
+        }
+
+        if (typeof activeHost.onShare === 'function') {
+            const shareConsumer = typeof onShare === 'function'
+                ? payload => onShare(payload)
+                : payload => handleIncomingAndroidShare(payload, {
+                    win,
+                    doc,
+                    triggerHaptic,
+                    confirmShare,
+                    importSharedFile,
+                });
+            cleanups.push(activeHost.onShare(payload => {
+                if (disposed) {
+                    return;
+                }
+                Promise.resolve(shareConsumer(payload)).catch(error => {
+                    win?.toastr?.error?.(error?.message || 'Could not process shared content.');
+                });
+            }));
         }
 
         if (doc && typeof win?.MutationObserver === 'function') {

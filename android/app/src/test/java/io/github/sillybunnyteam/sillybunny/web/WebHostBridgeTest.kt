@@ -216,4 +216,41 @@ class WebHostBridgeTest {
 
         bridge.detach()
     }
+
+    @Test
+    fun sendShareDeliversOnlyToActiveReadyAppOriginDocument() {
+        val platform = FakeHostBridgePlatform()
+        val bridge = WebHostBridge(context, platform, {}, {})
+        bridge.attach(WebView(context), app)
+        val listener = requireNotNull(platform.listener)
+        val replies = mutableListOf<String>()
+
+        val textPayload = PendingSharePayload.Text("Shared prompt")
+        val filePayload = PendingSharePayload.File("alice.png", "image/png", "iVBORw==")
+
+        assertFalse(bridge.sendShare(textPayload))
+        assertTrue(replies.isEmpty())
+
+        listener.onMessage("""{"t":"ready","doc":"d1"}""", appUri, true, replies::add)
+        assertTrue(bridge.sendShare(textPayload))
+        assertTrue(bridge.sendShare(filePayload))
+        assertEquals(2, replies.size)
+        val first = org.json.JSONObject(replies[0])
+        assertEquals("share", first.getString("t"))
+        assertEquals("text", first.getString("kind"))
+        assertEquals("Shared prompt", first.getString("text"))
+        val second = org.json.JSONObject(replies[1])
+        assertEquals("share", second.getString("t"))
+        assertEquals("file", second.getString("kind"))
+        assertEquals("alice.png", second.getString("fileName"))
+        assertEquals("image/png", second.getString("mimeType"))
+        assertEquals("iVBORw==", second.getString("base64"))
+
+        // Leaving app origin (e.g. OpenRouter sign-in) blocks any further share delivery.
+        bridge.onLeavingAppOrigin()
+        assertFalse(bridge.sendShare(textPayload))
+        assertEquals(2, replies.size)
+
+        bridge.detach()
+    }
 }

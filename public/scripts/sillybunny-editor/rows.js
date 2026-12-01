@@ -232,12 +232,18 @@ function checkboxRow(variant, { label, subtitle, field, checked, disabled, onCha
     // A check leads its row and a switch ends it, as libadwaita's check prefix and switch suffix.
     row.append(...(variant === 'ds-row-check' ? [control, text] : [text, control]));
     const notify = () => onChange?.(control.checked);
-    control.addEventListener('change', notify);
+    const handleChange = () => {
+        if (variant === 'ds-row-switch') {
+            window.SillyBunnyShell?.triggerHaptic?.('tap');
+        }
+        notify();
+    };
+    control.addEventListener('change', handleChange);
     const controller = rowController(row, control);
     return {
         ...controller,
         destroy() {
-            control.removeEventListener('change', notify);
+            control.removeEventListener('change', handleChange);
             controller.destroy();
         },
         getValue: () => control.checked,

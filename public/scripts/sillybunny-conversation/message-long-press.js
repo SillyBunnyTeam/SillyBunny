@@ -64,7 +64,9 @@ export function bindMessageLongPress({ onLongPress }) {
             return;
         }
         opened = true;
-        navigator.vibrate?.(VIBRATION_MS);
+        if (!window.SillyBunnyShell?.triggerHaptic?.('longPress')) {
+            navigator.vibrate?.(VIBRATION_MS);
+        }
         onLongPress(current.item, { x: current.x, y: current.y });
     }
 

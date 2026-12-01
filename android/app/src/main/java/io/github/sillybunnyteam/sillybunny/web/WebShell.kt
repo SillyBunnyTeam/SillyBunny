@@ -268,6 +268,12 @@ internal class WebShell(
         hostBridge.updateImeInset(cssPx)
     }
 
+    /** Delivers a validated Android `ACTION_SEND` payload strictly to the active app-origin document (APK-11). */
+    fun deliverShare(payload: PendingSharePayload): Boolean {
+        if (!hostBridgeReady || inExternalSignIn) return false
+        return hostBridge.sendShare(payload)
+    }
+
     private fun performHostHaptic(kind: HostHapticKind) {
         val view = webView ?: return
         val constant = when (kind) {

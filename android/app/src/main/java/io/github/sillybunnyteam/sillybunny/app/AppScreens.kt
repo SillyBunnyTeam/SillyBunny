@@ -464,6 +464,13 @@ private fun WebHost(
         val owner = checkNotNull(view.findViewTreeViewModelStoreOwner()) { "WebHost needs a ViewModelStoreOwner" }
         retainedWebShell(owner, view.context)
     }
+    val pendingShare by components.pendingShare.collectAsStateWithLifecycle()
+    LaunchedEffect(shell, pendingShare, shell.hostBridgeReady) {
+        val sharePayload = pendingShare ?: return@LaunchedEffect
+        if (shell.hostBridgeReady && shell.deliverShare(sharePayload)) {
+            components.pendingShare.compareAndSet(sharePayload, null)
+        }
+    }
     val fullscreen = shell.fullscreen != null
     Column(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
         if (!fullscreen) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = { onOpenInBrowser(session) })

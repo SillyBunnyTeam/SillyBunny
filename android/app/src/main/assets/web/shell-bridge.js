@@ -15,6 +15,9 @@
     const BRIDGE_NAME = 'sillybunnyHost';
     const HOST_API = Symbol.for('sillybunny.androidHost');
     const MAX_INSET_PX = 4096;
+    const MAX_CONTROL_MESSAGE_CHARS = 1024;
+    const MAX_SHARE_MESSAGE_CHARS = 16 * 1024 * 1024;
+    const ALLOWED_SHARE_MIMES = new Set(['image/png', 'application/json']);
 
     if (window.top !== window) {
         return;
@@ -47,6 +50,10 @@
     let currentKeyboardInset = 0;
     /** @type {(() => boolean) | null} */
     let backHandler = null;
+    /** @type {((payload: object) => void) | null} */
+    let shareHandler = null;
+    /** @type {object | null} */
+    let pendingShare = null;
     /** @type {Set<(px: number) => void>} */
     const insetListeners = new Set();
 
@@ -90,9 +97,44 @@
         }
     };
 
+    const parseShareMessage = (message) => {
+        if (message.kind === 'text' && typeof message.text === 'string' && message.text.length > 0) {
+            return Object.freeze({ kind: 'text', text: message.text });
+        }
+        if (
+            message.kind === 'file'
+            && typeof message.fileName === 'string'
+            && message.fileName.length > 0
+            && typeof message.mimeType === 'string'
+            && ALLOWED_SHARE_MIMES.has(message.mimeType)
+            && typeof message.base64 === 'string'
+            && message.base64.length > 0
+        ) {
+            return Object.freeze({
+                kind: 'file',
+                fileName: message.fileName,
+                mimeType: message.mimeType,
+                base64: message.base64,
+            });
+        }
+        return null;
+    };
+
+    const deliverShare = (payload) => {
+        if (typeof shareHandler === 'function') {
+            try {
+                shareHandler(payload);
+            } catch {
+                // Ignore consumer errors.
+            }
+            return;
+        }
+        pendingShare = payload;
+    };
+
     const handleNativeMessage = (event) => {
         const raw = typeof event?.data === 'string' ? event.data : null;
-        if (!raw || raw.length > 1024) {
+        if (!raw || raw.length > MAX_SHARE_MESSAGE_CHARS) {
             return;
         }
         let message;
@@ -102,6 +144,9 @@
             return;
         }
         if (!message || typeof message !== 'object') {
+            return;
+        }
+        if (message.t !== 'share' && raw.length > MAX_CONTROL_MESSAGE_CHARS) {
             return;
         }
         if (message.t === 'back') {
@@ -118,6 +163,13 @@
         }
         if (message.t === 'imeInset') {
             applyKeyboardInset(message.px);
+            return;
+        }
+        if (message.t === 'share') {
+            const payload = parseShareMessage(message);
+            if (payload) {
+                deliverShare(payload);
+            }
         }
     };
 
@@ -188,6 +240,26 @@
                 return;
             }
             post({ t: 'haptic', kind });
+        },
+        onShare(handler) {
+            if (typeof handler !== 'function') {
+                return () => {};
+            }
+            shareHandler = handler;
+            if (pendingShare !== null) {
+                const queued = pendingShare;
+                pendingShare = null;
+                try {
+                    handler(queued);
+                } catch {
+                    // Ignore consumer errors.
+                }
+            }
+            return () => {
+                if (shareHandler === handler) {
+                    shareHandler = null;
+                }
+            };
         },
     });
 

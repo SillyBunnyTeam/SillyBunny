@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import {
     ANDROID_HOST_SYMBOL,
     BACK_STATE_DIRTY_EVENT,
+    decodeShareFile,
     handleBackGesture,
+    handleIncomingAndroidShare,
     hasBackTarget,
     initAndroidHostBridge,
     parseCssColorToRgb,
@@ -596,5 +598,177 @@ describe('APK-9 themeBar color/luminance sync and haptic bridge', () => {
             { dark: true, color: '#1e1e1e' },
         ]);
         expect(posted.filter(m => m.t === 'haptic').map(m => m.kind)).toEqual(['tap', 'confirm']);
+    });
+});
+
+describe('APK-11 Android ACTION_SEND share target bridge', () => {
+    test('shell-bridge.js buffers share payloads before onShare, validates MIME, and still caps non-share control messages', () => {
+        const { sandbox, sendFromNative } = runBridgeScript();
+        const api = sandbox[ANDROID_HOST_SYMBOL];
+        const received = [];
+
+        // Oversized non-share control message is still dropped.
+        sendFromNative({ t: 'imeInset', px: 200, pad: 'x'.repeat(2000) });
+        expect(api.getKeyboardInset()).toBe(0);
+
+        // Disallowed MIME type is dropped.
+        sendFromNative({
+            t: 'share',
+            kind: 'file',
+            fileName: 'photo.jpg',
+            mimeType: 'image/jpeg',
+            base64: 'AAAA',
+        });
+
+        // Valid share delivered before onShare is buffered and flushed on subscribe.
+        sendFromNative({
+            t: 'share',
+            kind: 'file',
+            fileName: 'alice.png',
+            mimeType: 'image/png',
+            base64: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64'),
+        });
+        const unsubscribe = api.onShare(payload => received.push(payload));
+        expect(received).toHaveLength(1);
+        expect(received[0]).toEqual({
+            kind: 'file',
+            fileName: 'alice.png',
+            mimeType: 'image/png',
+            base64: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64'),
+        });
+
+        // Subsequent text share delivers live; unsubscribed listener stops receiving.
+        sendFromNative({ t: 'share', kind: 'text', text: 'Hello from share sheet' });
+        expect(received).toHaveLength(2);
+        expect(received[1]).toEqual({ kind: 'text', text: 'Hello from share sheet' });
+        unsubscribe();
+        sendFromNative({ t: 'share', kind: 'text', text: 'Ignored after unsub' });
+        expect(received).toHaveLength(2);
+    });
+
+    test('decodeShareFile decodes valid PNG/JSON base64 into File and rejects malformed payloads', async () => {
+        const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const file = decodeShareFile({
+            kind: 'file',
+            fileName: 'card.png',
+            mimeType: 'image/png',
+            base64: Buffer.from(pngBytes).toString('base64'),
+        });
+        expect(file).toBeInstanceOf(File);
+        expect(file.name).toBe('card.png');
+        expect(file.type).toBe('image/png');
+        expect(new Uint8Array(await file.arrayBuffer())).toEqual(pngBytes);
+
+        expect(decodeShareFile({ kind: 'file', fileName: 'x.jpg', mimeType: 'image/jpeg', base64: 'AA==' })).toBeNull();
+        expect(decodeShareFile({ kind: 'file', fileName: '', mimeType: 'image/png', base64: 'AA==' })).toBeNull();
+    });
+
+    test('handleIncomingAndroidShare always requires explicit confirmation before importing a file or inserting text', async () => {
+        const imported = [];
+        const haptics = [];
+        const payload = {
+            kind: 'file',
+            fileName: 'alice.json',
+            mimeType: 'application/json',
+            base64: Buffer.from('{"name":"Alice"}', 'utf8').toString('base64'),
+        };
+
+        // User declines -> zero imports, zero haptics.
+        const declined = await handleIncomingAndroidShare(payload, {
+            confirmShare: async () => false,
+            importSharedFile: async file => imported.push(file),
+            triggerHaptic: kind => { haptics.push(kind); return true; },
+        });
+        expect(declined).toBe(false);
+        expect(imported).toHaveLength(0);
+        expect(haptics).toHaveLength(0);
+
+        // User confirms -> imports File and triggers confirm haptic.
+        const accepted = await handleIncomingAndroidShare(payload, {
+            confirmShare: async ({ title, message }) => {
+                expect(title).toBe('Import Shared File');
+                expect(message).toContain('alice.json');
+                return true;
+            },
+            importSharedFile: async file => imported.push(file),
+            triggerHaptic: kind => { haptics.push(kind); return true; },
+        });
+        expect(accepted).toBe(true);
+        expect(imported).toHaveLength(1);
+        expect(imported[0].name).toBe('alice.json');
+        expect(imported[0].type).toBe('application/json');
+        expect(haptics).toEqual(['confirm']);
+
+        // Shared text inserts into #send_textarea with input event only after confirmation.
+        const dispatched = [];
+        let focused = false;
+        const textarea = {
+            value: 'Existing draft',
+            dispatchEvent: evt => dispatched.push(evt.type),
+            focus: () => { focused = true; },
+        };
+        const doc = { getElementById: id => (id === 'send_textarea' ? textarea : null) };
+        const win = { Event: FakeEvent };
+
+        const textDeclined = await handleIncomingAndroidShare({ kind: 'text', text: 'Appended note' }, {
+            win,
+            doc,
+            confirmShare: async () => false,
+            triggerHaptic: kind => { haptics.push(kind); return true; },
+        });
+        expect(textDeclined).toBe(false);
+        expect(textarea.value).toBe('Existing draft');
+
+        const textAccepted = await handleIncomingAndroidShare({ kind: 'text', text: 'Appended note' }, {
+            win,
+            doc,
+            confirmShare: async () => true,
+            triggerHaptic: kind => { haptics.push(kind); return true; },
+        });
+        expect(textAccepted).toBe(true);
+        expect(textarea.value).toBe('Existing draft\nAppended note');
+        expect(dispatched).toEqual(['input']);
+        expect(focused).toBe(true);
+        expect(haptics).toEqual(['confirm', 'confirm']);
+    });
+
+    test('initAndroidHostBridge subscribes to host.onShare and cleans up on dispose', async () => {
+        const shareListeners = [];
+        const host = {
+            reportBackState: jest.fn(),
+            reportThemeBar: jest.fn(),
+            triggerHaptic: jest.fn(),
+            onBack: () => () => {},
+            onKeyboardInset: () => () => {},
+            onShare: fn => {
+                shareListeners.push(fn);
+                return () => {
+                    const idx = shareListeners.indexOf(fn);
+                    if (idx >= 0) shareListeners.splice(idx, 1);
+                };
+            },
+        };
+        const received = [];
+        const doc = {
+            defaultView: {},
+            body: createFakeElement({ tagName: 'BODY' }),
+            documentElement: createFakeElement({ tagName: 'HTML' }),
+            getElementById: () => null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        };
+        const controller = initAndroidHostBridge({
+            win: {},
+            doc,
+            host,
+            onShare: payload => received.push(payload),
+        });
+        expect(shareListeners).toHaveLength(1);
+        shareListeners[0]({ kind: 'text', text: 'Hi' });
+        expect(received).toEqual([{ kind: 'text', text: 'Hi' }]);
+        controller.dispose();
+        expect(shareListeners).toHaveLength(0);
     });
 });

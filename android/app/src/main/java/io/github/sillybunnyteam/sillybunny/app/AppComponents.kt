@@ -31,9 +31,11 @@ import io.github.sillybunnyteam.sillybunny.server.ServerManager
 import io.github.sillybunnyteam.sillybunny.settings.AppSettings
 import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import io.github.sillybunnyteam.sillybunny.update.ServerController
+import io.github.sillybunnyteam.sillybunny.web.PendingSharePayload
 import io.github.sillybunnyteam.sillybunny.web.WebScreen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -66,6 +68,7 @@ internal class AppComponents(
     val webContent: @Composable (LaunchSession, Modifier) -> Unit = { session, modifier ->
         WebScreen(session, modifier)
     },
+    val pendingShare: MutableStateFlow<PendingSharePayload?> = MutableStateFlow(null),
 ) {
     /** Written when the launch's layout fails, so Share logs explains a runtime error screen. */
     val layoutLog = File(paths.logsDir, LAYOUT_LOG)

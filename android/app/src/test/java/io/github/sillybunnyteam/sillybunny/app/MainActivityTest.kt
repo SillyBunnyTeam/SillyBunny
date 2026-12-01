@@ -3,6 +3,7 @@ package io.github.sillybunnyteam.sillybunny.app
 import android.Manifest
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
@@ -30,6 +31,7 @@ import io.github.sillybunnyteam.sillybunny.update.AppUpdater
 import io.github.sillybunnyteam.sillybunny.update.UpdateStore
 import io.github.sillybunnyteam.sillybunny.web.EventLog
 import io.github.sillybunnyteam.sillybunny.web.FakeWebShellPlatform
+import io.github.sillybunnyteam.sillybunny.web.PendingSharePayload
 import io.github.sillybunnyteam.sillybunny.web.RecordingChooser
 import io.github.sillybunnyteam.sillybunny.web.RecordingDownloads
 import io.github.sillybunnyteam.sillybunny.web.WebAddress
@@ -364,6 +366,20 @@ class MainActivityTest {
         checkNotNull(scenario).close()
         scenario = null
         assertFalse("finishing MainActivity must discard any unclaimed prewarmed WebView", WebShell.hasPrewarmed(platform))
+    }
+
+    @Test
+    fun actionSendTextIntentQueuesValidatedPendingShareForWebOrigin() {
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Starting(attempt = 1)
+        val shareIntent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "  Shared character prompt  ")
+        scenario = ActivityScenario.launch<MainActivity>(shareIntent)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+        assertEquals(PendingSharePayload.Text("Shared character prompt"), fixture.components.pendingShare.value)
     }
 
     private companion object {

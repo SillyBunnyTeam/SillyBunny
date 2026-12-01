@@ -178,6 +178,27 @@ internal class WebHostBridge(
         deliverImeInsetIfReady(force = false)
     }
 
+    /** Delivers a validated Android share payload strictly to the active app-origin document (APK-11). */
+    fun sendShare(payload: PendingSharePayload): Boolean {
+        val reply = replyProxy ?: return false
+        if (!ready) return false
+        val json = JSONObject().put("t", "share")
+        when (payload) {
+            is PendingSharePayload.Text -> {
+                json.put("kind", "text")
+                json.put("text", payload.text)
+            }
+            is PendingSharePayload.File -> {
+                json.put("kind", "file")
+                json.put("fileName", payload.fileName)
+                json.put("mimeType", payload.mimeType)
+                json.put("base64", payload.base64)
+            }
+        }
+        reply(json.toString())
+        return true
+    }
+
     fun detach() {
         installed?.remove()
         installed = null
