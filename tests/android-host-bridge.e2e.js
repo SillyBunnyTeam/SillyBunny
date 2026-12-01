@@ -246,4 +246,34 @@ test.describe('Android APK WebView host bridge (APK-3 Back gesture + APK-4 IME i
         expect(result.positionWrites).toEqual([]);
         expect(result.overflowX).toBeLessThanOrEqual(1);
     });
+
+    test('syncs light and dark theme surface colors to Android system bars and forwards haptics (APK-9)', async ({ page, baseURL }) => {
+        await bootAppWithAndroidHost(page, baseURL);
+
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(250, 250, 250, 1)');
+        });
+        await expect.poll(() => page.evaluate(() => {
+            const bars = window.__androidHostMessages.filter(m => m.t === 'themeBar');
+            const latest = bars[bars.length - 1];
+            return latest ? `${latest.dark}:${latest.color}` : null;
+        })).toBe('false:#fafafa');
+
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(30, 30, 30, 1)');
+            window.SillyBunnyShell.triggerHaptic('tap');
+            window.SillyBunnyShell.triggerHaptic('invalid-kind');
+        });
+        await expect.poll(() => page.evaluate(() => {
+            const bars = window.__androidHostMessages.filter(m => m.t === 'themeBar');
+            const latest = bars[bars.length - 1];
+            return latest ? `${latest.dark}:${latest.color}` : null;
+        })).toBe('true:#1e1e1e');
+
+        const haptics = await page.evaluate(() =>
+            window.__androidHostMessages.filter(m => m.t === 'haptic').map(m => m.kind),
+        );
+        expect(haptics).toContain('tap');
+        expect(haptics).not.toContain('invalid-kind');
+    });
 });

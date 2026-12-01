@@ -346,6 +346,81 @@ export function handleBackGesture(doc = document, visibilityOptions = { requireR
     return Boolean(target.dismiss());
 }
 
+/**
+ * Parses a CSS hex or rgb()/rgba() color string into opaque RGB channels, returning null for
+ * fully transparent or unparseable values.
+ * @param {string|null|undefined} raw
+ * @returns {{ r: number, g: number, b: number, hex: string } | null}
+ */
+export function parseCssColorToRgb(raw) {
+    if (typeof raw !== 'string') {
+        return null;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'transparent') {
+        return null;
+    }
+    const hexMatch = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(trimmed);
+    if (hexMatch) {
+        const digits = hexMatch[1];
+        if (digits.length === 8 && parseInt(digits.slice(6, 8), 16) === 0) {
+            return null;
+        }
+        const expand = digits.length === 3
+            ? `${digits[0]}${digits[0]}${digits[1]}${digits[1]}${digits[2]}${digits[2]}`
+            : digits.slice(0, 6);
+        const r = parseInt(expand.slice(0, 2), 16);
+        const g = parseInt(expand.slice(2, 4), 16);
+        const b = parseInt(expand.slice(4, 6), 16);
+        return { r, g, b, hex: `#${expand.toLowerCase()}` };
+    }
+    const rgbMatch = /^rgba?\(\s*([0-9]+(?:\.[0-9]+)?)\s*[,\s]\s*([0-9]+(?:\.[0-9]+)?)\s*[,\s]\s*([0-9]+(?:\.[0-9]+)?)(?:\s*[,/]\s*([0-9]*\.?[0-9]+%?))?\s*\)$/i.exec(trimmed);
+    if (!rgbMatch) {
+        return null;
+    }
+    if (rgbMatch[4] !== undefined) {
+        const alphaRaw = rgbMatch[4];
+        const alpha = alphaRaw.endsWith('%') ? parseFloat(alphaRaw) / 100 : parseFloat(alphaRaw);
+        if (!Number.isFinite(alpha) || alpha <= 0) {
+            return null;
+        }
+    }
+    const clampByte = value => Math.max(0, Math.min(255, Math.round(Number(value))));
+    const r = clampByte(rgbMatch[1]);
+    const g = clampByte(rgbMatch[2]);
+    const b = clampByte(rgbMatch[3]);
+    const hex = `#${[r, g, b].map(c => c.toString(16).padStart(2, '0')).join('')}`;
+    return { r, g, b, hex };
+}
+
+/**
+ * Resolves the active SillyBunny theme's surface color and dark/light luminance for Android
+ * edge-to-edge system bars (APK-9).
+ * @param {Document|null} [doc=document]
+ * @returns {{ dark: boolean, color: string } | null}
+ */
+export function resolveThemeBarState(doc = document) {
+    if (!doc?.documentElement) {
+        return null;
+    }
+    const root = doc.documentElement;
+    const inlineBlur = root.style?.getPropertyValue?.('--SmartThemeBlurTintColor')?.trim() ?? '';
+    let rgb = parseCssColorToRgb(inlineBlur);
+    if (!rgb) {
+        const getStyle = doc.defaultView?.getComputedStyle;
+        if (typeof getStyle === 'function') {
+            const rootStyle = getStyle(root);
+            rgb = parseCssColorToRgb(rootStyle?.getPropertyValue?.('--SmartThemeBlurTintColor'))
+                ?? (doc.body ? parseCssColorToRgb(getStyle(doc.body)?.backgroundColor) : null);
+        }
+    }
+    if (!rgb) {
+        return null;
+    }
+    const luminance = (0.2126 * rgb.r) + (0.7152 * rgb.g) + (0.0722 * rgb.b);
+    return { dark: luminance < 128, color: rgb.hex };
+}
+
 let bridgeController = null;
 
 /**
@@ -375,6 +450,31 @@ export function initAndroidHostBridge({
     const activeHost = host !== undefined ? host : (win?.[ANDROID_HOST_SYMBOL] ?? globalThis[ANDROID_HOST_SYMBOL] ?? null);
     let syncFrame = 0;
     let disposed = false;
+    let lastInlineThemeColor = null;
+
+    const syncThemeBar = (force = false) => {
+        if (disposed || !doc) {
+            return null;
+        }
+        const inlineRaw = doc.documentElement?.style?.getPropertyValue?.('--SmartThemeBlurTintColor')?.trim() ?? '';
+        if (!force && lastInlineThemeColor !== null && inlineRaw === lastInlineThemeColor) {
+            return null;
+        }
+        lastInlineThemeColor = inlineRaw;
+        const state = resolveThemeBarState(doc);
+        if (state && activeHost && typeof activeHost.reportThemeBar === 'function') {
+            activeHost.reportThemeBar(state.dark, state.color);
+        }
+        return state;
+    };
+
+    const triggerHaptic = (kind = 'tap') => {
+        if (disposed || !activeHost || typeof activeHost.triggerHaptic !== 'function') {
+            return false;
+        }
+        activeHost.triggerHaptic(kind);
+        return true;
+    };
 
     const syncBackState = () => {
         if (disposed || !doc) {
@@ -410,6 +510,8 @@ export function initAndroidHostBridge({
             return handled;
         },
         syncBackState,
+        syncThemeBar: () => syncThemeBar(true),
+        triggerHaptic,
     };
 
     if (win) {
@@ -463,6 +565,15 @@ export function initAndroidHostBridge({
             observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
             observe(doc.getElementById('top-settings-holder'), { attributes: true, attributeFilter: ['class'], subtree: true });
 
+            if (doc.documentElement) {
+                // Dedicated lightweight observer for --SmartThemeBlurTintColor updates (fast-paths past --sb-keyboard-inset frames).
+                const themeObserver = new Observer(() => {
+                    syncThemeBar(false);
+                });
+                themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] });
+                observers.push(themeObserver);
+            }
+
             cleanups.push(() => {
                 for (const observer of observers) {
                     observer.disconnect();
@@ -492,6 +603,7 @@ export function initAndroidHostBridge({
         }
 
         syncBackState();
+        syncThemeBar(true);
     }
 
     const controller = {

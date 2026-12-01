@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.web
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.webkit.WebView
 import androidx.annotation.MainThread
 import androidx.webkit.WebMessageCompat
@@ -9,6 +10,20 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONException
 import org.json.JSONObject
+
+/** System bar appearance and opaque backdrop color requested by the active SillyBunny web theme (APK-9). */
+internal data class HostThemeBar(
+    val isDark: Boolean,
+    val backgroundArgb: Int,
+)
+
+/** Subtle, allowlisted haptic cues forwarded from the web UI to Android's HapticFeedbackConstants (APK-9). */
+internal enum class HostHapticKind {
+    TAP,
+    CONFIRM,
+    REJECT,
+    LONG_PRESS,
+}
 
 /** Receives text messages from the document-start host script; [reply] is document-bound. */
 internal fun interface HostBridgeListener {
@@ -109,6 +124,9 @@ internal class WebHostBridge(
     private val platform: WebHostBridgePlatform = AndroidWebHostBridgePlatform,
     private val onBackTargetChanged: (Boolean) -> Unit,
     private val onReadyChanged: (Boolean) -> Unit,
+    private val onThemeBarChanged: (HostThemeBar?) -> Unit = {},
+    private val onHaptic: (HostHapticKind) -> Unit = {},
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private var app: AppOrigin? = null
     private var installed: InstalledHostBridge? = null
@@ -116,6 +134,8 @@ internal class WebHostBridge(
     private var replyProxy: ((String) -> Unit)? = null
     private var hasBackTarget = false
     private var ready = false
+    private var themeBar: HostThemeBar? = null
+    private var lastHapticAtMs = Long.MIN_VALUE
     private var lastImeInsetPx = 0
     private var lastDeliveredImeInsetPx: Int? = null
 
@@ -136,6 +156,7 @@ internal class WebHostBridge(
         replyProxy = null
         lastDeliveredImeInsetPx = null
         setBackTarget(false)
+        setThemeBar(null)
         setReady(false)
     }
 
@@ -165,6 +186,7 @@ internal class WebHostBridge(
         replyProxy = null
         lastDeliveredImeInsetPx = null
         setBackTarget(false)
+        setThemeBar(null)
         setReady(false)
     }
 
@@ -206,6 +228,27 @@ internal class WebHostBridge(
                     setBackTarget(false)
                 }
             }
+            "themeBar" -> {
+                if (doc != activeDoc) return
+                val isDark = json.opt("dark") as? Boolean ?: return
+                val colorHex = json.opt("color") as? String ?: return
+                val argb = parseOpaqueHexColor(colorHex) ?: return
+                setThemeBar(HostThemeBar(isDark = isDark, backgroundArgb = argb))
+            }
+            "haptic" -> {
+                if (doc != activeDoc) return
+                val kind = when (json.opt("kind") as? String) {
+                    "tap" -> HostHapticKind.TAP
+                    "confirm" -> HostHapticKind.CONFIRM
+                    "reject" -> HostHapticKind.REJECT
+                    "longPress" -> HostHapticKind.LONG_PRESS
+                    else -> return
+                }
+                val now = clock()
+                if (lastHapticAtMs != Long.MIN_VALUE && now - lastHapticAtMs < MIN_HAPTIC_INTERVAL_MS) return
+                lastHapticAtMs = now
+                onHaptic(kind)
+            }
         }
     }
 
@@ -223,6 +266,12 @@ internal class WebHostBridge(
         onBackTargetChanged(value)
     }
 
+    private fun setThemeBar(value: HostThemeBar?) {
+        if (themeBar == value) return
+        themeBar = value
+        onThemeBarChanged(value)
+    }
+
     private fun setReady(value: Boolean) {
         if (ready == value) return
         ready = value
@@ -233,6 +282,14 @@ internal class WebHostBridge(
         const val MAX_MESSAGE_CHARS = 1024
         const val MAX_DOC_CHARS = 64
         const val MAX_INSET_PX = 4096
+        const val MIN_HAPTIC_INTERVAL_MS = 35L
         const val BACK_MESSAGE = """{"t":"back"}"""
+        val HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
+
+        fun parseOpaqueHexColor(hex: String): Int? {
+            if (!HEX_COLOR.matches(hex)) return null
+            val rgb = hex.substring(1).toIntOrNull(16) ?: return null
+            return (0xFF shl 24) or rgb
+        }
     }
 }

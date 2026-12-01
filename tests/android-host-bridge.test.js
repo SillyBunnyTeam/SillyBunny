@@ -10,6 +10,8 @@ import {
     handleBackGesture,
     hasBackTarget,
     initAndroidHostBridge,
+    parseCssColorToRgb,
+    resolveThemeBarState,
     resolveTopmostBackTarget,
 } from '../public/scripts/sillybunny-android-bridge.js';
 import {
@@ -121,46 +123,47 @@ class FakeEvent {
     }
 }
 
+function runBridgeScript({ isSubframe = false } = {}) {
+    const posted = [];
+    const windowListeners = new Map();
+    const bridgeListeners = [];
+    const style = createStyleStore();
+    const bridge = {
+        postMessage: msg => posted.push(JSON.parse(msg)),
+        addEventListener: (type, fn) => {
+            if (type === 'message') bridgeListeners.push(fn);
+        },
+    };
+    const sandbox = {
+        sillybunnyHost: bridge,
+        document: { documentElement: { style } },
+        crypto: {
+            getRandomValues: arr => arr.fill(0xab),
+        },
+        Event: FakeEvent,
+        CustomEvent: FakeEvent,
+        addEventListener: (type, fn) => {
+            if (!windowListeners.has(type)) windowListeners.set(type, []);
+            windowListeners.get(type).push(fn);
+        },
+        dispatchEvent: (event) => {
+            for (const fn of windowListeners.get(event.type) ?? []) fn(event);
+        },
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    sandbox.top = isSubframe ? {} : sandbox;
+    vm.runInNewContext(shellBridgeSource, sandbox);
+    return {
+        sandbox,
+        posted,
+        style,
+        windowListeners,
+        sendFromNative: obj => bridgeListeners.forEach(fn => fn({ data: JSON.stringify(obj) })),
+    };
+}
+
 describe('Android WebView document-start shell-bridge.js (APK-3 / APK-4)', () => {
-    function runBridgeScript({ isSubframe = false } = {}) {
-        const posted = [];
-        const windowListeners = new Map();
-        const bridgeListeners = [];
-        const style = createStyleStore();
-        const bridge = {
-            postMessage: msg => posted.push(JSON.parse(msg)),
-            addEventListener: (type, fn) => {
-                if (type === 'message') bridgeListeners.push(fn);
-            },
-        };
-        const sandbox = {
-            sillybunnyHost: bridge,
-            document: { documentElement: { style } },
-            crypto: {
-                getRandomValues: arr => arr.fill(0xab),
-            },
-            Event: FakeEvent,
-            CustomEvent: FakeEvent,
-            addEventListener: (type, fn) => {
-                if (!windowListeners.has(type)) windowListeners.set(type, []);
-                windowListeners.get(type).push(fn);
-            },
-            dispatchEvent: (event) => {
-                for (const fn of windowListeners.get(event.type) ?? []) fn(event);
-            },
-        };
-        sandbox.window = sandbox;
-        sandbox.globalThis = sandbox;
-        sandbox.top = isSubframe ? {} : sandbox;
-        vm.runInNewContext(shellBridgeSource, sandbox);
-        return {
-            sandbox,
-            posted,
-            style,
-            windowListeners,
-            sendFromNative: obj => bridgeListeners.forEach(fn => fn({ data: JSON.stringify(obj) })),
-        };
-    }
 
     test('deletes global bridge handle, exposes frozen symbol API, posts ready/bye, and dedups backState', () => {
         const { sandbox, posted, windowListeners } = runBridgeScript();
@@ -553,5 +556,45 @@ describe('APK-4 host IME insets across ViewportCoordinator and Toast placement',
         win.SillyBunnyShell.openGlobalSearch = () => {};
         expect(typeof win.SillyBunnyShell.openGlobalSearch).toBe('function');
         controller.dispose();
+    });
+});
+
+describe('APK-9 themeBar color/luminance sync and haptic bridge', () => {
+    test('parseCssColorToRgb parses hex, rgb, rgba and skips transparent or invalid values', () => {
+        expect(parseCssColorToRgb('#1E1E1E')).toEqual({ r: 30, g: 30, b: 30, hex: '#1e1e1e' });
+        expect(parseCssColorToRgb('#fff')).toEqual({ r: 255, g: 255, b: 255, hex: '#ffffff' });
+        expect(parseCssColorToRgb('rgba(255, 247, 238, 1)')).toEqual({ r: 255, g: 247, b: 238, hex: '#fff7ee' });
+        expect(parseCssColorToRgb('rgba(0, 0, 0, 0)')).toBeNull();
+        expect(parseCssColorToRgb('transparent')).toBeNull();
+        expect(parseCssColorToRgb('#11223300')).toBeNull();
+        expect(parseCssColorToRgb('not-a-color')).toBeNull();
+    });
+
+    test('resolveThemeBarState classifies dark vs light SillyBunny themes accurately', () => {
+        const makeThemeDoc = blurTint => ({
+            documentElement: { style: { getPropertyValue: prop => (prop === '--SmartThemeBlurTintColor' ? blurTint : '') } },
+            defaultView: {},
+        });
+        expect(resolveThemeBarState(makeThemeDoc('rgba(30, 30, 30, 1)'))).toEqual({ dark: true, color: '#1e1e1e' });
+        expect(resolveThemeBarState(makeThemeDoc('#fafafa'))).toEqual({ dark: false, color: '#fafafa' });
+        expect(resolveThemeBarState(makeThemeDoc('rgba(255, 247, 238, 1)'))).toEqual({ dark: false, color: '#fff7ee' });
+    });
+
+    test('shell-bridge.js deduplicates reportThemeBar and allowlists triggerHaptic', () => {
+        const { sandbox, posted } = runBridgeScript();
+        const api = sandbox[ANDROID_HOST_SYMBOL];
+        api.reportThemeBar(false, '#FAFAFA');
+        api.reportThemeBar(false, '#fafafa');
+        api.reportThemeBar(true, '#1e1e1e');
+        api.reportThemeBar(true, 'invalid');
+        api.triggerHaptic('tap');
+        api.triggerHaptic('confirm');
+        api.triggerHaptic('not-valid');
+
+        expect(posted.filter(m => m.t === 'themeBar').map(({ dark, color }) => ({ dark, color }))).toEqual([
+            { dark: false, color: '#fafafa' },
+            { dark: true, color: '#1e1e1e' },
+        ]);
+        expect(posted.filter(m => m.t === 'haptic').map(m => m.kind)).toEqual(['tap', 'confirm']);
     });
 });

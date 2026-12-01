@@ -8,11 +8,13 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -109,6 +111,10 @@ internal class WebShell(
     var hostBridgeReady by mutableStateOf(false)
         private set
 
+    /** Dynamic system-bar appearance and backdrop color synced from the active SillyBunny theme (APK-9). */
+    var hostThemeBar by mutableStateOf<HostThemeBar?>(null)
+        private set
+
     private var inExternalSignIn by mutableStateOf(false)
 
     /** True when the active app document consumes native host IME insets without resizing the WebView. */
@@ -163,6 +169,9 @@ internal class WebShell(
         platform = hostBridgePlatform,
         onBackTargetChanged = { hasWebBackTarget = it },
         onReadyChanged = { hostBridgeReady = it },
+        onThemeBarChanged = { hostThemeBar = it },
+        onHaptic = ::performHostHaptic,
+        clock = clock,
     )
 
     init {
@@ -257,6 +266,25 @@ internal class WebShell(
     /** Forwards native host IME overlap in CSS px to the active SillyBunny document (APK-4). */
     fun updateHostImeInset(cssPx: Int) {
         hostBridge.updateImeInset(cssPx)
+    }
+
+    private fun performHostHaptic(kind: HostHapticKind) {
+        val view = webView ?: return
+        val constant = when (kind) {
+            HostHapticKind.TAP -> HapticFeedbackConstants.CLOCK_TICK
+            HostHapticKind.CONFIRM -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            HostHapticKind.REJECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
+            HostHapticKind.LONG_PRESS -> HapticFeedbackConstants.LONG_PRESS
+        }
+        view.performHapticFeedback(constant)
     }
 
     fun exitFullscreen() {
@@ -875,6 +903,8 @@ internal class WebShell(
             view.setBackgroundColor(ContextCompat.getColor(appContext, R.color.libadwaita_view))
             // Keep foreground rendering at full priority while still allowing reclaim when backgrounded (APK-5).
             view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+            // Ensure Android password managers (Bitwarden/1Password/Google) traverse WebView login & API key fields (APK-9).
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
             view.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true

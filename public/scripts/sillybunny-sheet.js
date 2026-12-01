@@ -70,6 +70,7 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         sheet.hidden = false;
         backdrop.hidden = false;
         document.dispatchEvent(new Event('sb-host-back-state-dirty'));
+        window.SillyBunnyShell?.triggerHaptic?.('tap');
         // AdwBottomSheet: rises from the bottom edge over a fading scrim.
         animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
         animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });

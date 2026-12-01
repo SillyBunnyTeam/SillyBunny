@@ -66,6 +66,7 @@ internal class FakeWebShellPlatform(private val log: EventLog) : WebShellPlatfor
 internal class RecordingWebView(context: Context, private val name: String, private val log: EventLog) : WebView(context) {
     var recordedRendererPriority: Int? = null
     var recordedWaivedWhenNotVisible: Boolean? = null
+    val recordedHaptics = mutableListOf<Int>()
 
     override fun loadUrl(url: String) {
         log += "load $name $url"
@@ -76,6 +77,11 @@ internal class RecordingWebView(context: Context, private val name: String, priv
         recordedRendererPriority = rendererRequestedPriority
         recordedWaivedWhenNotVisible = waivedWhenNotVisible
         super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
+    }
+
+    override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+        recordedHaptics += feedbackConstant
+        return true
     }
 
     override fun destroy() {

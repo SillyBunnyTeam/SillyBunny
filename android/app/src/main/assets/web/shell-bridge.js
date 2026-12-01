@@ -40,7 +40,10 @@
     };
 
     const doc = randomId();
+    const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+    const HAPTIC_KINDS = new Set(['tap', 'confirm', 'reject', 'longPress']);
     let lastBackState = null;
+    let lastThemeBarKey = null;
     let currentKeyboardInset = 0;
     /** @type {(() => boolean) | null} */
     let backHandler = null;
@@ -166,6 +169,25 @@
             return () => {
                 insetListeners.delete(handler);
             };
+        },
+        reportThemeBar(dark, color) {
+            if (typeof color !== 'string' || !HEX_COLOR_RE.test(color)) {
+                return;
+            }
+            const normalizedDark = Boolean(dark);
+            const normalizedColor = color.toLowerCase();
+            const key = `${normalizedDark ? '1' : '0'}:${normalizedColor}`;
+            if (key === lastThemeBarKey) {
+                return;
+            }
+            lastThemeBarKey = key;
+            post({ t: 'themeBar', dark: normalizedDark, color: normalizedColor });
+        },
+        triggerHaptic(kind) {
+            if (typeof kind !== 'string' || !HAPTIC_KINDS.has(kind)) {
+                return;
+            }
+            post({ t: 'haptic', kind });
         },
     });
 

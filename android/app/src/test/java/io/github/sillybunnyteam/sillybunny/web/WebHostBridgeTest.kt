@@ -154,4 +154,66 @@ class WebHostBridgeTest {
 
         bridge.detach()
     }
+
+    @Test
+    fun syncsValidatedThemeBarAndRateLimitsAllowlistedHaptics() {
+        val platform = FakeHostBridgePlatform()
+        val themes = mutableListOf<HostThemeBar?>()
+        val haptics = mutableListOf<HostHapticKind>()
+        var now = 1000L
+        val bridge = WebHostBridge(
+            appContext = context,
+            platform = platform,
+            onBackTargetChanged = {},
+            onReadyChanged = {},
+            onThemeBarChanged = themes::add,
+            onHaptic = haptics::add,
+            clock = { now },
+        )
+        bridge.attach(WebView(context), app)
+        val listener = requireNotNull(platform.listener)
+        val replies = mutableListOf<String>()
+
+        listener.onMessage("""{"t":"ready","doc":"d1"}""", appUri, true, replies::add)
+
+        // Malformed or stale-doc themeBar messages are ignored.
+        listener.onMessage("""{"t":"themeBar","doc":"old","dark":false,"color":"#fafafa"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"not-a-color"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":"yes","color":"#fafafa"}""", appUri, true, replies::add)
+        assertTrue(themes.isEmpty())
+
+        // Valid light and dark theme updates deduplicate and produce opaque ARGB.
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#fafafa"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#FAFAFA"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":true,"color":"#1e1e1e"}""", appUri, true, replies::add)
+        assertEquals(
+            listOf(
+                HostThemeBar(isDark = false, backgroundArgb = 0xFFFAFAFA.toInt()),
+                HostThemeBar(isDark = true, backgroundArgb = 0xFF1E1E1E.toInt()),
+            ),
+            themes,
+        )
+
+        // Haptics enforce allowlist + 35ms rate limit.
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"unknown"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"tap"}""", appUri, true, replies::add)
+        now += 10L
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"confirm"}""", appUri, true, replies::add)
+        now += 40L
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"confirm"}""", appUri, true, replies::add)
+        now += 50L
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"reject"}""", appUri, true, replies::add)
+        now += 50L
+        listener.onMessage("""{"t":"haptic","doc":"d1","kind":"longPress"}""", appUri, true, replies::add)
+        assertEquals(
+            listOf(HostHapticKind.TAP, HostHapticKind.CONFIRM, HostHapticKind.REJECT, HostHapticKind.LONG_PRESS),
+            haptics,
+        )
+
+        // Leaving the app origin resets themeBar back to null (default dark).
+        bridge.onLeavingAppOrigin()
+        assertEquals(null, themes.last())
+
+        bridge.detach()
+    }
 }

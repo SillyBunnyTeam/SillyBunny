@@ -38,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -152,6 +153,20 @@ internal fun WebScreenContent(
     val fullscreen = shell.fullscreen
     BackHandler(enabled = fullscreen != null || shell.hasWebBackTarget || shell.canGoBack) { shell.onBack() }
     PermissionRequests(shell)
+    val hostThemeBar = shell.hostThemeBar
+    val window = LocalActivity.current?.window
+    val hostView = LocalView.current
+    DisposableEffect(window, hostView, hostThemeBar?.isDark) {
+        val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+        val lightSystemBars = hostThemeBar?.isDark == false
+        controller?.isAppearanceLightStatusBars = lightSystemBars
+        controller?.isAppearanceLightNavigationBars = lightSystemBars
+        onDispose {
+            // Native Compose screens (Settings, FirstRun) stay dark; restore dark-surface light icons on exit.
+            controller?.isAppearanceLightStatusBars = false
+            controller?.isAppearanceLightNavigationBars = false
+        }
+    }
     val handlesHostIme = shell.handlesHostImeInsets
     val lastAppliedImeMode = remember { arrayOf<Boolean?>(null) }
     val webViewInsets = if (handlesHostIme) {
@@ -159,7 +174,8 @@ internal fun WebScreenContent(
     } else {
         WindowInsets.safeDrawing
     }
-    Box(modifier.fillMaxSize().background(colorResource(R.color.libadwaita_view)).debugTestTags()) {
+    val backdropColor = hostThemeBar?.let { Color(it.backgroundArgb) } ?: colorResource(R.color.libadwaita_view)
+    Box(modifier.fillMaxSize().background(backdropColor).debugTestTags()) {
         AndroidView(
             factory = { viewContext ->
                 FrameLayout(viewContext).also { container ->

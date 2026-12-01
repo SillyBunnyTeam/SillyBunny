@@ -148,6 +148,8 @@ class WebShellTest {
         // APK-5: foreground renderer stays at IMPORTANT priority while waiving when backgrounded.
         assertEquals(WebView.RENDERER_PRIORITY_IMPORTANT, view.recordedRendererPriority)
         assertEquals(true, view.recordedWaivedWhenNotVisible)
+        // APK-9: expose WebView fields to Android Autofill providers.
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_YES, view.importantForAutofill)
     }
 
     @Test
@@ -591,10 +593,17 @@ class WebShellTest {
         assertTrue(shell.onBack())
         assertEquals(1, shadowOf(view).goBackInvocations)
 
+        // APK-9: themeBar updates shell state and haptic dispatches to the mounted WebView.
+        requireNotNull(capturedListener).onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#fafafa"}""", originUri, true, replies::add)
+        assertEquals(HostThemeBar(isDark = false, backgroundArgb = 0xFFFAFAFA.toInt()), shell.hostThemeBar)
+        requireNotNull(capturedListener).onMessage("""{"t":"haptic","doc":"d1","kind":"tap"}""", originUri, true, replies::add)
+        assertEquals(1, view.recordedHaptics.size)
+
         // Navigating to OpenRouter clears host bridge readiness so WebScreen falls back to safeDrawing.
         view.client.onPageStarted(view, "https://openrouter.ai/auth", null)
         assertFalse(shell.handlesHostImeInsets)
         assertFalse(shell.hasWebBackTarget)
+        assertNull(shell.hostThemeBar)
     }
 
     @Test
