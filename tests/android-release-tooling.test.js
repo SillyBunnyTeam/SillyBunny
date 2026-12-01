@@ -168,15 +168,31 @@ function lsEntry(mode, digit, filePath) {
  * android/app/; any other literal with a slash is resolved from `root` when its first segment is no entry of
  * android/ or android/app/, so that it cannot be relative to a Gradle project directory.
  */
+function collectKotlinFiles(directory) {
+    if (!existsSync(directory)) {
+        return [];
+    }
+    return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+        const fullPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            return collectKotlinFiles(fullPath);
+        }
+        return entry.isFile() && entry.name.endsWith('.kt') ? [fullPath] : [];
+    });
+}
+
 function gradleNamedPaths(root) {
     const androidDir = path.join(root, 'android');
     const appDir = path.join(androidDir, 'app');
     const projectDirs = [androidDir, ...readdirSync(androidDir, { withFileTypes: true })
         .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'build')
         .map(entry => path.join(androidDir, entry.name))];
-    const gradleFiles = projectDirs.flatMap(directory => readdirSync(directory)
-        .filter(name => name.endsWith('.gradle.kts'))
-        .map(name => path.join(directory, name)));
+    const gradleFiles = [
+        ...projectDirs.flatMap(directory => readdirSync(directory)
+            .filter(name => name.endsWith('.gradle.kts'))
+            .map(name => path.join(directory, name))),
+        ...collectKotlinFiles(path.join(androidDir, 'build-logic', 'src')),
+    ];
     expect(gradleFiles.map(file => path.relative(root, file).replaceAll('\\', '/'))).toContain('android/app/build.gradle.kts');
     const outside = target => {
         const relative = path.relative(root, target).replaceAll('\\', '/');
@@ -268,7 +284,9 @@ describe('inputsHash', () => {
             'start.sh': '',
         });
         expect(gradleNamedPaths(fixture)).toEqual(['scripts/bootstrap/Install-SillyBunny.ps1', 'scripts/bootstrap/install.sh', 'scripts/self-update.sh', 'start.sh']);
-        expect(gradleNamedPaths(repoRoot).filter(relative => !EXTRA_INPUTS.includes(relative))).toEqual([]);
+        const repoNamedPaths = gradleNamedPaths(repoRoot);
+        expect(repoNamedPaths).toContain('scripts/bootstrap/install.sh');
+        expect(repoNamedPaths.filter(relative => !EXTRA_INPUTS.includes(relative))).toEqual([]);
     });
 
     test('is stable for a commit, across clones and for unusual path names', () => {

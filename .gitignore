@@ -92,6 +92,9 @@ skills-lock.json
 /android/.kotlin/
 /android/build/
 /android/app/build/
+/android/build-logic/.gradle/
+/android/build-logic/.kotlin/
+/android/build-logic/build/
 /android/local.properties
 
 # SillyBunny: keep the Android app's staged Node and npm runtime inputs out of source control.

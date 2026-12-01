@@ -1,39 +1,13 @@
-// Runtime packaging for the SillyBunny APK (plan §2.1, §4.1, §4.6, §4.9, §5.3; tasks 4.5, 5.2 and 5.3).
-//
-// Staging contract. Every input is generated and ignored by git, never committed:
-// - android/runtime/out/<abi>/jniLibs/*.so and out/<abi>/runtime-files.json: Termux natives
-//   (android/runtime/fetch-termux.sh, which replaces the whole out/ directory on every run).
-// - android/runtime/out/assets/runtime/{certs/cert.pem,git-core-links.txt,git-templates/}: shared assets.
-// - android/runtime/out/licenses/<package>/: the Termux license files (fetch-termux.sh), for the notices.
-// - <sillybunny.nodeDir, default android/runtime/node-out>/<abi>/libnode.so plus node.json:
-//   {"schema":1,"version":"<node.version>","abis":{"<abi>":{"sha256":"<hex>","size":<bytes>}},"source":{...}}
-// - <sillybunny.npmDir, default android/runtime/npm-out>/npm.zip plus npm.json:
-//   {"schema":1,"version":"<npm.version>","sha256":"<hex>","size":<bytes>,"files":<n>,"contentBytes":<bytes>,
-//    "source":{...}}
-// - <sillybunny.nodeTarball, default android/runtime/cache/sources/objects/<sources.lock node.source.sha256>>:
-//   the pinned Node source tarball, for the notices (android/runtime/build-sources.sh downloads, authenticates
-//   and keeps it there).
-//
-// Order: fetch-termux.sh, fetch-node.py, build-npm.py and build-sources.sh stage the inputs (the release recipe runs
-// build-sources.sh before build-npm.py --offline); then Gradle generates the notices and builds. THIRD_PARTY_NOTICES and THIRD_PARTY_NOTICES.json are generated, never staged:
-// generate<Variant>SillyBunnyNotices runs android/runtime/notices.py over the Termux license files, the Node
-// tarball (LICENSE and deps/npm), the committed android/runtime/licenses/npm texts and the Android library list
-// that notices.gradle.kts generates, so fetch-termux.sh replacing out/ cannot drop them.
-//
-// A debuggable variant packages every split ABI whose inputs are complete, and the notices when their inputs
-// exist. Without inputs it still builds, with a warning, no runtime payload and BuildConfig.HAS_RUNTIME=false,
-// so builds from `git archive` copies need neither the inputs nor an NDK. Non-debuggable (release) variants, and
-// every variant under -PrequireRuntime, need every input for every split ABI, the notices inputs included, and
-// fail clearly otherwise. The notices run android/runtime/notices.py, which needs a POSIX host (Linux or macOS;
-// WSL on Windows), so on a Windows host they count as missing.
-// Every packaged node.json and npm.json must match android/runtime.lock's node and npm pins. A build that requires
-// the runtime also fails when npm.json names no source tarball while npm is pinned, and when node.json names none
-// once the lock pins a Node binary it packages; a debuggable build only warns about a missing source tarball.
-// What the lock leaves unpinned only warns, because the release decision refuses unpinned releases.
-// -Psillybunny.ndkDir=<dir> points the trampoline build at an NDK outside the SDK; its revision must
-// equal android.ndkVersion.
+package io.github.sillybunnyteam.sillybunny.buildlogic
 
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.variant.FilterConfiguration
 import groovy.json.JsonSlurper
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -42,7 +16,28 @@ import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import javax.inject.Inject
-import org.codehaus.groovy.runtime.InvokerHelper
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.process.ExecOperations
 
 /** SHA-256 and byte size of one runtime file. */
@@ -150,6 +145,7 @@ abstract class SillyBunnyRuntimeTask : DefaultTask() {
 }
 
 /** Builds the npm/npx trampoline for one ABI with the pinned NDK (plan §4.9). */
+@CacheableTask
 abstract class BuildSillyBunnyTrampoline : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -194,8 +190,8 @@ abstract class BuildSillyBunnyTrampoline : DefaultTask() {
         val out = output.get().asFile
         out.parentFile.mkdirs()
         // Same flags as the S2.5 build: PIE, 16 KB LOAD alignment, full RELRO, stripped.
-        execOperations.exec {
-            commandLine(
+        execOperations.exec { spec ->
+            spec.commandLine(
                 File(toolchain, "bin/clang$suffix").path,
                 "--target=${target.get()}",
                 "--sysroot=${File(toolchain, "sysroot").path}",
@@ -204,8 +200,8 @@ abstract class BuildSillyBunnyTrampoline : DefaultTask() {
                 source.get().asFile.path, "-o", out.path,
             )
         }
-        execOperations.exec {
-            commandLine(File(toolchain, "bin/llvm-strip$suffix").path, "--strip-all", out.path)
+        execOperations.exec { spec ->
+            spec.commandLine(File(toolchain, "bin/llvm-strip$suffix").path, "--strip-all", out.path)
         }
     }
 }
@@ -215,6 +211,7 @@ abstract class BuildSillyBunnyTrampoline : DefaultTask() {
  * src/node_version.h and deps/npm, checked against android/runtime/sources.lock), the committed npm license texts
  * and the variant's Android library list give THIRD_PARTY_NOTICES and its index THIRD_PARTY_NOTICES.json.
  */
+@CacheableTask
 abstract class GenerateSillyBunnyNotices : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -244,7 +241,7 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val nodePatches: DirectoryProperty
 
-    /** notices.gradle.kts's output: android-libraries.json and the license texts it names. */
+    /** NoticesPlugin's output: android-libraries.json and the license texts it names. */
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val androidLibraries: DirectoryProperty
@@ -268,15 +265,15 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
             "--licenses-root", termuxLicenses.get().asFile.path,
             "--node-tarball", nodeTarball.get().asFile.path,
             "--npm-licenses", npmLicenses.get().asFile.path,
-            "--android-libraries", androidLibraries.get().file(ANDROID_LIBRARIES).asFile.path,
+            "--android-libraries", androidLibraries.get().file(LibraryNotices.FILE).asFile.path,
             "--output-root", File(out, "assets").path,
         )
         if (requireNode.get()) arguments += "--require-node"
-        val errors = java.io.ByteArrayOutputStream()
-        val result = execOperations.exec {
-            commandLine(arguments)
-            errorOutput = errors
-            isIgnoreExitValue = true
+        val errors = ByteArrayOutputStream()
+        val result = execOperations.exec { spec ->
+            spec.commandLine(arguments)
+            spec.errorOutput = errors
+            spec.isIgnoreExitValue = true
         }
         if (result.exitValue != 0) {
             throw GradleException(
@@ -284,14 +281,10 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
             )
         }
     }
-
-    companion object {
-        // Must equal LibraryNotices.FILE in notices.gradle.kts.
-        const val ANDROID_LIBRARIES = "android-libraries.json"
-    }
 }
 
 /** Verifies the runtime inputs and stages the per-ABI natives, the runtime assets and runtime-manifest.json. */
+@CacheableTask
 abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:Input
     abstract val abis: ListProperty<String>
@@ -523,20 +516,6 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
 
     private fun recordJson(record: RuntimeRecord) = sortedMapOf("sha256" to record.sha256, "size" to record.size)
 
-    /**
-     * p45b: inputsHash covers android/runtime.lock, so the APK must carry exactly the Node and npm it pins. Each
-     * disagreement of node.json or npm.json with the lock's node and npm blocks is a problem that names the field,
-     * both values and the producer to rerun.
-     *
-     * When [attributionRequired] (a build that requires the runtime), a file that names no source tarball is a
-     * problem too: npm.json whenever npm is pinned, because the release decision counts npm as pinned by the Node
-     * tarball alone and npm.json's source is npm.zip's only tie to it; node.json once the lock pins a binary this
-     * build packages, because fetch-node.py's GHCR staging always names the tarball. One warning covers the rest:
-     * what the lock leaves unpinned (a null block, or a binary whose sha256 stays null until the runtime workflow
-     * first publishes, which the release decision refuses to release), and a missing source tarball in a debuggable
-     * build or in node.json while the binaries it packages are unpinned (the only Node builds before the first
-     * publish are local ones, such as S2.1's, that no node-build.json ties to the pinned tarball).
-     */
     private fun checkPins(
         lock: Map<*, *>,
         node: Map<*, *>,
@@ -727,8 +706,9 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
  * Checks the built APKs: every runtime native matches runtime-manifest.json, every 64-bit ELF has 16 KB
  * PT_LOAD alignment, natives stay compressed for extraction, and the runtime assets match the manifest.
  */
+@CacheableTask
 abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
-    @get:InputFiles
+    @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val apkDirectory: DirectoryProperty
 
@@ -864,203 +844,202 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
     }
 }
 
-// A script plugin cannot compile against the Android Gradle Plugin: its classes live in the plugin's
-// class loader, and a buildscript copy of the API is a different class. So this script reaches the
-// variant API through Groovy's dynamic invoker, the way a Groovy build script reaches it.
-fun Any.agpGet(property: String): Any? = InvokerHelper.getProperty(this, property)
+/**
+ * Packages and verifies the bundled SillyBunny runtime payload (Termux natives, Node, npm, trampoline,
+ * install.sh, and third-party notices) for each AGP variant (plan §2.1, §4.1, §4.6, §4.9, §5.3).
+ *
+ * Replaces the legacy `apply(from = file("runtime-packaging.gradle.kts"))` script with typed AGP Variant API
+ * wiring, Configuration Cache support, and cacheable tasks.
+ */
+class RuntimePackagingPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        val androidExtension = project.extensions.getByType(ApplicationExtension::class.java)
+        val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+        val providers = project.providers
+        val rootDir = project.rootProject.layout.projectDirectory
 
-fun Any.agpCall(method: String, vararg arguments: Any?): Any? = InvokerHelper.invokeMethod(this, method, arguments)
+        val runtimeRequired = providers.gradleProperty("requireRuntime").isPresent
+        val runtimeTermuxDir = rootDir.dir("runtime/out").asFile
+        val runtimeNodeDir = providers.gradleProperty("sillybunny.nodeDir").orNull?.let { project.rootProject.file(it) }
+            ?: rootDir.dir("runtime/node-out").asFile
+        val runtimeNpmDir = providers.gradleProperty("sillybunny.npmDir").orNull?.let { project.rootProject.file(it) }
+            ?: rootDir.dir("runtime/npm-out").asFile
+        val runtimeNdkOverride = providers.gradleProperty("sillybunny.ndkDir").orNull?.let { project.rootProject.file(it) }
 
-val sillyBunnyAndroid: Any = extensions.getByName("android")
-val sillyBunnyComponents: Any = extensions.getByName("androidComponents")
-val runtimeRequired = providers.gradleProperty("requireRuntime").isPresent
-val runtimeTermuxDir = rootProject.file("runtime/out")
-val runtimeNodeDir = providers.gradleProperty("sillybunny.nodeDir").orNull?.let { rootProject.file(it) }
-    ?: rootProject.file("runtime/node-out")
-val runtimeNpmDir = providers.gradleProperty("sillybunny.npmDir").orNull?.let { rootProject.file(it) }
-    ?: rootProject.file("runtime/npm-out")
-val runtimeNdkOverride = providers.gradleProperty("sillybunny.ndkDir").orNull?.let { rootProject.file(it) }
+        val sourcesLockText = providers.fileContents(rootDir.file("runtime/sources.lock")).asText.orNull
+        val runtimeNodeTarball: File? = providers.gradleProperty("sillybunny.nodeTarball").orNull?.let { project.rootProject.file(it) }
+            ?: sourcesLockText?.let { text ->
+                (((JsonSlurper().parseText(text) as? Map<*, *>)?.get("node") as? Map<*, *>)?.get("source") as? Map<*, *>)?.get("sha256") as? String
+            }?.let { rootDir.file("runtime/cache/sources/objects/$it").asFile }
 
-// p45b: the pinned Node source tarball for the notices. build-sources.sh --require-node and build-npm.py keep it in
-// the shared download cache under its SHA-256, which android/runtime/sources.lock pins (fetch-node.py does so only
-// in build-node.sh's --build-inputs mode).
-val runtimeNodeTarball: File? = providers.gradleProperty("sillybunny.nodeTarball").orNull?.let { rootProject.file(it) }
-    ?: rootProject.file("runtime/sources.lock").takeIf { it.isFile }?.let { lock ->
-        (((JsonSlurper().parse(lock) as? Map<*, *>)?.get("node") as? Map<*, *>)?.get("source") as? Map<*, *>)?.get("sha256") as? String
-    }?.let { rootProject.file("runtime/cache/sources/objects/$it") }
-val trampolineTargets = mapOf(
-    "arm64-v8a" to "aarch64-linux-android",
-    "x86_64" to "x86_64-linux-android",
-)
-val trampolineTasks = mutableMapOf<String, TaskProvider<BuildSillyBunnyTrampoline>>()
+        val noticesHostSupported = !providers.systemProperty("os.name").orElse("").get().lowercase(Locale.ROOT).startsWith("windows")
+        val trampolineTasks = mutableMapOf<String, TaskProvider<BuildSillyBunnyTrampoline>>()
 
-fun missingSharedRuntimeInputs(): List<String> = buildList {
-    if (!File(runtimeTermuxDir, "assets/runtime/git-core-links.txt").isFile) {
-        add("Termux runtime assets in $runtimeTermuxDir/assets/runtime (run android/runtime/fetch-termux.sh)")
-    }
-    if (!File(runtimeNpmDir, "npm.zip").isFile || !File(runtimeNpmDir, "npm.json").isFile) {
-        add("npm: $runtimeNpmDir/npm.zip and npm.json (or -Psillybunny.npmDir=<dir>)")
-    }
-}
-
-// p45b: android/runtime/notices.py runs only on a POSIX host: it locks its output with fcntl and refuses paths
-// holding a backslash. Everything else here, BuildSillyBunnyTrampoline included, still works on a Windows host.
-val noticesHostSupported = !System.getProperty("os.name").lowercase(Locale.ROOT).startsWith("windows")
-
-// p45b: a debuggable build only warns when one of these is missing; a build that requires the runtime fails on it.
-fun missingNoticeInputs(): List<String> = buildList {
-    if (!noticesHostSupported) {
-        add("a POSIX host for android/runtime/notices.py (Linux or macOS; on Windows, build in WSL)")
-    }
-    if (!File(runtimeTermuxDir, "licenses").isDirectory) {
-        add("Termux license files in $runtimeTermuxDir/licenses (run android/runtime/fetch-termux.sh)")
-    }
-    if (runtimeNodeTarball?.isFile != true) {
-        add(
-            "the pinned Node source tarball ${runtimeNodeTarball ?: "(android/runtime/sources.lock pins no Node)"} for the notices " +
-                "(run android/runtime/build-sources.sh --require-node, or pass -Psillybunny.nodeTarball=<file>)",
-        )
-    }
-}
-
-fun missingRuntimeInputs(abi: String): List<String> = buildList {
-    if (!File(runtimeTermuxDir, "$abi/runtime-files.json").isFile) {
-        add("Termux natives for $abi in $runtimeTermuxDir/$abi (run android/runtime/fetch-termux.sh)")
-    }
-    if (!File(runtimeNodeDir, "$abi/libnode.so").isFile || !File(runtimeNodeDir, "node.json").isFile) {
-        add("Node for $abi: $runtimeNodeDir/$abi/libnode.so and node.json (or -Psillybunny.nodeDir=<dir>)")
-    }
-    if (abi !in trampolineTargets) add("no npm/npx trampoline target for $abi")
-}
-
-fun runtimeNativeNames(abis: List<String>): Set<String> =
-    abis.flatMapTo(sortedSetOf("libnode.so", "libnpm.so", "libnpx.so")) { abi ->
-        val files = File(runtimeTermuxDir, "$abi/runtime-files.json")
-        if (!files.isFile) return@flatMapTo emptyList()
-        ((JsonSlurper().parse(files) as? Map<*, *>)?.get("elfs") as? List<*>).orEmpty()
-            .mapNotNull { (it as? Map<*, *>)?.get("name") as? String }
-    }
-
-fun trampolineTask(abi: String, minSdk: Int): TaskProvider<BuildSillyBunnyTrampoline> = trampolineTasks.getOrPut(abi) {
-    val suffix = abi.split('-', '_').joinToString("") { part -> part.replaceFirstChar { it.uppercase(Locale.ROOT) } }
-    tasks.register<BuildSillyBunnyTrampoline>("buildSillyBunnyTrampoline$suffix") {
-        source.set(layout.projectDirectory.file("src/main/cpp/npm-trampoline.c"))
-        target.set(trampolineTargets.getValue(abi) + minSdk)
-        ndkVersion.set(sillyBunnyAndroid.agpGet("ndkVersion") as String)
-        if (runtimeNdkOverride != null) {
-            ndkDirectory.set(runtimeNdkOverride)
-        } else {
-            @Suppress("UNCHECKED_CAST")
-            val sdkNdk = sillyBunnyComponents.agpGet("sdkComponents")!!.agpGet("ndkDirectory") as Provider<Directory>
-            ndkDirectory.set(sdkNdk)
+        fun missingSharedRuntimeInputs(): List<String> = buildList {
+            if (!File(runtimeTermuxDir, "assets/runtime/git-core-links.txt").isFile) {
+                add("Termux runtime assets in $runtimeTermuxDir/assets/runtime (run android/runtime/fetch-termux.sh)")
+            }
+            if (!File(runtimeNpmDir, "npm.zip").isFile || !File(runtimeNpmDir, "npm.json").isFile) {
+                add("npm: $runtimeNpmDir/npm.zip and npm.json (or -Psillybunny.npmDir=<dir>)")
+            }
         }
-        output.set(layout.buildDirectory.file("intermediates/sillybunny/trampoline/$abi/libnpm.so"))
-    }
-}
 
-fun configureRuntimePackaging(variant: Any) {
-    val name = variant.agpGet("name") as String
-    val variantName = name.replaceFirstChar { it.uppercase(Locale.ROOT) }
-    val splitAbis = (variant.agpGet("outputs") as List<*>).flatMap { output ->
-        (output!!.agpGet("filters") as Collection<*>)
-            .filter { it!!.agpGet("filterType").toString() == "ABI" }
-            .map { it!!.agpGet("identifier") as String }
-    }.distinct().sorted().ifEmpty { trampolineTargets.keys.sorted() }
-    val buildType = sillyBunnyAndroid.agpGet("buildTypes")!!.agpCall("getByName", variant.agpGet("buildType"))!!
-    val required = runtimeRequired || buildType.agpCall("isDebuggable") != true
-    val sharedMissing = missingSharedRuntimeInputs()
-    val abis = when {
-        required -> splitAbis
-        sharedMissing.isEmpty() -> splitAbis.filter { missingRuntimeInputs(it).isEmpty() }
-        else -> emptyList()
-    }
-    val missingNotices = missingNoticeInputs()
-    val missingInputs = if (required) sharedMissing + missingNotices + abis.flatMap(::missingRuntimeInputs) else emptyList()
-    val packaged = required || abis.isNotEmpty()
-    val buildConfigField = Class.forName("com.android.build.api.variant.BuildConfigField", true, variant.javaClass.classLoader)
-        .getConstructor(String::class.java, java.io.Serializable::class.java, String::class.java)
-        .newInstance("boolean", packaged, "Whether this APK carries the bundled runtime payload (plan 2.1).")
-    @Suppress("UNCHECKED_CAST")
-    val buildConfigFields = variant.agpGet("buildConfigFields") as MapProperty<String, Any>
-    buildConfigFields.put("HAS_RUNTIME", buildConfigField)
-    if (!packaged) {
-        logger.warn("SillyBunny runtime inputs are missing; $name builds without the bundled runtime (BuildConfig.HAS_RUNTIME=false).")
-        return
-    }
-    val skipped = splitAbis - abis.toSet()
-    if (skipped.isNotEmpty()) {
-        logger.warn("SillyBunny runtime: $name packages ${abis.joinToString()}; inputs are incomplete for ${skipped.joinToString()}.")
-    }
-    // Hashes in runtime-manifest.json must describe the exact bytes the installer extracts, so never strip.
-    @Suppress("UNCHECKED_CAST")
-    val keepDebugSymbols = variant.agpGet("packaging")!!.agpGet("jniLibs")!!.agpGet("keepDebugSymbols") as SetProperty<String>
-    keepDebugSymbols.addAll(runtimeNativeNames(abis).map { "**/$it" })
-    val minSdk = variant.agpGet("minSdk")!!.agpGet("apiLevel") as Int
-    // With inputs missing the prepare task fails first with the list of them, so never build the trampoline then.
-    val trampolineBuilds = if (missingInputs.isEmpty()) abis.map { trampolineTask(it, minSdk) } else emptyList()
+        fun missingNoticeInputs(): List<String> = buildList {
+            if (!noticesHostSupported) {
+                add("a POSIX host for android/runtime/notices.py (Linux or macOS; on Windows, build in WSL)")
+            }
+            if (!File(runtimeTermuxDir, "licenses").isDirectory) {
+                add("Termux license files in $runtimeTermuxDir/licenses (run android/runtime/fetch-termux.sh)")
+            }
+            if (runtimeNodeTarball?.isFile != true) {
+                add(
+                    "the pinned Node source tarball ${runtimeNodeTarball ?: "(android/runtime/sources.lock pins no Node)"} for the notices " +
+                        "(run android/runtime/build-sources.sh --require-node, or pass -Psillybunny.nodeTarball=<file>)",
+                )
+            }
+        }
 
-    // p45b: registered only when the notices inputs exist; without them, a build that requires the runtime fails in
-    // prepare, which lists what is missing.
-    val notices = if (missingNotices.isNotEmpty()) null else tasks.register<GenerateSillyBunnyNotices>("generate${variantName}SillyBunnyNotices") {
-        script.set(rootProject.layout.projectDirectory.file("runtime/notices.py"))
-        runtimeLock.set(rootProject.layout.projectDirectory.file("runtime.lock"))
-        sourcesLock.set(rootProject.layout.projectDirectory.file("runtime/sources.lock"))
-        termuxLicenses.set(File(runtimeTermuxDir, "licenses"))
-        nodeTarball.set(runtimeNodeTarball)
-        npmLicenses.set(rootProject.layout.projectDirectory.dir("runtime/licenses/npm"))
-        nodePatches.set(rootProject.layout.projectDirectory.dir("runtime/patches/node"))
-        // notices.gradle.kts registers this task and writes this directory.
-        androidLibraries.set(layout.buildDirectory.dir("generated/sillybunny/library-notices/$name"))
-        dependsOn("generate${variantName}SillyBunnyLibraryNotices")
-        requireNode.set(required)
-        output.set(layout.buildDirectory.dir("intermediates/sillybunny/notices/$name"))
+        fun missingRuntimeInputs(abi: String): List<String> = buildList {
+            if (!File(runtimeTermuxDir, "$abi/runtime-files.json").isFile) {
+                add("Termux natives for $abi in $runtimeTermuxDir/$abi (run android/runtime/fetch-termux.sh)")
+            }
+            if (!File(runtimeNodeDir, "$abi/libnode.so").isFile || !File(runtimeNodeDir, "node.json").isFile) {
+                add("Node for $abi: $runtimeNodeDir/$abi/libnode.so and node.json (or -Psillybunny.nodeDir=<dir>)")
+            }
+            if (abi !in TRAMPOLINE_TARGETS) add("no npm/npx trampoline target for $abi")
+        }
+
+        fun runtimeNativeNames(abis: List<String>): Set<String> =
+            abis.flatMapTo(sortedSetOf("libnode.so", "libnpm.so", "libnpx.so")) { abi ->
+                val files = File(runtimeTermuxDir, "$abi/runtime-files.json")
+                if (!files.isFile) return@flatMapTo emptyList()
+                ((JsonSlurper().parse(files) as? Map<*, *>)?.get("elfs") as? List<*>).orEmpty()
+                    .mapNotNull { (it as? Map<*, *>)?.get("name") as? String }
+            }
+
+        fun trampolineTask(abi: String, minSdk: Int): TaskProvider<BuildSillyBunnyTrampoline> = trampolineTasks.getOrPut(abi) {
+            val suffix = abi.split('-', '_').joinToString("") { part -> part.replaceFirstChar { it.uppercase(Locale.ROOT) } }
+            project.tasks.register("buildSillyBunnyTrampoline$suffix", BuildSillyBunnyTrampoline::class.java) { task ->
+                task.source.set(project.layout.projectDirectory.file("src/main/cpp/npm-trampoline.c"))
+                task.target.set(TRAMPOLINE_TARGETS.getValue(abi) + minSdk)
+                task.ndkVersion.set(androidExtension.ndkVersion)
+                if (runtimeNdkOverride != null) {
+                    task.ndkDirectory.set(runtimeNdkOverride)
+                } else {
+                    task.ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+                }
+                task.output.set(project.layout.buildDirectory.file("intermediates/sillybunny/trampoline/$abi/libnpm.so"))
+            }
+        }
+
+        fun configureRuntimePackaging(variant: ApplicationVariant) {
+            val name = variant.name
+            val variantName = name.replaceFirstChar { it.uppercase(Locale.ROOT) }
+            val splitAbis = variant.outputs.flatMap { output ->
+                output.filters
+                    .filter { it.filterType == FilterConfiguration.FilterType.ABI }
+                    .map { it.identifier }
+            }.distinct().sorted().ifEmpty { TRAMPOLINE_TARGETS.keys.sorted() }
+
+            val buildTypeName = variant.buildType ?: error("Variant $name has no buildType.")
+            val isDebuggable = androidExtension.buildTypes.getByName(buildTypeName).isDebuggable
+            val required = runtimeRequired || !isDebuggable
+            val sharedMissing = missingSharedRuntimeInputs()
+            val abis = when {
+                required -> splitAbis
+                sharedMissing.isEmpty() -> splitAbis.filter { missingRuntimeInputs(it).isEmpty() }
+                else -> emptyList()
+            }
+            val missingNotices = missingNoticeInputs()
+            val missingInputs = if (required) sharedMissing + missingNotices + abis.flatMap(::missingRuntimeInputs) else emptyList()
+            val packaged = required || abis.isNotEmpty()
+
+            variant.buildConfigFields?.put(
+                "HAS_RUNTIME",
+                BuildConfigField("boolean", packaged.toString(), "Whether this APK carries the bundled runtime payload (plan 2.1)."),
+            )
+            if (!packaged) {
+                project.logger.warn("SillyBunny runtime inputs are missing; $name builds without the bundled runtime (BuildConfig.HAS_RUNTIME=false).")
+                return
+            }
+            val skipped = splitAbis - abis.toSet()
+            if (skipped.isNotEmpty()) {
+                project.logger.warn("SillyBunny runtime: $name packages ${abis.joinToString()}; inputs are incomplete for ${skipped.joinToString()}.")
+            }
+            // Hashes in runtime-manifest.json must describe the exact bytes the installer extracts, so never strip.
+            variant.packaging.jniLibs.keepDebugSymbols.addAll(runtimeNativeNames(abis).map { "**/$it" })
+            val minSdk = variant.minSdk.apiLevel
+            // With inputs missing the prepare task fails first with the list of them, so never build the trampoline then.
+            val trampolineBuilds = if (missingInputs.isEmpty()) abis.map { trampolineTask(it, minSdk) } else emptyList()
+
+            val notices = if (missingNotices.isNotEmpty()) null else project.tasks.register(
+                "generate${variantName}SillyBunnyNotices",
+                GenerateSillyBunnyNotices::class.java,
+            ) { task ->
+                task.script.set(rootDir.file("runtime/notices.py"))
+                task.runtimeLock.set(rootDir.file("runtime.lock"))
+                task.sourcesLock.set(rootDir.file("runtime/sources.lock"))
+                task.termuxLicenses.set(File(runtimeTermuxDir, "licenses"))
+                task.nodeTarball.set(runtimeNodeTarball)
+                task.npmLicenses.set(rootDir.dir("runtime/licenses/npm"))
+                task.nodePatches.set(rootDir.dir("runtime/patches/node"))
+                // NoticesPlugin registers this task; flatMap wires both the output dir and the task dependency.
+                val libraryNoticesTask = project.tasks.named(
+                    "generate${variantName}SillyBunnyLibraryNotices",
+                    GenerateSillyBunnyLibraryNotices::class.java,
+                )
+                task.androidLibraries.set(libraryNoticesTask.flatMap { it.output })
+                task.requireNode.set(required)
+                task.output.set(project.layout.buildDirectory.dir("intermediates/sillybunny/notices/$name"))
+            }
+
+            val prepare = project.tasks.register("prepare${variantName}SillyBunnyRuntime", PrepareSillyBunnyRuntime::class.java) { task ->
+                task.abis.set(abis)
+                task.missing.set(missingInputs)
+                task.termuxDirectory.set(runtimeTermuxDir)
+                task.nodeDirectory.set(runtimeNodeDir)
+                task.npmDirectory.set(runtimeNpmDir)
+                notices?.let { noticeTask -> task.noticesDirectory.set(noticeTask.flatMap { it.output }) }
+                task.noticesMissing.set(missingNotices)
+                task.attributionRequired.set(required)
+                task.inputFiles.from(
+                    project.fileTree(runtimeTermuxDir) { tree ->
+                        abis.forEach { tree.include("$it/jniLibs/**", "$it/runtime-files.json") }
+                        tree.include("assets/runtime/**")
+                    },
+                    project.fileTree(runtimeNodeDir) { tree ->
+                        tree.include("node.json")
+                        abis.forEach { tree.include("$it/libnode.so") }
+                    },
+                    project.fileTree(runtimeNpmDir) { tree -> tree.include("npm.zip", "npm.json") },
+                )
+                task.runtimeLock.set(rootDir.file("runtime.lock"))
+                // android/release/inputs-hash.mjs lists this file in EXTRA_INPUTS, because it lies outside android/.
+                task.installScript.set(project.rootProject.file("../scripts/bootstrap/install.sh"))
+                trampolineBuilds.forEach { build -> task.trampolines.from(build.flatMap { it.output }) }
+            }
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(prepare, PrepareSillyBunnyRuntime::jniLibsDir)
+            variant.sources.assets?.addGeneratedSourceDirectory(prepare, PrepareSillyBunnyRuntime::assetsDir)
+
+            val apks = variant.artifacts.get(SingleArtifact.APK)
+            val verify = project.tasks.register("verify${variantName}SillyBunnyRuntime", VerifySillyBunnyRuntime::class.java) { task ->
+                task.apkDirectory.set(apks)
+                task.manifest.set(prepare.flatMap { it.assetsDir.file(PrepareSillyBunnyRuntime.MANIFEST) })
+                task.abis.set(abis)
+                task.report.set(project.layout.buildDirectory.file("reports/sillybunny/runtime-$name.txt"))
+            }
+            project.tasks.named { it == "assemble$variantName" || it == "lint$variantName" }.configureEach { it.dependsOn(verify) }
+        }
+
+        androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+            configureRuntimePackaging(variant)
+        }
     }
 
-    val prepare = tasks.register<PrepareSillyBunnyRuntime>("prepare${variantName}SillyBunnyRuntime") {
-        this.abis.set(abis)
-        missing.set(missingInputs)
-        termuxDirectory.set(runtimeTermuxDir)
-        nodeDirectory.set(runtimeNodeDir)
-        npmDirectory.set(runtimeNpmDir)
-        notices?.let { task -> noticesDirectory.set(task.flatMap { it.output }) }
-        // p45b: a required build refuses unattributed pinned payloads; a debuggable one says why it lacks notices.
-        noticesMissing.set(missingNotices)
-        attributionRequired.set(required)
-        inputFiles.from(
-            fileTree(runtimeTermuxDir) {
-                abis.forEach { include("$it/jniLibs/**", "$it/runtime-files.json") }
-                include("assets/runtime/**")
-            },
-            fileTree(runtimeNodeDir) {
-                include("node.json")
-                abis.forEach { include("$it/libnode.so") }
-            },
-            fileTree(runtimeNpmDir) { include("npm.zip", "npm.json") },
+    companion object {
+        val TRAMPOLINE_TARGETS = mapOf(
+            "arm64-v8a" to "aarch64-linux-android",
+            "x86_64" to "x86_64-linux-android",
         )
-        runtimeLock.set(rootProject.layout.projectDirectory.file("runtime.lock"))
-        // android/release/inputs-hash.mjs lists this file in EXTRA_INPUTS, because it lies outside android/.
-        installScript.set(rootProject.file("../scripts/bootstrap/install.sh"))
-        trampolineBuilds.forEach { build -> trampolines.from(build.flatMap { it.output }) }
     }
-    val sources = variant.agpGet("sources")!!
-    sources.agpGet("jniLibs")!!.agpCall("addGeneratedSourceDirectory", prepare, { task: PrepareSillyBunnyRuntime -> task.jniLibsDir })
-    sources.agpGet("assets")!!.agpCall("addGeneratedSourceDirectory", prepare, { task: PrepareSillyBunnyRuntime -> task.assetsDir })
-
-    val apkArtifact = Class.forName("com.android.build.api.artifact.SingleArtifact\$APK", true, variant.javaClass.classLoader)
-        .getField("INSTANCE").get(null)
-    @Suppress("UNCHECKED_CAST")
-    val apks = variant.agpGet("artifacts")!!.agpCall("get", apkArtifact) as Provider<Directory>
-    val verify = tasks.register<VerifySillyBunnyRuntime>("verify${variantName}SillyBunnyRuntime") {
-        apkDirectory.set(apks)
-        manifest.set(prepare.flatMap { it.assetsDir.file(PrepareSillyBunnyRuntime.MANIFEST) })
-        this.abis.set(abis)
-        report.set(layout.buildDirectory.file("reports/sillybunny/runtime-$name.txt"))
-    }
-    tasks.named { it == "assemble$variantName" || it == "lint$variantName" }.configureEach { dependsOn(verify) }
 }
-
-sillyBunnyComponents.agpCall(
-    "onVariants",
-    sillyBunnyComponents.agpCall("selector")!!.agpCall("all"),
-    { variant: Any -> configureRuntimePackaging(variant) },
-)

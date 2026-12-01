@@ -5,16 +5,13 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    id("sillybunny.notices")
+    id("sillybunny.runtime-packaging")
 }
-// Bundled runtime payload, npm/npx trampoline and packaging checks (plan §2.1, §4.9). Applied via file():
-// lint follows a string `apply(from = ...)` into the script and crashes analysing it (findFirCompiledSymbol).
-apply(from = file("runtime-packaging.gradle.kts"))
-// Android library list for THIRD_PARTY_NOTICES, from the resolved runtime classpath's POMs (plan §5.3, task 4.5).
-// Applied via file() for the same lint reason.
-apply(from = file("notices.gradle.kts"))
 
 val appVersion = Properties().apply {
-    rootProject.file("app-version.properties").inputStream().use { load(it) }
+    providers.fileContents(rootProject.layout.projectDirectory.file("app-version.properties"))
+        .asText.get().reader().use { load(it) }
 }
 val appVersionCode = appVersion.getProperty("versionCode")?.toIntOrNull()
     ?.takeIf { it in 1..2_100_000_000 }

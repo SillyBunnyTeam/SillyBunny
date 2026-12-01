@@ -1,31 +1,37 @@
-// Android library notices for the SillyBunny APK (plan §2.1, §4.6, §5.3; task 4.5).
-//
-// generate<Variant>SillyBunnyLibraryNotices writes build/generated/sillybunny/library-notices/<variant>/: the
-// android-libraries.json that `android/runtime/notices.py --android-libraries` reads, and the license texts it
-// names. It lists every Maven artifact the variant's resolved runtime classpath ships (platforms and Kotlin
-// Multiplatform umbrella modules ship no artifact of their own). An artifact's license is its POM's <license>, or
-// the nearest parent POM's when its own declares none (Maven inheritance), and must equal one (name, url) pair of
-// android/runtime/licenses/android/licenses.json exactly; that file maps the pair to a committed text and its
-// SHA-256. The source URL is the https <url> or git <connection> of the nearest POM that declares an <scm>.
-// An artifact without a POM, a license or an https source URL, or with an unlisted license or several licenses,
-// fails the build: nothing is guessed. Gradle resolves the POMs from the build's own repositories; license texts
-// are committed, never downloaded. runtime-packaging.gradle.kts hands the output to notices.py.
-//
-// verifySillyBunnyLibraryNotices runs the same code over fixture POMs and checks the committed table. Every
-// generate task depends on it, and so does `check`.
+package io.github.sillybunnyteam.sillybunny.buildlogic
 
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.ApplicationVariant
 import groovy.json.JsonSlurper
 import java.io.File
+import java.io.Serializable
 import java.net.URI
 import java.net.URISyntaxException
 import java.security.MessageDigest
 import java.util.Locale
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
-import org.codehaus.groovy.runtime.InvokerHelper
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.Plugin
+import org.gradle.api.Project
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.dsl.DependencyHandler
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Nested
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact
 import org.w3c.dom.Element
@@ -45,6 +51,19 @@ class KnownLicense(val spdx: String, val text: File, val pairs: Set<PomLicense>)
 
 /** One entry of android-libraries.json. */
 data class LibraryNotice(val name: String, val version: String, val spdx: String, val sourceUrl: String, val text: File)
+
+/** Configuration-cache-safe input pairing Maven coordinates with their resolved local POM file. */
+class PomInput(
+    @get:Input
+    val coordinates: String,
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    val file: File,
+) : Serializable {
+    companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
 
 /** The android-libraries.json rules, shared by the generate and verify tasks. */
 object LibraryNotices {
@@ -164,6 +183,15 @@ object LibraryNotices {
         File(output, FILE).writeText(json(sortedMapOf("libraries" to entries, "schema" to 1)) + "\n")
     }
 
+    /** Best-effort parent coordinate lookup used while resolving the transitive POM graph at configuration time. */
+    internal fun tryReadParentCoordinates(file: File): String? = runCatching {
+        val root = secureDocumentBuilder().parse(file).documentElement
+        child(root, "parent")?.let { element ->
+            val values = listOf("groupId", "artifactId", "version").map { text(element, it) }
+            values.filterNotNull().takeIf { it.size == 3 }?.joinToString(":")
+        }
+    }.getOrNull()
+
     // Maven inheritance: the nearest POM that declares <scm> decides; never fall back further, never rewrite http.
     private fun sourceUrl(coordinates: String, chain: List<Pom>, problems: MutableList<String>): String? {
         val pom = chain.firstOrNull { it.scm }
@@ -204,28 +232,29 @@ object LibraryNotices {
         return chain
     }
 
+    private fun secureDocumentBuilder() = DocumentBuilderFactory.newInstance().apply {
+        // POMs are downloaded data: no DOCTYPE, so no external entities.
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().apply {
+        setErrorHandler(object : ErrorHandler {
+            override fun warning(exception: SAXParseException) {}
+
+            override fun error(exception: SAXParseException) {
+                throw exception
+            }
+
+            override fun fatalError(exception: SAXParseException) {
+                throw exception
+            }
+        })
+    }
+
     private fun parse(coordinates: String, file: File): Pom {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            // POMs are downloaded data: no DOCTYPE, so no external entities.
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            isXIncludeAware = false
-            isExpandEntityReferences = false
-        }
         val root = try {
-            factory.newDocumentBuilder().apply {
-                setErrorHandler(object : ErrorHandler {
-                    override fun warning(exception: SAXParseException) {}
-
-                    override fun error(exception: SAXParseException) {
-                        throw exception
-                    }
-
-                    override fun fatalError(exception: SAXParseException) {
-                        throw exception
-                    }
-                })
-            }.parse(file).documentElement
+            secureDocumentBuilder().parse(file).documentElement
         } catch (error: Exception) {
             throw GradleException("$coordinates: $file is not a readable POM (${error.message})")
         }
@@ -282,7 +311,8 @@ object LibraryNotices {
     }
 }
 
-/** Writes the variant's android-libraries.json and license texts (see the header). */
+/** Writes the variant's android-libraries.json and license texts (plan §5.3, task 4.5). */
+@CacheableTask
 abstract class GenerateSillyBunnyLibraryNotices : DefaultTask() {
     /** `group:module:version` of every Maven module whose artifacts the variant ships, sorted. */
     @get:Input
@@ -300,21 +330,29 @@ abstract class GenerateSillyBunnyLibraryNotices : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val texts: DirectoryProperty
 
-    @get:Internal
-    abstract val poms: Property<PomLookup>
+    /** Pre-resolved POM files (including transitive parent POMs), serialized cleanly for Configuration Cache. */
+    @get:Nested
+    abstract val poms: ListProperty<PomInput>
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
     @TaskAction
     fun generate() {
-        val libraries = LibraryNotices.libraries(components.get(), otherArtifacts.get(), poms.get(), LibraryNotices.rules(rules.get().asFile))
+        val pomMap = poms.get().associate { it.coordinates to it.file }
+        val libraries = LibraryNotices.libraries(
+            components.get(),
+            otherArtifacts.get(),
+            PomLookup { pomMap[it] },
+            LibraryNotices.rules(rules.get().asFile),
+        )
         LibraryNotices.write(libraries, output.get().asFile)
         logger.info("SillyBunny notices: ${libraries.size} Android libraries in ${output.get().asFile}")
     }
 }
 
 /** Checks the generator against fixture POMs and the committed license table. */
+@CacheableTask
 abstract class VerifySillyBunnyLibraryNotices : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -484,70 +522,113 @@ abstract class VerifySillyBunnyLibraryNotices : DefaultTask() {
     }
 }
 
-// The variant API lives in the Android Gradle Plugin's class loader; reach it dynamically (see runtime-packaging.gradle.kts).
-fun Any.agpGet(property: String): Any? = InvokerHelper.getProperty(this, property)
+/**
+ * Generates and verifies Android third-party library notices for every AGP variant (plan §2.1, §4.6, §5.3).
+ *
+ * Replaces the legacy `apply(from = file("notices.gradle.kts"))` script with typed AGP Variant API wiring
+ * and Configuration-Cache-compatible POM resolution.
+ */
+class NoticesPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        val libraryNoticesTable = project.rootProject.layout.projectDirectory.file("runtime/licenses/android/licenses.json")
+        val libraryNoticesTexts = project.rootProject.layout.projectDirectory.dir("runtime/licenses/android")
 
-fun Any.agpCall(method: String, vararg arguments: Any?): Any? = InvokerHelper.invokeMethod(this, method, arguments)
+        val verifyLibraryNotices = project.tasks.register("verifySillyBunnyLibraryNotices", VerifySillyBunnyLibraryNotices::class.java) { task ->
+            task.rules.set(libraryNoticesTable)
+            task.texts.set(libraryNoticesTexts)
+            task.report.set(project.layout.buildDirectory.file("reports/sillybunny/library-notices-verify.txt"))
+        }
+        project.tasks.named("check").configure { it.dependsOn(verifyLibraryNotices) }
 
-val libraryNoticesTable = rootProject.layout.projectDirectory.file("runtime/licenses/android/licenses.json")
-val libraryNoticesTexts = rootProject.layout.projectDirectory.dir("runtime/licenses/android")
-val verifyLibraryNotices = tasks.register<VerifySillyBunnyLibraryNotices>("verifySillyBunnyLibraryNotices") {
-    rules.set(libraryNoticesTable)
-    texts.set(libraryNoticesTexts)
-    report.set(layout.buildDirectory.file("reports/sillybunny/library-notices-verify.txt"))
-}
-tasks.named("check") { dependsOn(verifyLibraryNotices) }
-
-// One POM per module and version, read through the build's repositories (dependencyResolutionManagement).
-val resolvedPoms = mutableMapOf<String, File?>()
-val pomLookup = PomLookup { coordinates ->
-    synchronized(resolvedPoms) {
-        if (coordinates in resolvedPoms) return@PomLookup resolvedPoms[coordinates]
-        val (group, module, version) = coordinates.split(':')
-        val pom = dependencies.createArtifactResolutionQuery()
-            .forModule(group, module, version)
-            .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
-            .execute()
-            .resolvedComponents
-            .flatMap { it.getArtifacts(MavenPomArtifact::class.java) }
-            .filterIsInstance<ResolvedArtifactResult>()
-            .map { it.file }
-            .singleOrNull()
-        resolvedPoms[coordinates] = pom
-        pom
+        val resolvedPomsCache = mutableMapOf<String, File?>()
+        val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+        androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+            configureLibraryNotices(project, variant, libraryNoticesTable, libraryNoticesTexts, verifyLibraryNotices, resolvedPomsCache)
+        }
     }
-}
 
-fun configureLibraryNotices(variant: Any) {
-    val name = variant.agpGet("name") as String
-    val variantName = name.replaceFirstChar { it.uppercase(Locale.ROOT) }
-    val shipped = (variant.agpGet("runtimeConfiguration") as Configuration).incoming.artifactView { lenient(false) }.artifacts.resolvedArtifacts
-    // Named and placed as runtime-packaging.gradle.kts expects.
-    tasks.register<GenerateSillyBunnyLibraryNotices>("generate${variantName}SillyBunnyLibraryNotices") {
-        components.set(
-            shipped.map { artifacts ->
+    private fun configureLibraryNotices(
+        project: Project,
+        variant: ApplicationVariant,
+        libraryNoticesTable: org.gradle.api.file.RegularFile,
+        libraryNoticesTexts: org.gradle.api.file.Directory,
+        verifyLibraryNotices: org.gradle.api.tasks.TaskProvider<VerifySillyBunnyLibraryNotices>,
+        resolvedPomsCache: MutableMap<String, File?>,
+    ) {
+        val name = variant.name
+        val variantName = name.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        val shipped = variant.runtimeConfiguration.incoming.artifactView { it.lenient(false) }.artifacts.resolvedArtifacts
+        val dependencies = project.dependencies
+
+        project.tasks.register("generate${variantName}SillyBunnyLibraryNotices", GenerateSillyBunnyLibraryNotices::class.java) { task ->
+            val componentCoordinates = shipped.map { artifacts ->
                 artifacts.mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
-                    .map { "${it.group}:${it.module}:${it.version}" }.distinct().sorted()
-            },
-        )
-        // The app's own project modules are SillyBunny code, not third-party libraries.
-        otherArtifacts.set(
-            shipped.map { artifacts ->
-                artifacts.filter { it.id.componentIdentifier !is ModuleComponentIdentifier && it.id.componentIdentifier !is ProjectComponentIdentifier }
-                    .map { it.id.displayName }.sorted()
-            },
-        )
-        rules.set(libraryNoticesTable)
-        texts.set(libraryNoticesTexts)
-        poms.set(pomLookup)
-        output.set(layout.buildDirectory.dir("generated/sillybunny/library-notices/$name"))
-        dependsOn(verifyLibraryNotices)
+                    .map { "${it.group}:${it.module}:${it.version}" }
+                    .distinct()
+                    .sorted()
+            }
+            task.components.set(componentCoordinates)
+            // The app's own project modules are SillyBunny code, not third-party libraries.
+            task.otherArtifacts.set(
+                shipped.map { artifacts ->
+                    artifacts.filter { it.id.componentIdentifier !is ModuleComponentIdentifier && it.id.componentIdentifier !is ProjectComponentIdentifier }
+                        .map { it.id.displayName }
+                        .sorted()
+                },
+            )
+            task.poms.set(
+                componentCoordinates.map { coords ->
+                    resolvePomInputs(coords, dependencies, resolvedPomsCache)
+                },
+            )
+            task.rules.set(libraryNoticesTable)
+            task.texts.set(libraryNoticesTexts)
+            task.output.set(project.layout.buildDirectory.dir("generated/sillybunny/library-notices/$name"))
+            task.dependsOn(verifyLibraryNotices)
+        }
+    }
+
+    private fun resolvePomInputs(
+        components: List<String>,
+        dependencies: DependencyHandler,
+        cache: MutableMap<String, File?>,
+    ): List<PomInput> {
+        val collected = sortedMapOf<String, File>()
+        val seen = mutableSetOf<String>()
+        val queue = ArrayDeque(components)
+        val maxVisits = (components.size + 1) * 20
+
+        while (queue.isNotEmpty() && seen.size < maxVisits) {
+            val coordinates = queue.removeFirst()
+            if (!seen.add(coordinates)) continue
+            val parts = coordinates.split(':')
+            if (parts.size != 3 || parts.any { it.isBlank() }) continue
+
+            val file = synchronized(cache) {
+                if (coordinates in cache) {
+                    cache[coordinates]
+                } else {
+                    val resolved = dependencies.createArtifactResolutionQuery()
+                        .forModule(parts[0], parts[1], parts[2])
+                        .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
+                        .execute()
+                        .resolvedComponents
+                        .flatMap { it.getArtifacts(MavenPomArtifact::class.java) }
+                        .filterIsInstance<ResolvedArtifactResult>()
+                        .map { it.file }
+                        .singleOrNull()
+                    cache[coordinates] = resolved
+                    resolved
+                }
+            }
+            if (file != null) {
+                collected[coordinates] = file
+                val parent = LibraryNotices.tryReadParentCoordinates(file)
+                if (parent != null && parent !in seen) {
+                    queue.addLast(parent)
+                }
+            }
+        }
+        return collected.map { (coordinates, file) -> PomInput(coordinates, file) }
     }
 }
-
-val libraryNoticesComponents: Any = extensions.getByName("androidComponents")
-libraryNoticesComponents.agpCall(
-    "onVariants",
-    libraryNoticesComponents.agpCall("selector")!!.agpCall("all"),
-    { variant: Any -> configureLibraryNotices(variant) },
-)
