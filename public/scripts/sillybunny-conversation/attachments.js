@@ -196,18 +196,26 @@ export function addConversationFilesToInput(files) {
     }
 }
 
+/**
+ * Uploads the composer's files into the message.
+ * @returns {Promise<boolean>} False when a file did not land in the message.
+ */
 export async function populateConversationUserAttachments(messageInput) {
     const pendingFiles = getValidatedConversationPendingFiles();
     if (!pendingFiles?.length) {
-        return;
+        return true;
     }
 
     const { populateFileAttachment } = await import('../chats.js');
     await populateFileAttachment(messageInput, CHROME_IDS.fileInput);
-    if (getConversationMediaAttachments(messageInput).length) {
+    const media = getConversationMediaAttachments(messageInput);
+    if (media.length) {
         messageInput.extra.media_display = MEDIA_DISPLAY.LIST;
         messageInput.extra.inline_image = true;
     }
+
+    // populateFileAttachment() reports a failed upload with its own toast and resolves, so the missing entry is the only sign of it.
+    return media.length + getConversationFileAttachments(messageInput).length >= pendingFiles.length;
 }
 
 export async function buildConversationAttachmentPromptContext(messageInput, visibleText) {
@@ -302,10 +310,6 @@ export async function submitConversationInput() {
         if (!await ensureConversationChatLoaded(avatar, { chatId, groupId, personaId })) {
             return;
         }
-        if (online_status === 'no_connection') {
-            notifyNotConnected();
-            return;
-        }
         const settings = getSettings(avatar, { groupId, personaId });
 
         if (!text && !pendingFiles.length) {
@@ -334,21 +338,20 @@ export async function submitConversationInput() {
                 mes: text,
                 extra: buildConversationUserMessageExtra(),
             };
-            await populateConversationUserAttachments(messageInput);
-            if (online_status === 'no_connection') {
-                notifyNotConnected();
+            // The draft and the files stay in the composer so that the user can send them again.
+            if (!await populateConversationUserAttachments(messageInput)) {
                 return;
             }
             const attachmentContext = await buildConversationAttachmentPromptContext(messageInput, text);
             if (attachmentContext) {
                 attachmentContextParts.push(attachmentContext);
             }
-            if (!getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
-                toastr.warning('No attachments were added. Try a different file.');
-                return;
-            }
             if (online_status === 'no_connection') {
                 notifyNotConnected();
+                return;
+            }
+            if (!String(messageInput.mes || '').trim() && !getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
+                toastr.warning('No attachments were added. Try a different file.');
                 return;
             }
 
@@ -362,10 +365,6 @@ export async function submitConversationInput() {
                 triggerMessages.push(message);
             }
         } else {
-            if (online_status === 'no_connection') {
-                notifyNotConnected();
-                return;
-            }
             const replyTarget = consumeConversationReplyTarget(avatar, { chatId, groupId, personaId });
             let includeReplyTarget = true;
             for (const messageText of splitChatroomMessages(text)) {

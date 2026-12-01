@@ -641,7 +641,10 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(entityPlaceholder.id).toBe('deferred-entity-list-css');
             expect(entityPlaceholder.getAttribute('href')).toBe('css/sillybunny-entity-list.css?v=20261118zza');
             expect(entityPlaceholder.rel).toBe('stylesheet');
-            expect(entityPlaceholder.media).toBe('print');
+            // WebKit restarts a link's load when its media changes, so the final media is set before the rel that starts the request and never changed after.
+            expect(entityPlaceholder.media).toBe('all');
+            const attributeOrder = [...entityPlaceholder.attributes.keys()];
+            expect(attributeOrder.indexOf('media')).toBeLessThan(attributeOrder.indexOf('rel'));
             entityPlaceholder.dispatch('load');
             await entityPromise;
             expect(entityPlaceholder.media).toBe('all');
