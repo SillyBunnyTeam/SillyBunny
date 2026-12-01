@@ -180,7 +180,8 @@ export function getProjects(sequentialSpecs) {
  */
 export function isFirstRunOver(dataRoot) {
     try {
-        return !JSON.parse(fs.readFileSync(path.join(dataRoot, SETTINGS_FILE), 'utf8')).firstRun;
+        const settings = JSON.parse(fs.readFileSync(path.join(dataRoot, SETTINGS_FILE), 'utf8'));
+        return !settings.firstRun && settings.accountStorage?.WelcomePage_ShowAtStartup !== 'true';
     } catch {
         // The server can save during this read, so the read can fail or get a part of the file.
         return false;

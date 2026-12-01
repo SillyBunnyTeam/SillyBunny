@@ -215,6 +215,12 @@ describe('e2e servers', () => {
             store(JSON.stringify({ firstRun: true }));
             expect(isFirstRunOver(dataRoot)).toBe(false);
 
+            store(JSON.stringify({ firstRun: false, accountStorage: { WelcomePage_ShowAtStartup: 'true' } }));
+            expect(isFirstRunOver(dataRoot)).toBe(false);
+
+            store(JSON.stringify({ firstRun: false, accountStorage: { WelcomePage_ShowAtStartup: 'false' } }));
+            expect(isFirstRunOver(dataRoot)).toBe(true);
+
             store(JSON.stringify({ firstRun: false }));
             expect(isFirstRunOver(dataRoot)).toBe(true);
         });

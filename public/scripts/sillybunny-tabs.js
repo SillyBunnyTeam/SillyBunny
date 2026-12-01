@@ -7000,40 +7000,31 @@ function buildUniversalSearchRow() {
         }
 
         if (event.key === 'Enter') {
-            const firstMatch = resultButtons[sbState.universalSearch.activeIndex] ?? resultButtons[0];            if (firstMatch instanceof HTMLButtonElement) {
+            const firstMatch = resultButtons[sbState.universalSearch.activeIndex] ?? resultButtons[0];
+            if (firstMatch instanceof HTMLButtonElement) {
                 event.preventDefault();
                 firstMatch.click();
             }
-        }
-
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            clearUniversalSearch({ blur: true });
         }
     });
 
     if (!sbState.universalSearch.dismissBound) {
         document.addEventListener('click', event => {
-            const searchState = getUniversalSearchState();
-
-            if (!searchState.expanded || !(searchState.root instanceof HTMLElement)) {
-                return;
-            }
-
-            const searchTrigger = event.target instanceof Element
-                ? event.target.closest('[data-sb-universal-search-trigger="true"]')
-                : null;
-            if (searchTrigger instanceof HTMLElement) {
-                return;
-            }
-
-            if (event.target instanceof Node && searchState.root.contains(event.target)) {
-                return;
-            }
-
+            const s = getUniversalSearchState();
+            if (!s.expanded || !(s.root instanceof HTMLElement)) return;
+            const target = event.target;
+            if (target instanceof Element && target.closest('[data-sb-universal-search-trigger="true"]')) return;
+            if (target instanceof Node && s.root.contains(target)) return;
             setUniversalSearchOpenState(false);
         });
-
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+            const s = getUniversalSearchState();
+            if (s.expanded || event.target === s.input) {
+                event.preventDefault();
+                clearUniversalSearch({ blur: true });
+            }
+        });
         sbState.universalSearch.dismissBound = true;
     }
 
