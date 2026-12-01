@@ -1,5 +1,5 @@
 /* global globalThis */
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import * as childProcess from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,12 +11,11 @@ import vm from 'node:vm';
 import * as chevrotain from 'chevrotain';
 import express from 'express';
 import Handlebars from 'handlebars';
-import lodash from 'lodash';
 import { Response as NodeFetchResponse } from 'node-fetch';
 
 import { CHAT_COMPLETION_SOURCES } from '../src/constants.js';
-import { StructuredCloneMap } from '../public/scripts/util/StructuredCloneMap.js';
-import { createHarness, functionSource, worldInfoSource } from './util/world-info-harness.js';
+import { loadDeclarations } from './util/load-declarations.js';
+import { createHarness, DEFAULT_GLOBAL_SCAN_DATA, resetCachedHarness } from './util/world-info-harness.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
@@ -39,6 +38,32 @@ afterEach(() => {
 });
 
 describe('Track A: World Info batched counting, parallel loads, read-only snapshots, and regex cache', () => {
+    const savedGlobals = new Map();
+    // Restore globals installed by world-info-harness so later suites in this file keep Node's native fetch and clean globals.
+    const HARNESS_GLOBALS = ['fetch', '$', 'jQuery', 'toastr', 'CSS', 'Option', 'document'];
+
+    beforeAll(() => {
+        for (const key of HARNESS_GLOBALS) {
+            savedGlobals.set(key, [Object.hasOwn(globalThis, key), globalThis[key]]);
+        }
+    });
+
+    beforeEach(() => {
+        jest.spyOn(console, 'debug').mockImplementation(() => {});
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    afterAll(() => {
+        resetCachedHarness();
+        for (const [key, [existed, value]] of savedGlobals) {
+            if (existed) {
+                globalThis[key] = value;
+            } else {
+                delete globalThis[key];
+            }
+        }
+    });
+
     test('batches per-entry token counts in parallel without O(K^2) cumulative prefix calls when under budget', async () => {
         const entries = {};
         for (let i = 1; i <= 20; i++) {
@@ -51,27 +76,33 @@ describe('Track A: World Info batched counting, parallel loads, read-only snapsh
             };
         }
 
-        const context = createHarness({ books: { Lore: { entries } } });
-        context.selected_world_info = ['Lore'];
-        context.world_info = { charLore: [] };
-        context.chat_metadata = {};
-        context.power_user = {};
-        context.world_info_budget = 50;
-        context.world_info_budget_cap = 0;
-
         let activeCounts = 0;
         let maxConcurrentCounts = 0;
         const countedTexts = [];
-        context.getTokenCountAsync = jest.fn(async (text) => {
-            countedTexts.push(text);
-            activeCounts++;
-            maxConcurrentCounts = Math.max(maxConcurrentCounts, activeCounts);
-            await Promise.resolve();
-            activeCounts--;
-            return String(text).split(/\s+/).filter(Boolean).length;
+        const harness = await createHarness({
+            books: { Lore: { entries } },
+            selectedWorldInfo: ['Lore'],
+            charLore: [],
+            settings: {
+                world_info_budget: 50,
+                world_info_budget_cap: 0,
+            },
+            state: {
+                characters: [{ name: 'Aster', avatar: 'aster.png', data: { extensions: {} } }],
+                chat_metadata: {},
+                power_user: {},
+            },
+            getTokenCountAsync: async (text) => {
+                countedTexts.push(text);
+                activeCounts++;
+                maxConcurrentCounts = Math.max(maxConcurrentCounts, activeCounts);
+                await Promise.resolve();
+                activeCounts--;
+                return String(text).split(/\s+/).filter(Boolean).length;
+            },
         });
 
-        const result = await context.checkWorldInfo(['The dragon awakens.'], 4000, false, context.defaultGlobalScanData);
+        const result = await harness.checkWorldInfo(['The dragon awakens.'], 4000, false, harness.defaultGlobalScanData);
 
         expect(result.allActivatedEntries.size).toBe(20);
         // Must have executed per-entry counts concurrently via Promise.all rather than serially.
@@ -88,45 +119,66 @@ describe('Track A: World Info batched counting, parallel loads, read-only snapsh
             3: { uid: 3, key: ['moon'], content: 'five six', order: 100, position: 0 },
         };
 
-        const context = createHarness({ books: { Lore: { entries } } });
-        context.selected_world_info = ['Lore'];
-        context.world_info = { charLore: [] };
-        context.chat_metadata = {};
-        context.power_user = {};
-        context.world_info_budget = 25;
-        context.world_info_budget_cap = 5;
+        const harness = await createHarness({
+            books: { Lore: { entries } },
+            selectedWorldInfo: ['Lore'],
+            charLore: [],
+            settings: {
+                world_info_budget: 25,
+                world_info_budget_cap: 5,
+            },
+            state: {
+                characters: [{ name: 'Aster', avatar: 'aster.png', data: { extensions: {} } }],
+                chat_metadata: {},
+                power_user: {},
+            },
+        });
 
-        const result = await context.checkWorldInfo(['The moon rises.'], 1000, false, context.defaultGlobalScanData);
+        const result = await harness.checkWorldInfo(['The moon rises.'], 1000, false, harness.defaultGlobalScanData);
         const uids = [...result.allActivatedEntries].map(e => e.uid);
         // Entry 1 (2 tokens) + Entry 2 (2 tokens) = 4 < 5; Entry 3 would reach 6 >= 5.
         expect(uids).toEqual([1, 2]);
     });
 
     test('loads multiple global and character books in parallel with readOnly snapshots', async () => {
-        const context = createHarness();
-        context.selected_world_info = ['BookA', 'BookB', 'BookC'];
-        context.world_info = { charLore: [{ name: 'aster', extraBooks: ['Extra1', 'Extra2'] }] };
-        context.chat_metadata = {};
-        context.power_user = {};
-
         const gates = new Map();
         const started = [];
-        context.loadWorldInfo = jest.fn(async (name, options) => {
-            started.push({ name, readOnly: options?.readOnly });
-            const gate = deferred();
-            gates.set(name, gate);
-            await gate.promise;
-            return { entries: { 0: { uid: 0, key: [name], content: `Content ${name}` } } };
+        const deferredFetch = jest.fn(async (url, init) => {
+            if (url === '/api/worldinfo/get') {
+                const { name } = JSON.parse(init.body);
+                started.push(name);
+                const gate = deferred();
+                gates.set(name, gate);
+                await gate.promise;
+                return {
+                    ok: true,
+                    json: async () => ({
+                        entries: { 0: { uid: 0, key: [name], content: `Content ${name}` } },
+                        originalData: { entries: [{ id: 0, content: `Mirror ${name}` }] },
+                    }),
+                };
+            }
+            return { ok: false, status: 404, json: async () => ({}) };
         });
 
-        const loadPromise = context.getSortedEntries();
+        const harness = await createHarness({
+            selectedWorldInfo: ['BookA', 'BookB', 'BookC'],
+            charLore: [{ name: 'aster', extraBooks: ['Extra1', 'Extra2'] }],
+            state: {
+                chat_metadata: {},
+                power_user: {},
+            },
+            fetch: deferredFetch,
+        });
+
+        const loadPromise = harness.worldInfo.getSortedEntries();
         await Promise.resolve();
 
         // All 3 global books and all 3 character books (Aster Book + Extra1 + Extra2) start before any resolve.
-        expect(started.map(item => item.name)).toEqual(
+        expect(started).toEqual(
             expect.arrayContaining(['BookA', 'BookB', 'BookC', 'Aster Book', 'Extra1', 'Extra2']),
         );
-        expect(started.every(item => item.readOnly === true)).toBe(true);
+        expect(started).toHaveLength(6);
 
         for (const gate of gates.values()) {
             gate.resolve();
@@ -135,53 +187,55 @@ describe('Track A: World Info batched counting, parallel loads, read-only snapsh
         expect(sorted.map(entry => entry.world)).toEqual(
             expect.arrayContaining(['BookA', 'BookB', 'BookC', 'Aster Book', 'Extra1', 'Extra2']),
         );
+
+        // getGlobalLore and getCharacterLore call module-local loadWorldInfo, so a cached second scan proves readOnly: true by avoiding whole-book clones.
+        deferredFetch.mockClear();
+        const cloneSpy = jest.spyOn(globalThis, 'structuredClone');
+        await harness.worldInfo.getSortedEntries();
+        expect(deferredFetch).not.toHaveBeenCalled();
+        const clonedBookPayloads = cloneSpy.mock.calls.filter(([value]) => value && typeof value === 'object' && 'originalData' in value);
+        expect(clonedBookPayloads).toHaveLength(0);
     });
 
     test('loadWorldInfo readOnly fast-path avoids cloning originalData and editor snapshots on cache hit', async () => {
-        const cloneSpy = jest.fn(value => structuredClone(value));
+        const harness = await createHarness();
         const cachedBook = {
             entries: { 0: { uid: 0, content: 'Entry 0' } },
             originalData: { entries: [{ id: 0, content: 'Large mirror' }] },
         };
-        const cache = new StructuredCloneMap({ cloneOnGet: true, cloneOnSet: false });
-        cache.set('CachedBook', cachedBook);
+        harness.worldInfo.worldInfoCache.set('CachedBook', cachedBook);
 
-        const context = vm.createContext({
-            lodash,
-            structuredClone: cloneSpy,
-            Map,
-            WeakMap,
-            Set,
-            console,
-            worldInfoCache: cache,
-            worldInfoDataSnapshots: new WeakMap(),
-            worldInfoEntryInstances: new WeakMap(),
-            worldInfoCommittedEntryInstances: new Map(),
-            worldInfoCacheVersions: new Map(),
-            getRequestHeaders: () => ({}),
-            fetch: jest.fn(),
-        });
+        const cloneSpy = jest.spyOn(globalThis, 'structuredClone');
 
-        const snippets = ['cloneWorldInfoData', 'getWorldInfoCachedData', 'loadWorldInfo'].map(name => functionSource(name, worldInfoSource));
-        vm.runInContext(snippets.join('\n'), context);
-
-        const readOnlyResult = await context.loadWorldInfo('CachedBook', { readOnly: true });
+        const readOnlyResult = await harness.worldInfo.loadWorldInfo('CachedBook', { readOnly: true });
         expect(readOnlyResult).toBe(cachedBook);
         expect(cloneSpy).not.toHaveBeenCalled();
-        expect(context.worldInfoDataSnapshots.has(readOnlyResult)).toBe(false);
 
-        const editableResult = await context.loadWorldInfo('CachedBook');
+        const editableResult = await harness.worldInfo.loadWorldInfo('CachedBook');
         expect(editableResult).not.toBe(cachedBook);
-        expect(cloneSpy).toHaveBeenCalled();
-        expect(context.worldInfoDataSnapshots.has(editableResult)).toBe(true);
+        expect(cloneSpy).toHaveBeenCalledTimes(2);
+
+        // worldInfoDataSnapshots is module-private, so getFreeWorldEntryUid proves whether a snapshot links each copy to worldInfoCache.
+        harness.worldInfo.worldInfoCache.set('CachedBook', {
+            entries: { 0: { uid: 0, content: 'Entry 0' }, 1: { uid: 1, content: 'Entry 1' } },
+            originalData: { entries: [{ id: 0, content: 'Large mirror' }] },
+        });
+        expect(harness.worldInfo.getFreeWorldEntryUid(readOnlyResult)).toBe(1);
+        expect(harness.worldInfo.getFreeWorldEntryUid(editableResult)).toBe(2);
     });
 
     test('WorldInfoBuffer caches compiled slash-regex keys per scan and resets lastIndex on global regexes', () => {
-        const context = createHarness();
+        const context = vm.createContext({
+            substituteParams: value => value,
+            world_info_case_sensitive: false,
+            world_info_match_whole_words: false,
+        });
+        loadDeclarations(context, 'scripts/world-info.js', ['MAX_SCAN_DEPTH', 'parseRegexFromString', 'WorldInfoBuffer']);
         const parseSpy = jest.fn(context.parseRegexFromString);
         context.parseRegexFromString = parseSpy;
+        const WorldInfoBuffer = vm.runInContext('WorldInfoBuffer', context);
 
-        const buffer = new context.WorldInfoBuffer(['dragon fire'], context.defaultGlobalScanData);
+        const buffer = new WorldInfoBuffer(['dragon fire'], DEFAULT_GLOBAL_SCAN_DATA);
         const entry = { caseSensitive: false, matchWholeWords: false };
 
         expect(buffer.matchKeys('dragon fire', '/dragon/gi', entry)).toBe(true);

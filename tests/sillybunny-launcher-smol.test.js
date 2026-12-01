@@ -12,7 +12,7 @@ const startNodeBatSource = readFileSync(path.join(repoRoot, 'Start-Node.bat'), '
 const dockerfileSource = readFileSync(path.join(repoRoot, 'Dockerfile'), 'utf8');
 const dockerEntrypointSource = readFileSync(path.join(repoRoot, 'docker', 'docker-entrypoint.sh'), 'utf8');
 const prChecksSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'pr-checks.yml'), 'utf8');
-const releaseE2ESource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'release-e2e.yml'), 'utf8');
+const chromiumShardsSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'e2e-chromium-shards.yml'), 'utf8');
 const prMetadataSource = readFileSync(path.join(repoRoot, '.github', 'workflows', 'pr-metadata.yml'), 'utf8');
 const serverGlobalSource = readFileSync(path.join(repoRoot, 'src', 'server-global.js'), 'utf8');
 const serverSource = readFileSync(path.join(repoRoot, 'server.js'), 'utf8');
@@ -123,10 +123,10 @@ describeShell('start.sh run_server --smol gating', () => {
     });
 });
 
-// Neither Start.bat nor the Docker entrypoint can be executed on the CI runners,
-// and start.sh's Node-mode warning lives in top-level code the harness cannot
-// reach. Assert those branches are wired instead: without this, a launcher
-// silently drops the flag.
+// Running the full launchers or the Docker entrypoint triggers installs, updates, or
+// server startup, and top-level branches such as start.sh's Node warning sit outside
+// the functions extracted above. Assert those branches and shared settings from source
+// so that no launcher or workflow silently drifts.
 describe('launcher parity', () => {
     test('start.sh warns when the flag is set but Node.js was selected', () => {
         expect(startShSource).toMatch(/is_truthy "\$\{SILLYBUNNY_BUN_SMOL:-\}" && \[\[ "\$runtime_kind" == node \]\]/);
@@ -227,7 +227,7 @@ describe('launcher parity', () => {
         expect(packageJson.packageManager).toBe('bun@1.4.4');
         expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
         expect(prChecksSource).toContain('bun-version: 1.4.4');
-        expect(releaseE2ESource).toContain('bun-version: 1.4.4');
+        expect(chromiumShardsSource).toContain('bun-version: 1.4.4');
         expect(packageJson.scripts['debug:node']).toBe('node --inspect server.js');
         expect(packageJson.scripts['start:global:node']).toBe('node --no-warnings server.js --global');
         expect(packageJson.scripts['start:no-csrf:node']).toBe('node --no-warnings server.js --disableCsrf');

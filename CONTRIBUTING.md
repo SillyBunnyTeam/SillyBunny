@@ -102,7 +102,7 @@ Run the checks that CI runs, plus the ones that apply to your change:
 - `npm run test:unit` inside `tests/` (run `npm ci` there first).
 - `npm run check:frontend-budgets` if you changed anything in `public/`.
 - For backend, startup, or structural changes, boot with both `bun run start` and `npm run start:node`.
-- For UI changes, run the affected end-to-end spec against a running server (`npm run test:e2e -- <spec>` inside `tests/`), check desktop and mobile widths, and take before and after screenshots.
+- For UI changes, run the affected end-to-end spec (`npm run test:e2e -- <spec>` inside `tests/`, which starts its own test server), check desktop and mobile widths, and take before and after screenshots.
 - If you changed an existing bundled in-chat agent template, run `npm run agents:bump-template-versions`.
 - If you changed an upstream SillyTavern file, mark the divergence with a `SillyBunny:` comment and update `docs/upstream-touch-ledger.md`.
 - Never commit `data/default-user/` or `dist/`.

@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 
 import { bumpVersion, findVersionMismatches, normalizeVersion, readVersions, VERSION_SOURCES } from '../scripts/bump-version.js';
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('bump-version', () => {
     test('every hardcoded version copy matches package.json', () => {

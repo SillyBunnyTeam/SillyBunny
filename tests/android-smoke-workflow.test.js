@@ -209,13 +209,13 @@ function lockWith(pinned) {
 }
 
 describe('android-smoke.yml interface', () => {
-    test('is called only, with optional default-ref and ref inputs and an outcome output', () => {
+    test('is called only, with optional default-ref and staging-sha inputs and an outcome output', () => {
         expect(Object.keys(smoke.workflow.on)).toEqual(['workflow_call']);
         const call = smoke.workflow.on.workflow_call;
         expect(Object.keys(call).sort()).toEqual(['inputs', 'outputs']);
         expect(call.inputs).toEqual({
             'default-ref': { type: 'string', required: false, default: 'staging' },
-            'ref': { type: 'string', required: false, default: '' },
+            'staging-sha': { type: 'string', required: false, default: '' },
         });
         expect(call.outputs).toEqual({ outcome: { value: '${{ jobs.result.outputs.outcome }}' } });
     });
@@ -236,8 +236,11 @@ describe('android-smoke.yml interface', () => {
         const first = jobs.plan.steps[0];
         expect(first.id).toBe('default-ref');
         expect(first.env).toEqual({ DEFAULT_REF: '${{ inputs.default-ref }}' });
-        // inputs.ref appears only as the three checkouts' ref (see the pinning test), never in shell text.
-        expect(smoke.source.match(/inputs\.[\w-]+/g)).toEqual(['inputs.default-ref', 'inputs.ref', 'inputs.ref', 'inputs.ref']);
+        // inputs.staging-sha appears only in the three jobs' static-checkout guards and pin env, never as a checkout ref.
+        expect(smoke.source.match(/inputs\.[\w-]+/g)).toEqual([
+            'inputs.default-ref',
+            ...Array.from({ length: 3 }, () => ['inputs.staging-sha', 'inputs.staging-sha', 'inputs.staging-sha', 'inputs.staging-sha']).flat(),
+        ]);
         expect(jobs.plan.outputs['default-ref']).toBe('${{ steps.default-ref.outputs.default-ref }}');
         expect(jobs.build.env).toEqual({ DEFAULT_REF: '${{ needs.plan.outputs.default-ref }}' });
         expect(stepNamed(jobs.smoke, 'Run the smoke').env.SMOKE_DEFAULT_REF).toBe('${{ needs.plan.outputs.default-ref }}');
@@ -503,7 +506,7 @@ describe('android-smoke.yml jobs', () => {
             'working-directory': 'tests',
             run: 'npx --no-install playwright install --with-deps chromium',
         });
-        expect(stepNamed(nightly.workflow.jobs.checks, 'Install Chromium').run).toBe('npx --no-install playwright install --with-deps chromium');
+        expect(stepNamed(nightly.workflow.jobs['e2e-smoke'], 'Install Chromium').run).toBe('npx --no-install playwright install --with-deps chromium');
         expect(names.indexOf('Install test dependencies')).toBeLessThan(names.indexOf('Install Chromium'));
         expect(names.indexOf('Install Chromium')).toBeLessThan(names.indexOf('Run the smoke'));
     });
@@ -522,7 +525,12 @@ describe('android-smoke.yml jobs', () => {
         expect(mismatchedPins(lines, 'android-smoke.yml')).toEqual([]);
         expect(lines).toContain(`${EMULATOR_RUNNER} # v2.38.0`);
         const checkouts = Object.values(jobs).flatMap(job => job.steps).filter(step => String(step.uses).startsWith('actions/checkout@'));
-        expect(checkouts.map(step => step.with)).toEqual(checkouts.map(() => ({ 'ref': '${{ inputs.ref }}', 'persist-credentials': false })));
+        expect(checkouts).toHaveLength(6);
+        for (const step of checkouts) {
+            expect(String(step.with?.ref ?? '')).not.toContain('${{');
+            expect(step.with['persist-credentials']).toBe(false);
+        }
+        expect(smoke.source).not.toMatch(/^\s*ref:\s*\$\{\{/m);
     });
 
     test('times out every job on GitHub-hosted Ubuntu 24.04', () => {
@@ -570,9 +578,27 @@ describe('android-smoke.yml jobs', () => {
 describe('bootstrap-smoke.yml Android jobs', () => {
     const bootstrapJobs = bootstrap.workflow.jobs;
 
-    test('adds change detection and the gated call next to the unchanged smoke jobs, with no file filter', () => {
+    test('adds change detection and the gated call next to the unchanged smoke jobs, with trigger paths covering Android files', () => {
         expect(Object.keys(bootstrapJobs)).toEqual(['posix', 'windows', 'android-changes', 'android']);
-        expect(bootstrap.source).not.toContain('paths:');
+        expect(bootstrap.workflow.on.pull_request.paths).toEqual(expect.arrayContaining([
+            'android/**',
+            'start.sh',
+            'server.js',
+            'plugins.js',
+            'src/**',
+            'default/**',
+            'public/sw.js',
+            'public/scripts/extensions/quick-image-gen/**',
+            'package.json',
+            'package-lock.json',
+            'bun.lock',
+            '.npmrc',
+            '.github/workflows/android-smoke.yml',
+            'tests/android-smoke/**',
+            'tests/frontend/frontent-test-utils.js',
+            'tests/package.json',
+            'tests/package-lock.json',
+        ]));
         expect(bootstrapJobs.posix.needs).toBeUndefined();
         expect(bootstrapJobs.windows.needs).toBeUndefined();
     });
@@ -697,9 +723,12 @@ describe('nightly.yml Android call', () => {
             if: 'needs.gate.outputs.run == \'true\'',
             permissions: { contents: 'read' },
             uses: ANDROID_SMOKE,
-            with: { 'default-ref': 'staging', 'ref': '${{ needs.gate.outputs.sha }}' },
+            with: {
+                'default-ref': 'staging',
+                'staging-sha': '${{ needs.gate.outputs.mode == \'staging\' && needs.gate.outputs.sha || \'\' }}',
+            },
         });
         expect(nightly.workflow.jobs.android.if).toBe(nightly.workflow.jobs.checks.if);
-        expect(usesOf(nightly.workflow).calls).toEqual([ANDROID_SMOKE]);
+        expect(usesOf(nightly.workflow).calls).toContain(ANDROID_SMOKE);
     });
 });

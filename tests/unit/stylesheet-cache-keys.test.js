@@ -1,4 +1,3 @@
-/* eslint-disable playwright/no-standalone-expect -- Jest contract for static files. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,11 +25,11 @@ function stylesheetReferences() {
     for (const file of sourceFiles(PUBLIC)) {
         const text = fs.readFileSync(file, 'utf8');
         for (const match of text.matchAll(/(?:\.{0,2}\/)?((?:[\w.-]+\/)*[\w.-]+\.css)\?v=([\w.-]+)/g)) {
-            const sheet = path.relative(PUBLIC, path.resolve(path.dirname(file), match[1]));
+            const sheet = path.relative(PUBLIC, path.resolve(path.dirname(file), match[1])).replace(/\\/g, '/');
             // A sheet named relative to the page (`css/x.css` in a script) resolves from `public/`.
             const resolved = fs.existsSync(path.join(PUBLIC, sheet)) ? sheet : match[1].replace(/^\.?\//, '');
             if (!references.has(resolved)) references.set(resolved, []);
-            references.get(resolved).push({ key: match[2], file: path.relative(PUBLIC, file) });
+            references.get(resolved).push({ key: match[2], file: path.relative(PUBLIC, file).replace(/\\/g, '/') });
         }
     }
     return references;

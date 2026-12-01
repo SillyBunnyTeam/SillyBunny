@@ -43,7 +43,7 @@ function inside(inner, outer, viewport) {
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
-    test(`Create Connection Profile scrolls to its last row and keeps Save visible at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    test(`Create Connection Profile scrolls to its last row and keeps Save visible at ${viewport.width}×${viewport.height}${viewport.width === 1440 ? ' @smoke' : ''}`, async ({ page }) => {
         const dialog = await openCreateProfile(page, viewport);
         const rows = dialog.locator('input[name="exclude"]');
         expect(await rows.count()).toBeGreaterThan(10);

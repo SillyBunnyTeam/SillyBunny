@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { parse } from 'yaml';
@@ -16,11 +17,17 @@ import { formatSigningCert } from '../android/release/update-manifest.mjs';
 // Step scripts and CLIs run as child processes, which are slow on Windows.
 jest.setTimeout(60_000);
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readWorkflow = name => readFileSync(path.join(repoRoot, '.github', 'workflows', name), 'utf8');
 const readRepoFile = name => readFileSync(path.join(repoRoot, ...name.split('/')), 'utf8');
 
 describe('release pipeline workflows', () => {
+    test('calls the reusable shard workflow without a staging SHA, so it tests the pull request merge ref', () => {
+        const caller = parse(readWorkflow('release-e2e.yml')).jobs['e2e-shards'];
+        expect(caller.with).not.toHaveProperty('staging-sha');
+        expect(caller.with).not.toHaveProperty('ref');
+    });
+
     test('draft release is tag-triggered, verified against package.json, and never publishes', () => {
         const source = readWorkflow('release.yml');
         expect(source).toContain('- \'v[0-9]+.[0-9]+.[0-9]+\'');
@@ -68,9 +75,29 @@ describe('release pipeline workflows', () => {
 
     test('release-e2e runs on every PR into release so it can be a required check', () => {
         const source = readWorkflow('release-e2e.yml');
+        const workflow = parse(source);
         const pullRequestBlock = source.slice(source.indexOf('  pull_request:'), source.indexOf('  push:'));
         expect(pullRequestBlock).toContain('- release');
         expect(pullRequestBlock).not.toContain('paths-ignore');
+
+        // Branch protection names this job, and a skipped required job would count as a pass.
+        const required = workflow.jobs['run-release-e2e'];
+        expect(required.name).toBe('Run Chromium E2E suite');
+        expect(required.needs).toBe('e2e-shards');
+        expect(required.if).toBe('always()');
+        expect(required.steps[0].env.SHARDS_RESULT).toBe('${{ needs.e2e-shards.result }}');
+        expect(required.steps[0].run).toContain('[ "$SHARDS_RESULT" != "success" ]');
+        expect(required.steps[0].run).toContain('exit 1');
+    });
+
+    test('release-e2e shards the suite over managed servers instead of one hand-started server', () => {
+        const source = readWorkflow('release-e2e.yml');
+        const shards = parse(source).jobs['e2e-shards'];
+        expect(shards.uses).toBe('./.github/workflows/e2e-chromium-shards.yml');
+        expect(shards.with.shards).toBeGreaterThan(1);
+        expect(shards.with.coverage).toBeUndefined();
+        expect(source).not.toContain('SILLYBUNNY_TEST_BASE_URL');
+        expect(source).not.toContain('server.js');
     });
 
     test('every third-party action in the new workflows is pinned to a full commit SHA', () => {
@@ -180,7 +207,7 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
         });
         const smoke = parse(readWorkflow('android-smoke.yml'));
         expect(Object.keys(smoke.on)).toEqual(['workflow_call']);
-        expect(Object.keys(smoke.on.workflow_call.inputs)).toEqual(['default-ref', 'ref']);
+        expect(Object.keys(smoke.on.workflow_call.inputs)).toEqual(['default-ref', 'staging-sha']);
         expect(Object.keys(smoke.on.workflow_call.outputs)).toEqual(['outcome']);
     });
 

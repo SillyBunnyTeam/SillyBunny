@@ -1036,7 +1036,7 @@ test.describe('grid view of the lists', () => {
 });
 
 test.describe('Show More', () => {
-    test('loads one batch per press under its label and focuses the first new row at the end', async ({ page }) => {
+    test('loads one batch per press under its label and focuses the first new row at the end @smoke', async ({ page }) => {
         await prepareList(page, { width: 1440, height: 900 });
         const button = showMore(page);
         await expect(button).toBeVisible();
