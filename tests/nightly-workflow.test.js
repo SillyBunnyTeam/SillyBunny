@@ -436,4 +436,10 @@ describe('reusable Chromium shard workflow', () => {
         expect(job.steps.find(step => step.name === 'Report flaky and failed tests').if).toBe('always()');
         expect(job.steps.find(step => step.name === 'Upload failure diagnostics').if).toBe('failure() || cancelled()');
     });
+
+    test('installs every engine that a default-config spec launches itself', () => {
+        const install = job.steps.find(step => step.name === 'Install browsers').run.trim().split(/\s+/);
+        expect(install.slice(0, 5)).toEqual(['npx', '--no-install', 'playwright', 'install', '--with-deps']);
+        expect(install.slice(5).sort()).toEqual(['chromium', 'firefox', 'webkit']);
+    });
 });

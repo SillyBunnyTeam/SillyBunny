@@ -124,9 +124,11 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
         run: npm ci --ignore-scripts --prefix tests
 
-      - name: Install Chromium
+      - name: Install browsers
+        # The default config runs in Chromium, but the secret entry row spec of sillybunny-editor-rows-layout launches
+        # Firefox and WebKit itself to compare masking across engines, and fails when their executables are missing.
         working-directory: tests
-        run: npx --no-install playwright install --with-deps chromium
+        run: npx --no-install playwright install --with-deps chromium firefox webkit
 
       - name: Initialize server state
         run: npm run init
