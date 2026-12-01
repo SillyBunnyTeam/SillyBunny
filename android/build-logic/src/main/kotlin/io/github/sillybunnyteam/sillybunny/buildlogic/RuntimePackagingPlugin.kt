@@ -315,6 +315,11 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:Internal
     abstract val npmDirectory: DirectoryProperty
 
+    /** Optional Bun staging directory (APK-10b: bun.json + <abi>/libbun.so); unset on Node-only builds. */
+    @get:Optional
+    @get:Internal
+    abstract val bunDirectory: DirectoryProperty
+
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val inputFiles: ConfigurableFileCollection
@@ -369,6 +374,15 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
         val npm = parseObject(npmJsonFile)
         checkPins(lock, node, npm, abis.get(), attributionRequired.get(), problems)
 
+        val bunDir = bunDirectory.orNull?.asFile?.takeIf { File(it, "bun.json").isFile }
+        val bun = bunDir?.let { parseObject(File(it, "bun.json")) }
+        val bunVersion = bun?.let {
+            problems.check(it["schema"] == 1) { "bun.json: schema must be 1" }
+            it.string("version", "bun.json")
+        }
+        val bunAbis = bun?.child("abis", "bun.json")
+        val bunSource = bun?.child("source", "bun.json")
+
         val natives = sortedMapOf<String, Any?>()
         var sharedAssets: Map<String, RuntimeRecord>? = null
         var linkCount: Long? = null
@@ -410,6 +424,17 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
             problems.check(nodeRecord != null && nodeFile.isFile && sha256(nodeFile) == nodeRecord) {
                 "$nodeFile does not match node.json"
             }
+            val bunRecord = bunAbis?.let { map ->
+                (map[abi] as? Map<*, *>)?.let {
+                    RuntimeRecord(it.sha256("sha256", "bun.json $abi"), it.count("size", "bun.json $abi"))
+                }
+            }
+            val bunFile = bunDir?.let { File(it, "$abi/libbun.so") }
+            if (bunDir != null) {
+                problems.check(bunRecord != null && bunFile?.isFile == true && sha256(bunFile) == bunRecord) {
+                    "$bunFile does not match bun.json"
+                }
+            }
             val trampoline = trampolines.files.singleOrNull { it.parentFile.name == abi }
             problems.check(trampoline?.isFile == true) { "The npm/npx trampoline for $abi was not built" }
             problems.throwIfAny()
@@ -421,12 +446,17 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
             trampoline!!.copyTo(File(abiDir, "libnpm.so"))
             trampoline.copyTo(File(abiDir, "libnpx.so"))
             val trampolineRecord = sha256(trampoline)
+            val toolRecords = mutableMapOf(
+                "libnode.so" to nodeRecord!!,
+                "libnpm.so" to trampolineRecord,
+                "libnpx.so" to trampolineRecord,
+            )
+            if (bunFile != null && bunRecord != null) {
+                bunFile.copyTo(File(abiDir, "libbun.so"))
+                toolRecords["libbun.so"] = bunRecord
+            }
             natives[abi] = sortedMapOf(
-                "natives" to (abiNatives + mapOf(
-                    "libnode.so" to nodeRecord!!,
-                    "libnpm.so" to trampolineRecord,
-                    "libnpx.so" to trampolineRecord,
-                )).toSortedMap().mapValues { recordJson(it.value) },
+                "natives" to (abiNatives + toolRecords).toSortedMap().mapValues { recordJson(it.value) },
             )
         }
         val runtimeAssets = sharedAssets.orEmpty().toSortedMap()
@@ -482,14 +512,26 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
             }
         }
         // `versions` stays a flat name-to-string map: Settings lists it as is.
+        val versionsMap = sortedMapOf<String, String?>(
+            "node" to nodeVersion,
+            "npm" to npmVersion,
+            "git" to termuxVersions["git"],
+            "bash" to termuxVersions["bash"],
+        )
+        if (bunVersion != null) {
+            versionsMap["bun"] = bunVersion
+        }
+        val sourcesMap = sortedMapOf<String, Any?>(
+            "termuxLockSha256" to lockSha256,
+            "node" to canonical(nodeSource),
+            "npm" to canonical(npmSource),
+        )
+        if (bunSource != null) {
+            sourcesMap["bun"] = canonical(bunSource)
+        }
         val manifest = sortedMapOf(
             "schema" to 1,
-            "versions" to sortedMapOf(
-                "node" to nodeVersion,
-                "npm" to npmVersion,
-                "git" to termuxVersions["git"],
-                "bash" to termuxVersions["bash"],
-            ),
+            "versions" to versionsMap,
             "termuxPackages" to termuxVersions,
             "abis" to natives,
             "assets" to assetRecords.mapValues { recordJson(it.value) }.toSortedMap(),
@@ -501,11 +543,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
                 "contentBytes" to npmContentBytes,
             ),
             "gitCoreLinkCount" to linkCount,
-            "sources" to sortedMapOf(
-                "termuxLockSha256" to lockSha256,
-                "node" to canonical(nodeSource),
-                "npm" to canonical(npmSource),
-            ),
+            "sources" to sourcesMap,
         )
         problems.check(termuxVersions["git"] != null && termuxVersions["bash"] != null) {
             "android/runtime.lock does not pin git and bash"
@@ -689,7 +727,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
         const val NPM_JSON = "runtime/npm.json"
         const val INSTALL_SCRIPT = "runtime/install.sh"
         val NOTICES = listOf("THIRD_PARTY_NOTICES", "THIRD_PARTY_NOTICES.json")
-        val TOOL_NATIVES = setOf("libnode.so", "libnpm.so", "libnpx.so")
+        val TOOL_NATIVES = setOf("libnode.so", "libbun.so", "libnpm.so", "libnpx.so")
         const val FETCH_NODE = "android/runtime/fetch-node.py"
         const val BUILD_NPM = "android/runtime/build-npm.py"
 
@@ -840,7 +878,7 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
     }
 
     companion object {
-        val RUNTIME_TOOLS = setOf("libnode.so", "libnpm.so", "libnpx.so", "libgit.so", "libbash.so")
+        val RUNTIME_TOOLS = setOf("libnode.so", "libbun.so", "libnpm.so", "libnpx.so", "libgit.so", "libbash.so")
     }
 }
 
@@ -864,6 +902,8 @@ class RuntimePackagingPlugin : Plugin<Project> {
             ?: rootDir.dir("runtime/node-out").asFile
         val runtimeNpmDir = providers.gradleProperty("sillybunny.npmDir").orNull?.let { project.rootProject.file(it) }
             ?: rootDir.dir("runtime/npm-out").asFile
+        val runtimeBunDir = providers.gradleProperty("sillybunny.bunDir").orNull?.let { project.rootProject.file(it) }
+            ?: rootDir.dir("runtime/bun-out").asFile
         val runtimeNdkOverride = providers.gradleProperty("sillybunny.ndkDir").orNull?.let { project.rootProject.file(it) }
 
         val sourcesLockText = providers.fileContents(rootDir.file("runtime/sources.lock")).asText.orNull
@@ -909,8 +949,16 @@ class RuntimePackagingPlugin : Plugin<Project> {
             if (abi !in TRAMPOLINE_TARGETS) add("no npm/npx trampoline target for $abi")
         }
 
-        fun runtimeNativeNames(abis: List<String>): Set<String> =
-            abis.flatMapTo(sortedSetOf("libnode.so", "libnpm.so", "libnpx.so")) { abi ->
+        fun hasBunForAbis(abis: List<String>): Boolean =
+            abis.isNotEmpty() && File(runtimeBunDir, "bun.json").isFile &&
+                abis.all { File(runtimeBunDir, "$it/libbun.so").isFile }
+
+        fun runtimeNativeNames(abis: List<String>, includeBun: Boolean): Set<String> =
+            abis.flatMapTo(
+                sortedSetOf("libnode.so", "libnpm.so", "libnpx.so").apply {
+                    if (includeBun) add("libbun.so")
+                },
+            ) { abi ->
                 val files = File(runtimeTermuxDir, "$abi/runtime-files.json")
                 if (!files.isFile) return@flatMapTo emptyList()
                 ((JsonSlurper().parse(files) as? Map<*, *>)?.get("elfs") as? List<*>).orEmpty()
@@ -966,8 +1014,12 @@ class RuntimePackagingPlugin : Plugin<Project> {
             if (skipped.isNotEmpty()) {
                 project.logger.warn("SillyBunny runtime: $name packages ${abis.joinToString()}; inputs are incomplete for ${skipped.joinToString()}.")
             }
+            val includeBun = isDebuggable && hasBunForAbis(abis)
+            if (includeBun) {
+                project.logger.lifecycle("SillyBunny runtime: $name packages optional Bun runtime from $runtimeBunDir.")
+            }
             // Hashes in runtime-manifest.json must describe the exact bytes the installer extracts, so never strip.
-            variant.packaging.jniLibs.keepDebugSymbols.addAll(runtimeNativeNames(abis).map { "**/$it" })
+            variant.packaging.jniLibs.keepDebugSymbols.addAll(runtimeNativeNames(abis, includeBun).map { "**/$it" })
             val minSdk = variant.minSdk.apiLevel
             // With inputs missing the prepare task fails first with the list of them, so never build the trampoline then.
             val trampolineBuilds = if (missingInputs.isEmpty()) abis.map { trampolineTask(it, minSdk) } else emptyList()
@@ -999,6 +1051,9 @@ class RuntimePackagingPlugin : Plugin<Project> {
                 task.termuxDirectory.set(runtimeTermuxDir)
                 task.nodeDirectory.set(runtimeNodeDir)
                 task.npmDirectory.set(runtimeNpmDir)
+                if (includeBun) {
+                    task.bunDirectory.set(runtimeBunDir)
+                }
                 notices?.let { noticeTask -> task.noticesDirectory.set(noticeTask.flatMap { it.output }) }
                 task.noticesMissing.set(missingNotices)
                 task.attributionRequired.set(required)
@@ -1013,6 +1068,14 @@ class RuntimePackagingPlugin : Plugin<Project> {
                     },
                     project.fileTree(runtimeNpmDir) { tree -> tree.include("npm.zip", "npm.json") },
                 )
+                if (includeBun) {
+                    task.inputFiles.from(
+                        project.fileTree(runtimeBunDir) { tree ->
+                            tree.include("bun.json")
+                            abis.forEach { tree.include("$it/libbun.so") }
+                        },
+                    )
+                }
                 task.runtimeLock.set(rootDir.file("runtime.lock"))
                 // android/release/inputs-hash.mjs lists this file in EXTRA_INPUTS, because it lies outside android/.
                 task.installScript.set(project.rootProject.file("../scripts/bootstrap/install.sh"))

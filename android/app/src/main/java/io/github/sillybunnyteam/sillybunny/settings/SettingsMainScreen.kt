@@ -152,14 +152,9 @@ internal fun SettingsMainScreen(
             AppUpdateEntries(dependencies.updates)
 
             SettingsSectionHeader(stringResource(R.string.settings_section_runtime))
-            SettingsEntry(
-                headline = stringResource(R.string.settings_runtime_node),
-                tag = SettingsTags.RUNTIME,
-                supporting = runtimeVersions.takeIf { it.isNotEmpty() }
-                    ?.joinToString("\n") { "${it.component} ${it.version}" },
-                modifier = Modifier.semantics {
-                    this[SettingsSemantics.RuntimeVersions] = runtimeVersions.map { "${it.component}=${it.version}" }
-                },
+            RuntimeEntries(
+                settings = dependencies.appSettings,
+                runtimeVersions = runtimeVersions,
             )
 
             SettingsSectionHeader(stringResource(R.string.settings_section_device))
@@ -345,6 +340,35 @@ private fun LocalNetworkEntry(access: LocalNetworkAccess, resumes: Int, io: Coro
         },
         modifier = Modifier.semantics { current?.let { this[SettingsSemantics.LocalNetwork] = it } },
     )
+}
+
+@Composable
+private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeVersion>) {
+    val bunBundled = runtimeVersions.any { it.component == "bun" }
+    var useBun by remember(settings) { mutableStateOf(settings.runtimeEngine == RuntimeEngine.BUN) }
+    SettingsEntry(
+        headline = stringResource(
+            if (bunBundled && useBun) R.string.settings_runtime_bun else R.string.settings_runtime_node,
+        ),
+        tag = SettingsTags.RUNTIME,
+        supporting = runtimeVersions.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n") { "${it.component} ${it.version}" },
+        modifier = Modifier.semantics {
+            this[SettingsSemantics.RuntimeVersions] = runtimeVersions.map { "${it.component}=${it.version}" }
+        },
+    )
+    if (bunBundled) {
+        SettingsEntry(
+            headline = stringResource(R.string.settings_runtime_use_bun),
+            tag = SettingsTags.RUNTIME_USE_BUN,
+            supporting = stringResource(R.string.settings_runtime_use_bun_summary),
+            modifier = Modifier.toggleable(value = useBun, role = Role.Switch) { enabled ->
+                useBun = enabled
+                settings.runtimeEngine = if (enabled) RuntimeEngine.BUN else RuntimeEngine.NODE
+            },
+            trailing = { Switch(checked = useBun, onCheckedChange = null) },
+        )
+    }
 }
 
 @Composable

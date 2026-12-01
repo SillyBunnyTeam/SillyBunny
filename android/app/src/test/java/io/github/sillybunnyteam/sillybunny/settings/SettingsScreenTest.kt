@@ -513,4 +513,35 @@ class SettingsScreenTest {
         compose.waitUntil(5_000) { !stale.exists() }
         assertTrue(unrelated.exists())
     }
+
+    @Test
+    fun bunRuntimeToggleAppearsOnlyWhenBunIsBundledAndPersistsSelection() {
+        show(
+            fakeDependencies(
+                context,
+                versions = RuntimeVersionsSource {
+                    listOf(RuntimeVersion("node", "26.13.0"), RuntimeVersion("bun", "1.4.5"))
+                },
+            ),
+        )
+        compose.waitUntil(5_000) { exists(SettingsTags.RUNTIME_USE_BUN) }
+        entry(SettingsTags.RUNTIME_USE_BUN).assertIsOff()
+        entry(SettingsTags.RUNTIME_USE_BUN).performClick()
+        entry(SettingsTags.RUNTIME_USE_BUN).assertIsOn()
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
+    }
+
+    @Test
+    fun bunRuntimeToggleIsHiddenWhenBunIsNotBundled() {
+        show(
+            fakeDependencies(
+                context,
+                versions = RuntimeVersionsSource {
+                    listOf(RuntimeVersion("node", "26.13.0"), RuntimeVersion("npm", "11.19.1"))
+                },
+            ),
+        )
+        compose.waitForIdle()
+        assertFalse(exists(SettingsTags.RUNTIME_USE_BUN))
+    }
 }

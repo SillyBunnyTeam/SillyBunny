@@ -56,13 +56,14 @@ internal class ProcessEnvironment(
             launchToken: String?,
             reportDirectory: File? = null,
             maxOldSpaceSizeMb: Int? = null,
+            useBun: Boolean = false,
         ): ProcessEnvironment {
             val environment = LinkedHashMap<String, String>()
             for (key in FRAMEWORK_ROOTS) {
                 inherited[key]?.takeIf { it.isNotEmpty() }?.let { environment[key] = it }
             }
             val certificates = paths.caBundle.absolutePath
-            // No bun entry: the in-app updater picks `bun install` whenever it finds bun on PATH (plan §3.4).
+            val bunActive = useBun && paths.hasBun
             environment["PATH"] = "${paths.binDir.absolutePath}:/system/bin"
             environment["HOME"] = paths.homeDir.absolutePath
             environment["TMPDIR"] = paths.tmpDir.absolutePath
@@ -83,7 +84,16 @@ internal class ProcessEnvironment(
             environment["SILLYBUNNY_ANDROID_APP"] = "1"
             environment["SILLYBUNNY_ANDROID_APP_VERSION_CODE"] = versionCode.toString()
             environment["SILLYBUNNY_ANDROID_STATUS_DIR"] = paths.statusDir.absolutePath
-            environment["SILLYBUNNY_USE_NODE"] = "1"
+            if (bunActive) {
+                // Hybrid Mode (APK-10b): execute server.js on Bun (--smol for mobile RAM budgets)
+                // while start.sh and server-admin.js keep all package installs on bundled npm.
+                environment["SILLYBUNNY_USE_BUN"] = "1"
+                environment["SILLYBUNNY_BUN_SMOL"] = "1"
+                environment["BUN_TMPDIR"] = paths.tmpDir.absolutePath
+                environment["BUN_INSTALL_CACHE_DIR"] = File(paths.cacheDir, "bun").absolutePath
+            } else {
+                environment["SILLYBUNNY_USE_NODE"] = "1"
+            }
             environment["SILLYBUNNY_AUTO_UPDATE"] = if (autoUpdate) "1" else "0"
             environment["SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH"] = "1"
             environment["SILLYTAVERN_BROWSERLAUNCH_ENABLED"] = "false"

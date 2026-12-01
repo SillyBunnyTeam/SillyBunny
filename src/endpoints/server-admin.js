@@ -612,10 +612,12 @@ async function runCommand(command, args, options = {}) {
     });
 }
 
-function getInstallCommand({ directory, commandExists, bunRuntime }) {
+function getInstallCommand({ directory, commandExists, bunRuntime, env = process.env }) {
     const bunLockPath = path.join(directory, 'bun.lock');
     const packageLockPath = path.join(directory, 'package-lock.json');
-    const preferNodeInstall = isNativeTermuxEnvironment() && !bunRuntime;
+    // SillyBunny: Android APK Hybrid Mode (APK-10b) keeps package installs on bundled npm
+    // so .npmrc supply-chain policy holds even when the server executes on optional Bun.
+    const preferNodeInstall = env?.SILLYBUNNY_ANDROID_APP === '1' || (isNativeTermuxEnvironment() && !bunRuntime);
 
     if (!preferNodeInstall && (bunRuntime || fs.existsSync(bunLockPath)) && commandExists('bun')) {
         return {
@@ -669,7 +671,7 @@ export async function installUpdateDependencies({
     commandExists = commandExistsSync,
     run = runCommand,
 } = {}) {
-    const installCommand = getInstallCommand({ directory, commandExists, bunRuntime });
+    const installCommand = getInstallCommand({ directory, commandExists, bunRuntime, env });
 
     if (!installCommand) {
         return null;

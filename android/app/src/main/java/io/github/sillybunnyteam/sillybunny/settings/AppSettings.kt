@@ -3,6 +3,17 @@ package io.github.sillybunnyteam.sillybunny.settings
 import android.content.Context
 import androidx.core.content.edit
 
+/** Server JavaScript runtime engine choice (APK-10b). Node.js is always the default. */
+enum class RuntimeEngine(val id: String) {
+    NODE("node"),
+    BUN("bun"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): RuntimeEngine = entries.firstOrNull { it.id == raw } ?: NODE
+    }
+}
+
 /**
  * Native settings shared by the server and the Settings screen (plan §4.6). The APK update-check
  * toggle lives in `update.UpdateStore`.
@@ -15,8 +26,14 @@ class AppSettings(context: Context) {
         get() = preferences.getBoolean(AUTO_UPDATE_GIT, true)
         set(value) = preferences.edit { putBoolean(AUTO_UPDATE_GIT, value) }
 
+    /** Server runtime engine: Node.js (default) or optional Bun when bundled (APK-10b). */
+    var runtimeEngine: RuntimeEngine
+        get() = RuntimeEngine.fromId(preferences.getString(RUNTIME_ENGINE, RuntimeEngine.NODE.id))
+        set(value) = preferences.edit { putString(RUNTIME_ENGINE, value.id) }
+
     private companion object {
         const val FILE = "app_settings"
         const val AUTO_UPDATE_GIT = "auto_update_git"
+        const val RUNTIME_ENGINE = "runtime_engine"
     }
 }

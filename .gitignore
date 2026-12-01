@@ -97,8 +97,9 @@ skills-lock.json
 /android/build-logic/build/
 /android/local.properties
 
-# SillyBunny: keep the Android app's staged Node and npm runtime inputs out of source control.
+# SillyBunny: keep the Android app's staged Node, Bun, and npm runtime inputs out of source control.
 /android/runtime/node-out/
+/android/runtime/bun-out/
 /android/runtime/npm-out/
 
 # SillyBunny: keep the Python bytecode the Android runtime tools write out of source control.

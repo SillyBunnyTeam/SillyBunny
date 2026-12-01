@@ -422,9 +422,20 @@ if is_termux; then
     mkdir -p "$TMPDIR"
 fi
 
+resolve_package_manager_kind() {
+    # SillyBunny: Android APK Hybrid Mode (APK-10b) keeps package installs on bundled npm
+    # (100% .npmrc supply-chain policy parity) even when server.js runs under optional Bun.
+    if is_android_app; then
+        printf '%s\n' node
+        return 0
+    fi
+    printf '%s\n' "${1:-$runtime_kind}"
+}
+
 resolve_runtime_commands() {
+    package_manager_kind="$(resolve_package_manager_kind "$runtime_kind")"
     RUNTIME_CMD="$(resolve_runtime_command "$runtime_kind")"
-    PACKAGE_MANAGER_CMD="$(resolve_package_manager_command "$runtime_kind")"
+    PACKAGE_MANAGER_CMD="$(resolve_package_manager_command "$package_manager_kind")"
 }
 
 resolve_runtime_commands
@@ -434,9 +445,9 @@ has_existing_dev_dependencies() {
 }
 
 export NODE_ENV=production
-dependency_profile="${runtime_kind}-production"
+dependency_profile="${package_manager_kind}-production"
 if has_existing_dev_dependencies; then
-    dependency_profile="${runtime_kind}-development"
+    dependency_profile="${package_manager_kind}-development"
 fi
 
 install_args=()
@@ -444,7 +455,7 @@ restore_package_lock_after_install=0
 restore_bun_lock_after_install=0
 
 prepare_package_install() {
-    if [[ "$runtime_kind" == node ]]; then
+    if [[ "$package_manager_kind" == node ]]; then
         if [[ -f package-lock.json ]]; then
             install_args=(ci --no-audit --no-fund)
         else
@@ -481,7 +492,7 @@ prepare_package_install() {
 }
 
 run_package_install() {
-    if [[ "$runtime_kind" != bun ]]; then
+    if [[ "$package_manager_kind" != bun ]]; then
         "$PACKAGE_MANAGER_CMD" "${install_args[@]}"
         return
     fi
@@ -505,7 +516,7 @@ run_package_install() {
 # SillyBunny: clear npm download caches after Android APK installs to keep app storage bounded.
 cleanup_android_npm_cache() {
     is_android_app || return 0
-    [[ "$runtime_kind" == node ]] || return 0
+    [[ "$package_manager_kind" == node ]] || return 0
     if [[ -n "${HOME:-}" && -d "$HOME/.npm" ]]; then
         rm -rf "$HOME/.npm" || true
     fi
@@ -517,7 +528,7 @@ cleanup_android_npm_cache() {
 # SillyBunny: delegate Android node_modules pruning to the self-contained helper (preserves LICENSE*/NOTICE* and referenced entrypoints).
 prune_android_node_modules() {
     is_android_app || return 0
-    [[ "$runtime_kind" == node ]] || return 0
+    [[ "$package_manager_kind" == node ]] || return 0
     [[ -d "$SCRIPT_DIR/node_modules" && -f "$SCRIPT_DIR/scripts/prune-android-node-modules.js" ]] || return 0
     "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules" >/dev/null 2>&1 || true
 }
@@ -557,12 +568,12 @@ else
         prepare_package_install
 
         if [[ "$dependency_profile" == *development ]]; then
-            if [[ "$runtime_kind" == node ]]; then
+            if [[ "$package_manager_kind" == node ]]; then
                 echo "Installing packages via npm including development tooling (Node.js mode)..."
             else
                 echo "Installing Bun packages including development tooling..."
             fi
-        elif [[ "$runtime_kind" == node ]]; then
+        elif [[ "$package_manager_kind" == node ]]; then
             echo "Installing packages via npm (Node.js mode)..."
         else
             echo "Installing Bun packages..."

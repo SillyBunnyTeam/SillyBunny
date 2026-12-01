@@ -303,6 +303,29 @@ class RuntimeLayoutInstallerTest {
     }
 
     @Test
+    fun linksBunOnlyWhenBundledInManifestAndNativeDir() {
+        ready(payload.installer().ensure())
+        assertFalse(payload.paths.hasBun)
+        val bunLink = File(payload.paths.binDir, "bun").toPath()
+        assertFalse(Files.exists(bunLink, LinkOption.NOFOLLOW_LINKS))
+
+        val bunBytes = "native libbun.so".toByteArray()
+        payload.natives["libbun.so"] = bunBytes
+        File(payload.nativeLibraryDir, "libbun.so").writeBytes(bunBytes)
+        val withBun = JSONObject(payload.manifestJson(payload.npm)).apply {
+            getJSONObject("versions").put("bun", "1.4.5")
+        }.toString()
+        payload.assets[RuntimeManifest.ASSET] = withBun.toByteArray()
+
+        ready(payload.installer().ensure())
+        assertTrue(payload.paths.hasBun)
+        assertEquals(
+            payload.paths.bun.toPath(),
+            Files.readSymbolicLink(bunLink),
+        )
+    }
+
+    @Test
     fun ensureRefusesTheMainThread() {
         // Robolectric runs tests on the main looper, where a blocking layout must never run.
         assertThrows(IllegalStateException::class.java) { RuntimeLayout.ensure(ApplicationProvider.getApplicationContext()) }

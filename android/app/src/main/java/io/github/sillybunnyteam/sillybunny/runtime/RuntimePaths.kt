@@ -42,9 +42,14 @@ class RuntimePaths(
     // Executables run straight from nativeLibraryDir; writable filesDir only ever holds links to them.
     val bash = File(nativeLibraryDir, "libbash.so")
     val node = File(nativeLibraryDir, "libnode.so")
+    val bun = File(nativeLibraryDir, "libbun.so")
     val git = File(nativeLibraryDir, "libgit.so")
     val npm = File(nativeLibraryDir, "libnpm.so")
     val npx = File(nativeLibraryDir, "libnpx.so")
+
+    /** True when this APK bundles the optional Android Bun runtime (`libbun.so`, APK-10b). */
+    val hasBun: Boolean
+        get() = bun.isFile
 
     /** A checkout that Repair moved aside (plan §4.7); deleted only by explicit user action. */
     fun brokenCheckout(timestamp: String): File = File(filesDir, "SillyBunny.broken-$timestamp")

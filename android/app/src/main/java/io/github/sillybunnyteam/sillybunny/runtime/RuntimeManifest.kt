@@ -41,6 +41,10 @@ class RuntimeManifest private constructor(
         records.all { (name, record) -> File(nativeLibraryDir, name).let { it.isFile && it.length() == record.size } }
     }?.key
 
+    /** True when this runtime manifest includes the optional Android Bun binary (APK-10b). */
+    val hasBun: Boolean
+        get() = "bun" in versions
+
     companion object {
         const val ASSET = "runtime-manifest.json"
         const val NPM_ARCHIVE = "runtime/npm.zip"
@@ -71,7 +75,11 @@ class RuntimeManifest private constructor(
             val root = StrictJson.parse(bytes, MAX_BYTES)
             require(root.count("schema") == 1L)
             val versionObject = root.getJSONObject("versions")
-            val versions = VERSIONS.associateWith { versionObject.text(it) }
+            val versions = linkedMapOf<String, String>()
+            VERSIONS.forEach { key -> versions[key] = versionObject.text(key) }
+            if (versionObject.has("bun") && !versionObject.isNull("bun")) {
+                versions["bun"] = versionObject.text("bun")
+            }
             val abiObject = root.getJSONObject("abis")
             val natives = sortedMapOf<String, Map<String, RuntimeFileRecord>>()
             abiObject.keys().forEach { abi ->

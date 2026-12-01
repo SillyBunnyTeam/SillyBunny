@@ -54,6 +54,7 @@ object SettingsTags {
     const val CHECK_NOW = "settings_check_now"
 
     const val RUNTIME = "settings_runtime"
+    const val RUNTIME_USE_BUN = "settings_runtime_use_bun"
     const val BATTERY = "settings_battery"
     const val LOCAL_NETWORK = "settings_local_network"
     const val DATA_ELSEWHERE = "settings_data_elsewhere"

@@ -30,6 +30,7 @@ Options:
                              cannot be combined with --abi).
   --mirror-only              Read Termux debs and sources only from the GHCR mirror.
   --with-sources [FILE]      Also build the corresponding-sources archive before npm.zip.
+  --with-bun [VERSION]       Also stage optional Android Bun runtime (APK-10b; default: 1.4.5).
   -h, --help                 Show this help message and exit.
 EOF
 }
@@ -51,6 +52,8 @@ declare -a ABIS=()
 declare -a LOCAL_NODES=()
 MIRROR_ONLY=0
 WITH_SOURCES=0
+WITH_BUN=0
+BUN_VERSION="1.4.5"
 SOURCES_OUTPUT="$SCRIPT_DIR/cache/SillyBunny-android-sources.tar.zst"
 
 while [ "$#" -gt 0 ]; do
@@ -83,6 +86,15 @@ while [ "$#" -gt 0 ]; do
             WITH_SOURCES=1
             if [ "$#" -ge 2 ] && [[ "$2" != -* ]]; then
                 SOURCES_OUTPUT=$2
+                shift 2
+            else
+                shift
+            fi
+            ;;
+        --with-bun)
+            WITH_BUN=1
+            if [ "$#" -ge 2 ] && [[ "$2" != -* ]]; then
+                BUN_VERSION=$2
                 shift 2
             else
                 shift
@@ -152,6 +164,22 @@ if [ "$WITH_SOURCES" -eq 1 ]; then
 else
     printf '== [3/3] Building npm.zip (and caching pinned Node tarball for notices)\n' >&2
     python3 -I -B "$SCRIPT_DIR/build-npm.py"
+fi
+
+# Step 4 (optional): Stage Android Bun runtime into android/runtime/bun-out (APK-10b).
+if [ "$WITH_BUN" -eq 1 ]; then
+    printf '== [opt] Staging optional Bun %s Android runtime\n' "$BUN_VERSION" >&2
+    bun_args=(--fetch-release "$BUN_VERSION")
+    if [ "${#ABIS[@]}" -gt 0 ]; then
+        for abi in "${ABIS[@]}"; do
+            bun_args+=(--abi "$abi")
+        done
+    else
+        for spec in "${LOCAL_NODES[@]}"; do
+            bun_args+=(--abi "${spec%%=*}")
+        done
+    fi
+    python3 -I -B "$SCRIPT_DIR/fetch-bun.py" "${bun_args[@]}"
 fi
 
 printf '== Runtime staging complete. Build an APK with: (cd android && ./gradlew :app:assembleDebug)\n' >&2

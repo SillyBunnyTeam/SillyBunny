@@ -129,7 +129,7 @@ internal class RuntimeLayoutInstaller(
 
         try {
             val bin = directory(inside(generation, paths.binDir))
-            binLinks().forEach { (name, native) -> Files.createSymbolicLink(File(bin, name).toPath(), native.toPath()) }
+            binLinks(natives.keys).forEach { (name, native) -> Files.createSymbolicLink(File(bin, name).toPath(), native.toPath()) }
 
             val linkText = String(readVerified(RuntimeManifest.GIT_CORE_LINKS, manifest), Charsets.UTF_8)
             val links = GitCoreLinks.parse(linkText, natives.keys)
@@ -201,13 +201,16 @@ internal class RuntimeLayoutInstaller(
         LayoutFiles.syncDirectory(paths.filesDir.toPath())
     }
 
-    private fun binLinks(): Map<String, File> = mapOf(
-        "node" to paths.node,
-        "git" to paths.git,
-        "bash" to paths.bash,
-        "npm" to paths.npm,
-        "npx" to paths.npx,
-    )
+    private fun binLinks(natives: Set<String>): Map<String, File> = buildMap {
+        put("node", paths.node)
+        if ("libbun.so" in natives) {
+            put("bun", paths.bun)
+        }
+        put("git", paths.git)
+        put("bash", paths.bash)
+        put("npm", paths.npm)
+        put("npx", paths.npx)
+    }
 
     /** [file], a path below `runtime/` in [RuntimePaths], placed inside [generation] instead. */
     private fun inside(generation: File, file: File): File = File(generation, file.relativeTo(paths.runtimeDir).path)

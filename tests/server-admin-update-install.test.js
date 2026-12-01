@@ -228,4 +228,24 @@ describe('self-update dependency install', () => {
 
         expect(install).toEqual({ command: NPM_INSTALL_COMMAND, stdout: 'npm ok', stderr: '' });
     });
+
+    test('Android APK Hybrid Mode keeps package installs on npm even when running under Bun (APK-10b)', async () => {
+        const directory = createProject({ bunLock: true, packageLock: true });
+        const calls = [];
+
+        const install = await installUpdateDependencies({
+            directory,
+            platform: 'linux',
+            env: { SILLYBUNNY_ANDROID_APP: '1' },
+            bunRuntime: true,
+            commandExists: () => true,
+            run: recordRuns(calls),
+        });
+
+        expect(calls).toEqual([
+            ['npm', NPM_INSTALL_ARGS, directory],
+            ['git', ['restore', '--', 'package-lock.json'], directory],
+        ]);
+        expect(install).toEqual({ command: NPM_INSTALL_COMMAND, stdout: 'npm ok', stderr: '' });
+    });
 });

@@ -2,8 +2,10 @@ package io.github.sillybunnyteam.sillybunny.runtime
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -98,6 +100,29 @@ class RuntimeManifestTest {
                 RuntimeManifest.parseNpmRecord(JSONObject(valid).also(edit).toString().toByteArray())
             }
             assertEquals(RuntimeLayoutException.Reason.NPM_ARCHIVE, error.reason)
+        }
+    }
+
+    @Test
+    fun acceptsOptionalBunVersionAndRejectsInvalidBunVersion() {
+        val payload = RuntimeTestPayload(temporary.newFolder())
+        val base = String(payload.assets.getValue(RuntimeManifest.ASSET), Charsets.UTF_8)
+        assertFalse(RuntimeManifest.parse(base.toByteArray()).hasBun)
+
+        val withBun = JSONObject(base).apply { getJSONObject("versions").put("bun", "1.4.5") }.toString()
+        val parsed = RuntimeManifest.parse(withBun.toByteArray())
+        assertTrue(parsed.hasBun)
+        assertEquals("1.4.5", parsed.versions["bun"])
+
+        listOf<(JSONObject) -> Unit>(
+            { it.getJSONObject("versions").put("bun", "") },
+            { it.getJSONObject("versions").put("bun", 145) },
+        ).forEachIndexed { index, edit ->
+            val json = JSONObject(base).also(edit).toString()
+            val error = assertThrows("bun edit $index", RuntimeLayoutException::class.java) {
+                RuntimeManifest.parse(json.toByteArray())
+            }
+            assertEquals("bun edit $index", RuntimeLayoutException.Reason.MANIFEST, error.reason)
         }
     }
 

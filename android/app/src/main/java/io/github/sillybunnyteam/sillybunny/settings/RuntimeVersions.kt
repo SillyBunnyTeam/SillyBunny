@@ -28,7 +28,7 @@ class AssetRuntimeVersions(private val assets: AssetManager) : RuntimeVersionsSo
         const val ASSET = "runtime-manifest.json"
         const val MAX_BYTES = 4 * 1024 * 1024
         private const val MAX_TEXT = 64
-        private val order = listOf("node", "npm", "git", "bash")
+        private val order = listOf("node", "bun", "npm", "git", "bash")
 
         fun parse(bytes: ByteArray): List<RuntimeVersion> {
             val root = try {

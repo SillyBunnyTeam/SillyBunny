@@ -18,6 +18,7 @@ import io.github.sillybunnyteam.sillybunny.runtime.RuntimeLayout
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimeLayoutResult
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import io.github.sillybunnyteam.sillybunny.update.ServerController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,7 @@ internal data class ServerDependencies(
     val nodeMaxOldSpaceSizeMb: () -> Int? = { null },
     val ensureInstallScript: () -> Unit = {},
     val trimMemory: (Int, String) -> Boolean = ServerManager::sendTrimMemoryRequest,
+    val useBun: () -> Boolean = { false },
 ) {
     companion object {
         val PLATFORM_STARTER = ServiceStarter { context, action ->
@@ -99,6 +101,7 @@ internal data class ServerDependencies(
                 launcher = SessionLauncher(controlDir),
                 versionCode = { installedVersionCode(app) },
                 autoUpdate = { AppSettings(app).autoUpdateGit },
+                useBun = { AppSettings(app).runtimeEngine == RuntimeEngine.BUN },
                 lastExitUserRequested = { ExitHistory.lastExitUserRequested(app) },
                 crashDir = CrashRecords.directory(app),
                 nodeMaxOldSpaceSizeMb = { maxOldSpaceSizeMb },
@@ -624,6 +627,7 @@ class ServerManager internal constructor(
                 session.token,
                 reportDirectory = reports,
                 maxOldSpaceSizeMb = dependencies.nodeMaxOldSpaceSizeMb(),
+                useBun = dependencies.useBun(),
             )
             spec = dependencies.launchSpecs.create(paths, session, environment)
         } catch (error: LaunchUnavailableException) {

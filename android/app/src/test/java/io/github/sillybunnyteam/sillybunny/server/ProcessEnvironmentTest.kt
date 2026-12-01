@@ -253,4 +253,35 @@ class ProcessEnvironmentTest {
         }
         assertFalse(error.message.orEmpty().contains(bad))
     }
+
+    @Test
+    fun bunHybridModeActivatesOnlyWhenRequestedAndLibBunIsPresent() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-env").toFile()
+        try {
+            val libDir = File(tempRoot, "lib/arm64").apply { mkdirs() }
+            val localPaths = RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir)
+
+            // Without libbun.so present, useBun=true falls back cleanly to Node.
+            val withoutBinary = ProcessEnvironment.build(localPaths, emptyMap(), 7, autoUpdate = true, launchToken = token, useBun = true)
+            assertEquals("1", withoutBinary["SILLYBUNNY_USE_NODE"])
+            assertFalse(withoutBinary.containsKey("SILLYBUNNY_USE_BUN"))
+            assertFalse(withoutBinary.containsKey("SILLYBUNNY_BUN_SMOL"))
+
+            // With libbun.so present, useBun=true enables Hybrid Bun mode (--smol + app-private tmp/cache).
+            File(libDir, "libbun.so").writeText("elf")
+            val withBinary = ProcessEnvironment.build(localPaths, emptyMap(), 7, autoUpdate = true, launchToken = token, useBun = true)
+            assertEquals("1", withBinary["SILLYBUNNY_USE_BUN"])
+            assertEquals("1", withBinary["SILLYBUNNY_BUN_SMOL"])
+            assertEquals(localPaths.tmpDir.absolutePath, withBinary["BUN_TMPDIR"])
+            assertEquals(File(localPaths.cacheDir, "bun").absolutePath, withBinary["BUN_INSTALL_CACHE_DIR"])
+            assertFalse(withBinary.containsKey("SILLYBUNNY_USE_NODE"))
+
+            // Default useBun=false still stays on Node even when libbun.so is bundled.
+            val nodeDefault = ProcessEnvironment.build(localPaths, emptyMap(), 7, autoUpdate = true, launchToken = token, useBun = false)
+            assertEquals("1", nodeDefault["SILLYBUNNY_USE_NODE"])
+            assertFalse(nodeDefault.containsKey("SILLYBUNNY_USE_BUN"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }
