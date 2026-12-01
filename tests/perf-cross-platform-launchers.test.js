@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const selfUpdateJsPath = path.join(repoRoot, 'scripts', 'self-update.js');
@@ -109,6 +109,8 @@ function createSelfUpdateFixture({ gitInitArgs = [], gitCloneArgs = [] } = {}) {
     fixtureCounter += 1;
     const dir = path.join(suiteRoot, `fixture-${fixtureCounter}`);
     const remoteDir = path.join(dir, 'remote.git');
+    // File URLs avoid backslashes in .git/config on Windows so the updater exercises its fast config parser.
+    const remoteUrl = pathToFileURL(remoteDir).href;
     const upstreamWorkDir = path.join(dir, 'upstream-work');
     const cloneDir = path.join(dir, 'clone');
 
@@ -120,9 +122,9 @@ function createSelfUpdateFixture({ gitInitArgs = [], gitCloneArgs = [] } = {}) {
     fs.writeFileSync(path.join(upstreamWorkDir, 'bun.lock'), 'lockfile-v1\n');
     git(upstreamWorkDir, 'add', 'README.md', 'bun.lock');
     git(upstreamWorkDir, 'commit', '--quiet', '-m', 'initial commit');
-    git(upstreamWorkDir, 'remote', 'add', 'origin', remoteDir);
+    git(upstreamWorkDir, 'remote', 'add', 'origin', remoteUrl);
     git(upstreamWorkDir, 'push', '--quiet', '-u', 'origin', 'release');
-    git(dir, 'clone', '--quiet', '--branch', 'release', ...gitCloneArgs, remoteDir, cloneDir);
+    git(dir, 'clone', '--quiet', '--branch', 'release', ...gitCloneArgs, remoteUrl, cloneDir);
 
     return { dir, remoteDir, upstreamWorkDir, cloneDir };
 }
@@ -774,10 +776,21 @@ describeWin32('Windows batch warm-boot fast-stamp execution', () => {
             'server',
         ]);
 
+        // Restoring nested mime changes the stamp written during missingMimeRun, so this boot runs cold to refresh the stamp before warm boots resume.
         seedRuntimePackages(appDir);
         fs.writeFileSync(path.join(appDir, 'boot-calls.log'), '');
         const thirdRun = bootOnce();
         expect(thirdRun.status).toBe(0);
+        expect(fs.readFileSync(path.join(appDir, 'boot-calls.log'), 'utf8').trim().split('\n')).toEqual([
+            'dep:check,node-production',
+            'init',
+            'server',
+        ]);
+
+        fs.writeFileSync(path.join(appDir, 'boot-calls.log'), '');
+        const warmAfterRestoreRun = bootOnce();
+        expect(warmAfterRestoreRun.status).toBe(0);
+        expect(warmAfterRestoreRun.stdout).toContain('Dependencies are up to date.');
         expect(fs.readFileSync(path.join(appDir, 'boot-calls.log'), 'utf8').trim().split('\n')).toEqual([
             'server',
         ]);

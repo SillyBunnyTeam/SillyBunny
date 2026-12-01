@@ -5,9 +5,12 @@
     "scripts": {
         "test": "npm run test:unit && npm run test:e2e",
         "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.json",
+        "test:unit:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.json --coverage --coverageProvider=v8 --coverageReporters=json-summary --coverageDirectory=coverage/unit",
+        "test:parity": "node runtime-parity.js",
         "test:e2e": "playwright test",
-        "test:e2e:webkit": "playwright test --config playwright.webkit.config.js",
-        "test:e2e:firefox": "playwright test --config playwright.firefox.config.js",
+        "test:e2e:smoke": "playwright test --config playwright.smoke.config.js",
+        "test:e2e:webkit": "playwright test --config playwright.webkit.config.js --project webkit && playwright test --config playwright.webkit.config.js --project webkit-timing --workers=1",
+        "test:e2e:firefox": "playwright test --config playwright.firefox.config.js --project firefox && playwright test --config playwright.firefox.config.js --project firefox-timing --workers=1",
         "test:foundation": "playwright test --config playwright.foundation.config.js",
         "lint": "eslint \"**/*.js\" ./*.js",
         "lint:fix": "eslint \"**/*.js\" ./*.js --fix"
@@ -22,6 +25,8 @@
     },
     "devDependencies": {
         "@axe-core/playwright": "4.14.0",
+        "@bcoe/v8-coverage": "^0.2.3",
+        "jest-circus": "^29.7.0",
         "jest-environment-jsdom": "29.7.0"
     }
 }

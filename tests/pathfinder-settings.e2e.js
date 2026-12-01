@@ -64,7 +64,7 @@ async function openSettings(page, baseURL) {
     await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
     await testSetup.waitForAppReady({ page });
     await dismissOpenDialogIfPresent(page);
-    await page.waitForFunction(async () => (await import('/script.js')).settingsReady, null, { timeout: 60000 });
+    await expect.poll(() => page.evaluate(async () => (await import('/script.js')).settingsReady), { timeout: 60000 }).toBe(true);
     await page.waitForFunction(() => typeof window.SillyTavern?.getContext === 'function');
     await page.locator('#extension_settings_in_chat_agents_pathfinder #pf--settings').waitFor({ state: 'attached', timeout: 60000 });
 

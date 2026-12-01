@@ -57,12 +57,24 @@ export async function keepWelcomeClosed(context) {
 export async function answerFirstRunWelcome(page, { name = 'Test User', showAtStartup = false } = {}) {
     const host = page.locator('dialog.sb-dialog-host:not([closing])');
     const shown = host.locator('.sb-dialog__page:not([hidden]):not(.is-underlay):not(.is-leaving)');
-    await shown.getByRole('button', { name: 'Next', exact: true }).click();
-    await shown.getByRole('textbox', { name: 'Your Name' }).fill(name);
-    await shown.getByRole('button', { name: 'Next', exact: true }).click();
-    if (!showAtStartup) {
-        await shown.getByRole('switch', { name: 'Show at Startup' }).uncheck();
+    // Urgent startup notifications stay on screen in the top layer and can cover Welcome's buttons on a fresh account.
+    const blockingToast = page.locator('#toast-container .toast, #sb-toast-overlay .toast').first();
+    await page.addLocatorHandler(blockingToast, async () => {
+        await page.evaluate(() => {
+            window.toastr?.clear?.(undefined, { force: true });
+            window.toastr?.remove?.();
+        });
+    });
+    try {
+        await shown.getByRole('button', { name: 'Next', exact: true }).click();
+        await shown.getByRole('textbox', { name: 'Your Name' }).fill(name);
+        await shown.getByRole('button', { name: 'Next', exact: true }).click();
+        if (!showAtStartup) {
+            await shown.getByRole('switch', { name: 'Show at Startup' }).uncheck();
+        }
+        await shown.getByRole('button', { name: 'Start', exact: true }).click();
+        await host.waitFor({ state: 'detached' });
+    } finally {
+        await page.removeLocatorHandler(blockingToast).catch(() => {});
     }
-    await shown.getByRole('button', { name: 'Start', exact: true }).click();
-    await host.waitFor({ state: 'detached' });
 }

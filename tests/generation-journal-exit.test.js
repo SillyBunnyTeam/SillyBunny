@@ -2,10 +2,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 
-const journalModule = fileURLToPath(new URL('../src/generation-journal.js', import.meta.url));
+const journalModule = new URL('../src/generation-journal.js', import.meta.url).href;
 
 let root;
 let journalFile;

@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 
 import { DOCKER_ENV, getInstallType, INSTALL_TYPE, isDockerInstall } from '../src/install-type.js';
+
+const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 describe('install type detection', () => {
     let directory;
@@ -46,7 +49,7 @@ describe('install type detection', () => {
     });
 
     test('the bundled Dockerfile sets the Docker env marker', () => {
-        const dockerfile = fs.readFileSync(path.resolve(process.cwd(), '..', 'Dockerfile'), 'utf8');
+        const dockerfile = fs.readFileSync(path.resolve(testsDirectory, '..', 'Dockerfile'), 'utf8');
         expect(dockerfile).toContain(`ENV ${DOCKER_ENV}=1`);
     });
 });

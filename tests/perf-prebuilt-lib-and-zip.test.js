@@ -3,7 +3,6 @@ import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PassThrough, Writable } from 'node:stream';
@@ -39,6 +38,7 @@ import {
 } from '../scripts/prune-android-node-modules.js';
 import getWebpackServeMiddleware from '../src/middleware/webpack-serve.js';
 import { getPublicLibCacheInfo } from '../webpack.config.js';
+import { canCreateFileSymlinks, createDirectoryLink, nativeTmpDir } from './util/platform-capabilities.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
@@ -50,7 +50,7 @@ jest.setTimeout(60000);
 const tempRoots = [];
 
 function makeTempDir(prefix) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    const dir = fs.mkdtempSync(path.join(nativeTmpDir(), prefix));
     tempRoots.push(dir);
     return dir;
 }
@@ -487,7 +487,7 @@ describe('prebuilt public lib.js manifest, seeding, and reproducible build', () 
         test('rejects a prebuilt directory that is a symlink, even when everything inside is valid', () => {
             const realDir = writePrebuilt();
             const linkDir = path.join(makeTempDir('sb-prebuilt-linkdir-'), 'lib');
-            fs.symlinkSync(realDir, linkDir, 'dir');
+            createDirectoryLink(realDir, linkDir);
 
             expect(readPrebuiltPublicLibManifest(realDir)).not.toBeNull();
             expect(readPrebuiltPublicLibManifest(linkDir)).toBeNull();
@@ -1006,10 +1006,12 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
             'settings.json': '{"linked":true}',
             'chats/a.jsonl': 'line\n'.repeat(20),
         });
-        fs.symlinkSync(realUserRoot, path.join(global.DATA_ROOT, handle), 'dir');
-        fs.symlinkSync(path.join(outsideRoot, 'secret.txt'), path.join(realUserRoot, 'escape-file.txt'));
-        fs.symlinkSync(path.join(outsideRoot, 'dir'), path.join(realUserRoot, 'escape-dir'), 'dir');
-        fs.symlinkSync(path.join(outsideRoot, 'dir'), path.join(realUserRoot, 'chats', 'escape-dir'), 'dir');
+        createDirectoryLink(realUserRoot, path.join(global.DATA_ROOT, handle));
+        if (canCreateFileSymlinks()) {
+            fs.symlinkSync(path.join(outsideRoot, 'secret.txt'), path.join(realUserRoot, 'escape-file.txt'));
+        }
+        createDirectoryLink(path.join(outsideRoot, 'dir'), path.join(realUserRoot, 'escape-dir'));
+        createDirectoryLink(path.join(outsideRoot, 'dir'), path.join(realUserRoot, 'chats', 'escape-dir'));
 
         const names = entryNames(await backupToBuffer(handle));
 
@@ -1020,7 +1022,7 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         const handle = `zip-linked-data-root-${Date.now()}`;
         const realDataRoot = global.DATA_ROOT;
         const linkedDataRoot = path.join(makeTempDir('sb-linked-data-parent-'), 'data');
-        fs.symlinkSync(realDataRoot, linkedDataRoot, 'dir');
+        createDirectoryLink(realDataRoot, linkedDataRoot);
         writeFiles(path.join(realDataRoot, handle), { 'settings.json': '{"linked":true}' });
         global.DATA_ROOT = linkedDataRoot;
 
@@ -1104,47 +1106,50 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         expect(fallback.crc32).toBe(zlib.crc32(Buffer.from(chat)));
     });
 
-    test.each([
-        ['streaming path', undefined],
-        ['ZIP64 fallback path', { zip64Thresholds: { maxTotalBytes: 1 } }],
-    ])('stores the Unix mode of files and empty folders in the %s, so that an extracted backup keeps the exec bit', async (_label, options) => {
-        const handle = `zip-modes-${options ? 'zip64' : 'stream'}-${Date.now()}`;
-        const userRoot = path.join(global.DATA_ROOT, handle);
-        writeFiles(userRoot, {
-            'scripts/run.sh': '#!/bin/sh\necho hi\n',
-            'readonly.txt': 'ro',
-            'private.json': '{"p":1}',
-            'plain.txt': 'plain',
-            'characters/card.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]),
+    // Windows NTFS does not store POSIX execute or group/other permission bits.
+    (process.platform === 'win32' ? describe.skip : describe)('Unix mode preservation in backup ZIPs', () => {
+        test.each([
+            ['streaming path', undefined],
+            ['ZIP64 fallback path', { zip64Thresholds: { maxTotalBytes: 1 } }],
+        ])('stores the Unix mode of files and empty folders in the %s, so that an extracted backup keeps the exec bit', async (_label, options) => {
+            const handle = `zip-modes-${options ? 'zip64' : 'stream'}-${Date.now()}`;
+            const userRoot = path.join(global.DATA_ROOT, handle);
+            writeFiles(userRoot, {
+                'scripts/run.sh': '#!/bin/sh\necho hi\n',
+                'readonly.txt': 'ro',
+                'private.json': '{"p":1}',
+                'plain.txt': 'plain',
+                'characters/card.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]),
+            });
+            fs.chmodSync(path.join(userRoot, 'scripts', 'run.sh'), 0o755);
+            fs.chmodSync(path.join(userRoot, 'readonly.txt'), 0o444);
+            fs.chmodSync(path.join(userRoot, 'private.json'), 0o640);
+            fs.chmodSync(path.join(userRoot, 'plain.txt'), 0o664);
+            fs.chmodSync(path.join(userRoot, 'characters', 'card.png'), 0o600);
+            fs.mkdirSync(path.join(userRoot, 'empty-private'), { mode: 0o700 });
+            fs.chmodSync(path.join(userRoot, 'empty-private'), 0o700);
+
+            const zipBuffer = await backupToBuffer(handle, options);
+            const entries = await readZipEntries(zipBuffer);
+
+            const expected = {
+                'scripts/run.sh': 0o100755,
+                'readonly.txt': 0o100444,
+                'private.json': 0o100640,
+                'plain.txt': 0o100664,
+                'characters/card.png': 0o100600,
+                'empty-private/': 0o040700,
+            };
+            for (const [name, mode] of Object.entries(expected)) {
+                expect({ name, mode: entries.get(name)?.unixMode, madeByUnix: entries.get(name)?.madeByUnix })
+                    .toEqual({ name, mode, madeByUnix: true });
+            }
+
+            // Extracting the backup gives the same permissions as the source folder.
+            const extractedRoot = makeTempDir('sb-modes-extract-');
+            await extractZipToDirectory(zipBuffer, extractedRoot);
+            expect(describeTree(extractedRoot)).toEqual(describeTree(userRoot));
         });
-        fs.chmodSync(path.join(userRoot, 'scripts', 'run.sh'), 0o755);
-        fs.chmodSync(path.join(userRoot, 'readonly.txt'), 0o444);
-        fs.chmodSync(path.join(userRoot, 'private.json'), 0o640);
-        fs.chmodSync(path.join(userRoot, 'plain.txt'), 0o664);
-        fs.chmodSync(path.join(userRoot, 'characters', 'card.png'), 0o600);
-        fs.mkdirSync(path.join(userRoot, 'empty-private'), { mode: 0o700 });
-        fs.chmodSync(path.join(userRoot, 'empty-private'), 0o700);
-
-        const zipBuffer = await backupToBuffer(handle, options);
-        const entries = await readZipEntries(zipBuffer);
-
-        const expected = {
-            'scripts/run.sh': 0o100755,
-            'readonly.txt': 0o100444,
-            'private.json': 0o100640,
-            'plain.txt': 0o100664,
-            'characters/card.png': 0o100600,
-            'empty-private/': 0o040700,
-        };
-        for (const [name, mode] of Object.entries(expected)) {
-            expect({ name, mode: entries.get(name)?.unixMode, madeByUnix: entries.get(name)?.madeByUnix })
-                .toEqual({ name, mode, madeByUnix: true });
-        }
-
-        // Extracting the backup gives the same permissions as the source folder.
-        const extractedRoot = makeTempDir('sb-modes-extract-');
-        await extractZipToDirectory(zipBuffer, extractedRoot);
-        expect(describeTree(extractedRoot)).toEqual(describeTree(userRoot));
     });
 
     test.each([
@@ -1627,10 +1632,14 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
             });
         });
         expect(entries.map(entry => entry.fileName)).toEqual(['run.sh']);
-        expect((entries[0].externalFileAttributes >>> 16) & 0o777).toBe(0o755);
+        // Windows NTFS does not store the POSIX execute bit, so assert the platform stat mode there.
+        const expectedMode = process.platform === 'win32'
+            ? (fs.statSync(path.join(modeRoot, 'run.sh')).mode & 0o777)
+            : 0o755;
+        expect((entries[0].externalFileAttributes >>> 16) & 0o777).toBe(expectedMode);
     });
 
-    describe('a file replaced by a symlink between the lstat check and the open', () => {
+    (canCreateFileSymlinks() ? describe : describe.skip)('a file replaced by a symlink between the lstat check and the open', () => {
         // Replaces the victim with a symlink to an outside file right before the backup opens it,
         // which is the window between the walk's lstat and the open.
         function swapVictimForSymlinkOnOpen(victimPath, outsideFile, { dropFlags = false } = {}) {
@@ -2131,7 +2140,7 @@ describe('zero-feature-loss Android node_modules pruner', () => {
             const realNodeModules = buildFixtureNodeModules();
             const linkRoot = makeTempDir('sb-prune-link-');
             writeFiles(linkRoot, { 'package.json': JSON.stringify({ name: projectName }) });
-            fs.symlinkSync(realNodeModules, path.join(linkRoot, 'node_modules'), 'dir');
+            createDirectoryLink(realNodeModules, path.join(linkRoot, 'node_modules'));
             expect(() => pruneAndroidNodeModules({ nodeModulesDir: path.join(linkRoot, 'node_modules'), dryRun: false })).toThrow(/symlink/);
             expect(fs.existsSync(path.join(realNodeModules, 'sample-pkg', 'index.js.map'))).toBe(true);
         });
@@ -2169,12 +2178,15 @@ describe('zero-feature-loss Android node_modules pruner', () => {
 
         // The package that the explicit WASM step reaches by name is a symlink, and so are entries inside other packages.
         fs.rmSync(path.join(nm, 'onnxruntime-web'), { recursive: true, force: true });
-        fs.symlinkSync(path.join(outside, 'ort-pkg'), path.join(nm, 'onnxruntime-web'), 'dir');
+        createDirectoryLink(path.join(outside, 'ort-pkg'), path.join(nm, 'onnxruntime-web'));
         fs.rmSync(path.join(nm, 'html2canvas'), { recursive: true, force: true });
-        fs.symlinkSync(path.join(outside, 'html-pkg'), path.join(nm, 'html2canvas'), 'dir');
-        fs.symlinkSync(path.join(outside, 'dir-link-target'), path.join(nm, 'sample-pkg', 'linked-dir'), 'dir');
-        fs.symlinkSync(path.join(outside, 'dir-link-target'), path.join(nm, 'sample-pkg', 'docs-link'), 'dir');
-        fs.symlinkSync(path.join(outside, 'file-target.map'), path.join(nm, 'sample-pkg', 'linked.js.map'));
+        createDirectoryLink(path.join(outside, 'html-pkg'), path.join(nm, 'html2canvas'));
+        createDirectoryLink(path.join(outside, 'dir-link-target'), path.join(nm, 'sample-pkg', 'linked-dir'));
+        createDirectoryLink(path.join(outside, 'dir-link-target'), path.join(nm, 'sample-pkg', 'docs-link'));
+        const fileSymlinksSupported = canCreateFileSymlinks();
+        if (fileSymlinksSupported) {
+            fs.symlinkSync(path.join(outside, 'file-target.map'), path.join(nm, 'sample-pkg', 'linked.js.map'));
+        }
 
         const snapshot = () => Object.keys(outsideFiles).map(name => [name, fs.readFileSync(path.join(outside, name)).toString('hex')]);
         const before = snapshot();
@@ -2188,8 +2200,12 @@ describe('zero-feature-loss Android node_modules pruner', () => {
         expect(real.savedBytes).toBe(dry.savedBytes);
         expect(real.removedDuplicateWasms).toEqual([]);
         expect(real.removedUnusedPackages).toEqual([]);
-        expect(fs.lstatSync(path.join(nm, 'html2canvas')).isSymbolicLink()).toBe(true);
-        expect(fs.lstatSync(path.join(nm, 'sample-pkg', 'linked-dir')).isSymbolicLink()).toBe(true);
-        expect(fs.lstatSync(path.join(nm, 'sample-pkg', 'linked.js.map')).isSymbolicLink()).toBe(true);
+        const expectedSymlinks = [
+            path.join(nm, 'html2canvas'),
+            path.join(nm, 'sample-pkg', 'linked-dir'),
+            ...(fileSymlinksSupported ? [path.join(nm, 'sample-pkg', 'linked.js.map')] : []),
+        ];
+        expect(expectedSymlinks.map(linkPath => [path.relative(nm, linkPath), fs.lstatSync(linkPath).isSymbolicLink()]))
+            .toEqual(expectedSymlinks.map(linkPath => [path.relative(nm, linkPath), true]));
     });
 });
