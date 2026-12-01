@@ -45,6 +45,8 @@ import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-s
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
 import { avoidsAutoTextFocus } from './scripts/sillybunny-editor/touch-focus.js';
+// SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
+import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
@@ -3221,6 +3223,12 @@ async function applyChatMessageResizeAction(element, entry, metadata) {
 
     // SillyBunny: streaming progress owns the live message's scroll lane; skip resize scrolls for that block.
     if (isActiveStreamingMessageResizeBlock(element)) {
+        refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
+        return;
+    }
+
+    // SillyBunny: mobile inline message editing owns the edited block's scroll lane; skip anchor restores that undo keyboard framing.
+    if (shouldFrameInlineMessageEditor() && element.querySelector('.edit_textarea, .reasoning_edit_textarea')) {
         refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
         return;
     }
@@ -14859,24 +14867,55 @@ export async function messageEdit(editMessageId) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    // SillyBunny: on desktop the message resize observer owns the edit-open layout change and focus already has preventScroll; restoring here reverts it.
-    const shouldRestoreChatScroll = shouldGuardMobileChatScroll();
-    const restoreChatScroll = () => {
-        if (shouldRestoreChatScroll) {
-            chatElement.scrollTop(chatScrollPosition);
-        }
-    };
-
     editTextArea.focus({ preventScroll: true });
 
     // Sets the cursor at the end of the text
     editTextArea.setSelectionRange(text.length, text.length);
-    restoreChatScroll();
 
-    if (shouldRestoreChatScroll) {
-        requestAnimationFrame(restoreChatScroll);
-        setTimeout(restoreChatScroll, MOBILE_SEND_SCROLL_SETTLE_MS);
-    }
+    // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
+    beginInlineMessageEdit({
+        mode: 'roleplay',
+        scroller: chatScrollElement,
+        messageElement: messageElement[0] ?? null,
+        headerElement: messageBlock[0]?.querySelector('.ch_name') ?? null,
+        textarea: editTextArea,
+        controlsPosition: 'above',
+        onDismiss: async () => {
+            if (!editTextArea.isConnected) {
+                return;
+            }
+            const currentMesId = Number(messageElement.attr('mesid'));
+            if (power_user.auto_save_msg_edits === true) {
+                const doneButton = messageBlock.find('.mes_edit_done');
+                if (doneButton.length > 0) {
+                    await messageEditDone(doneButton);
+                }
+                return;
+            }
+            const reasoningTextarea = messageElement[0]?.querySelector('.reasoning_edit_textarea');
+            const originalReasoning = String(chat[currentMesId]?.extra?.reasoning ?? '');
+            const isDirty = editTextArea.value !== text
+                || (reasoningTextarea instanceof HTMLTextAreaElement && reasoningTextarea.value !== originalReasoning);
+            if (isDirty) {
+                const confirmed = await Popup.show.confirm(
+                    t`Discard Unsaved Changes?`,
+                    t`The message being edited has changes that have not been saved`,
+                    {
+                        okButton: t`Discard`,
+                        cancelButton: t`Cancel`,
+                        defaultResult: POPUP_RESULT.NEGATIVE,
+                        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                    },
+                );
+                if (!confirmed) {
+                    return;
+                }
+            }
+            if (editTextArea.isConnected) {
+                await messageEditCancel(Number.isFinite(currentMesId) ? currentMesId : this_edit_mes_id);
+            }
+        },
+    });
 
     updateEditArrowClasses();
 }
@@ -14919,6 +14958,9 @@ async function messageEditCancel(messageId = this_edit_mes_id) {
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, messageId);
     if (messageId == this_edit_mes_id) {
@@ -15020,6 +15062,9 @@ async function messageEditDone(div) {
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, this_edit_mes_id);
     this_edit_mes_id = undefined;
@@ -20171,13 +20216,19 @@ jQuery(async function () {
             const isEditVisible = $('#curEditTextarea').is(':visible') || $('.reasoning_edit_textarea').length > 0;
             if (isEditVisible && power_user.auto_save_msg_edits === false) {
                 closeMessageEditor('all');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (isEditVisible && power_user.auto_save_msg_edits === true) {
                 chatElement.find(`.mes[mesid="${this_edit_mes_id}"] .mes_edit_done`).trigger('click');
                 closeMessageEditor('reasoning');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (this_edit_mes_id === undefined && $('#mes_stop').is(':visible')) {

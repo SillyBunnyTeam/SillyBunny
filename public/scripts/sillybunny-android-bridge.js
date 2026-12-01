@@ -13,6 +13,9 @@ import { setHostKeyboardInset } from './viewport-coordinator.js';
 
 export const ANDROID_HOST_SYMBOL = Symbol.for('sillybunny.androidHost');
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
+export const INLINE_EDIT_BACK_DISMISS_SYMBOL = Symbol.for('sillybunny.inlineEditBackDismiss');
+
+const INLINE_MESSAGE_EDITOR_SELECTOR = '#curEditTextarea, #chat .edit_textarea, #chat .reasoning_edit_textarea, .sb-conversation-message.is-editing .sb-conversation-message-edit-textarea';
 
 const POPUP_LAYER_SELECTOR = [
     '.sb-picker-sheet:not([hidden])',
@@ -317,6 +320,31 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                 },
             };
         }
+    }
+
+    // 9. Active inline message editor (Roleplay message, Roleplay reasoning, Conversation edit).
+    const inlineEditors = [...doc.querySelectorAll(INLINE_MESSAGE_EDITOR_SELECTOR)]
+        .filter(editor => isVisibleSurface(editor, visibilityOptions));
+    const activeInlineEditor = inlineEditors.at(-1) ?? null;
+    if (activeInlineEditor) {
+        return {
+            kind: 'inline-message-edit',
+            element: activeInlineEditor,
+            dismiss() {
+                const dismissHandler = activeInlineEditor[INLINE_EDIT_BACK_DISMISS_SYMBOL];
+                if (typeof dismissHandler === 'function') {
+                    dismissHandler();
+                    return true;
+                }
+                const cancelButton = activeInlineEditor.closest?.('.mes, .sb-conversation-message')
+                    ?.querySelector?.('.mes_edit_cancel, .mes_reasoning_edit_cancel, .sb-conversation-message-edit-cancel');
+                if (cancelButton && typeof cancelButton.click === 'function') {
+                    cancelButton.click();
+                    return true;
+                }
+                return dispatchEscape(activeInlineEditor, doc);
+            },
+        };
     }
 
     return null;
@@ -751,6 +779,7 @@ export function initAndroidHostBridge({
             observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
             observe(doc.getElementById('top-settings-holder'), { attributes: true, attributeFilter: ['class'], subtree: true });
+            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
 
             if (doc.documentElement) {
                 // Dedicated lightweight observer for --SmartThemeBlurTintColor updates (fast-paths past --sb-keyboard-inset frames).

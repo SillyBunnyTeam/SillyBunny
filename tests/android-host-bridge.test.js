@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
     ANDROID_HOST_SYMBOL,
     BACK_STATE_DIRTY_EVENT,
+    INLINE_EDIT_BACK_DISMISS_SYMBOL,
     decodeShareFile,
     handleBackGesture,
     handleIncomingAndroidShare,
@@ -244,6 +245,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         pageListEditors = [],
         openChatSearch = null,
         chatSearchToggle = null,
+        inlineEditors = [],
     } = {}) {
         const docListeners = new Map();
         const byId = new Map();
@@ -282,6 +284,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
                 if (selector.includes('.sb-side-panel')) return sidePanels;
                 if (selector.includes('.drawer-content.openDrawer')) return floatingDrawers;
                 if (selector.includes('.sb-list-editor')) return pageListEditors;
+                if (selector.includes('#curEditTextarea')) return inlineEditors;
                 return [];
             },
             addEventListener: (type, fn) => {
@@ -470,6 +473,51 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         controller.dispose();
         expect(registeredBack).toBeNull();
         expect(registeredInset).toBeNull();
+    });
+
+    test('resolves and dismisses active inline message editors below dialogs and popups', () => {
+        const calls = [];
+        const customDismiss = jest.fn(() => {
+            calls.push('inline-custom');
+            editor.hidden = true;
+        });
+        const editor = createFakeElement({ id: 'curEditTextarea', tagName: 'TEXTAREA', classes: ['edit_textarea'] });
+        editor[INLINE_EDIT_BACK_DISMISS_SYMBOL] = customDismiss;
+
+        const confirmDialog = createFakeElement({ tagName: 'DIALOG', attrs: { open: '' } });
+        confirmDialog.addEventListener('cancel', e => {
+            e.preventDefault();
+            calls.push('dialog');
+            confirmDialog.removeAttribute('open');
+            confirmDialog.hidden = true;
+        });
+
+        const doc = makeMockDoc({ dialogs: [confirmDialog], inlineEditors: [editor] });
+
+        // Confirmation dialog takes priority over the underlying inline editor.
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('dialog');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        // Next Back swipe delegates to the inline editor's registered dismiss handler.
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('inline-message-edit');
+        expect(handleBackGesture(doc)).toBe(true);
+        expect(customDismiss).toHaveBeenCalledTimes(1);
+        expect(hasBackTarget(doc)).toBe(false);
+        expect(calls).toEqual(['dialog', 'inline-custom']);
+
+        // Fallback when no custom handler is attached clicks the nearest cancel button.
+        let fallbackCanceled = false;
+        const cancelBtn = createFakeElement({
+            tagName: 'DIV',
+            classes: ['mes_edit_cancel'],
+            onClick: () => { fallbackCanceled = true; },
+        });
+        const mes = createFakeElement({ classes: ['mes'] });
+        mes.querySelector = s => (s.includes('.mes_edit_cancel') ? cancelBtn : null);
+        const fallbackEditor = createFakeElement({ id: 'curEditTextarea', tagName: 'TEXTAREA', classes: ['edit_textarea'], parent: mes });
+        const fallbackDoc = makeMockDoc({ inlineEditors: [fallbackEditor] });
+        expect(handleBackGesture(fallbackDoc)).toBe(true);
+        expect(fallbackCanceled).toBe(true);
     });
 });
 

@@ -338,3 +338,23 @@ html[data-sb-mobile-ui] .sb-dialog.sb-bottom-chat-sheet .sb-bottom-chat-sheet-ac
     color: var(--sb-color-danger);
     border-color: color-mix(in srgb, var(--sb-color-danger) 32%, transparent);
 }
+
+/* Mobile inline message edit: reclaim composer height above the keyboard and keep header actions + textarea visible together. */
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'] > #form_sheld {
+    display: none;
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'] #chat :is(.edit_textarea, .reasoning_edit_textarea) {
+    max-height: clamp(88px, calc(var(--sb-shell-available-height, 100dvh) - 104px), 75dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    resize: none;
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'][data-sb-message-editing-dual='true'] #chat .reasoning_edit_textarea {
+    max-height: clamp(72px, calc(var(--sb-shell-available-height, 100dvh) * 0.28), 35dvh);
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'][data-sb-message-editing-dual='true'] #chat .edit_textarea {
+    max-height: clamp(88px, calc(var(--sb-shell-available-height, 100dvh) - 180px), 55dvh);
+}

@@ -1888,6 +1888,18 @@ body:not(.expandMessageActions) .sb-conversation-message:not([data-sb-actions-ex
     background: var(--sb-composer-input-bg);
 }
 
+/* Mobile inline edit: hide the composer so the timeline claims the space above the keyboard and keep buttons visible below the textarea. */
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][data-sb-conversation-editing='true'] .sb-conversation-composer {
+    display: none;
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][data-sb-conversation-editing='true'] .sb-conversation-message-edit-textarea {
+    max-block-size: clamp(88px, calc(var(--sb-shell-available-height, 100dvh) - 168px), 50dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    resize: none;
+}
+
 .sb-conversation-message-edit-buttons {
     display: flex;
     align-items: center;
