@@ -85,7 +85,7 @@
 
 .menu_button:not(.sb-status-page__action):not(.gg-action-button):not(.sb-shell-close):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *),
 input:not(.sb-dialog__entry, [type='checkbox'], [type='radio']),
-textarea:not(.sb-dialog__entry),
+textarea:not(.sb-dialog__entry):not(#sheld[data-sb-conversation-mode='on'] *),
 select:not(.sb-dialog__entry),
 button:not(.sb-status-page__action):not(.ica--tpanel-handle):not(.gg-action-button):not(.sb-shell-close):not(.sbGreetingArtOpen):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *) {
     border-radius: var(--sb-radius-control) !important;

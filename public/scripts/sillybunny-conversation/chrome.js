@@ -99,7 +99,7 @@ import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=20261201a';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=20261202a';
 const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=20261130b';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
@@ -363,7 +363,7 @@ function openConversationOverflowMenu(trigger) {
     });
 }
 
-/** A composer too narrow for its Emoji button does not draw it (a container rule of the stylesheet), and the "+" menu offers the action instead. */
+/** When the Emoji button is hidden (for example by custom CSS), the "+" menu offers Insert Emoji instead. */
 function isComposerEmojiButtonHidden() {
     const button = document.getElementById(CHROME_IDS.emoji);
     return button instanceof HTMLElement && getComputedStyle(button).display === 'none';
@@ -936,7 +936,7 @@ export function bindConversationChromeControls(sheld) {
             const emojiButton = document.getElementById(CHROME_IDS.emoji);
             if (isEmojiShortcut(event) && !hasNativeEmojiPicker(navigator.userAgent) && emojiButton instanceof HTMLElement && !input.disabled) {
                 event.preventDefault();
-                // The Emoji button is not drawn in a narrow composer, and the "+" button, which always is, takes its place.
+                // Fall back to the "+" button if the Emoji button is hidden by custom styles.
                 const anchor = getComputedStyle(emojiButton).display === 'none' ? input.closest('form')?.querySelector('.sb-conversation-composer-more') : emojiButton;
                 if (anchor instanceof HTMLElement) {
                     void openComposerEmojiChooser(anchor, { fromEntry: true });

@@ -893,7 +893,7 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     touch-action: pan-y;
 }
 
-/* ---------- Composer: [attach] [+] [entry] [send] ---------- */
+/* ---------- Composer: [attach] [+] [entry] [emoji] [send] (two rows when narrow) ---------- */
 #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer {
     flex: 0 0 auto;
     display: flex;
@@ -904,15 +904,6 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     border-block-start: var(--sb-headerbar-shade);
     background: var(--sb-layer-bottombar);
     container: sb-conv-composer / inline-size;
-}
-
-/* A composer too narrow for a fourth button leaves the entry no room: the Emoji button is not drawn and "Insert Emoji" is an
-   item of the "+" menu (chrome.js reads display). The query measures the row, which is the composer less its 8px of padding on
-   each side in the pages layout, so 343px is a 360px-wide composer: the entry keeps 144px with the button and 154px without at 320px. */
-@container sb-conv-composer (max-width: 343px) {
-    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-emoji {
-        display: none;
-    }
 }
 
 .sb-conversation-composer-row {
@@ -1001,6 +992,55 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     outline: 2px solid var(--sb-focus-ring-color);
     outline-offset: 1px;
     box-shadow: none;
+}
+
+/* A narrow composer (450px wide in the pages layout, matching Roleplay's phone breakpoint, or a tight split pane)
+   puts the entry on a full-width top row and splits the controls onto the row under it, so all four controls fit down to 320px. */
+@container sb-conv-composer (max-width: 434px) {
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-row {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+        grid-template-rows: auto auto;
+        align-items: center;
+        column-gap: 6px;
+        row-gap: 6px;
+    }
+
+    :root[data-sb-compact-mode='true'] #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-row {
+        row-gap: 3px;
+    }
+
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer textarea {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        inline-size: 100%;
+        padding-inline: 12px;
+        border-radius: var(--sb-radius-card);
+    }
+
+    :root[data-sb-compact-mode='true'] #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer textarea {
+        border-radius: var(--sb-radius-control);
+    }
+
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-attach {
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-more {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-composer-emoji {
+        grid-column: 4;
+        grid-row: 2;
+    }
+
+    #sheld[data-sb-conversation-mode='on'] #sb_conversation_send {
+        grid-column: 5;
+        grid-row: 2;
+    }
 }
 
 /* ---------- Pickers: popovers on desktop, bottom sheets on mobile ---------- */
@@ -2673,7 +2713,7 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     font-size: max(16px, var(--mainFontSize));
 }
 
-/* The entry shares its row with three 44px buttons, so at 320px it is narrower than the prompt: one line with an ellipsis, not a second line that the entry clips. */
+/* Keep a one-line placeholder from wrapping onto a clipped second line at the resting single-row height. */
 #sheld[data-sb-conversation-layout='pages'] .sb-conversation-composer textarea::placeholder {
     overflow: hidden;
     text-overflow: ellipsis;
