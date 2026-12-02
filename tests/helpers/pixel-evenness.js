@@ -38,7 +38,7 @@ export async function readFigures(page, { scope = 'body', figureSelector = '.sbA
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ figures: (Awaited<ReturnType<typeof readFigures>>[number] & { step: number })[], ratio: number, shot: Buffer }} input
+ * @param {{ figures: (Awaited<ReturnType<typeof readFigures>>[number] & { step: number, clip?: { left: number, top: number, right: number, bottom: number, corner?: number } })[], ratio: number, shot: Buffer }} input
  * @returns {Promise<{ id: string, total: number, bad: number, offset: [number, number] }[]>}
  */
 export async function measureEvenness(page, { figures, ratio, shot }) {
@@ -75,6 +75,24 @@ export async function measureEvenness(page, { figures, ratio, shot }) {
                             const at = (y * image.naturalWidth + x) * 4;
                             if (art.data[at + 3] !== 255) {
                                 continue;
+                            }
+                            if (box.clip) {
+                                // A slot that crops the picture shows only the blocks that lie inside it, and not those under its rounded corners.
+                                const px = left + shiftX + x * blockSize;
+                                const py = top + shiftY + y * blockSize;
+                                const edge = {
+                                    left: Math.round(box.clip.left * scale),
+                                    top: Math.round(box.clip.top * scale),
+                                    right: Math.round(box.clip.right * scale),
+                                    bottom: Math.round(box.clip.bottom * scale),
+                                    corner: Math.ceil((box.clip.corner ?? 0) * scale),
+                                };
+                                const outside = px < edge.left || py < edge.top || px + blockSize > edge.right || py + blockSize > edge.bottom;
+                                const inCorner = (px < edge.left + edge.corner || px + blockSize > edge.right - edge.corner)
+                                    && (py < edge.top + edge.corner || py + blockSize > edge.bottom - edge.corner);
+                                if (outside || inCorner) {
+                                    continue;
+                                }
                             }
                             total++;
                             let even = true;

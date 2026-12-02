@@ -192,6 +192,33 @@ test.describe('the banner, on a phone', () => {
         }
     }
 
+    // A phone of 412 CSS px at a device scale of 2.625 is the fractional case of the banner: the step is 3, one art pixel is 1.143 CSS px,
+    // and the slot (332px) crops both sides of the picture (402px).
+    for (const colorScheme of ['light', 'dark']) {
+        test(`draws the part that the slot shows in even blocks of 3 device pixels at 412x915 and scale 2.625, ${colorScheme}`, async ({}, testInfo) => {
+            test.skip(testInfo.project.use.browserName === 'webkit', 'WebKit cannot run at a fractional scale');
+            const size = { scale: 2.625, width: 412, height: 915 };
+            const { browser, page } = await launch(testInfo, size);
+            try {
+                await openLogin(page, { users: USERS.slice(0, 1), colorScheme });
+                await expectLaunched(page, size);
+                const art = await shownArt(page);
+                expect(art.id).toBe(colorScheme === 'light' ? 'login-banner-day' : 'login-banner-night');
+                expect((art.width * size.scale) / 352, 'whole device pixels per art pixel').toBeCloseTo(3, 2);
+
+                const figures = await readFigures(page, { scope: '#loginArt' });
+                const slot = await page.locator('#loginArt').boundingBox();
+                const clip = { left: slot.x, top: slot.y, right: slot.x + slot.width, bottom: slot.y + slot.height, corner: 12 };
+                const shot = await page.screenshot();
+                const [result] = await measureEvenness(page, { figures: figures.map(figure => ({ ...figure, step: 3, clip })), ratio: size.scale, shot });
+                expect(result.total, 'there are opaque art pixels to check').toBeGreaterThan(1000);
+                expect(result.bad, `art pixels that are not one even block (best offset ${result.offset})`).toBe(0);
+            } finally {
+                await browser.close();
+            }
+        });
+    }
+
     test.describe('in a window that starts dark', () => {
         test.use({ colorScheme: 'dark' });
 
@@ -250,7 +277,7 @@ test.describe('the slot', () => {
 
         await page.setViewportSize({ width: 844, height: 700 });
         await expect(page.locator('#loginArt .sbArtFigure')).toHaveCount(1);
-        expect(requested.length, 'one picture is requested once the slot shows').toBe(1);
+        await expect.poll(() => requested.length, { message: 'one picture is requested once the slot shows' }).toBe(1);
     });
 
     test('follows the colour scheme and the window without a reload', async ({ page }) => {
