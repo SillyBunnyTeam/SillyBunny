@@ -23,7 +23,8 @@ import {
  * keeps the fixed step of the screen, so one character is the same size in every window. A banner may use a smaller
  * whole step when the row is too wide or the screen too short, and the art is hidden when even that leaves too few
  * rows. The choice depends on the size of each picture and on the room the host has, which only this code knows, so
- * the CSS holds a floor under it and never has to decide.
+ * the CSS holds a floor under it and never has to decide. A panel may ask for the banner at every width, and then the
+ * window is not widened for it.
  */
 
 /** The content column keeps at least this width beside a panel, at the default text size. */
@@ -140,6 +141,11 @@ export function planArtMode({ contentWidth, availableHeight, panelWidth, panelHe
  */
 
 /**
+ * @typedef {'auto' | 'banner'} ArtPlacement `auto` is a panel beside the content where it fits, a banner above it where
+ *   it does not. `banner` is a banner at every width.
+ */
+
+/**
  * @typedef {object} ArtController
  * @property {HTMLElement} panel
  * @property {string[]} ids
@@ -148,6 +154,7 @@ export function planArtMode({ contentWidth, availableHeight, panelWidth, panelHe
  * @property {boolean} seen Whether the panel has been in the document.
  * @property {boolean} alignQueued
  * @property {'panel' | 'hero'} [kind] A hero is one figure fitted to the width of its band, with no panel, mode or window.
+ * @property {ArtPlacement} [placement] `banner` keeps a panel a banner at every width. A hero has none.
  * @property {(() => void) | null} [cancelWait] Ends the wait for the pages of the window to stop moving.
  */
 
@@ -458,23 +465,27 @@ function measurePanel(controller) {
     // The window grows no further than the width of the screen. A window that a style rule limits sooner shows it as a
     // small gain, which `planWidening` takes back.
     const room = surface ? Math.max(0, viewport.width - surface.offsetWidth) : 0;
-    // A window that cannot hold the panel in height or in width, and a sheet, are banners whatever their width, so they
-    // are not widened to find out.
-    const mayWiden = surface !== null
+    const fixedBanner = controller.placement === 'banner';
+    // A window that cannot hold the panel in height or in width, a sheet, and a panel that asks for the banner are
+    // banners whatever their width, so they are not widened to find out.
+    const mayWiden = !fixedBanner
+        && surface !== null
         && !isSheet(surface)
         && size.panelHeight <= availableHeight
         && Math.max(0, size.panelWidth + ART_GAP - asideBefore) <= room;
     const contentWidth = mayWiden
         ? widenForPanel({ host, surface, panelWidth: size.panelWidth, asideBefore, contentBefore, minContentWidth, room })
         : contentBefore;
-    const mode = planArtMode({
-        contentWidth,
-        availableHeight,
-        panelWidth: size.panelWidth,
-        panelHeight: size.panelHeight,
-        current: panel.dataset.sbArtMode === 'panel' ? 'panel' : 'banner',
-        minContentWidth,
-    });
+    const mode = fixedBanner
+        ? 'banner'
+        : planArtMode({
+            contentWidth,
+            availableHeight,
+            panelWidth: size.panelWidth,
+            panelHeight: size.panelHeight,
+            current: panel.dataset.sbArtMode === 'panel' ? 'panel' : 'banner',
+            minContentWidth,
+        });
     if (mode === 'panel') {
         return { kind: 'panel', mode, size, scale: fixed, fixed, metrics };
     }
@@ -680,16 +691,20 @@ function definePanelElement() {
  * part in the host's own layout, and the host's other children stay where they are. It is `aria-hidden`.
  * It lays itself out when it enters the document and again whenever the host, the window or the screen scale changes.
  * @param {string[]} ids Names in the export spec. More than one stand side by side at the same step.
+ * @param {{ placement?: ArtPlacement }} [options] `placement: 'banner'` is for art that always goes above the content.
  * @returns {{ panel: HTMLElement, setArts: (ids: string[]) => void }}
  */
-export function createArtPanel(ids) {
+export function createArtPanel(ids, { placement = 'auto' } = {}) {
+    if (placement !== 'auto' && placement !== 'banner') {
+        throw new Error(`Unknown art placement "${placement}". Use "auto" or "banner".`);
+    }
     definePanelElement();
     const panel = /** @type {HTMLElement & { bind: (hooks: { connected: () => void, disconnected: () => void }) => void }} */ (document.createElement(PANEL_TAG));
     panel.className = 'sbArtPanel';
     panel.setAttribute('aria-hidden', 'true');
     panel.dataset.sbArtMode = 'banner';
     /** @type {ArtController} */
-    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, cancelWait: null };
+    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, cancelWait: null, placement };
     const place = (next) => {
         setFigures(controller, next);
         panel.style.setProperty('--sb-art-pad', `${PANEL_PADDING}px`);

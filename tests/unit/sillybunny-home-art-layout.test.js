@@ -296,6 +296,56 @@ describe('createArtPanel', () => {
         expect(panel.dataset.sbArtMode).toBe('hidden');
     });
 
+    describe('with a fixed banner placement', () => {
+        test('stays a banner in a host that has room for a panel, and leaves the host as a banner host', () => {
+            window.innerHeight = 2000;
+            const host = hostOfWidth(1200);
+            const { panel } = createArtPanel(['gs-reisen'], { placement: 'banner' });
+
+            host.append(panel);
+            document.body.append(host);
+
+            expect([panel.dataset.sbArtMode, host.dataset.sbArtMode]).toEqual(['banner', 'banner']);
+            for (const name of ['--sb-art-w', '--sb-art-h', '--sb-art-gap']) {
+                expect(host.style.getPropertyValue(name)).toBe('');
+            }
+        });
+
+        test('is still hidden on a viewport that is too short for a banner, and shows the banner again when it grows', () => {
+            window.innerHeight = 300;
+            const host = hostOfWidth(1200);
+            const { panel } = createArtPanel(['gs-reisen'], { placement: 'banner' });
+            host.append(panel);
+            document.body.append(host);
+            expect(panel.dataset.sbArtMode).toBe('hidden');
+
+            window.innerHeight = 2000;
+            window.dispatchEvent(new Event('resize'));
+
+            return new Promise(resolve => requestAnimationFrame(() => {
+                expect(panel.dataset.sbArtMode).toBe('banner');
+                resolve();
+            }));
+        });
+
+        test('keeps the usual choice when no placement is given, or when it is auto', () => {
+            window.innerHeight = 2000;
+            for (const options of [undefined, {}, { placement: 'auto' }]) {
+                const host = hostOfWidth(1200);
+                const { panel } = createArtPanel(['gs-reisen'], options);
+                host.append(panel);
+                document.body.append(host);
+
+                expect(panel.dataset.sbArtMode).toBe('panel');
+                host.remove();
+            }
+        });
+
+        test('refuses a placement that it does not know', () => {
+            expect(() => createArtPanel(['gs-reisen'], { placement: 'side' })).toThrow(/placement/);
+        });
+    });
+
     test('decides its mode in the same task that puts it in the document, so a slide measures the right height', () => {
         window.innerHeight = 2000;
         const host = document.createElement('div');

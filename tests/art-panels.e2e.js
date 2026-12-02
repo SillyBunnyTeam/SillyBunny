@@ -29,18 +29,21 @@ const PADDING = 12;
  * the cap does not touch it.
  */
 const VIEWPORTS = [
-    { name: 'desktop 1440x900', options: { viewport: { width: 1440, height: 900 } }, mode: 'panel' },
+    { name: 'desktop 1440x900', options: { viewport: { width: 1440, height: 900 } }, mode: 'panel', rowLimit: 258 },
     { name: 'short desktop 1440x420', options: { viewport: { width: 1440, height: 420 } }, mode: 'banner', rowLimit: 114 },
     { name: 'phone 390x844', options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, mode: 'banner', rowLimit: 241 },
     { name: 'landscape phone 844x390', options: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, mode: 'banner', rowLimit: 105, scales: [1, 2, 3] },
-    { name: 'small laptop 1024x600', options: { viewport: { width: 1024, height: 600 } }, mode: 'panel' },
+    { name: 'small laptop 1024x600', options: { viewport: { width: 1024, height: 600 } }, mode: 'panel', rowLimit: 168 },
 ];
 
 const openModule = (module, call) => `(async () => { await (await import('${module}')).${call}; })()`;
 
-/** What each window shows, and how to get it on screen. `after` moves on to a page that has its own art. */
+/**
+ * What each window shows, and how to get it on screen. `after` moves on to a page that has its own art. `banner` is a window
+ * whose art is a banner at every width.
+ */
 const WINDOWS = [
-    { name: 'About', art: ['about-reisen', 'about-tewi'], open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
+    { name: 'About', art: ['about-reisen', 'about-tewi'], banner: true, open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
     {
         name: 'About, Troubleshooting',
         art: ['troubleshooting-reisen'],
@@ -177,7 +180,8 @@ for (const viewport of VIEWPORTS) {
             });
 
             for (const window of WINDOWS) {
-                test(`${window.name}: ${viewport.mode === 'panel' ? 'a panel beside the content' : 'a banner above the content'}`, async ({ page }) => {
+                const mode = window.banner ? 'banner' : viewport.mode;
+                test(`${window.name}: ${mode === 'panel' ? 'a panel beside the content' : 'a banner above the content'}`, async ({ page }) => {
                     await openWindow(page, window);
                     const native = await readNative(page, window.art);
                     const layout = await readLayout(page);
@@ -187,15 +191,19 @@ for (const viewport of VIEWPORTS) {
                     expect(layout.panels).toBe(1);
                     expect(layout.ratio).toBe(scale);
                     expect(layout.ariaHidden, 'the art is hidden from assistive technology').toBe('true');
-                    expect(layout.mode).toBe(viewport.mode);
-                    expect(layout.hostMode).toBe(viewport.mode);
+                    expect(layout.mode).toBe(mode);
+                    expect(layout.hostMode).toBe(mode);
                     expect(layout.fit, 'a whole step of the screen').toBe('fixed');
                     expect(layout.figures.map(figure => figure.id)).toEqual(window.art);
                     expect(layout.overflowsSideways, 'the body does not scroll sideways').toBe(false);
 
+                    // The figures of a banner stand on one line: the group shows the usual crop of its tallest figure, and a shorter
+                    // figure shows that many rows less the rows by which it is shorter.
+                    const tallest = Math.max(...window.art.map(id => native[id].height));
+                    const groupRows = Math.min(Math.floor(tallest * BANNER_SHARE), viewport.rowLimit);
                     for (const figure of layout.figures) {
                         const art = native[figure.id];
-                        const rows = viewport.mode === 'banner' ? Math.min(Math.floor(art.height * BANNER_SHARE), viewport.rowLimit) : art.height;
+                        const rows = mode === 'banner' ? Math.max(0, groupRows - (tallest - art.height)) : art.height;
                         expect(figure.alt, 'the picture has no text of its own').toBe('');
                         expect(figure.loaded, 'the file is the size in the table').toBe(art.width);
                         expect(figure.rendering).toBe('pixelated');
@@ -210,7 +218,7 @@ for (const viewport of VIEWPORTS) {
                     expect(layout.surface.left).toBeGreaterThanOrEqual(0);
                     expect(layout.surface.right).toBeLessThanOrEqual(layout.viewport.width + 0.5);
 
-                    if (viewport.mode === 'panel') {
+                    if (mode === 'panel') {
                         const column = layout.host.width - layout.hostPadding.end - layout.hostPadding.start;
                         expect(column, 'the content column keeps its width').toBeGreaterThanOrEqual(MIN_CONTENT - 1);
                         for (const sibling of layout.siblings) {
@@ -485,9 +493,12 @@ test.describe('the width of a window across pages', () => {
         expect(modeAtInsertion).toBe('panel');
     });
 
-    test('About keeps its width when Troubleshooting has a narrower figure', async ({ page }) => {
+    test('About is not widened for its art, and Troubleshooting then widens it for its panel and never narrows it', async ({ page }) => {
         await startHome(page);
         await openWindow(page, windowNamed('About'));
+        const aside = () => page.locator('dialog.sb-dialog-host[open] .sb-dialog').first().evaluate(node => node.style.getPropertyValue('--sb-dialog-aside'));
+        expect((await readLayout(page)).mode).toBe('banner');
+        expect(await aside(), 'no width is added for a banner').toBe('');
         const before = await surfaceWidth(page);
 
         await page.getByRole('button', { name: 'Troubleshooting', exact: true }).click();
@@ -495,6 +506,22 @@ test.describe('the width of a window across pages', () => {
 
         expect(await surfaceWidth(page)).toBeGreaterThanOrEqual(before - 0.5);
         expect((await readLayout(page)).mode).toBe('panel');
+    });
+
+    test('a window whose art is a banner is as wide as the window of a page without art', async ({ page }) => {
+        await startHome(page);
+        await openWindow(page, windowNamed('About'));
+        const withBanner = await surfaceWidth(page);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
+
+        await page.evaluate(openModule('/scripts/sillybunny-shortcuts.js', 'openShortcutsWindow()'));
+        await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
+
+        const shortcuts = await page.locator('dialog.sb-dialog-host[open] .sb-dialog').first().evaluate(node => node.style.getPropertyValue('--sb-dialog-aside'));
+        expect(shortcuts).not.toBe('');
+        expect(withBanner, 'About, whose art is a banner, is narrower than a window that holds a panel').toBeLessThan(await surfaceWidth(page));
     });
 });
 
@@ -512,7 +539,7 @@ test.describe('a body with the padding of Compact density', () => {
         // has more than the rule that sets it.
         await page.addStyleTag({ content: '[data-sb-compact-mode=true] .sb-dialog__body { padding: 10px; } :root[data-sb-compact-mode=true] .sb-dialog__body.sb-dialog__body { row-gap: 8px; }' });
         await page.evaluate(() => document.documentElement.setAttribute('data-sb-compact-mode', 'true'));
-        await openWindow(page, windowNamed('About'));
+        await openWindow(page, windowNamed('Getting Started'));
 
         const read = await page.evaluate(() => {
             const panel = document.querySelector('.sb-dialog-host[open] .sbArtPanel');
@@ -542,28 +569,28 @@ test.describe('a body with the padding of Compact density', () => {
 
 /**
  * The content column has to keep 360px at the default text size, and the app scales that with the text. At 200% text it
- * is 720px, which a 1024x600 window cannot hold beside the two figures of About, so its art goes above the content. The
- * single figure of Getting Started is narrower, so its window widens to hold the panel and the column keeps 720px.
+ * is 720px. The single figure of Getting Started is narrow enough for its window to widen and hold the panel at both
+ * sizes, and the column keeps 720px. The art of About is a banner at both sizes, and the window does not widen for it.
  */
 test.describe('a window at 200% text', () => {
     test.use({ viewport: { width: 1024, height: 600 }, deviceScaleFactor: 1 });
 
     const TEXT_SCALE = 2;
     const AT_200_PERCENT = [
-        { windowName: 'About', mode: 'banner', minColumn: MIN_CONTENT },
-        { windowName: 'Getting Started', mode: 'panel', minColumn: MIN_CONTENT * TEXT_SCALE },
+        { windowName: 'About', modeAt100: 'banner', mode: 'banner', minColumn: MIN_CONTENT },
+        { windowName: 'Getting Started', modeAt100: 'panel', mode: 'panel', minColumn: MIN_CONTENT * TEXT_SCALE },
     ];
 
     /** Sets the text scale the way the Global Font Size slider does, before the window opens. */
     const scaleText = (page, scale) => page.evaluate(value => document.documentElement.style.setProperty('--fontScale', String(value)), scale);
 
-    for (const { windowName, mode, minColumn } of AT_200_PERCENT) {
-        test(`${windowName}: at 100% text a panel, at 200% a ${mode}, and the column keeps ${minColumn}px`, async ({ page }) => {
+    for (const { windowName, modeAt100, mode, minColumn } of AT_200_PERCENT) {
+        test(`${windowName}: at 100% text a ${modeAt100}, at 200% a ${mode}, and the column keeps ${minColumn}px`, async ({ page }) => {
             await startHome(page);
             const shown = windowNamed(windowName);
 
             await openWindow(page, shown);
-            expect((await readLayout(page)).mode, 'at 100% text the window holds a panel').toBe('panel');
+            expect((await readLayout(page)).mode, 'the mode at 100% text').toBe(modeAt100);
             await page.keyboard.press('Escape');
             await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
 

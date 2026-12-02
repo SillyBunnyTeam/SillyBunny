@@ -26,8 +26,9 @@ const pause = (page, ms) => page.evaluate(duration => new Promise(resolve => set
 
 const openModule = (module, call) => `(async () => { await (await import('${module}')).${call}; })()`;
 
+/** `banner` is a window whose art is a banner at every width. */
 const WINDOWS = [
-    { name: 'About', open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
+    { name: 'About', banner: true, open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
     { name: 'Getting Started', open: openModule('/scripts/sillybunny-home/getting-started-window.js', 'openGettingStartedWindow()') },
     {
         name: 'Help',
@@ -124,8 +125,10 @@ async function expectEven(page, { scale, step, expectMode, exactStep = false, re
     });
     const shot = await page.screenshot();
     const results = await measureEvenness(page, { figures: drawn, ratio: scale, shot });
-    for (const { id, total, bad, offset } of results) {
-        expect(total, `${id} has opaque art pixels to check`).toBeGreaterThan(1000);
+    // A figure that a banner cuts short, such as the second figure of a pair on a short screen, may show few rows or none, so
+    // the pictures of a window are counted together.
+    expect(results.reduce((sum, { total }) => sum + total, 0), 'the window has opaque art pixels to check').toBeGreaterThan(1000);
+    for (const { id, bad, offset } of results) {
         expect(bad, `${id}: art pixels that are not one even block (best offset ${offset})`).toBe(0);
     }
 }
@@ -148,7 +151,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: 'panel' });
+                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel' });
                         await closeWindow(page);
                     });
                 }

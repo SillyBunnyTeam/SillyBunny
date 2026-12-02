@@ -158,20 +158,25 @@ const ART_GAP = 16;
  * The most rows that a banner shows on a viewport of this height at 1x, written down by hand: 30% of the height, less
  * the 12px above the art, at one CSS pixel per row.
  */
-const BANNER_ROW_LIMITS = { 844: 241, 640: 180 };
+const BANNER_ROW_LIMITS = { 900: 258, 844: 241, 640: 180 };
 
 /**
  * One pixel placement of the art of a window: hidden from assistive technology, with its file loaded, as wide as its
- * art at the fixed step of the screen, and as tall as the whole figure in a panel or as its crop in a banner.
+ * art at the fixed step of the screen, and as tall as the whole figure in a panel or as its crop in a banner. The figures
+ * of a banner stand on one line, so the crop of each is the crop of the tallest figure of the group, less the rows by which
+ * the figure is shorter than that one.
+ * @param {import('@playwright/test').Locator} scope
+ * @param {string} id
+ * @param {string[]} [group] The names of all the figures of the panel, when there is more than one.
  * @returns {Promise<'panel' | 'banner'>} The mode that the art is shown in.
  */
-async function expectArt(scope, id) {
+async function expectArt(scope, id, group = [id]) {
     const figure = scope.locator(`.sbArtPanel > [data-sb-art-placeholder="${id}"]`);
     await expect(figure).toBeVisible();
     await expect(figure.locator('xpath=..')).toHaveAttribute('aria-hidden', 'true');
     await expect(figure.locator('img')).toHaveAttribute('alt', '');
     await expect.poll(() => figure.locator('img').evaluate(image => image.complete && image.naturalWidth), `the file of ${id} loads`).toBeGreaterThan(0);
-    const read = await figure.evaluate(async (node, name) => {
+    const read = await figure.evaluate(async (node, [name, names]) => {
         const { getPixelArt } = await import('/scripts/sillybunny-home/art-sources.js');
         const art = getPixelArt(name);
         const image = node.firstElementChild;
@@ -180,18 +185,21 @@ async function expectArt(scope, id) {
             box: [node.offsetWidth, node.offsetHeight],
             file: [image.naturalWidth, image.naturalHeight],
             art: [art.width, art.height],
+            tallest: Math.max(...names.map(each => getPixelArt(each).height)),
             ratio: devicePixelRatio,
             viewportHeight: innerHeight,
             rendering: getComputedStyle(image).imageRendering,
         };
-    }, id);
-    // A banner is the top 62% of the figure, and at most 30% of the viewport height with the 12px above the art.
+    }, [id, group]);
+    // A banner is the top 62% of its tallest figure, and at most 30% of the viewport height with the 12px above the art.
     const step = Math.max(1, Math.round(read.ratio));
     const bannerLimit = BANNER_ROW_LIMITS[read.viewportHeight];
     if (read.mode === 'banner') {
         expect(bannerLimit, `the table knows the banner of a ${read.viewportHeight}px viewport`).toBeDefined();
     }
-    const rows = read.mode === 'banner' ? Math.min(Math.floor(read.art[1] * 0.62), bannerLimit) : read.art[1];
+    const rows = read.mode === 'banner'
+        ? Math.max(0, Math.min(Math.floor(read.tallest * 0.62), bannerLimit) - (read.tallest - read.art[1]))
+        : read.art[1];
     const expected = [(read.art[0] * step) / read.ratio, (rows * step) / read.ratio];
     expect(read.file, `the file of ${id} is its art size`).toEqual(read.art);
     expect(Math.abs(read.box[0] - expected[0]), `${id} is ${expected[0]}px wide`).toBeLessThanOrEqual(1);
@@ -297,8 +305,10 @@ async function readAboutArt(host) {
 
 async function expectAboutPair(host, { rtl = false } = {}) {
     await expectRealLogo(host.locator('.sbAboutLogo'), ABOUT_LOGO);
-    const mode = await expectArt(host, 'about-reisen');
-    await expectArt(host, 'about-tewi');
+    const pair = ['about-reisen', 'about-tewi'];
+    const mode = await expectArt(host, 'about-reisen', pair);
+    await expectArt(host, 'about-tewi', pair);
+    expect(mode, 'the art of About is a banner at every width').toBe('banner');
     const art = await readAboutArt(host);
     const cssSize = artPixels => (artPixels * Math.max(1, Math.round(art.ratio))) / art.ratio;
 
@@ -306,17 +316,11 @@ async function expectAboutPair(host, { rtl = false } = {}) {
     expect(art.panelIsChildOfBody).toBe(true);
     expect(art.ariaHidden).toBe('true');
     expect(art.mode).toBe(mode);
-    // Both figures are drawn at one step, so Tewi is shorter than Reisen by the ratio of their pictures.
+    // Both figures are drawn at one step.
     expect(art.tewi.width / art.reisen.width).toBeCloseTo(art.native.tewi.width / art.native.reisen.width, 2);
-    if (mode === 'panel') {
-        expect(art.tewi.height / art.reisen.height).toBeCloseTo(art.native.tewi.height / art.native.reisen.height, 2);
-        expect(art.reisen.height).toBeCloseTo(cssSize(art.native.reisen.height), 0);
-        expect(Math.abs(art.reisen.bottom - art.tewi.bottom), 'they stand on one edge').toBeLessThanOrEqual(1);
-        expect(art.tewi.top, 'Tewi is shorter, so her head is lower').toBeGreaterThan(art.reisen.top + 1);
-        expect(art.header.left, 'the header is in the content column, beside the panel').toBeGreaterThanOrEqual(rtl ? art.body.left : art.panel.right);
-    } else {
-        expect(art.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(art.panel.bottom - 1);
-    }
+    expect(Math.abs(art.reisen.bottom - art.tewi.bottom), 'they stand on one line').toBeLessThanOrEqual(1);
+    expect(art.tewi.top - art.reisen.top, 'Tewi\'s head is as far below Reisen\'s as in a panel').toBeCloseTo(cssSize(art.native.reisen.height - art.native.tewi.height), 0);
+    expect(art.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(art.panel.bottom - 1);
     expect(rtl ? art.tewi.centre < art.reisen.centre : art.reisen.centre < art.tewi.centre, 'Reisen is first, on the start side').toBe(true);
     expect(art.panel.left >= art.body.left - 1 && art.panel.right <= art.body.right + 1, 'the art is inside the body').toBe(true);
     expect(art.logo.top, 'the logo is in the header, above the name').toBeLessThan(art.name.top);
