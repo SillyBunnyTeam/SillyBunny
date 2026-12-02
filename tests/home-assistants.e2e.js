@@ -231,7 +231,7 @@ for (const { name, portrait, options } of VIEWPORTS) {
                 }
             });
 
-            test('zoom the picture of Tewi in on her face inside the box that clips it, and leave Reisen and the pointer character as the box crops them', async ({ page }) => {
+            test('zoom the pictures of Reisen and Tewi in on their faces inside the box that clips them, and leave the pointer character as the box crops it', async ({ page }) => {
                 await boot(page, { library: [...BOTH, 'Alice.png'], accountStorage: { assistant: 'Alice.png' } });
                 const read = key => cardOf(page, key).locator('.sbHomeArt').evaluate((box) => {
                     const image = box.querySelector('img');
@@ -256,16 +256,16 @@ for (const { name, portrait, options } of VIEWPORTS) {
                 const tewi = await read('assistant-tewi');
                 const pointer = await read('assistant-own');
 
-                expect(tewi.inline).toEqual({ transform: 'scale(1.22)', origin: '50% 22%' });
-                expect(tewi.computed.transform).toBe('matrix(1.22, 0, 0, 1.22, 0, 0)');
-                const [originX, originY] = tewi.computed.origin.split(' ').map(Number.parseFloat);
-                expect(originX).toBeCloseTo(portrait * 0.5, 0);
-                expect(originY).toBeCloseTo(portrait * 0.22, 0);
-                for (const [key, other] of [['Reisen', reisen], ['the pointer character', pointer]]) {
-                    expect(other.inline, key).toEqual({ transform: '', origin: '' });
-                    expect(other.computed.transform, key).toBe('none');
-                    expect(other.image.width, key).toBeCloseTo(portrait, 0);
+                for (const [key, entry, zoom, originPercent] of [['Tewi', tewi, 1.22, 22], ['Reisen', reisen, 1.4, 38]]) {
+                    expect(entry.inline, key).toEqual({ transform: `scale(${zoom})`, origin: `50% ${originPercent}%` });
+                    expect(entry.computed.transform, key).toBe(`matrix(${zoom}, 0, 0, ${zoom}, 0, 0)`);
+                    const [originX, originY] = entry.computed.origin.split(' ').map(Number.parseFloat);
+                    expect(originX, key).toBeCloseTo(portrait * 0.5, 0);
+                    expect(originY, key).toBeCloseTo(portrait * (originPercent / 100), 0);
                 }
+                expect(pointer.inline).toEqual({ transform: '', origin: '' });
+                expect(pointer.computed.transform).toBe('none');
+                expect(pointer.image.width).toBeCloseTo(portrait, 0);
 
                 // The box keeps its size and corners and still clips: the zoomed picture is larger than the box, covers it on every side, and never changes the box.
                 for (const [key, entry] of [['Reisen', reisen], ['Tewi', tewi], ['the pointer character', pointer]]) {
@@ -274,15 +274,17 @@ for (const { name, portrait, options } of VIEWPORTS) {
                     expect(entry.radius, `${key} corners`).toBe(pointer.radius);
                     expect(entry.overflow, `${key} clips`).toBe('hidden');
                 }
-                expect(tewi.image.width).toBeCloseTo(portrait * 1.22, 0);
-                expect(tewi.image.height).toBeCloseTo(portrait * 1.22, 0);
-                expect(tewi.image.left).toBeLessThanOrEqual(tewi.box.left);
-                expect(tewi.image.top).toBeLessThanOrEqual(tewi.box.top);
-                expect(tewi.image.left + tewi.image.width).toBeGreaterThanOrEqual(tewi.box.left + tewi.box.width);
-                expect(tewi.image.top + tewi.image.height).toBeGreaterThanOrEqual(tewi.box.top + tewi.box.height);
-                // Scaled about 50% 22%: the zoom grows the picture 11% to each side and 4.84% above, so her eyes stay put in the box relative to the crop.
-                expect(tewi.image.left - tewi.box.left).toBeCloseTo(-0.11 * portrait, 0);
-                expect(tewi.image.top - tewi.box.top).toBeCloseTo(-0.0484 * portrait, 0);
+                for (const [key, entry, zoom, originShare] of [['Tewi', tewi, 1.22, 0.22], ['Reisen', reisen, 1.4, 0.38]]) {
+                    expect(entry.image.width, key).toBeCloseTo(portrait * zoom, 0);
+                    expect(entry.image.height, key).toBeCloseTo(portrait * zoom, 0);
+                    expect(entry.image.left, key).toBeLessThanOrEqual(entry.box.left);
+                    expect(entry.image.top, key).toBeLessThanOrEqual(entry.box.top);
+                    expect(entry.image.left + entry.image.width, key).toBeGreaterThanOrEqual(entry.box.left + entry.box.width);
+                    expect(entry.image.top + entry.image.height, key).toBeGreaterThanOrEqual(entry.box.top + entry.box.height);
+                    // Scaled about 50% and the origin share: the picture grows by half of (zoom - 1) to each side, and above by the origin share of it.
+                    expect(entry.image.left - entry.box.left, key).toBeCloseTo(-0.5 * (zoom - 1) * portrait, 0);
+                    expect(entry.image.top - entry.box.top, key).toBeCloseTo(-originShare * (zoom - 1) * portrait, 0);
+                }
             });
 
             test('show no art name as text: a box that has no picture is empty, and so is every other', async ({ page }) => {

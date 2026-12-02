@@ -85,13 +85,13 @@ describe('how an assistant is brought into the library', () => {
 });
 
 describe('how the card art of an assistant is framed on Home', () => {
-    test('zooms Tewi in on her face, because her card draws her smaller than Reisen, and leaves Reisen as the box crops her', () => {
+    test('zooms Reisen and Tewi in on their faces by the amounts that put both faces at one size and one height in the box', () => {
         expect(getAssistant('tewi').cardFraming).toEqual({ zoom: 1.22, origin: '50% 22%' });
-        expect(getAssistant('reisen')).not.toHaveProperty('cardFraming');
+        expect(getAssistant('reisen').cardFraming).toEqual({ zoom: 1.4, origin: '50% 38%' });
     });
 
-    test('freezes the framing with the entry', () => {
-        const { cardFraming } = getAssistant('tewi');
+    test.each(['reisen', 'tewi'])('freezes the framing of %s with the entry', (id) => {
+        const { cardFraming } = getAssistant(id);
 
         expect(cardFraming).toBeDefined();
         expect(Object.isFrozen(cardFraming)).toBe(true);

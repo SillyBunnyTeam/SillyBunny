@@ -16,7 +16,7 @@
  * @property {string} defaultAvatar The avatar file of the card as it is first named.
  * @property {string} fileName The name of the card file, without the extension.
  * @property {GreetingArt} [greetingArt] The picture that Roleplay chats show above the main greeting of the card.
- * @property {CardFraming} [cardFraming] How Home zooms the card's picture, for a card whose art draws the character smaller than the others.
+ * @property {CardFraming} [cardFraming] How Home zooms the card's picture, so that the faces of the assistants have one size and one height in the box.
  */
 
 /**
@@ -50,6 +50,7 @@ export const ASSISTANTS = Object.freeze([
         deletedStorageKey: 'bundledAssistantReisenDeleted',
         defaultAvatar: 'default_AssistantReisen.png',
         fileName: 'default_AssistantReisen',
+        cardFraming: Object.freeze({ zoom: 1.4, origin: '50% 38%' }),
         greetingArt: {
             src: '/img/sillybunny/greeting-reisen.webp',
             src2x: '/img/sillybunny/greeting-reisen@2x.webp',
