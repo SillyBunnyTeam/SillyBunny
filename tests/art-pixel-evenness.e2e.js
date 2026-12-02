@@ -20,15 +20,17 @@ test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 180_000 });
 
 const STARTUP_TIMEOUT = 30_000;
+/** A figure with at least this many rows above the fade has opaque pixels in them, and a figure that does not draw has none. */
+const MEASURED_ROWS_THAT_MUST_DRAW = 20;
 
 /** Lets the page run on its own clock for a while, which is how a test waits for a frame to change or to stay. */
 const pause = (page, ms) => page.evaluate(duration => new Promise(resolve => setTimeout(resolve, duration)), ms);
 
 const openModule = (module, call) => `(async () => { await (await import('${module}')).${call}; })()`;
 
-/** `banner` is a window whose art is a banner at every width. */
+/** `banner` is a window whose art is a banner at every width. `art` lists the figures that a window with more than one must draw. */
 const WINDOWS = [
-    { name: 'About', banner: true, open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
+    { name: 'About', banner: true, art: ['about-reisen', 'about-tewi'], open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
     { name: 'Getting Started', open: openModule('/scripts/sillybunny-home/getting-started-window.js', 'openGettingStartedWindow()') },
     {
         name: 'Help',
@@ -107,7 +109,7 @@ async function closeWindow(page) {
     await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
 }
 
-async function expectEven(page, { scale, step, expectMode, exactStep = false, readOptions = { scope: 'dialog.sb-dialog-host[open]' } }) {
+async function expectEven(page, { scale, step, expectMode, exactStep = false, eachFigure = false, drawn: expectedFigures = null, readOptions = { scope: 'dialog.sb-dialog-host[open]' } }) {
     const figures = await readFigures(page, readOptions);
     expect(figures.length).toBeGreaterThan(0);
     expect(new Set(figures.map(figure => figure.mode))).toEqual(new Set([expectMode]));
@@ -128,6 +130,20 @@ async function expectEven(page, { scale, step, expectMode, exactStep = false, re
     // A figure that a banner cuts short, such as the second figure of a pair on a short screen, may show few rows or none, so
     // the pictures of a window are counted together.
     expect(results.reduce((sum, { total }) => sum + total, 0), 'the window has opaque art pixels to check').toBeGreaterThan(1000);
+    if (eachFigure) {
+        // Where the room is tall, every figure has to draw, and a second figure that does not draw must fail. The check reads the
+        // rows above the fade, so a figure whose head is lower than that has nothing to measure and is skipped.
+        // A figure that is not drawn has no box, so it is not in the figures that were read.
+        expect(results.map(({ id }) => id), 'every figure of the window is drawn').toEqual(expectedFigures ?? figures.map(figure => figure.id));
+        for (const [index, { id, total }] of results.entries()) {
+            const figure = drawn[index];
+            const aboveFade = Math.floor(((figure.panelTop + figure.panelHeight * 0.5 - figure.top) * scale) / figure.step);
+            const measured = Math.min(Math.floor((figure.height * scale) / figure.step), aboveFade);
+            if (measured >= MEASURED_ROWS_THAT_MUST_DRAW) {
+                expect(total, `${id} has opaque art pixels in its ${measured} measured rows`).toBeGreaterThan(0);
+            }
+        }
+    }
     for (const { id, bad, offset } of results) {
         expect(bad, `${id}: art pixels that are not one even block (best offset ${offset})`).toBe(0);
     }
@@ -151,7 +167,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel' });
+                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel', eachFigure: true, drawn: window.art ?? null });
                         await closeWindow(page);
                     });
                 }
@@ -168,7 +184,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: 'banner' });
+                        await expectEven(page, { scale, step, expectMode: 'banner', eachFigure: true, drawn: window.art ?? null });
                         await closeWindow(page);
                     });
                 }
