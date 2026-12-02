@@ -3580,6 +3580,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-12-01. |
 | Owner | TODO(copy) |
 
+### `public/scripts/extensions/connection-manager/index.js` - Undo after Update, and the unsaved-changes source
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js`: two imports, the call that replaces the Update handler's `toastr.success('Connection profile updated', '', { timeOut: 1500 })`, and one `registerProfileDirtySource()` call in `init()`. Each is marked `// SillyBunny:`. |
+| Area | Connection profile Update action and the Connections panel's Profile row. |
+| Divergence reason | Upstream's Update overwrites the saved profile at once and confirms it with a toast that hides after 1.5 seconds, with no way back. SillyBunny follows the GNOME HIG for an action that can be reversed: it is done at once and its toast offers Undo for the default toast time. The Profile row also shows the editors' unsaved-changes dot beside the profile's name while Update would change a setting the profile applies, so the user can see when Update is relevant without opening the Profile Menu. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-update-undo.js` (`offerProfileUpdateUndo`, `restoreProfileRecord`, `profileRecordsEqual`); `public/scripts/extensions/connection-manager/profile-dirty-state.js` (`registerProfileDirtySource`, `subscribeProfileDirtyState`); `getProfileDirtyCommands` in `public/scripts/extensions/connection-manager/profile-change-model.js`; the mount in `public/scripts/sillybunny-connections-panel.js`. |
+| Adapter shape | The Update handler keeps its read, save and events and hands the toast to `offerProfileUpdateUndo()`, which restores the record in place, saves, and emits `CONNECTION_PROFILE_UPDATED` only. The dirty source lends the controller Update's own `updateConnectionProfile()` on a clone of the saved profile, the spinner's apply state and `profileApplySequence`; the controller never writes a profile. `/profile-update` and the Edit dialog are unchanged. |
+| Protecting tests | `tests/unit/connection-profile-update-undo.test.js`; `tests/unit/connection-profile-update-undo-wiring.test.js`; `tests/unit/connection-profile-dirty-model.test.js`; `tests/unit/connection-profile-dirty-state.test.js`; `tests/unit/connection-profile-dirty-state-wiring.test.js`; `tests/sillybunny-connections-panel.test.js`; `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-change-notice.e2e.js` (Undo, the dot through change, Update, Undo and Reload, axe, an upstream-format profile). |
+| Validation | 2026-12-02 (1440×900 and 390×844, Libadwaita Light and Dark): root and `tests/` lint, the full unit suite, `npm run check:frontend-budgets`, `e2e-related --run`, `tests/frontend-performance.e2e.js` (limit raised by one per new startup module), a runtime probe that every command read Update uses has no side effect, and the dot's contrast on the row in the 56 bundled themes (lowest 3.92:1, Solarized Dark). |
+| Rollback path | In `index.js`, remove the two imports and the `registerProfileDirtySource()` call, and put back `toastr.success('Connection profile updated', '', { timeOut: 1500 });` in place of the `offerProfileUpdateUndo()` call. Remove the mount and the `subscribeProfileDirtyState` option from `sillybunny-connections-panel.js` and `sillybunny-tabs.js`, and the `.sb-connections-profile-dirty` rule from `sillybunny-tabs.css`. Delete `profile-update-undo.js`, `profile-dirty-state.js`, `getProfileDirtyCommands` and the tests above, and lower `STARTUP_RESOURCE_LIMIT` by two. No saved profile or setting changes format. |
+| Last reviewed | 2026-12-02, `feat/connection-profile-update-undo`. |
+| Owner | UI overhaul integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
