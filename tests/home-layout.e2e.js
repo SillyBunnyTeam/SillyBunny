@@ -2357,8 +2357,8 @@ test.describe('Home Recent Chats empty states', () => {
                 expect(state.role).toBe('status');
                 expect([state.titleTag, state.bodyTag]).toEqual(['H3', 'P']);
                 expect(state.art).toMatchObject({ hidden: false, mode: beside ? 'panel' : 'banner', id: 'empty-tewi', ariaHidden: 'true', rendering: 'pixelated' });
-                // 159 x 318 art pixels at one device pixel each. A banner shows the rows down to the hips, 62% of them.
-                expect([state.art.width, Math.round(state.art.height)]).toEqual([159, beside ? 318 : Math.floor(318 * 0.62)]);
+                // 155 x 308 art pixels at one device pixel each. A banner shows the rows down to the hips, 62% of them.
+                expect([state.art.width, Math.round(state.art.height)]).toEqual([155, beside ? 308 : Math.floor(308 * 0.62)]);
                 expect(state.overflows).toBe(false);
                 expect(state.art.bottom, 'the art sits above the heading').toBeLessThanOrEqual(state.title.top);
                 expect(state.title.bottom, 'the heading sits above the body').toBeLessThanOrEqual(state.body.top);

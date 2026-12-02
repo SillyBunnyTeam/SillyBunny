@@ -341,7 +341,7 @@ test.describe('the backdrop of a panel', () => {
 /**
  * A banner is as wide as the body of the window. A pair that is wider takes a smaller whole step, and when even one device
  * pixel per art pixel is too wide it is shrunk by a fraction and sampled smoothly, because blocks of uneven size would show
- * as stripes. The pair of About is 183 + 8 + 145 = 336px wide at one device pixel per art pixel.
+ * as stripes. The pair of About is 180 + 8 + 122 = 310px wide at one device pixel per art pixel.
  */
 test.describe('a banner whose pair is wider than the body', () => {
     test.use({ deviceScaleFactor: 1, isMobile: true, hasTouch: true });

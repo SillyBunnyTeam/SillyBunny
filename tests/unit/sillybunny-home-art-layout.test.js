@@ -50,8 +50,8 @@ describe('measureArtPanel', () => {
     test('a single figure at 1x is its art size plus the padding', () => {
         const size = measureArtPanel(['gs-reisen'], { step: 1, ratio: 1 });
 
-        expect(size.panelWidth).toBe(189 + 2 * PANEL_PADDING);
-        expect(size.panelHeight).toBe(372 + 2 * PANEL_PADDING);
+        expect(size.panelWidth).toBe(177 + 2 * PANEL_PADDING);
+        expect(size.panelHeight).toBe(396 + 2 * PANEL_PADDING);
     });
 
     test('the same art is the same CSS size at 1x, 2x and 3x, because the step follows the ratio', () => {
@@ -64,15 +64,15 @@ describe('measureArtPanel', () => {
     test('two figures stand side by side at one step, and the panel is as tall as the taller', () => {
         const size = measureArtPanel(['about-reisen', 'about-tewi'], { step: 1, ratio: 1 });
 
-        expect(size.panelWidth).toBe(183 + 145 + FIGURE_GAP + 2 * PANEL_PADDING);
-        expect(size.panelHeight).toBe(368 + 2 * PANEL_PADDING);
+        expect(size.panelWidth).toBe(180 + 122 + FIGURE_GAP + 2 * PANEL_PADDING);
+        expect(size.panelHeight).toBe(401 + 2 * PANEL_PADDING);
     });
 
     test('a 1.5 screen draws the art a third larger than 1x, and still in whole device pixels', () => {
         const size = measureArtPanel(['gs-reisen'], { step: 2, ratio: 1.5 });
 
-        expect(size.panelWidth - 2 * PANEL_PADDING).toBeCloseTo(189 * 2 / 1.5, 10);
-        expect((size.panelWidth - 2 * PANEL_PADDING) * 1.5).toBeCloseTo(189 * 2, 10);
+        expect(size.panelWidth - 2 * PANEL_PADDING).toBeCloseTo(177 * 2 / 1.5, 10);
+        expect((size.panelWidth - 2 * PANEL_PADDING) * 1.5).toBeCloseTo(177 * 2, 10);
     });
 
     test('fails fast on art that is not in the export', () => {
@@ -149,8 +149,8 @@ describe('maxBannerRows and planBanner', () => {
     });
 
     test('the rows of each figure are its usual crop, cut shorter on a short viewport', () => {
-        // 62% of 368 and 305 rows is 228 and 189.
-        expect(plan(['about-reisen', 'about-tewi'], 2000).rows).toEqual([228, 189]);
+        // 62% of 401 and 306 rows is 248 and 189.
+        expect(plan(['about-reisen', 'about-tewi'], 2000).rows).toEqual([248, 189]);
         expect(plan(['about-reisen', 'about-tewi'], 390).rows).toEqual([105, 105]);
         expect(plan(['about-reisen', 'about-tewi'], 600).rows).toEqual([168, 168]);
     });
@@ -228,7 +228,7 @@ describe('createArtPanel', () => {
         expect(panel.getAttribute('aria-hidden')).toBe('true');
         expect(panel.dataset.sbArtMode).toBe('banner');
         expect([...panel.children].map(figure => figure.dataset.sbArtPlaceholder)).toEqual(['about-reisen', 'about-tewi']);
-        expect([...panel.children].map(figure => figure.style.height)).toEqual(['228px', '189px']);
+        expect([...panel.children].map(figure => figure.style.height)).toEqual(['248px', '189px']);
         expect(panel.style.getPropertyValue('--sb-art-pad')).toBe(`${PANEL_PADDING}px`);
         expect(panel.style.getPropertyValue('--sb-art-figure-gap')).toBe(`${FIGURE_GAP}px`);
     });
@@ -239,22 +239,22 @@ describe('createArtPanel', () => {
 
         const { panel } = createArtPanel(['gs-reisen']);
 
-        // Step 2 at ratio 2: 189 x 2 / 2.
-        expect(panel.firstElementChild.style.width).toBe('189px');
-        expect(panel.firstElementChild.style.height).toBe(`${Math.floor(372 * 0.62)}px`);
+        // Step 2 at ratio 2: 177 x 2 / 2.
+        expect(panel.firstElementChild.style.width).toBe('177px');
+        expect(panel.firstElementChild.style.height).toBe(`${Math.floor(396 * 0.62)}px`);
     });
 
     test('works out the scale again when its figures are swapped, because the screen may have changed', () => {
         window.innerHeight = 2000;
         const { panel, setArts } = createArtPanel(['gs-reisen']);
-        expect(panel.firstElementChild.style.width).toBe('189px');
+        expect(panel.firstElementChild.style.width).toBe('177px');
 
         window.devicePixelRatio = 3;
         setArts(['about-tewi']);
 
         // Step 3 at ratio 3 is the same CSS size as step 1 at 1x.
-        expect(panel.firstElementChild.style.width).toBe('145px');
-        expect(panel.firstElementChild.style.height).toBe(`${Math.floor(305 * 0.62)}px`);
+        expect(panel.firstElementChild.style.width).toBe('122px');
+        expect(panel.firstElementChild.style.height).toBe(`${Math.floor(306 * 0.62)}px`);
     });
 
     test('is cut to 30% of the viewport height before it is in the document', () => {

@@ -11,20 +11,24 @@ const ART_BASE = '/img/sillybunny/';
  * @type {Readonly<Record<string, { file: string, width: number, height: number }>>}
  */
 const PIXEL_ART = Object.freeze({
-    'welcome-both': { file: 'welcome-both@native.webp', width: 312, height: 365 },
-    'welcome-persona-tewi': { file: 'welcome-persona-tewi@native.webp', width: 153, height: 329 },
-    'welcome-next-reisen': { file: 'welcome-next-reisen@native.webp', width: 276, height: 395 },
-    'gs-reisen': { file: 'gs-reisen@native.webp', width: 189, height: 372 },
-    'gs-reisen-done': { file: 'gs-reisen-done@native.webp', width: 213, height: 425 },
-    'help-reisen': { file: 'help-reisen@native.webp', width: 196, height: 402 },
-    'extras-tewi': { file: 'extras-tewi@native.webp', width: 172, height: 317 },
-    'shortcuts-tewi': { file: 'shortcuts-tewi@native.webp', width: 143, height: 315 },
-    'about-reisen': { file: 'about-reisen@native.webp', width: 183, height: 368 },
-    'about-tewi': { file: 'about-tewi@native.webp', width: 145, height: 305 },
-    'troubleshooting-reisen': { file: 'troubleshooting-reisen@native.webp', width: 197, height: 366 },
-    'empty-tewi': { file: 'empty-tewi@native.webp', width: 159, height: 318 },
-    'hero-duo': { file: 'hero-duo@native.webp', width: 384, height: 368 },
-    'hero-duo-night': { file: 'hero-duo-night@native.webp', width: 361, height: 362 },
+    'welcome-both': { file: 'welcome-both@native.webp', width: 296, height: 381 },
+    'welcome-persona-tewi': { file: 'welcome-persona-tewi@native.webp', width: 134, height: 305 },
+    'welcome-next-reisen': { file: 'welcome-next-reisen@native.webp', width: 230, height: 396 },
+    'gs-reisen': { file: 'gs-reisen@native.webp', width: 177, height: 396 },
+    'gs-reisen-done': { file: 'gs-reisen-done@native.webp', width: 211, height: 404 },
+    'help-reisen': { file: 'help-reisen@native.webp', width: 190, height: 402 },
+    'extras-tewi': { file: 'extras-tewi@native.webp', width: 150, height: 307 },
+    'shortcuts-tewi': { file: 'shortcuts-tewi@native.webp', width: 131, height: 307 },
+    'about-reisen': { file: 'about-reisen@native.webp', width: 180, height: 401 },
+    'about-tewi': { file: 'about-tewi@native.webp', width: 122, height: 306 },
+    'troubleshooting-reisen': { file: 'troubleshooting-reisen@native.webp', width: 188, height: 398 },
+    'empty-tewi': { file: 'empty-tewi@native.webp', width: 155, height: 308 },
+    'hero-duo': { file: 'hero-duo@native.webp', width: 363, height: 381 },
+    'hero-duo-night': { file: 'hero-duo-night@native.webp', width: 342, height: 384 },
+    'login-column-day': { file: 'login-column-day@native.webp', width: 272, height: 384 },
+    'login-column-night': { file: 'login-column-night@native.webp', width: 272, height: 384 },
+    'login-banner-day': { file: 'login-banner-day@native.webp', width: 352, height: 212 },
+    'login-banner-night': { file: 'login-banner-night@native.webp', width: 352, height: 212 },
 });
 
 /**
@@ -34,8 +38,8 @@ const PIXEL_ART = Object.freeze({
  * @type {Readonly<Record<string, number>>}
  */
 const HERO_CENTRE = Object.freeze({
-    'hero-duo': 163.7,
-    'hero-duo-night': 161.1,
+    'hero-duo': 169.5,
+    'hero-duo-night': 145.0,
 });
 
 /**
