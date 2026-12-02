@@ -16,6 +16,7 @@ import {
     DEFAULT_ATTESTATION_REPO,
     DEFAULT_ATTESTATION_SIGNER_WORKFLOW,
     buildGhAttestationVerifyArgs,
+    describeGhState,
     seedReleaseAssets,
 } from '../scripts/seed-release-assets.js';
 
@@ -129,13 +130,16 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
         return result.stdout.trim();
     }
 
-    function createRepo(name, version = '2.7.0') {
+    function createRepo(name, version = '2.7.0', { tagHead = true } = {}) {
         const repoDir = path.join(tempDir, name);
         fs.mkdirSync(repoDir, { recursive: true });
         git(tempDir, 'init', '--quiet', '--initial-branch=release', repoDir);
         fs.writeFileSync(path.join(repoDir, 'package.json'), JSON.stringify({ name: 'sillybunny', version }));
         git(repoDir, 'add', 'package.json');
         git(repoDir, 'commit', '--quiet', '-m', `release ${version}`);
+        if (tagHead) {
+            git(repoDir, 'tag', `v${version}`);
+        }
         return { repoDir, headSha: git(repoDir, 'rev-parse', 'HEAD') };
     }
 
@@ -291,7 +295,8 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
             expect(optionalRes).toEqual({ ok: true, seeded: [], skipped: ['attestation-unavailable'] });
             expect(optionalStderr).toEqual([]);
             expect(requestedUrls).toEqual([]);
-            expect(fs.existsSync(path.join(repoDir, 'dist'))).toBe(false);
+            // The only thing the optional run may leave in dist/ is the "cannot verify" stamp.
+            expect(fs.readdirSync(path.join(repoDir, 'dist'))).toEqual(['.release-assets-no-gh']);
 
             const strictStderr = [];
             const strictRes = await seedReleaseAssets({
@@ -308,7 +313,7 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
             expect(strictRes).toEqual({ ok: false, seeded: [], skipped: ['attestation-unavailable'] });
             expect(strictStderr[0]).toMatch(/GitHub CLI \(gh\)/);
             expect(requestedUrls).toEqual([]);
-            expect(fs.existsSync(path.join(repoDir, 'dist'))).toBe(false);
+            expect(fs.readdirSync(path.join(repoDir, 'dist'))).toEqual(['.release-assets-no-gh']);
 
             await closeServer();
         }
@@ -391,6 +396,265 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
             expect(fs.existsSync(dir)).toBe(false);
         }
         expect(fs.readFileSync(path.join(repoDir, 'dist', 'lib', 'lib.js'), 'utf8')).toBe('export const ok = true;\n');
+    });
+
+    // Serves one prebuilt-lib tarball and records every gh call, so a test can read the argument list and the environment.
+    async function seedWithRecordingGh(repoDir, { optional = false, env = makeGitEnv(), ...extra } = {}) {
+        const libTar = makeTarGz([
+            { name: 'dist/lib/lib.js', content: 'export const recorded = true;\n' },
+            { name: 'dist/lib/lib.manifest.json', content: JSON.stringify({ schemaVersion: 1 }) },
+        ]);
+        const sums = `${sha256Hex(libTar)}  sillybunny-prebuilt-lib.tar.gz\n`;
+        const requestedUrls = [];
+        const baseUrl = await listen((req, res) => {
+            requestedUrls.push(req.url);
+            const map = {
+                '/v2.7.0/SHA256SUMS': sums,
+                '/v2.7.0/sillybunny-prebuilt-lib.tar.gz': libTar,
+            };
+            const body = map[req.url];
+            res.writeHead(body === undefined ? 404 : 200);
+            res.end(body);
+        });
+        const ghCalls = [];
+        const result = await seedReleaseAssets({
+            repoDir,
+            tag: 'v2.7.0',
+            baseUrl,
+            optional,
+            helpers: NO_HELPER_MODULES,
+            env,
+            spawnSyncImpl: (cmd, args, opts) => {
+                if (cmd !== 'gh') {
+                    return spawnSync(cmd, args, opts);
+                }
+                ghCalls.push({ args: [...args], env: opts.env, timeout: opts.timeout });
+                return isGhVerifyHelpCall(args)
+                    ? { status: 0, stdout: FAKE_GH_VERIFY_HELP, stderr: '' }
+                    : { status: 0, stdout: 'Verification succeeded!', stderr: '' };
+            },
+            stdout: () => {},
+            stderr: () => {},
+            ...extra,
+        });
+        return { result, ghCalls, requestedUrls };
+    }
+
+    test('pins --source-digest when the local tag points at HEAD', async () => {
+        const { repoDir, headSha } = createRepo('digest-head-is-tag');
+        const { result, ghCalls } = await seedWithRecordingGh(repoDir);
+
+        expect(result.seeded).toEqual(['prebuiltLib']);
+        const verifyArgs = ghCalls.find(call => !isGhVerifyHelpCall(call.args)).args;
+        expect(verifyArgs.slice(verifyArgs.indexOf('--source-ref'))).toEqual([
+            '--source-ref',
+            'refs/tags/v2.7.0',
+            '--source-digest',
+            headSha,
+        ]);
+    });
+
+    test('pins --source-digest for an annotated tag at HEAD', async () => {
+        const { repoDir, headSha } = createRepo('digest-annotated-tag', '2.7.0', { tagHead: false });
+        git(repoDir, 'tag', '-a', 'v2.7.0', '-m', 'release 2.7.0');
+        const { ghCalls } = await seedWithRecordingGh(repoDir);
+
+        const verifyArgs = ghCalls.find(call => !isGhVerifyHelpCall(call.args)).args;
+        expect(verifyArgs.slice(verifyArgs.indexOf('--source-digest'))).toEqual(['--source-digest', headSha]);
+    });
+
+    test('omits --source-digest but keeps every other pin when HEAD is past the tag commit', async () => {
+        const { repoDir, headSha } = createRepo('digest-head-past-tag');
+        fs.writeFileSync(path.join(repoDir, 'later.txt'), 'merged after the tag\n');
+        git(repoDir, 'add', 'later.txt');
+        git(repoDir, 'commit', '--quiet', '-m', 'actions change after the tag');
+        expect(git(repoDir, 'rev-parse', 'HEAD')).not.toBe(headSha);
+
+        const { result, ghCalls } = await seedWithRecordingGh(repoDir);
+
+        expect(result.seeded).toEqual(['prebuiltLib']);
+        const verifyArgs = ghCalls.find(call => !isGhVerifyHelpCall(call.args)).args;
+        expect(verifyArgs).not.toContain('--source-digest');
+        expect(verifyArgs.slice(3)).toEqual([
+            '--hostname',
+            'github.com',
+            '--repo',
+            'SillyBunnyTeam/SillyBunny',
+            '--signer-workflow',
+            'SillyBunnyTeam/SillyBunny/.github/workflows/release.yml',
+            '--deny-self-hosted-runners',
+            '--predicate-type',
+            'https://slsa.dev/provenance/v1',
+            '--cert-oidc-issuer',
+            'https://token.actions.githubusercontent.com',
+            '--source-ref',
+            'refs/tags/v2.7.0',
+        ]);
+    });
+
+    test('omits --source-digest when the release tag does not exist locally', async () => {
+        const { repoDir } = createRepo('digest-no-local-tag', '2.7.0', { tagHead: false });
+        const { result, ghCalls } = await seedWithRecordingGh(repoDir);
+
+        expect(result.seeded).toEqual(['prebuiltLib']);
+        const verifyArgs = ghCalls.find(call => !isGhVerifyHelpCall(call.args)).args;
+        expect(verifyArgs).not.toContain('--source-digest');
+        expect(verifyArgs.slice(verifyArgs.indexOf('--source-ref'))).toEqual(['--source-ref', 'refs/tags/v2.7.0']);
+    });
+
+    test('runs every gh spawn with telemetry, update checks and prompts off, on top of the inherited environment', async () => {
+        const { repoDir } = createRepo('gh-privacy-env');
+        // A hostile or user-set value must not win: the seeder runs gh on a launch path.
+        const env = makeGitEnv({ SB_TEST_INHERITED: 'kept', GH_TELEMETRY: 'true', DO_NOT_TRACK: '0' });
+        const { ghCalls } = await seedWithRecordingGh(repoDir, { env });
+
+        expect(ghCalls.map(call => isGhVerifyHelpCall(call.args))).toEqual([true, false]);
+        for (const call of ghCalls) {
+            expect(call.env).toMatchObject({
+                GH_TELEMETRY: 'false',
+                DO_NOT_TRACK: '1',
+                GH_NO_UPDATE_NOTIFIER: '1',
+                GH_PROMPT_DISABLED: '1',
+                SB_TEST_INHERITED: 'kept',
+            });
+        }
+        expect(env.GH_TELEMETRY).toBe('true');
+    });
+
+    test('counts the gh probe against the run deadline', async () => {
+        const { repoDir } = createRepo('deadline-includes-probe');
+        const probeDurations = [];
+        const { result, ghCalls, requestedUrls } = await seedWithRecordingGh(repoDir, {
+            deadlineMs: 150,
+            spawnSyncImpl: (cmd, args, opts) => {
+                if (cmd !== 'gh') {
+                    return spawnSync(cmd, args, opts);
+                }
+                probeDurations.push(opts.timeout);
+                // A probe that uses up the whole budget.
+                const end = Date.now() + 200;
+                while (Date.now() < end) { /* busy wait */ }
+                return { status: 0, stdout: FAKE_GH_VERIFY_HELP, stderr: '' };
+            },
+        });
+
+        expect(probeDurations).toEqual([150]);
+        expect(ghCalls).toEqual([]);
+        expect(requestedUrls).toEqual([]);
+        expect(result.ok).toBe(false);
+        expect(result.skipped).toEqual(['error']);
+        expect(fs.existsSync(path.join(repoDir, 'dist'))).toBe(false);
+    });
+
+    test('remembers "cannot verify" per tag and gh state, and an explicit run ignores it', async () => {
+        const { repoDir } = createRepo('cannot-verify-stamp');
+        let ghSpawns = 0;
+        const requestedUrls = [];
+        const baseUrl = await listen((req, res) => {
+            requestedUrls.push(req.url);
+            res.writeHead(200);
+            res.end();
+        });
+        const oldGh = () => {
+            ghSpawns += 1;
+            return { status: 1, stdout: '', stderr: 'unknown command "attestation" for "gh"\n' };
+        };
+        const run = (options = {}) => seedReleaseAssets({
+            repoDir,
+            tag: 'v2.7.0',
+            baseUrl,
+            optional: true,
+            helpers: NO_HELPER_MODULES,
+            env: makeEnvWithPath(''),
+            spawnSyncImpl: (cmd, args, opts) => (cmd === 'gh' ? oldGh() : spawnSync(cmd, args, opts)),
+            stdout: () => {},
+            stderr: () => {},
+            ...options,
+        });
+
+        expect(await run()).toEqual({ ok: true, seeded: [], skipped: ['attestation-unavailable'] });
+        expect(ghSpawns).toBe(1);
+        expect(fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-no-gh'), 'utf8')).toBe('v2.7.0\nmissing\n');
+
+        // The same tag with the same gh state costs no gh spawn.
+        expect(await run()).toEqual({ ok: true, seeded: [], skipped: ['attestation-unavailable'] });
+        expect(ghSpawns).toBe(1);
+
+        // An explicit run probes again and reports the failure.
+        const explicitStderr = [];
+        const explicit = await run({ optional: false, stderr: msg => explicitStderr.push(msg) });
+        expect(explicit.ok).toBe(false);
+        expect(ghSpawns).toBe(2);
+        expect(explicitStderr[0]).toMatch(/GitHub CLI \(gh\)/);
+
+        // Another tag is a new question.
+        await run({ tag: 'v2.7.1' });
+        expect(ghSpawns).toBe(3);
+        expect(requestedUrls).toEqual([]);
+    });
+
+    test('retries a remembered "cannot verify" once gh appears on the PATH or changes', async () => {
+        const { repoDir } = createRepo('cannot-verify-gh-changes');
+        const ghDir = path.join(tempDir, 'cannot-verify-gh-changes-bin');
+        fs.mkdirSync(ghDir, { recursive: true });
+        const ghFile = path.join(ghDir, process.platform === 'win32' ? 'gh.exe' : 'gh');
+        let ghSpawns = 0;
+        const run = () => seedReleaseAssets({
+            repoDir,
+            tag: 'v2.7.0',
+            optional: true,
+            helpers: NO_HELPER_MODULES,
+            env: makeEnvWithPath(ghDir),
+            spawnSyncImpl: (cmd, args, opts) => {
+                if (cmd !== 'gh') {
+                    return spawnSync(cmd, args, opts);
+                }
+                ghSpawns += 1;
+                return { status: 1, stdout: '', stderr: 'unknown command\n' };
+            },
+            stdout: () => {},
+            stderr: () => {},
+        });
+
+        await run();
+        expect(ghSpawns).toBe(1);
+        expect(fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-no-gh'), 'utf8')).toBe('v2.7.0\nmissing\n');
+
+        fs.writeFileSync(ghFile, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+        await run();
+        expect(ghSpawns).toBe(2);
+        const stampedAfterInstall = fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-no-gh'), 'utf8');
+        expect(stampedAfterInstall).toBe(`v2.7.0\n${describeGhState(makeEnvWithPath(ghDir))}\n`);
+        expect(stampedAfterInstall).toContain(`${ghFile}|`);
+
+        await run();
+        expect(ghSpawns).toBe(2);
+
+        // An upgrade replaces the file, which changes its size or mtime.
+        fs.writeFileSync(ghFile, '#!/bin/sh\n# a newer gh\nexit 1\n', { mode: 0o755 });
+        await run();
+        expect(ghSpawns).toBe(3);
+    });
+
+    test('does not remember a gh probe that timed out or was killed', async () => {
+        for (const [label, outcome] of [
+            ['timeout', { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' }) }],
+            ['signal', { status: null, signal: 'SIGTERM', stdout: '', stderr: '' }],
+        ]) {
+            const { repoDir } = createRepo(`cannot-verify-not-remembered-${label}`);
+            const res = await seedReleaseAssets({
+                repoDir,
+                tag: 'v2.7.0',
+                optional: true,
+                helpers: NO_HELPER_MODULES,
+                env: makeGitEnv(),
+                spawnSyncImpl: (cmd, args, opts) => (cmd === 'gh' ? outcome : spawnSync(cmd, args, opts)),
+                stdout: () => {},
+                stderr: () => {},
+            });
+            expect(res).toEqual({ ok: true, seeded: [], skipped: ['attestation-unavailable'] });
+            expect(fs.existsSync(path.join(repoDir, 'dist'))).toBe(false);
+        }
     });
 
     test('falls back to online gh attestation verify when release-attestations.jsonl returns 404', async () => {
@@ -731,7 +995,8 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
         expect(strictRun.status).toBe(1);
         expect(strictRun.stderr).toMatch(/GitHub CLI \(gh\)/);
         expect(requestedUrls).toEqual([]);
-        expect(fs.existsSync(path.join(repoDir, 'dist'))).toBe(false);
+        expect(fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-no-gh'), 'utf8')).toBe('v2.7.0\nmissing\n');
+        expect(fs.readdirSync(path.join(repoDir, 'dist'))).toEqual(['.release-assets-no-gh']);
     });
 
     test('unshimmed self-update.js fails closed silently with zero HTTP requests when gh is missing from PATH', async () => {
@@ -784,7 +1049,79 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
         expect(run.stderr).toBe('');
         expect(requestedUrls).toEqual([]);
         expect(fs.existsSync(path.join(cloneDir, 'dist', '.release-assets-none'))).toBe(false);
+        expect(fs.readFileSync(path.join(cloneDir, 'dist', '.release-assets-no-gh'), 'utf8')).toBe('v2.7.0\nmissing\n');
     });
+
+    // Windows skips the shell updater because bash rejects native Windows drive paths.
+    const cannotVerifyUpdaterKinds = process.platform === 'win32' ? [['js']] : [['js'], ['sh']];
+    test.each(cannotVerifyUpdaterKinds)('self-update.%s starts no seeder for a remembered "cannot verify" until gh changes', async (kind) => {
+        const workParent = path.join(tempDir, `self-update-cannot-verify-${kind}`);
+        const remoteDir = path.join(workParent, 'remote.git');
+        const upstreamDir = path.join(workParent, 'upstream');
+        const cloneDir = path.join(workParent, 'clone');
+        const ghDir = path.join(workParent, 'gh-bin');
+        const ghFile = path.join(ghDir, 'gh');
+        fs.mkdirSync(ghDir, { recursive: true });
+        // An old gh: it exits 1 for `attestation verify --help`, which the seeder remembers as "cannot verify".
+        fs.writeFileSync(ghFile, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+        git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
+        git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
+        fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
+        fs.copyFileSync(seedScriptPath, path.join(upstreamDir, 'scripts', 'seed-release-assets.js'));
+        fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.js'), path.join(upstreamDir, 'scripts', 'self-update.js'));
+        fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), path.join(upstreamDir, 'scripts', 'self-update.sh'));
+        fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version: '2.7.0' }));
+        fs.writeFileSync(path.join(upstreamDir, '.gitignore'), '/dist\n');
+        git(upstreamDir, 'add', '-A');
+        git(upstreamDir, 'commit', '--quiet', '-m', 'v2.7.0');
+        git(upstreamDir, 'remote', 'add', 'origin', remoteDir);
+        git(upstreamDir, 'push', '--quiet', '-u', 'origin', 'release');
+        git(workParent, 'clone', '--quiet', '--branch', 'release', remoteDir, cloneDir);
+
+        const requestedUrls = [];
+        const baseUrl = await listen((req, res) => {
+            requestedUrls.push(req.url);
+            res.writeHead(404);
+            res.end();
+        });
+        const env = makeGitEnv({
+            PATH: `${ghDir}${path.delimiter}${process.env.PATH || ''}`,
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: baseUrl,
+        });
+        const runUpdater = () => runCommandAsync(
+            kind === 'js' ? process.execPath : 'bash',
+            [path.join(cloneDir, 'scripts', kind === 'js' ? 'self-update.js' : 'self-update.sh'), '--optional'],
+            { cwd: cloneDir, env },
+        );
+        const stampPath = path.join(cloneDir, 'dist', '.release-assets-no-gh');
+
+        const first = await runUpdater();
+        expect(first.status).toBe(0);
+        expect(first.stderr).toBe('');
+        expect(fs.readFileSync(stampPath, 'utf8')).toBe(`v2.7.0\n${describeGhState(env)}\n`);
+        expect(requestedUrls).toEqual([]);
+
+        // From here on a started seeder leaves a marker.
+        const marker = path.join(cloneDir, 'seeder-was-started');
+        git(cloneDir, 'update-index', '--skip-worktree', 'scripts/seed-release-assets.js');
+        fs.writeFileSync(
+            path.join(cloneDir, 'scripts', 'seed-release-assets.js'),
+            `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(marker)}, 'started\\n');\n`,
+        );
+
+        for (let launch = 0; launch < 2; launch += 1) {
+            const result = await runUpdater();
+            expect(result.status).toBe(0);
+            expect(result.stderr).toBe('');
+        }
+        expect(fs.existsSync(marker)).toBe(false);
+
+        // A new gh (a different size) is a new question.
+        fs.writeFileSync(ghFile, '#!/bin/sh\n# upgraded\nexit 1\n', { mode: 0o755 });
+        await runUpdater();
+        expect(fs.readFileSync(marker, 'utf8')).toBe('started\n');
+    }, 60_000);
 
     const ghProbe = spawnSync('gh', ['attestation', 'verify', '--help'], { encoding: 'utf8', windowsHide: true });
     const hasRealGh = ghProbe.status === 0 && String(ghProbe.stdout || '').includes('--source-digest') && String(ghProbe.stdout || '').includes('--hostname');
@@ -871,8 +1208,10 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
             const stubBin = path.join(tempDir, 'stub-gh-bin');
             const logFile = path.join(tempDir, 'stub-gh.log');
             fs.mkdirSync(stubBin, { recursive: true });
+            const envLogFile = path.join(tempDir, 'stub-gh-env.log');
             fs.writeFileSync(path.join(stubBin, 'gh'), [
                 '#!/bin/sh',
+                `printf '%s|%s|%s|%s\\n' "$GH_TELEMETRY" "$DO_NOT_TRACK" "$GH_NO_UPDATE_NOTIFIER" "$GH_PROMPT_DISABLED" >> ${JSON.stringify(envLogFile)}`,
                 `printf '%s\\n' '---CALL---' >> ${JSON.stringify(logFile)}`,
                 'for arg in "$@"; do',
                 `  printf '%s\\n' "$arg" >> ${JSON.stringify(logFile)}`,
@@ -895,7 +1234,7 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
             ].join('\n'));
             fs.chmodSync(path.join(stubBin, 'gh'), 0o755);
 
-            const env = makeGitEnv({ PATH: `${stubBin}${path.delimiter}${process.env.PATH || ''}` });
+            const env = makeGitEnv({ GH_TELEMETRY: 'true', PATH: `${stubBin}${path.delimiter}${process.env.PATH || ''}` });
             const result = await runCommandAsync(process.execPath, [seedScriptPath, '--repo', repoDir, '--tag', 'v2.7.0', '--base-url', baseUrl], {
                 cwd: repoDir,
                 env,
@@ -908,6 +1247,8 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
                 .map(block => block.trimEnd().split('\n'));
             expect(calls).toHaveLength(2);
             expect(calls[0]).toEqual(['attestation', 'verify', '--help']);
+            // The probe and the verification both ran with gh's telemetry and prompts off.
+            expect(fs.readFileSync(envLogFile, 'utf8').trim().split('\n')).toEqual(['false|1|1|1', 'false|1|1|1']);
 
             const verifyArgs = calls[1];
             const fileArg = verifyArgs[2];

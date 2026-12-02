@@ -24,6 +24,33 @@ function isExecutableFile(candidatePath, isWindows) {
     }
 }
 
+/**
+ * Builds the `gh` state that scripts/seed-release-assets.js writes into `dist/.release-assets-no-gh`: the path, size and
+ * mtime in seconds of the first `gh` on the PATH, or `missing`. Keep both in step, and `self-update.sh` too.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string}
+ */
+function describeGhState(env) {
+    const isWindows = process.platform === 'win32';
+    const pathEntry = Object.entries(env).find(([key]) => key.toLowerCase() === 'path');
+    for (const dir of String(pathEntry ? pathEntry[1] || '' : '').split(path.delimiter)) {
+        if (!dir) {
+            continue;
+        }
+        const candidate = path.join(dir, isWindows ? 'gh.exe' : 'gh');
+        if (!isExecutableFile(candidate, isWindows)) {
+            continue;
+        }
+        try {
+            const stat = fs.statSync(candidate);
+            return `${candidate}|${stat.size}|${Math.floor(stat.mtimeMs / 1000)}`;
+        } catch {
+            return 'missing';
+        }
+    }
+    return 'missing';
+}
+
 function hasGitOnPath(env = process.env, platform = process.platform) {
     let rawPath = env.PATH || env.Path || '';
     if (!rawPath && platform === 'win32') {
@@ -430,6 +457,18 @@ export function runSelfUpdate({
         // seed-release-assets.js writes this file when the release publishes no tarballs.
         try {
             if (fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-none'), 'utf8').trim() === releaseTag) {
+                return;
+            }
+        } catch {
+            // No stamp: the seeder decides.
+        }
+
+        // seed-release-assets.js writes this file when gh could not verify; its second line is describeGhState() of that moment.
+        try {
+            const [stampedTag, stampedGhState] = fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-no-gh'), 'utf8')
+                .split(/\r?\n/)
+                .map(line => line.trim());
+            if (stampedTag === releaseTag && stampedGhState === describeGhState(env)) {
                 return;
             }
         } catch {

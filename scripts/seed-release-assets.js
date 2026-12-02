@@ -39,6 +39,16 @@ const OPTIONAL_CHECKSUMS_TIMEOUT_MS = 6_000;
 const OPTIONAL_SEED_DEADLINE_MS = 20_000;
 // Holds the tag of a release that publishes no tarballs, so the launch path asks for it only once.
 const NO_ASSETS_STAMP_FILENAME = '.release-assets-none';
+// Holds the tag and the state of `gh` (see describeGhState) when `gh` could not verify, so the launch path does not start the seeder again until the tag or `gh` changes.
+const CANNOT_VERIFY_STAMP_FILENAME = '.release-assets-no-gh';
+const GH_PROBE_TIMEOUT_MS = 5_000;
+// Keeps `gh` from sending telemetry (device id), checking for updates or prompting, none of which belongs on the launch path.
+const GH_PRIVACY_ENV = Object.freeze({
+    GH_TELEMETRY: 'false',
+    DO_NOT_TRACK: '1',
+    GH_NO_UPDATE_NOTIFIER: '1',
+    GH_PROMPT_DISABLED: '1',
+});
 const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 // SHA256SUMS lists a few files with one line each.
 const MAX_CHECKSUMS_BYTES = 1024 * 1024;
@@ -353,6 +363,28 @@ function readHeadSha(repoDir, env) {
     }
 }
 
+/**
+ * Reads the commit the local tag `tag` points at, or an empty string when the tag does not exist locally.
+ * The optional updater fetches with `--no-tags`, so a missing tag is normal.
+ * @param {string} repoDir
+ * @param {string} tag
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string}
+ */
+function readLocalTagCommitSha(repoDir, tag, env) {
+    try {
+        const result = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`], {
+            cwd: repoDir,
+            env,
+            encoding: 'utf8',
+            windowsHide: true,
+        });
+        return result.status === 0 ? String(result.stdout || '').trim().toLowerCase() : '';
+    } catch {
+        return '';
+    }
+}
+
 function isRegularFile(filePath) {
     try {
         const stat = fs.lstatSync(filePath);
@@ -423,10 +455,60 @@ export function buildGhAttestationVerifyArgs({
     return args;
 }
 
+function withGhPrivacyEnv(env) {
+    return { ...env, ...GH_PRIVACY_ENV };
+}
+
+/**
+ * Finds `gh` on the PATH of `env` the way a launcher would.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string} Absolute path, or empty string when `gh` is not on the PATH
+ */
+function findGhOnPath(env) {
+    const pathKey = Object.keys(env || {}).find(key => key.toLowerCase() === 'path');
+    const pathValue = pathKey ? String(env[pathKey] || '') : '';
+    const fileName = process.platform === 'win32' ? 'gh.exe' : 'gh';
+    for (const dir of pathValue.split(path.delimiter)) {
+        if (!dir) {
+            continue;
+        }
+        const candidate = path.join(dir, fileName);
+        try {
+            if (fs.statSync(candidate).isFile()) {
+                fs.accessSync(candidate, fs.constants.X_OK);
+                return candidate;
+            }
+        } catch {
+            // Not here: try the next PATH entry.
+        }
+    }
+    return '';
+}
+
+/**
+ * Names the `gh` a launch would use without starting it: its path, size and mtime in seconds, or `missing`.
+ * An upgrade replaces the file, so the state changes and a remembered "cannot verify" is retried.
+ * `scripts/self-update.js` and `scripts/self-update.sh` build the same string to read the stamp.
+ * @param {NodeJS.ProcessEnv} [env=process.env]
+ * @returns {string}
+ */
+export function describeGhState(env = process.env) {
+    const ghPath = findGhOnPath(env);
+    if (!ghPath) {
+        return 'missing';
+    }
+    try {
+        const stat = fs.statSync(ghPath);
+        return `${ghPath}|${stat.size}|${Math.floor(stat.mtimeMs / 1000)}`;
+    } catch {
+        return 'missing';
+    }
+}
+
 function checkGhAttestationAvailable({ env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS, deadlineMs = 0, spawnSyncImpl = spawnSync } = {}) {
-    const probeTimeoutMs = Math.min(timeoutMs, deadlineMs > 0 ? deadlineMs : Infinity, 5_000);
+    const probeTimeoutMs = Math.min(timeoutMs, deadlineMs > 0 ? deadlineMs : Infinity, GH_PROBE_TIMEOUT_MS);
     const result = spawnSyncImpl('gh', ['attestation', 'verify', '--help'], {
-        env,
+        env: withGhPrivacyEnv(env),
         encoding: 'utf8',
         timeout: probeTimeoutMs,
         windowsHide: true,
@@ -435,8 +517,11 @@ function checkGhAttestationAvailable({ env = process.env, timeoutMs = DEFAULT_TI
     if (!result.error && result.status === 0 && REQUIRED_GH_ATTESTATION_FLAGS.every(flag => helpText.includes(flag))) {
         return { ok: true };
     }
+    // A missing binary or a finished run that lacks the flags will not change until `gh` does. A timeout or a signal says nothing about `gh`.
+    const permanent = result.error ? result.error.code === 'ENOENT' : typeof result.status === 'number';
     return {
         ok: false,
+        permanent,
         reason: 'GitHub CLI (gh) with attestation verification support is required to verify release attestations.',
     };
 }
@@ -487,7 +572,7 @@ function verifyTarballWithGh({
             sourceDigest,
         });
         const result = spawnSyncImpl('gh', args, {
-            env,
+            env: withGhPrivacyEnv(env),
             encoding: 'utf8',
             timeout: timeoutMs,
             windowsHide: true,
@@ -531,6 +616,27 @@ function writeNoAssetsStamp(repoDir, tag) {
         const distDir = path.join(repoDir, 'dist');
         fs.mkdirSync(distDir, { recursive: true });
         fs.writeFileSync(path.join(distDir, NO_ASSETS_STAMP_FILENAME), `${tag}\n`, 'utf8');
+    } catch {
+        // Best-effort stamp only.
+    }
+}
+
+function readCannotVerifyStamp(repoDir) {
+    try {
+        const [tag = '', ghState = ''] = fs.readFileSync(path.join(repoDir, 'dist', CANNOT_VERIFY_STAMP_FILENAME), 'utf8')
+            .split(/\r?\n/)
+            .map(line => line.trim());
+        return { tag, ghState };
+    } catch {
+        return { tag: '', ghState: '' };
+    }
+}
+
+function writeCannotVerifyStamp(repoDir, tag, ghState) {
+    try {
+        const distDir = path.join(repoDir, 'dist');
+        fs.mkdirSync(distDir, { recursive: true });
+        fs.writeFileSync(path.join(distDir, CANNOT_VERIFY_STAMP_FILENAME), `${tag}\n${ghState}\n`, 'utf8');
     } catch {
         // Best-effort stamp only.
     }
@@ -780,6 +886,12 @@ export async function seedReleaseAssets({
     }
 
     const currentHeadSha = readHeadSha(repoDir, env);
+    // On the release branch HEAD can be newer than the tag commit, and the optional updater fetches without tags.
+    // The digest is pinned only when the local tag proves HEAD is the tag commit. Otherwise the pinned source ref and the
+    // checkout's inputsHash check still tie the tarball to this tag and to this checkout's build inputs.
+    const pinnedSourceDigest = currentHeadSha && readLocalTagCommitSha(repoDir, resolvedTag, env) === currentHeadSha.toLowerCase()
+        ? currentHeadSha
+        : '';
 
     const writeReleaseAssetsStamp = () => {
         try {
@@ -820,6 +932,20 @@ export async function seedReleaseAssets({
         ? `Skipping release asset seed (${resolvedTag}): ${reason}`
         : `Failed to seed release assets (${resolvedTag}): ${reason}`);
 
+    // The deadline covers the gh probe too, so a slow probe leaves less time for the requests.
+    const startedAt = Date.now();
+
+    // Only the built-in gh probe is remembered. A caller that injects its own check or verifier decides for itself.
+    const usesDefaultGhProbe = typeof checkAttestationTool !== 'function' && typeof verifyAttestation !== 'function';
+    const ghState = usesDefaultGhProbe ? describeGhState(env) : '';
+    // An explicit run always probes, so a user who installed gh can retry at once.
+    if (optional && usesDefaultGhProbe) {
+        const remembered = readCannotVerifyStamp(repoDir);
+        if (remembered.tag === resolvedTag && remembered.ghState === ghState) {
+            return { ok: true, seeded: [], skipped: ['attestation-unavailable'] };
+        }
+    }
+
     // Check gh before any download so hosts without attestation support neither fetch untrusted tarballs nor spend launch-path network budget.
     const toolAvailability = typeof checkAttestationTool === 'function'
         ? await checkAttestationTool({ env, timeoutMs })
@@ -827,6 +953,9 @@ export async function seedReleaseAssets({
             ? { ok: true }
             : checkGhAttestationAvailable({ env, timeoutMs, deadlineMs, spawnSyncImpl });
     if (!toolAvailability?.ok) {
+        if (optional && toolAvailability?.permanent) {
+            writeCannotVerifyStamp(repoDir, resolvedTag, ghState);
+        }
         if (!optional) {
             stderr(describeFailure(toolAvailability?.reason || 'GitHub CLI (gh) with attestation verification support is required to verify release attestations.'));
         }
@@ -837,7 +966,6 @@ export async function seedReleaseAssets({
     const skipped = [];
     let mismatched = false;
 
-    const startedAt = Date.now();
     const requestLimits = () => {
         const remainingMs = deadlineMs > 0 ? deadlineMs - (Date.now() - startedAt) : Infinity;
         if (remainingMs <= 0) {
@@ -914,7 +1042,7 @@ export async function seedReleaseAssets({
                     repo: attestationRepo,
                     signerWorkflow: attestationSignerWorkflow,
                     tag: resolvedTag,
-                    sourceDigest: currentHeadSha,
+                    sourceDigest: pinnedSourceDigest,
                     env,
                     ...requestLimits(),
                 };
