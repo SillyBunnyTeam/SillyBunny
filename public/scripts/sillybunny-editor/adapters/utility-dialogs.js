@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { createButtonRow, createEntryRow, createPrefGroup, createSpinRow, createTextAreaField, moveCaption, releaseRowIds } from '../rows.js';
 import { createToggleRow } from '../toggle-row.js';
 import { createProfileRow, createSelectRow } from '../select-row.js';
+import { TOOLTIP_SELECTOR, getActionLabel, getTooltipText } from '../tooltip-text.js';
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
@@ -44,11 +45,11 @@ export function utilityFormOptions({ title, mainLabel = null, clearContent = fal
                 if (!input) throw new TypeError('A custom dialog field needs its source control.');
                 const caption = label.querySelector('span');
                 if (input.type === 'number') {
-                    const row = createSpinRow({ label: textOf(caption), subtitle: input.title, field: input.id, input, normalize: false });
+                    const row = createSpinRow({ label: textOf(caption), subtitle: getTooltipText(input), field: input.id, input, normalize: false });
                     moveCaption(row.row.querySelector('.ds-row-label'), caption);
                     rows.push(row);
                 } else {
-                    rows.push(entryRow(input, caption, input.title));
+                    rows.push(entryRow(input, caption, getTooltipText(input)));
                 }
             }
             // An Alert keeps its heading in the content, and `aria-labelledby` points at that heading.
@@ -189,7 +190,7 @@ export function tabbyDownloaderOptions(source) {
 
     // The captions of the two groups of help text are `.range-block-title` rows; each holds a title and an info icon whose tooltip is the help.
     const [optionsTitle, includeTitle, excludeTitle] = content.querySelectorAll('.range-block-title');
-    const helpOf = title => title.querySelector('[title]')?.title.replace(/\s+/g, ' ').trim() ?? '';
+    const helpOf = title => getTooltipText(title.querySelector(TOOLTIP_SELECTOR)).replace(/\s+/g, ' ').trim();
     const captionOf = input => input.parentElement.querySelector('label small');
 
     const caption = document.createElement('span');
@@ -228,7 +229,7 @@ export function iconPickerOptions(source) {
     root.querySelector('.faQuery-container').replaceChildren(createPrefGroup({ field: 'icon-search', rows: [row] }).section);
     for (const icon of root.querySelectorAll('.faPicker > [data-result]')) {
         icon.setAttribute('role', 'button');
-        icon.setAttribute('aria-label', icon.title);
+        icon.setAttribute('aria-label', getTooltipText(icon));
         icon.tabIndex = 0;
         icon.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -322,7 +323,7 @@ export function adoptRegexScriptRow(row) {
         const item = (selector, icon, danger = false) => {
             const button = row.querySelector(selector);
             return button && !button.matches(MOVE_TARGET_OWN_LIST)
-                ? { label: button.title, icon: `fa-solid fa-${icon}`, danger, onSelect: () => button.click() }
+                ? { label: getActionLabel(button), icon: `fa-solid fa-${icon}`, danger, onSelect: () => button.click() }
                 : null;
         };
         openActionMenu({
@@ -384,7 +385,7 @@ export function adoptPositionRadios(root, name) {
         option.textContent = caption?.textContent?.trim() ?? radio.value;
         if (caption?.dataset.i18n) option.dataset.i18n = caption.dataset.i18n;
         // The explanation sat in an info icon or in the label's tooltip; the select row shows it under its title while the option is chosen.
-        const description = label?.querySelector('i[title]')?.getAttribute('title') || label?.getAttribute('title');
+        const description = getTooltipText(label?.querySelector(`i:is(${TOOLTIP_SELECTOR})`)) || getTooltipText(label);
         if (description) option.dataset.sbDescription = description;
         select.append(option);
     }
@@ -441,7 +442,7 @@ function adoptPromptBuilder(root) {
     const heading = labels[0]?.parentElement?.querySelector(':scope > label:not(:has(input))');
     if (radios.length < 2 || labels.some(label => !label) || !heading || radios[0].closest('.ds-toggle-row')) return;
 
-    const descriptions = new Map(radios.map((radio, index) => [radio, labels[index].getAttribute('title') ?? '']));
+    const descriptions = new Map(radios.map((radio, index) => [radio, getTooltipText(labels[index])]));
     const row = segmentedRow(labels, heading, 'memory-prompt-builder');
     const subtitle = document.createElement('small');
     subtitle.className = 'ds-row-subtitle';
@@ -630,7 +631,7 @@ function quickReplyMenuSection(scope, actions, danger = false) {
     return {
         items: actions.map(([selector, icon]) => {
             const button = scope.querySelector(selector);
-            const name = button?.title?.split('\n')[0].trim();
+            const name = getActionLabel(button);
             return button && name ? { label: name, icon: `fa-solid fa-${icon}`, danger, onSelect: () => button.click() } : null;
         }).filter(Boolean),
     };
@@ -692,8 +693,8 @@ export function adoptQuickReplyRow(item) {
  */
 export function adoptImageGenerationSettings(root) {
     const swap = root.querySelector('#sd_swap_dimensions');
-    if (swap instanceof HTMLElement && !swap.classList.contains('ds-button-row') && swap.title) {
-        const label = swap.title;
+    const label = swap instanceof HTMLElement && !swap.classList.contains('ds-button-row') ? getActionLabel(swap) : '';
+    if (swap instanceof HTMLElement && label) {
         swap.replaceChildren();
         createButtonRow({ label, icon: 'arrow-right-arrow-left', field: 'sd-swap-dimensions', button: swap });
         swap.dataset.i18n = '[title]Swap width and height';
@@ -757,7 +758,7 @@ export function adoptQuickReplySetLink(item) {
     select.setAttribute('aria-label', t`Quick Reply Set`);
     checkbox.classList.add('sb-switch');
     checkbox.setAttribute('role', 'switch');
-    checkbox.setAttribute('aria-label', visible.title || t`Show buttons`);
+    checkbox.setAttribute('aria-label', getTooltipText(visible) || t`Show buttons`);
     // The word stays beside the switch on a wide page and goes on a narrow one, where the select needs the room.
     const word = [...visible.childNodes].find(node => node.nodeType === Node.TEXT_NODE);
     if (word) {
