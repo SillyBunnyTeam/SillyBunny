@@ -422,8 +422,10 @@
 /* A character on the brand lavender (#b99bf2), faded over the surface of the window or the page, so it reads on the
    light and the dark theme alike. The lavender is part of the artwork and does not follow the theme. The art is
    pixel art, sized to a whole number of device pixels per art pixel, so the browser must not smooth it. The panel is
-   shown whole, standing on its bottom edge. A banner shows the figure from the head down, to the hips at most and to
-   30% of the viewport height at most, and its bottom edge fades out. */
+   shown whole, standing on its bottom edge. A banner shows the figures from the head down, to the hips at most and to
+   30% of the viewport height at most, and its bottom edge fades out. The figures of a banner stand on the same line as
+   those of a panel, and a shorter figure is cut shorter by its own difference in height, so its head is as far below
+   the tallest head as it is in the panel. */
 .sbArtPanel {
     --sb-art-backdrop: 185 155 242;
     box-sizing: border-box;
@@ -438,7 +440,6 @@
 }
 
 .sbArtPanel[data-sb-art-mode='banner'] {
-    align-items: flex-start;
     align-self: stretch;
     padding-inline: 0;
     padding-block-end: 0;

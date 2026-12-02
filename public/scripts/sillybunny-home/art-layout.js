@@ -99,18 +99,23 @@ export function maxBannerRows({ viewportHeight, step, ratio }) {
 /**
  * The scale and the rows of a banner on a viewport of this height. The step is the largest whole one, from the
  * given scale down, that still shows `MIN_BANNER_ROWS`: a 1.5 screen cannot show 90 rows of step 2 in a landscape
- * phone, and shows them at step 1. Each figure shows its usual crop, cut shorter where the room is short. The head and
- * the shoulders are the top rows, so they stay.
+ * phone, and shows them at step 1. The figures of a banner stand on one line, as in a panel, so the group shows the
+ * usual crop of its tallest figure, cut shorter where the room is short, and a shorter figure shows that many rows less
+ * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A figure whose
+ * head is under the cut shows no rows. The head and the shoulders are the top rows, so they stay.
  * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number }} input
  * @returns {{ scale: { step: number, ratio: number }, rows: number[] } | null} Null when even step 1 shows fewer rows.
  */
 export function planBanner({ ids, scale, viewportHeight }) {
+    const heights = ids.map(id => getPixelArt(id).height);
+    const tallest = Math.max(...heights);
     for (let step = scale.step; step >= 1; step--) {
         const limit = maxBannerRows({ viewportHeight, step, ratio: scale.ratio });
         if (limit >= MIN_BANNER_ROWS) {
+            const groupRows = Math.min(bannerRows(tallest), limit);
             return {
                 scale: { step, ratio: scale.ratio },
-                rows: ids.map(id => Math.min(bannerRows(getPixelArt(id).height), limit)),
+                rows: heights.map(height => Math.max(0, groupRows - (tallest - height))),
             };
         }
     }

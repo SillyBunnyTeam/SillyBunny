@@ -148,16 +148,38 @@ describe('maxBannerRows and planBanner', () => {
         expect(maxBannerRows(at((100 + PANEL_PADDING) / 0.3 - 1))).toBe(99);
     });
 
-    test('the rows of each figure are its usual crop, cut shorter on a short viewport', () => {
-        // 62% of 401 and 306 rows is 248 and 189.
-        expect(plan(['about-reisen', 'about-tewi'], 2000).rows).toEqual([248, 189]);
-        expect(plan(['about-reisen', 'about-tewi'], 390).rows).toEqual([105, 105]);
-        expect(plan(['about-reisen', 'about-tewi'], 600).rows).toEqual([168, 168]);
+    test('the group shows the usual crop of its tallest figure, and a shorter figure shows that many rows less the rows by which it is shorter', () => {
+        // Reisen is 401 rows and Tewi 306, so Tewi's head is 95 rows under Reisen's. 62% of 401 rows is 248.
+        expect(plan(['about-reisen', 'about-tewi'], 2000).rows).toEqual([248, 153]);
     });
 
-    test('a figure whose usual crop is already short keeps it', () => {
-        // 0.3 x 800 = 240, less 12, is 228 rows: the 189 rows of Tewi are under it.
-        expect(plan(['about-reisen', 'about-tewi'], 800).rows).toEqual([228, 189]);
+    test('the rows are cut shorter on a short viewport, for the group as a whole', () => {
+        expect(plan(['about-reisen', 'about-tewi'], 800).rows).toEqual([228, 133]);
+        expect(plan(['about-reisen', 'about-tewi'], 600).rows).toEqual([168, 73]);
+        expect(plan(['about-reisen', 'about-tewi'], 390).rows).toEqual([105, 10]);
+    });
+
+    test('a figure whose top is below the cut shows no rows, and the group still shows the rows of its tallest', () => {
+        // 340px leaves 90 rows, and Tewi's head starts at row 95.
+        expect(plan(['about-reisen', 'about-tewi'], 340).rows).toEqual([90, 0]);
+    });
+
+    test('the figures stand on one line however the ids are ordered, so the order changes nothing but the order of the rows', () => {
+        expect(plan(['about-tewi', 'about-reisen'], 2000).rows).toEqual([153, 248]);
+    });
+
+    test('a single figure shows its usual crop, cut shorter on a short viewport, as before', () => {
+        expect(plan(['empty-tewi'], 2000).rows).toEqual([190]);
+        expect(plan(['empty-tewi'], 390).rows).toEqual([105]);
+        expect(plan(['gs-reisen'], 2000).rows).toEqual([245]);
+    });
+
+    test('every row count is a whole number, so the cut falls between two art pixels', () => {
+        for (const viewportHeight of [340, 391, 457, 600, 733, 900, 2000]) {
+            for (const rows of plan(['about-reisen', 'about-tewi'], viewportHeight).rows) {
+                expect(Number.isInteger(rows)).toBe(true);
+            }
+        }
     });
 
     test('keeps the scale it was given when the rows fit', () => {
@@ -228,7 +250,7 @@ describe('createArtPanel', () => {
         expect(panel.getAttribute('aria-hidden')).toBe('true');
         expect(panel.dataset.sbArtMode).toBe('banner');
         expect([...panel.children].map(figure => figure.dataset.sbArtPlaceholder)).toEqual(['about-reisen', 'about-tewi']);
-        expect([...panel.children].map(figure => figure.style.height)).toEqual(['248px', '189px']);
+        expect([...panel.children].map(figure => figure.style.height)).toEqual(['248px', '153px']);
         expect(panel.style.getPropertyValue('--sb-art-pad')).toBe(`${PANEL_PADDING}px`);
         expect(panel.style.getPropertyValue('--sb-art-figure-gap')).toBe(`${FIGURE_GAP}px`);
     });
@@ -263,7 +285,7 @@ describe('createArtPanel', () => {
         const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
 
         expect(panel.dataset.sbArtMode).toBe('banner');
-        expect([...panel.children].map(figure => figure.style.height)).toEqual(['105px', '105px']);
+        expect([...panel.children].map(figure => figure.style.height)).toEqual(['105px', '10px']);
     });
 
     test('is hidden before it is in the document when the viewport is too short for a banner', () => {
