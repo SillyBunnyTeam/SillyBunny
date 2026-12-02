@@ -6,7 +6,7 @@ import { TextDecoder } from 'node:util';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
 import { fsyncDirectorySync } from './util.js';
-import { hasWindowsPathStatZeroDev, sameFileDev, sameFileIdentity } from './file-identity.js';
+import { runtimeHasZeroPathStatDev, sameFileDev, sameFileIdentity } from './file-identity.js';
 
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -88,7 +88,7 @@ export function extractStatTuple(stats) {
 
 /**
  * Returns true only when all 5 stat fields are non-zero (or `dev === 0n` is explicitly tolerated
- * for Windows libuv < 1.50 path-based stats) and the timestamps do not look like those of a coarse volume
+ * for Windows libuv < 1.51 path-based stats) and the timestamps do not look like those of a coarse volume
  * (see `COARSE_TIMESTAMP_MODULO_NS`).
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} tuple
  * @param {{ allowZeroDev?: boolean }} [options]
@@ -108,12 +108,12 @@ export function isReliableStatTuple(tuple, { allowZeroDev = false } = {}) {
 }
 
 /**
- * Runtime stat-tuple reliability check that tolerates Windows libuv < 1.50 path stats reporting `dev === 0n`.
+ * Runtime stat-tuple reliability check that tolerates Windows libuv < 1.51 path stats reporting `dev === 0n`.
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} tuple
  * @returns {boolean}
  */
 export function isReliablePathStatTuple(tuple) {
-    return isReliableStatTuple(tuple, { allowZeroDev: hasWindowsPathStatZeroDev() });
+    return isReliableStatTuple(tuple, { allowZeroDev: runtimeHasZeroPathStatDev });
 }
 
 /**
@@ -201,7 +201,7 @@ export function confirmFileContentSync(filePath, expectedSha256, expectedTuple =
 }
 
 /**
- * Compares two 5-field bigint stat tuples, tolerating `dev === 0n` on Windows libuv < 1.50
+ * Compares two 5-field bigint stat tuples, tolerating `dev === 0n` on Windows libuv < 1.51
  * and requiring exact equality on `ino`, `size`, `mtimeNs`, and `ctimeNs`.
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} left
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} right
@@ -236,7 +236,7 @@ export function isValidUtf8Buffer(buffer) {
 /**
  * Extracts a comparable stat tuple from `BigIntStats` (preferred, avoiding NTFS 64-bit `ino` precision loss)
  * or standard number-based `Stats` for ChatInfo caching.
- * Returns null when fields are missing/zero (except `dev === 0` on Windows libuv < 1.50) or appear to come from a coarse 1-second filesystem.
+ * Returns null when fields are missing/zero (except `dev === 0` on Windows libuv < 1.51) or appear to come from a coarse 1-second filesystem.
  * @param {import('node:fs').BigIntStats|import('node:fs').Stats|null|undefined} stats
  * @returns {{ dev: bigint|number, ino: bigint|number, size: bigint|number, mtimeNs: bigint|number, ctimeNs: bigint|number }|null}
  */
@@ -244,7 +244,7 @@ export function extractChatInfoStatTuple(stats) {
     if (!stats) {
         return null;
     }
-    const allowZeroDev = hasWindowsPathStatZeroDev();
+    const allowZeroDev = runtimeHasZeroPathStatDev;
     if (typeof stats.size === 'bigint') {
         const tuple = extractStatTuple(stats);
         return isReliableStatTuple(tuple, { allowZeroDev }) ? tuple : null;

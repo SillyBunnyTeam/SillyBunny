@@ -24,7 +24,7 @@ import { getResumableGeneration } from './resumable-generations.js';
 import { isBunRuntime } from './runtime.js';
 // SillyBunny: re-export Node V8 compile cache helpers from the lightweight dependency-free module.
 export { enableNodeCompileCache, flushNodeCompileCache } from './node-compile-cache.js';
-// SillyBunny: tolerate libuv < 1.50 Windows lstat/stat dev === 0 when matching against fstat dev.
+// SillyBunny: tolerate libuv < 1.51 Windows lstat/stat dev === 0 when matching against fstat dev.
 import { sameFileIdentity } from './file-identity.js';
 
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
@@ -2625,7 +2625,7 @@ export function recoverFileWritesInDirectorySync(directory) {
  * @param {string} filePath
  * @param {string|Buffer} data
  * @param {import('node:fs').WriteFileOptions} [options]
- * @param {{preserveFileIdentity?: boolean, expectedFileIdentity?: {dev: bigint, ino: bigint, birthtimeNs?: bigint}, expectedFileHash?: string, expectedFileAbsent?: boolean, invalidateBeforeWrite?: boolean, replaceFileOnly?: boolean, durable?: boolean}} [writeOptions]
+ * @param {{preserveFileIdentity?: boolean, expectedFileIdentity?: {dev: bigint, ino: bigint}, expectedFileHash?: string, expectedFileAbsent?: boolean, invalidateBeforeWrite?: boolean, replaceFileOnly?: boolean, durable?: boolean}} [writeOptions]
  */
 export function tryWriteFileSync(filePath, data, options = typeof data === 'string' ? 'utf8' : undefined, { preserveFileIdentity = false, expectedFileIdentity = undefined, expectedFileHash = undefined, expectedFileAbsent = false, invalidateBeforeWrite = false, replaceFileOnly = false, durable = false } = {}) {
     const isRetryableWindowsWriteError = (error) => process.platform === 'win32' && ['EACCES', 'EBUSY', 'EPERM'].includes(error?.code);
@@ -2665,7 +2665,7 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
         try {
             fileDescriptor = fs.openSync(filePath, 'wx', typeof options === 'object' ? options?.mode : undefined);
             const createdStats = fs.fstatSync(fileDescriptor, { bigint: true });
-            createdIdentity = { dev: createdStats.dev, ino: createdStats.ino, birthtimeNs: createdStats.birthtimeNs };
+            createdIdentity = { dev: createdStats.dev, ino: createdStats.ino };
             writeAllSync(fileDescriptor, dataBuffer);
             fs.ftruncateSync(fileDescriptor, dataBuffer.byteLength);
             if (durable) {

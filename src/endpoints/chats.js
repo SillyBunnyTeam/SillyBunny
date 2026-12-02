@@ -38,7 +38,7 @@ import {
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
 } from '../chat-io-fastpath.js';
-// SillyBunny: tolerate libuv < 1.50 Windows lstat dev === 0 when matching against fstat dev.
+// SillyBunny: tolerate libuv < 1.51 Windows lstat dev === 0 when matching against fstat dev.
 import { sameFileIdentity } from '../file-identity.js';
 import {
     CHAT_HEADER_FIXED_UP_SYMBOL,
@@ -1681,7 +1681,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                 preserveFileIdentity = pathStats.isFile() && pathStats.nlink === 1n;
                 replaceFileOnly = !preserveFileIdentity;
                 const resolvedDev = cachedEntry.dev || pathStats.dev;
-                expectedFileIdentity = { dev: resolvedDev, ino: pathStats.ino, birthtimeNs: pathStats.birthtimeNs };
+                expectedFileIdentity = { dev: resolvedDev, ino: pathStats.ino };
                 expectedFileHash = cachedEntry.sha256;
                 currentSha256 = cachedEntry.sha256;
                 const pathTuple = extractStatTuple(pathStats);
@@ -1756,7 +1756,6 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
             expectedFileIdentity = {
                 dev: (descriptorMatchesPath && currentSnapshot.descriptorStats.dev) || activeFileStats.dev,
                 ino: activeFileStats.ino,
-                birthtimeNs: activeFileStats.birthtimeNs,
             };
             expectedFileHash = currentSnapshot.hash;
             currentSha256 = currentSnapshot.hash;
@@ -1769,7 +1768,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
         } else if (!cachedEntry) {
             const activeFileStats = fs.lstatSync(filePath, { bigint: true });
             replaceFileOnly = true;
-            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino, birthtimeNs: activeFileStats.birthtimeNs };
+            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
         }
 
         // An existing chat that cannot be read can be neither checked nor backed up, so never overwrite it blind.

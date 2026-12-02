@@ -33,8 +33,8 @@ import { getEntityLastChat, prepareEntityLastChatMove, readEntityLastChats, remo
 import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
-// SillyBunny: tolerate libuv < 1.50 Windows stat/lstat dev === 0 when matching against fstat dev.
-import { hasWindowsPathStatZeroDev, sameFileIdentity } from '../file-identity.js';
+// SillyBunny: tolerate libuv < 1.51 Windows stat/lstat dev === 0 when matching against fstat dev.
+import { runtimeHasZeroPathStatDev, sameFileIdentity } from '../file-identity.js';
 import {
     clearChatRecoveryState,
     createCharacterChatTarget,
@@ -105,8 +105,8 @@ const isSameFile = (firstPath, secondPath) => {
         if (!sameFileIdentity(firstStats, secondStats, { requireNonZeroIno: true, requireMatchingBirthtime: true })) {
             return false;
         }
-        // SillyBunny: Windows libuv < 1.50 leaves statSync dev at 0n, so compare drive roots alongside ino/birthtimeNs.
-        if (hasWindowsPathStatZeroDev() && firstStats.dev === 0n && secondStats.dev === 0n) {
+        // SillyBunny: Windows libuv < 1.51 leaves statSync dev at 0n, so compare drive roots alongside ino/birthtimeNs.
+        if (runtimeHasZeroPathStatDev && firstStats.dev === 0n && secondStats.dev === 0n) {
             return path.parse(path.resolve(firstPath)).root.toLowerCase() === path.parse(path.resolve(secondPath)).root.toLowerCase();
         }
         return true;
@@ -209,7 +209,7 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
             const activeFileStats = fs.lstatSync(outputImagePath, { bigint: true });
             shouldPreserveFileIdentity = activeFileStats.isFile() && activeFileStats.nlink === 1n;
             shouldReplaceFileOnly = !activeFileStats.isFile() || activeFileStats.nlink !== 1n;
-            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino, birthtimeNs: activeFileStats.birthtimeNs };
+            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
         }
 
         /**

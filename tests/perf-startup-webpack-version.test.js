@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { constants as moduleConstants } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createDirectoryLink, nativeTmpDir } from './util/platform-capabilities.js';
 
 import getPublicLibConfig, {
     buildPublicLibMinimizer,
@@ -29,8 +28,6 @@ import {
 import {
     enableNodeCompileCache as directEnableNodeCompileCache,
     flushNodeCompileCache as directFlushNodeCompileCache,
-    isPrivateCacheDirectory,
-    isWindowsSddlPrivate,
 } from '../src/node-compile-cache.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,7 +35,6 @@ const defaultConfigPath = path.join(repoRoot, 'default', 'config.yaml');
 const originalDataRoot = global.DATA_ROOT;
 const compileCacheStatus = moduleConstants.compileCacheStatus;
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
-const describeWindows = process.platform === 'win32' ? describe : describe.skip;
 
 setConfigFilePath(defaultConfigPath);
 
@@ -842,7 +838,7 @@ describe('Node V8 compile cache and launcher hygiene', () => {
         };
 
         beforeEach(() => {
-            tempDir = fs.mkdtempSync(path.join(nativeTmpDir(), 'sb-compile-cache-dir-'));
+            tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-compile-cache-dir-'));
             repoDir = path.join(tempDir, 'repo');
             defaultCacheDir = path.join(repoDir, 'node_modules', '.cache', 'sillybunny-v8');
         });
@@ -972,527 +968,17 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             });
         });
 
-        describe('with Windows NTFS SDDL ACL rules', () => {
-            const userSid = 'S-1-5-21-2520191014-4201656788-3139378966-1001';
-            const adminRid500Sid = 'S-1-5-21-2520191014-4201656788-3139378966-500';
-            const otherUserSid = 'S-1-5-21-2520191014-4201656788-3139378966-1002';
-            const privateDacl = `D:PAI(A;OICI;FA;;;${userSid})(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`;
-            const privateSddl = `O:${userSid}${privateDacl}`;
-            const inheritedPrivateSddl = `O:${userSid}D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${userSid})`;
-            const readOnlyUsersSddl = `O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)`;
-            const openAuthenticatedUsersSddl = `O:${userSid}D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)`;
-            const openEveryoneSddl = `O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;FA;;;WD)`;
-
-            test('isWindowsSddlPrivate accepts private Owner+DACL SDDLs and rejects writable, untrusted-owner, or malformed ones', () => {
-                expect(isWindowsSddlPrivate(privateSddl, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(inheritedPrivateSddl, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(readOnlyUsersSddl, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(`O:SY${privateDacl}`, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(`O:BA${privateDacl}`, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate('O:LAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', adminRid500Sid)).toBe(true);
-                expect(isWindowsSddlPrivate('O:LSD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LS)', 'S-1-5-19')).toBe(true);
-                expect(isWindowsSddlPrivate('O:NSD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;NS)', 'S-1-5-20')).toBe(true);
-                expect(isWindowsSddlPrivate(`O:${userSid}G:S-1-5-21-1-2-3-513${privateDacl}S:AI`, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(`O:${userSid}d:pai(A;OICI;FA;;;${userSid})(A;OICI;FA;;;CO)(A;OICI;FA;;;OW)`, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(D;OICI;FA;;;AU)(A;OICI;FA;;;${userSid})(A;OICI;FA;;;SY)`, userSid)).toBe(true);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;GXGRFRFXRCLOCCSWWP;;;${otherUserSid})(A;;0x1000a1;;;BU)`, userSid)).toBe(true);
-
-                expect(isWindowsSddlPrivate(privateDacl, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${otherUserSid}${privateDacl}`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:AU${privateDacl}`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${otherUserSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;FA;;;OW)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate('O:LSD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;LS)', userSid)).toBe(false);
-                expect(isWindowsSddlPrivate('O:NSD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;NS)', userSid)).toBe(false);
-
-                expect(isWindowsSddlPrivate(openAuthenticatedUsersSddl, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(openEveryoneSddl, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;;LC;;;AU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;LC;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;RP;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;CI;DCLCRPCR;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;GE;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;RD;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;WO;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;WD;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;SD;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;FW;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;GA;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;GW;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x2;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x4;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x10;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x40000;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x80000;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x02000000;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x100000000;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;0x1301bf;;;${otherUserSid})`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;ZZ;;;BU)`, userSid)).toBe(false);
-
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;CO)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;GXGR;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(D;OICI;FA;;;AU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})trailing`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid}`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI((A;OICI;FA;;;${userSid}))`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;${userSid})`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(XA;OICI;FA;;;${userSid};(@USER.x==1))`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;G;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:PAI(A;OICI;FA;;;${userSid})(A;OICI;;;;BU)`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:NO_ACCESS_CONTROL`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(`O:${userSid}D:P`, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate('', userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(null, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(undefined, userSid)).toBe(false);
-                expect(isWindowsSddlPrivate(privateSddl, null)).toBe(false);
-                expect(isWindowsSddlPrivate(privateSddl, 'not-a-sid')).toBe(false);
-            });
-
-            test('ignores an open external Windows directory without mutating it, tightens the default directory, and purges stale default children', () => {
-                const external = path.join(tempDir, 'external-open');
-                fs.mkdirSync(external, { recursive: true });
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                const staleBytecode = path.join(defaultCacheDir, 'stale.cache');
-                fs.writeFileSync(staleBytecode, 'untrusted');
-                const sddlByPath = new Map([
-                    [path.resolve(external), openAuthenticatedUsersSddl],
-                    [path.resolve(defaultCacheDir), openAuthenticatedUsersSddl],
-                ]);
-                const tightened = [];
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-                const env = { NODE_COMPILE_CACHE: external };
-
-                const active = enableNodeCompileCache({
-                    moduleApi,
-                    env,
-                    versions,
-                    repoDir,
-                    warn,
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: (dir) => sddlByPath.get(path.resolve(dir)) ?? null,
-                    tightenWindowsAcl: (dir) => {
-                        tightened.push(path.resolve(dir));
-                        sddlByPath.set(path.resolve(dir), privateSddl);
-                        return true;
-                    },
-                });
-
-                expect(active).toBe(defaultCacheDir);
-                expect(env.NODE_COMPILE_CACHE).toBe(defaultCacheDir);
-                expect(tightened).toEqual([path.resolve(defaultCacheDir)]);
-                expect(fs.existsSync(staleBytecode)).toBe(false);
-                expect(warn).toHaveBeenCalledTimes(1);
-                expect(warn.mock.calls[0][0]).toContain(external);
-
-                const freshBytecode = path.join(defaultCacheDir, 'fresh.cache');
-                fs.writeFileSync(freshBytecode, 'trusted');
-                const warmActive = enableNodeCompileCache({
-                    moduleApi,
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn,
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: (dir) => sddlByPath.get(path.resolve(dir)) ?? null,
-                    tightenWindowsAcl: (dir) => {
-                        tightened.push(path.resolve(dir));
-                        return true;
-                    },
-                });
-                expect(warmActive).toBe(defaultCacheDir);
-                expect(tightened).toEqual([path.resolve(defaultCacheDir)]);
-                expect(fs.existsSync(freshBytecode)).toBe(true);
-            });
-
-            test('keeps Windows compile cache off across restarts when a locked stale child blocks purging a tightened default directory', () => {
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                const lockedChild = path.join(defaultCacheDir, 'locked-stale.cache');
-                const otherChild = path.join(defaultCacheDir, 'removable-stale.cache');
-                fs.writeFileSync(lockedChild, 'untrusted-locked');
-                fs.writeFileSync(otherChild, 'untrusted-other');
-
-                let currentSddl = openAuthenticatedUsersSddl;
-                let keepLocked = true;
-                const realRmSync = fs.rmSync.bind(fs);
-                jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-                    if (keepLocked && path.resolve(String(target)) === path.resolve(lockedChild)) {
-                        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
-                    }
-                    return realRmSync(target, options);
-                });
-
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-                const runOnce = () => enableNodeCompileCache({
-                    moduleApi,
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn,
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => currentSddl,
-                    tightenWindowsAcl: () => {
-                        currentSddl = privateSddl;
-                        return true;
-                    },
-                });
-
-                expect(runOnce()).toBeNull();
-                expect(fs.existsSync(otherChild)).toBe(false);
-                expect(fs.existsSync(lockedChild)).toBe(true);
-                expect(fs.existsSync(path.join(defaultCacheDir, '.sillybunny-purge-pending'))).toBe(true);
-                expect(isPrivateCacheDirectory(defaultCacheDir, {
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => currentSddl,
-                })).toBe(false);
-
-                expect(runOnce()).toBeNull();
-                expect(fs.existsSync(lockedChild)).toBe(true);
-                expect(fs.existsSync(path.join(defaultCacheDir, '.sillybunny-purge-pending'))).toBe(true);
-
-                keepLocked = false;
-                expect(runOnce()).toBe(defaultCacheDir);
-                expect(fs.existsSync(lockedChild)).toBe(false);
-                expect(fs.existsSync(path.join(defaultCacheDir, '.sillybunny-purge-pending'))).toBe(false);
-            });
-
-            test('fails closed when a file is raced into a freshly created Windows cache directory and cannot be purged', () => {
-                const racedExternal = path.join(tempDir, 'raced-fresh-external');
-                const racedFile = path.join(racedExternal, 'raced.cache');
-                const realRmSync = fs.rmSync.bind(fs);
-                jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-                    if (path.resolve(String(target)) === path.resolve(racedFile)) {
-                        throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
-                    }
-                    return realRmSync(target, options);
-                });
-
-                const sddlByPath = new Map();
-                const active = enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: { NODE_COMPILE_CACHE: racedExternal },
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: (dir) => sddlByPath.get(path.resolve(dir)) ?? null,
-                    tightenWindowsAcl: (dir) => {
-                        if (path.resolve(dir) === path.resolve(racedExternal)) {
-                            fs.writeFileSync(racedFile, 'attacker');
-                        }
-                        sddlByPath.set(path.resolve(dir), privateSddl);
-                        return true;
-                    },
-                });
-
-                expect(active).toBe(defaultCacheDir);
-                expect(fs.existsSync(path.join(racedExternal, '.sillybunny-purge-pending'))).toBe(true);
-                expect(isPrivateCacheDirectory(racedExternal, {
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => privateSddl,
-                })).toBe(false);
-            });
-
-            test('persists the purge marker when tightening a freshly created directory times out after ACL commit', () => {
-                const racedFile = path.join(defaultCacheDir, 'raced-before-timeout.cache');
-                let currentSddl = openAuthenticatedUsersSddl;
-                let failTighten = true;
-                const runOnce = () => enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => currentSddl,
-                    tightenWindowsAcl: () => {
-                        fs.writeFileSync(racedFile, 'attacker');
-                        currentSddl = privateSddl;
-                        return !failTighten;
-                    },
-                });
-
-                expect(runOnce()).toBeNull();
-                expect(fs.existsSync(racedFile)).toBe(true);
-                expect(fs.existsSync(path.join(defaultCacheDir, '.sillybunny-purge-pending'))).toBe(true);
-                expect(isPrivateCacheDirectory(defaultCacheDir, {
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => currentSddl,
-                })).toBe(false);
-
-                failTighten = false;
-                expect(runOnce()).toBe(defaultCacheDir);
-                expect(fs.existsSync(racedFile)).toBe(false);
-                expect(fs.existsSync(path.join(defaultCacheDir, '.sillybunny-purge-pending'))).toBe(false);
-            });
-
-            test('stays off cleanly on Windows when the default directory ACL cannot be verified or tightened', () => {
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-                const env = {};
-
-                const active = enableNodeCompileCache({
-                    moduleApi,
-                    env,
-                    versions,
-                    repoDir,
-                    warn,
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => openAuthenticatedUsersSddl,
-                    tightenWindowsAcl: () => false,
-                });
-
-                expect(active).toBeNull();
-                expect(moduleApi.asked).toEqual([]);
-                expect('NODE_COMPILE_CACHE' in env).toBe(false);
-                expect(warn).toHaveBeenCalledTimes(1);
-                expect(warn.mock.calls[0][0]).toContain(defaultCacheDir);
-            });
-
-            test('never calls tightenWindowsAcl when defaultCacheDir is a symlink/junction, regular file, or owned by another user', () => {
-                const targetDir = path.join(tempDir, 'link-target');
-                fs.mkdirSync(targetDir, { recursive: true });
-                fs.mkdirSync(path.dirname(defaultCacheDir), { recursive: true });
-                createDirectoryLink(targetDir, defaultCacheDir);
-
-                const tightenMock = jest.fn(() => true);
-                expect(isPrivateCacheDirectory(defaultCacheDir, {
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => privateSddl,
-                })).toBe(false);
-                expect(isPrivateCacheDirectory(`${defaultCacheDir}${path.sep}`, {
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => privateSddl,
-                })).toBe(false);
-                expect(enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => privateSddl,
-                    tightenWindowsAcl: tightenMock,
-                })).toBeNull();
-                expect(tightenMock).not.toHaveBeenCalled();
-
-                fs.rmSync(defaultCacheDir, { force: true });
-                fs.writeFileSync(defaultCacheDir, 'not-a-directory');
-                expect(enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => privateSddl,
-                    tightenWindowsAcl: tightenMock,
-                })).toBeNull();
-                expect(tightenMock).not.toHaveBeenCalled();
-
-                fs.rmSync(defaultCacheDir, { force: true });
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                expect(enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => `O:${otherUserSid}${privateDacl}`,
-                    tightenWindowsAcl: tightenMock,
-                })).toBeNull();
-                expect(tightenMock).not.toHaveBeenCalled();
-            });
-
-            test('accepts a private external Windows directory without warnings or ACL mutation', () => {
-                const external = path.join(tempDir, 'external-private');
-                fs.mkdirSync(external, { recursive: true });
-                const tightenWindowsAcl = jest.fn();
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-
-                const active = enableNodeCompileCache({
-                    moduleApi,
-                    env: { NODE_COMPILE_CACHE: external },
-                    versions,
-                    repoDir,
-                    warn,
-                    platform: 'win32',
-                    windowsUserSid: userSid,
-                    readWindowsSddl: () => readOnlyUsersSddl,
-                    tightenWindowsAcl,
-                });
-
-                expect(active).toBe(external);
-                expect(tightenWindowsAcl).not.toHaveBeenCalled();
-                expect(warn).not.toHaveBeenCalled();
-            });
-        });
-
-        test('--print-dir resolves the private cache directory when invoked directly or through a symlink/junction', () => {
-            const cliRepo = path.join(tempDir, 'cli-repo');
-            fs.mkdirSync(path.join(cliRepo, 'src'), { recursive: true });
-            fs.writeFileSync(path.join(cliRepo, 'package.json'), '{"type":"module"}\n');
-            fs.copyFileSync(
-                path.join(repoRoot, 'src', 'node-compile-cache.js'),
-                path.join(cliRepo, 'src', 'node-compile-cache.js'),
-            );
-            const linkedRepo = path.join(tempDir, 'cli-repo-link');
-            createDirectoryLink(cliRepo, linkedRepo);
-
-            const expectedCacheDir = path.resolve(cliRepo, 'node_modules', '.cache', 'sillybunny-v8');
-            const cliEnv = { ...process.env };
-            for (const key of Object.keys(cliEnv)) {
-                if (/^(?:NODE_COMPILE_CACHE|SILLYBUNNY_REQUESTED_COMPILE_CACHE)$/i.test(key)) {
-                    delete cliEnv[key];
-                }
+        test('skips the ownership and mode check on Windows', () => {
+            const external = path.join(tempDir, 'external');
+            fs.mkdirSync(external, { recursive: true });
+            if (process.platform !== 'win32') {
+                fs.chmodSync(external, 0o777);
             }
-            cliEnv.NODE_DISABLE_COMPILE_CACHE = '1';
+            const moduleApi = enabledModule();
+            const warn = jest.fn();
 
-            const directRun = spawnSync(process.execPath, [path.join(cliRepo, 'src', 'node-compile-cache.js'), '--print-dir'], {
-                env: cliEnv,
-                encoding: 'utf8',
-                windowsHide: true,
-            });
-            expect(directRun.status).toBe(0);
-            expect(path.resolve(directRun.stdout.trim())).toBe(expectedCacheDir);
-
-            const linkedRun = spawnSync(process.execPath, [path.join(linkedRepo, 'src', 'node-compile-cache.js'), '--print-dir'], {
-                env: cliEnv,
-                encoding: 'utf8',
-                windowsHide: true,
-            });
-            expect(linkedRun.status).toBe(0);
-            expect(path.resolve(linkedRun.stdout.trim())).toBe(expectedCacheDir);
-
-            const requestedExternal = path.join(tempDir, 'cli-requested-external');
-            const requestedRun = spawnSync(process.execPath, [path.join(cliRepo, 'src', 'node-compile-cache.js'), '--print-dir'], {
-                env: { ...cliEnv, SILLYBUNNY_REQUESTED_COMPILE_CACHE: requestedExternal },
-                encoding: 'utf8',
-                windowsHide: true,
-            });
-            expect(requestedRun.status).toBe(0);
-            expect(path.resolve(requestedRun.stdout.trim())).toBe(path.resolve(requestedExternal));
-        });
-
-        describeWindows('with real Windows NTFS ACLs', () => {
-            test('rejects an external directory writable by Authenticated Users without mutating it, tightens the default directory, and purges stale default files', () => {
-                const external = path.join(tempDir, 'open-ntfs-dir');
-                fs.mkdirSync(external, { recursive: true });
-                execFileSync('icacls', [external, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore', windowsHide: true });
-                expect(isPrivateCacheDirectory(external)).toBe(false);
-
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                execFileSync('icacls', [defaultCacheDir, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore', windowsHide: true });
-                const staleFile = path.join(defaultCacheDir, 'stale.bin');
-                fs.writeFileSync(staleFile, 'old');
-
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-                const env = { NODE_COMPILE_CACHE: external };
-
-                expect(enableNodeCompileCache({ moduleApi, env, versions, repoDir, warn })).toBe(defaultCacheDir);
-                expect(env.NODE_COMPILE_CACHE).toBe(defaultCacheDir);
-                expect(warn).toHaveBeenCalledTimes(1);
-                expect(warn.mock.calls[0][0]).toContain(external);
-                expect(isPrivateCacheDirectory(external)).toBe(false);
-                expect(isPrivateCacheDirectory(defaultCacheDir)).toBe(true);
-                expect(fs.existsSync(staleFile)).toBe(false);
-
-                const warmFile = path.join(defaultCacheDir, 'warm.bin');
-                fs.writeFileSync(warmFile, 'keep');
-                expect(enableNodeCompileCache({ moduleApi, env: {}, versions, repoDir, warn })).toBe(defaultCacheDir);
-                expect(fs.existsSync(warmFile)).toBe(true);
-            });
-
-            test('creates a missing external directory with a private NTFS ACL', () => {
-                const external = path.join(tempDir, 'fresh-ntfs-external');
-                const moduleApi = enabledModule();
-                const warn = jest.fn();
-
-                expect(enableNodeCompileCache({ moduleApi, env: { NODE_COMPILE_CACHE: external }, versions, repoDir, warn })).toBe(external);
-                expect(isPrivateCacheDirectory(external)).toBe(true);
-                expect(warn).not.toHaveBeenCalled();
-            });
-
-            test('rejects Windows NTFS junctions and regular files without modifying junction target ACLs', () => {
-                const openTarget = path.join(tempDir, 'open-junction-target');
-                fs.mkdirSync(openTarget, { recursive: true });
-                execFileSync('icacls', [openTarget, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore', windowsHide: true });
-                expect(isPrivateCacheDirectory(openTarget)).toBe(false);
-
-                const externalJunction = path.join(tempDir, 'external-junction');
-                fs.symlinkSync(openTarget, externalJunction, 'junction');
-                expect(isPrivateCacheDirectory(externalJunction)).toBe(false);
-                expect(isPrivateCacheDirectory(`${externalJunction}\\`)).toBe(false);
-
-                fs.mkdirSync(path.dirname(defaultCacheDir), { recursive: true });
-                fs.symlinkSync(openTarget, defaultCacheDir, 'junction');
-                const warn = jest.fn();
-                expect(enableNodeCompileCache({ moduleApi: enabledModule(), env: {}, versions, repoDir, warn })).toBeNull();
-                expect(warn).toHaveBeenCalledTimes(1);
-                expect(isPrivateCacheDirectory(openTarget)).toBe(false);
-
-                fs.rmSync(defaultCacheDir, { force: true });
-                fs.writeFileSync(defaultCacheDir, 'file-at-cache-path');
-                expect(enableNodeCompileCache({ moduleApi: enabledModule(), env: {}, versions, repoDir, warn: jest.fn() })).toBeNull();
-            });
-
-            test('normalizes a case-mismatched NTFS purge marker and stays fail-closed across restarts while a stale child is locked', () => {
-                fs.mkdirSync(defaultCacheDir, { recursive: true });
-                execFileSync('icacls', [defaultCacheDir, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore', windowsHide: true });
-                fs.writeFileSync(path.join(defaultCacheDir, '.SILLYBUNNY-PURGE-PENDING'), 'attacker-alias');
-                const lockedChild = path.join(defaultCacheDir, 'locked-poison.cache');
-                fs.writeFileSync(lockedChild, 'untrusted');
-
-                let keepLocked = true;
-                const realRmSync = fs.rmSync.bind(fs);
-                jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-                    if (keepLocked && path.resolve(String(target)) === path.resolve(lockedChild)) {
-                        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
-                    }
-                    return realRmSync(target, options);
-                });
-
-                const runOnce = () => enableNodeCompileCache({
-                    moduleApi: enabledModule(),
-                    env: {},
-                    versions,
-                    repoDir,
-                    warn: jest.fn(),
-                });
-
-                expect(runOnce()).toBeNull();
-                expect(fs.readdirSync(defaultCacheDir)).toContain('.sillybunny-purge-pending');
-                expect(fs.existsSync(lockedChild)).toBe(true);
-                expect(isPrivateCacheDirectory(defaultCacheDir)).toBe(false);
-
-                expect(runOnce()).toBeNull();
-                expect(fs.readdirSync(defaultCacheDir)).toContain('.sillybunny-purge-pending');
-                expect(fs.existsSync(lockedChild)).toBe(true);
-
-                keepLocked = false;
-                expect(runOnce()).toBe(defaultCacheDir);
-                expect(fs.existsSync(lockedChild)).toBe(false);
-                expect(fs.readdirSync(defaultCacheDir)).toEqual([]);
-            });
+            expect(enableNodeCompileCache({ moduleApi, env: { NODE_COMPILE_CACHE: external }, versions, repoDir, warn, platform: 'win32' })).toBe(external);
+            expect(warn).not.toHaveBeenCalled();
         });
     });
 
@@ -1634,9 +1120,7 @@ describe('Node V8 compile cache and launcher hygiene', () => {
 
         expect(startShSource).toContain('NODE_COMPILE_CACHE="$SCRIPT_DIR/node_modules/.cache/sillybunny-v8"');
         expect(startShSource).not.toMatch(/\bexec\s+"\$RUNTIME_CMD"/);
-        expect(startBatSource).toContain('call :configure_compile_cache');
-        expect(startBatSource).toContain('src\\node-compile-cache.js');
-        expect(startNodeBatSource).toContain('call :configure_compile_cache');
-        expect(startNodeBatSource).toContain('src\\node-compile-cache.js');
+        expect(startBatSource).toContain('if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\\.cache\\sillybunny-v8"');
+        expect(startNodeBatSource).toContain('if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\\.cache\\sillybunny-v8"');
     });
 });

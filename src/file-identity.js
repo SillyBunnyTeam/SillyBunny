@@ -1,12 +1,13 @@
 import process from 'node:process';
 
-const WINDOWS_ZERO_LSTAT_DEV_MAX_UV_MINOR = 50;
+const WINDOWS_ZERO_PATH_STAT_DEV_FIXED_UV_MINOR = 51;
 
 /**
- * Windows builds of libuv before 1.50.0 (such as Node.js 22.13.0 with libuv 1.49.2)
- * populate `st_dev` on `fstat`, but leave `st_dev` at 0 on path-based `stat` and `lstat`.
+ * Windows builds of libuv before 1.51.0 can report `st_dev` as 0 on path-based `stat` and `lstat` while `fstat`
+ * fills it in. The fix (libuv#4698) first shipped in 1.51.0, so Node.js 22.13.0 (libuv 1.49.2) and the
+ * Node.js 23.7.0 to 24.1.0 range (libuv 1.50.0) are all affected.
  * @param {{ platform?: NodeJS.Platform, uvVersion?: string }} [options]
- * @returns {boolean} True when path-based stat calls on this runtime report `dev === 0`.
+ * @returns {boolean} True when path-based stat calls on this runtime can report `dev === 0`.
  */
 export function hasWindowsPathStatZeroDev({
     platform = process.platform,
@@ -23,8 +24,11 @@ export function hasWindowsPathStatZeroDev({
 
     const major = Number(match[1]);
     const minor = Number(match[2]);
-    return major < 1 || (major === 1 && minor < WINDOWS_ZERO_LSTAT_DEV_MAX_UV_MINOR);
+    return major < 1 || (major === 1 && minor < WINDOWS_ZERO_PATH_STAT_DEV_FIXED_UV_MINOR);
 }
+
+// The runtime does not change while the process runs, so the identity checks read this instead of parsing the version each time.
+export const runtimeHasZeroPathStatDev = hasWindowsPathStatZeroDev();
 
 /**
  * @param {unknown} value
@@ -90,14 +94,14 @@ function sameNumericId(left, right) {
 
 /**
  * Compares two `dev` values from stat or identity records.
- * On POSIX and on Windows runtimes with libuv >= 1.50, requires exact equality.
- * On Windows runtimes with libuv < 1.50, treats a `0` path-stat `dev` as compatible with a non-zero `fstat` `dev`.
+ * On POSIX and on Windows runtimes with libuv >= 1.51, requires exact equality.
+ * On Windows runtimes with libuv < 1.51, treats a `0` path-stat `dev` as compatible with a non-zero `fstat` `dev`.
  * @param {bigint | number | string | null | undefined} firstDev
  * @param {bigint | number | string | null | undefined} secondDev
  * @param {{ allowZeroDev?: boolean }} [options]
  * @returns {boolean}
  */
-export function sameFileDev(firstDev, secondDev, { allowZeroDev = hasWindowsPathStatZeroDev() } = {}) {
+export function sameFileDev(firstDev, secondDev, { allowZeroDev = runtimeHasZeroPathStatDev } = {}) {
     if (!isValidNumericId(firstDev) || !isValidNumericId(secondDev)) {
         return false;
     }
@@ -109,7 +113,7 @@ export function sameFileDev(firstDev, secondDev, { allowZeroDev = hasWindowsPath
 
 /**
  * Checks whether two stat objects or `{ dev, ino }` identity records refer to the same underlying file.
- * When `allowZeroDev` is true (Windows libuv < 1.50) and either side reports `dev === 0`, `dev` is treated
+ * When `allowZeroDev` is true (Windows libuv < 1.51) and either side reports `dev === 0`, `dev` is treated
  * as compatible only alongside a non-zero matching `ino` (and matching creation timestamps when
  * `requireMatchingBirthtime` is set).
  * @param {{ dev?: bigint | number | string, ino?: bigint | number | string, birthtimeNs?: bigint, birthtimeMs?: number | bigint } | null | undefined} firstStats
@@ -118,7 +122,7 @@ export function sameFileDev(firstDev, secondDev, { allowZeroDev = hasWindowsPath
  * @returns {boolean}
  */
 export function sameFileIdentity(firstStats, secondStats, {
-    allowZeroDev = hasWindowsPathStatZeroDev(),
+    allowZeroDev = runtimeHasZeroPathStatDev,
     requireNonZeroIno = false,
     requireMatchingBirthtime = false,
 } = {}) {

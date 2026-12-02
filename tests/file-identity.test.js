@@ -3,12 +3,15 @@ import { hasWindowsPathStatZeroDev, sameFileDev, sameFileIdentity } from '../src
 import { isReliablePathStatTuple, isReliableStatTuple, statTuplesEqual } from '../src/chat-io-fastpath.js';
 
 describe('file identity matching across libuv versions', () => {
-    test('detects Windows libuv < 1.50 where path stat/lstat report dev === 0', () => {
+    test('detects Windows libuv < 1.51 where path stat/lstat can report dev === 0', () => {
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.49.2' })).toBe(true);
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.48.0' })).toBe(true);
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '0.11.29' })).toBe(true);
+        // Node.js 23.7.0 to 24.1.0 ship libuv 1.50.0, which still has the defect.
+        expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.50.0' })).toBe(true);
+        expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.50.2' })).toBe(true);
 
-        expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.50.0' })).toBe(false);
+        expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.51.0' })).toBe(false);
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.51.1-dev' })).toBe(false);
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '1.52.1' })).toBe(false);
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: '2.0.0' })).toBe(false);
@@ -16,7 +19,7 @@ describe('file identity matching across libuv versions', () => {
         expect(hasWindowsPathStatZeroDev({ platform: 'win32', uvVersion: null })).toBe(false);
 
         expect(hasWindowsPathStatZeroDev({ platform: 'linux', uvVersion: '1.49.2' })).toBe(false);
-        expect(hasWindowsPathStatZeroDev({ platform: 'darwin', uvVersion: '1.49.2' })).toBe(false);
+        expect(hasWindowsPathStatZeroDev({ platform: 'darwin', uvVersion: '1.50.0' })).toBe(false);
         expect(hasWindowsPathStatZeroDev({ platform: 'android', uvVersion: '1.49.2' })).toBe(false);
     });
 
