@@ -220,13 +220,13 @@ describe('the stylesheet of a banner', () => {
     const rule = selector => css.match(new RegExp(`${selector.replace(/[.[\]'=]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 
     test('stands the figures of a panel and of a banner on one line, at the bottom', () => {
-        expect(rule(".sbArtPanel")).toMatch(/align-items:\s*flex-end/);
-        expect(rule(".sbArtPanel[data-sb-art-mode='banner']")).not.toMatch(/align-items/);
+        expect(rule('.sbArtPanel')).toMatch(/align-items:\s*flex-end/);
+        expect(rule('.sbArtPanel[data-sb-art-mode=\'banner\']')).not.toMatch(/align-items/);
     });
 
     test('fades from 58% of its height, which is inside the rows that BANNER_SHARE leaves', () => {
         expect(BANNER_SHARE).toBe(0.62);
-        expect(rule(".sbArtPanel[data-sb-art-mode='banner']")).toMatch(/linear-gradient\(to bottom, #000 58%, transparent\)/);
+        expect(rule('.sbArtPanel[data-sb-art-mode=\'banner\']')).toMatch(/linear-gradient\(to bottom, #000 58%, transparent\)/);
     });
 });
 
