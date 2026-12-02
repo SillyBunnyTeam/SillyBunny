@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bootstrapDir = path.join(repoRoot, 'scripts', 'bootstrap');
@@ -64,12 +65,43 @@ describe('bootstrap installer sources', () => {
         expect(releaseWorkflow).toContain('-name \'*.sh\' -o -name \'*.ps1\' -o -name \'*.cmd\'');
     });
 
-    test('bootstrap-smoke runs on every PR to staging and release without a paths filter', () => {
-        expect(smokeWorkflow).toMatch(/pull_request:\n\s+branches:\n\s+- staging\n\s+- release\n/);
-        expect(smokeWorkflow).not.toContain('paths:');
+    test('bootstrap-smoke runs on PRs to staging and release that touch the installer, a launcher or the startup path', () => {
+        const pullRequest = parseYaml(smokeWorkflow).on.pull_request;
+        expect(pullRequest.branches).toEqual(['staging', 'release']);
+        expect(pullRequest.paths).toEqual(expect.arrayContaining([
+            'scripts/bootstrap/**',
+            'start.sh',
+            'start-bun.sh',
+            'start-node.sh',
+            '*.bat',
+            '*.cmd',
+            '*.command',
+            '*.ps1',
+            'scripts/install-prerequisites.sh',
+            'package-lock.json',
+            'src/**',
+            '.github/workflows/bootstrap-smoke.yml',
+        ]));
         expect(smokeWorkflow).toContain('ubuntu-latest');
         expect(smokeWorkflow).toContain('macos-latest');
         expect(smokeWorkflow).toContain('windows-latest');
+    });
+
+    test('bootstrap-smoke covers Linux arm64, where the launcher switches to Node.js on its own', () => {
+        const matrix = parseYaml(smokeWorkflow).jobs.posix.strategy.matrix.include;
+        const armLegs = matrix.filter(entry => entry.os === 'ubuntu-24.04-arm');
+        expect(armLegs).toHaveLength(1);
+        expect(armLegs[0].expect).toBe('node');
+    });
+
+    test('bootstrap-smoke waits between Windows readiness probes whatever the response was', () => {
+        const windowsJob = parseYaml(smokeWorkflow).jobs.windows;
+        const probeSteps = windowsJob.steps.filter(step => (step.run ?? '').includes('Invoke-WebRequest') && (step.run ?? '').includes('$ready'));
+        expect(probeSteps.length).toBeGreaterThan(0);
+        for (const step of probeSteps) {
+            expect(step.run).not.toMatch(/catch\s*\{\s*Start-Sleep/);
+            expect(step.run).toMatch(/catch \{\}\s*\n(?:\s*#.*\n)?\s*Start-Sleep/);
+        }
     });
 });
 

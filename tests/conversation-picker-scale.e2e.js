@@ -83,12 +83,14 @@ function fabricateCards(real, size) {
 
 /** A new page with the library of `size` cards, the app loaded, the workspace open and the CPU throttled. */
 async function openLibraryPage(browser, baseURL, { size, phone }) {
+    const storageState = test.info().project.use.storageState;
     const context = await browser.newContext({
         baseURL,
         serviceWorkers: 'block',
         reducedMotion: 'reduce',
         viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
         ...(phone ? { isMobile: true, hasTouch: true, userAgent: PHONE_USER_AGENT } : {}),
+        ...(storageState ? { storageState } : {}),
     });
     const page = await context.newPage();
     const thumbnails = { count: 0, lastAt: 0 };

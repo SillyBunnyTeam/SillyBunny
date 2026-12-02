@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../chat-scroll-regression-helpers.js';
 import { protectMaintainerServer } from '../helpers/maintainer-server.js';
+import { keepSavesInPage } from '../helpers/saves-in-page.js';
 
 const layerTwoControls = [
     '#sb-left-shell-toggle',
@@ -97,7 +98,7 @@ test('preserves Layer 2 controls, labels, settings tabs, and settings focus', as
 
 test('desktop Characters settings page opens from its top-bar trigger', async ({ page, isMobile }) => {
     test.skip(isMobile, 'The trigger-origin animation is desktop-only.');
-    await page.route('**/api/settings/save', route => route.fulfill({ json: {} }));
+    await keepSavesInPage(page);
     await page.goto('/');
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
 
@@ -119,7 +120,7 @@ test('desktop Characters settings page opens from its top-bar trigger', async ({
 
 test('mobile Characters Show More stays in the shared list footer, with no pager, after Home navigation', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'The mobile character toolbar layout is mobile-only.');
-    await page.route('**/api/settings/save', route => route.fulfill({ json: {} }));
+    await keepSavesInPage(page);
     await page.goto('/');
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));

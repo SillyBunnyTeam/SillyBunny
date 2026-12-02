@@ -2232,10 +2232,20 @@ export function hasAnimation(control) {
  */
 export function runAfterAnimation(control, callback, timeout = 500) {
     if (hasAnimation(control)) {
-        Promise.race([
-            new Promise((r) => setTimeout(r, timeout)), // Fallback timeout
-            new Promise((r) => control.addEventListener('animationend', r, { once: true })),
-        ]).finally(() => callback(control));
+        // SillyBunny: `animationend` bubbles, so an animation that ends on a descendant (a delayed spinner inside a dialog)
+        // must not end the control's own animation early. Only an event that the control itself fired counts.
+        new Promise((resolve) => {
+            const finish = () => {
+                clearTimeout(fallback);
+                control.removeEventListener('animationend', onAnimationEnd);
+                resolve();
+            };
+            const onAnimationEnd = (event) => {
+                if (event.target === control) finish();
+            };
+            const fallback = setTimeout(finish, timeout);
+            control.addEventListener('animationend', onAnimationEnd);
+        }).finally(() => callback(control));
     } else {
         callback(control);
     }

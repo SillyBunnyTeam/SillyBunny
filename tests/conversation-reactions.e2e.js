@@ -434,6 +434,9 @@ test.describe('with a pointer', () => {
                 await page.evaluate(code => window.__chooser.onPick(String.fromCodePoint(code), { name: `face ${code}` }), 0x1F600 + index);
             }
             await page.evaluate(() => window.__chooser.onClose());
+            // The chooser returns the focus to More Reactions, and the toolbar of a message with the focus stays shown over
+            // the bubble of the message above, where the next hover goes.
+            await page.evaluate(() => document.activeElement?.blur());
         };
         // A message holds 20 distinct emoji, so the 25 picks are made on two messages.
         await pickFrom(message, 0, 20);

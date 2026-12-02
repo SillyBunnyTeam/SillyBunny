@@ -148,10 +148,13 @@ async function send(page, text) {
 }
 
 async function settleWrites(page) {
-    await page.waitForFunction(async () => {
-        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
-        return !conversationData.hasPendingWrites();
-    }, null, { timeout: 30_000 });
+    await expect.poll(
+        () => page.evaluate(async () => {
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            return !conversationData.hasPendingWrites();
+        }),
+        { timeout: 30_000 },
+    ).toBe(true);
 }
 
 /** Closes a page the way a user closes a tab, which hands its replies to the server, and waits for the page to be gone. */

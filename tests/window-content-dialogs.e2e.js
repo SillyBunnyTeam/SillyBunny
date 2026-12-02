@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import {
     bootWindowContentDialogs, CUSTOM_BODY_YAML, EXPOSED_SECRET_SENTINEL, expectDialogFrame, expectWindowFrame,
@@ -482,12 +483,30 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
         const button = page.locator('#viewSecrets');
         await button.waitFor({ state: 'attached' });
         await button.dispatchEvent('click');
-        const popup = await openWindow(page, '.responsiveTable');
+        const popup = await openWindow(page, '.sb-secrets-view-list');
         await expectWindowFrame(popup, viewport);
         await expectOneWindowScroller(popup);
-        expect(await popup.locator('.responsiveTable').evaluate((table, sentinel) => table.textContent.includes(sentinel), EXPOSED_SECRET_SENTINEL)).toBe(true);
+        await expect(popup.locator('.sb-dialog__title')).toHaveText('View Hidden API Keys');
+        const closeMetrics = await popup.locator('.popup-button-close').evaluate(node => {
+            const rect = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            return { width: Math.round(rect.width), height: Math.round(rect.height), borderRadius: style.borderRadius, opacity: style.opacity };
+        });
+        expect(closeMetrics).toEqual({ width: 40, height: 40, borderRadius: '999px', opacity: '1' });
+        expect(await popup.locator('.sb-secrets-view-list').evaluate((list, sentinel) => list.textContent.includes(sentinel), EXPOSED_SECRET_SENTINEL)).toBe(true);
+        await popup.locator('.sb-secrets-view-search-toggle').click();
+        await expectSharedDialogEntryStyles(popup.locator('.sb-secrets-view-search input'));
+        await popup.locator('.sb-secrets-view-search input').fill('qa-secret');
+        await expect(popup.locator('.sb-secrets-view-row:not([hidden])')).toHaveCount(1);
+        await popup.locator('.sb-secrets-view-search input').fill('no-such-provider');
+        await expect(popup.locator('.sb-secrets-view-row:not([hidden])')).toHaveCount(0);
+        await expect(popup.locator('.sb-secrets-empty-search')).toBeVisible();
+        await popup.locator('.sb-secrets-view-search input').press('Escape');
+        await expect(popup.locator('.sb-secrets-view-row:not([hidden])')).toHaveCount(1);
+        await popup.locator('.sb-secrets-view-search input').press('Escape');
+        await expect(popup.locator('.sb-secrets-copy-button')).toHaveCount(1);
         await popup.locator('.popup-content').evaluate(node => { node.scrollTop = node.scrollHeight; });
-        await expect(popup.locator('.responsiveTable tr').last()).toBeInViewport();
+        await expect(popup.locator('.sb-secrets-view-row').last()).toBeInViewport();
         await expect(popup.locator('.sb-dialog__close')).toBeInViewport();
         await popup.locator('.sb-dialog__close').click();
         expect(state.secretViewCalls).toBe(1);

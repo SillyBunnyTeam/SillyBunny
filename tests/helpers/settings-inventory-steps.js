@@ -120,7 +120,10 @@ export async function bootInventoryPage(page, baseURL, { needs = [], viewport, m
             recorder.requests.push(label);
         }
     });
-    await page.waitForFunction(async () => (await import('/script.js')).settingsReady, null, { timeout: 60_000 });
+    await page.evaluate(async () => {
+        window.__sbInventoryApp = await import('/script.js');
+    });
+    await page.waitForFunction(() => window.__sbInventoryApp.settingsReady, null, { timeout: 60_000 });
     const secretNames = await page.evaluate(async () => Object.values((await import('/scripts/secrets.js')).SECRET_KEYS));
     await page.evaluate(installInventoryApi, { secretNames, saveDelay: SAVE_DEBOUNCE_MS });
     await primeBaseline(page, recorder);

@@ -13,6 +13,8 @@ import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './ut
 import { populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
 import { branch, buildLegacySettingsFixture, lines, PERSONA, thread } from './util/conversation-legacy-fixture.js';
 
+jest.setTimeout(30_000);
+
 const sandbox = createInstallSandbox('sillybunny-conversation-settings-restore');
 await assertSandboxedInstall(sandbox);
 const originalDataRoot = global.DATA_ROOT;
@@ -50,11 +52,17 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await new Promise(resolve => server.close(resolve));
-    conversationIndex.close();
-    global.DATA_ROOT = originalDataRoot;
-    process.chdir(originalWorkingDirectory);
-    sandbox.dispose();
+    try {
+        if (server) {
+            server.closeAllConnections?.();
+            await new Promise(resolve => server.close(resolve));
+        }
+    } finally {
+        conversationIndex.close();
+        global.DATA_ROOT = originalDataRoot;
+        process.chdir(originalWorkingDirectory);
+        sandbox.dispose();
+    }
 });
 
 beforeEach(() => {

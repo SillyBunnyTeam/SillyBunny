@@ -61,7 +61,7 @@ function findPathsLoadedTwice(urls) {
         .map(([pathname, queries]) => ({ path: pathname, queries: [...queries] }));
 }
 
-test('a TTS provider setting is saved by the one tts/index.js module', async ({ page }) => {
+test('a TTS provider setting is saved by the one tts/index.js module @smoke', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const requested = recordScriptRequests(page);

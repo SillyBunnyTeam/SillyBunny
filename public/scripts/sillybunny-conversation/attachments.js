@@ -196,18 +196,26 @@ export function addConversationFilesToInput(files) {
     }
 }
 
+/**
+ * Uploads the composer's files into the message.
+ * @returns {Promise<boolean>} False when a file did not land in the message.
+ */
 export async function populateConversationUserAttachments(messageInput) {
     const pendingFiles = getValidatedConversationPendingFiles();
     if (!pendingFiles?.length) {
-        return;
+        return true;
     }
 
     const { populateFileAttachment } = await import('../chats.js');
     await populateFileAttachment(messageInput, CHROME_IDS.fileInput);
-    if (getConversationMediaAttachments(messageInput).length) {
+    const media = getConversationMediaAttachments(messageInput);
+    if (media.length) {
         messageInput.extra.media_display = MEDIA_DISPLAY.LIST;
         messageInput.extra.inline_image = true;
     }
+
+    // populateFileAttachment() reports a failed upload with its own toast and resolves, so the missing entry is the only sign of it.
+    return media.length + getConversationFileAttachments(messageInput).length >= pendingFiles.length;
 }
 
 export async function buildConversationAttachmentPromptContext(messageInput, visibleText) {
@@ -330,10 +338,17 @@ export async function submitConversationInput() {
                 mes: text,
                 extra: buildConversationUserMessageExtra(),
             };
-            await populateConversationUserAttachments(messageInput);
+            // The draft and the files stay in the composer so that the user can send them again.
+            if (!await populateConversationUserAttachments(messageInput)) {
+                return;
+            }
             const attachmentContext = await buildConversationAttachmentPromptContext(messageInput, text);
             if (attachmentContext) {
                 attachmentContextParts.push(attachmentContext);
+            }
+            if (online_status === 'no_connection') {
+                notifyNotConnected();
+                return;
             }
             if (!String(messageInput.mes || '').trim() && !getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
                 toastr.warning('No attachments were added. Try a different file.');

@@ -22,11 +22,13 @@ async function fetchedModules(page) {
 
 /** Waits for the start to settle: the data module has the list of the persona, and the page asks for nothing more. */
 async function waitForStart(page) {
-    await page.waitForFunction(async () => {
-        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
-        await conversationData.whenReady();
-        return true;
-    });
+    await expect.poll(
+        () => page.evaluate(async () => {
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            return conversationData.status().state;
+        }),
+        { timeout: 30_000 },
+    ).toBe('ready');
     let previous = -1;
     await expect.poll(async () => {
         const count = await page.evaluate(() => performance.getEntriesByType('resource').length);
