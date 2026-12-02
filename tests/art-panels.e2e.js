@@ -373,8 +373,8 @@ test.describe('a banner whose pair is wider than the body', () => {
         });
     });
 
-    test.describe('on a 360x640 phone, where the body is 336px', () => {
-        test.use({ viewport: { width: 360, height: 640 } });
+    test.describe('on a 334x640 phone, where the body is exactly the 310px of the pair', () => {
+        test.use({ viewport: { width: 334, height: 640 } });
 
         test('the pair fits exactly, so it keeps the fixed step and its blocks', async ({ page }) => {
             await startHome(page);
@@ -382,6 +382,9 @@ test.describe('a banner whose pair is wider than the body', () => {
 
             const layout = await readLayout(page);
 
+            const body = layout.host.width - layout.hostPadding.start - layout.hostPadding.end;
+            const pair = layout.figures.reduce((sum, figure) => sum + figure.box.width, 0) + 8 * (layout.figures.length - 1);
+            expect(pair, 'the pair is as wide as the body').toBeCloseTo(body, 1);
             expect(layout.mode).toBe('banner');
             expect(layout.fit).toBe('fixed');
             for (const figure of layout.figures) {
