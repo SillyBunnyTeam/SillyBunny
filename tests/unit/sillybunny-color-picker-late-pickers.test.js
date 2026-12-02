@@ -13,16 +13,32 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/overlay-h
     hostOverlayLayer: menu => document.body.append(menu),
     linkChildLayer: () => () => {},
 }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: jest.fn() }));
+let sheetMatches = false;
+const openDialogMock = jest.fn(({ content }) => {
+    const root = document.createElement('dialog');
+    const header = document.createElement('header');
+    header.innerHTML = '<h2 class="sb-dialog__title"></h2><div class="sb-dialog__header-end"><button class="sb-dialog__close"></button></div>';
+    root.append(header, content);
+    document.body.append(root);
+    let resolveClosed;
+    const closed = new Promise(resolve => { resolveClosed = resolve; });
+    const close = jest.fn(() => {
+        root.remove();
+        resolveClosed();
+    });
+    return { root, header, close, closed };
+});
+await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: openDialogMock }));
 
 let initializeColorPickers;
 const originalGetClientRects = Element.prototype.getClientRects;
+let mockClientRects = [{ width: 52, height: 40 }];
 
 beforeAll(async () => {
     // The real vendor element, because the enhancement depends on what its connectedCallback does.
     (0, eval)(readFileSync(path.join(publicRoot, 'lib', 'toolcool-color-picker.js'), 'utf8'));
-    window.matchMedia = () => ({ matches: false });
-    Element.prototype.getClientRects = () => [{ width: 52, height: 40 }];
+    window.matchMedia = query => ({ matches: query === '(max-width: 768px)' && sheetMatches });
+    Element.prototype.getClientRects = () => mockClientRects;
     ({ initializeColorPickers } = await import('../../public/scripts/sillybunny-color-picker.js'));
     await initializeColorPickers();
 });
@@ -32,6 +48,9 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+    sheetMatches = false;
+    mockClientRects = [{ width: 52, height: 40 }];
+    openDialogMock.mockClear();
     document.body.innerHTML = '<div id="host"></div><div id="chat"></div>';
 });
 
@@ -132,5 +151,43 @@ describe('the menu of a colour picker that leaves the document', () => {
         await settle();
 
         expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
+    });
+});
+
+describe('syncPlacement when the trigger button has no layout boxes', () => {
+    test('keeps a sheet/pushed-page colour picker open when the underlying page hides the trigger button', async () => {
+        sheetMatches = true;
+        document.getElementById('host').innerHTML = '<toolcool-color-picker id="sheet-picker"></toolcool-color-picker>';
+        await settle();
+        const picker = document.getElementById('sheet-picker');
+        openMenu(picker);
+        expect(openDialogMock).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
+
+        // Simulate the underlying dialog page becoming hidden once the pushed sheet finishes sliding in.
+        mockClientRects = [];
+        window.dispatchEvent(new Event('resize'));
+        await settle();
+
+        expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
+        expect(openDialogMock.mock.results[0].value.close).not.toHaveBeenCalled();
+
+        // Clean up active state for subsequent tests.
+        picker.remove();
+        await settle();
+    });
+
+    test('still closes a desktop popover colour picker when its trigger button loses layout boxes', async () => {
+        sheetMatches = false;
+        document.getElementById('host').innerHTML = '<toolcool-color-picker id="popover-picker"></toolcool-color-picker>';
+        await settle();
+        openMenu(document.getElementById('popover-picker'));
+        expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
+
+        mockClientRects = [];
+        window.dispatchEvent(new Event('resize'));
+        await settle();
+
+        expect(document.getElementById('sb-color-picker-menu')).toBeNull();
     });
 });

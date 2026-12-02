@@ -186,6 +186,9 @@ async function bootHome(page, baseURL, viewport, options, { firstRun = false, as
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion });
     const pinAccount = assistants ? await pinAssistants(page, assistants) : () => {};
+    // Keep test-injected settings (e.g. font_scale = 2, reduced_motion) from persisting to the shared test server.
+    let settingsVersion = 0;
+    await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++settingsVersion } }));
     await page.route('**/api/settings/get', async (route) => {
         const data = await fetchJsonOrSkip(route);
         if (!data) return;

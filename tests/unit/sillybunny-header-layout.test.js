@@ -160,4 +160,67 @@ describe('bindHeaderLayout stacking', () => {
         expect(header.hasAttribute('data-header-centering-loose')).toBe(false);
         unbind();
     });
+
+    test('uses loose centering when symmetric side columns alone would overflow a narrow header', () => {
+        const header = document.createElement('header');
+        header.className = 'sb-dialog__header';
+        header.innerHTML = `
+            <div class="sb-dialog__titles"><h3 class="sb-dialog__title">Generate Custom CSS</h3></div>
+            <div class="popup-controls">
+                <div class="sb-dialog__bottom-bar"><button class="popup-button-custom">Install for all users</button></div>
+                <div class="popup-button-ok">Install just for me</div>
+                <div class="popup-button-cancel">Cancel</div>
+            </div>`;
+        document.body.append(header);
+        const measure = (node, property, value) => Object.defineProperty(node, property, { configurable: true, get: () => value });
+        const ok = header.querySelector('.popup-button-ok');
+        const cancel = header.querySelector('.popup-button-cancel');
+        const bottomBar = header.querySelector('.sb-dialog__bottom-bar');
+        const title = header.querySelector('.sb-dialog__title');
+        measure(header, 'clientWidth', 390);
+        measure(ok, 'offsetWidth', 254);
+        measure(cancel, 'offsetWidth', 100);
+        // Bottom bar sits outside the header row; its full width must not inflate header track capacity.
+        bottomBar.getBoundingClientRect = () => ({ width: 390 });
+        measure(title, 'scrollWidth', 180);
+
+        const unbind = bindHeaderLayout(header);
+
+        expect(header.style.getPropertyValue('--sb-dialog-header-side')).toBe('254px');
+        expect(header.hasAttribute('data-header-centering-loose')).toBe(true);
+        expect(header.hasAttribute('data-header-stacked')).toBe(false);
+        unbind();
+    });
+
+    test('measures popup Cancel and OK buttons on separate tracks instead of summing .popup-controls children', () => {
+        const header = document.createElement('header');
+        header.className = 'sb-dialog__header';
+        header.innerHTML = `
+            <div class="sb-dialog__titles"><h3 class="sb-dialog__title">Install Extension</h3></div>
+            <div class="popup-controls">
+                <div class="sb-dialog__bottom-bar"><button class="popup-button-custom">Install for all users</button></div>
+                <div class="popup-button-ok">Install just for me</div>
+                <div class="popup-button-cancel">Cancel</div>
+            </div>`;
+        document.body.append(header);
+        const measure = (node, property, value) => Object.defineProperty(node, property, { configurable: true, get: () => value });
+        const ok = header.querySelector('.popup-button-ok');
+        const cancel = header.querySelector('.popup-button-cancel');
+        const bottomBar = header.querySelector('.sb-dialog__bottom-bar');
+        const title = header.querySelector('.sb-dialog__title');
+        measure(header, 'clientWidth', 390);
+        measure(ok, 'offsetWidth', 140);
+        measure(cancel, 'offsetWidth', 68);
+        // Symmetric capacity is 378 - 280 = 98px; loose capacity is 378 - 68 - 140 = 170px.
+        // Without ignoring .sb-dialog__bottom-bar, trailing would be inflated past 378px and loose centering would fail.
+        bottomBar.getBoundingClientRect = () => ({ width: 390 });
+        ok.getBoundingClientRect = () => ({ width: 140 });
+        cancel.getBoundingClientRect = () => ({ width: 68 });
+        measure(title, 'scrollWidth', 140);
+
+        const unbind = bindHeaderLayout(header);
+
+        expect(header.hasAttribute('data-header-centering-loose')).toBe(true);
+        unbind();
+    });
 });

@@ -208,10 +208,18 @@ export function bindHeaderLayout(header) {
         header.toggleAttribute('data-header-stacked', measured.stacked);
     };
     const measureTitle = (width) => {
-        const start = measuredWidth(header.querySelector(':scope > .sb-dialog__header-start'));
+        // Popup headers host `.popup-controls` with `display: contents`, putting Cancel on the start track, OK on the
+        // end track, and any `.sb-dialog__bottom-bar` outside the header row; measure each track separately.
+        const start = Math.max(
+            measuredWidth(header.querySelector(':scope > .sb-dialog__header-start')),
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-cancel')),
+        );
         const end = measuredWidth(header.querySelector(':scope > .sb-dialog__header-end'));
-        const controls = measuredWidth(header.querySelector(':scope > .popup-controls'));
-        const trailing = Math.max(end, controls);
+        const popupEnd = Math.max(
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-ok')),
+            measuredWidth(header.querySelector(':scope > .popup-button-close')),
+        );
+        const trailing = Math.max(end, popupEnd);
         const inlinePadding = node => {
             const style = getComputedStyle(node);
             return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
@@ -230,7 +238,10 @@ export function bindHeaderLayout(header) {
         // clip, and flip again on every pass.
         const isClipped = title.clientWidth > 0 && title.scrollWidth > title.clientWidth;
         const slack = header.hasAttribute('data-header-centering-loose') ? -1 : 1;
-        const needsLooseCentering = (isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1;
+        // When symmetric side tracks alone exceed the header width (e.g. long labels at 200% text on a phone),
+        // keeping both side columns at `width` overflows the dialog horizontally even when the title ellipsizes.
+        const symmetricOverflows = available > 0 && (width * 2) > available;
+        const needsLooseCentering = symmetricOverflows || ((isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1);
         // The selection count is the one title that must stay readable. When it cannot share the row
         // with Cancel, Select All and Close, the CSS moves it to a second row, and the side columns
         // then only need their own width.
