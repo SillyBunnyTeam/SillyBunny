@@ -1685,65 +1685,71 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
             await expect(hero('hero-duo')).toHaveCount(1);
         });
 
-        test('the hero band is a bordered Window-layer card with the art and the project info centred', async ({ page }) => {
-            await chooseMode(page, 'full');
+        // The hero is the day scene by day and the night scene from 19:00, and their widths differ, so both are checked on every run.
+        for (const [hours, scene] of [[12, 'hero-duo'], [20, 'hero-duo-night']]) {
+            test(`the hero band is a bordered Window-layer card with the art and the project info centred, at ${hours}:00`, async ({ page }) => {
+                await chooseMode(page, 'full');
+                await page.clock.setFixedTime(new Date(2026, 9, 30, hours, 0));
+                await renderHome(page, []);
+                await expect(page.locator(`.welcomePanel [data-sb-art-placeholder="${scene}"]`)).toHaveCount(1);
 
-            const band = await page.evaluate(() => {
-                const bandNode = document.querySelector('.welcomePanel [data-sb-home-region="hero"]');
-                const style = getComputedStyle(bandNode);
-                const box = bandNode.getBoundingClientRect();
-                const centre = node => (node.getBoundingClientRect().left + node.getBoundingClientRect().right) / 2;
-                const probe = document.createElement('div');
-                probe.style.cssText = 'position: absolute; visibility: hidden; background: var(--sb-layer-window);';
-                document.body.append(probe);
-                const windowLayer = getComputedStyle(probe).backgroundColor;
-                probe.remove();
-                return {
-                    border: style.borderTopWidth,
-                    radius: style.borderTopLeftRadius,
-                    background: style.backgroundColor,
-                    windowLayer,
-                    centre: (box.left + box.right) / 2,
-                    panelCentre: centre(bandNode.querySelector('.sbHomeHeroArt')),
-                    panel: (() => {
-                        const panel = bandNode.querySelector('.sbHomeHeroArt');
-                        const panelStyle = getComputedStyle(panel);
-                        return { width: panel.getBoundingClientRect().width, lead: parseFloat(panelStyle.paddingLeft) - parseFloat(panelStyle.paddingRight) };
-                    })(),
-                    inner: bandNode.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-                    ratio: devicePixelRatio,
-                    art: (() => {
-                        const figure = bandNode.querySelector(':is([data-sb-art-placeholder="hero-duo"], [data-sb-art-placeholder="hero-duo-night"])');
-                        const box = figure.getBoundingClientRect();
-                        return { id: figure.dataset.sbArtPlaceholder, left: box.left, width: box.width };
-                    })(),
-                    textCentre: centre(bandNode.querySelector('.sbHomeHeroText')),
-                    textAlign: getComputedStyle(bandNode.querySelector('.sbHomeHeroText')).textAlign,
-                    textWidth: bandNode.querySelector('.sbHomeHeroText').getBoundingClientRect().width,
-                    fontSize: parseFloat(getComputedStyle(bandNode.querySelector('.sbHomeDescription')).fontSize),
-                };
+                const band = await page.evaluate(() => {
+                    const bandNode = document.querySelector('.welcomePanel [data-sb-home-region="hero"]');
+                    const style = getComputedStyle(bandNode);
+                    const box = bandNode.getBoundingClientRect();
+                    const centre = node => (node.getBoundingClientRect().left + node.getBoundingClientRect().right) / 2;
+                    const probe = document.createElement('div');
+                    probe.style.cssText = 'position: absolute; visibility: hidden; background: var(--sb-layer-window);';
+                    document.body.append(probe);
+                    const windowLayer = getComputedStyle(probe).backgroundColor;
+                    probe.remove();
+                    return {
+                        border: style.borderTopWidth,
+                        radius: style.borderTopLeftRadius,
+                        background: style.backgroundColor,
+                        windowLayer,
+                        centre: (box.left + box.right) / 2,
+                        panelCentre: centre(bandNode.querySelector('.sbHomeHeroArt')),
+                        panel: (() => {
+                            const panel = bandNode.querySelector('.sbHomeHeroArt');
+                            const panelStyle = getComputedStyle(panel);
+                            return { width: panel.getBoundingClientRect().width, lead: parseFloat(panelStyle.paddingLeft) - parseFloat(panelStyle.paddingRight) };
+                        })(),
+                        inner: bandNode.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                        ratio: devicePixelRatio,
+                        art: (() => {
+                            const figure = bandNode.querySelector(':is([data-sb-art-placeholder="hero-duo"], [data-sb-art-placeholder="hero-duo-night"])');
+                            const box = figure.getBoundingClientRect();
+                            return { id: figure.dataset.sbArtPlaceholder, left: box.left, width: box.width };
+                        })(),
+                        textCentre: centre(bandNode.querySelector('.sbHomeHeroText')),
+                        textAlign: getComputedStyle(bandNode.querySelector('.sbHomeHeroText')).textAlign,
+                        textWidth: bandNode.querySelector('.sbHomeHeroText').getBoundingClientRect().width,
+                        fontSize: parseFloat(getComputedStyle(bandNode.querySelector('.sbHomeDescription')).fontSize),
+                    };
+                });
+
+                expect(band.border).toBe('1px');
+                expect(band.radius).toBe('12px');
+                expect(band.background).toBe(band.windowLayer);
+                expect(Math.abs(band.panelCentre - band.centre), 'the lavender panel is centred in the band').toBeLessThanOrEqual(1);
+                // The panel takes room beside the picture so that the weight of the picture, not its box, is at the middle, as
+                // far as the band has room to spare; a band with too little room has the panel fill it.
+                const unit = band.art.width / getPixelArt(band.art.id).width;
+                const needed = (getPixelArt(band.art.id).width - 2 * getHeroCentre(band.art.id)) * unit;
+                if (band.panel.lead >= needed - 2 / band.ratio) {
+                    const weight = band.art.left + getHeroCentre(band.art.id) * unit;
+                    expect(Math.abs(weight - band.centre), 'the weight of the picture is centred in the band').toBeLessThanOrEqual(1);
+                } else {
+                    // The room that the panel takes beside the picture is a whole and even number of device pixels, so the panel falls short of the band by less than two.
+                    expect(band.inner - band.panel.width, 'a band with too little room for the balance gives the panel all of it, to the last two device pixels').toBeLessThanOrEqual(2 / band.ratio + 0.01);
+                    expect(band.panel.width).toBeLessThanOrEqual(band.inner + 0.01);
+                }
+                expect(Math.abs(band.textCentre - band.centre)).toBeLessThanOrEqual(1);
+                expect(band.textAlign).toBe('center');
+                expect(band.textWidth, 'readable measure').toBeLessThanOrEqual(band.fontSize * 70);
             });
-
-            expect(band.border).toBe('1px');
-            expect(band.radius).toBe('12px');
-            expect(band.background).toBe(band.windowLayer);
-            expect(Math.abs(band.panelCentre - band.centre), 'the lavender panel is centred in the band').toBeLessThanOrEqual(1);
-            // The panel takes room beside the picture so that the weight of the picture, not its box, is at the middle, as
-            // far as the band has room to spare; a band with too little room has the panel fill it.
-            const unit = band.art.width / getPixelArt(band.art.id).width;
-            const needed = (getPixelArt(band.art.id).width - 2 * getHeroCentre(band.art.id)) * unit;
-            if (band.panel.lead >= needed - 2 / band.ratio) {
-                const weight = band.art.left + getHeroCentre(band.art.id) * unit;
-                expect(Math.abs(weight - band.centre), 'the weight of the picture is centred in the band').toBeLessThanOrEqual(1);
-            } else {
-                // The room that the panel takes beside the picture is a whole and even number of device pixels, so the panel falls short of the band by less than two.
-                expect(band.inner - band.panel.width, 'a band with too little room for the balance gives the panel all of it, to the last two device pixels').toBeLessThanOrEqual(2 / band.ratio + 0.01);
-                expect(band.panel.width).toBeLessThanOrEqual(band.inner + 0.01);
-            }
-            expect(Math.abs(band.textCentre - band.centre)).toBeLessThanOrEqual(1);
-            expect(band.textAlign).toBe('center');
-            expect(band.textWidth, 'readable measure').toBeLessThanOrEqual(band.fontSize * 70);
-        });
+        }
 
         sizeFreeTest('the project info says its three lines in order, the fork link apart from its sentence', async ({ page }) => {
             await chooseMode(page, 'full');
