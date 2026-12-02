@@ -107,7 +107,7 @@ describe('the login page', () => {
     });
 
     test('loads login.css under one key, and the stylesheet that the page loads declares its own tokens', () => {
-        expect(html).toContain('css/login.css?v=20261118m');
+        expect(html).toContain('css/login.css?v=20261202a');
         expect(html).not.toContain('sillybunny-theme.css');
         for (const token of ['--sb-radius-control', '--sb-radius-alert', '--sb-accent', '--sb-focus-ring-inset', '--sb-login-dialog']) {
             expect(css).toContain(`${token}:`);

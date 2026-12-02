@@ -1,4 +1,8 @@
 import { initAccessibility } from './a11y.js';
+// SillyBunny: the login art is a module of its own; it fills the illustration slot of login.html.
+import { mountLoginArt } from './sillybunny-login-art.js';
+
+mountLoginArt(document.getElementById('loginArt'));
 
 /**
  * CRSF token for requests.
