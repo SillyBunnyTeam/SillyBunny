@@ -6,6 +6,7 @@ import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
 import { createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createStatusPage } from '../status-page.js';
+import { getTooltipText } from '../tooltip-text.js';
 
 const DEFERRED_SHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
@@ -263,7 +264,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
         // Adopt the upstream Copy button into the suffix so its bound click handler and data-action stay live.
         copyBtn.classList.remove('menu_button', 'menu_button_icon');
         copyBtn.classList.add('ds-entity-row__button', 'sb-secret-row__copy');
-        const copyLabel = copyBtn.title?.trim() || t`Copy`;
+        const copyLabel = getTooltipText(copyBtn) || t`Copy`;
         copyBtn.title = copyLabel;
         copyBtn.setAttribute('aria-label', copyLabel);
         copyBtn.querySelector('i')?.setAttribute('aria-hidden', 'true');
@@ -277,7 +278,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
             const primaryItems = [];
             if (!isActive) {
                 primaryItems.push({
-                    label: rotateBtn.title?.trim() || t`Select`,
+                    label: getTooltipText(rotateBtn) || t`Select`,
                     icon: 'fa-solid fa-check',
                     data: { action: 'rotate-secret', id: String(secret?.id ?? '') },
                     onSelect: () => rotateBtn.click(),
@@ -291,21 +292,21 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
             });
             if (copyIdEl instanceof HTMLElement) {
                 primaryItems.push({
-                    label: copyIdEl.title?.trim() || t`Copy ID`,
+                    label: getTooltipText(copyIdEl) || t`Copy ID`,
                     icon: 'fa-solid fa-hashtag',
                     data: { action: 'copy-id', id: String(secret?.id ?? '') },
                     onSelect: () => copyIdEl.click(),
                 });
             }
             primaryItems.push({
-                label: renameBtn.title?.trim() || t`Rename`,
+                label: getTooltipText(renameBtn) || t`Rename`,
                 icon: 'fa-solid fa-pen-to-square',
                 data: { action: 'rename-secret', id: String(secret?.id ?? '') },
                 onSelect: () => renameBtn.click(),
             });
 
             const destructiveItems = [{
-                label: deleteBtn.title?.trim() || t`Delete`,
+                label: getTooltipText(deleteBtn) || t`Delete`,
                 icon: 'fa-solid fa-trash',
                 danger: true,
                 data: { action: 'delete-secret', id: String(secret?.id ?? '') },
