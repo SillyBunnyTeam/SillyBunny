@@ -4748,11 +4748,6 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     white-space: nowrap;
 }
 
-/* The unsaved-changes dot never shrinks, so a long value is cut with its ellipsis before the dot and the chevron stays last. */
-.ds-select-row__trigger > .sb-connections-profile-dirty {
-    flex: 0 0 auto;
-}
-
 /* An empty choice's hint is a placeholder, not a value: the placeholder colour, and room for a second line, because a
    hint is a phrase and a cut one cannot be read. */
 .ds-select-row__value.is-placeholder {

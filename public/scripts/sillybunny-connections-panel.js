@@ -67,19 +67,21 @@ function createHelpButton() {
 }
 
 /**
- * Shows the editors' unsaved-changes dot after the selected profile's name while Update would change the profile.
+ * Mounts an unsaved-changes dot after the selected profile's name. It shows while Update would change the profile. The
+ * dot stays mounted; only its subscription follows `activate()` and `deactivate()`, so a hidden panel costs no reads.
  * The trigger is a button, so its content is not read: the dot is hidden from assistive technology, and "Unsaved
- * Changes" is a description of the trigger that exists only while the dot shows. The row builds the trigger's
- * `aria-describedby` from the select's on every `sync()`, so the description id travels through the select's attribute.
+ * Changes" is a description of the trigger that exists only while the dot shows. An id set on the trigger itself would
+ * be lost, because the row rebuilds the trigger's `aria-describedby` from the select's on every `sync()`. The id goes
+ * through the select's attribute instead.
  * @param {{ row: HTMLElement, sync: () => void }} profileRow The row from `createProfileRow()`
  * @param {HTMLSelectElement} select The native profile select the row mirrors
  * @param {(tagName: string, options?: object) => HTMLElement} createElement
- * @param {(listener: (state: { dirty: boolean }) => void) => (() => void)} subscribeProfileDirtyState
- * @returns {{ destroy: () => void }}
+ * @param {(listener: (state: { dirty: boolean, animate: boolean }) => void) => (() => void)} subscribeProfileDirtyState
+ * @returns {{ activate: () => void, deactivate: () => void, destroy: () => void }}
  */
 function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfileDirtyState) {
     const mark = createDirtyMark('sb-connections-profile-dirty');
-    // The editors' mark is a live region with a name; here the description carries both, so the dot must add nothing.
+    // The mark is a named live region by default. The description carries the name here, so the dot must add nothing.
     for (const name of ['role', 'aria-live', 'aria-label']) mark.removeAttribute(name);
     mark.setAttribute('aria-hidden', 'true');
     const description = createElement('span', { attrs: { id: PROFILE_DIRTY_DESCRIPTION_ID } });
@@ -98,30 +100,39 @@ function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfi
         profileRow.sync();
     };
     let shown = false;
-    const show = dirty => {
+    const show = (dirty, animate) => {
         if (dirty === shown) return;
         shown = dirty;
         setDescribed(dirty);
         if (dirty) {
             mark.hidden = false;
-            if (!prefersReducedMotion()) {
+            if (animate && !prefersReducedMotion()) {
                 animateIn(mark,
                     [{ opacity: 0, transform: 'scale(0.7)' }, { opacity: 1, transform: 'none' }],
                     { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD },
                 );
             }
-        } else if (prefersReducedMotion()) {
+        } else if (!animate || prefersReducedMotion()) {
             mark.hidden = true;
         } else {
             animateOut(mark, [{ opacity: 1 }, { opacity: 0 }], () => { mark.hidden = true; },
                 { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
         }
     };
-    const unsubscribe = subscribeProfileDirtyState(({ dirty }) => show(dirty));
+    /** @type {(() => void) | null} */
+    let unsubscribe = null;
+    const deactivate = () => {
+        unsubscribe?.();
+        unsubscribe = null;
+    };
 
     return {
+        activate: () => {
+            unsubscribe ??= subscribeProfileDirtyState(({ dirty, animate }) => show(dirty, animate));
+        },
+        deactivate,
         destroy: () => {
-            unsubscribe();
+            deactivate();
             if (shown) setDescribed(false);
             mark.remove();
             description.remove();
@@ -135,9 +146,8 @@ function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfi
  * @param {(tagName: string, options?: object) => HTMLElement} deps.createElement
  * @param {() => string} deps.getActiveApi
  * @param {(apiId: string) => void} deps.applyPanelApiVisibility
- * @param {(listener: (state: { dirty: boolean }) => void) => (() => void)} [deps.subscribeProfileDirtyState] Reports
- *     whether Update would change the selected profile. The panel is handed it, not given the import, because the
- *     Connection Manager extension that owns the state is not part of the panel's own module graph.
+ * @param {(listener: (state: { dirty: boolean, animate: boolean }) => void) => (() => void)} [deps.subscribeProfileDirtyState]
+ *     Reports whether Update would change the selected profile. It is passed in so that this module imports no extension code.
  * @returns {object}
  */
 export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {} }) {
@@ -152,6 +162,8 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         mounted: false,
         profileMounted: false,
         generalMounted: false,
+        active: false,
+        profileMark: null,
         otherSelect: null,
         moved: [],
         generated: [],
@@ -391,7 +403,9 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         }
         profileGroup.append(profileRow);
         state.controllers.push(profileRow);
-        state.controllers.push(mountProfileDirtyMark(profileRow, profileSelect, createElement, subscribeProfileDirtyState));
+        state.profileMark = mountProfileDirtyMark(profileRow, profileSelect, createElement, subscribeProfileDirtyState);
+        state.controllers.push(state.profileMark);
+        if (state.active) state.profileMark.activate();
         // Controllers are destroyed in reverse, so this closes a still-open menu before its trigger goes.
         state.controllers.push({
             destroy: () => {
@@ -705,6 +719,12 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         onActivate: () => syncFromApi(),
         syncFromApi,
         selectBackend,
+        /** Tells the panel whether its tab is shown. The unsaved-changes mark reads only while it is. */
+        setActive: active => {
+            state.active = Boolean(active);
+            if (state.active) state.profileMark?.activate();
+            else state.profileMark?.deactivate();
+        },
         teardown: () => {
             const selects = [...column.querySelectorAll('.ds-select-row select')];
             for (const remove of state.unlisten.splice(0)) remove();
@@ -731,6 +751,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             state.mounted = false;
             state.profileMounted = false;
             state.generalMounted = false;
+            state.profileMark = null;
         },
         getBackend: () => state.mounted ? state.backend : backendForApi(getActiveApi()),
         isMounted: () => state.mounted,

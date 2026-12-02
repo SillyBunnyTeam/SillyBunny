@@ -748,6 +748,7 @@ export async function importTabsModule(options = {}) {
                 column: document.createElement('div'),
                 sync: jest.fn(),
                 onActivate: jest.fn(),
+                setActive: jest.fn(),
             })),
         },
         'scripts/sillybunny-character-list.js': {

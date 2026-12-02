@@ -638,6 +638,47 @@ test('the unsaved-changes mark passes axe while it shows, and its name truncates
     await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
 });
 
+/** Types into the chat composer the way a user does as far as the page can tell: a value and a bubbling `input` event. */
+const typeInComposer = (page, text) => page.locator('#send_textarea').evaluate((textarea, value) => {
+    textarea.value = value;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}, text);
+
+test('the mark reads the live settings only while the Connections tab is shown', async ({ page }) => {
+    // Every read of the Update comparison logs this line once, so it counts the reads from the page.
+    let reads = 0;
+    page.on('console', message => {
+        if (message.text().includes('No name provided for /preset command')) reads += 1;
+    });
+    await loadApp(page);
+    await openConnections(page);
+    await startFrom(page, 'CC_A');
+    await sleep(page, MARK_SETTLE_MS);
+    expect(reads).toBeGreaterThan(0);
+    const { trigger, mark } = profileRowLocators(page);
+    await expect(mark).toBeHidden();
+
+    const presets = await openPanel(page, 'prompting');
+    await sleep(page, 700);
+    reads = 0;
+    await presets.locator('#openai_reasoning_effort').selectOption('low');
+    await typeInComposer(page, 'typing in the composer');
+    await sleep(page, MARK_SETTLE_MS);
+    expect(reads).toBe(0);
+
+    await openConnections(page);
+    await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+    await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
+    expect(reads).toBeGreaterThan(0);
+
+    await openPanel(page, 'prompting');
+    await sleep(page, 700);
+    reads = 0;
+    await typeInComposer(page, 'typing again');
+    await sleep(page, MARK_SETTLE_MS);
+    expect(reads).toBe(0);
+});
+
 test('a profile in the upstream format shows no mark once it has settled', async ({ page }) => {
     await loadApp(page, { profiles: [...PROFILES, CC_UPSTREAM] });
     await openConnections(page);

@@ -9052,7 +9052,12 @@ function buildShell(shellKey) {
         basePanel.ensureReady = async () => {
             activateConnections();
         };
-        basePanel.onActivate = activateConnections;
+        basePanel.onActivate = () => {
+            activateConnections();
+            connectionsPanel.setActive(true);
+        };
+        // SillyBunny: the unsaved-changes mark reads the live settings, so it only reads while this tab is shown.
+        basePanel.onDeactivate = () => connectionsPanel.setActive(false);
         basePanel.connectionsPanel = connectionsPanel;
     } else if (shellKey === 'right') {
         // The toggle row replaces the raw select before any settings pass can turn the select into a drop-down row.

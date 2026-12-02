@@ -190,6 +190,34 @@ describe('offerProfileUpdateUndo', () => {
         expect(emitted[0].args[1]).toBe(profile);
     });
 
+    test('a re-render that throws still lets the restored record be saved and announced, and the error is logged', async () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const profile = makeProfile();
+        const before = updateProfile(profile, { model: 'gpt-5' });
+        const failure = new Error('render failed');
+        const onRestored = jest.fn(() => { throw failure; });
+
+        undoModule.offerProfileUpdateUndo({ profile, before, onRestored });
+        order.length = 0;
+        await pressUndo();
+
+        expect(profile).toEqual(makeProfile());
+        expect(order).toEqual(['save', `emit:${UPDATED}`, 'clear']);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('SillyBunny'), failure);
+    });
+
+    test('a re-render that rejects is handled the same way', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const profile = makeProfile();
+        const before = updateProfile(profile, { model: 'gpt-5' });
+
+        undoModule.offerProfileUpdateUndo({ profile, before, onRestored: jest.fn(async () => { throw new Error('later'); }) });
+        order.length = 0;
+        await pressUndo();
+
+        expect(order).toEqual(['save', `emit:${UPDATED}`, 'clear']);
+    });
+
     test('Undo never emits CONNECTION_PROFILE_LOADED', async () => {
         const profile = makeProfile();
         const before = updateProfile(profile, { model: 'gpt-5' });

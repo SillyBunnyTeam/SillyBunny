@@ -1,5 +1,6 @@
 // Pure model for the connection profile change notice: which profile commands count as applied on a switch,
-// which of those are connection fields vs. overrides, and the labels/copy shown to the user.
+// which of those are connection fields vs. overrides, and the labels/copy shown to the user. It also holds the
+// comparison that tells whether pressing Update would change a profile (`getProfileDirtyCommands`).
 // This module is import-free on purpose so Jest (Node, no jsdom) can load it directly.
 
 /**
@@ -436,8 +437,10 @@ export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, a
         const read = next?.[id];
         if (read === undefined) {
             const guard = STATE_GUARD_BY_COMMAND[id];
-            const switchedOff = guard !== undefined && (saved?.[guard] === 'false' || next?.[guard] === 'false');
-            // Update only deletes a key it read as empty. A key the profile never held (proxy, service tier) stays absent.
+            // A saved state of 'false' makes Update's cleanup delete the guarded key on every read, so its loss is no
+            // change. The state of the read does not count: with no saved state, a switch would turn the setting on.
+            const switchedOff = guard !== undefined && saved?.[guard] === 'false';
+            // A key that neither the record nor the read holds (proxy, service tier) is no change.
             if (!switchedOff && Object.hasOwn(saved, id)) {
                 changed.push(id);
             }

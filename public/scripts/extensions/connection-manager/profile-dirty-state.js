@@ -1,7 +1,6 @@
-// Tracks whether pressing Update would change a setting the selected connection profile applies, for the unsaved-changes
-// mark on the Connections panel. The comparison is pure (`getProfileDirtyCommands` in profile-change-model.js); this
-// module decides when to run it. It runs only while the panel is subscribed, and it reads through the Update handler's
-// own code on a clone, so the read adds no side effect of its own.
+// Decides when to recompute whether pressing Update would change a setting the selected connection profile applies.
+// It computes only while a subscriber exists. The source gives the profile as Update would write it, on a clone, so a
+// read saves nothing.
 
 import { event_types, eventSource } from '../../events.js';
 import { extension_settings } from '../../extensions.js';
@@ -17,10 +16,15 @@ import { getProfileDirtyCommands } from './profile-change-model.js';
  * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
  */
 
-/** @typedef {{ dirty: boolean }} ProfileDirtyState */
+/**
+ * @typedef {object} ProfileDirtyState What a listener is told.
+ * @property {boolean} dirty Whether Update would change the selected profile.
+ * @property {boolean} animate False for the state a subscriber starts with and for the first result of its subscription,
+ * so a state that was already true is shown without a transition.
+ */
 
 const DEBOUNCE_MS = 500;
-// The connect buttons can stay disabled for good behind the proxy confirmation popup, so the wait for them is bounded.
+// A connect button can stay disabled for good while a confirmation popup waits for an answer, so the wait is bounded.
 const BUSY_DEFER_MS = 3000;
 const BUSY_SELECTOR = '.api_button.disabled';
 
@@ -28,8 +32,9 @@ const BUSY_SELECTOR = '.api_button.disabled';
 let source = null;
 /** @type {Set<(state: ProfileDirtyState) => void>} */
 const subscribers = new Set();
-/** @type {ProfileDirtyState} */
-let state = { dirty: false };
+// The state belongs to one profile: a state kept for another profile would stay on screen while a new one is applied.
+/** @type {{ dirty: boolean, profileId: string | null }} */
+let state = { dirty: false, profileId: null };
 /** @type {ReturnType<typeof setTimeout> | null} */
 let timer = null;
 // Counts the restarts of the wait, so a read that started before the latest one is dropped: a newer read follows it.
@@ -37,6 +42,7 @@ let generation = 0;
 /** @type {number | null} */
 let busySince = null;
 let readFailureLogged = false;
+let firstResultPending = false;
 /** @type {(() => void) | null} */
 let unbind = null;
 
@@ -52,18 +58,24 @@ export function registerProfileDirtySource(next) {
 }
 
 /**
- * Subscribes to the state. The listener is called at once with the current state and then on every change. The
- * controller binds its listeners with the first subscriber and removes them with the last.
+ * Subscribes to the state. The listener is called at once with the current state and then on every change. The first
+ * subscriber binds the listeners and starts a read at once, unless the skip rules defer it. The last one to leave
+ * removes the listeners. The state is kept, so a subscriber that comes back starts from what it last saw.
  * @param {(state: ProfileDirtyState) => void} listener Listener
  * @returns {() => void} Unsubscribe
  */
 export function subscribeProfileDirtyState(listener) {
+    const first = subscribers.size === 0;
+    dropStateOfOtherProfile();
     subscribers.add(listener);
-    if (subscribers.size === 1) {
+    if (first) {
         bind();
-        arm();
+        firstResultPending = true;
     }
-    notify(listener);
+    notify(listener, false);
+    if (first) {
+        void recompute();
+    }
     return () => {
         if (subscribers.delete(listener) && subscribers.size === 0) {
             teardown();
@@ -73,10 +85,11 @@ export function subscribeProfileDirtyState(listener) {
 
 /**
  * @param {(state: ProfileDirtyState) => void} listener Listener
+ * @param {boolean} animate Whether the change may transition
  */
-function notify(listener) {
+function notify(listener, animate) {
     try {
-        listener(state);
+        listener({ dirty: state.dirty, animate });
     } catch (error) {
         console.warn('[SillyBunny] A profile dirty state listener failed', error);
     }
@@ -84,19 +97,35 @@ function notify(listener) {
 
 /**
  * @param {boolean} dirty Whether Update would change the profile
+ * @param {string | null} profileId The profile the state is for
+ * @param {boolean} animate Whether the change may transition
  */
-function publish(dirty) {
-    if (state.dirty === dirty) {
-        return;
+function publish(dirty, profileId, animate) {
+    const changed = state.dirty !== dirty;
+    state = { dirty, profileId };
+    if (changed) {
+        for (const listener of [...subscribers]) {
+            notify(listener, animate);
+        }
     }
-    state = { dirty };
-    for (const listener of [...subscribers]) {
-        notify(listener);
+}
+
+/** @returns {string | null} The id of the selected profile, if it has a saved record */
+function getSelectedProfileId() {
+    return getSelectedProfile()?.id ?? null;
+}
+
+/** Turns the state clean when it was computed for a profile other than the selected one. */
+function dropStateOfOtherProfile() {
+    const selectedId = getSelectedProfileId();
+    if (state.profileId !== selectedId) {
+        publish(false, selectedId, true);
     }
 }
 
 /** Restarts the trailing wait, and with it any read that is still in flight. */
 function arm() {
+    dropStateOfOtherProfile();
     generation += 1;
     if (timer !== null) {
         clearTimeout(timer);
@@ -150,7 +179,6 @@ function teardown() {
     generation += 1;
     busySince = null;
     readFailureLogged = false;
-    state = { dirty: false };
 }
 
 /**
@@ -184,9 +212,9 @@ async function recompute() {
         return;
     }
     const token = generation;
+    dropStateOfOtherProfile();
     const profile = getSelectedProfile();
     if (!profile) {
-        publish(false);
         return;
     }
     if (shouldDefer()) {
@@ -199,11 +227,13 @@ async function recompute() {
         if (token !== generation) {
             return;
         }
-        if (getSelectedProfile()?.id !== profile.id || source.getApplySequence() !== sequence) {
+        if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
             arm();
             return;
         }
-        publish(getProfileDirtyCommands(profile, next, source.tables).length > 0);
+        const animate = !firstResultPending;
+        firstResultPending = false;
+        publish(getProfileDirtyCommands(profile, next, source.tables).length > 0, profile.id, animate);
     } catch (error) {
         if (!readFailureLogged) {
             readFailureLogged = true;

@@ -160,10 +160,17 @@ describe('getProfileDirtyCommands', () => {
             expect(dirty(saved, tc({ [`${id}-state`]: 'false' }))).toEqual([]);
         });
 
-        test.each([['sysprompt'], ['instruct']])('a lost %s is not counted when the read says the state is false, only the state is', id => {
+        test.each([['sysprompt'], ['instruct']])('a lost %s is counted when only the read says the state is false, beside the state itself', id => {
             const saved = tc({ [id]: 'Neutral', [`${id}-state`]: 'true' });
             const next = tc({ [`${id}-state`]: 'false' });
-            expect(dirty(saved, next)).toEqual([`${id}-state`]);
+            expect(dirty(saved, next)).toEqual([id, `${id}-state`]);
+        });
+
+        test.each([['sysprompt'], ['instruct']])('a lost %s is counted when the record has no state and the read says the state is false', id => {
+            // A switch with this record turns the setting on, so the live setting being off is a real difference.
+            const saved = tc({ [id]: 'Neutral' });
+            const next = tc({ [`${id}-state`]: 'false' });
+            expect(dirty(saved, next)).toEqual([id]);
         });
 
         test('a lost sysprompt with the state still true is dirty', () => {

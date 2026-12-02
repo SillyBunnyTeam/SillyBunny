@@ -51,7 +51,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-action-menu.js'
 const dirtySubscribers = new Set();
 const subscribeProfileDirtyState = jest.fn(listener => {
     dirtySubscribers.add(listener);
-    listener({ dirty: false });
+    listener({ dirty: false, animate: false });
     return () => dirtySubscribers.delete(listener);
 });
 await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-editor/list-shell.js'), () => ({
@@ -195,6 +195,8 @@ describe('SillyBunny Connections panel', () => {
         expect(tabsSource).toContain('createConnectionsPanel({');
         expect(tabsSource).toContain('import { subscribeProfileDirtyState } from \'./extensions/connection-manager/profile-dirty-state.js\';');
         expect(tabsSource).toMatch(/createConnectionsPanel\(\{[^}]*subscribeProfileDirtyState,/);
+        expect(tabsSource).toContain('connectionsPanel.setActive(true);');
+        expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');
     });
 
@@ -282,10 +284,17 @@ describe('SillyBunny Connections panel', () => {
     });
 
     describe('unsaved-changes mark on the profile row', () => {
-        const setDirty = dirty => { for (const listener of [...dirtySubscribers]) listener({ dirty }); };
+        const setDirty = (dirty, animate = true) => { for (const listener of [...dirtySubscribers]) listener({ dirty, animate }); };
+        const markOf = panel => panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty');
+
+        function mountActive() {
+            const mounted = mountPanel('openai');
+            mounted.panel.setActive(true);
+            return mounted;
+        }
 
         test('sits in the trigger after the value and before the chevron, hidden while clean', () => {
-            const { panel } = mountPanel('openai');
+            const { panel } = mountActive();
             activePanel = panel;
 
             const trigger = panel.column.querySelector('.ds-profile-row .ds-select-row__trigger');
@@ -298,10 +307,49 @@ describe('SillyBunny Connections panel', () => {
             expect(dirtySubscribers.size).toBe(1);
         });
 
-        test('shows while dirty, and the dot adds nothing to the accessibility tree by itself', () => {
+        test('follows the tab: the mark is mounted, and the subscription exists only while the tab is shown', () => {
             const { panel } = mountPanel('openai');
             activePanel = panel;
-            const mark = panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty');
+            expect(markOf(panel)).not.toBeNull();
+            expect(dirtySubscribers.size).toBe(0);
+
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+
+            setDirty(true);
+            panel.setActive(false);
+            expect(dirtySubscribers.size).toBe(0);
+            expect(markOf(panel)).not.toBeNull();
+            expect(markOf(panel).hidden).toBe(false);
+
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('a panel that is told it is shown before its mark exists subscribes when the mark is mounted', () => {
+            buildUpstreamDom();
+            const mainApiSelect = document.getElementById('main_api');
+            const panel = createConnectionsPanel({
+                createElement,
+                getActiveApi: () => mainApiSelect.value,
+                applyPanelApiVisibility: jest.fn(),
+                subscribeProfileDirtyState,
+                deferMount: true,
+            });
+            activePanel = panel;
+            document.getElementById('panel_host').append(panel.column);
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(0);
+            panel.onActivate();
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('shows while dirty, and the dot adds nothing to the accessibility tree by itself', () => {
+            const { panel } = mountActive();
+            activePanel = panel;
+            const mark = markOf(panel);
 
             setDirty(true);
 
@@ -312,8 +360,48 @@ describe('SillyBunny Connections panel', () => {
             expect(mark.hasAttribute('aria-label')).toBe(false);
         });
 
+        describe('transition', () => {
+            let animate;
+
+            beforeEach(() => {
+                animate = jest.fn(() => ({ finished: new Promise(() => {}), cancel: jest.fn() }));
+                HTMLElement.prototype.animate = animate;
+            });
+
+            afterEach(() => {
+                delete HTMLElement.prototype.animate;
+            });
+
+            test('fades in for a change, and not for a state the subscriber starts with', () => {
+                const { panel } = mountActive();
+                activePanel = panel;
+
+                setDirty(true, false);
+                expect(markOf(panel).hidden).toBe(false);
+                expect(animate).not.toHaveBeenCalled();
+
+                setDirty(false, false);
+                expect(markOf(panel).hidden).toBe(true);
+                setDirty(true, true);
+                expect(animate).toHaveBeenCalledTimes(1);
+            });
+
+            test('a state that was already true is shown without a fade when the tab opens again', () => {
+                const { panel } = mountPanel('openai');
+                activePanel = panel;
+                subscribeProfileDirtyState.mockImplementationOnce(listener => {
+                    dirtySubscribers.add(listener);
+                    listener({ dirty: true, animate: false });
+                    return () => dirtySubscribers.delete(listener);
+                });
+                panel.setActive(true);
+                expect(markOf(panel).hidden).toBe(false);
+                expect(animate).not.toHaveBeenCalled();
+            });
+        });
+
         test('the trigger is described by "Unsaved Changes" only while dirty, before the other descriptions', () => {
-            const { panel } = mountPanel('openai');
+            const { panel } = mountActive();
             activePanel = panel;
             const trigger = panel.column.querySelector('.ds-select-row__trigger');
             const describedBy = () => (trigger.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
@@ -332,11 +420,11 @@ describe('SillyBunny Connections panel', () => {
             setDirty(false);
             expect(describedBy()).toEqual(['sb-connection-profile-sets']);
             expect(textOf('sb-connections-profile-dirty-description')).toBe('');
-            expect(panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty').hidden).toBe(true);
+            expect(markOf(panel).hidden).toBe(true);
         });
 
         test('teardown unsubscribes, removes the dot and the description, and leaves the select as it was', () => {
-            const { panel } = mountPanel('openai');
+            const { panel } = mountActive();
             const select = document.getElementById('connection_profiles');
             setDirty(true);
             expect(select.getAttribute('aria-describedby')).toContain('sb-connections-profile-dirty-description');

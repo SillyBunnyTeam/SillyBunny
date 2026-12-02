@@ -73,10 +73,10 @@ function buildMessage(onUndo) {
 
 /**
  * Shows the "Connection profile updated" toast with an Undo button. Undo puts `before` back into the saved profile
- * when the profile is still saved and still holds what the Update wrote, and emits `CONNECTION_PROFILE_UPDATED` only:
- * every UI listener of `CONNECTION_PROFILE_LOADED` also listens to the update event, and the loaded event makes the
- * preset autosave drop pending preset edits. The toast goes when anything else changes or deletes the profile, so its
- * button never acts on a record it did not write.
+ * when the profile is still saved and still holds what the Update wrote, and emits `CONNECTION_PROFILE_UPDATED` only,
+ * because `CONNECTION_PROFILE_LOADED` says that a profile was applied to the live settings and Undo applies nothing.
+ * The toast goes when anything else changes or deletes the profile, so its button never acts on a record it did not
+ * write.
  * @param {object} options Options
  * @param {ProfileRecord} options.profile The saved profile object that the Update changed in place
  * @param {ProfileRecord} options.before The record as it was before the Update
@@ -145,7 +145,12 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
         try {
             const updated = structuredClone(profile);
             restoreProfileRecord(profile, saved);
-            await onRestored?.();
+            // The record is restored in memory by now, so a failed re-render must not keep it from being saved and announced.
+            try {
+                await onRestored?.();
+            } catch (error) {
+                console.error('[SillyBunny] Could not refresh the profile details after Undo', error);
+            }
             await saveSettings();
             await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, updated, profile);
         } finally {
