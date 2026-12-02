@@ -1071,10 +1071,13 @@ async function applyConnectionProfile(profile) {
             }
             if (command === 'model') {
                 // SillyBunny: secret rotation and endpoint updates start async status checks that refresh key-scoped model lists.
-                await waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal });
+                const statusCheckFinished = await waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal });
                 cancelDebounce(saveSettingsDebounced);
                 if (spinner.isAborted()) {
                     throw new Error(PROFILE_APPLICATION_ABORTED);
+                }
+                if (!statusCheckFinished) {
+                    console.warn('Connection Manager: the status check did not finish in time, so /model runs against the model list loaded so far.');
                 }
             }
             try {

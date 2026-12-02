@@ -79,6 +79,7 @@ import { getRegexedString, regex_placement } from './extensions/regex/engine.js'
 import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
+import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
 import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
@@ -6375,8 +6376,8 @@ function getModelOptions(quiet) {
         { id: 'model_cometapi_select', api: 'openai', type: chat_completion_sources.COMETAPI },
         { id: 'model_zai_select', api: 'openai', type: chat_completion_sources.ZAI },
         { id: 'model_workers_ai_select', api: 'openai', type: chat_completion_sources.WORKERS_AI },
-        // SillyBunny: LinkAPI models are group-scoped per key and allow custom bracket-tagged IDs via #linkapi_model_id.
-        { id: 'linkapi_model_id', api: 'openai', type: chat_completion_sources.LINKAPI },
+        // SillyBunny: LinkAPI models are group-scoped per key and allow custom bracket-tagged IDs via #linkapi_model_id, which has no datalist, so the suggestions come from optionsId.
+        { id: 'linkapi_model_id', optionsId: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
         { id: 'model_novel_select', api: 'novel', type: null },
         { id: 'horde_model', api: 'koboldhorde', type: null },
     ];
@@ -6393,7 +6394,8 @@ function getModelOptions(quiet) {
     }
 
     const apiSubType = getSubType();
-    const modelSelectItem = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType)?.id;
+    const modelSelectEntry = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType);
+    const modelSelectItem = modelSelectEntry?.id;
 
     if (!modelSelectItem) {
         !quiet && toastr.info(t`Setting a model for your API is not supported or not implemented yet.`);
@@ -6426,7 +6428,11 @@ function getModelOptions(quiet) {
         return [valueOption];
     };
 
-    const options = getOptions(modelSelectControl).filter(x => x.value).filter(onlyUnique);
+    // SillyBunny: an input without a datalist lists the options of the select named by optionsId.
+    const rawOptions = modelSelectEntry.optionsId && modelSelectControl instanceof HTMLInputElement
+        ? getInputOptionsFromSelect(modelSelectControl, document.getElementById(modelSelectEntry.optionsId))
+        : getOptions(modelSelectControl);
+    const options = rawOptions.filter(x => x.value).filter(onlyUnique);
     return { control: modelSelectControl, options };
 }
 

@@ -4820,11 +4820,12 @@ function saveModelList(data) {
     // LinkAPI - dynamic list only (models are scoped to the active key's group)
     // SillyBunny: rebuild through the search control so #linkapi_other_models stays populated and custom or profile-selected IDs are preserved.
     if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
-        if (model_list.length > 0 && !oai_settings.linkapi_model) {
+        // SillyBunny: a whitespace-only ID is not a saved model.
+        if (model_list.length > 0 && !String(oai_settings.linkapi_model ?? '').trim()) {
             oai_settings.linkapi_model = model_list[0].id;
         }
         refreshModelIdSearchControlsForSource(chat_completion_sources.LINKAPI);
-        if (oai_settings.linkapi_model) {
+        if (String(oai_settings.linkapi_model ?? '').trim()) {
             $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
             $('#linkapi_model_id').val(oai_settings.linkapi_model);
         }

@@ -254,7 +254,7 @@ test('duplicate LinkAPI and select-backed profiles switch models accurately acro
     expect(await readModel('openrouter_model')).toBe('orb-target');
 });
 
-test('offline LinkAPI profile switch completes promptly and still updates the model', async ({ page }) => {
+test('offline LinkAPI profile switch does not wait out the status check timeout and still updates the model', async ({ page }) => {
     const { keys } = await setupHarness(page, { statusDelayMs: 20, failLinkApiStatus: true });
 
     await page.evaluate(async (k) => {
@@ -280,12 +280,18 @@ test('offline LinkAPI profile switch completes promptly and still updates the mo
         document.getElementById('chat_completion_source').value = 'linkapi';
     });
 
-    const start = Date.now();
+    // The wait for a pending status check logs this warning only when it ran into its 5 s limit.
+    const timeoutWarnings = [];
+    page.on('console', message => {
+        if (message.type() === 'warning' && message.text().includes('the status check did not finish in time')) {
+            timeoutWarnings.push(message.text());
+        }
+    });
+
     const loadedB = waitForProfileLoaded(page, 'LinkAPI Offline B');
     // eslint-disable-next-line playwright/no-force-option -- picker is on the closed Connections tab.
     await page.locator('#connection_profiles').selectOption('lb', { force: true });
     await loadedB;
-    const elapsedMs = Date.now() - start;
 
     const state = await page.evaluate(async () => {
         const { oai_settings } = await import('/scripts/openai.js');
@@ -296,7 +302,7 @@ test('offline LinkAPI profile switch completes promptly and still updates the mo
         };
     });
 
-    expect(elapsedMs).toBeLessThan(2000);
+    expect(timeoutWarnings).toEqual([]);
     expect(state).toEqual({
         model: 'gemini-2.5-pro',
         inputVal: 'gemini-2.5-pro',

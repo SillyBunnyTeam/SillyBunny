@@ -123,41 +123,96 @@ describe('the connection reflection', () => {
         expect(getRoot).toHaveBeenCalled();
     });
 
-    test('waitForIdle resolves immediately when idle, waits for setPending(false), and stops on abort or timeout', async () => {
-        const root = document.createElement('div');
-        const reflection = createConnectionReflection(() => root);
+    test('waitForIdle resolves true when idle and true when the pending check ends', async () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
 
         expect(reflection.isPending()).toBe(false);
-        await expect(reflection.waitForIdle({ timeoutMs: 500 })).resolves.toBeUndefined();
+        await expect(reflection.waitForIdle({ timeoutMs: 500 })).resolves.toBe(true);
 
         reflection.setPending(true);
         expect(reflection.isPending()).toBe(true);
         let settled = false;
-        const waiting = reflection.waitForIdle({ timeoutMs: 5000 }).then(() => {
+        const waiting = reflection.waitForIdle({ timeoutMs: 5000 }).then(result => {
             settled = true;
+            return result;
         });
         await Promise.resolve();
         expect(settled).toBe(false);
 
         reflection.setPending(false);
-        await waiting;
-        expect(settled).toBe(true);
+        await expect(waiting).resolves.toBe(true);
         expect(reflection.isPending()).toBe(false);
+    });
 
+    test('waitForIdle resolves false when the signal aborts, before or during the wait', async () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
         reflection.setPending(true);
-        const controller = new AbortController();
-        let abortedWaitSettled = false;
-        const abortedWait = reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal }).then(() => {
-            abortedWaitSettled = true;
-        });
-        await Promise.resolve();
-        expect(abortedWaitSettled).toBe(false);
-        controller.abort();
-        await abortedWait;
-        expect(abortedWaitSettled).toBe(true);
 
-        await expect(reflection.waitForIdle({ timeoutMs: 10 })).resolves.toBeUndefined();
+        const controller = new AbortController();
+        const abortedWait = reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal });
+        controller.abort();
+        await expect(abortedWait).resolves.toBe(false);
+
+        await expect(reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal })).resolves.toBe(false);
         reflection.setPending(false);
+    });
+
+    test('waitForIdle resolves false when the timeout passes first', async () => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+
+            const waiting = reflection.waitForIdle({ timeoutMs: 100 });
+            await jest.advanceTimersByTimeAsync(100);
+
+            await expect(waiting).resolves.toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each([
+        ['NaN', Number.NaN],
+        ['zero', 0],
+        ['a negative number', -1],
+        ['Infinity', Number.POSITIVE_INFINITY],
+        ['a string', '100'],
+    ])('waitForIdle with %s as the timeout uses the default limit instead of waiting forever', async (_label, timeoutMs) => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+
+            const waiting = reflection.waitForIdle({ timeoutMs });
+            await jest.advanceTimersByTimeAsync(4999);
+            let settled = false;
+            void waiting.then(() => {
+                settled = true;
+            });
+            await Promise.resolve();
+            expect(settled).toBe(false);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await expect(waiting).resolves.toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a finished wait leaves no timer behind', async () => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+            const waiting = reflection.waitForIdle({ timeoutMs: 5000 });
+            reflection.setPending(false);
+            await expect(waiting).resolves.toBe(true);
+
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
 
