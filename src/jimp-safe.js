@@ -1,7 +1,7 @@
 import { ResizeStrategy } from '@jimp/plugin-resize';
 
-// Cap cover targets and intermediate resizes at ~128 MiB RGBA so extreme aspect ratios or hostile crop
-// requests cannot force multi-gigabyte allocations before the final crop.
+// Cap intermediate resizes, and targets that enlarge the source, at ~128 MiB RGBA so extreme aspect ratios
+// or hostile crop requests cannot force multi-gigabyte allocations before the final crop.
 export const MAX_SAFE_COVER_DIMENSION = 8192;
 export const MAX_SAFE_COVER_PIXELS = 33_554_432;
 
@@ -13,7 +13,7 @@ function exceedsSafeCoverBounds(width, height) {
     );
 }
 
-function assertValidTargetDimensions(w, h) {
+function assertValidTargetDimensions(w, h, sourceWidth, sourceHeight) {
     if (typeof w !== 'number' || typeof h !== 'number' || !Number.isFinite(w) || !Number.isFinite(h)) {
         throw new RangeError('safeCover target dimensions must be finite numbers');
     }
@@ -24,7 +24,10 @@ function assertValidTargetDimensions(w, h) {
         throw new RangeError(`safeCover target dimensions (${targetWidth}x${targetHeight}) must be positive`);
     }
 
-    if (exceedsSafeCoverBounds(targetWidth, targetHeight)) {
+    // A target inside the decoded source allocates no more than the source already holds, so only an
+    // enlarging target needs the cap.
+    const enlargesSource = targetWidth > sourceWidth || targetHeight > sourceHeight;
+    if (enlargesSource && exceedsSafeCoverBounds(targetWidth, targetHeight)) {
         throw new RangeError(
             `safeCover target dimensions (${targetWidth}x${targetHeight}) exceed limit (${MAX_SAFE_COVER_DIMENSION}px max side, ${MAX_SAFE_COVER_PIXELS} max pixels)`,
         );
@@ -113,9 +116,13 @@ export function safeCrop(image, options = {}) {
 export function safeCover(image, { w, h, mode = ResizeStrategy.BILINEAR, withoutEnlargement = false }) {
     assertJimpLikeImage(image);
 
-    const { targetWidth, targetHeight } = assertValidTargetDimensions(w, h);
     const sourceWidth = Math.max(1, image.bitmap.width);
     const sourceHeight = Math.max(1, image.bitmap.height);
+    const { targetWidth, targetHeight } = assertValidTargetDimensions(w, h, sourceWidth, sourceHeight);
+    if (targetWidth === image.bitmap.width && targetHeight === image.bitmap.height) {
+        return image;
+    }
+
     const rawScale = targetWidth / targetHeight > sourceWidth / sourceHeight
         ? targetWidth / sourceWidth
         : targetHeight / sourceHeight;

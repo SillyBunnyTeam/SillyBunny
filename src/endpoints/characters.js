@@ -371,7 +371,7 @@ async function mergeCharacterUpdate(avatarPath, avatar, updateData, request, sho
  */
 
 // SillyBunny: Jimp and its WASM codecs load only when cropping or writing an avatar image, not at server boot.
-/** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime, safeCrop: typeof import('../jimp-safe.js').safeCrop, safeCover: typeof import('../jimp-safe.js').safeCover, MAX_SAFE_COVER_DIMENSION: number, MAX_SAFE_COVER_PIXELS: number}>|null} */
+/** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime, safeCrop: typeof import('../jimp-safe.js').safeCrop, safeCover: typeof import('../jimp-safe.js').safeCover}>|null} */
 let characterJimpPromise = null;
 function loadCharacterJimp() {
     characterJimpPromise ??= (async () => {
@@ -382,8 +382,6 @@ function loadCharacterJimp() {
             JimpMime: jimp.JimpMime,
             safeCrop: safe.safeCrop,
             safeCover: safe.safeCover,
-            MAX_SAFE_COVER_DIMENSION: safe.MAX_SAFE_COVER_DIMENSION,
-            MAX_SAFE_COVER_PIXELS: safe.MAX_SAFE_COVER_PIXELS,
         };
     })().catch((error) => {
         characterJimpPromise = null;
@@ -400,7 +398,7 @@ function loadCharacterJimp() {
  * @returns {Promise<Buffer>} Processed image buffer
  */
 export async function applyAvatarCropResize(jimp, crop) {
-    const { Jimp, JimpMime, safeCrop, safeCover, MAX_SAFE_COVER_DIMENSION, MAX_SAFE_COVER_PIXELS } = await loadCharacterJimp();
+    const { Jimp, JimpMime, safeCrop, safeCover } = await loadCharacterJimp();
     if (!(jimp instanceof Jimp)) {
         throw new TypeError('Expected a Jimp instance');
     }
@@ -408,7 +406,7 @@ export async function applyAvatarCropResize(jimp, crop) {
     const image = /** @type {InstanceType<typeof Jimp>} */ (jimp);
     let finalWidth = image.bitmap.width, finalHeight = image.bitmap.height;
 
-    // SillyBunny: bound crop dimensions and clamp unresized output to the cropped bitmap to prevent oversized allocations and unintended upscaling.
+    // SillyBunny: bound crop values to finite positive numbers and clamp unresized output to the cropped bitmap to prevent unintended upscaling.
     if (crop !== null && typeof crop === 'object' && [crop.x, crop.y, crop.width, crop.height].every(value => typeof value === 'number')) {
         if (![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite)) {
             throw new RangeError('Avatar crop parameters must be finite numbers');
@@ -417,13 +415,6 @@ export async function applyAvatarCropResize(jimp, crop) {
         const cropHeight = Math.round(crop.height);
         if (cropWidth < 1 || cropHeight < 1) {
             throw new RangeError(`Avatar crop dimensions (${cropWidth}x${cropHeight}) must be positive`);
-        }
-        if (
-            cropWidth > MAX_SAFE_COVER_DIMENSION
-            || cropHeight > MAX_SAFE_COVER_DIMENSION
-            || cropWidth * cropHeight > MAX_SAFE_COVER_PIXELS
-        ) {
-            throw new RangeError(`Avatar crop dimensions (${cropWidth}x${cropHeight}) exceed safe limits`);
         }
 
         safeCrop(image, { x: crop.x, y: crop.y, w: cropWidth, h: cropHeight });

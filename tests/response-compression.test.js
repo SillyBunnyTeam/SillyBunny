@@ -3,7 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { Transform } from 'node:stream';
-import { gunzipSync, zstdDecompressSync } from 'node:zlib';
+import zlib from 'node:zlib';
 
 import getResponseCompressionMiddleware, {
     createZstdResponseMiddleware,
@@ -145,7 +145,7 @@ describe('response compression middleware', () => {
                 'Accept-Encoding': 'gzip',
                 'X-Forwarded-For': '203.0.113.10',
             });
-            const decodedBody = gunzipSync(response.body);
+            const decodedBody = zlib.gunzipSync(response.body);
 
             expect(response.statusCode).toBe(200);
             expect(response.headers['content-encoding']).toBe('gzip');
@@ -268,7 +268,11 @@ describe('resolveStaticRequest', () => {
     });
 });
 
-describe('zstd compression error handling', () => {
+// zstd arrived in Node.js 22.15, while the engine floor is 22.13, so the zstd cases skip where it is missing.
+const hasZstd = typeof zlib.zstdDecompressSync === 'function' && typeof zlib.createZstdCompress === 'function';
+const describeWithZstd = hasZstd ? describe : describe.skip;
+
+describeWithZstd('zstd compression error handling', () => {
     const PAYLOAD = JSON.stringify(LARGE_JSON);
     const ZSTD_HEADERS = { 'Accept-Encoding': 'zstd;q=1, gzip;q=0.5' };
     const noopFallback = (_request, _response, next) => next();
@@ -574,13 +578,13 @@ describe('zstd compression error handling', () => {
             const single = await getRawResponse(`${baseUrl}/single-shot-double-end`, ZSTD_HEADERS);
             expect(single.statusCode).toBe(200);
             expect(single.headers['content-encoding']).toBe('zstd');
-            expect(zstdDecompressSync(single.body).toString('utf8')).toBe(PAYLOAD);
+            expect(zlib.zstdDecompressSync(single.body).toString('utf8')).toBe(PAYLOAD);
             expect(singleLate).toEqual({ writeResult: false, writeCb: true, endCb: true });
 
             const streamed = await getRawResponse(`${baseUrl}/stream-double-end`, ZSTD_HEADERS);
             expect(streamed.statusCode).toBe(200);
             expect(streamed.headers['content-encoding']).toBe('zstd');
-            expect(zstdDecompressSync(streamed.body).toString('utf8')).toBe(PAYLOAD);
+            expect(zlib.zstdDecompressSync(streamed.body).toString('utf8')).toBe(PAYLOAD);
             expect(streamLate).toEqual({ writeResult: false, writeCb: true, endCb: true });
         });
 
