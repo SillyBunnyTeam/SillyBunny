@@ -1128,7 +1128,7 @@ export function createZstdResponseMiddleware(fallbackMiddleware, {
             if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
                 const cb = typeof encoding === 'function' ? encoding : callback;
                 if (typeof cb === 'function') {
-                    cb();
+                    cb(null);
                 }
                 return false;
             }
@@ -1144,7 +1144,7 @@ export function createZstdResponseMiddleware(fallbackMiddleware, {
             if (!bufferedChunks) {
                 const cb = typeof encoding === 'function' ? encoding : callback;
                 if (typeof cb === 'function') {
-                    cb();
+                    cb(null);
                 }
                 return false;
             }
@@ -1272,7 +1272,8 @@ export function createZstdResponseMiddleware(fallbackMiddleware, {
                     }
                     response.removeHeader('Content-Encoding');
                     response.removeHeader('Content-Length');
-                    origEnd.call(this, combined, actualCallback);
+                    // The cast avoids TypeScript's pick of the (chunk, encoding, callback) overload for `.call`.
+                    /** @type {Function} */ (origEnd).call(this, combined, actualCallback);
                 });
             return this;
         };

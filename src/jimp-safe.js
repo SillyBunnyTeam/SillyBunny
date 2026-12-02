@@ -1,5 +1,7 @@
 import { ResizeStrategy } from '@jimp/plugin-resize';
 
+/** @typedef {InstanceType<typeof import('./jimp.js').Jimp>} JimpImage */
+
 // Cap intermediate resizes, and targets that enlarge the source, at ~128 MiB RGBA so extreme aspect ratios
 // or hostile crop requests cannot force multi-gigabyte allocations before the final crop.
 export const MAX_SAFE_COVER_DIMENSION = 8192;
@@ -80,9 +82,9 @@ function ensureBitmapBuffer(image) {
 /**
  * Bun currently throws inside Buffer.writeUInt32BE(), which breaks Jimp's crop/cover plugins.
  * Copy rows directly so image processing stays stable on Bun.
- * @param {import('./jimp.js').Jimp} image
+ * @param {JimpImage} image
  * @param {{x?: number, y?: number, w?: number, h?: number}} options
- * @returns {import('./jimp.js').Jimp}
+ * @returns {JimpImage}
  */
 export function safeCrop(image, options = {}) {
     assertJimpLikeImage(image);
@@ -109,9 +111,9 @@ export function safeCrop(image, options = {}) {
  * Mirrors Jimp's cover behavior without relying on the broken crop plugin.
  * A source smaller than the box is enlarged unless `withoutEnlargement` is set. Avatar
  * crops rely on the enlargement to reach their fixed output size; thumbnails opt out.
- * @param {import('./jimp.js').Jimp} image
+ * @param {JimpImage} image
  * @param {{w: number, h: number, mode?: ResizeStrategy, withoutEnlargement?: boolean}} options
- * @returns {import('./jimp.js').Jimp}
+ * @returns {JimpImage}
  */
 export function safeCover(image, { w, h, mode = ResizeStrategy.BILINEAR, withoutEnlargement = false }) {
     assertJimpLikeImage(image);
