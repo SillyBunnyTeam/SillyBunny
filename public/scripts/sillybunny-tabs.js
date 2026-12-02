@@ -9056,7 +9056,7 @@ function buildShell(shellKey) {
             activateConnections();
             connectionsPanel.setActive(true);
         };
-        // SillyBunny: the unsaved-changes mark reads the live settings, so it only reads while this tab is shown.
+        // The unsaved-changes mark reads the live settings, so it only reads while this tab is shown.
         basePanel.onDeactivate = () => connectionsPanel.setActive(false);
         basePanel.connectionsPanel = connectionsPanel;
     } else if (shellKey === 'right') {
