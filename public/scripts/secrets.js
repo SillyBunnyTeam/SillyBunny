@@ -1,4 +1,4 @@
-import { DOMPurify, moment, sha256 } from '../lib.js';
+import { moment, sha256 } from '../lib.js';
 import { event_types, eventSource, getRequestHeaders, saveSettings } from '../script.js';
 import { t } from './i18n.js';
 import { chat_completion_sources } from './openai.js';
@@ -16,10 +16,8 @@ import { textgen_types } from './textgen-settings.js';
 import { getCurrentUserHandle } from './user.js';
 import { copyText, isTrueBoolean, uuidv4 } from './utils.js';
 import { accountStorage } from './util/AccountStorage.js';
-// SillyBunny: keep Add Secret's upstream input identity inside shared entry rows.
-import { utilityFormOptions } from './sillybunny-editor/adapters/utility-dialogs.js';
-// SillyBunny: the shared status page draws the empty key list.
-import { createStatusPage } from './sillybunny-editor/status-page.js';
+// SillyBunny: lazy-load the secrets UI adapter so startup and non-DOM unit tests stay free of UI-only imports.
+const loadSecretKeyManagerAdapter = () => import('./sillybunny-editor/adapters/secret-key-manager-dialog.js');
 
 export const SECRET_KEYS = {
     HORDE: 'api_key_horde',
@@ -331,17 +329,16 @@ async function viewSecrets() {
     }
 
     const data = await response.json();
-    const table = document.createElement('table');
-    table.classList.add('responsiveTable');
-    $(table).append('<thead><th>Key</th><th>Value</th></thead>');
-
-    for (const [key, value] of Object.entries(data)) {
-        $(table).append(`<tr><td>${DOMPurify.sanitize(key)}</td><td>${DOMPurify.sanitize(value)}</td></tr>`);
-    }
-
-    // SillyBunny: exposed values stay inside the shared Window body and are never written elsewhere.
-    const title = document.querySelector('#viewSecrets span')?.textContent.trim();
-    await callGenericPopup(table.outerHTML, POPUP_TYPE.TEXT, '', { tier: 'window', title, wide: true, large: true, allowVerticalScrolling: true });
+    // SillyBunny: present exposed secrets as boxed property rows with Copy actions and live Search without logging or persisting values.
+    const { buildSecretsViewer, loadSecretKeyManagerStyles } = await loadSecretKeyManagerAdapter();
+    await loadSecretKeyManagerStyles();
+    const viewer = buildSecretsViewer(data, FRIENDLY_NAMES, {
+        onCopy: async value => {
+            await copyText(value);
+            toastr.info(t`Secret value copied to clipboard.`);
+        },
+    });
+    await callGenericPopup(viewer.element, POPUP_TYPE.TEXT, '', viewer.dialogOptions(t`View Hidden API Keys`));
 }
 
 /**
@@ -670,19 +667,26 @@ function updateInputDataLists() {
  */
 async function openKeyManagerDialog(key) {
     const name = FRIENDLY_NAMES[key] || key;
-    const template = $(await renderTemplateAsync('secretKeyManager', { name, key }));
+    // SillyBunny: load the deferred secrets manager adapter and stylesheets before presenting the Window.
+    const [{ adaptAddSecretOptions, adaptRenameSecretOptions, createSecretKeyManagerAdapter, loadSecretKeyManagerStyles }, templateMarkup] = await Promise.all([
+        loadSecretKeyManagerAdapter(),
+        renderTemplateAsync('secretKeyManager', { name, key }),
+    ]);
+    await loadSecretKeyManagerStyles();
+    const template = $(templateMarkup);
+    // SillyBunny: adapt the upstream key manager markup to the shared Libadwaita Window, boxed list, and action menu patterns.
+    const adapter = createSecretKeyManagerAdapter(template, { key, name });
     template.find('button[data-action="add-secret"]').on('click', async function () {
         let label = '';
         let result = POPUP_RESULT.CANCELLED;
-        // SillyBunny: preserve the source textarea and collection without mirroring its value.
-        const dialogOptions = utilityFormOptions({ mainLabel: t`Secret value (can be empty):`, clearContent: true });
-        // SillyBunny: Add Secret holds two fields, so it is a Dialog (a page of the key-manager Window), not an Alert.
-        const value = await Popup.show.input(t`Add Secret`, t`Secret value (can be empty):`, '', {
+        // SillyBunny: Add Secret holds two floating entry rows (masked value + optional label) in a pushed Dialog page with Header Capitalisation labels.
+        const dialogOptions = adaptAddSecretOptions({ mainLabel: t`Secret Value (Can Be Empty)` });
+        const value = await Popup.show.input(t`Add Secret`, t`Secret Value (Can Be Empty)`, '', {
             ...dialogOptions,
             customInputs: [{
                 id: 'newSecretLabel',
                 type: 'text',
-                label: t`Label (optional):`,
+                label: t`Label (Optional)`,
             }],
             onClose: popup => {
                 // SillyBunny: clean up adopted rows without changing the secret result path.
@@ -708,20 +712,14 @@ async function openKeyManagerDialog(key) {
     });
 
     await renderSecretsList();
-    // SillyBunny: the key manager is a Window with Alerts for Add and Rename.
-    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { tier: 'window', title: name, wide: true, large: true, onOpen: scrollToActive });
+    // SillyBunny: present the key manager as a Libadwaita Window with header Search/Add actions and boxed rows.
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', adapter.dialogOptions());
 
     async function renderSecretsList() {
         const secrets = secret_state[key] ?? [];
         const list = template.find('.secretKeyManagerList');
-        const previousScrollTop = list.scrollTop();
-
-        const emptyMessage = template.find('.secretKeyManagerListEmpty');
-        // SillyBunny: the empty list is the shared status page in place of a line of text.
-        if (!emptyMessage.children('.sb-status-page').length) {
-            emptyMessage.empty().append(createStatusPage({ state: 'empty', title: t`No Secrets Saved`, compact: true }).element);
-        }
-        emptyMessage.toggle(secrets.length === 0);
+        const scroller = template.closest('.popup-content');
+        const previousScrollTop = scroller.length ? scroller.scrollTop() : list.scrollTop();
 
         const itemBlocks = [];
         for (const secret of secrets) {
@@ -744,8 +742,8 @@ async function openKeyManagerDialog(key) {
                 toastr.info(t`Secret value copied to clipboard.`);
             });
             itemTemplate.find('button[data-action="rename-secret"]').on('click', async function () {
-                // SillyBunny: Rename Secret is an Alert above the key-manager Window, not another page.
-                const label = await Popup.show.input(t`Rename Secret`, t`Enter new label for the secret:`, secret?.label || getLabel(), { tier: 'alert' });
+                // SillyBunny: Rename Secret is a labelled floating entry Alert above the key-manager Window.
+                const label = await Popup.show.input(t`Rename Secret`, t`Enter new label for the secret:`, secret?.label || getLabel(), adaptRenameSecretOptions());
                 if (!label) {
                     return;
                 }
@@ -761,19 +759,15 @@ async function openKeyManagerDialog(key) {
                 await deleteSecret(key, secret.id);
                 await renderSecretsList();
             });
+            // SillyBunny: reshape each rendered row into a boxed entity row with Active chip, Copy, and overflow menu.
+            adapter.decorateRow(itemTemplate, secret);
             itemBlocks.push(itemTemplate);
         }
 
-        list.empty().append(itemBlocks).scrollTop(previousScrollTop);
-    }
-
-    function scrollToActive() {
-        const list = template.find('.secretKeyManagerList');
-        const activeKey = list.find('.active');
-        if (activeKey.length > 0) {
-            const activeKeyScrollTop = activeKey.position().top + list.scrollTop() - list.height() / 2;
-            list.scrollTop(activeKeyScrollTop);
-        }
+        list.empty().append(itemBlocks);
+        if (scroller.length) scroller.scrollTop(previousScrollTop);
+        else list.scrollTop(previousScrollTop);
+        adapter.onRendered(secrets);
     }
 }
 

@@ -271,20 +271,20 @@ export const surfaces = [
                 },
             })),
         ],
-        sources: [`${SCRIPTS}/secrets.js`],
+        sources: [`${SCRIPTS}/secrets.js`, `${ADAPTERS}/secret-key-manager-dialog.js`],
     }),
     windowEntry({
         id: 'secrets-view',
-        title: 'Secrets view (a table of the stored API keys and their values, from the API connection panel)',
-        ready: [within(WINDOW_FRAME, 'table.responsiveTable'), within(WINDOW_FRAME, 'table.responsiveTable tr')],
+        title: 'Secrets view (boxed property rows of stored API keys and their values, from the API connection panel)',
+        ready: [within(WINDOW_FRAME, '.sb-secrets-view-list'), within(WINDOW_FRAME, '.sb-secrets-view-row')],
         async open(page) {
             await closeDialogs(page);
             await stubSecrets(page);
             await clickIn(page, '#viewSecrets');
             await settleFrame(page, WINDOW_FRAME);
-            await page.locator(within(WINDOW_FRAME, 'table.responsiveTable tr')).first().waitFor({ state: 'visible' });
+            await page.locator(within(WINDOW_FRAME, '.sb-secrets-view-row')).first().waitFor({ state: 'visible' });
         },
-        sources: [`${SCRIPTS}/secrets.js`],
+        sources: [`${SCRIPTS}/secrets.js`, `${ADAPTERS}/secret-key-manager-dialog.js`],
     }),
     ...[
         ['regex-editor', 'Regex script editor (find, replace and the places the script runs)', 'open_regex_editor', '.regex_editor'],
