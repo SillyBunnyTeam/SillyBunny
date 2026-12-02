@@ -54,11 +54,9 @@ describe('release pipeline workflows', () => {
             const checkout = job.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@'));
             expect(checkout).toBeDefined();
             expect(checkout.with?.ref).toBe('${{ github.sha }}');
+            // No job pushes with the checkout's token, so none of them leaves it in .git/config for later steps to read.
+            expect(checkout.with?.['persist-credentials']).toBe(false);
         }
-        const buildCheckout = buildAssets.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@'));
-        expect(buildCheckout.with?.['persist-credentials']).toBe(false);
-        const draftCheckout = draftRelease.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@'));
-        expect(draftCheckout.with?.['persist-credentials']).toBe(false);
 
         const buildRuns = buildAssets.steps.map(step => step.run || '').join('\n');
         expect(buildRuns).toContain('npm ci --ignore-scripts');
