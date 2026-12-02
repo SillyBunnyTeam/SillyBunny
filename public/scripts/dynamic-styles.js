@@ -57,7 +57,7 @@ function findStylesheetLink(absoluteHref, id = '') {
         .find(link => link instanceof HTMLLinkElement && matchesLinkHref(link, absoluteHref)) ?? null;
 }
 
-function waitForStylesheetLink(link, media = 'all') {
+function waitForStylesheetLink(link) {
     return new Promise((resolve, reject) => {
         const cleanup = () => {
             link.removeEventListener('load', loaded);
@@ -67,9 +67,6 @@ function waitForStylesheetLink(link, media = 'all') {
             // SillyBunny: share settled readiness across deferred activation and late subscribers
             link.dataset.sbStyleState = 'loaded';
             link.dataset.loaded = 'true';
-            if (link.media === 'print') {
-                link.media = media;
-            }
             cleanup();
             resolve(link);
         };
@@ -103,13 +100,20 @@ function isStylesheetLoaded(link) {
 }
 
 /**
- * Loads a stylesheet without making it part of the parser-blocking path.
- * The stylesheet uses a media swap so it can load without blocking first render.
+ * Loads a stylesheet from script, so it is never part of the parser-blocking path. The promise resolves on the link's
+ * `load` event, when the sheet's rules apply.
+ *
+ * SillyBunny: the link carries its final `media` from the first request and is never switched afterwards. WebKit restarts
+ * the load of a `<link>` whose `media` attribute changes (`HTMLLinkElement::attributeChanged` calls `process()`), so a link
+ * that went from `print` to `all` at its `load` event had not applied when this promise resolved, and a caller that
+ * measured the page then measured it unstyled. Only a parser-inserted sheet blocks rendering, so the `print` start never
+ * bought non-blocking for a script-inserted link. It did make Chromium fetch the sheet at its lowest priority, which a
+ * sheet that is loaded on demand does not want.
  *
  * @param {string} href Stylesheet URL
  * @param {object} [options] Optional configuration
  * @param {string} [options.id] Link element id
- * @param {string} [options.media='all'] Final media query
+ * @param {string} [options.media='all'] Media query of the link
  * @returns {Promise<HTMLLinkElement>}
  */
 export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
@@ -137,12 +141,13 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
                 existing.setAttribute('href', targetHref);
             }
             existing.dataset.sbStyleActivated = 'true';
-            existing.media = 'print';
-            const loading = waitForStylesheetLink(existing, media);
+            // SillyBunny: media is set before rel, because the first request starts at the rel change and a later media change restarts it in WebKit.
+            existing.media = media;
+            const loading = waitForStylesheetLink(existing);
             existing.rel = 'stylesheet';
             return loading;
         }
-        return waitForStylesheetLink(existing, media);
+        return waitForStylesheetLink(existing);
     }
 
     if (asyncStylesheetPromises.has(absoluteHref)) {
@@ -161,7 +166,6 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
             settled = true;
             stylesheet.dataset.sbStyleState = 'loaded';
             stylesheet.dataset.loaded = 'true';
-            stylesheet.media = media;
             resolve(stylesheet);
         };
 
@@ -170,10 +174,10 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
         }
 
         stylesheet.dataset.sbStyleState = 'loading';
+        stylesheet.media = media;
         stylesheet.rel = 'stylesheet';
         stylesheet.type = 'text/css';
         stylesheet.href = href;
-        stylesheet.media = 'print';
         stylesheet.onload = finish;
         stylesheet.onerror = error => {
             if (settled) return;
