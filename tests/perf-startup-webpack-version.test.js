@@ -718,8 +718,11 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             env: { NODE_COMPILE_CACHE: customCacheDir },
             versions: { node: '24.0.0' },
             repoDir,
+            warn: jest.fn(),
         });
-        expect(customDir).toBe(customCacheDir);
+        // Windows never uses a folder from the environment, so the same call falls back to the default there.
+        const expectedCustomDir = process.platform === 'win32' ? defaultDir : customCacheDir;
+        expect(customDir).toBe(expectedCustomDir);
 
         expect(enableNodeCompileCache({
             moduleApi: mockModule,
@@ -739,7 +742,7 @@ describe('Node V8 compile cache and launcher hygiene', () => {
 
         expect(calls).toEqual([
             ['enable', path.join(repoDir, 'node_modules', '.cache', 'sillybunny-v8')],
-            ['enable', customCacheDir],
+            ['enable', expectedCustomDir],
             ['flush'],
         ]);
 
@@ -776,6 +779,7 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             env: { NODE_COMPILE_CACHE: path.join(tempRoot, 'requested-v8') },
             versions,
             repoDir,
+            warn: jest.fn(),
         })).toBe('/var/cache/active-v8');
         expect(enableNodeCompileCache({
             moduleApi: moduleReturning(undefined),
@@ -792,7 +796,7 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             const cacheRoot = path.join(tempRoot, 'cache');
             const script = [
                 `const { enableNodeCompileCache } = await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, 'src', 'node-compile-cache.js')).href)});`,
-                `console.log(JSON.stringify(enableNodeCompileCache({ env: { NODE_COMPILE_CACHE: ${JSON.stringify(cacheRoot)} }, repoDir: ${JSON.stringify(path.join(tempRoot, 'repo'))} })));`,
+                `console.log(JSON.stringify(enableNodeCompileCache({ env: { NODE_COMPILE_CACHE: ${JSON.stringify(cacheRoot)} }, repoDir: ${JSON.stringify(path.join(tempRoot, 'repo'))}, warn: () => {} })));`,
             ].join('\n');
             const run = (extraEnv) => {
                 const env = { ...process.env, ...extraEnv };
@@ -804,7 +808,11 @@ describe('Node V8 compile cache and launcher hygiene', () => {
                 return JSON.parse(raw.split(/\r?\n/).pop());
             };
 
-            expect(run({})).toBe(cacheRoot);
+            // Windows never uses a folder from the environment, so it reports the default folder instead.
+            const expectedRoot = process.platform === 'win32'
+                ? path.join(tempRoot, 'repo', 'node_modules', '.cache', 'sillybunny-v8')
+                : cacheRoot;
+            expect(run({})).toBe(expectedRoot);
             // Node.js answers a disabled cache with a DISABLED status, not with an exception.
             expect(run({ NODE_DISABLE_COMPILE_CACHE: '1' })).toBeNull();
         } finally {
@@ -968,17 +976,66 @@ describe('Node V8 compile cache and launcher hygiene', () => {
             });
         });
 
-        test('skips the ownership and mode check on Windows', () => {
-            const external = path.join(tempDir, 'external');
-            fs.mkdirSync(external, { recursive: true });
-            if (process.platform !== 'win32') {
-                fs.chmodSync(external, 0o777);
-            }
-            const moduleApi = enabledModule();
-            const warn = jest.fn();
+        describe('on Windows', () => {
+            const winOptions = () => ({ moduleApi: enabledModule(), versions, repoDir, platform: 'win32', warn: jest.fn() });
 
-            expect(enableNodeCompileCache({ moduleApi, env: { NODE_COMPILE_CACHE: external }, versions, repoDir, warn, platform: 'win32' })).toBe(external);
-            expect(warn).not.toHaveBeenCalled();
+            test('uses the default folder without any check, and creates nothing itself', () => {
+                const options = winOptions();
+                const env = {};
+
+                expect(enableNodeCompileCache({ ...options, env })).toBe(defaultCacheDir);
+                expect(options.moduleApi.asked).toEqual([defaultCacheDir]);
+                expect(options.warn).not.toHaveBeenCalled();
+                expect(env).toEqual({});
+                expect(fs.existsSync(defaultCacheDir)).toBe(false);
+            });
+
+            test('accepts the default folder from the environment, also in another letter case', () => {
+                const options = winOptions();
+                const env = { NODE_COMPILE_CACHE: defaultCacheDir.toUpperCase() };
+
+                expect(enableNodeCompileCache({ ...options, env })).toBe(defaultCacheDir.toUpperCase());
+                expect(options.warn).not.toHaveBeenCalled();
+                expect(env.NODE_COMPILE_CACHE).toBe(defaultCacheDir.toUpperCase());
+            });
+
+            test('ignores an external directory with one warning, uses the default and corrects the environment', () => {
+                const external = path.join(tempDir, 'external');
+                fs.mkdirSync(external, { mode: 0o755 });
+                const options = winOptions();
+                const env = { NODE_COMPILE_CACHE: external };
+
+                expect(enableNodeCompileCache({ ...options, env })).toBe(defaultCacheDir);
+                expect(options.moduleApi.asked).toEqual([defaultCacheDir]);
+                expect(env.NODE_COMPILE_CACHE).toBe(defaultCacheDir);
+                expect(options.warn).toHaveBeenCalledTimes(1);
+                expect(options.warn.mock.calls[0][0]).toContain(external);
+                expect(options.warn.mock.calls[0][0]).toContain(defaultCacheDir);
+                expect(fs.readdirSync(external)).toEqual([]);
+            });
+
+            test('does not create a missing external directory', () => {
+                const external = path.join(tempDir, 'made', 'by', 'the-wrapper');
+                const options = winOptions();
+
+                expect(enableNodeCompileCache({ ...options, env: { NODE_COMPILE_CACHE: external } })).toBe(defaultCacheDir);
+                expect(fs.existsSync(path.join(tempDir, 'made'))).toBe(false);
+            });
+
+            test('never reads an owner, a mode or an ACL: it does not stat the directory it ignores', () => {
+                const external = path.join(tempDir, 'external');
+                fs.mkdirSync(external);
+                const statSync = jest.spyOn(fs, 'statSync');
+                const options = winOptions();
+
+                enableNodeCompileCache({ ...options, env: { NODE_COMPILE_CACHE: external } });
+                expect(statSync.mock.calls.map(([target]) => String(target))).not.toContain(external);
+            });
+
+            test('src/node-compile-cache.js cannot start a child process', () => {
+                const source = fs.readFileSync(path.join(repoRoot, 'src', 'node-compile-cache.js'), 'utf8');
+                expect(source).not.toMatch(/child_process|spawn|execFile|powershell|whoami/i);
+            });
         });
     });
 
@@ -1120,7 +1177,17 @@ describe('Node V8 compile cache and launcher hygiene', () => {
 
         expect(startShSource).toContain('NODE_COMPILE_CACHE="$SCRIPT_DIR/node_modules/.cache/sillybunny-v8"');
         expect(startShSource).not.toMatch(/\bexec\s+"\$RUNTIME_CMD"/);
-        expect(startBatSource).toContain('if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\\.cache\\sillybunny-v8"');
-        expect(startNodeBatSource).toContain('if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\\.cache\\sillybunny-v8"');
+        for (const source of [startBatSource, startNodeBatSource]) {
+            // Node.js reads NODE_COMPILE_CACHE at process start, so the unchecked value is captured and cleared first.
+            const captured = source.indexOf('set "SILLYBUNNY_REQUESTED_COMPILE_CACHE=!NODE_COMPILE_CACHE!"');
+            const cleared = source.indexOf('set "NODE_COMPILE_CACHE="');
+            expect(captured).toBeGreaterThanOrEqual(0);
+            expect(cleared).toBeGreaterThan(captured);
+            expect(cleared).toBeLessThan(source.indexOf('dependency-state.js'));
+            expect(source.indexOf('set "NODE_COMPILE_CACHE=%~dp0node_modules\\.cache\\sillybunny-v8"')).toBeGreaterThan(cleared);
+            expect(source).toContain('call :warn_ignored_compile_cache');
+            expect(source).not.toContain('--print-dir');
+            expect(source).not.toContain('src\\node-compile-cache.js');
+        }
     });
 });

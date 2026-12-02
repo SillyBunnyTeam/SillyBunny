@@ -3,7 +3,7 @@ REM Force SillyBunny to use Node.js instead of Bun.
 REM Use this if Bun causes high CPU usage on your platform.
 setlocal enabledelayedexpansion
 pushd %~dp0
-REM SillyBunny: defer NODE_COMPILE_CACHE until its Windows NTFS ACL is checked so helper Node runs never load untrusted bytecode.
+REM SillyBunny: Node.js reads NODE_COMPILE_CACHE when a process starts, so an unchecked external value is cleared before any Node.js process runs.
 set "SILLYBUNNY_REQUESTED_COMPILE_CACHE=!NODE_COMPILE_CACHE!"
 set "NODE_COMPILE_CACHE="
 
@@ -125,9 +125,12 @@ if "!_warm_boot_hit!"=="1" (
 
 echo Entering SillyBunny (Node.js mode)...
 set NODE_NO_WARNINGS=1
-REM SillyBunny: disable delayed expansion while capturing the verified cache path so exclamation marks in paths stay literal.
+REM SillyBunny: disable delayed expansion while setting the cache path so exclamation marks in paths stay literal.
 setlocal disabledelayedexpansion
-call :configure_compile_cache
+REM SillyBunny: Windows uses only the default folder. It shares the trust of the install's own JavaScript, and the owner and ACL of another folder cannot be checked cheaply.
+set "NODE_COMPILE_CACHE=%~dp0node_modules\.cache\sillybunny-v8"
+call :warn_ignored_compile_cache
+set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
 
 :server_loop
 node --no-warnings server.js %*
@@ -222,15 +225,11 @@ for %%P in ("package.json" "package-lock.json" "bun.lock" "default\config.yaml" 
 set "_boot_stamp=v1;!_dependency_profile!;!NODE_ENV!;!_head_state!!_files_state!"
 exit /b 0
 
-:configure_compile_cache
-if defined NODE_DISABLE_COMPILE_CACHE (
-    set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
-    exit /b 0
+:warn_ignored_compile_cache
+REM Delayed expansion keeps quotes, ampersands, carets and percent signs in the captured value literal.
+setlocal enabledelayedexpansion
+if defined SILLYBUNNY_REQUESTED_COMPILE_CACHE if /i not "!SILLYBUNNY_REQUESTED_COMPILE_CACHE!"=="!NODE_COMPILE_CACHE!" (
+    echo [SillyBunny] Ignoring NODE_COMPILE_CACHE: on Windows only the default compile cache folder is used.
 )
-if exist "src\node-compile-cache.js" (
-    set "NODE_DISABLE_COMPILE_CACHE=1"
-    for /f "usebackq delims=" %%C in (`node "src\node-compile-cache.js" --print-dir`) do set "NODE_COMPILE_CACHE=%%C"
-    set "NODE_DISABLE_COMPILE_CACHE="
-)
-set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
+endlocal
 exit /b 0

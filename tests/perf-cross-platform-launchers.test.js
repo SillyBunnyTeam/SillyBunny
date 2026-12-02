@@ -1059,77 +1059,68 @@ describeWin32('Windows batch launcher stamp and updater failure handling', () =>
     test.each([
         ['Start.bat'],
         ['Start-Node.bat'],
-    ])('%s enforces Windows NTFS compile-cache privacy, preserves special-character paths, and defers unverified NODE_COMPILE_CACHE', (batName) => {
+    ])('%s hands Node.js only the default compile cache folder and never an unchecked NODE_COMPILE_CACHE', (batName) => {
         const appDir = createBootApp(`win-compile-cache-${batName}`, path.join(repoRoot, batName));
-        fs.copyFileSync(
-            path.join(repoRoot, 'src', 'node-compile-cache.js'),
-            path.join(appDir, 'src', 'node-compile-cache.js'),
-        );
         fs.writeFileSync(
             path.join(appDir, 'src', 'server-init.js'),
             'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `init:${process.env.NODE_COMPILE_CACHE || ""}\\n`);\n',
         );
         fs.writeFileSync(
             path.join(appDir, 'server.js'),
-            'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `server:${process.env.NODE_COMPILE_CACHE || ""}|disabled:${process.env.NODE_DISABLE_COMPILE_CACHE || ""}|req:${process.env.SILLYBUNNY_REQUESTED_COMPILE_CACHE || ""}\\n`);\n',
+            'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `server:${process.env.NODE_COMPILE_CACHE || ""}|req:${process.env.SILLYBUNNY_REQUESTED_COMPILE_CACHE || ""}\\n`);\n',
         );
-
-        const openExternal = path.join(suiteRoot, `win-open-cache-${batName}`);
-        fs.mkdirSync(openExternal, { recursive: true });
-        execFileSync('icacls', [openExternal, '/grant', '*S-1-5-11:(OI)(CI)M'], { stdio: 'ignore', windowsHide: true });
-
-        const openRun = runBatIn(appDir, batName, {
-            NODE_COMPILE_CACHE: openExternal,
-            NODE_DISABLE_COMPILE_CACHE: '',
-        });
-        expect(openRun.status).toBe(0);
-        expect(openRun.stderr).toContain(`Ignoring NODE_COMPILE_CACHE=${openExternal}`);
-
         const expectedDefaultDir = path.resolve(appDir, 'node_modules', '.cache', 'sillybunny-v8');
-        const traceLines = fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim().split(/\r?\n/);
-        expect(traceLines[0]).toBe('init:');
-        expect(traceLines[1]).toBe(`server:${expectedDefaultDir}|disabled:|req:`);
+        // The warm-boot stamp skips init after the first run, so only the cache value of each line is compared.
+        const readTrace = () => {
+            const lines = fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim().split(/\r?\n/);
+            return {
+                initLines: lines.filter(line => line.startsWith('init:')),
+                serverLines: lines.filter(line => line.startsWith('server:')),
+            };
+        };
+        const expectDefaultFolder = () => {
+            const { initLines, serverLines } = readTrace();
+            expect(initLines.every(line => line === 'init:')).toBe(true);
+            expect(serverLines).toEqual([`server:${expectedDefaultDir}|req:`]);
+        };
+        const run = (compileCache) => {
+            fs.writeFileSync(path.join(appDir, 'env-trace.log'), '');
+            return runBatIn(appDir, batName, { NODE_COMPILE_CACHE: compileCache });
+        };
+        const ignoredNotice = 'Ignoring NODE_COMPILE_CACHE';
 
-        fs.writeFileSync(path.join(appDir, 'env-trace.log'), '');
-        const injectionRun = runBatIn(appDir, batName, {
-            NODE_COMPILE_CACHE: 'C:\\cache"&echo INJECTED&"',
-            NODE_DISABLE_COMPILE_CACHE: '',
-        });
-        expect(injectionRun.status).toBe(0);
-        expect(injectionRun.stdout).not.toContain('INJECTED');
-        expect(fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim()).toBe(`server:${expectedDefaultDir}|disabled:|req:`);
+        const unsetRun = run(undefined);
+        expect(unsetRun.status).toBe(0);
+        expect(unsetRun.stdout).not.toContain(ignoredNotice);
+        expect(readTrace().initLines).toEqual(['init:']);
+        expectDefaultFolder();
 
-        const privateBangExternal = path.join(suiteRoot, `win-bang!cache!-${batName}`);
-        fs.mkdirSync(privateBangExternal, { recursive: true });
-        const userSidOut = execFileSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).trim();
-        const userSidMatch = /"(S-\d+(?:-\d+)+)"\s*$/i.exec(userSidOut);
-        execFileSync('icacls', [
-            privateBangExternal,
-            '/inheritance:r',
-            '/grant:r',
-            '*S-1-5-18:(OI)(CI)F',
-            '*S-1-5-32-544:(OI)(CI)F',
-            `*${userSidMatch[1]}:(OI)(CI)F`,
-            '/L',
-        ], { stdio: 'ignore', windowsHide: true });
+        const sameRun = run(expectedDefaultDir.toUpperCase());
+        expect(sameRun.status).toBe(0);
+        expect(sameRun.stdout).not.toContain(ignoredNotice);
+        expectDefaultFolder();
 
-        fs.writeFileSync(path.join(appDir, 'env-trace.log'), '');
-        const bangRun = runBatIn(appDir, batName, {
-            NODE_COMPILE_CACHE: privateBangExternal,
-            NODE_DISABLE_COMPILE_CACHE: '',
-        });
-        expect(bangRun.status).toBe(0);
-        expect(bangRun.stderr).not.toContain('Ignoring NODE_COMPILE_CACHE');
-        expect(fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim()).toBe(`server:${path.resolve(privateBangExternal)}|disabled:|req:`);
+        const externalDir = path.join(suiteRoot, `win-external-cache-${batName}`);
+        const externalRun = run(externalDir);
+        expect(externalRun.status).toBe(0);
+        expect(externalRun.stdout.split(/\r?\n/).filter(line => line.includes(ignoredNotice))).toHaveLength(1);
+        expect(fs.existsSync(externalDir)).toBe(false);
+        expectDefaultFolder();
 
-        fs.writeFileSync(path.join(appDir, 'env-trace.log'), '');
-        const disabledRun = runBatIn(appDir, batName, {
-            NODE_COMPILE_CACHE: openExternal,
-            NODE_DISABLE_COMPILE_CACHE: '1',
-        });
-        expect(disabledRun.status).toBe(0);
-        expect(disabledRun.stderr).not.toContain('Ignoring NODE_COMPILE_CACHE');
-        expect(fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim()).toBe('server:|disabled:1|req:');
+        // The value is captured with delayed expansion, so none of these may run as a command or expand.
+        for (const hostile of [
+            'C:\\cache"&echo INJECTED&"',
+            'C:\\cache^&echo INJECTED',
+            'C:\\%PATH%\\cache%',
+            'C:\\cache^%PATH^%^^',
+            'C:\\cache!PATH!',
+        ]) {
+            const hostileRun = run(hostile);
+            expect(hostileRun.status).toBe(0);
+            expect(hostileRun.stdout).not.toContain('INJECTED');
+            expect(hostileRun.stderr).not.toMatch(/was unexpected at this time|is not recognized/i);
+            expectDefaultFolder();
+        }
     });
 
     test.each([
@@ -1177,8 +1168,8 @@ describeWin32('Windows batch launcher stamp and updater failure handling', () =>
     });
 });
 
-describeWin32Bun('Windows Start.bat Bun-mode compile-cache deferral', () => {
-    test('Start.bat skips Windows compile-cache verification and clears compile-cache variables in Bun mode', () => {
+describeWin32Bun('Windows Start.bat Bun-mode compile-cache handling', () => {
+    test('Start.bat leaves NODE_COMPILE_CACHE unset in Bun mode and never runs the compile-cache module', () => {
         const appDir = createBootApp('win-bun-compile-cache-skip', startBatPath);
         fs.writeFileSync(
             path.join(appDir, 'src', 'node-compile-cache.js'),
@@ -1193,7 +1184,6 @@ describeWin32Bun('Windows Start.bat Bun-mode compile-cache deferral', () => {
             SILLYBUNNY_USE_NODE: '0',
             SILLYBUNNY_USE_BUN: '1',
             NODE_COMPILE_CACHE: path.join(suiteRoot, 'ignored-in-bun'),
-            NODE_DISABLE_COMPILE_CACHE: '',
         });
         expect(result.status).toBe(0);
         expect(result.stderr).not.toContain('UNEXPECTED_COMPILE_CACHE_CHECK');

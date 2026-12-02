@@ -7,6 +7,7 @@ const defaultRepoDir = path.dirname(path.dirname(fileURLToPath(import.meta.url))
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const GROUP_AND_OTHERS_WRITE = 0o022;
 const PRIVATE_DIRECTORY_RULE = 'must be owned by the current user and not writable by group or others';
+const WINDOWS_ONLY_DEFAULT_DIRECTORY_RULE = 'on Windows only the default compile cache folder is used, because the owner and ACL of another folder cannot be checked cheaply';
 
 /**
  * A compile cache holds bytecode that Node.js runs without checking who wrote it, so a cache directory is trusted
@@ -61,9 +62,36 @@ function preparePrivateCacheDirectory(directory, { tighten, platform = process.p
 }
 
 /**
+ * @param {string} left
+ * @param {string} right
+ * @param {NodeJS.Platform} platform
+ * @returns {boolean} True when both paths name the same location, ignoring case on Windows
+ */
+function isSamePath(left, right, platform) {
+    const resolvedLeft = path.resolve(left);
+    const resolvedRight = path.resolve(right);
+    if (platform !== 'win32') {
+        return resolvedLeft === resolvedRight;
+    }
+    if (resolvedLeft.toLowerCase() === resolvedRight.toLowerCase()) {
+        return true;
+    }
+
+    // A launcher can name the install through a junction or a substituted drive that Node.js has already resolved.
+    try {
+        return fs.realpathSync.native(resolvedLeft).toLowerCase() === fs.realpathSync.native(resolvedRight).toLowerCase();
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Enables Node's V8 bytecode compile cache outside git-tracked paths when supported by the runtime.
  * A NODE_COMPILE_CACHE directory from the environment is used only when it is private; otherwise the default
  * location under the install is used and the environment is corrected for child processes.
+ * On Windows no directory from the environment is used, because its owner and ACL cannot be checked cheaply.
+ * The default folder needs no check there: it shares the trust of the install's own JavaScript, which Node.js
+ * runs anyway, so whoever can write the folder can already change the code.
  * Node.js reads NODE_COMPILE_CACHE before any application code runs, so this process can already hold a cache that
  * it cannot switch away from. The status that Node.js returns then names that directory.
  * @param {{ moduleApi?: typeof nodeModule, env?: NodeJS.ProcessEnv, versions?: NodeJS.ProcessVersions, repoDir?: string, platform?: NodeJS.Platform, warn?: (message: string) => void }} [options]
@@ -83,19 +111,26 @@ export function enableNodeCompileCache({
 
     const defaultDir = path.join(repoDir, 'node_modules', '.cache', 'sillybunny-v8');
     const requestedDir = env?.NODE_COMPILE_CACHE?.trim() || null;
-    const requestsDefault = requestedDir !== null && path.resolve(requestedDir) === path.resolve(defaultDir);
+    const requestsDefault = requestedDir !== null && isSamePath(requestedDir, defaultDir, platform);
 
     let cacheDir = requestedDir ?? defaultDir;
     let rejectedRequestedDir = null;
+    let rejectionReason = `it ${PRIVATE_DIRECTORY_RULE}`;
     if (requestedDir !== null && !requestsDefault) {
-        preparePrivateCacheDirectory(requestedDir, { tighten: false, platform });
-        if (!isPrivateCacheDirectory(requestedDir, { platform })) {
+        if (platform === 'win32') {
             rejectedRequestedDir = requestedDir;
+            rejectionReason = WINDOWS_ONLY_DEFAULT_DIRECTORY_RULE;
             cacheDir = defaultDir;
+        } else {
+            preparePrivateCacheDirectory(requestedDir, { tighten: false, platform });
+            if (!isPrivateCacheDirectory(requestedDir, { platform })) {
+                rejectedRequestedDir = requestedDir;
+                cacheDir = defaultDir;
+            }
         }
     }
 
-    if (path.resolve(cacheDir) === path.resolve(defaultDir)) {
+    if (isSamePath(cacheDir, defaultDir, platform)) {
         preparePrivateCacheDirectory(defaultDir, { tighten: true, platform });
         if (!isPrivateCacheDirectory(defaultDir, { platform })) {
             cacheDir = null;
@@ -103,7 +138,7 @@ export function enableNodeCompileCache({
     }
 
     if (rejectedRequestedDir !== null) {
-        warn(`[SillyBunny] Ignoring NODE_COMPILE_CACHE=${rejectedRequestedDir}: it ${PRIVATE_DIRECTORY_RULE}. Child processes use ${cacheDir ?? 'no compile cache'}.`);
+        warn(`[SillyBunny] Ignoring NODE_COMPILE_CACHE=${rejectedRequestedDir}: ${rejectionReason}. Child processes use ${cacheDir ?? 'no compile cache'}.`);
     } else if (cacheDir === null && fs.existsSync(defaultDir)) {
         // A directory that could not be created has no owner or mode to report, so the notice would blame the wrong thing.
         warn(`[SillyBunny] Compile cache stays off: ${defaultDir} ${PRIVATE_DIRECTORY_RULE}.`);
