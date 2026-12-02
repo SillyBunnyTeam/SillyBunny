@@ -38,7 +38,7 @@ async function openLogin(page, { users = USERS.slice(0, 3), colorScheme } = {}) 
     }
     await routeUsers(page, users);
     await page.goto('/login.html', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#shadow_popup')).not.toHaveCSS('opacity', '0');
+    await expect(page.locator('#shadow_popup')).toHaveCSS('opacity', '1');
 }
 
 /** The picture of the slot, once it has loaded and been sized. */
