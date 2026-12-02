@@ -111,7 +111,7 @@ jobs:
             rm -rf dist/lib
             echo "::warning title=Prebuilt lib.js skipped::npm run build:lib failed with exit code ${rc}; continuing without sillybunny-prebuilt-lib.tar.gz."
           fi
-          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --tarball "$out/sillybunny-frontend-assets.tar.gz"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --require-terser --tarball "$out/sillybunny-frontend-assets.tar.gz"
           if [ -n "$(ls -A "$out")" ]; then
             echo "has-tarballs=true" >> "$GITHUB_OUTPUT"
           else

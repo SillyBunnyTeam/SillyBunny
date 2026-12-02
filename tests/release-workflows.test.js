@@ -62,7 +62,7 @@ describe('release pipeline workflows', () => {
         expect(buildRuns).toContain('npm ci --ignore-scripts');
         expect(buildRuns).toContain('if npm run build:lib -- --verify --tarball');
         expect(buildRuns).toContain('::warning title=Prebuilt lib.js skipped::');
-        expect(buildRuns).toContain('npm run build:frontend -- --tarball "$out/sillybunny-frontend-assets.tar.gz"');
+        expect(buildRuns).toContain('npm run build:frontend -- --require-terser --tarball "$out/sillybunny-frontend-assets.tar.gz"');
         const uploadStep = buildAssets.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@'));
         expect(uploadStep).toBeDefined();
         expect(uploadStep.if).toBe('steps.build.outputs.has-tarballs == \'true\'');
