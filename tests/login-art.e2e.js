@@ -278,6 +278,10 @@ test.describe('the slot', () => {
         await page.setViewportSize({ width: 844, height: 700 });
         await expect(page.locator('#loginArt .sbArtFigure')).toHaveCount(1);
         await expect.poll(() => requested.length, { message: 'one picture is requested once the slot shows' }).toBe(1);
+        await shownArt(page);
+        // A late duplicate request would arrive after the picture has loaded.
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
+        expect(requested.length, 'and no second one follows').toBe(1);
     });
 
     test('follows the colour scheme and the window without a reload', async ({ page }) => {
@@ -352,7 +356,7 @@ test.describe('when the art cannot start', () => {
         });
         await expectFormWorks(page);
         await expect(page.locator('#loginArt img')).toHaveCount(0);
-        await expect.poll(() => warnings.some(text => text.includes('login art'))).toBe(true);
+        await expect.poll(() => warnings.some(text => text.includes('could not be drawn'))).toBe(true);
     });
 
     for (const [name, url] of [['a picture that is not found', '**/img/sillybunny/login-*'], ['a picture that the network drops', '**/img/sillybunny/login-*']]) {
