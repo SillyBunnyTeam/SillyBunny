@@ -8,6 +8,7 @@ import {
     ART_GAP,
     createArtPanel,
     BANNER_HEIGHT_SHARE,
+    CHIN_SHARE_LIMIT,
     createHeroArt,
     FIGURE_GAP,
     isFigureShown,
@@ -21,7 +22,7 @@ import {
     planWidening,
 } from '../../public/scripts/sillybunny-home/art-layout.js';
 import { getPixelArt } from '../../public/scripts/sillybunny-home/art-sources.js';
-import { BANNER_SHARE } from '../../public/scripts/sillybunny-home/pixel-art.js';
+import { BANNER_FADE_START, BANNER_SHARE } from '../../public/scripts/sillybunny-home/pixel-art.js';
 
 // jsdom has no ResizeObserver. The stub records what the layout asks of it.
 const observer = { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() };
@@ -177,13 +178,67 @@ describe('maxBannerRows and planBanner', () => {
         expect(plan(['gs-reisen'], 2000).rows).toEqual([245]);
     });
 
-    test('a figure is shown when it has rows, and the plan says which figures are shown', () => {
-        expect(isFigureShown({ rows: 1, groupRows: 90 })).toBe(true);
-        expect(isFigureShown({ rows: 0, groupRows: 90 })).toBe(false);
-        expect(plan(['about-reisen', 'about-tewi'], 2000).shown).toEqual([true, true]);
-        expect(plan(['about-reisen', 'about-tewi'], 360).shown).toEqual([true, true]);
-        expect(plan(['about-reisen', 'about-tewi'], 340).shown).toEqual([true, false]);
+    test('a figure with no chin row is shown when it has rows', () => {
+        expect(isFigureShown({ rows: 1, chinLine: null, panelHeight: 100 })).toBe(true);
+        expect(isFigureShown({ rows: 0, chinLine: null, panelHeight: 100 })).toBe(false);
+        // A shorter figure that has no chin row keeps the rule of the rows.
+        expect(plan(['about-reisen', 'gs-reisen'], 340).shown).toEqual([true, true]);
         expect(plan(['empty-tewi'], 340).shown).toEqual([true]);
+    });
+
+    test('a figure with a chin row is shown when the line under its chin is within 80% of the panel, and not otherwise', () => {
+        expect(CHIN_SHARE_LIMIT).toBe(0.8);
+        expect(isFigureShown({ rows: 50, chinLine: 80, panelHeight: 100 })).toBe(true);
+        expect(isFigureShown({ rows: 50, chinLine: 80.01, panelHeight: 100 })).toBe(false);
+        expect(isFigureShown({ rows: 0, chinLine: 10, panelHeight: 100 })).toBe(false);
+    });
+
+    describe('the pair of About, whose shorter figure is Tewi, with her chin on row 74', () => {
+        const pair = ['about-reisen', 'about-tewi'];
+        // Her head is 95 rows under Reisen's, so the line under her chin is 12 + 95 + 74 = 181 CSS pixels under the top of the panel.
+        const CHIN_LINE = PANEL_PADDING + 95 + 74;
+
+        test.each([
+            [844, 241, true],
+            [800, 228, true],
+            [757, 215, true],
+            [756, 214, false],
+            [600, 168, false],
+            [390, 105, false],
+        ])('on a viewport %spx tall the banner has %s rows, and Tewi is shown: %s', (viewportHeight, rows, shown) => {
+            const result = plan(pair, viewportHeight);
+
+            expect(result.rows[0]).toBe(rows);
+            expect(result.shown).toEqual([true, shown]);
+            // The chin rule, written out.
+            expect(shown).toBe(CHIN_LINE <= CHIN_SHARE_LIMIT * (PANEL_PADDING + rows));
+        });
+
+        test('starts the fade just under the shown chin, and keeps the usual start where the figure is left out', () => {
+            expect(BANNER_FADE_START).toBe(0.58);
+            expect(plan(pair, 844).fade).toBeCloseTo(CHIN_LINE / (PANEL_PADDING + 241), 10);
+            expect(plan(pair, 800).fade).toBeCloseTo(CHIN_LINE / (PANEL_PADDING + 228), 10);
+            expect(plan(pair, 600).fade).toBe(BANNER_FADE_START);
+            expect(plan(pair, 340).fade).toBe(BANNER_FADE_START);
+        });
+
+        test('never starts the fade before the usual start, however high the chin is', () => {
+            // At 2000px the banner has 248 rows and the chin line is 181 of 260, which is 70%. A higher chin line would give less than 58%.
+            expect(plan(pair, 2000).fade).toBeGreaterThanOrEqual(BANNER_FADE_START);
+            expect(plan(['about-reisen', 'about-tewi'], 2000).fade).toBeCloseTo(CHIN_LINE / (PANEL_PADDING + 248), 10);
+        });
+
+        test('is the same whichever way the ids are ordered, and the figure that is the tallest has no chin rule', () => {
+            expect(plan(['about-tewi', 'about-reisen'], 800).shown).toEqual([true, true]);
+            expect(plan(['about-tewi', 'about-reisen'], 600).shown).toEqual([false, true]);
+            expect(plan(['about-tewi', 'about-reisen'], 800).fade).toBe(plan(pair, 800).fade);
+        });
+
+        test('a figure alone, and a pair with no figure that has a chin row, keep the usual fade', () => {
+            expect(plan(['about-tewi'], 800).fade).toBe(BANNER_FADE_START);
+            expect(plan(['about-reisen', 'gs-reisen'], 800).fade).toBe(BANNER_FADE_START);
+            expect(plan(['empty-tewi'], 800).fade).toBe(BANNER_FADE_START);
+        });
     });
 
     test('every row count is a whole number, so the cut falls between two art pixels', () => {
@@ -208,7 +263,7 @@ describe('maxBannerRows and planBanner', () => {
 
     test('a landscape phone at 1.5x steps down to step 1 instead of hiding the banner', () => {
         // Step 2 on a 390px viewport shows 78 rows. Step 1 is 2/3 of a CSS pixel per row and shows 157.
-        expect(plan(['gs-reisen'], 390, 2, 1.5)).toEqual({ scale: { step: 1, ratio: 1.5 }, rows: [157], shown: [true] });
+        expect(plan(['gs-reisen'], 390, 2, 1.5)).toEqual({ scale: { step: 1, ratio: 1.5 }, rows: [157], shown: [true], fade: BANNER_FADE_START });
     });
 
     test('steps down by whole steps, to the largest that shows 90 rows', () => {
@@ -234,9 +289,16 @@ describe('the stylesheet of a banner', () => {
         expect(rule('.sbArtPanel[data-sb-art-mode=\'banner\']')).not.toMatch(/align-items/);
     });
 
-    test('fades from 58% of its height, which is inside the rows that BANNER_SHARE leaves', () => {
+    test('fades from 58% of its height unless the panel sets another start, which is inside the rows that BANNER_SHARE leaves', () => {
         expect(BANNER_SHARE).toBe(0.62);
-        expect(rule('.sbArtPanel[data-sb-art-mode=\'banner\']')).toMatch(/linear-gradient\(to bottom, #000 58%, transparent\)/);
+        expect(BANNER_FADE_START).toBe(0.58);
+        const banner = rule('.sbArtPanel[data-sb-art-mode=\'banner\']');
+        expect(banner).toMatch(/-webkit-mask-image:\s*linear-gradient\(to bottom, #000 var\(--sb-art-fade, 58%\), transparent\)/);
+        expect(banner).toMatch(/\smask-image:\s*linear-gradient\(to bottom, #000 var\(--sb-art-fade, 58%\), transparent\)/);
+    });
+
+    test('leaves out a figure that has the attribute of a figure with no place', () => {
+        expect(rule('.sbArtFigure[data-sb-art-hidden]')).toMatch(/display:\s*none/);
     });
 });
 
@@ -332,6 +394,25 @@ describe('createArtPanel', () => {
             const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
 
             expect(figuresOf(panel).map(figure => figure.hasAttribute('data-sb-art-hidden'))).toEqual([false, true]);
+        });
+
+        test('is a figure with a chin that does not fit above the fade, and it is hidden with the usual fade', () => {
+            window.innerHeight = 600;
+
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
+
+            expect([...panel.children].map(figure => figure.hasAttribute('data-sb-art-hidden'))).toEqual([false, true]);
+            expect(panel.style.getPropertyValue('--sb-art-fade')).toBe('');
+        });
+
+        test('shows its shorter figure with a fade that starts under the chin where the banner has room', () => {
+            window.innerHeight = 844;
+
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
+
+            expect([...panel.children].some(figure => figure.hasAttribute('data-sb-art-hidden'))).toBe(false);
+            expect(Number.parseFloat(panel.style.getPropertyValue('--sb-art-fade'))).toBeCloseTo((100 * 181) / 253, 2);
+            expect(panel.style.getPropertyValue('--sb-art-fade')).toMatch(/%$/);
         });
 
         test('shows no figure as hidden when the room is tall enough for both', () => {

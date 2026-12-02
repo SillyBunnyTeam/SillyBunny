@@ -5,6 +5,7 @@ import { getHeroCentre, getPixelArt } from './art-sources.js';
 import {
     alignToDevicePixels,
     balancingLead,
+    BANNER_FADE_START,
     bannerRows,
     createPixelFigure,
     describeFit,
@@ -53,6 +54,11 @@ export const BANNER_HEIGHT_SHARE = 0.3;
  * says nothing about the character and still takes the room of the content.
  */
 export const MIN_BANNER_ROWS = 90;
+/**
+ * A shorter figure of a banner is shown only when the line under its chin is within this share of the height of the panel,
+ * which leaves at least 20% of the panel for the fade.
+ */
+export const CHIN_SHARE_LIMIT = 0.8;
 /** Room for the rounding of a division that lands exactly on a whole row. */
 const ROW_EPSILON = 1e-6;
 
@@ -99,12 +105,18 @@ export function maxBannerRows({ viewportHeight, step, ratio }) {
 
 /**
  * Whether a figure of a banner is drawn. A figure with no rows would still take its width and the gap beside it, and
- * would push the figure that is drawn off the middle, so it is left out.
- * @param {{ rows: number, groupRows: number }} input `groupRows` is the rows of the tallest figure of the group.
+ * would push the figure that is drawn off the middle, so it is left out. A shorter figure that has a chin row is drawn
+ * only when its face fits above the fade: the line under its chin is within `CHIN_SHARE_LIMIT` of the panel. Otherwise
+ * its head would stand in the fade, and the figure is left out.
+ * @param {{ rows: number, chinLine?: number | null, panelHeight: number }} input `chinLine` is the CSS distance from the
+ *   top of the panel to the line under the chin, or null for a figure that has no chin row to keep.
  * @returns {boolean}
  */
-export function isFigureShown({ rows }) {
-    return rows > 0;
+export function isFigureShown({ rows, chinLine = null, panelHeight }) {
+    if (rows <= 0) {
+        return false;
+    }
+    return chinLine === null || chinLine <= CHIN_SHARE_LIMIT * panelHeight;
 }
 
 /**
@@ -112,25 +124,37 @@ export function isFigureShown({ rows }) {
  * given scale down, that still shows `MIN_BANNER_ROWS`: a 1.5 screen cannot show 90 rows of step 2 in a landscape
  * phone, and shows them at step 1. The figures of a banner stand on one line, as in a panel, so the group shows the
  * usual crop of its tallest figure, cut shorter where the room is short, and a shorter figure shows that many rows less
- * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A figure whose
- * head is under the cut shows no rows and is not shown (`isFigureShown`). The head and the shoulders are the top rows,
- * so they stay.
+ * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A shorter figure
+ * that has a chin row keeps its face above the fade: the fade starts under the lowest chin that is shown, and a figure
+ * whose chin is too low for that is not shown (`isFigureShown`). A figure that has no chin row is shown when it has rows.
+ * The head and the shoulders are the top rows, so they stay.
  * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number }} input
- * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[] } | null} Null when even step 1 shows fewer rows.
+ * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[], fade: number } | null} `fade` is the
+ *   share of the panel at which the fade starts. Null when even step 1 shows fewer rows.
  */
 export function planBanner({ ids, scale, viewportHeight }) {
-    const heights = ids.map(id => getPixelArt(id).height);
+    const arts = ids.map(getPixelArt);
+    const heights = arts.map(art => art.height);
     const tallest = Math.max(...heights);
     for (let step = scale.step; step >= 1; step--) {
         const limit = maxBannerRows({ viewportHeight, step, ratio: scale.ratio });
         if (limit >= MIN_BANNER_ROWS) {
             const groupRows = Math.min(bannerRows(tallest), limit);
             const rows = heights.map(height => Math.max(0, groupRows - (tallest - height)));
-            return {
-                scale: { step, ratio: scale.ratio },
-                rows,
-                shown: rows.map(figureRows => isFigureShown({ rows: figureRows, groupRows })),
-            };
+            const rowSize = pixelCssSize(1, step, scale.ratio);
+            const panelHeight = PANEL_PADDING + groupRows * rowSize;
+            let fade = BANNER_FADE_START;
+            const shown = arts.map((art, index) => {
+                const chinLine = art.height < tallest && art.chin !== undefined
+                    ? PANEL_PADDING + (tallest - art.height + art.chin) * rowSize
+                    : null;
+                const isShown = isFigureShown({ rows: rows[index], chinLine, panelHeight });
+                if (isShown && chinLine !== null) {
+                    fade = Math.max(fade, chinLine / panelHeight);
+                }
+                return isShown;
+            });
+            return { scale: { step, ratio: scale.ratio }, rows, shown, fade };
         }
     }
     return null;
@@ -327,6 +351,19 @@ function setFigures(controller, ids) {
 }
 
 /**
+ * Sets where the fade of a banner starts. The usual start is the fallback of the stylesheet, so it is not written.
+ * @param {HTMLElement} panel
+ * @param {number} [fade] A share of the height of the panel.
+ */
+function setFade(panel, fade) {
+    if (fade === undefined || fade <= BANNER_FADE_START) {
+        panel.style.removeProperty('--sb-art-fade');
+        return;
+    }
+    panel.style.setProperty('--sb-art-fade', `${(fade * 100).toFixed(2)}%`);
+}
+
+/**
  * @param {ArtController} controller
  * @param {{ step: number, ratio: number }} scale
  * @param {number[]} [rows] The rows that each figure shows. A figure shows all of its rows when this is left out.
@@ -348,14 +385,16 @@ function sizeFigures(controller, scale, rows, shown) {
  * @param {{ step: number, ratio: number }} layoutResult.fixed The fixed scale of the screen.
  * @param {number[]} [layoutResult.rows] The rows of a banner.
  * @param {boolean[]} [layoutResult.shown] Which figures of a banner are drawn.
+ * @param {number} [layoutResult.fade] The share of the height of a banner at which its fade starts.
  * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
  *   content, read before any write of this layout so that no read has to follow a write.
  */
-function applyMode(controller, { mode, size, scale, fixed, rows, shown, metrics }) {
+function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, metrics }) {
     const { panel, host } = controller;
     panel.dataset.sbArtMode = mode;
     if (mode !== 'hidden') {
         sizeFigures(controller, scale, rows, shown);
+        setFade(panel, fade);
         panel.dataset.sbArtFit = describeFit(scale, fixed);
         // Whether the motion can play depends on the fit, which the line above has just set.
         controller.figures.forEach(({ motion }) => motion?.refresh());
@@ -502,7 +541,7 @@ function measurePanel(controller) {
     if (controller.placement === 'banner') {
         const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host), viewport.height);
         return banner
-            ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, metrics, restoreAside: null }
+            ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside: null }
             : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside: null };
     }
     const surface = /** @type {HTMLElement | null} */ (host.closest('.sb-dialog'));
@@ -538,7 +577,7 @@ function measurePanel(controller) {
     const restoreAside = surface && mayWiden ? { surface, aside: asideBefore } : null;
     const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentBefore, viewport.height);
     return banner
-        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, metrics, restoreAside }
+        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside }
         : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside };
 }
 
@@ -762,6 +801,7 @@ export function createArtPanel(ids, options) {
             panel.dataset.sbArtMode = banner ? 'banner' : 'hidden';
         }
         sizeFigures(controller, banner?.scale ?? fixed, banner?.rows, banner?.shown);
+        setFade(panel, banner?.fade);
     };
     place(ids);
     panel.bind({

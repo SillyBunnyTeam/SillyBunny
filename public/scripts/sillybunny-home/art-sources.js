@@ -7,8 +7,9 @@ const ART_BASE = '/img/sillybunny/';
  * The pixel placements that `assets-src/art/art-manifest.json` derives for Home, with the size of the file in art
  * pixels. A pixel placement is stored at its own size, so the size is what the layout needs before the picture has
  * loaded. `tests/unit/sillybunny-home-art-sources.test.js` reads every file and the manifest, and fails when a size or a
- * name is stale.
- * @type {Readonly<Record<string, { file: string, width: number, height: number }>>}
+ * name is stale. `chin` is the row under the chin of a figure that can be the shorter one in a banner, counted from the
+ * top of the picture: the banner keeps the face above its fade, or leaves the figure out. It is measured on the picture.
+ * @type {Readonly<Record<string, { file: string, width: number, height: number, chin?: number }>>}
  */
 const PIXEL_ART = Object.freeze({
     'welcome-both': { file: 'welcome-both@native.webp', width: 296, height: 381 },
@@ -20,7 +21,7 @@ const PIXEL_ART = Object.freeze({
     'extras-tewi': { file: 'extras-tewi@native.webp', width: 150, height: 307 },
     'shortcuts-tewi': { file: 'shortcuts-tewi@native.webp', width: 131, height: 307 },
     'about-reisen': { file: 'about-reisen@native.webp', width: 180, height: 401 },
-    'about-tewi': { file: 'about-tewi@native.webp', width: 122, height: 306 },
+    'about-tewi': { file: 'about-tewi@native.webp', width: 122, height: 306, chin: 74 },
     'troubleshooting-reisen': { file: 'troubleshooting-reisen@native.webp', width: 188, height: 398 },
     'empty-tewi': { file: 'empty-tewi@native.webp', width: 155, height: 308 },
     'hero-duo': { file: 'hero-duo@native.webp', width: 363, height: 381 },
@@ -73,14 +74,14 @@ export function pictureUrl(file) {
 
 /**
  * @param {string} id For example `gs-reisen`.
- * @returns {{ id: string, url: string, width: number, height: number }}
+ * @returns {{ id: string, url: string, width: number, height: number, chin?: number }}
  */
 export function getPixelArt(id) {
     const art = PIXEL_ART[id];
     if (!art) {
         throw new Error(`There is no pixel art named "${id}". Add it to PIXEL_ART in art-sources.js and to the export spec.`);
     }
-    return { id, url: pictureUrl(art.file), width: art.width, height: art.height };
+    return { id, url: pictureUrl(art.file), width: art.width, height: art.height, ...(art.chin !== undefined && { chin: art.chin }) };
 }
 
 /**
