@@ -122,8 +122,8 @@ body.login #dialogue_popup_text {
 }
 
 /* SillyBunny: the banner is tall enough for both mascots to the waist and hangs its picture from the top edge. `contain: size`
-   keeps the picture out of the size of the slot: the module reads the slot to pick the scale of the picture, so a picture
-   that sized the slot would loop. */
+   keeps the picture out of the size of the slot. The scale of the picture is chosen from the size of the slot, so a picture
+   that sized the slot would make a loop. */
 body.login #loginArt {
     box-sizing: border-box;
     width: 100%;
@@ -149,7 +149,7 @@ body.login #loginArt[data-sb-art-fit='smooth'] .sbPixelArt {
 /* SillyBunny: the column is 17rem by 24rem, which holds the pair at one CSS pixel per art pixel. The dialog is 4rem wider, so the form
    keeps its width (31 times the root font size minus 72px) and three account cards still stand in a row, which need 22.5rem + 16px.
    `minmax(0, 17rem)` lets the column give back room when the window is narrower than the dialog. The form is centred against the
-   column, and `height: auto` is needed because style.css gives the form `height: 100%`. */
+   column, so it needs `height: auto`: a height of 100% would fill the cell and leave nothing to centre. */
 @media (min-width: 50rem) and (min-height: 32.5rem) {
     body.login #dialogue_popup {
         width: min(100%, 48rem);
