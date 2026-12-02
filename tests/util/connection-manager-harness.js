@@ -260,6 +260,11 @@ export async function importConnectionManagerModule(options = {}) {
         ...(options.notice ?? {}),
     };
 
+    const undoMock = {
+        offerProfileUpdateUndo: jest.fn(),
+        ...(options.undo ?? {}),
+    };
+
     const dialogsMock = {
         adaptProfileDeletion: jest.fn(() => ({ tier: 'dialog' })),
         adaptProfileDetails: jest.fn(),
@@ -321,6 +326,7 @@ export async function importConnectionManagerModule(options = {}) {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions/shared.js'), () => sharedMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-change-notice.js'), () => noticeMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-update-undo.js'), () => undoMock);
     if (options.useRealDialogs !== true) {
         await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/sillybunny-dialogs.js'), () => dialogsMock);
     }
@@ -394,6 +400,7 @@ export async function importConnectionManagerModule(options = {}) {
             utils: utilsMock,
             openai: openaiMock,
             notice: noticeMock,
+            undo: undoMock,
             dialogs: dialogsMock,
             shared: sharedMock,
             toastr,
