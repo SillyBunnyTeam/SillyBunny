@@ -4,6 +4,17 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
+const openActionMenu = jest.fn();
+jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
+    MOBILE_QUERY: '',
+    getRevealScrollTop: () => 0,
+    positionPopover: () => {},
+    openActionMenu,
+    openPopover: () => {},
+    closeActionMenu: () => {},
+    isActionMenuOpen: () => false,
+    getActionMenuTrigger: () => null,
+}));
 const adapters = await import('../../public/scripts/sillybunny-editor/adapters/window-content-dialogs.js');
 const { releaseRowIds } = await import('../../public/scripts/sillybunny-editor/rows.js');
 
@@ -19,6 +30,7 @@ function template(name) {
 }
 
 afterEach(() => {
+    openActionMenu.mockClear();
     releaseRowIds(document.body);
     document.body.replaceChildren();
 });
@@ -82,6 +94,29 @@ test('admin adopts four new-user fields without changing types, attributes, list
     expect(form.querySelector('.newUserRegisterFinalizeButton')).toBe(submit);
     // The page's Create response submits the form, so the form's own button stays only as its hidden default button.
     expect(submit.parentElement.style.display).toBe('none');
+    options.onClose();
+});
+
+test('admin row overflow menu keeps item labels when tooltips move title to data-sttt--title', async () => {
+    const node = root(template('admin')).firstElementChild;
+    const rowTemplate = node.querySelector('.userAccountTemplate > .userAccount');
+    const options = adapters.adminPanelOptions(node);
+    const userRow = rowTemplate.cloneNode(true);
+    userRow.querySelector('.userName').textContent = 'Alice';
+    userRow.querySelector('.userHandle').textContent = 'alice';
+    for (const button of userRow.querySelectorAll('[title]')) {
+        button.setAttribute('data-sttt--title', button.getAttribute('title'));
+        button.removeAttribute('title');
+    }
+    node.querySelector('.usersList').append(userRow);
+    await Promise.resolve();
+
+    userRow.querySelector('.userOverflowButton').click();
+    expect(openActionMenu).toHaveBeenCalledTimes(1);
+    const labels = openActionMenu.mock.calls[0][0].sections[0].items.map(item => item.label);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every(label => Boolean(label))).toBe(true);
+    expect(labels).toContain('Delete user account.');
     options.onClose();
 });
 

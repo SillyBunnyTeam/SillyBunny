@@ -1,4 +1,5 @@
 import { openActionMenu } from './sillybunny-action-menu.js';
+import { getActionLabel, getTooltipText } from './sillybunny-editor/tooltip-text.js';
 
 const EXTENSION_CONTAINER_SELECTOR = 'div.extensions_info';
 const EXTENSION_ROW_SELECTOR = 'div.extensions_info .extension_block';
@@ -19,12 +20,15 @@ function visibleActions(row) {
 }
 
 function actionMenuItems(row) {
-    return visibleActions(row).map(button => ({
-        label: button.title || button.getAttribute('aria-label') || button.dataset.i18n || 'Extension Action',
-        title: button.title || undefined,
-        icon: button.querySelector('i, svg') || undefined,
-        onSelect: () => button.click(),
-    }));
+    return visibleActions(row).map(button => {
+        const tooltip = getTooltipText(button);
+        return {
+            label: getActionLabel(button, 'Extension Action'),
+            title: tooltip || undefined,
+            icon: button.querySelector('i, svg') || undefined,
+            onSelect: () => button.click(),
+        };
+    });
 }
 
 function measureActionWidth(action) {
