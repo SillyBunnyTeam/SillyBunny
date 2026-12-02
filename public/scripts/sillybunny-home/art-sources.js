@@ -1,5 +1,5 @@
 /** Changes with every new set of picture files, because the service worker caches `/img/` by the full URL. */
-export const ART_VERSION = '20261105a';
+export const ART_VERSION = '20261202a';
 
 const ART_BASE = '/img/sillybunny/';
 

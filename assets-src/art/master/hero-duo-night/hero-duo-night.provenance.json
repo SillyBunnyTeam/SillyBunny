@@ -1,13 +1,13 @@
 {
     "format": 1,
     "file": "hero-duo-night.png",
-    "sha256": "f9b52a57efc605cdbd9c76dcecf313987ce661078b2812a0fd4e30bfb67827ad",
+    "sha256": "1ba7c459ed713beb781d8128ac56a3e4b61e69131fcb15c454e7a239428c1db7",
     "characters": [
         "reisen",
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-29",
     "models": [
         {
             "provider": "openai",
@@ -18,16 +18,52 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-04"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
-        "retouch",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "frame-composite",
+        "import",
+        "pose-room",
+        "reference-enlarge",
+        "prop-crop",
+        "patch-ref",
+        "patch-composite",
+        "transplant-composite",
         "compose-scene"
     ],
-    "handEdits": true,
-    "record": "sha256:1c0db6ec06f9db1363623144a65b7017c4d2e4c75512864dd347931deec6af1b"
+    "handEdits": false,
+    "record": "sha256:1477ae94a9119e2d6f384c0f998fe0153668c71d7d9822def0c5ff4e5c8a455b",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }
