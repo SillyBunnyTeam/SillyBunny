@@ -3566,6 +3566,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-30. |
 | Owner | Dialog surfaces integrator. |
 
+### `public/scripts/secrets.js` - API Key Manager Window, View Hidden API Keys Window, and Add/Rename Secret sub-dialogs
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/secrets.js`. |
+| Area | Per-provider API Key Manager Window (`openKeyManagerDialog`), View Hidden API Keys Window (`viewSecrets`), Add Secret pushed Dialog, and Rename Secret Alert. |
+| Divergence reason | TODO(copy) |
+| Target seam | `public/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js` (`loadSecretKeyManagerStyles`, `createSecretKeyManagerAdapter`, `adaptAddSecretOptions`, `adaptRenameSecretOptions`, `buildSecretsViewer`); `public/css/sillybunny-secrets-manager.css` (deferred stylesheet). |
+| Adapter shape | Keep upstream HTML templates (`secretKeyManager.html`, `secretKeyManagerListItem.html`), `public/css/secrets.css`, `/api/secrets/*` endpoints, and secret isolation unchanged; lazy-load `secret-key-manager-dialog.js` and load `sillybunny-secrets-manager.css` on demand so startup and non-DOM tests carry no UI-only imports. `createSecretKeyManagerAdapter()` mounts provider key ID as `.sb-dialog__subtitle.is-monospace`, moves upstream `add-secret` into `.sb-dialog__header-end`, adds collapsible header Search (`createListSearch`), removes the duplicate body header and `<hr>`, turns list rows into boxed `.ds-entity-row` items with an Active status chip, direct click-to-activate, inline adopted Copy button, and `⋮` `openActionMenu` popover/sheet (`Select`, `Copy`, `Copy ID`, `Rename`, separated danger `Delete`), plus a `"No Secrets Saved"` status page with a primary `"Add Secret"` button. `adaptAddSecretOptions()` puts `textarea.popup-input` (masked with Reveal and Caps Lock indicator) and `#newSecretLabel` into floating entry rows with Header Capitalisation labels (`Secret Value (Can Be Empty)`, `Label (Optional)`) and an `Add` primary button. `adaptRenameSecretOptions()` wraps `popup.mainInput` in a labelled floating entry row with a `Rename` primary button. `buildSecretsViewer()` renders exposed secrets as boxed `createPropertyRow` entries with provider names, mono key IDs, selectable mono values kept strictly in visible text nodes and click closures, per-row Copy buttons, and header Search indexing provider names and key IDs only. Marked with `// SillyBunny:` comments in `public/scripts/secrets.js`. |
+| Protecting tests | `tests/unit/secret-key-manager-dialog-adapter.test.js`; `tests/unit/axe-baseline.test.js`; `tests/unit/copy-baseline.test.js`; `tests/unit/confirm-verbs.test.js`; `tests/libadwaita-surface-layers-css.test.js`; `tests/window-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.api-key-manager`, `dialog.window.secrets-view`, `status.secrets.no-keys`). |
+| Validation | 2026-12-01 (desktop 1440×900, mobile 390×844, landscape 844×390, light/dark themes): `npm run lint`, `npm run lint --prefix tests`, `npm run check:design-rules`, `npm run check:frontend-contracts`, `npm run check:frontend-budgets`, `bunx impeccable detect --json --changed`, full Jest unit suite (`npm run test:unit`), Chromium E2E (`window-dialogs`, `window-content-dialogs`, `utility-dialogs`, `destructive-first-paint`, `dialog-opening-layout`), and `tests/audit/surface-audit.e2e.js` (`smoke`, `parity`, `axe`, `copy` on `dialog.window.api-key-manager`, `dialog.window.secrets-view`, `status.secrets.no-keys`, shrinking `axe-baseline.json` by 1 and `copy-baseline.json` by 3). |
+| Rollback path | TODO(copy) |
+| Last reviewed | 2026-12-01. |
+| Owner | TODO(copy) |
+
 ### `src/util.js`, `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows Node 22.13 `libuv < 1.50` file identity, Windows NTFS compile-cache ACL enforcement, and `node-development` `--include=dev`
 | Field | Value |
 | --- | --- |
