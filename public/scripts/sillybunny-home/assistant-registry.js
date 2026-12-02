@@ -50,7 +50,7 @@ export const ASSISTANTS = Object.freeze([
         deletedStorageKey: 'bundledAssistantReisenDeleted',
         defaultAvatar: 'default_AssistantReisen.png',
         fileName: 'default_AssistantReisen',
-        cardFraming: Object.freeze({ zoom: 1.4, origin: '50% 38%' }),
+        cardFraming: Object.freeze({ zoom: 1.25, origin: '50% 31%' }),
         greetingArt: {
             src: '/img/sillybunny/greeting-reisen.webp',
             src2x: '/img/sillybunny/greeting-reisen@2x.webp',

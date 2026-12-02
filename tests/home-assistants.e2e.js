@@ -256,7 +256,7 @@ for (const { name, portrait, options } of VIEWPORTS) {
                 const tewi = await read('assistant-tewi');
                 const pointer = await read('assistant-own');
 
-                for (const [key, entry, zoom, originPercent] of [['Tewi', tewi, 1.22, 22], ['Reisen', reisen, 1.4, 38]]) {
+                for (const [key, entry, zoom, originPercent] of [['Tewi', tewi, 1.22, 22], ['Reisen', reisen, 1.25, 31]]) {
                     expect(entry.inline, key).toEqual({ transform: `scale(${zoom})`, origin: `50% ${originPercent}%` });
                     expect(entry.computed.transform, key).toBe(`matrix(${zoom}, 0, 0, ${zoom}, 0, 0)`);
                     const [originX, originY] = entry.computed.origin.split(' ').map(Number.parseFloat);
@@ -274,7 +274,7 @@ for (const { name, portrait, options } of VIEWPORTS) {
                     expect(entry.radius, `${key} corners`).toBe(pointer.radius);
                     expect(entry.overflow, `${key} clips`).toBe('hidden');
                 }
-                for (const [key, entry, zoom, originShare] of [['Tewi', tewi, 1.22, 0.22], ['Reisen', reisen, 1.4, 0.38]]) {
+                for (const [key, entry, zoom, originShare] of [['Tewi', tewi, 1.22, 0.22], ['Reisen', reisen, 1.25, 0.31]]) {
                     expect(entry.image.width, key).toBeCloseTo(portrait * zoom, 0);
                     expect(entry.image.height, key).toBeCloseTo(portrait * zoom, 0);
                     expect(entry.image.left, key).toBeLessThanOrEqual(entry.box.left);

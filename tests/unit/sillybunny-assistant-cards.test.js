@@ -198,7 +198,7 @@ describe('what a card shows', () => {
         const cards = getAssistantCards({ library: createLibrary({ characters: BOTH }), pointerAvatar: null });
 
         expect(cards.slice(0, 2).map(({ name, art }) => ({ name, art }))).toEqual([
-            { name: 'Reisen', art: { name: 'row-reisen', avatar: REISEN, framing: { zoom: 1.4, origin: '50% 38%' } } },
+            { name: 'Reisen', art: { name: 'row-reisen', avatar: REISEN, framing: { zoom: 1.25, origin: '50% 31%' } } },
             { name: 'Tewi', art: { name: 'row-tewi', avatar: TEWI, framing: { zoom: 1.22, origin: '50% 22%' } } },
         ]);
     });
@@ -209,7 +209,7 @@ describe('what a card shows', () => {
         const [reisen, tewi, pointer] = getAssistantCards({ library, pointerAvatar: 'Alice.png' });
 
         expect(tewi.art.framing).toEqual({ zoom: 1.22, origin: '50% 22%' });
-        expect(reisen.art.framing).toEqual({ zoom: 1.4, origin: '50% 38%' });
+        expect(reisen.art.framing).toEqual({ zoom: 1.25, origin: '50% 31%' });
         expect(pointer.art).not.toHaveProperty('framing');
     });
 
@@ -222,8 +222,8 @@ describe('what a card shows', () => {
 
         const renamedReisen = createLibrary({ characters: { 'My Reisen.png': 'My Reisen', [TEWI]: 'Tewi' }, renamed: { reisen: 'My Reisen.png' } });
         const missingReisen = createLibrary({ characters: { [TEWI]: 'Tewi' } });
-        expect(getAssistantCards({ library: renamedReisen, pointerAvatar: null })[0].art.framing).toEqual({ zoom: 1.4, origin: '50% 38%' });
-        expect(getAssistantCards({ library: missingReisen, pointerAvatar: null })[0].art.framing).toEqual({ zoom: 1.4, origin: '50% 38%' });
+        expect(getAssistantCards({ library: renamedReisen, pointerAvatar: null })[0].art.framing).toEqual({ zoom: 1.25, origin: '50% 31%' });
+        expect(getAssistantCards({ library: missingReisen, pointerAvatar: null })[0].art.framing).toEqual({ zoom: 1.25, origin: '50% 31%' });
     });
 
     test('shows the art of the card that a renamed Reisen has now', () => {
@@ -231,7 +231,7 @@ describe('what a card shows', () => {
 
         const [reisen] = getAssistantCards({ library, pointerAvatar: null });
 
-        expect(reisen.art).toEqual({ name: 'row-reisen', avatar: 'My Reisen.png', framing: { zoom: 1.4, origin: '50% 38%' } });
+        expect(reisen.art).toEqual({ name: 'row-reisen', avatar: 'My Reisen.png', framing: { zoom: 1.25, origin: '50% 31%' } });
     });
 
     test.each([['missing', {}], ['deleted', { deleted: ['tewi'] }]])('has no art file for a card that is %s', (_state, options) => {
