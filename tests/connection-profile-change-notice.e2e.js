@@ -458,6 +458,45 @@ test('Reload shows the summary beside the reloaded toast', async ({ page }) => {
     await expect(summaryOf(page).locator('li')).toHaveText(['Reasoning Effort: Low → High']);
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`Update offers Undo in its toast and Undo restores the saved profile at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        const presets = await openPanel(page, 'prompting');
+        await presets.locator('#openai_reasoning_effort').selectOption('low');
+        await expect.poll(() => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort)).toBe('low');
+        await openConnections(page);
+
+        const readSaved = () => page.evaluate(id => structuredClone(window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id)), CC_A.id);
+        const before = await readSaved();
+        expect(before['reasoning-effort']).toBe('high');
+        await page.evaluate(() => {
+            const { eventSource, eventTypes } = window.SillyTavern.getContext();
+            window.sbProfileEvents = [];
+            eventSource.on(eventTypes.CONNECTION_PROFILE_UPDATED, () => window.sbProfileEvents.push('updated'));
+            eventSource.on(eventTypes.CONNECTION_PROFILE_LOADED, () => window.sbProfileEvents.push('loaded'));
+        });
+
+        await selectProfileMenuAction(page, 'Update');
+        const toast = page.locator(TOAST_SELECTOR, { hasText: 'Connection profile updated' });
+        const undo = toast.getByRole('button', { name: 'Undo' });
+        await expect(undo).toBeVisible({ timeout: SUMMARY_TIMEOUT_MS });
+        expect((await readSaved())['reasoning-effort']).toBe('low');
+        expect(await readSaved()).not.toEqual(before);
+        expect(await page.evaluate(() => window.sbProfileEvents)).toEqual(['updated', 'loaded']);
+
+        await undo.click();
+        await expect(toast).toHaveCount(0);
+        expect(await readSaved()).toEqual(before);
+        // Undo restores the saved record only: the live setting keeps the user's change and no profile is applied again.
+        expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort)).toBe('low');
+        expect(await page.evaluate(() => window.sbProfileEvents)).toEqual(['updated', 'loaded', 'updated']);
+        expect(await page.evaluate(() => window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile)).toBe(CC_A.id);
+    });
+}
+
 test('/profile is silent and quiet=false reports', async ({ page }) => {
     test.slow(); // Two switches and a 4 s silent window.
     await loadApp(page);
