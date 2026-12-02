@@ -15,8 +15,13 @@ for (const viewport of WINDOW_VIEWPORTS) {
         const manager = await openApiKeyManager(page);
         await motionOn(page);
         await warmUpPopups(page);
+        const targetRow = manager.locator('.secretKeyManagerItem[data-sb-list-key="secret:window-secret-23"]');
+        await targetRow.scrollIntoViewIfNeeded();
+        await targetRow.locator('.sb-secret-row__menu').click();
+        const deleteItem = page.locator('#sb-action-menu [role="menuitem"][data-action="delete-secret"]');
+        await deleteItem.waitFor({ state: 'visible' });
         await startPaintProbe(page);
-        await manager.locator('[data-action="delete-secret"][data-id="window-secret-23"]').click();
+        await deleteItem.click();
         const frames = await stopPaintProbe(page);
 
         const [first] = frames;
