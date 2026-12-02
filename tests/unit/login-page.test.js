@@ -99,6 +99,47 @@ describe('the login page', () => {
         expect(document.getElementById('errorMessage').textContent).toBe('Invalid credentials');
     });
 
+    describe('when the art cannot start', () => {
+        const artModule = fileURLToPath(new URL('../../public/scripts/sillybunny-login-art.js', import.meta.url));
+
+        async function openWithArt(factory) {
+            jest.resetModules();
+            jest.spyOn(console, 'log').mockImplementation(() => {});
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            (0, eval)(jquerySource);
+            document.body.innerHTML = extractBodyHtml(html);
+            globalThis.fetch = jest.fn(async (url) => {
+                if (url === '/csrf-token') return { ok: true, status: 200, json: async () => ({ token: 'csrf-123' }) };
+                if (url === '/api/users/list') {
+                    return { ok: true, status: 200, json: async () => ([{ handle: 'alice', name: 'Alice', avatar: '/img/alice.png', password: true }]) };
+                }
+                throw new Error(`Unexpected fetch: ${url}`);
+            });
+            await jest.unstable_mockModule(fileURLToPath(new URL('../../public/scripts/a11y.js', import.meta.url)), () => ({ initAccessibility: jest.fn() }));
+            await jest.unstable_mockModule(artModule, factory);
+            await import('../../public/scripts/login.js');
+            await flushMicrotasks();
+            return warn;
+        }
+
+        test('lists the accounts and opens the password field when mounting the art throws', async () => {
+            const warn = await openWithArt(() => ({ mountLoginArt: () => { throw new Error('mount failed'); } }));
+
+            const card = document.querySelector('#userList .userSelect');
+            expect(card).not.toBeNull();
+            card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            expect(document.getElementById('passwordEntryBlock').style.display).not.toBe('none');
+            expect(warn).toHaveBeenCalled();
+        });
+
+        test('lists the accounts when the art module does not load', async () => {
+            const warn = await openWithArt(() => { throw new Error('404'); });
+
+            expect(document.querySelectorAll('#userList .userSelect')).toHaveLength(1);
+            expect(warn).toHaveBeenCalled();
+        });
+    });
+
     test('has an illustration slot that assistive technology skips', () => {
         const slot = html.match(/<div id="loginArt"[^>]*>/)?.[0] ?? '';
         expect(slot).toContain('class="sbHomeArt"');

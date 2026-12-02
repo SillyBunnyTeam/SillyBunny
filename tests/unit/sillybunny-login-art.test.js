@@ -303,6 +303,77 @@ describe('mountLoginArt', () => {
         expect(parseFloat(slot.querySelector('.sbArtFigure').style.width)).toBeCloseTo(181.33, 1);
     });
 
+    test('builds the picture again when something emptied the slot', () => {
+        const media = installMatchMedia({ light: true, column: true, hidden: false });
+        const slot = makeSlot(COLUMN);
+        mountLoginArt(slot);
+
+        slot.replaceChildren();
+        media.flip('hidden', false);
+
+        expect(slot.querySelector('.sbArtFigure').dataset.sbArtPlaceholder).toBe('login-column-day');
+        expect(slot.dataset.sbArtFit).toBe('fixed');
+    });
+
+    describe('a picture that does not load', () => {
+        const failToLoad = slot => slot.querySelector('.sbArtFigure img').dispatchEvent(new Event('error'));
+
+        test('leaves the slot with no picture at all, so no engine draws a broken-image icon', () => {
+            installMatchMedia({ light: true, column: true, hidden: false });
+            const slot = makeSlot(COLUMN);
+            mountLoginArt(slot);
+
+            failToLoad(slot);
+
+            expect(slot.querySelector('.sbArtFigure')).toBeNull();
+            expect(slot.querySelector('img')).toBeNull();
+            expect(slot.dataset.sbArtFit).toBeUndefined();
+        });
+
+        test('does not ask for the same picture again on every later change, but tries the other tone and then this one again', () => {
+            const media = installMatchMedia({ light: true, column: true, hidden: false });
+            const slot = makeSlot(COLUMN);
+            mountLoginArt(slot);
+            failToLoad(slot);
+
+            media.flip('hidden', false);
+            expect(slot.querySelector('img')).toBeNull();
+
+            media.flip('light', false);
+            expect(slot.querySelector('.sbArtFigure').dataset.sbArtPlaceholder).toBe('login-column-night');
+
+            media.flip('light', true);
+            expect(slot.querySelector('.sbArtFigure').dataset.sbArtPlaceholder).toBe('login-column-day');
+        });
+    });
+
+    describe('a failure inside the module', () => {
+        test('is caught and leaves the slot empty when drawing the picture throws', () => {
+            installMatchMedia({ light: true, column: true, hidden: false });
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const slot = makeSlot(COLUMN);
+            slot.getBoundingClientRect = () => { throw new Error('no layout'); };
+
+            expect(() => mountLoginArt(slot)).not.toThrow();
+
+            expect(slot.querySelector('.sbArtFigure')).toBeNull();
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        test('is caught when the browser has no listener API on a media query list', () => {
+            window.matchMedia = jest.fn(() => ({ matches: false }));
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const slot = makeSlot(COLUMN);
+
+            let dispose;
+            expect(() => { dispose = mountLoginArt(slot); }).not.toThrow();
+
+            expect(dispose).toBeInstanceOf(Function);
+            expect(() => dispose()).not.toThrow();
+            expect(warn).toHaveBeenCalled();
+        });
+    });
+
     test('stops listening and removes the picture when it is disposed', () => {
         const media = installMatchMedia({ light: true, column: true, hidden: false });
         const slot = makeSlot(COLUMN);
@@ -335,8 +406,10 @@ describe('the wiring of the login page', () => {
     });
 
     test('login.js starts the art with one marked line, and login.html keeps the slot it mounts into', () => {
-        expect(script).toMatch(/\/\/ SillyBunny: [^\n]*\nimport \{ mountLoginArt \} from '\.\/sillybunny-login-art\.js';/);
+        expect(script).toMatch(/\/\/ SillyBunny: [^\n]*\nimport\('\.\/sillybunny-login-art\.js'\)/);
         expect(script).toContain('mountLoginArt(document.getElementById(\'loginArt\'))');
+        // A static import would put the art on the path of the form.
+        expect(script).not.toMatch(/^import .*sillybunny-login-art/m);
         expect(html).toContain('id="loginArt"');
     });
 

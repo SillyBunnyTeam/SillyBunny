@@ -11,17 +11,17 @@ import {
 
 /*
  * The picture of the login page: both mascots, by day or by night, tall in the column beside the form or as a banner above
- * it. The sky is the CSS gradient of the slot, so the pictures have none. The page loads none of Home's scripts, so this
- * module takes the pixel arithmetic and the picture names from Home's own modules.
+ * it. The sky is a CSS gradient on the slot, so the pictures have none. Nothing here may stop the form from working: the
+ * caller loads this module apart from the form, and a failure in it leaves the slot empty.
  */
 
-/** The login stylesheet has no theme choice: it is dark unless the system asks for light. */
+/** The page is dark unless the system asks for light. */
 export const LIGHT_QUERY = '(prefers-color-scheme: light)';
 
-/** The window that has room for the picture beside the form. Keep it equal to the query of the column in `login.css`. */
+/** The window that has room for the picture beside the form. It must equal the query that lays the column out, or the picture and the layout disagree. */
 export const COLUMN_QUERY = '(min-width: 50rem) and (min-height: 32.5rem)';
 
-/** The window that is too short for a banner. Keep it equal to the query that hides the slot in `login.css`. */
+/** The window that is too short for a banner. It must equal the query that hides the slot, or a hidden slot would still request a picture. */
 export const HIDDEN_QUERY = '(max-height: 30rem)';
 
 /**
@@ -67,18 +67,32 @@ export function planLoginScale({ layout, art, scale, slot }) {
 
 /**
  * Keeps the picture of the slot right for the colour scheme, the layout, the screen scale and the size of the slot, and
- * builds nothing while the slot is hidden, so a window that shows no banner requests no picture.
- * @param {HTMLElement | null} slot `#loginArt` of the login page.
+ * builds nothing while the slot is hidden, so a window that shows no banner requests no picture. It never throws: a
+ * failure is reported once and leaves the slot empty.
+ * @param {HTMLElement | null} slot The illustration slot of the login page.
  * @returns {() => void} Stops listening and removes the picture.
  */
 export function mountLoginArt(slot) {
     if (!slot || typeof matchMedia !== 'function') {
         return () => {};
     }
+    try {
+        return startLoginArt(slot);
+    } catch (error) {
+        console.warn('The login art could not start.', error);
+        return () => {};
+    }
+}
+
+/** @param {HTMLElement} slot */
+function startLoginArt(slot) {
     const light = matchMedia(LIGHT_QUERY);
     const column = matchMedia(COLUMN_QUERY);
     const hidden = matchMedia(HIDDEN_QUERY);
     let currentId = null;
+    // A picture that failed is not asked for again until another one has been shown, so a resize does not repeat the request.
+    let failedId = null;
+    let warned = false;
 
     const clear = () => {
         slot.replaceChildren();
@@ -86,15 +100,32 @@ export function mountLoginArt(slot) {
         currentId = null;
     };
 
-    const update = () => {
+    // An empty alternative text hides a broken-image icon in most engines, not in all, so the picture is removed.
+    const build = (id) => {
+        const figure = createPixelFigure(id);
+        figure.firstElementChild.addEventListener('error', () => {
+            if (currentId === id) {
+                failedId = id;
+                clear();
+            }
+        }, { once: true });
+        slot.replaceChildren(figure);
+        currentId = id;
+    };
+
+    const render = () => {
         if (hidden.matches || getComputedStyle(slot).display === 'none') {
             clear();
             return;
         }
         const id = chooseLoginArt({ day: light.matches, column: column.matches });
-        if (id !== currentId) {
-            slot.replaceChildren(createPixelFigure(id));
-            currentId = id;
+        if (id === failedId) {
+            return;
+        }
+        failedId = null;
+        // Something else may have emptied the slot while the id stayed the same.
+        if (id !== currentId || !slot.firstElementChild) {
+            build(id);
         }
         const { width, height } = slot.getBoundingClientRect();
         if (!(width > 0 && height > 0)) {
@@ -110,6 +141,18 @@ export function mountLoginArt(slot) {
         });
         sizePixelFigure(/** @type {HTMLElement} */ (slot.firstElementChild), scale);
         slot.dataset.sbArtFit = describeFit(scale, fixed);
+    };
+
+    const update = () => {
+        try {
+            render();
+        } catch (error) {
+            clear();
+            if (!warned) {
+                warned = true;
+                console.warn('The login art could not be drawn.', error);
+            }
+        }
     };
 
     for (const query of [light, column, hidden]) {

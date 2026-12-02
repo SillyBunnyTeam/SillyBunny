@@ -25,6 +25,9 @@ async function routeUsers(page, users) {
         if (pathname === '/api/users/list') {
             return users === null ? route.fulfill({ status: 204, body: '' }) : route.fulfill({ json: users });
         }
+        if (pathname === '/api/users/login') {
+            return route.fulfill({ status: 403, json: { error: 'Incorrect credentials' } });
+        }
         return route.fallback();
     });
 }
@@ -276,6 +279,65 @@ test.describe('the slot', () => {
         await page.emulateMedia({ forcedColors: 'active' });
         expect(await page.locator('#loginArt').evaluate(node => getComputedStyle(node).backgroundImage)).toBe('none');
     });
+});
+
+test.describe('when the art cannot start', () => {
+    /** The form works when it can name an account, open its password field and get an answer from the server. */
+    async function expectFormWorks(page) {
+        const card = page.locator('#userList .userSelect').first();
+        await expect(card).toBeVisible();
+        await card.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#passwordEntryBlock')).toBeVisible();
+        await page.locator('#loginButton').click();
+        await expect(page.getByRole('alert')).toHaveText('Incorrect credentials');
+    }
+
+    async function openBroken(page, route) {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.route(route.url, route.handler);
+        await openLogin(page, { users: USERS.slice(0, 2) });
+    }
+
+    const notFound = r => r.fulfill({ status: 404, body: 'not found' });
+
+    for (const [name, url] of [
+        ['the art module is not found', '**/scripts/sillybunny-login-art.js'],
+        ['the pixel module that it imports is not found', '**/scripts/sillybunny-home/pixel-art.js'],
+        ['the table of pictures that it imports is not found', '**/scripts/sillybunny-home/art-sources.js'],
+    ]) {
+        test(`the form still logs in when ${name}`, async ({ page }) => {
+            await openBroken(page, { url, handler: notFound });
+            await expectFormWorks(page);
+            await expect(page.locator('#loginArt img')).toHaveCount(0);
+        });
+    }
+
+    test('the form still logs in when the module throws while it draws', async ({ page }) => {
+        const warnings = [];
+        page.on('console', message => message.type() === 'warning' && warnings.push(message.text()));
+        await openBroken(page, {
+            url: '**/scripts/sillybunny-home/art-sources.js',
+            handler: r => r.fulfill({
+                contentType: 'text/javascript',
+                body: 'export function getPixelArt() { throw new Error("no such picture"); }',
+            }),
+        });
+        await expectFormWorks(page);
+        await expect(page.locator('#loginArt img')).toHaveCount(0);
+        await expect.poll(() => warnings.some(text => text.includes('login art'))).toBe(true);
+    });
+
+    for (const [name, url] of [['a picture that is not found', '**/img/sillybunny/login-*'], ['a picture that the network drops', '**/img/sillybunny/login-*']]) {
+        test(`shows no broken-image icon for ${name}`, async ({ page }) => {
+            const dropped = name.includes('network');
+            await openBroken(page, { url, handler: r => (dropped ? r.abort('connectionreset') : notFound(r)) });
+            await expectFormWorks(page);
+            // No element is left that an engine could fill with its broken-image icon.
+            await expect(page.locator('#loginArt img')).toHaveCount(0);
+            await expect(page.locator('#loginArt')).toHaveCSS('background-image', /linear-gradient/);
+        });
+    }
 });
 
 test.describe('the dialog around the column', () => {
