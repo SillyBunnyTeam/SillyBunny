@@ -463,6 +463,11 @@
     isolation: isolate;
 }
 
+/* A figure of a banner that has no rows is left out, so it takes neither its width nor the gap beside it. */
+.sbArtFigure[data-sb-art-hidden] {
+    display: none;
+}
+
 .sbPixelArt {
     display: block;
     max-width: none;

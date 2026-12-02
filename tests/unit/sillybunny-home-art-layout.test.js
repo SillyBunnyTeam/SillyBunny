@@ -10,6 +10,7 @@ import {
     BANNER_HEIGHT_SHARE,
     createHeroArt,
     FIGURE_GAP,
+    isFigureShown,
     maxBannerRows,
     measureArtPanel,
     MIN_BANNER_ROWS,
@@ -176,6 +177,15 @@ describe('maxBannerRows and planBanner', () => {
         expect(plan(['gs-reisen'], 2000).rows).toEqual([245]);
     });
 
+    test('a figure is shown when it has rows, and the plan says which figures are shown', () => {
+        expect(isFigureShown({ rows: 1, groupRows: 90 })).toBe(true);
+        expect(isFigureShown({ rows: 0, groupRows: 90 })).toBe(false);
+        expect(plan(['about-reisen', 'about-tewi'], 2000).shown).toEqual([true, true]);
+        expect(plan(['about-reisen', 'about-tewi'], 360).shown).toEqual([true, true]);
+        expect(plan(['about-reisen', 'about-tewi'], 340).shown).toEqual([true, false]);
+        expect(plan(['empty-tewi'], 340).shown).toEqual([true]);
+    });
+
     test('every row count is a whole number, so the cut falls between two art pixels', () => {
         for (const viewportHeight of [340, 391, 457, 600, 733, 900, 2000]) {
             for (const rows of plan(['about-reisen', 'about-tewi'], viewportHeight).rows) {
@@ -198,7 +208,7 @@ describe('maxBannerRows and planBanner', () => {
 
     test('a landscape phone at 1.5x steps down to step 1 instead of hiding the banner', () => {
         // Step 2 on a 390px viewport shows 78 rows. Step 1 is 2/3 of a CSS pixel per row and shows 157.
-        expect(plan(['gs-reisen'], 390, 2, 1.5)).toEqual({ scale: { step: 1, ratio: 1.5 }, rows: [157] });
+        expect(plan(['gs-reisen'], 390, 2, 1.5)).toEqual({ scale: { step: 1, ratio: 1.5 }, rows: [157], shown: [true] });
     });
 
     test('steps down by whole steps, to the largest that shows 90 rows', () => {
@@ -313,7 +323,86 @@ describe('createArtPanel', () => {
         expect(panel.dataset.sbArtMode).toBe('hidden');
     });
 
+    describe('a figure that has no rows', () => {
+        const figuresOf = panel => [...panel.children];
+
+        test('is hidden, and the figure that remains is the only one in the row', () => {
+            window.innerHeight = 350;
+
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
+
+            expect(figuresOf(panel).map(figure => figure.hasAttribute('data-sb-art-hidden'))).toEqual([false, true]);
+        });
+
+        test('shows no figure as hidden when the room is tall enough for both', () => {
+            window.innerHeight = 2000;
+
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi']);
+
+            expect(figuresOf(panel).some(figure => figure.hasAttribute('data-sb-art-hidden'))).toBe(false);
+        });
+
+        test('is left out of the width that the banner has to fit, so the figure that remains keeps the fixed step', () => {
+            window.innerHeight = 350;
+            // The pair is 180 + 8 + 122 = 310 art pixels wide, and Reisen alone is 180. In 305px the pair would have to shrink by 1.7%,
+            // which gives the banner 94 rows, one short of Tewi's first row, so she is left out and Reisen is at the fixed step.
+            const host = hostOfWidth(305);
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
+            host.append(panel);
+            document.body.append(host);
+
+            expect(panel.dataset.sbArtMode).toBe('banner');
+            expect(panel.dataset.sbArtFit).toBe('fixed');
+            expect(figuresOf(panel)[0].style.width).toBe('180px');
+        });
+
+        test('is counted again when it has rows, and the pair then has to fit', () => {
+            window.innerHeight = 2000;
+            const host = hostOfWidth(250);
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
+            host.append(panel);
+            document.body.append(host);
+
+            expect(panel.dataset.sbArtFit).toBe('smooth');
+            expect(figuresOf(panel).some(figure => figure.hasAttribute('data-sb-art-hidden'))).toBe(false);
+        });
+    });
+
     describe('with a fixed banner placement', () => {
+        /** A host inside a window that has room, whose width follows the width that the window is given. */
+        function hostInWindow(baseWidth) {
+            const surface = document.createElement('div');
+            surface.className = 'sb-dialog';
+            const host = document.createElement('div');
+            Object.defineProperty(host, 'clientWidth', { get: () => baseWidth + (Number.parseFloat(surface.style.getPropertyValue('--sb-dialog-aside')) || 0) });
+            surface.append(host);
+            document.body.append(surface);
+            const writes = jest.spyOn(surface.style, 'setProperty');
+            return { surface, host, asideWrites: () => writes.mock.calls.filter(([name]) => name === '--sb-dialog-aside') };
+        }
+
+        test('does not widen the window, where the usual placement widens it for the same panel', () => {
+            window.innerHeight = 2000;
+            const usual = hostInWindow(400);
+            usual.host.append(createArtPanel(['gs-reisen']).panel);
+            // The control: a panel that fits beside the content widens the window.
+            expect(usual.asideWrites().length).toBeGreaterThan(0);
+            document.body.replaceChildren();
+
+            const fixed = hostInWindow(400);
+            const { panel } = createArtPanel(['gs-reisen'], { placement: 'banner' });
+            fixed.host.append(panel);
+
+            expect(panel.dataset.sbArtMode).toBe('banner');
+            expect(fixed.asideWrites()).toEqual([]);
+            expect(fixed.surface.style.getPropertyValue('--sb-dialog-aside')).toBe('');
+        });
+
+        test('takes null or undefined options as the defaults', () => {
+            expect(() => createArtPanel(['gs-reisen'], null)).not.toThrow();
+            expect(() => createArtPanel(['gs-reisen'], undefined)).not.toThrow();
+        });
+
         test('stays a banner in a host that has room for a panel, and leaves the host as a banner host', () => {
             window.innerHeight = 2000;
             const host = hostOfWidth(1200);

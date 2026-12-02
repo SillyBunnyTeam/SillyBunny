@@ -98,14 +98,25 @@ export function maxBannerRows({ viewportHeight, step, ratio }) {
 }
 
 /**
+ * Whether a figure of a banner is drawn. A figure with no rows would still take its width and the gap beside it, and
+ * would push the figure that is drawn off the middle, so it is left out.
+ * @param {{ rows: number, groupRows: number }} input `groupRows` is the rows of the tallest figure of the group.
+ * @returns {boolean}
+ */
+export function isFigureShown({ rows }) {
+    return rows > 0;
+}
+
+/**
  * The scale and the rows of a banner on a viewport of this height. The step is the largest whole one, from the
  * given scale down, that still shows `MIN_BANNER_ROWS`: a 1.5 screen cannot show 90 rows of step 2 in a landscape
  * phone, and shows them at step 1. The figures of a banner stand on one line, as in a panel, so the group shows the
  * usual crop of its tallest figure, cut shorter where the room is short, and a shorter figure shows that many rows less
  * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A figure whose
- * head is under the cut shows no rows. The head and the shoulders are the top rows, so they stay.
+ * head is under the cut shows no rows and is not shown (`isFigureShown`). The head and the shoulders are the top rows,
+ * so they stay.
  * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number }} input
- * @returns {{ scale: { step: number, ratio: number }, rows: number[] } | null} Null when even step 1 shows fewer rows.
+ * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[] } | null} Null when even step 1 shows fewer rows.
  */
 export function planBanner({ ids, scale, viewportHeight }) {
     const heights = ids.map(id => getPixelArt(id).height);
@@ -114,9 +125,11 @@ export function planBanner({ ids, scale, viewportHeight }) {
         const limit = maxBannerRows({ viewportHeight, step, ratio: scale.ratio });
         if (limit >= MIN_BANNER_ROWS) {
             const groupRows = Math.min(bannerRows(tallest), limit);
+            const rows = heights.map(height => Math.max(0, groupRows - (tallest - height)));
             return {
                 scale: { step, ratio: scale.ratio },
-                rows: heights.map(height => Math.max(0, groupRows - (tallest - height))),
+                rows,
+                shown: rows.map(figureRows => isFigureShown({ rows: figureRows, groupRows })),
             };
         }
     }
@@ -317,10 +330,12 @@ function setFigures(controller, ids) {
  * @param {ArtController} controller
  * @param {{ step: number, ratio: number }} scale
  * @param {number[]} [rows] The rows that each figure shows. A figure shows all of its rows when this is left out.
+ * @param {boolean[]} [shown] Whether each figure is drawn. A figure that is left out takes neither width nor gap.
  */
-function sizeFigures(controller, scale, rows) {
+function sizeFigures(controller, scale, rows, shown) {
     controller.figures.forEach(({ figure }, index) => {
         sizePixelFigure(figure, { ...scale, rows: rows?.[index] });
+        figure.toggleAttribute('data-sb-art-hidden', shown?.[index] === false);
     });
 }
 
@@ -332,14 +347,15 @@ function sizeFigures(controller, scale, rows) {
  * @param {{ step: number, ratio: number }} layoutResult.scale The scale that the figures are drawn at.
  * @param {{ step: number, ratio: number }} layoutResult.fixed The fixed scale of the screen.
  * @param {number[]} [layoutResult.rows] The rows of a banner.
+ * @param {boolean[]} [layoutResult.shown] Which figures of a banner are drawn.
  * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
  *   content, read before any write of this layout so that no read has to follow a write.
  */
-function applyMode(controller, { mode, size, scale, fixed, rows, metrics }) {
+function applyMode(controller, { mode, size, scale, fixed, rows, shown, metrics }) {
     const { panel, host } = controller;
     panel.dataset.sbArtMode = mode;
     if (mode !== 'hidden') {
-        sizeFigures(controller, scale, rows);
+        sizeFigures(controller, scale, rows, shown);
         panel.dataset.sbArtFit = describeFit(scale, fixed);
         // Whether the motion can play depends on the fit, which the line above has just set.
         controller.figures.forEach(({ motion }) => motion?.refresh());
@@ -387,6 +403,32 @@ function adoptHost(controller) {
  */
 function fitBanner(ids, scale, availableWidth) {
     return largestStepThatFits({ widths: ids.map(id => getPixelArt(id).width), gap: FIGURE_GAP, ...scale, availableWidth });
+}
+
+/**
+ * The banner of a panel: the width fit of the figures that are drawn, and the rows of all of them. A figure that has no
+ * rows leaves the width, and the figures that remain may then fit a larger step, which cuts the rows the group may show,
+ * so the choice is worked out again until it stops changing. A larger step only lowers the rows, so a figure that was left
+ * out stays out and the work ends after at most one pass for each figure.
+ * @param {string[]} ids
+ * @param {{ step: number, ratio: number }} fixed
+ * @param {number} contentWidth The width that the banner has.
+ * @param {number} viewportHeight
+ */
+function planBannerFor(ids, fixed, contentWidth, viewportHeight) {
+    let leftOut = new Set();
+    let widthFit = fitBanner(ids, fixed, contentWidth);
+    let banner = planBanner({ ids, scale: widthFit, viewportHeight });
+    for (let pass = 0; banner && pass < ids.length; pass++) {
+        const next = new Set(banner.shown.flatMap((isShown, index) => (isShown ? [] : [index])));
+        if (next.size === leftOut.size && [...next].every(index => leftOut.has(index))) {
+            break;
+        }
+        leftOut = next;
+        widthFit = fitBanner(ids.filter((_, index) => !leftOut.has(index)), fixed, contentWidth);
+        banner = planBanner({ ids, scale: widthFit, viewportHeight });
+    }
+    return { widthFit, banner };
 }
 
 /**
@@ -456,6 +498,13 @@ function measurePanel(controller) {
     const size = measureArtPanel(controller.ids, fixed);
     const metrics = readHostMetrics(host);
     const viewport = { width: window.innerWidth, height: window.innerHeight };
+    // A panel that asks for the banner has no widening and no choice to make, so it reads nothing else from the window.
+    if (controller.placement === 'banner') {
+        const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host), viewport.height);
+        return banner
+            ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, metrics, restoreAside: null }
+            : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside: null };
+    }
     const surface = /** @type {HTMLElement | null} */ (host.closest('.sb-dialog'));
     const minContentWidth = MIN_CONTENT_WIDTH * readTextScale();
     // A window widens to hold the panel, and never narrows again while it is open, so moving between pages does not make it jump.
@@ -465,36 +514,31 @@ function measurePanel(controller) {
     // The window grows no further than the width of the screen. A window that a style rule limits sooner shows it as a
     // small gain, which `planWidening` takes back.
     const room = surface ? Math.max(0, viewport.width - surface.offsetWidth) : 0;
-    const fixedBanner = controller.placement === 'banner';
-    // A window that cannot hold the panel in height or in width, a sheet, and a panel that asks for the banner are
-    // banners whatever their width, so they are not widened to find out.
-    const mayWiden = !fixedBanner
-        && surface !== null
+    // A window that cannot hold the panel in height or in width, and a sheet, are banners whatever their width, so they
+    // are not widened to find out.
+    const mayWiden = surface !== null
         && !isSheet(surface)
         && size.panelHeight <= availableHeight
         && Math.max(0, size.panelWidth + ART_GAP - asideBefore) <= room;
     const contentWidth = mayWiden
         ? widenForPanel({ host, surface, panelWidth: size.panelWidth, asideBefore, contentBefore, minContentWidth, room })
         : contentBefore;
-    const mode = fixedBanner
-        ? 'banner'
-        : planArtMode({
-            contentWidth,
-            availableHeight,
-            panelWidth: size.panelWidth,
-            panelHeight: size.panelHeight,
-            current: panel.dataset.sbArtMode === 'panel' ? 'panel' : 'banner',
-            minContentWidth,
-        });
+    const mode = planArtMode({
+        contentWidth,
+        availableHeight,
+        panelWidth: size.panelWidth,
+        panelHeight: size.panelHeight,
+        current: panel.dataset.sbArtMode === 'panel' ? 'panel' : 'banner',
+        minContentWidth,
+    });
     if (mode === 'panel') {
         return { kind: 'panel', mode, size, scale: fixed, fixed, metrics };
     }
     // The widening is taken back, and the banner is as wide as the host was before it.
     const restoreAside = surface && mayWiden ? { surface, aside: asideBefore } : null;
-    const widthFit = fitBanner(controller.ids, fixed, contentBefore);
-    const banner = planBanner({ ids: controller.ids, scale: widthFit, viewportHeight: viewport.height });
+    const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentBefore, viewport.height);
     return banner
-        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, metrics, restoreAside }
+        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, metrics, restoreAside }
         : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside };
 }
 
@@ -694,7 +738,8 @@ function definePanelElement() {
  * @param {{ placement?: ArtPlacement }} [options] `placement: 'banner'` is for art that always goes above the content.
  * @returns {{ panel: HTMLElement, setArts: (ids: string[]) => void }}
  */
-export function createArtPanel(ids, { placement = 'auto' } = {}) {
+export function createArtPanel(ids, options) {
+    const { placement = 'auto' } = options ?? {};
     if (placement !== 'auto' && placement !== 'banner') {
         throw new Error(`Unknown art placement "${placement}". Use "auto" or "banner".`);
     }
@@ -716,7 +761,7 @@ export function createArtPanel(ids, { placement = 'auto' } = {}) {
         if (panel.dataset.sbArtMode !== 'panel') {
             panel.dataset.sbArtMode = banner ? 'banner' : 'hidden';
         }
-        sizeFigures(controller, banner?.scale ?? fixed, banner?.rows);
+        sizeFigures(controller, banner?.scale ?? fixed, banner?.rows, banner?.shown);
     };
     place(ids);
     panel.bind({
