@@ -89,8 +89,11 @@ function startLoginArt(slot) {
     const light = matchMedia(LIGHT_QUERY);
     const column = matchMedia(COLUMN_QUERY);
     const hidden = matchMedia(HIDDEN_QUERY);
+    const queries = [light, column, hidden];
     let currentId = null;
-    // A picture that failed is not asked for again until another one has been shown, so a resize does not repeat the request.
+    let chosenId = null;
+    // A picture that failed to load or to draw is not asked for again while it stays the chosen one, so a resize does not
+    // repeat the request. Another choice, or the browser coming back online, lets it try once more.
     let failedId = null;
     let warned = false;
 
@@ -103,8 +106,9 @@ function startLoginArt(slot) {
     // An empty alternative text hides a broken-image icon in most engines, not in all, so the picture is removed.
     const build = (id) => {
         const figure = createPixelFigure(id);
+        // An error that arrives after the figure was replaced belongs to the old picture and must not clear the new one.
         figure.firstElementChild.addEventListener('error', () => {
-            if (currentId === id) {
+            if (slot.firstElementChild === figure) {
                 failedId = id;
                 clear();
             }
@@ -114,11 +118,13 @@ function startLoginArt(slot) {
     };
 
     const render = () => {
+        chosenId = null;
         if (hidden.matches || getComputedStyle(slot).display === 'none') {
             clear();
             return;
         }
         const id = chooseLoginArt({ day: light.matches, column: column.matches });
+        chosenId = id;
         if (id === failedId) {
             return;
         }
@@ -147,6 +153,9 @@ function startLoginArt(slot) {
         try {
             render();
         } catch (error) {
+            // The same rule as a picture that fails to load: a draw that throws once would throw at every event, and each
+            // event would build the picture and request it again.
+            failedId = chosenId;
             clear();
             if (!warned) {
                 warned = true;
@@ -155,20 +164,37 @@ function startLoginArt(slot) {
         }
     };
 
-    for (const query of [light, column, hidden]) {
-        query.addEventListener('change', update);
+    const retry = () => {
+        failedId = null;
+        update();
+    };
+
+    let stopScaleWatch = () => {};
+    let resizeObserver = null;
+    const stop = () => {
+        for (const query of queries) {
+            query.removeEventListener?.('change', update);
+        }
+        globalThis.removeEventListener?.('online', retry);
+        stopScaleWatch();
+        resizeObserver?.disconnect();
+    };
+    try {
+        for (const query of queries) {
+            query.addEventListener('change', update);
+        }
+        globalThis.addEventListener('online', retry);
+        stopScaleWatch = watchPixelScale(update);
+        resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+        resizeObserver?.observe(slot);
+    } catch (error) {
+        stop();
+        throw error;
     }
-    const stopScaleWatch = watchPixelScale(update);
-    const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
-    resizeObserver?.observe(slot);
     update();
 
     return () => {
-        for (const query of [light, column, hidden]) {
-            query.removeEventListener('change', update);
-        }
-        stopScaleWatch();
-        resizeObserver?.disconnect();
+        stop();
         clear();
     };
 }

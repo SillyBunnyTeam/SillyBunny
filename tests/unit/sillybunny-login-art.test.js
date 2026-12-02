@@ -330,6 +330,47 @@ describe('mountLoginArt', () => {
             expect(slot.dataset.sbArtFit).toBeUndefined();
         });
 
+        test('ignores a late error of a picture that has been replaced, which must not clear the picture that replaced it', () => {
+            const media = installMatchMedia({ light: true, column: true, hidden: false });
+            const slot = makeSlot(COLUMN);
+            mountLoginArt(slot);
+            const first = slot.querySelector('.sbArtFigure img');
+
+            slot.replaceChildren();
+            media.flip('hidden', false);
+            const second = slot.querySelector('.sbArtFigure img');
+            expect(second).not.toBe(first);
+            first.dispatchEvent(new Event('error'));
+
+            expect(slot.querySelector('.sbArtFigure img')).toBe(second);
+            second.dispatchEvent(new Event('error'));
+            expect(slot.querySelector('img')).toBeNull();
+        });
+
+        test('asks again when the browser comes back online, because the picture may have been lost to the network', () => {
+            installMatchMedia({ light: true, column: true, hidden: false });
+            const slot = makeSlot(COLUMN);
+            mountLoginArt(slot);
+            failToLoad(slot);
+            expect(slot.querySelector('img')).toBeNull();
+
+            window.dispatchEvent(new Event('online'));
+
+            expect(slot.querySelector('.sbArtFigure').dataset.sbArtPlaceholder).toBe('login-column-day');
+        });
+
+        test('stops listening for the browser to come back online when it is disposed', () => {
+            installMatchMedia({ light: true, column: true, hidden: false });
+            const slot = makeSlot(COLUMN);
+            const dispose = mountLoginArt(slot);
+            failToLoad(slot);
+            dispose();
+
+            window.dispatchEvent(new Event('online'));
+
+            expect(slot.querySelector('img')).toBeNull();
+        });
+
         test('does not ask for the same picture again on every later change, but tries the other tone and then this one again', () => {
             const media = installMatchMedia({ light: true, column: true, hidden: false });
             const slot = makeSlot(COLUMN);
@@ -348,6 +389,56 @@ describe('mountLoginArt', () => {
     });
 
     describe('a failure inside the module', () => {
+        test('does not build and request the picture again on every later event when drawing keeps throwing', () => {
+            const media = installMatchMedia({ light: true, column: true, hidden: false });
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const created = jest.spyOn(document, 'createElement');
+            const slot = makeSlot(COLUMN);
+            slot.getBoundingClientRect = () => { throw new Error('no layout'); };
+            mountLoginArt(slot);
+            const images = () => created.mock.calls.filter(([tag]) => tag === 'img').length;
+            expect(images()).toBe(1);
+
+            media.flip('hidden', false);
+            media.flip('column', true);
+            media.flip('hidden', false);
+
+            // One picture was built at the start, and no later event built another.
+            expect(images()).toBe(1);
+        });
+
+        test('warns once however many draws fail', () => {
+            const media = installMatchMedia({ light: true, column: true, hidden: false });
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const slot = makeSlot(COLUMN);
+            slot.getBoundingClientRect = () => { throw new Error('no layout'); };
+            mountLoginArt(slot);
+
+            media.flip('light', false);
+            media.flip('column', false);
+            media.flip('light', true);
+
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        test('removes the listeners that it attached when a later part of the start fails', () => {
+            const media = installMatchMedia({ light: true, column: true, hidden: false });
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            window.ResizeObserver = class {
+                constructor() {
+                    throw new Error('no observer');
+                }
+            };
+            const slot = makeSlot(COLUMN);
+
+            expect(() => mountLoginArt(slot)).not.toThrow();
+
+            for (const query of [LIGHT_QUERY, COLUMN_QUERY, HIDDEN_QUERY]) {
+                expect(media.listenerCount(query)).toBe(0);
+            }
+            expect(warn).toHaveBeenCalled();
+        });
+
         test('is caught and leaves the slot empty when drawing the picture throws', () => {
             installMatchMedia({ light: true, column: true, hidden: false });
             const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
