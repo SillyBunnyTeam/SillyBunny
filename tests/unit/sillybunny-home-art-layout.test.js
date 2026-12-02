@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for the art layout. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import {
     ART_GAP,
@@ -19,6 +20,7 @@ import {
     planWidening,
 } from '../../public/scripts/sillybunny-home/art-layout.js';
 import { getPixelArt } from '../../public/scripts/sillybunny-home/art-sources.js';
+import { BANNER_SHARE } from '../../public/scripts/sillybunny-home/pixel-art.js';
 
 // jsdom has no ResizeObserver. The stub records what the layout asks of it.
 const observer = { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() };
@@ -210,6 +212,21 @@ describe('maxBannerRows and planBanner', () => {
         // 90 rows of 2/3 pixels are 60 CSS pixels, plus 12, which is 30% of 240.
         expect(plan(['gs-reisen'], 240, 2, 1.5).scale).toEqual({ step: 1, ratio: 1.5 });
         expect(plan(['gs-reisen'], 239, 2, 1.5)).toBeNull();
+    });
+});
+
+describe('the stylesheet of a banner', () => {
+    const css = readFileSync(new URL('../../public/css/sillybunny-home.css', import.meta.url), 'utf8');
+    const rule = selector => css.match(new RegExp(`${selector.replace(/[.[\]'=]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+
+    test('stands the figures of a panel and of a banner on one line, at the bottom', () => {
+        expect(rule(".sbArtPanel")).toMatch(/align-items:\s*flex-end/);
+        expect(rule(".sbArtPanel[data-sb-art-mode='banner']")).not.toMatch(/align-items/);
+    });
+
+    test('fades from 58% of its height, which is inside the rows that BANNER_SHARE leaves', () => {
+        expect(BANNER_SHARE).toBe(0.62);
+        expect(rule(".sbArtPanel[data-sb-art-mode='banner']")).toMatch(/linear-gradient\(to bottom, #000 58%, transparent\)/);
     });
 });
 
