@@ -1736,7 +1736,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
                 const weight = band.art.left + getHeroCentre(band.art.id) * unit;
                 expect(Math.abs(weight - band.centre), 'the weight of the picture is centred in the band').toBeLessThanOrEqual(1);
             } else {
-                expect(band.panel.width, 'a band with too little room for the balance gives the panel all of it').toBeCloseTo(band.inner, 0);
+                // The room that the panel takes beside the picture is a whole and even number of device pixels, so the panel falls short of the band by less than two.
+                expect(band.inner - band.panel.width, 'a band with too little room for the balance gives the panel all of it, to the last two device pixels').toBeLessThanOrEqual(2 / band.ratio + 0.01);
+                expect(band.panel.width).toBeLessThanOrEqual(band.inner + 0.01);
             }
             expect(Math.abs(band.textCentre - band.centre)).toBeLessThanOrEqual(1);
             expect(band.textAlign).toBe('center');
