@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { describe, expect, test } from '@jest/globals';
-import { TOOLTIP_SELECTOR, getActionLabel, getI18nFallbackLabel, getTooltipText } from '../../public/scripts/sillybunny-editor/tooltip-text.js';
+import { TITLE_SELECTOR, TOOLTIP_SELECTOR, getActionLabel, getI18nFallbackLabel, getTitleAttributeText, getTooltipText } from '../../public/scripts/sillybunny-editor/tooltip-text.js';
 
 function element(html) {
     const template = document.createElement('template');
@@ -25,6 +25,7 @@ describe('tooltip-text', () => {
         expect(getI18nFallbackLabel(element('<button data-i18n="[aria-label]Move"></button>'))).toBe('Move');
         expect(getI18nFallbackLabel(element('<button data-i18n="Reinstall"></button>'))).toBe('Reinstall');
         expect(getI18nFallbackLabel(element('<button data-i18n="[title]"></button>'))).toBe('');
+        expect(getI18nFallbackLabel(element('<button data-i18n="[aria-label]Remove; [title]Remove reaction"></button>'))).toBe('Remove reaction');
     });
 
     test('getActionLabel takes the first non-empty tooltip line before aria-label, cleaned data-i18n and fallback', () => {
@@ -33,6 +34,14 @@ describe('tooltip-text', () => {
         expect(getActionLabel(element('<button aria-label="  Sync  " data-i18n="[title]Ignored"></button>'))).toBe('Sync');
         expect(getActionLabel(element('<button data-i18n="[title]Switch branch"></button>'))).toBe('Switch branch');
         expect(getActionLabel(element('<button></button>'), 'Extension Action')).toBe('Extension Action');
+    });
+
+    test('getTitleAttributeText and TITLE_SELECTOR read title and its relocated copy, never data-tooltip', () => {
+        expect(getTitleAttributeText(element('<button title=" Native " data-tooltip="Custom"></button>'))).toBe('Native');
+        expect(getTitleAttributeText(element('<button data-sttt--title=" Relocated "></button>'))).toBe('Relocated');
+        expect(getTitleAttributeText(element('<button data-tooltip="Custom"></button>'))).toBe('');
+        const container = element('<div><i title="A"></i><i data-sttt--title="B"></i><i data-tooltip="C"></i></div>');
+        expect(container.querySelectorAll(TITLE_SELECTOR)).toHaveLength(2);
     });
 
     test('TOOLTIP_SELECTOR matches native and relocated tooltip attributes', () => {

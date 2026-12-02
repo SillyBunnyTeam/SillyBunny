@@ -39,7 +39,7 @@ import { formatSettingsMacroExamples } from './sillybunny-settings-macros.js';
 import { t } from './i18n.js';
 import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
-import { TOOLTIP_SELECTOR, getTooltipText } from './sillybunny-editor/tooltip-text.js';
+import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
 
 /**
@@ -78,10 +78,10 @@ function createRowSubtitle(row, { placeholder = true } = {}) {
     const subtitle = document.createElement('small');
     subtitle.className = 'ds-row-subtitle';
     // The tooltip extension relocates title attributes before the settings panel opens.
-    const tooltipSelector = `:is(${TOOLTIP_SELECTOR}):not(input, select, button, a, .menu_button, [data-cc-toggle], [data-cc-toggle] *)`;
+    const tooltipSelector = `:is(${TITLE_SELECTOR}):not(input, select, button, a, .menu_button, [data-cc-toggle], [data-cc-toggle] *)`;
     const source = (row.matches(tooltipSelector) ? row : row.querySelector(tooltipSelector))
-        ?? row.querySelector(`select:is(${TOOLTIP_SELECTOR}), textarea:is(${TOOLTIP_SELECTOR})`);
-    const sourceText = getTooltipText(source);
+        ?? row.querySelector(`select:is(${TITLE_SELECTOR}), textarea:is(${TITLE_SELECTOR})`);
+    const sourceText = getTitleAttributeText(source);
     if (!sourceText && !placeholder) return null;
     subtitle.textContent = sourceText || SB_PLACEHOLDER_DESCRIPTION;
     if (subtitle.textContent === SB_PLACEHOLDER_DESCRIPTION) {
@@ -520,7 +520,7 @@ function createButtonRow(button) {
     const caption = button.querySelector('span, small') ?? button;
     const title = readRowTitle(caption instanceof HTMLElement ? caption : button);
     if (!title) return null;
-    const tooltip = getTooltipText(button);
+    const tooltip = getTitleAttributeText(button);
     const { row } = createRow({ label: title, subtitle: tooltip || undefined, field: button.id || 'button', suffix: button });
     row.classList.add('ds-row-actions');
     const key = readLabelI18nKey(caption instanceof HTMLElement ? caption : button);
@@ -1964,7 +1964,7 @@ export function normalizeExtensionSettings(scope) {
             leave('beside other controls');
             continue;
         }
-        const tooltip = SB_EXT_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(getTooltipText(control)) : '';
+        const tooltip = SB_EXT_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(getTitleAttributeText(control)) : '';
         const found = resolveFieldLabel(control) ?? (tooltip ? { title: tooltip, nodes: [], source: 'aria-label' } : null);
         if (!found) {
             leave('no label or placeholder');

@@ -8,6 +8,20 @@
 
 export const TOOLTIP_SELECTOR = '[title], [data-sttt--title], [data-tooltip]';
 
+// Settings rows read only `title` and its relocated copy: upstream and extensions also use `data-tooltip` for hover
+// hints that were never meant as row subtitles.
+export const TITLE_SELECTOR = '[title], [data-sttt--title]';
+
+/**
+ * Returns the trimmed `title` text, or its copy in `data-sttt--title` when a tooltip extension moved it.
+ * @param {Element|null|undefined} element
+ * @returns {string}
+ */
+export function getTitleAttributeText(element) {
+    if (!(element instanceof Element)) return '';
+    return (element.getAttribute('title') || element.getAttribute('data-sttt--title') || '').trim();
+}
+
 /**
  * Returns the trimmed tooltip text from `title`, `data-sttt--title` or `data-tooltip`.
  * @param {Element|null|undefined} element
@@ -15,10 +29,7 @@ export const TOOLTIP_SELECTOR = '[title], [data-sttt--title], [data-tooltip]';
  */
 export function getTooltipText(element) {
     if (!(element instanceof Element)) return '';
-    return (element.getAttribute('title')
-        || element.getAttribute('data-sttt--title')
-        || element.getAttribute('data-tooltip')
-        || '').trim();
+    return getTitleAttributeText(element) || (element.getAttribute('data-tooltip') || '').trim();
 }
 
 /**
@@ -30,7 +41,7 @@ export function getI18nFallbackLabel(element) {
     if (!(element instanceof Element)) return '';
     const raw = element.getAttribute('data-i18n')?.trim();
     if (!raw) return '';
-    const titleKey = raw.match(/(?:^|;)\[title\]([^;]+)/)?.[1]?.trim();
+    const titleKey = raw.match(/(?:^|;)\s*\[title\]([^;]+)/)?.[1]?.trim();
     if (titleKey) return titleKey;
     for (const entry of raw.split(';')) {
         const cleaned = entry.trim().replace(/^\[[^\]]+\]/, '').trim();

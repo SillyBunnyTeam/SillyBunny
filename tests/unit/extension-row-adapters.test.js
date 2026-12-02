@@ -123,18 +123,26 @@ describe('a regex script row', () => {
     });
 
     test('the menu keeps action labels when tooltips move title to data-sttt--title', async () => {
+        const menuLabels = async (row) => {
+            openActionMenu.mockClear();
+            row.querySelector('.regex-script-menu').click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const { sections } = openActionMenu.mock.calls[0][0];
+            return sections.flatMap(section => section.items.map(item => item.label));
+        };
+        const { row: plainRow } = scriptRow();
+        document.querySelector('#global_scripts_block').append(plainRow);
+        const expected = await menuLabels(plainRow);
+        plainRow.remove();
+
         const { row } = scriptRow();
         document.querySelector('#global_scripts_block').append(row);
         for (const button of row.querySelectorAll('[title]')) {
             button.setAttribute('data-sttt--title', button.getAttribute('title'));
             button.removeAttribute('title');
         }
-        row.querySelector('.regex-script-menu').click();
-        await new Promise(resolve => setTimeout(resolve, 0));
-        const { sections } = openActionMenu.mock.calls[0][0];
-        const labels = sections.flatMap(section => section.items.map(item => item.label));
-        expect(labels.length).toBe(5);
-        expect(labels.every(label => Boolean(label) && !label.startsWith('['))).toBe(true);
+        expect(expected).toHaveLength(5);
+        expect(await menuLabels(row)).toEqual(expected);
     });
 });
 
