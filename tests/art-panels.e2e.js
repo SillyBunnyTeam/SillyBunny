@@ -287,6 +287,61 @@ test.describe('a viewport too short for a banner', () => {
     }
 });
 
+/**
+ * The second figure of a pair shows its head 95 rows below the first, so on a viewport of 340 to 359px, where the banner
+ * has 90 to 94 rows, it has no rows. It is then not drawn, and it leaves no gap beside the figure that is drawn, which
+ * is centred in the banner.
+ */
+test.describe('a banner whose second figure has no rows', () => {
+    test.use({ viewport: { width: 844, height: 350 }, deviceScaleFactor: 1 });
+
+    const readPair = page => page.evaluate(() => {
+        const panel = document.querySelector('.sb-dialog-host[open] .sbArtPanel');
+        const box = node => node.getBoundingClientRect();
+        const reisen = panel.querySelector('[data-sb-art-placeholder="about-reisen"]');
+        const tewi = panel.querySelector('[data-sb-art-placeholder="about-tewi"]');
+        return {
+            mode: panel.dataset.sbArtMode,
+            fit: panel.dataset.sbArtFit,
+            panelCentre: (box(panel).left + box(panel).right) / 2,
+            reisenCentre: (box(reisen).left + box(reisen).right) / 2,
+            reisenWidth: box(reisen).width,
+            reisenRows: box(reisen).height,
+            tewiDisplay: getComputedStyle(tewi).display,
+            tewiHidden: tewi.hasAttribute('data-sb-art-hidden'),
+        };
+    });
+
+    test('About: the figure with no rows is not drawn, and the other is centred', async ({ page }) => {
+        await startHome(page);
+        await page.evaluate(windowNamed('About').open);
+        await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
+        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(true);
+        await expect.poll(() => page.locator('.sb-dialog-host[open] .sbArtPanel [data-sb-art-placeholder="about-reisen"] img').evaluate(image => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+
+        const pair = await readPair(page);
+
+        expect(pair.mode).toBe('banner');
+        expect(pair.fit, 'the figure that remains is at the fixed step').toBe('fixed');
+        expect(pair.tewiDisplay).toBe('none');
+        expect(pair.reisenRows, 'Reisen shows the 93 rows that 350px allow').toBeCloseTo(93, 0);
+        expect(Math.abs(pair.reisenCentre - pair.panelCentre), 'Reisen is centred in the banner').toBeLessThanOrEqual(1);
+    });
+
+    test('About: the second figure is drawn again when the viewport has the rows for it', async ({ page }) => {
+        await startHome(page);
+        await page.evaluate(windowNamed('About').open);
+        await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
+        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(true);
+
+        // 360px allow 96 rows, one more than the 95 above Tewi's head.
+        await page.setViewportSize({ width: 844, height: 360 });
+
+        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(false);
+        expect((await readPair(page)).tewiDisplay).not.toBe('none');
+    });
+});
+
 /** The least contrast between the lavender backdrop of a panel and the surface of the window under it that still reads as a backdrop. */
 const BACKDROP_FLOOR = 1.1;
 /** The windows whose panel has the backdrop: one of two figures, and the two windows that have one figure. */
@@ -493,35 +548,44 @@ test.describe('the width of a window across pages', () => {
         expect(modeAtInsertion).toBe('panel');
     });
 
-    test('About is not widened for its art, and Troubleshooting then widens it for its panel and never narrows it', async ({ page }) => {
+    const asideOf = page => page.locator('dialog.sb-dialog-host[open] .sb-dialog').first().evaluate(node => node.style.getPropertyValue('--sb-dialog-aside'));
+
+    test('About is not widened for its banner, Troubleshooting widens the window for its panel, and going back does not narrow it', async ({ page }) => {
         await startHome(page);
         await openWindow(page, windowNamed('About'));
-        const aside = () => page.locator('dialog.sb-dialog-host[open] .sb-dialog').first().evaluate(node => node.style.getPropertyValue('--sb-dialog-aside'));
         expect((await readLayout(page)).mode).toBe('banner');
-        expect(await aside(), 'no width is added for a banner').toBe('');
-        const before = await surfaceWidth(page);
+        expect(await asideOf(page), 'no width is added for a banner').toBe('');
+        const bannerWidth = await surfaceWidth(page);
 
         await page.getByRole('button', { name: 'Troubleshooting', exact: true }).click();
         await settle(page, ['troubleshooting-reisen']);
-
-        expect(await surfaceWidth(page)).toBeGreaterThanOrEqual(before - 0.5);
         expect((await readLayout(page)).mode).toBe('panel');
+        await expect.poll(() => asideOf(page), 'the panel adds its width to the window').not.toBe('');
+        const widenedWidth = await surfaceWidth(page);
+        expect(widenedWidth, 'the window is wider with the panel').toBeGreaterThan(bannerWidth + 1);
+
+        await page.locator('dialog.sb-dialog-host[open]').getByRole('button', { name: 'Back', exact: true }).click();
+        await settle(page, ['about-reisen', 'about-tewi']);
+
+        const layout = await readLayout(page);
+        expect(layout.mode, 'About is a banner again').toBe('banner');
+        expect(await asideOf(page), 'the window keeps the width that it was given while it is open').not.toBe('');
+        expect(layout.surface.width, 'and is not narrower').toBeGreaterThanOrEqual(widenedWidth - 0.5);
     });
 
-    test('a window whose art is a banner is as wide as the window of a page without art', async ({ page }) => {
+    test('a window whose art is a banner is narrower than a window that holds a panel', async ({ page }) => {
         await startHome(page);
         await openWindow(page, windowNamed('About'));
         const withBanner = await surfaceWidth(page);
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
 
+        // Keyboard Shortcuts holds a panel, which widens its window by the width of the panel.
         await page.evaluate(openModule('/scripts/sillybunny-shortcuts.js', 'openShortcutsWindow()'));
         await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
-        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
+        await expect.poll(() => asideOf(page)).not.toBe('');
 
-        const shortcuts = await page.locator('dialog.sb-dialog-host[open] .sb-dialog').first().evaluate(node => node.style.getPropertyValue('--sb-dialog-aside'));
-        expect(shortcuts).not.toBe('');
-        expect(withBanner, 'About, whose art is a banner, is narrower than a window that holds a panel').toBeLessThan(await surfaceWidth(page));
+        await expect.poll(() => surfaceWidth(page)).toBeGreaterThan(withBanner + 1);
     });
 });
 
