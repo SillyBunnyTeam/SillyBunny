@@ -19,7 +19,7 @@ const coreAssetPaths = [
 
 // Guards against growth in the number of requests a start makes. Lower it when a start makes fewer requests; raise it
 // only when a change adds a request on purpose.
-const STARTUP_RESOURCE_LIMIT = 855;
+const STARTUP_RESOURCE_LIMIT = 856;
 const STARTUP_JS_BYTE_LIMIT = 13 * 1024 * 1024;
 
 // Multi-user servers make one extra startup request (`GET /api/users/me`) to load the current user profile.

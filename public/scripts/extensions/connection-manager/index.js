@@ -25,6 +25,7 @@ import { formatReasoning } from '/scripts/reasoning.js';
 import { abandonProfileSwitchReport, beginProfileSwitchReport, clearProfileSwitchOrigin, finishProfileSwitchReport, initProfileChangeNotice, markScriptedProfileSwitch, refreshProfileSetsLine, takeProfileSwitchStart } from './profile-change-notice.js';
 import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
 import { offerProfileUpdateUndo } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo.
+import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
 
@@ -1531,6 +1532,17 @@ export async function init() {
     }
     toggleProfileSpecificButtons();
     initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
+    // SillyBunny: lends the unsaved-changes mark Update's own read (on a clone, so nothing is saved) and the apply state.
+    registerProfileDirtySource({
+        readNext: async profile => {
+            const next = structuredClone(profile);
+            await updateConnectionProfile(next);
+            return next;
+        },
+        isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,
+        getApplySequence: () => profileApplySequence,
+        tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
+    });
 
     /**
      * Refreshes profile organization controls after folder/favorite changes.

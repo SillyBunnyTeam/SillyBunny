@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { acceptPopup } from './helpers/popup.js';
@@ -496,6 +497,170 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         expect(await page.evaluate(() => window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile)).toBe(CC_A.id);
     });
 }
+
+const UNSAVED_CHANGES = /Unsaved Changes/;
+// The mark follows a trailing 500 ms debounce, so a clean reading has to outlast it to mean anything.
+const MARK_SETTLE_MS = 1500;
+const MARK_TIMEOUT_MS = 2500;
+// A Reload applies the whole profile first, and a status check that fails offline can hold the apply for seconds.
+const MARK_RELOAD_TIMEOUT_MS = 12000;
+const CC_LONG = ccProfile({ id: 'sb-e2e-cc-long', name: 'A connection profile with a deliberately long selected name', 'reasoning-effort': 'high' });
+// Only the keys upstream SillyTavern records for a Chat Completion profile: none of the fork's, no snapshot fields.
+const CC_UPSTREAM = Object.freeze({
+    id: 'sb-e2e-cc-upstream',
+    name: 'CC_UPSTREAM',
+    mode: 'cc',
+    api: 'openai',
+    preset: 'Default',
+    model: 'gpt-4o',
+    proxy: 'None',
+    'stop-strings': '',
+    'start-reply-with': '',
+    'reasoning-template': 'DeepSeek',
+    'prompt-post-processing': 'semi',
+    'regex-preset': REGEX_PRESET_A.id,
+    exclude: [],
+    folderId: null,
+    fav: false,
+});
+
+/** @param {import('@playwright/test').Page} page */
+function profileRowLocators(page) {
+    const trigger = page.locator('.sb-connections-profile .ds-profile-row .ds-select-row__trigger');
+    return { trigger, mark: trigger.locator('.sb-connections-profile-dirty') };
+}
+
+/**
+ * The text a trigger is described by, read from the ids in its `aria-describedby` the way a screen reader does: a hidden
+ * element that the attribute points at is still read.
+ * @param {import('@playwright/test').Locator} trigger
+ * @returns {Promise<string>}
+ */
+const readDescribedByText = trigger => trigger.evaluate(button => (button.getAttribute('aria-describedby') ?? '')
+    .split(/\s+/).filter(Boolean).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim());
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`the unsaved-changes mark follows a live change, Update, Undo and Reload at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A Reload that applies a whole profile.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        const { trigger, mark } = profileRowLocators(page);
+
+        await sleep(page, MARK_SETTLE_MS);
+        await expect(mark).toBeHidden();
+        await expect(trigger).not.toHaveAccessibleDescription(UNSAVED_CHANGES);
+        expect(await readDescribedByText(trigger)).not.toMatch(UNSAVED_CHANGES);
+        // Hidden is not enough: the trigger's name stays the row label and the profile, whatever the dot does.
+        await expect(trigger).toHaveAccessibleName('Profile CC_A');
+
+        const presets = await openPanel(page, 'prompting');
+        await presets.locator('#openai_reasoning_effort').selectOption('low');
+        await openConnections(page);
+        await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+        await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
+        await expect(trigger).toHaveAccessibleName('Profile CC_A');
+        // The dot has no role of its own: a role inside a button is flattened away, and a live region would say it twice.
+        await expect(mark).toHaveAttribute('aria-hidden', 'true');
+        await expect(mark).not.toHaveAttribute('role', /.+/);
+
+        await selectProfileMenuAction(page, 'Update');
+        const toast = page.locator(TOAST_SELECTOR, { hasText: 'Connection profile updated' });
+        await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: SUMMARY_TIMEOUT_MS });
+        await expect(mark).toBeHidden({ timeout: MARK_TIMEOUT_MS });
+        await expect(trigger).not.toHaveAccessibleDescription(UNSAVED_CHANGES);
+        expect(await readDescribedByText(trigger)).not.toMatch(UNSAVED_CHANGES);
+
+        await toast.getByRole('button', { name: 'Undo' }).click();
+        await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+        await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
+
+        await selectProfileMenuAction(page, 'Reload');
+        await expect(mark).toBeHidden({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        await expect(trigger).not.toHaveAccessibleDescription(UNSAVED_CHANGES);
+        // The profile summary line stays among the descriptions through every state change.
+        await expect(trigger).toHaveAttribute('aria-describedby', /sb-connection-profile-sets/);
+        // Another full second: a read that lands late must not bring the mark back.
+        await sleep(page, MARK_SETTLE_MS);
+        await expect(mark).toBeHidden();
+    });
+}
+
+test('the unsaved-changes mark passes axe while it shows, and its name truncates before it at 390px', async ({ page }) => {
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await loadApp(page, { profiles: [...PROFILES, CC_LONG] });
+    await openConnections(page);
+    await selectProfile(page, CC_LONG.name);
+    await sleep(page, MARK_SETTLE_MS);
+    const { trigger, mark } = profileRowLocators(page);
+    await expect(mark).toBeHidden();
+
+    const presets = await openPanel(page, 'prompting');
+    await presets.locator('#openai_reasoning_effort').selectOption('low');
+    await openConnections(page);
+    await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+
+    const boxes = await page.evaluate(() => {
+        const trigger = document.querySelector('.sb-connections-profile .ds-profile-row .ds-select-row__trigger');
+        const rect = element => {
+            const { left, right, top, bottom } = element.getBoundingClientRect();
+            return { left, right, top, bottom };
+        };
+        const value = trigger.querySelector('.ds-select-row__value');
+        return {
+            trigger: rect(trigger),
+            value: rect(value),
+            mark: rect(trigger.querySelector('.sb-connections-profile-dirty')),
+            arrow: rect(trigger.querySelector('.ds-select-row__arrow')),
+            menu: rect(document.querySelector('.sb-connections-profile .ds-select-row__menu')),
+            truncated: value.scrollWidth > value.clientWidth,
+            ellipsis: getComputedStyle(value).textOverflow,
+            viewportWidth: window.innerWidth,
+            pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        };
+    });
+    expect(boxes.truncated).toBe(true);
+    expect(boxes.ellipsis).toBe('ellipsis');
+    // The name ends before the mark, the mark ends before the chevron, and nothing leaves the trigger or the screen.
+    expect(boxes.value.right).toBeLessThanOrEqual(boxes.mark.left + 1);
+    expect(boxes.mark.right).toBeLessThanOrEqual(boxes.arrow.left + 1);
+    expect(boxes.mark.left).toBeGreaterThanOrEqual(boxes.trigger.left);
+    expect(boxes.arrow.right).toBeLessThanOrEqual(boxes.trigger.right + 1);
+    expect(boxes.trigger.right).toBeLessThanOrEqual(boxes.menu.left + 1);
+    expect(boxes.menu.right).toBeLessThanOrEqual(boxes.viewportWidth);
+    expect(boxes.pageOverflow).toBe(false);
+    // Same line: the mark is centred on the name's line, not pushed under it.
+    expect(Math.abs((boxes.mark.top + boxes.mark.bottom) / 2 - (boxes.value.top + boxes.value.bottom) / 2)).toBeLessThanOrEqual(2);
+
+    const results = await new AxeBuilder({ page }).include('.sb-connections-profile .ds-profile-row').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(results.violations.map(violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`)).toEqual([]);
+    await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
+});
+
+test('a profile in the upstream format shows no mark once it has settled', async ({ page }) => {
+    await loadApp(page, { profiles: [...PROFILES, CC_UPSTREAM] });
+    await openConnections(page);
+    await selectProfile(page, CC_UPSTREAM.name);
+    await sleep(page, MARK_SETTLE_MS);
+    const { trigger, mark } = profileRowLocators(page);
+    await expect(mark).toBeHidden();
+    await expect(trigger).not.toHaveAccessibleDescription(UNSAVED_CHANGES);
+
+    // A setting the profile does not record is one Update would only add, so it is not a change to what the profile applies.
+    const presets = await openPanel(page, 'prompting');
+    await presets.locator('#openai_reasoning_effort').selectOption('low');
+    await openConnections(page);
+    await sleep(page, MARK_SETTLE_MS);
+    await expect(mark).toBeHidden();
+
+    // A setting it does record shows the mark, so the quiet above is the rule at work and not a dead controller.
+    await page.locator('#custom_prompt_post_processing').evaluate(select => {
+        select.value = 'strict';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+});
 
 test('/profile is silent and quiet=false reports', async ({ page }) => {
     test.slow(); // Two switches and a 4 s silent window.

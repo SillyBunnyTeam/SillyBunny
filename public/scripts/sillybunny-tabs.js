@@ -87,6 +87,7 @@ import { createSubpageStack, SB_SUBPAGE_DURATION, SB_SUBPAGE_STORE_CLASS } from 
 import { buildExtensionsLead, SB_SUBPAGE_BUILDERS } from './sillybunny-settings-subpage-descriptors.js';
 import { watchStrayExtensionDrawers } from './sillybunny-settings-stray-drawers.js';
 import { createConnectionsPanel } from './sillybunny-connections-panel.js';
+import { subscribeProfileDirtyState } from './extensions/connection-manager/profile-dirty-state.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 // SillyBunny: the Agents shell mounts independently of extension initialization.
 import { mountAgentsPanel, getAgentsPanelSearchEntries } from './extensions/in-chat-agents/ui/agent-list.js';
@@ -9033,6 +9034,7 @@ function buildShell(shellKey) {
             getActiveApi: getCurrentMainApiValue,
             applyPanelApiVisibility: changePanelApiVisibility,
             deferMount: true,
+            subscribeProfileDirtyState,
         });
         basePanel.scroller.appendChild(connectionsPanel.column);
         basePanel.searchRoot = connectionsPanel.column;

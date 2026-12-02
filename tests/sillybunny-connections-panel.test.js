@@ -48,6 +48,12 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-action-menu.js'
     isActionMenuOpen: () => actionMenuOpen,
     positionPopover: jest.fn(() => '0px 0'),
 }));
+const dirtySubscribers = new Set();
+const subscribeProfileDirtyState = jest.fn(listener => {
+    dirtySubscribers.add(listener);
+    listener({ dirty: false });
+    return () => dirtySubscribers.delete(listener);
+});
 await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-editor/list-shell.js'), () => ({
     loadListEditorStyles: jest.fn(),
 }));
@@ -83,7 +89,7 @@ function buildUpstreamDom() {
                 <option value="kobold">KoboldAI</option>
             </select>
             <div class="wide100p" id="profile_card_root">
-                <select id="connection_profiles">
+                <select id="connection_profiles" aria-describedby="sb-connection-profile-sets">
                     <option value="">None</option>
                     <option value="prof-1">My Profile</option>
                 </select>
@@ -160,6 +166,7 @@ function mountPanel(initialApi = 'openai') {
         createElement,
         getActiveApi: () => mainApiSelect.value,
         applyPanelApiVisibility,
+        subscribeProfileDirtyState,
     });
     document.getElementById('panel_host').append(panel.column);
     return { panel, mainApiSelect, applyPanelApiVisibility };
@@ -186,6 +193,8 @@ describe('SillyBunny Connections panel', () => {
     test('mounts its own panel into the base tab of the backend shell', () => {
         expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
         expect(tabsSource).toContain('createConnectionsPanel({');
+        expect(tabsSource).toContain('import { subscribeProfileDirtyState } from \'./extensions/connection-manager/profile-dirty-state.js\';');
+        expect(tabsSource).toMatch(/createConnectionsPanel\(\{[^}]*subscribeProfileDirtyState,/);
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');
     });
 
@@ -270,6 +279,75 @@ describe('SillyBunny Connections panel', () => {
         document.getElementById('view_connection_profile').addEventListener('click', viewSpy);
         items.find(item => item.label === 'View Details').onSelect();
         expect(viewSpy).toHaveBeenCalledTimes(1);
+    });
+
+    describe('unsaved-changes mark on the profile row', () => {
+        const setDirty = dirty => { for (const listener of [...dirtySubscribers]) listener({ dirty }); };
+
+        test('sits in the trigger after the value and before the chevron, hidden while clean', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+
+            const trigger = panel.column.querySelector('.ds-profile-row .ds-select-row__trigger');
+            const children = [...trigger.children];
+            expect(children.map(node => node.className.split(' ')[0])).toEqual([
+                'ds-select-row__value', 'sb-editor-dirty', 'fa-solid',
+            ]);
+            expect(children[2].classList.contains('ds-select-row__arrow')).toBe(true);
+            expect(children[1].hidden).toBe(true);
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('shows while dirty, and the dot adds nothing to the accessibility tree by itself', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            const mark = panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty');
+
+            setDirty(true);
+
+            expect(mark.hidden).toBe(false);
+            expect(mark.getAttribute('aria-hidden')).toBe('true');
+            expect(mark.hasAttribute('role')).toBe(false);
+            expect(mark.hasAttribute('aria-live')).toBe(false);
+            expect(mark.hasAttribute('aria-label')).toBe(false);
+        });
+
+        test('the trigger is described by "Unsaved Changes" only while dirty, before the other descriptions', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            const trigger = panel.column.querySelector('.ds-select-row__trigger');
+            const describedBy = () => (trigger.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+            const textOf = id => document.getElementById(id)?.textContent;
+
+            expect(describedBy()).toEqual(['sb-connection-profile-sets']);
+
+            setDirty(true);
+            expect(describedBy()).toEqual(['sb-connections-profile-dirty-description', 'sb-connection-profile-sets']);
+            expect(textOf('sb-connections-profile-dirty-description')).toBe('Unsaved Changes');
+
+            // The row rebuilds the trigger's description from the select on every change.
+            document.getElementById('connection_profiles').dispatchEvent(new Event('change'));
+            expect(describedBy()).toEqual(['sb-connections-profile-dirty-description', 'sb-connection-profile-sets']);
+
+            setDirty(false);
+            expect(describedBy()).toEqual(['sb-connection-profile-sets']);
+            expect(textOf('sb-connections-profile-dirty-description')).toBe('');
+            expect(panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty').hidden).toBe(true);
+        });
+
+        test('teardown unsubscribes, removes the dot and the description, and leaves the select as it was', () => {
+            const { panel } = mountPanel('openai');
+            const select = document.getElementById('connection_profiles');
+            setDirty(true);
+            expect(select.getAttribute('aria-describedby')).toContain('sb-connections-profile-dirty-description');
+
+            panel.teardown();
+
+            expect(dirtySubscribers.size).toBe(0);
+            expect(document.querySelector('.sb-editor-dirty')).toBeNull();
+            expect(document.getElementById('sb-connections-profile-dirty-description')).toBeNull();
+            expect(select.getAttribute('aria-describedby')).toBe('sb-connection-profile-sets');
+        });
     });
 
     test('records adopted upstream nodes and restores them on teardown', () => {

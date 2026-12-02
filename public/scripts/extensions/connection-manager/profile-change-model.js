@@ -383,6 +383,75 @@ function isStopStringsChanged(a, b) {
 }
 
 /**
+ * @typedef {Pick<ProfileCommandTables, 'ccCommands' | 'tcCommands' | 'allowEmpty'> & {
+ *     resolveServiceTier?: (profile: object) => string | undefined }} ProfileDirtyTables Command tables, plus the
+ * resolver of the service tier a switch sends: `undefined` when the profile's source has none, `''` for the default.
+ */
+
+/**
+ * The paired state commands whose "off" value makes Update's cleanup delete the setting they guard.
+ * @type {Readonly<Record<string, string>>}
+ */
+const STATE_GUARD_BY_COMMAND = Object.freeze({ sysprompt: 'sysprompt-state', instruct: 'instruct-state' });
+
+/**
+ * Gets the value a switch to the profile applies for a command id. A profile without a proxy applies `None`, and the
+ * service tier goes through the resolver, whose `''` is sent as `default`.
+ * @param {object} saved Saved connection profile
+ * @param {string} id Command id applied on switch
+ * @param {string | undefined} serviceTier Resolved service tier of the profile
+ * @returns {unknown} The applied value
+ */
+function getAppliedValue(saved, id, serviceTier) {
+    if (id === 'proxy' && !saved?.proxy) {
+        return 'None';
+    }
+    if (id === 'service-tier') {
+        return serviceTier === '' ? 'default' : serviceTier;
+    }
+    return saved?.[id];
+}
+
+/**
+ * Lists what pressing Update would change in a saved profile, judged on the settings a switch to it applies. `next` is
+ * the profile as Update would write it (a clone of `saved` after the read of the live settings), so reading it adds no
+ * side effect. Update's own writes that a switch cannot undo are not changes: a key only `next` has, the enrichment
+ * snapshot fields, and the stop strings or proxy forms that mean the same thing.
+ * @param {object} saved Saved connection profile
+ * @param {object} next The profile after Update's read
+ * @param {ProfileDirtyTables} tables Command tables and the service tier resolver
+ * @returns {string[]} `'mode'` when it differs, then each changed command id in apply order
+ */
+export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, allowEmpty, resolveServiceTier = () => undefined }) {
+    /** @type {string[]} */
+    const changed = [];
+    // A switch never writes `mode`, so a profile saved without one would stay dirty after a Reload without this default.
+    if ((saved?.mode ?? 'tc') !== next?.mode) {
+        changed.push('mode');
+    }
+    const serviceTier = resolveServiceTier(saved);
+    const applied = getAppliedCommands(saved, { ccCommands, tcCommands, allowEmpty, serviceTierApplied: serviceTier !== undefined });
+    for (const id of applied) {
+        const wanted = getAppliedValue(saved, id, serviceTier);
+        const read = next?.[id];
+        if (read === undefined) {
+            const guard = STATE_GUARD_BY_COMMAND[id];
+            const switchedOff = guard !== undefined && (saved?.[guard] === 'false' || next?.[guard] === 'false');
+            // Update only deletes a key it read as empty. A key the profile never held (proxy, service tier) stays absent.
+            if (!switchedOff && Object.hasOwn(saved, id)) {
+                changed.push(id);
+            }
+            continue;
+        }
+        const differs = id === 'stop-strings' ? isStopStringsChanged(wanted, read) : !isSameValue(wanted, read);
+        if (differs) {
+            changed.push(id);
+        }
+    }
+    return changed;
+}
+
+/**
  * Whether the enabled Regex scripts differ. Global and scoped scripts always count; preset scripts count only
  * while the backend and its completion preset are unchanged, because a preset change swaps them anyway (and the
  * preset scripts of a snapshot are read under the main api in effect, not per backend).

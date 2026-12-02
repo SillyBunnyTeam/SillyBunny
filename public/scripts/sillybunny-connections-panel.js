@@ -7,6 +7,7 @@
  */
 
 import { closeActionMenu, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
+import { createDirtyMark } from './sillybunny-editor/chrome.js';
 import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { createButtonRow, createPrefGroup, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createProfileRow, createSelectRow } from './sillybunny-editor/select-row.js';
@@ -15,8 +16,10 @@ import { t } from './i18n.js';
 import { applyConnectionsFormPass, presentButtonRow } from './sillybunny-connections-form.js';
 import { applyConnectionsGroups } from './sillybunny-connections-groups.js';
 import { eventSource, event_types } from '../script.js';
+import { animateIn, animateOut, MOTION_EASE_OUT_QUAD, MOTION_FAST, prefersReducedMotion } from './sillybunny-motion.js';
 
 export const SB_CONNECTIONS_PANEL_CLASS = 'sb-connections-panel';
+const PROFILE_DIRTY_DESCRIPTION_ID = 'sb-connections-profile-dirty-description';
 
 const SB_BACKENDS = Object.freeze([
     { id: 'chat', api: 'openai', sourceControl: '#chat_completion_source' },
@@ -64,14 +67,80 @@ function createHelpButton() {
 }
 
 /**
+ * Shows the editors' unsaved-changes dot after the selected profile's name while Update would change the profile.
+ * The trigger is a button, so its content is not read: the dot is hidden from assistive technology, and "Unsaved
+ * Changes" is a description of the trigger that exists only while the dot shows. The row builds the trigger's
+ * `aria-describedby` from the select's on every `sync()`, so the description id travels through the select's attribute.
+ * @param {{ row: HTMLElement, sync: () => void }} profileRow The row from `createProfileRow()`
+ * @param {HTMLSelectElement} select The native profile select the row mirrors
+ * @param {(tagName: string, options?: object) => HTMLElement} createElement
+ * @param {(listener: (state: { dirty: boolean }) => void) => (() => void)} subscribeProfileDirtyState
+ * @returns {{ destroy: () => void }}
+ */
+function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfileDirtyState) {
+    const mark = createDirtyMark('sb-connections-profile-dirty');
+    // The editors' mark is a live region with a name; here the description carries both, so the dot must add nothing.
+    for (const name of ['role', 'aria-live', 'aria-label']) mark.removeAttribute(name);
+    mark.setAttribute('aria-hidden', 'true');
+    const description = createElement('span', { attrs: { id: PROFILE_DIRTY_DESCRIPTION_ID } });
+    // A hidden element is still read when `aria-describedby` points at it, so the text is only there while dirty.
+    description.hidden = true;
+    profileRow.row.querySelector('.ds-select-row__value')?.after(mark);
+    profileRow.row.append(description);
+
+    const setDescribed = dirty => {
+        const ids = (select.getAttribute('aria-describedby') ?? '').split(/\s+/)
+            .filter(id => id && id !== PROFILE_DIRTY_DESCRIPTION_ID);
+        if (dirty) ids.unshift(PROFILE_DIRTY_DESCRIPTION_ID);
+        description.textContent = dirty ? t`Unsaved Changes` : '';
+        if (ids.length) select.setAttribute('aria-describedby', ids.join(' '));
+        else select.removeAttribute('aria-describedby');
+        profileRow.sync();
+    };
+    let shown = false;
+    const show = dirty => {
+        if (dirty === shown) return;
+        shown = dirty;
+        setDescribed(dirty);
+        if (dirty) {
+            mark.hidden = false;
+            if (!prefersReducedMotion()) {
+                animateIn(mark,
+                    [{ opacity: 0, transform: 'scale(0.7)' }, { opacity: 1, transform: 'none' }],
+                    { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD },
+                );
+            }
+        } else if (prefersReducedMotion()) {
+            mark.hidden = true;
+        } else {
+            animateOut(mark, [{ opacity: 1 }, { opacity: 0 }], () => { mark.hidden = true; },
+                { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
+        }
+    };
+    const unsubscribe = subscribeProfileDirtyState(({ dirty }) => show(dirty));
+
+    return {
+        destroy: () => {
+            unsubscribe();
+            if (shown) setDescribed(false);
+            mark.remove();
+            description.remove();
+        },
+    };
+}
+
+/**
  * Creates the Connections view over upstream's existing nodes.
  * @param {object} deps
  * @param {(tagName: string, options?: object) => HTMLElement} deps.createElement
  * @param {() => string} deps.getActiveApi
  * @param {(apiId: string) => void} deps.applyPanelApiVisibility
+ * @param {(listener: (state: { dirty: boolean }) => void) => (() => void)} [deps.subscribeProfileDirtyState] Reports
+ *     whether Update would change the selected profile. The panel is handed it, not given the import, because the
+ *     Connection Manager extension that owns the state is not part of the panel's own module graph.
  * @returns {object}
  */
-export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false }) {
+export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {} }) {
     const column = createElement('div', {
         className: `sb-shell-column ${SB_CONNECTIONS_PANEL_CLASS}`,
         attrs: { 'data-sb-presentation': 'manual', 'data-sb-connections-panel': '' },
@@ -322,6 +391,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         }
         profileGroup.append(profileRow);
         state.controllers.push(profileRow);
+        state.controllers.push(mountProfileDirtyMark(profileRow, profileSelect, createElement, subscribeProfileDirtyState));
         // Controllers are destroyed in reverse, so this closes a still-open menu before its trigger goes.
         state.controllers.push({
             destroy: () => {
