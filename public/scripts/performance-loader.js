@@ -41,8 +41,9 @@ function activateDeferredStyles({ includePanels = false } = {}) {
             style.dataset.loaded = 'false';
         }, { once: true });
         style.dataset.sbStyleActivated = 'true';
-        style.rel = 'stylesheet';
+        // SillyBunny: media is set before rel, because the first request starts at the rel change and a later media change restarts it in WebKit.
         style.media = style.getAttribute?.('data-sb-media') || style.dataset?.sbMedia || style.getAttribute?.('media') || style.media || 'all';
+        style.rel = 'stylesheet';
     }
 }
 

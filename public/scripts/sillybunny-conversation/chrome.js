@@ -139,7 +139,6 @@ function insertConversationStylesheetLink() {
     link.id = CONVERSATION_STYLESHEET_ID;
     link.rel = 'stylesheet';
     link.type = 'text/css';
-    link.media = 'print';
     link.href = CONVERSATION_STYLESHEET_HREF;
     customStyle.before(link);
 }
