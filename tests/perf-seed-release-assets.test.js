@@ -168,17 +168,52 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(staticSpecifiers.length).toBeGreaterThan(0);
         expect(staticSpecifiers.every(specifier => specifier.startsWith('node:'))).toBe(true);
 
-        // Dockerfile layer-caches dependencies ahead of full repo copy and conditionally builds the prebuilt lib.
-        const copyPkgIdx = dockerfile.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
-        const bunInstallIdx = dockerfile.indexOf('bun install --frozen-lockfile --production');
-        const copyAllIdx = dockerfile.indexOf('COPY --chown=bun:bun . ./');
-        expect(copyPkgIdx).toBeGreaterThan(-1);
-        expect(bunInstallIdx).toBeGreaterThan(copyPkgIdx);
-        expect(copyAllIdx).toBeGreaterThan(bunInstallIdx);
-        expect(dockerfile).toContain('node "./scripts/build-prebuilt-lib.js"');
-        expect(dockerfile).toContain('bun "./docker/build-lib.js"');
-        expect(dockerfile).toContain('node "./scripts/build-frontend-assets.js"');
-        expect(dockerfile).toContain('chown -R bun:bun dist');
+        // terser is a devDependency, so the builder stage installs full packages while the runtime stage stays production-only.
+        const dockerfileCode = dockerfile.replace(/^\s*#.*$/gm, '');
+        const stageStarts = [...dockerfileCode.matchAll(/^FROM\s+.+$/gm)].map(match => match.index);
+        expect(stageStarts).toHaveLength(2);
+        const preamble = dockerfileCode.slice(0, stageStarts[0]);
+        const builderStage = dockerfileCode.slice(stageStarts[0], stageStarts[1]);
+        const runtimeStage = dockerfileCode.slice(stageStarts[1]);
+
+        expect(preamble).toMatch(/^ARG APP_HOME=\/home\/bun\/app$/m);
+
+        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine AS builder$/m);
+        expect(builderStage).toMatch(/^ARG APP_HOME$/m);
+        expect(builderStage).toMatch(/^RUN apk add --no-cache\b[^\n]*\bgcompat\b[^\n]*\bnodejs\b/m);
+        expect(builderStage).not.toMatch(/--production\b|--omit(?:=|\s+)dev\b|\bNODE_ENV\s*(?:=|\s)\s*['"]?production\b/);
+        const builderWorkdirIdx = builderStage.indexOf('WORKDIR ${APP_HOME}');
+        const builderCopyPkgIdx = builderStage.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
+        const builderInstallMatch = /\bbun install --frozen-lockfile\b/.exec(builderStage);
+        const builderCopyAllIdx = builderStage.indexOf('COPY --chown=bun:bun . ./');
+        expect(builderWorkdirIdx).toBeGreaterThan(-1);
+        expect(builderCopyPkgIdx).toBeGreaterThan(builderWorkdirIdx);
+        expect(builderInstallMatch).not.toBeNull();
+        expect(builderInstallMatch.index).toBeGreaterThan(builderCopyPkgIdx);
+        expect(builderCopyAllIdx).toBeGreaterThan(builderInstallMatch.index);
+        const builderPostCopy = builderStage.slice(builderCopyAllIdx);
+        expect(builderPostCopy).toContain('node "./scripts/build-prebuilt-lib.js"');
+        expect(builderPostCopy).toContain('bun "./docker/build-lib.js"');
+        expect(builderPostCopy).toContain('node "./scripts/build-frontend-assets.js" --require-terser');
+        expect(builderPostCopy).toContain('chown -R bun:bun dist');
+
+        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
+        expect(runtimeStage).toMatch(/^ARG APP_HOME$/m);
+        expect(runtimeStage).toContain('ENV NODE_ENV=production');
+        expect(runtimeStage).toContain('ENV SILLYBUNNY_DOCKER=1');
+        const runtimeWorkdirIdx = runtimeStage.indexOf('WORKDIR ${APP_HOME}');
+        const runtimeCopyPkgIdx = runtimeStage.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
+        const runtimeInstallIdx = runtimeStage.indexOf('bun install --frozen-lockfile --production');
+        const runtimeCopyAllIdx = runtimeStage.indexOf('COPY --chown=bun:bun . ./');
+        const copyDistIdx = runtimeStage.indexOf('COPY --from=builder --chown=bun:bun ${APP_HOME}/dist ./dist');
+        expect(runtimeWorkdirIdx).toBeGreaterThan(-1);
+        expect(runtimeCopyPkgIdx).toBeGreaterThan(runtimeWorkdirIdx);
+        expect(runtimeInstallIdx).toBeGreaterThan(runtimeCopyPkgIdx);
+        expect(runtimeCopyAllIdx).toBeGreaterThan(runtimeInstallIdx);
+        expect(copyDistIdx).toBeGreaterThan(runtimeCopyAllIdx);
+        expect(runtimeStage).not.toContain('build-prebuilt-lib.js');
+        expect(runtimeStage).not.toContain('build-lib.js');
+        expect(runtimeStage).not.toContain('build-frontend-assets.js');
 
         // docker-entrypoint.sh runs server-init.js directly.
         expect(entrypoint).toContain('$PREFIX bun src/server-init.js');
@@ -191,8 +226,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         // commands. A stub frontend build leaves output in dist/frontend before it exits, like a build that stops half way.
         function runBuildStep({ failing = {}, withFrontendScript = true } = {}) {
             const dockerfile = fs.readFileSync(path.join(repoRoot, 'Dockerfile'), 'utf8');
-            const block = dockerfile.split('\n\n').find(part => part.includes('build-lib.js'));
-            const stepText = block.slice(block.indexOf('RUN ') + 'RUN '.length).replace(/\\\n/g, ' ');
+            const stageStarts = [...dockerfile.matchAll(/^FROM\s+.+$/gm)].map(match => match.index);
+            const builderStage = dockerfile.slice(stageStarts[0], stageStarts[1]);
+            const block = builderStage.split('\n\n').find(part => part.includes('build-lib.js'));
+            const runMatch = /^RUN\s/m.exec(block);
+            const stepText = block.slice(runMatch.index + runMatch[0].length).replace(/\\\n/g, ' ');
 
             const appDir = fs.mkdtempSync(path.join(tempDir, 'docker-step-'));
             const binDir = path.join(appDir, 'stub-bin');
@@ -251,7 +289,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             const result = runBuildStep();
             expect(result.status).toBe(0);
             expect(result.outputLines).toEqual([HEADER_LINE]);
-            expect(result.calls).toContain('node ./scripts/build-frontend-assets.js');
+            expect(result.calls).toContain('node ./scripts/build-frontend-assets.js --require-terser');
             expect(result.frontendExists).toBe(true);
             expect(result.calls).toContain('chown -R bun:bun dist');
         });
@@ -263,7 +301,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(result.distExists).toBe(true);
             expect(result.outputLines).toHaveLength(2);
             expect(result.outputLines[0]).toBe(HEADER_LINE);
-            expect(result.outputLines[1]).toContain('node ./scripts/build-frontend-assets.js');
+            expect(result.outputLines[1]).toContain('node ./scripts/build-frontend-assets.js --require-terser');
             expect(result.outputLines[1]).toContain('exit code 3');
             expect(result.calls).toContain('chown -R bun:bun dist');
         });
