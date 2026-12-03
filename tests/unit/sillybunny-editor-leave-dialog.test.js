@@ -57,8 +57,9 @@ describe('askLeaveEditor', () => {
     test('the full form without a detail is one paragraph', async () => {
         popupShow.mockResolvedValue(0);
         await askLeaveEditor();
-        const [content] = PopupCtor.mock.calls[0];
+        const [content, , , options] = PopupCtor.mock.calls[0];
         expect(content.tagName).toBe('P');
+        expect(options).not.toHaveProperty('title');
     });
 
     describe('without Save', () => {
@@ -85,14 +86,14 @@ describe('askLeaveEditor', () => {
             await expect(askLeaveEditor({ save: false })).resolves.toBe(expected);
         });
 
-        test('shows the message as a heading and the detail as the body under it', async () => {
+        test('gives the message to the popup as its title and shows only the detail as the content, so it is read once', async () => {
             popupShow.mockResolvedValue(0);
             await askLeaveEditor({ save: false, detail: 'How to save them' });
-            const [content] = PopupCtor.mock.calls[0];
-            expect([...content.children].map(child => child.tagName)).toEqual(['H3', 'P']);
-            expect(content.children[0].textContent).toBe('You have unsaved changes');
-            expect(content.children[1].textContent).toBe('How to save them');
-            expect(content.children[1].classList.contains('sb-editor-leave-detail')).toBe(true);
+            const [content, , , options] = PopupCtor.mock.calls[0];
+            expect(options.title).toBe('You have unsaved changes');
+            expect(content.tagName).toBe('P');
+            expect(content.textContent).toBe('How to save them');
+            expect(content.classList.contains('sb-editor-leave-detail')).toBe(true);
             expect(content.querySelector('[data-sb-copy-placeholder]')).toBeNull();
         });
 
@@ -101,7 +102,7 @@ describe('askLeaveEditor', () => {
             await askLeaveEditor({ save: false, detail: '<b>bold</b>' });
             const [content] = PopupCtor.mock.calls[0];
             expect(content.querySelector('b')).toBeNull();
-            expect(content.children[1].textContent).toBe('<b>bold</b>');
+            expect(content.textContent).toBe('<b>bold</b>');
         });
 
         test('shows no second line without a detail', async () => {
