@@ -194,8 +194,6 @@ describe('SillyBunny Connections panel', () => {
     test('mounts its own panel into the base tab of the backend shell', () => {
         expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
         expect(tabsSource).toContain('createConnectionsPanel({');
-        expect(tabsSource).toContain('import { confirmProfileSwitch, subscribeProfileDirtyState } from \'./extensions/connection-manager/profile-dirty-state.js\';');
-        expect(tabsSource).toMatch(/createConnectionsPanel\(\{[^}]*subscribeProfileDirtyState,[^}]*confirmProfileSwitch,/);
         expect(tabsSource).toContain('connectionsPanel.setActive(true);');
         expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');

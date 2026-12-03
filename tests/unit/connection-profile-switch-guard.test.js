@@ -98,13 +98,23 @@ describe('confirmProfileSwitch', () => {
             expect(ask).not.toHaveBeenCalled();
         });
 
-        test('when the read fails, and says so once in the console', async () => {
+        test('when the read fails and the mark does not show for this profile, and warns in the console', async () => {
             controller.registerProfileDirtySource(source);
             const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
             source.readNext.mockRejectedValue(new Error('read'));
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
             expect(ask).not.toHaveBeenCalled();
             expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        test('when another profile is selected while the read is in flight', async () => {
+            controller.registerProfileDirtySource(source);
+            source.readNext.mockImplementation(async profile => {
+                settings.connectionManager.selectedProfile = 'p2';
+                return changed(profile);
+            });
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            expect(ask).not.toHaveBeenCalled();
         });
 
         test('when an apply starts while the read is in flight', async () => {
@@ -188,6 +198,73 @@ describe('confirmProfileSwitch', () => {
             } finally {
                 jest.useRealTimers();
             }
+        });
+
+        describe.each([
+            ['Save', 'save'],
+            ['Discard', 'discard'],
+        ])('%s, when the situation changes while the dialog is open', (_label, answer) => {
+            test.each([
+                ['another profile is selected', () => { settings.connectionManager.selectedProfile = 'p2'; }],
+                ['an apply has started and finished', () => { sequence += 1; }],
+                ['an apply is running', () => { applying = true; }],
+            ])('%s: the answer is false and nothing is saved', async (_what, change) => {
+                ask.mockImplementation(async () => {
+                    change();
+                    return answer;
+                });
+                await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+                expect(source.saveSelected).not.toHaveBeenCalled();
+            });
+
+            test('nothing changed: the answer holds', async () => {
+                ask.mockResolvedValue(answer);
+                await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+                expect(source.saveSelected).toHaveBeenCalledTimes(answer === 'save' ? 1 : 0);
+            });
+        });
+
+        describe('when the fresh read fails', () => {
+            beforeEach(() => {
+                jest.spyOn(console, 'warn').mockImplementation(() => {});
+                jest.useFakeTimers();
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+            });
+
+            /** Subscribes, so that the controller holds a state for the selected profile, then makes every later read fail. */
+            async function holdState(dirty) {
+                readResult = dirty ? changed : clean;
+                const unsubscribe = controller.subscribeProfileDirtyState(() => {});
+                await jest.advanceTimersByTimeAsync(0);
+                source.readNext.mockRejectedValue(new Error('read'));
+                return unsubscribe;
+            }
+
+            test('a mark that shows for this profile counts: the user is asked', async () => {
+                const unsubscribe = await holdState(true);
+                await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+                expect(ask).toHaveBeenCalledTimes(1);
+                unsubscribe();
+            });
+
+            test('a clean state lets the switch go on without a question', async () => {
+                const unsubscribe = await holdState(false);
+                await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+                expect(ask).not.toHaveBeenCalled();
+                unsubscribe();
+            });
+
+            test('a dirty state of another profile does not count', async () => {
+                const unsubscribe = await holdState(true);
+                settings.connectionManager.selectedProfile = 'p2';
+                settings.connectionManager.profiles.push({ id: 'p3', name: 'Three', mode: 'cc', api: 'openai' });
+                await expect(controller.confirmProfileSwitch('p3')).resolves.toBe(true);
+                expect(ask).not.toHaveBeenCalled();
+                unsubscribe();
+            });
         });
 
         test('is not held back by a connect button that is disabled', async () => {

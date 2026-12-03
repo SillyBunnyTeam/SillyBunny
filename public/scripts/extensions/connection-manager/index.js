@@ -1532,7 +1532,8 @@ export async function init() {
     }
     toggleProfileSpecificButtons();
     initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
-    // SillyBunny: lends the unsaved-changes mark Update's own read (on a clone, so nothing is saved) and the apply state.
+    // SillyBunny: lends the unsaved-changes mark Update's own read (on a clone, so nothing is saved) and the apply state, and the
+    // Update action itself for the Save of the switch guard.
     registerProfileDirtySource({
         readNext: async profile => {
             const next = structuredClone(profile);
@@ -1833,7 +1834,7 @@ export async function init() {
             return;
         }
 
-        await updateSelectedProfile(); // SillyBunny: the body moved into updateSelectedProfile().
+        await updateSelectedProfile();
     });
 
     const deleteAllButton = document.getElementById('delete_all_connection_profiles');

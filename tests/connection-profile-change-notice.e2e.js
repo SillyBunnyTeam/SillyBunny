@@ -799,6 +799,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         expect(await readSaved()).toEqual(before);
         expect(await selectedProfileId(page)).toBe(CC_B.id);
         await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(trigger).toBeFocused();
     });
 
     test(`Return on the dialog's default Save updates the profile with its Undo toast, then switches at ${viewport.width}px`, async ({ page }) => {
@@ -836,6 +837,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         // B was applied over the live settings and its own record is untouched.
         const readB = () => page.evaluate(id => window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id)['reasoning-effort'], CC_B.id);
         expect(await readB()).toBe('low');
+        await expect(profileRowLocators(page).trigger).toBeFocused();
     });
 
     test(`a pick that has nothing to lose asks nothing: clean, <None> and /profile at ${viewport.width}px`, async ({ page }) => {

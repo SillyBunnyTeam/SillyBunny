@@ -247,8 +247,11 @@ async function recompute() {
 /**
  * Asks whether a switch from the selected profile to another saved one may go on. It asks only when the selected profile
  * has unsaved changes, by the rule of the mark, read now: the mark's state is up to the debounce old, and a pick can come
- * right after an edit. A read that cannot be trusted (it failed, or an apply started during it) lets the switch go on,
- * as the mark shows nothing then either.
+ * right after an edit. A read that finds the selection or the apply sequence changed lets the switch go on, because
+ * another switch took over. A read that fails falls back to the last state of the mark for this profile.
+ * The dialog can stay open while a script switches profiles (`/profile`), so after it closes the answer holds only if
+ * the same profile is still selected and no apply started or runs. Otherwise the answer is false and nothing is saved,
+ * because Update would write the live settings into the wrong profile.
  * Save runs Update on the selected profile first. If that fails the answer is false, so the user stays with the changes.
  * @param {string} nextId The id the user picked; empty for `<None>`, which keeps the live settings and so never asks
  * @returns {Promise<boolean>} Whether to go on with the switch
@@ -259,6 +262,7 @@ export async function confirmProfileSwitch(nextId) {
         return true;
     }
     const sequence = source.getApplySequence();
+    const isSettled = () => getSelectedProfileId() === profile.id && source.getApplySequence() === sequence && !source.isApplying();
     let dirty;
     try {
         const next = await source.readNext(profile);
@@ -268,14 +272,17 @@ export async function confirmProfileSwitch(nextId) {
         dirty = getProfileDirtyCommands(profile, next, source.tables).length > 0;
     } catch (error) {
         console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
-        return true;
+        dirty = state.dirty && state.profileId === profile.id;
     }
     if (!dirty) {
         return true;
     }
     const answer = await askLeaveEditor();
-    if (answer !== 'save') {
-        return answer === 'discard';
+    if (answer === 'cancel' || !isSettled()) {
+        return false;
+    }
+    if (answer === 'discard') {
+        return true;
     }
     try {
         await source.saveSelected();

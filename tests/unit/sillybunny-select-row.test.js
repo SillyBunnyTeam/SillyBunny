@@ -450,6 +450,22 @@ describe('createSelectRow', () => {
             error.mockRestore();
         });
 
+        test('an onPick that throws after the answer is logged, not left as an unhandled rejection', async () => {
+            const select = makeSelect();
+            const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+            const unhandled = jest.fn();
+            process.on('unhandledRejection', unhandled);
+            const { trigger } = mount({ select, onPick: () => { throw new Error('pick'); }, confirmPick: async () => true });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            await flush();
+            process.off('unhandledRejection', unhandled);
+            expect(error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'pick' }));
+            expect(unhandled).not.toHaveBeenCalled();
+            error.mockRestore();
+        });
+
         test('the picker is closed before the confirmation starts, so a dialog it opens is not disturbed', () => {
             const select = makeSelect();
             let pickerOpenAtAsk = null;

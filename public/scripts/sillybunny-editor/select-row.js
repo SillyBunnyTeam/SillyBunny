@@ -294,7 +294,11 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
             console.error('A pick confirmation failed', error);
             return;
         }
-        commit(chosen);
+        try {
+            commit(chosen);
+        } catch (error) {
+            console.error('A confirmed pick failed', error);
+        }
     };
     const choose = chosen => {
         if (!confirmPick) {
