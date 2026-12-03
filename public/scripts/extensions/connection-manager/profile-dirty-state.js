@@ -262,9 +262,15 @@ function setCarriedEdits(next) {
         }
     };
     const onEnded = () => setCarriedEdits(null);
+    // A profile applied inside the apply sequence the edits belong to (carried again after a restore) is the same profile.
+    const onLoaded = () => {
+        if (carriedEdits && carriedEdits.sequence !== getProfileDirtySource()?.getApplySequence()) {
+            setCarriedEdits(null);
+        }
+    };
     const bindings = /** @type {[string | undefined, (...args: any[]) => void][]} */ ([
         [event_types.CONNECTION_PROFILE_UPDATED, onUpdated],
-        [event_types.CONNECTION_PROFILE_LOADED, onEnded],
+        [event_types.CONNECTION_PROFILE_LOADED, onLoaded],
         [event_types.CONNECTION_PROFILE_DELETED, onEnded],
     ]).filter(([name]) => name);
     for (const [name, handler] of bindings) {
@@ -279,11 +285,12 @@ function setCarriedEdits(next) {
 
 /**
  * @param {string} profileId The selected profile
+ * @param {number | undefined} [sequence] The apply sequence the edits have to belong to, when it is not the current one
  * @returns {boolean} Whether the profile carries edits from its own Backend Type that still hold
  */
-function hasCarriedEdits(profileId) {
+function hasCarriedEdits(profileId, sequence = undefined) {
     const source = getProfileDirtySource();
-    if (carriedEdits && (carriedEdits.profileId !== profileId || !source || carriedEdits.sequence !== source.getApplySequence())) {
+    if (carriedEdits && (carriedEdits.profileId !== profileId || !source || carriedEdits.sequence !== (sequence ?? source.getApplySequence()))) {
         setCarriedEdits(null);
     }
     return carriedEdits !== null;
@@ -291,11 +298,26 @@ function hasCarriedEdits(profileId) {
 
 /**
  * @param {string} profileId The selected profile
+ * @param {number} [sequence] The apply sequence the edits were captured in, when it is not the current one: a switch that
+ * counted its own apply before it reads them passes the sequence from before it
  * @returns {{ ids: string[], values: object } | null} The edits the profile carried from its own Backend Type and the profile
  * as it was read when they were captured, or null when it carries none
  */
-export function getCarriedProfileEdits(profileId) {
-    return hasCarriedEdits(profileId) && carriedEdits ? { ids: carriedEdits.ids, values: carriedEdits.values } : null;
+export function getCarriedProfileEdits(profileId, sequence = undefined) {
+    return hasCarriedEdits(profileId, sequence) && carriedEdits ? { ids: carriedEdits.ids, values: carriedEdits.values } : null;
+}
+
+/**
+ * Carries edits again for the selected profile, in the current apply sequence: the values of a profile were applied again
+ * (an Undo of a Reload, a Restore) and the live Backend Type is not the profile's, so its edits are live no more.
+ * @param {string} profileId The profile the edits belong to
+ * @param {{ ids: string[], values: object }} edits What `getCarriedProfileEdits()` gave
+ */
+export function carryProfileEditsAgain(profileId, edits) {
+    const source = getProfileDirtySource();
+    if (source && getSelectedProfileId() === profileId) {
+        setCarriedEdits({ profileId, sequence: source.getApplySequence(), ids: edits.ids, values: edits.values });
+    }
 }
 
 /**
@@ -398,7 +420,9 @@ export async function confirmProfileSwitch(nextId) {
 async function confirmSwitchAwayFromOwnBackend(profile, ownBackend, isSettled) {
     if (!hasCarriedEdits(profile.id)) {
         const edits = await listSelectedProfileEditsOutsideLiveApiNow();
-        if (!edits?.length) {
+        // A read that failed or went stale says nothing about the edits, so the dialog asks, unless another switch took the
+        // selection over meanwhile. A clean read is the only answer that lets the switch go on.
+        if (edits === null ? getSelectedProfileId() !== profile.id : edits.length === 0) {
             return true;
         }
     }

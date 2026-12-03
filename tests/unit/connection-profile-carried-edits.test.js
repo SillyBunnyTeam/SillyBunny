@@ -167,7 +167,7 @@ describe('the edits A had on its own Backend Type (carried edits)', () => {
     test.each([
         ['A is updated', () => emit(EVENTS.UPDATED, { id: 'p1', model: 'a' }, { id: 'p1', model: 'b' })],
         ['Undo restores A', () => emit(EVENTS.UPDATED, { id: 'p1', mode: 'tc' }, { id: 'p1', mode: 'cc' })],
-        ['A is reloaded or another profile is applied', () => emit(EVENTS.LOADED, 'One')],
+        ['A is reloaded or another profile is applied', () => { sequence += 1; emit(EVENTS.LOADED, 'One'); }],
         ['A is deleted', () => emit(EVENTS.DELETED, { id: 'p1' })],
         ['an apply starts', () => { sequence += 1; }],
     ])('are dropped when %s', async (_what, change) => {
@@ -180,6 +180,7 @@ describe('the edits A had on its own Backend Type (carried edits)', () => {
     test.each([
         ['a favorite toggle of A', () => emit(EVENTS.UPDATED, { id: 'p1', fav: false }, { id: 'p1', fav: true })],
         ['an update of another profile', () => emit(EVENTS.UPDATED, { id: 'p2', model: 'a' }, { id: 'p2', model: 'b' })],
+        ['a rename of A, which applies nothing', () => emit(EVENTS.UPDATED, { id: 'p1', name: 'One', model: 'a' }, { id: 'p1', name: 'Uno', model: 'a' })],
     ])('are kept through %s', async (_what, change) => {
         await carryEditsToText();
         change();
@@ -191,6 +192,7 @@ describe('the edits A had on its own Backend Type (carried edits)', () => {
         expect(listenerCount()).toBe(0);
         await carryEditsToText();
         expect(listenerCount()).toBe(3);
+        sequence += 1;
         emit(EVENTS.LOADED, 'One');
         expect(listenerCount()).toBe(0);
 
@@ -199,6 +201,32 @@ describe('the edits A had on its own Backend Type (carried edits)', () => {
         expect(listenerCount()).toBe(3);
         await controller.captureProfileEdits('chat');
         expect(listenerCount()).toBe(0);
+    });
+
+    test('are kept through a LOADED of the apply sequence they belong to, which a restore inside a switch ends with', async () => {
+        await carryEditsToText();
+        emit(EVENTS.LOADED, 'One');
+        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    test('can be carried again for the selected profile in the current sequence, after its values were applied again', async () => {
+        await carryEditsToText();
+        const edits = controller.getCarriedProfileEdits('p1');
+        sequence += 1;
+        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+        controller.carryProfileEditsAgain('p1', edits);
+        expect(controller.getCarriedProfileEdits('p1')).toEqual(edits);
+        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    test('are not carried again for a profile that is not selected', async () => {
+        await carryEditsToText();
+        const edits = controller.getCarriedProfileEdits('p1');
+        controller.captureProfileEdits('chat');
+        controller.carryProfileEditsAgain('p2', edits);
+        expect(controller.getCarriedProfileEdits('p2')).toBeNull();
     });
 
     test('belong to A: they do not apply to another selected profile', async () => {
@@ -343,12 +371,23 @@ describe('edits made now in settings that do not depend on the live API', () => 
         expect(ask).not.toHaveBeenCalled();
     });
 
-    test('a failed read lets the switch go on without a question, and warns in the console', async () => {
+    test('a failed read asks with the Cancel/Discard form, because the profile may have edits to lose, and warns in the console', async () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         source.readNextInMode.mockRejectedValue(new Error('read'));
-        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
-        expect(ask).not.toHaveBeenCalled();
+        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(ask).toHaveBeenCalledWith({ save: false, detail: 'Switch Backend Type back to Chat Completions to save them' });
         expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    test('a read that another apply made stale asks too', async () => {
+        source.readNextInMode.mockImplementation(async profile => {
+            sequence += 1;
+            return { ...profile };
+        });
+        ask.mockResolvedValue('discard');
+        await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledTimes(1);
     });
 
     test('is not held back by a connect button that is disabled', async () => {

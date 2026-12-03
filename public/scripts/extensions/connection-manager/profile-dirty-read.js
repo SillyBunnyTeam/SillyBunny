@@ -172,8 +172,8 @@ export async function readSelectedProfileEditsOutsideLiveApiNow() {
     }
 }
 
-/** The keys of a profile record that belong to its listing and never to what it applies. */
-const LISTING_KEYS = new Set(['fav', 'folderId']);
+/** The keys of a profile record that belong to its listing and never to what it applies: a rename or a move changes none of the live settings. */
+const LISTING_KEYS = new Set(['fav', 'folderId', 'name']);
 
 /**
  * @param {object} record Profile record

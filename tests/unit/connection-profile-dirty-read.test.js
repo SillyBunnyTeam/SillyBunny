@@ -159,3 +159,18 @@ describe('isSelectedProfileDirtyLast', () => {
         expect(read.isSelectedProfileDirtyLast()).toBe(false);
     });
 });
+
+describe('describeAppliedContent', () => {
+    test('is the same for two records that apply the same settings, whatever their key order', () => {
+        expect(read.describeAppliedContent({ model: 'a', api: 'openai' })).toBe(read.describeAppliedContent({ api: 'openai', model: 'a' }));
+    });
+
+    test('leaves out the listing keys and the name, which apply nothing', () => {
+        const base = { id: 'p1', model: 'a', fav: false, folderId: null, name: 'One' };
+        expect(read.describeAppliedContent({ ...base, fav: true, folderId: 'f', name: 'Uno' })).toBe(read.describeAppliedContent(base));
+    });
+
+    test('differs when a setting differs', () => {
+        expect(read.describeAppliedContent({ model: 'a' })).not.toBe(read.describeAppliedContent({ model: 'b' }));
+    });
+});
