@@ -225,7 +225,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
                 ['other', t`Other`],
             ],
             value: state.backend,
-            onChange: next => selectBackend(next, { byHand: true }),
+            onChange: next => selectBackend(next),
         });
         backendGroup.append(backendToggle);
         state.controllers.push(backendToggle);
@@ -282,13 +282,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         node.setAttribute(name, value);
     }
 
-    function clearProfileSelection() {
-        const picker = document.getElementById('connection_profiles');
-        if (!(picker instanceof HTMLSelectElement) || !picker.value) return;
-        picker.value = '';
-        picker.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
     function applySelectValue(select, value) {
         if (!(select instanceof HTMLSelectElement) || select.value === value) {
             return false;
@@ -309,7 +302,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
     }
 
     function selectBackend(backendId, options = {}) {
-        if (options.byHand) clearProfileSelection();
         const apiId = options.apiId ?? apiForBackend(backendId);
         if (apiId) {
             applyApi(apiId);
@@ -457,7 +449,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
                 title: t`Source`,
                 searchLabel: t`Search Sources`,
                 searchPlaceholder: t`Search sources`,
-                onPick: clearProfileSelection,
                 onChange: backend.id === 'other'
                     ? value => {
                         applyApi(value);

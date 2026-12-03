@@ -906,9 +906,9 @@ test('<None>, the backend pill and a no-op switch show nothing', async ({ page }
     await sleep(page, SILENT_WAIT_MS);
     await expect(summaryOf(page)).toHaveCount(0);
 
-    // A backend chosen by hand clears the profile and changes the backend; neither is a profile switch.
+    // A backend chosen by hand keeps the profile and changes the backend; that is not a profile switch.
     await page.locator('.ds-toggle-row input[value="text"]').check();
-    await expect(page.locator('#connection_profiles')).toHaveValue('');
+    await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
     await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('textgenerationwebui');
     await sleep(page, SILENT_WAIT_MS);
     await expect(summaryOf(page)).toHaveCount(0);

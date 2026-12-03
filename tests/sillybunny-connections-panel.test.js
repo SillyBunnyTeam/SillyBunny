@@ -583,7 +583,7 @@ describe('SillyBunny Connections panel', () => {
         expect(tabsCss).toContain('.sb-legacy-api-drawer');
     });
 
-    test('clears a selected profile for every manual backend or source pick', () => {
+    test('keeps a selected profile on every manual backend or source pick', () => {
         const { panel, mainApiSelect } = mountPanel('openai');
         activePanel = panel;
 
@@ -594,16 +594,32 @@ describe('SillyBunny Connections panel', () => {
         profileSelect.value = 'prof-1';
         const [, textRadio, otherRadio] = panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]');
         textRadio.click();
-        expect(profileSelect.value).toBe('');
-        expect(profileChanges).toEqual(['']);
+        expect(mainApiSelect.value).toBe('textgenerationwebui');
+        expect(profileSelect.value).toBe('prof-1');
 
         otherRadio.click();
-        profileSelect.value = 'prof-1';
         const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
         otherSelect.value = 'kobold';
         otherSelect.dispatchEvent(new Event('change', { bubbles: true }));
         expect(mainApiSelect.value).toBe('kobold');
         expect(panel.column.querySelector('[data-sb-provider="kobold"]').hidden).toBe(false);
+        expect(profileSelect.value).toBe('prof-1');
+        expect(profileChanges).toEqual([]);
+    });
+
+    test('a Source row pick leaves the profile selection alone', () => {
+        const { panel } = mountPanel('openai');
+        activePanel = panel;
+
+        const profileSelect = document.getElementById('connection_profiles');
+        profileSelect.value = 'prof-1';
+        const sourceRow = panel.column.querySelector('[data-sb-backend-source="chat"]');
+        sourceRow.querySelector('.ds-select-row__trigger').click();
+        const options = [...document.querySelectorAll('.sb-picker [role="option"]')];
+        expect(options.length).toBeGreaterThan(1);
+        const other = options.find(option => option.getAttribute('aria-selected') !== 'true');
+        other.click();
+        expect(profileSelect.value).toBe('prof-1');
     });
 
     test('puts provider status first and keeps the C2a secondary status row', () => {
