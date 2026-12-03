@@ -127,6 +127,17 @@ describe('profile dirty state wiring', () => {
         });
     });
 
+    test.each([
+        ['openai', 'cc'],
+        ['textgenerationwebui', 'tc'],
+        ['kobold', 'tc'],
+    ])('getLiveMode gives the mode that Update would write while the backend is %s', async (mainApi, mode) => {
+        const { source, state } = await load({ main_api: mainApi });
+        const saved = state.extension_settings.connectionManager.profiles[0];
+        expect(source.getLiveMode()).toBe(mode);
+        expect((await source.readNext(saved)).mode).toBe(mode);
+    });
+
     test('isApplying is true while a profile apply runs and getApplySequence counts it', async () => {
         let applyingDuringApply = null;
         let lendedSource = null;

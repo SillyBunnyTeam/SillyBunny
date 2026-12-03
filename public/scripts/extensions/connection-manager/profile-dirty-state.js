@@ -14,6 +14,7 @@ import { getProfileDirtyCommands } from './profile-change-model.js';
  * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
  * @property {() => boolean} isApplying Whether a profile apply is running.
  * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
+ * @property {() => 'cc' | 'tc'} getLiveMode The mode a profile saved now would get: `cc` for Chat Completion, else `tc`.
  * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
  * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
  */
@@ -259,6 +260,11 @@ async function recompute() {
 export async function confirmProfileSwitch(nextId) {
     const profile = getSelectedProfile();
     if (!source || !nextId || !profile || nextId === profile.id || source.isApplying()) {
+        return true;
+    }
+    // After a backend change the profile differs through its mode. Save, the default answer, would then run Update in the
+    // other mode, which converts the profile and deletes its settings of the first mode, so the switch goes on unasked.
+    if (source.getLiveMode() !== (profile.mode ?? 'tc')) {
         return true;
     }
     const sequence = source.getApplySequence();

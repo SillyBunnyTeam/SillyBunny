@@ -1542,6 +1542,7 @@ export async function init() {
         },
         isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,
         getApplySequence: () => profileApplySequence,
+        getLiveMode: () => (main_api === 'openai' ? 'cc' : 'tc'), // SillyBunny: the switch guard asks only while the live backend type is the profile's mode.
         saveSelected: updateSelectedProfile,
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });

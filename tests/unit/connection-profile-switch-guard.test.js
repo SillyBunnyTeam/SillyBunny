@@ -18,6 +18,7 @@ let readResult;
 let applying;
 let sequence;
 let ask;
+let liveMode;
 
 const clean = profile => ({ ...profile });
 const changed = profile => ({ ...profile, model: 'gpt-5' });
@@ -37,10 +38,12 @@ beforeEach(async () => {
     sequence = 0;
     readResult = changed;
     ask = jest.fn(async () => 'cancel');
+    liveMode = 'cc';
     source = {
         readNext: jest.fn(async profile => readResult({ ...profile })),
         isApplying: jest.fn(() => applying),
         getApplySequence: jest.fn(() => sequence),
+        getLiveMode: jest.fn(() => liveMode),
         saveSelected: jest.fn(async () => {}),
         tables: TABLES,
     };
@@ -125,6 +128,37 @@ describe('confirmProfileSwitch', () => {
             });
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
             expect(ask).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('after a backend change', () => {
+        beforeEach(() => {
+            controller.registerProfileDirtySource(source);
+        });
+
+        test('answers true without a dialog or a read when the live backend type is not the mode of the profile', async () => {
+            liveMode = 'tc';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            expect(ask).not.toHaveBeenCalled();
+            expect(source.readNext).not.toHaveBeenCalled();
+            expect(source.saveSelected).not.toHaveBeenCalled();
+        });
+
+        test('a profile without a mode is a Text Completion profile', async () => {
+            delete settings.connectionManager.profiles[0].mode;
+            liveMode = 'cc';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            expect(ask).not.toHaveBeenCalled();
+
+            liveMode = 'tc';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+            expect(ask).toHaveBeenCalledTimes(1);
+        });
+
+        test('still asks when the live backend type is the mode of the profile', async () => {
+            liveMode = 'cc';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+            expect(ask).toHaveBeenCalledTimes(1);
         });
     });
 

@@ -881,6 +881,51 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
     });
 }
 
+const mainApiOf = page => page.evaluate(() => window.SillyTavern.getContext().mainApi);
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`a backend picked by hand keeps the profile and shows the mark, and a pick from there asks nothing at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A Text Completion apply waits for a connection that never comes.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        await sleep(page, MARK_SETTLE_MS);
+        const { trigger, mark } = profileRowLocators(page);
+        const dialogs = page.locator('dialog.popup[open]');
+        const profileSelect = page.locator('#connection_profiles');
+        await expect(mark).toBeHidden();
+
+        // Text Completions by hand: the profile stays, and the mark shows because the mode differs.
+        await page.locator('.ds-toggle-row input[value="text"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('textgenerationwebui');
+        await expect(profileSelect).toHaveValue(CC_A.id);
+        await expect(trigger).toHaveText(/CC_A/);
+        await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+        await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
+        await expect(summaryOf(page)).toHaveCount(0);
+
+        // Chat Completions again: the live settings match the profile, so the mark goes once the read has settled.
+        await page.locator('.ds-toggle-row input[value="chat"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('openai');
+        await expect(profileSelect).toHaveValue(CC_A.id);
+        await expect(mark).toBeHidden({ timeout: MARK_RELOAD_TIMEOUT_MS });
+
+        // Text Completions again, then another profile: nothing is asked, because Save would run Update in the wrong mode.
+        await page.locator('.ds-toggle-row input[value="text"]').check();
+        await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+        const record = () => page.evaluate(id => structuredClone(window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id)), CC_A.id);
+        const before = await record();
+        const loaded = waitForProfileLoaded(page, 'TC_A');
+        await pickProfileInRow(page, 'TC_A');
+        await loaded;
+        await expect(dialogs).toHaveCount(0);
+        await expect(profileSelect).toHaveValue(TC_A.id);
+        await expect(trigger).toHaveText(/TC_A/);
+        expect(await page.evaluate(id => window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id), CC_A.id)).toEqual(before);
+    });
+}
+
 test('/profile is silent and quiet=false reports', async ({ page }) => {
     test.slow(); // Two switches and a 4 s silent window.
     await loadApp(page);
