@@ -1533,6 +1533,30 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect(restoreNotice(page)).toHaveCount(0);
     });
 
+    test(`Guided Generations' own switch and restore around one generation keep the unsaved value at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Two `/profile await=true` switches and a mark that settles.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+
+        // The functions Guided Generations calls around a generation (`guidedImpersonate()`): the generation itself is left out.
+        const result = await page.evaluate(async ({ targetId, originalId }) => {
+            const { handleSwitching } = await import('/scripts/extensions/guided-generations/scripts/presetUtils.js');
+            const { oai_settings } = await import('/scripts/openai.js');
+            const switching = await handleSwitching(targetId, '', originalId);
+            await switching.switch();
+            const during = window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile;
+            await switching.restore();
+            return { during, after: window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile, effort: oai_settings.reasoning_effort };
+        }, { targetId: CC_B.id, originalId: CC_A.id });
+
+        expect(result).toEqual({ during: CC_B.id, after: CC_A.id, effort: 'low' });
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        await sleep(page, 6000);
+        await expect(restoreNotice(page)).toHaveCount(0);
+    });
+
     test(`a scripted switch with no way back shows the Restore notification, and Restore brings the profile and its value back at ${viewport.width}px`, async ({ page }) => {
         test.slow(); // A scripted switch, the quiet time and a restore.
         await page.setViewportSize(viewport);
