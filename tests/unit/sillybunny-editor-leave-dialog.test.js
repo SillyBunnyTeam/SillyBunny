@@ -53,4 +53,54 @@ describe('askLeaveEditor', () => {
         const [, , , options] = PopupCtor.mock.calls[0];
         expect(options.defaultResult).toBe(1);
     });
+
+    test('the full form without a detail is one paragraph', async () => {
+        popupShow.mockResolvedValue(0);
+        await askLeaveEditor();
+        const [content] = PopupCtor.mock.calls[0];
+        expect(content.tagName).toBe('P');
+    });
+
+    describe('without Save', () => {
+        test('offers Cancel and Discard only, with Cancel as the default response', async () => {
+            popupShow.mockResolvedValue(0);
+            await askLeaveEditor({ save: false });
+            const [content, type, , options] = PopupCtor.mock.calls[0];
+            expect(content.textContent).toBe('You have unsaved changes');
+            expect(type).toBe('confirm');
+            expect(options.okButton).toBe(false);
+            expect(options.cancelButton).toBe('Cancel');
+            expect(options.defaultResult).toBe(0);
+            expect(options.customButtons).toEqual([{ text: 'Discard', result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard'] }]);
+        });
+
+        test.each([
+            [LEAVE_DISCARD_RESULT, 'discard'],
+            [0, 'cancel'],
+            [null, 'cancel'],
+            [undefined, 'cancel'],
+            [1, 'cancel'],
+        ])('maps popup result %p to %s, and never answers save', async (result, expected) => {
+            popupShow.mockResolvedValue(result);
+            await expect(askLeaveEditor({ save: false })).resolves.toBe(expected);
+        });
+
+        test('shows the detail as a second line under the message', async () => {
+            popupShow.mockResolvedValue(0);
+            await askLeaveEditor({ save: false, detail: 'How to save them' });
+            const [content] = PopupCtor.mock.calls[0];
+            const lines = [...content.querySelectorAll('p')];
+            expect(lines.map(line => line.textContent)).toEqual(['You have unsaved changes', 'How to save them']);
+            expect(lines[1].classList.contains('sb-editor-leave-detail')).toBe(true);
+            expect(content.querySelector('[data-sb-copy-placeholder]')).toBeNull();
+        });
+
+        test('shows no second line without a detail', async () => {
+            popupShow.mockResolvedValue(0);
+            await askLeaveEditor({ save: false });
+            const [content] = PopupCtor.mock.calls[0];
+            expect(content.tagName).toBe('P');
+            expect(content.textContent).toBe('You have unsaved changes');
+        });
+    });
 });
