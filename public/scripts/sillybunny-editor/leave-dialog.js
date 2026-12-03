@@ -19,16 +19,20 @@ export const LEAVE_DISCARD_RESULT = 2;
  * @returns {Promise<'save'|'discard'|'cancel'>}
  */
 export async function askLeaveEditor({ save = true, detail = '' } = {}) {
-    const line = document.createElement('p');
-    line.textContent = t`You have unsaved changes`;
     /** @type {HTMLElement} */
-    let message = line;
+    let message;
     if (detail) {
-        const second = document.createElement('p');
-        second.className = 'sb-editor-leave-detail';
-        second.textContent = detail;
+        // An Alert shows a centred heading over its body, as AdwAlertDialog does; the leading h3 is the heading Popup keeps in place.
+        const heading = document.createElement('h3');
+        heading.textContent = t`You have unsaved changes`;
+        const body = document.createElement('p');
+        body.className = 'sb-editor-leave-detail';
+        body.textContent = detail;
         message = document.createElement('div');
-        message.append(line, second);
+        message.append(heading, body);
+    } else {
+        message = document.createElement('p');
+        message.textContent = t`You have unsaved changes`;
     }
     const popup = new Popup(message, POPUP_TYPE.CONFIRM, '', {
         okButton: save ? t`Save` : false,

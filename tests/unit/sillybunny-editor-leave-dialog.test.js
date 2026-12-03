@@ -85,14 +85,23 @@ describe('askLeaveEditor', () => {
             await expect(askLeaveEditor({ save: false })).resolves.toBe(expected);
         });
 
-        test('shows the detail as a second line under the message', async () => {
+        test('shows the message as a heading and the detail as the body under it', async () => {
             popupShow.mockResolvedValue(0);
             await askLeaveEditor({ save: false, detail: 'How to save them' });
             const [content] = PopupCtor.mock.calls[0];
-            const lines = [...content.querySelectorAll('p')];
-            expect(lines.map(line => line.textContent)).toEqual(['You have unsaved changes', 'How to save them']);
-            expect(lines[1].classList.contains('sb-editor-leave-detail')).toBe(true);
+            expect([...content.children].map(child => child.tagName)).toEqual(['H3', 'P']);
+            expect(content.children[0].textContent).toBe('You have unsaved changes');
+            expect(content.children[1].textContent).toBe('How to save them');
+            expect(content.children[1].classList.contains('sb-editor-leave-detail')).toBe(true);
             expect(content.querySelector('[data-sb-copy-placeholder]')).toBeNull();
+        });
+
+        test('writes the detail as text, never as markup', async () => {
+            popupShow.mockResolvedValue(0);
+            await askLeaveEditor({ save: false, detail: '<b>bold</b>' });
+            const [content] = PopupCtor.mock.calls[0];
+            expect(content.querySelector('b')).toBeNull();
+            expect(content.children[1].textContent).toBe('<b>bold</b>');
         });
 
         test('shows no second line without a detail', async () => {

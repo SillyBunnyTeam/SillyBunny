@@ -1025,7 +1025,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
 
         await pickProfileInRow(page, 'TC_A');
         await expect(dialog).toBeVisible();
-        await expect(dialog.locator('p').first()).toHaveText('You have unsaved changes');
+        await expect(dialog.getByRole('heading', { name: 'You have unsaved changes' })).toBeVisible();
         await expect(dialog.locator('.sb-editor-leave-detail')).toHaveText(SAVE_LATER);
         await expect(dialog.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
         // Cancel and Discard only: Save would run Update on the other Backend Type.
