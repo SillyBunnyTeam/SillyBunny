@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -119,7 +120,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
 
     test('Back pressed while a page is still being built stays on the sidebar when the build finishes', async ({ page }) => {
         let requested = 0;
-        await page.route('**/scripts/sillybunny-appearance.js*', async route => {
+        await page.route(assetRouteRegex('/scripts/sillybunny-appearance.js'), async route => {
             requested++;
             await new Promise(resolve => setTimeout(resolve, 2500));
             await route.continue();

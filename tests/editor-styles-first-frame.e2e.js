@@ -1,6 +1,7 @@
 /* global globalThis */
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -11,7 +12,7 @@ import { waitForAppReady } from './helpers/app-ready.js';
 // request from its cache.
 test.use({ serviceWorkers: 'block' });
 
-const CHROME_SHEET = '**/css/sillybunny-character-editor.css*';
+const CHROME_SHEET = assetRouteRegex('/css/sillybunny-character-editor.css');
 const HELD_FRAMES = 12;
 const SETTLE_FRAMES = 60;
 const STARTUP_TIMEOUT = 60_000;
@@ -95,7 +96,9 @@ async function recordFrames(page, { opened, header, save }) {
         const state = { frames, stopped: false };
         globalThis.__editorFrames = state;
         const sheetApplied = () => {
-            const link = document.querySelector('link[href*="sillybunny-character-editor.css"]');
+            const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find(
+                el => /\/(?:frontend-assets\/)?css\/sillybunny-character-editor(?:-[0-9a-f]{12})?\.css(?:\?|$)/.test(el.href),
+            );
             return Boolean(link?.sheet) && link.media !== 'print' && link.rel === 'stylesheet';
         };
         const sample = () => {

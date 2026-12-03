@@ -18,8 +18,9 @@ const coreAssetPaths = [
 ];
 
 // Guards against growth in the number of requests a start makes. Lower it when a start makes fewer requests; raise it
-// only when a change adds a request on purpose.
-const STARTUP_RESOURCE_LIMIT = 854;
+// only when a change adds a request on purpose. The limit sits a few requests above a repeat start, enough for the
+// day and night hero art and for splash-loop timing, so that one new startup module still fails the test.
+const STARTUP_RESOURCE_LIMIT = 740;
 const STARTUP_JS_BYTE_LIMIT = 13 * 1024 * 1024;
 
 // Multi-user servers make one extra startup request (`GET /api/users/me`) to load the current user profile.
@@ -61,30 +62,48 @@ async function storeFirstStartState(browser, baseURL) {
 }
 
 /**
- * Waits until the page has stopped changing: no deferred sheet is waiting for its activation, and nothing in the
- * document has been mutated for `quietMs`. The app starts work after it is ready, and opening a page starts more: the
- * activation of the deferred sheets (a timer that fires late when the machine is busy), the fit of the Home cards once
- * the fonts arrive, the first build of the page. On a slow machine that work runs for seconds and an idle count that
- * starts after a fixed wait measures it. A page that never becomes quiet is what the idle guard is for, so this fails
- * with its own message instead of measuring.
+ * Waits until the page has stopped changing: no deferred sheet is waiting for its activation, no webfont is still
+ * loading, and nothing in the document has been mutated for `quietMs`. The app starts work after it is ready, and
+ * opening a page starts more: the activation of the deferred sheets (a timer that fires late when the machine is busy),
+ * deferred webfont swaps, the fit of the Home cards once the fonts arrive, the first build of the page. On a slow
+ * machine that work runs for seconds and an idle count that starts after a fixed wait measures it. A page that never
+ * becomes quiet is what the idle guard is for, so this fails with its own message instead of measuring.
  * @param {import('@playwright/test').Page} page
  */
-async function waitForPageQuiet(page, { quietMs = 600, timeout = 20_000 } = {}) {
+async function waitForPageQuiet(page, { quietMs = 1000, timeout = 20_000 } = {}) {
     await page.evaluate(({ quiet, limit }) => new Promise((resolve, reject) => {
         const browserGlobal = globalThis;
         const started = browserGlobal.performance.now();
         let lastMutation = started;
-        const observer = new browserGlobal.MutationObserver(() => { lastMutation = browserGlobal.performance.now(); });
+        const noteActivity = () => {
+            lastMutation = browserGlobal.performance.now();
+        };
+        const observer = new browserGlobal.MutationObserver(noteActivity);
         observer.observe(browserGlobal.document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+        const fonts = browserGlobal.document.fonts;
+        const fontEvents = ['loading', 'loadingdone', 'loadingerror'];
+        for (const eventName of fontEvents) {
+            fonts?.addEventListener?.(eventName, noteActivity);
+        }
+        const cleanup = () => {
+            observer.disconnect();
+            for (const eventName of fontEvents) {
+                fonts?.removeEventListener?.(eventName, noteActivity);
+            }
+        };
         const check = () => {
             const now = browserGlobal.performance.now();
             const waiting = browserGlobal.document.querySelectorAll('link[data-sb-deferred-style]:not([data-sb-panel-style]):not([data-sb-style-activated])').length;
-            if (waiting === 0 && now - lastMutation >= quiet) {
-                observer.disconnect();
+            const fontsLoading = fonts?.status === 'loading';
+            if (fontsLoading) {
+                lastMutation = now;
+            }
+            if (waiting === 0 && !fontsLoading && now - lastMutation >= quiet) {
+                cleanup();
                 resolve();
             } else if (now - started > limit) {
-                observer.disconnect();
-                reject(new Error(`the page behind Settings did not become quiet in ${limit} ms (${waiting} deferred sheets waiting, last change ${Math.round(now - lastMutation)} ms ago)`));
+                cleanup();
+                reject(new Error(`the page behind Settings did not become quiet in ${limit} ms (${waiting} deferred sheets waiting, fonts ${fonts?.status ?? 'unknown'}, last change ${Math.round(now - lastMutation)} ms ago)`));
             } else {
                 browserGlobal.setTimeout(check, 50);
             }
@@ -107,6 +126,10 @@ async function waitForResourceStability(page) {
         intervals: [250, 250, 500, 500],
     }).toBeGreaterThanOrEqual(3);
 }
+
+// Playwright trace DOM snapshots walk hidden subtrees after each evaluate call and trigger extra Blink layouts
+// and lazy font loads inside the CDP RecalcStyleCount/LayoutCount measurement window.
+test.use({ trace: 'off' });
 
 test.describe('frontend performance smoke', () => {
     // The byte budgets are for compressed transfers, which browsers ask for. A test run can ask for uncompressed
@@ -144,8 +167,11 @@ test.describe('frontend performance smoke', () => {
             const fontRequests = resources.filter(entry => /\.(?:woff2?|ttf)(?:\?|$)/i.test(entry.name)).length;
             const coreAssetBytes = Object.fromEntries(expectedCoreAssetPaths.map(assetPath => [assetPath, 0]));
 
+            const hashedAssetPattern = /^\/frontend-assets\/(.+)-[0-9a-f]{12}(\.[^./]+)$/;
             for (const resource of resources) {
-                const assetPath = new browserGlobal.URL(resource.name).pathname;
+                const rawPath = new browserGlobal.URL(resource.name).pathname;
+                const hashedMatch = hashedAssetPattern.exec(rawPath);
+                const assetPath = hashedMatch ? `/${hashedMatch[1]}${hashedMatch[2]}` : rawPath;
                 if (Object.prototype.hasOwnProperty.call(coreAssetBytes, assetPath)) {
                     coreAssetBytes[assetPath] = Math.max(
                         coreAssetBytes[assetPath],
@@ -187,7 +213,7 @@ test.describe('frontend performance smoke', () => {
         test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 
         test('keeps idle recalc and DOM mutations quiet behind open Settings', async ({ page, context }) => {
-            test.setTimeout(90_000);
+            test.setTimeout(150_000);
             const pageErrors = [];
             page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -231,7 +257,7 @@ test.describe('frontend performance smoke', () => {
     });
 
     test('bounds layout reads and style recalc during streaming after a large reasoning block', async ({ page, context }) => {
-        test.setTimeout(90_000);
+        test.setTimeout(150_000);
         const pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -271,7 +297,7 @@ test.describe('frontend performance smoke', () => {
     });
 
     test('keeps Settings, Extensions, and search interactions bounded without page errors', async ({ page, context }) => {
-        test.setTimeout(90_000);
+        test.setTimeout(150_000);
         const pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
 

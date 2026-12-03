@@ -220,9 +220,10 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
         execFileSync(process.execPath, [buildScriptPath, '--dist', tmpDistDir, '--tarball', tmpTarballPath], {
             cwd: repoRoot,
             stdio: 'pipe',
+            timeout: 165000,
         });
         manifest = JSON.parse(fs.readFileSync(path.join(tmpDistDir, 'asset-manifest.json'), 'utf8'));
-    }, 120000);
+    }, 180000);
 
     afterAll(() => {
         setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));

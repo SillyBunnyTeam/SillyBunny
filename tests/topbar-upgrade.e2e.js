@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
@@ -26,7 +27,7 @@ const legacyNavigationAttributes = [
 async function exerciseUpgrade({ page, baseURL, settings, desktopIconsOnly }) {
     const settingsResponses = [];
     page.on('response', response => {
-        const pathname = new URL(response.url()).pathname;
+        const pathname = normalizeAssetPathname(response.url());
         if (settingsModules.some(name => pathname.endsWith(`/${name}`))) {
             settingsResponses.push({ pathname, status: response.status() });
         }

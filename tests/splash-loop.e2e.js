@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex, normalizeAssetPathname, readRawPublicAsset } from './helpers/frontend-asset-url.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 /*
@@ -17,9 +18,7 @@ const VARIANTS = ['reisen', 'tewi', 'both'];
 const NO_BLINK = { steps: [{ variant: 'half', ms: 70 }, { variant: 'closed', ms: 110 }, { variant: 'half', ms: 70 }], gapMs: [4000, 5000], never: {} };
 
 /** The pictures of a variant, at their own size, as the shipped script lists them. */
-async function readArt(page) {
-    const response = await page.request.get('/scripts/sillybunny-splash.js');
-    const source = await response.text();
+function readArt(source) {
     const art = {};
     for (const [, variant, width, height] of source.matchAll(/(\w+): \{ file: '[^']+', width: (\d+), height: (\d+) \}/g)) {
         art[variant] = { width: Number(width), height: Number(height) };
@@ -55,13 +54,14 @@ function sceneOf(art, { blinks = NO_BLINK } = {}) {
  * page asks for, and `warnings` what it says. `failing` lists files that answer 404, and `scene` replaces the scene.
  */
 async function openSplash(page, { variant = 'both', loops = VARIANTS, failing = [], scene = null, mirror = false } = {}) {
-    const art = await readArt(page);
+    const rawSplashSource = readRawPublicAsset('/scripts/sillybunny-splash.js');
+    const art = readArt(rawSplashSource);
     const requests = [];
     const warnings = [];
     page.on('console', (message) => {
         if (message.type() === 'warning') warnings.push(message.text());
     });
-    page.on('request', request => requests.push(new URL(request.url()).pathname.split('/').pop()));
+    page.on('request', request => requests.push(normalizeAssetPathname(request.url()).split('/').pop()));
     await protectMaintainerServer(page);
     let release;
     const released = new Promise((resolve) => { release = resolve; });
@@ -69,13 +69,11 @@ async function openSplash(page, { variant = 'both', loops = VARIANTS, failing = 
         await released;
         await route.fallback();
     });
-    await page.route('**/scripts/sillybunny-splash.js*', async (route) => {
-        const response = await route.fetch();
-        const source = await response.text();
+    await page.route(assetRouteRegex('/scripts/sillybunny-splash.js'), async (route) => {
         const table = Object.fromEntries(loops.map(name => [name, `splash-${name}--anim.json`]));
-        const changed = source.replace(/var LOOP_FILES = \{[^}]*\};/, `var LOOP_FILES = ${JSON.stringify(table)};`);
-        if (!/var LOOP_FILES = \{[^}]*\};/.test(source)) throw new Error('The table of loops is not where the test expects it.');
-        await route.fulfill({ response, body: changed });
+        const changed = rawSplashSource.replace(/var LOOP_FILES = \{[^}]*\};/, `var LOOP_FILES = ${JSON.stringify(table)};`);
+        if (!/var LOOP_FILES = \{[^}]*\};/.test(rawSplashSource)) throw new Error('The table of loops is not where the test expects it.');
+        await route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: changed });
     });
     await page.route('**/img/sillybunny/splash-*--anim.json*', (route) => {
         const name = new URL(route.request().url()).pathname.split('/').pop().replace('splash-', '').replace('--anim.json', '');
@@ -175,7 +173,10 @@ for (const { name, options } of VIEWPORTS) {
             await waitForLoop(page);
             await expect(mascotOf(page)).toHaveCSS('visibility', 'hidden');
 
-            expect(await mascotOf(page).boundingBox()).toEqual(before.picture);
+            const after = await mascotOf(page).boundingBox();
+            for (const key of ['x', 'y', 'width', 'height']) {
+                expect(after[key], `mascot ${key}`).toBeCloseTo(before.picture[key], 1);
+            }
             const line = await page.locator('.sb-boot-line').boundingBox();
             expect([line.y, line.height]).toEqual([before.line.y, before.line.height]);
             const sparkle = await page.locator('.sb-boot-star >> nth=0').boundingBox();

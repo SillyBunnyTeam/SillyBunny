@@ -41,6 +41,7 @@ const FOLDER_HEADING_SELECTOR = '.sb-conversation-list-section[data-kind="folder
 const SECTION_SELECTOR = '.sb-conversation-list-section';
 const MENU_KEYS_SELECTOR = '.sb-conversation-list-item';
 const TOUCH_CONTEXTMENU_WINDOW_MS = 1500;
+const KEY_CONTEXTMENU_WINDOW_MS = 400;
 // About a second of frames for the alert to finish closing and the list to draw before focus is given up on.
 const FOCUS_RETURN_FRAMES = 60;
 
@@ -62,6 +63,7 @@ export function bindConversationListControls(list, { getEntries, runAction, open
 
     const aside = document.getElementById(CHROME_IDS.conversationList);
     let lastTouchAt = 0;
+    let lastMenuKeyAt = 0;
 
     const announce = announceInList;
     const entryOf = row => getEntries().find(entry => entry.id === row.dataset.conversationId) ?? null;
@@ -258,6 +260,8 @@ export function bindConversationListControls(list, { getEntries, runAction, open
     window.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch') {
             lastTouchAt = Date.now();
+        } else if (event.pointerType === 'mouse') {
+            lastMenuKeyAt = 0;
         }
     }, true);
 
@@ -269,8 +273,9 @@ export function bindConversationListControls(list, { getEntries, runAction, open
             return;
         }
         event.preventDefault();
-        // A long press on a touch screen can send this event too. The press itself opens the menu on release.
-        if (Date.now() - lastTouchAt < TOUCH_CONTEXTMENU_WINDOW_MS) {
+        // A long press on a touch screen or a Menu/Shift+F10 key press on Windows can send this event too; the press or keydown already opened the menu.
+        const now = Date.now();
+        if (now - lastTouchAt < TOUCH_CONTEXTMENU_WINDOW_MS || now - lastMenuKeyAt < KEY_CONTEXTMENU_WINDOW_MS) {
             return;
         }
         const point = { x: event.clientX, y: event.clientY };
@@ -291,9 +296,11 @@ export function bindConversationListControls(list, { getEntries, runAction, open
         const heading = row ? null : target?.closest(FOLDER_HEADING_SELECTOR);
         if (row instanceof HTMLElement) {
             event.preventDefault();
+            lastMenuKeyAt = Date.now();
             openRowMenu(row, { keyboard: true });
         } else if (heading instanceof HTMLElement) {
             event.preventDefault();
+            lastMenuKeyAt = Date.now();
             folderActions.openFolderMenu(heading, { keyboard: true });
         }
     });

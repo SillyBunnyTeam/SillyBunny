@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { WELCOME_COPY } from './helpers/copy-welcome.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings, captureAccountStorageSaves } from './helpers/getting-started-state.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -263,7 +264,7 @@ test.describe('a first run, paging with Escape and through Import', () => {
 
 test.describe('a first run when the Welcome dialog cannot load', () => {
     test('shows the onboarding popup of upstream alone, and no Welcome follows once the app is ready', async ({ page }) => {
-        await page.route('**/scripts/sillybunny-welcome.js*', route => route.abort());
+        await page.route(assetRouteRegex('/scripts/sillybunny-welcome.js'), route => route.abort());
         const captured = await boot(page, { firstRun: true, seen: false });
         const popup = page.locator('dialog.popup[open]');
         await expect(popup).toBeVisible({ timeout: STARTUP_TIMEOUT });
