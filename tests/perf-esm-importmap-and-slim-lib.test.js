@@ -794,7 +794,7 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
         expect(fs.existsSync(path.join(tmpDistDir, FRONTEND_INPUTS_STAMP_FILE))).toBe(true);
 
         const releaseYml = fs.readFileSync(releaseWorkflowPath, 'utf8');
-        expect(releaseYml).toContain('SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --tarball "$out/sillybunny-frontend-assets.tar.gz"');
+        expect(releaseYml).toContain('SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --require-terser --tarball "$out/sillybunny-frontend-assets.tar.gz"');
     });
 
     test('(h) defaults performance.frontendBuild.enabled to auto, gates SB_DEV=1, uses stat-stamp fast-path, and bundles core 3P extensions only', () => {
