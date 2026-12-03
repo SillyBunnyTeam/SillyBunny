@@ -10,9 +10,15 @@ const EPSILON = 1e-6;
 
 /**
  * Share of a figure that a banner shows, from the top: the head down to the hips.
- * Kept in step with the 58% where the fade of `.sbArtPanel[data-sb-art-mode='banner']` starts.
+ * Kept in step with `BANNER_FADE_START`, which is inside the rows that this share leaves.
  */
 export const BANNER_SHARE = 0.62;
+
+/**
+ * Where the fade of a banner starts, as a share of the height of the panel. It is the fallback of `--sb-art-fade` in the
+ * stylesheet, which a panel sets higher to keep the face of a shorter figure above the fade.
+ */
+export const BANNER_FADE_START = 0.58;
 
 /** The screen scale, or 1 where the browser reports none. */
 export function readDevicePixelRatio() {

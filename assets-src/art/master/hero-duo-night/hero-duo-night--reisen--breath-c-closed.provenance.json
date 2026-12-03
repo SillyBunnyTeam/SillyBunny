@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "hero-duo-night--reisen--breath-c-closed.png",
-    "sha256": "8a74a8ad572b126c6378387d4974acd6188bfca23d7fb8edec1affacf2c6be4b",
+    "sha256": "b5ea2d103ed2b056331dcf270028341cab979cbcac00f0c828a45ebc8e9beef2",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-30",
     "models": [
         {
             "provider": "openai",
@@ -18,15 +18,47 @@
             ],
             "first": "2026-11-01",
             "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-30"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
-        "retouch",
         "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "frame-composite",
+        "pose-room",
+        "import",
+        "copy-composite",
         "breath-frames"
     ],
-    "handEdits": true,
-    "record": "sha256:e68f8aaf6be05d06a4066a75ff31e6f12ecf7cfba0dc77c5705c54906f123b09"
+    "handEdits": false,
+    "record": "sha256:73510e664ab0c46c48bff1d1da33e5a842688ddff8714bace14c701dfde30770",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

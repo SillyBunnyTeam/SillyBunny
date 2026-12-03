@@ -24,6 +24,9 @@ body.login {
     --sb-radius-alert: 18px;
     --sb-duration-fast: 200ms;
     --sb-login-control-height: 38px;
+    /* SillyBunny: the sky behind the login art belongs to the artwork, so it keeps its own colours in every tone. */
+    --sb-login-sky-top: #171a3a;
+    --sb-login-sky-bottom: #483e7a;
     color-scheme: dark;
 }
 
@@ -45,6 +48,8 @@ body.login {
         --sb-on-accent: rgb(255, 255, 255);
         --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 85%, transparent);
         --color-danger: #c30000;
+        --sb-login-sky-top: #9ecdff;
+        --sb-login-sky-bottom: #f3e9ff;
         color-scheme: light;
     }
 }
@@ -116,11 +121,22 @@ body.login #dialogue_popup_text {
     overflow-wrap: anywhere;
 }
 
+/* SillyBunny: the banner is tall enough for both mascots to the waist and hangs its picture from the top edge. `contain: size`
+   keeps the picture out of the size of the slot. The scale of the picture is chosen from the size of the slot, so a picture
+   that sized the slot would make a loop. */
 body.login #loginArt {
     box-sizing: border-box;
     width: 100%;
-    height: min(30dvh, 8.75rem);
+    height: min(30dvh, 10.5rem);
+    align-items: flex-start;
+    contain: size;
+    background: linear-gradient(to bottom, var(--sb-login-sky-top), var(--sb-login-sky-bottom));
     border-radius: var(--sb-radius-card);
+}
+
+/* SillyBunny: a canvas that is shrunk by a fraction is sampled smooth, because nearest neighbour would show uneven blocks. */
+body.login #loginArt[data-sb-art-fit='smooth'] .sbPixelArt {
+    image-rendering: auto;
 }
 
 /* Too short for a banner of a useful size: the content gets the room. */
@@ -130,19 +146,29 @@ body.login #loginArt {
     }
 }
 
+/* SillyBunny: the column is 17rem by 24rem, which holds the pair at one CSS pixel per art pixel. The dialog is 4rem wider, so the form
+   keeps its width (31 times the root font size minus 72px) and three account cards still stand in a row, which need 22.5rem + 16px.
+   `minmax(0, 17rem)` lets the column give back room when the window is narrower than the dialog. The form is centred against the
+   column, so it needs `height: auto`: a height of 100% would fill the cell and leave nothing to centre. */
 @media (min-width: 50rem) and (min-height: 32.5rem) {
     body.login #dialogue_popup {
-        width: min(100%, 44rem);
+        width: min(100%, 48rem);
     }
 
     body.login #dialogue_popup_holder {
-        grid-template-columns: 13rem minmax(22.5rem, 1fr);
+        grid-template-columns: minmax(0, 17rem) minmax(calc(22.5rem + 16px), 1fr);
         gap: 24px;
     }
 
     body.login #loginArt {
         height: auto;
-        min-height: 16rem;
+        min-height: 24rem;
+        align-items: flex-end;
+    }
+
+    body.login #dialogue_popup_text {
+        align-self: center;
+        height: auto;
     }
 }
 

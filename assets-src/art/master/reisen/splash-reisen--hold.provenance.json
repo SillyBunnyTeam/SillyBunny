@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "splash-reisen--hold.png",
-    "sha256": "84e0dd6080c800f46fa104d95cc79fbbef05ea65e128888f4646c3fc3b612ba5",
+    "sha256": "8b429647ef6e581829f55ec14f8f286877b83a7ecd1af732a26aba4a8aed40f2",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-25",
     "models": [
         {
             "provider": "openai",
@@ -18,14 +18,45 @@
             ],
             "first": "2026-11-01",
             "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
         }
     ],
     "references": "own-art",
     "steps": [
         "rim-recolour",
-        "splash-frames"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "copy-composite",
+        "redraw-picture",
+        "frame-composite",
+        "patch-ref",
+        "transplant-composite"
     ],
     "handEdits": false,
-    "record": "sha256:6ab0c7ea626bcf2fe3e15a02fd0c25555d6eb4ce22ed43efa207bf29402162e4",
-    "incomplete": "1 source is not in the generation log."
+    "record": "sha256:482c0605fef23157117980fd4f1161ca62ee0ae8a91931a6b907fcbda0cfa48e",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

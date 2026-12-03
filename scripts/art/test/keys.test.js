@@ -9,6 +9,8 @@ import { REPO_ROOT } from '../test-support/pictures.js';
 import { copyOfArt, writeFixtureManifest } from '../test-support/repos.js';
 
 const HOME_KEY_FILE = 'public/scripts/sillybunny-home/art-sources.js';
+/** A day after every key that the checkout ships, so a bump on it starts a new day whatever the keys are. */
+const LATER = { today: '2099-01-02', key: '20990102a' };
 const codes = (run) => run.result.problems.map(({ code }) => code);
 
 /** A copy of the checkout whose manifest records another sha256 for one output, as derive --write does after a change. */
@@ -39,43 +41,43 @@ test('a changed Home file gives Home a new key, records it with a new stamp, and
     });
     assert.ok(codes(await runCheck({ root })).includes('key-stale'));
 
-    const dry = await runBump({ root, today: '2026-11-14' });
-    assert.deepEqual(dry.result.bumps, [{ group: 'home', field: 'value', file: HOME_KEY_FILE, from: '20261105a', to: '20261114a' }]);
+    const dry = await runBump({ root, today: LATER.today });
+    assert.deepEqual(dry.result.bumps, [{ group: 'home', field: 'value', file: HOME_KEY_FILE, from: before.keys.home.value, to: LATER.key }]);
 
-    const run = await runBump({ root, today: '2026-11-14', write: true });
+    const run = await runBump({ root, today: LATER.today, write: true });
     assert.deepEqual(run.result.written, [HOME_KEY_FILE]);
-    assert.match(readFileSync(join(root, HOME_KEY_FILE), 'utf8'), /export const ART_VERSION = '20261114a';/);
+    assert.match(readFileSync(join(root, HOME_KEY_FILE), 'utf8'), new RegExp(`export const ART_VERSION = '${LATER.key}';`));
     const { manifest } = readManifest(root);
-    assert.deepEqual([manifest.keys.home.value, manifest.keys.home.stamp], ['20261114a', stampOf(manifest, 'home')]);
+    assert.deepEqual([manifest.keys.home.value, manifest.keys.home.stamp], [LATER.key, stampOf(manifest, 'home')]);
     assert.deepEqual(manifest.keys.splash, before.keys.splash);
     assert.deepEqual((await runBump({ root })).result.bumps, []);
     assert.equal(codes(await runCheck({ root })).includes('key-stale'), false);
 });
 
 test('a changed splash file gives the splash script and its index.html link new keys', async (t) => {
-    const { root } = copyWithChangedOutput(t, (assets) => {
+    const { root, before } = copyWithChangedOutput(t, (assets) => {
         assets['splash-tewi'].frames.raised.outputs[0].sha256 = '1'.repeat(64);
     });
 
     const script = /scripts\/sillybunny-splash\.js\?v=(\d{8}[a-z])/.exec(readFileSync(join(root, 'public/index.html'), 'utf8'))[1];
-    const run = await runBump({ root, today: '2026-11-14', write: true });
+    const run = await runBump({ root, today: LATER.today, write: true });
 
-    assert.deepEqual(run.result.bumps.map(({ field, from, to }) => [field, from, to]), [['value', '20261106e', '20261114a'], ['script', script, '20261114a']]);
-    assert.match(readFileSync(join(root, 'public/scripts/sillybunny-splash.js'), 'utf8'), /var ART_VERSION = '20261114a';/);
-    assert.match(readFileSync(join(root, 'public/index.html'), 'utf8'), /scripts\/sillybunny-splash\.js\?v=20261114a"/);
+    assert.deepEqual(run.result.bumps.map(({ field, from, to }) => [field, from, to]), [['value', before.keys.splash.value, LATER.key], ['script', script, LATER.key]]);
+    assert.match(readFileSync(join(root, 'public/scripts/sillybunny-splash.js'), 'utf8'), new RegExp(`var ART_VERSION = '${LATER.key}';`));
+    assert.match(readFileSync(join(root, 'public/index.html'), 'utf8'), new RegExp(`scripts/sillybunny-splash\\.js\\?v=${LATER.key}"`));
 });
 
 test('a key that is not newer, a malformed key or day, a key changed by hand and a key held twice are refused', async (t) => {
-    const { root } = copyWithChangedOutput(t, (assets) => {
+    const { root, before } = copyWithChangedOutput(t, (assets) => {
         assets['gs-reisen'].outputs[0].sha256 = '0'.repeat(64);
     });
     assert.deepEqual(codes(await runBump({ root, key: '20261101a', write: true })), ['usage']);
     assert.deepEqual(codes(await runBump({ root, key: 'soon', write: true })), ['usage']);
     assert.deepEqual(codes(await runBump({ root, today: '14 November', write: true })), ['usage']);
-    assert.match(readFileSync(join(root, HOME_KEY_FILE), 'utf8'), /'20261105a'/);
+    assert.match(readFileSync(join(root, HOME_KEY_FILE), 'utf8'), new RegExp(`'${before.keys.home.value}'`));
 
     const homeFile = join(root, HOME_KEY_FILE);
-    writeFileSync(homeFile, readFileSync(homeFile, 'utf8').replace(/'20261105a'/, '\'20261101a\''));
+    writeFileSync(homeFile, readFileSync(homeFile, 'utf8').replace(`'${before.keys.home.value}'`, '\'20261101a\''));
     assert.ok(codes(await runCheck({ root })).includes('key-mismatch'));
 
     const index = join(root, 'public/index.html');

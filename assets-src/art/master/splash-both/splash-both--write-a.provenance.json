@@ -1,13 +1,13 @@
 {
     "format": 1,
     "file": "splash-both--write-a.png",
-    "sha256": "8e8c972a8788f7c112d94bf5dc8f0eb798d44a24753dda4c8d717ea3d2a68f7b",
+    "sha256": "24154c7fa59d9b64693e4391afe678d047aed7c24181148878fd7ce1259b202a",
     "characters": [
         "reisen",
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-29",
     "models": [
         {
             "provider": "openai",
@@ -18,16 +18,48 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-03"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
-        "splash-hand-fix",
-        "splash-frames"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "copy-composite",
+        "compose-scene"
     ],
-    "handEdits": true,
-    "record": "sha256:38c2d4a5d3b08d4a8f20e29c6ed7fa37978380b7ce998563c40f48f5b4cf3914",
-    "incomplete": "1 source is not in the generation log."
+    "handEdits": false,
+    "record": "sha256:f770c34807770664b2f0445c9a985bc81a403c458e488926dbd6b82eb238a55e",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

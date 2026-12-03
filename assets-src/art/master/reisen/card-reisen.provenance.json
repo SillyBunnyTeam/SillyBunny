@@ -1,0 +1,55 @@
+{
+    "format": 1,
+    "file": "card-reisen.png",
+    "sha256": "01fc826b352c848787a2826ef599ce5e92b361c70563921791e3bf97992fcf46",
+    "characters": [
+        "reisen"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-21",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-21"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "pixel-snap",
+        "card-sprite"
+    ],
+    "handEdits": false,
+    "record": "sha256:524cbd6ed69ea834b2feac402fe486e3f58854415310fb6ccf0700470b1e2433",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

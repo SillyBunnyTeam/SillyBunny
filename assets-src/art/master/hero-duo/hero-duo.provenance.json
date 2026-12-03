@@ -1,13 +1,13 @@
 {
     "format": 1,
     "file": "hero-duo.png",
-    "sha256": "818d5d45dd1a258fd51c76bc728c4bc428b515a41a1fcac3aa5450e54b4fd8f5",
+    "sha256": "92013a14ed9ee2311a594bf307193860be3fce62280dfe7bb5ebb56a653fb6e9",
     "characters": [
         "reisen",
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-29",
     "models": [
         {
             "provider": "openai",
@@ -18,15 +18,54 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-04"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
+        "breath-frames",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "frame-composite",
+        "reference-enlarge",
+        "prop-crop",
+        "patch-ref",
+        "patch-composite",
+        "copy-composite",
+        "pose-room",
+        "transplant-composite",
         "compose-scene"
     ],
     "handEdits": false,
-    "record": "sha256:7aad9fd0ba2b975992d23040fc90c9892479d2e9a75c74df4742aaa723ff02ff"
+    "record": "sha256:8b66f9603f0d778892d92a35c6788f4e31bab48fac7f99e577db4f1b42148bfc",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

@@ -2,8 +2,8 @@
     "scene": "hero-duo",
     "grid": {
         "cell": 2.723404255319149,
-        "width": 384,
-        "height": 368
+        "width": 363,
+        "height": 381
     },
     "rhythm": {
         "cycleSeconds": 3.5,
@@ -19,10 +19,10 @@
             "id": "reisen",
             "z": 3,
             "left": 2,
-            "top": 4,
-            "width": 201,
-            "height": 362,
-            "waist": 199,
+            "top": 2,
+            "width": 193,
+            "height": 376,
+            "waist": 206,
             "images": {
                 "c": {
                     "base": "hero-duo--reisen--breath-c@native.webp",
@@ -39,11 +39,11 @@
         {
             "id": "tewi",
             "z": 3,
-            "left": 192,
-            "top": 69,
-            "width": 138,
-            "height": 297,
-            "waist": 163,
+            "left": 213,
+            "top": 90,
+            "width": 140,
+            "height": 289,
+            "waist": 159,
             "images": {
                 "c": {
                     "base": "hero-duo--tewi--breath-c@native.webp",

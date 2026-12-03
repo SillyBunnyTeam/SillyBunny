@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { encoderVersions } from '../lib/codec.js';
 import { runDerive, runProve } from '../lib/commands.js';
-import { frameBox } from '../lib/frame.js';
 import { MASTER_ROOT, readManifest, validateManifest } from '../lib/manifest.js';
-import { readRaster } from '../lib/raster.js';
 import { fakeSha } from '../test-support/manifests.js';
 import { paint, REPO_ROOT } from '../test-support/pictures.js';
 import { copyOfArt, fixtureRepo, writeFixtureManifest } from '../test-support/repos.js';
@@ -103,23 +101,9 @@ test('the derive builds each shipped splash description from the run\'s form of 
     const { manifest } = readManifest(root);
     const splashes = Object.entries(manifest.assets).filter(([, asset]) => asset.key === 'splash' && asset.motion);
     assert.equal(splashes.length, 3);
-    for (const [id, asset] of splashes) {
-        const anim = JSON.parse(readFileSync(join(root, MASTER_ROOT, asset.motion.master), 'utf8'));
-        const [layer] = anim.layers;
-        const timeline = anim.timelines[layer.id];
-        const master = asset.motion.master.replace(/--anim\.json$/, '--motion.json');
-        writeFileSync(join(root, MASTER_ROOT, master), `${JSON.stringify({
-            format: 1,
-            kind: 'splash-loop',
-            recipe: id,
-            base: layer.base,
-            frames: Object.fromEntries(Object.entries(asset.frames).map(([name, frame]) => [name, { file: posix.basename(frame.master) }])),
-            timeline: { seconds: timeline.seconds, keys: timeline.keys, effects: timeline.effects.map(({ kind, frames, x, y }) => ({ kind, frames, x, y })) },
-            blink: { steps: anim.blinks.steps.map(({ variant, ms }) => ({ eyes: variant, ms })), gapMs: { min: anim.blinks.gapMs[0], max: anim.blinks.gapMs[1] }, never: anim.blinks.never[layer.id] ?? [] },
-        }, null, 4)}\n`);
-        asset.motion = { master, output: asset.motion.output, layer: layer.id, cell: anim.grid.cell, sha256: asset.motion.sha256 };
+    for (const [, asset] of splashes) {
+        assert.equal(JSON.parse(readFileSync(join(root, MASTER_ROOT, asset.motion.master), 'utf8')).kind, 'splash-loop', 'the entry holds the run\'s form of its description');
     }
-    writeFixtureManifest(root, manifest);
 
     const run = await runProve({ root, only: splashes.map(([id]) => id) });
 
@@ -301,44 +285,9 @@ test('the derive builds each shipped breath description from the run\'s form of 
     const { manifest } = readManifest(root);
     const breathing = Object.entries(manifest.assets).filter(([, asset]) => asset.key === 'home' && asset.motion);
     assert.equal(breathing.length, 5);
-    const masterOf = (pictures, name) => posix.basename(Object.values(pictures).find(({ outputs }) => posix.basename(outputs[0].path) === name).master);
-    const states = (images, pictures) => Object.fromEntries(Object.entries(images).map(([state, name]) => [state, masterOf(pictures, name)]));
-    for (const [id, asset] of breathing) {
-        const shipped = JSON.parse(readFileSync(join(root, MASTER_ROOT, asset.motion.master), 'utf8'));
-        const master = await readRaster(join(root, MASTER_ROOT, asset.master));
-        const origin = frameBox(master, asset.frame);
-        const breath = asset.type === 'scene'
-            ? {
-                scene: id,
-                grid: { cell: 1, width: master.width, height: master.height },
-                rhythm: shipped.rhythm,
-                poses: shipped.poses,
-                backdrop: shipped.backdrop && masterOf({ backdrop: asset.backdrop }, shipped.backdrop),
-                layers: shipped.layers.map(({ id: layer, z, left, top, width, height, waist, images }) => ({
-                    id: layer,
-                    z,
-                    left: left + origin.x,
-                    top: top + origin.y,
-                    width,
-                    height,
-                    waist,
-                    images: { c: states(images.c, asset.layers[layer].pictures), b: states(images.b, asset.layers[layer].pictures) },
-                })),
-            }
-            : { still: id, rhythm: shipped.rhythm, poses: shipped.poses, waist: shipped.layers[0].waist + origin.y, images: { b: states(shipped.layers[0].images.b, asset.frames) } };
-        const run = {
-            format: 1,
-            kind: 'motion-frames',
-            recipe: `${id}-idle`,
-            frames: {},
-            blink: { steps: shipped.blinks.steps.map(({ variant, ms }) => ({ eyes: variant, ms })), gapMs: { min: shipped.blinks.gapMs[0], max: shipped.blinks.gapMs[1] } },
-            breath,
-        };
-        const motionMaster = asset.motion.master.replace(/--breath\.json$/, '--motion.json');
-        writeFileSync(join(root, MASTER_ROOT, motionMaster), `${JSON.stringify(run, null, 4)}\n`);
-        asset.motion = { master: motionMaster, output: asset.motion.output, cell: shipped.grid.cell, sha256: asset.motion.sha256 };
+    for (const [, asset] of breathing) {
+        assert.equal(JSON.parse(readFileSync(join(root, MASTER_ROOT, asset.motion.master), 'utf8')).kind, 'motion-frames', 'the entry holds the run\'s form of its description');
     }
-    writeFixtureManifest(root, manifest);
 
     const run = await runProve({ root, only: breathing.map(([id]) => id) });
 

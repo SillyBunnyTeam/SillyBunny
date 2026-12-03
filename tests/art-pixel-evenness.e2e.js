@@ -20,14 +20,30 @@ test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 180_000 });
 
 const STARTUP_TIMEOUT = 30_000;
+/**
+ * The figures of the About banner that are drawn on a viewport of this height, worked out from the rules and not from the
+ * layout code: the banner has the usual crop of Reisen (401 rows) cut to 30% of the height, and Tewi, whose head is 95 rows
+ * lower and whose chin is on row 74, is drawn when the line under her chin is within 80% of the panel. A row is `step / scale`
+ * CSS pixels.
+ */
+function aboutDrawn({ height, step, scale }) {
+    const row = step / scale;
+    const rows = Math.min(Math.floor(401 * 0.62), Math.floor(((0.3 * height - 12) * scale) / step + 1e-6));
+    const chinLine = 12 + (95 + 74) * row;
+    return chinLine <= 0.8 * (12 + rows * row) ? ['about-reisen', 'about-tewi'] : ['about-reisen'];
+}
+
+/** A figure with at least this many rows above the fade has opaque pixels in them, and a figure that does not draw has none. */
+const MEASURED_ROWS_THAT_MUST_DRAW = 20;
 
 /** Lets the page run on its own clock for a while, which is how a test waits for a frame to change or to stay. */
 const pause = (page, ms) => page.evaluate(duration => new Promise(resolve => setTimeout(resolve, duration)), ms);
 
 const openModule = (module, call) => `(async () => { await (await import('${module}')).${call}; })()`;
 
+/** `banner` is a window whose art is a banner at every width. `art` lists the figures that a window with more than one must draw. */
 const WINDOWS = [
-    { name: 'About', open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
+    { name: 'About', banner: true, art: ['about-reisen', 'about-tewi'], open: openModule('/scripts/sillybunny-about.js', 'openAboutWindow()') },
     { name: 'Getting Started', open: openModule('/scripts/sillybunny-home/getting-started-window.js', 'openGettingStartedWindow()') },
     {
         name: 'Help',
@@ -106,7 +122,7 @@ async function closeWindow(page) {
     await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
 }
 
-async function expectEven(page, { scale, step, expectMode, exactStep = false, readOptions = { scope: 'dialog.sb-dialog-host[open]' } }) {
+async function expectEven(page, { scale, step, expectMode, exactStep = false, eachFigure = false, drawn: expectedFigures = null, readOptions = { scope: 'dialog.sb-dialog-host[open]' } }) {
     const figures = await readFigures(page, readOptions);
     expect(figures.length).toBeGreaterThan(0);
     expect(new Set(figures.map(figure => figure.mode))).toEqual(new Set([expectMode]));
@@ -124,8 +140,26 @@ async function expectEven(page, { scale, step, expectMode, exactStep = false, re
     });
     const shot = await page.screenshot();
     const results = await measureEvenness(page, { figures: drawn, ratio: scale, shot });
-    for (const { id, total, bad, offset } of results) {
-        expect(total, `${id} has opaque art pixels to check`).toBeGreaterThan(1000);
+    // A figure that a banner cuts short, such as the second figure of a pair on a short screen, may show few rows or none, so
+    // the pictures of a window are counted together.
+    expect(results.reduce((sum, { total }) => sum + total, 0), 'the window has opaque art pixels to check').toBeGreaterThan(1000);
+    if (eachFigure) {
+        // Where the room is tall, every figure has to draw, and a second figure that does not draw must fail. The check reads
+        // the rows above the fade, which a banner starts under the face of a shorter figure, so the figure has rows to read.
+        // A step that the banner lowers to fit its figures decides how many rows it holds, so the expected figures may be a
+        // function of the step.
+        // A figure that is not drawn has no box, so it is not in the figures that were read.
+        const expected = typeof expectedFigures === 'function' ? expectedFigures(drawn[0].step) : expectedFigures;
+        expect(results.map(({ id }) => id), 'every figure of the window is drawn').toEqual(expected ?? figures.map(figure => figure.id));
+        for (const [index, { id, total }] of results.entries()) {
+            const figure = drawn[index];
+            const aboveFade = Math.floor(((figure.panelTop + figure.panelHeight * figure.fade - figure.top) * scale) / figure.step);
+            const measured = Math.min(Math.floor((figure.height * scale) / figure.step), aboveFade);
+            expect(measured, `${id} has rows above the fade to measure`).toBeGreaterThanOrEqual(MEASURED_ROWS_THAT_MUST_DRAW);
+            expect(total, `${id} has opaque art pixels in its ${measured} measured rows`).toBeGreaterThan(0);
+        }
+    }
+    for (const { id, bad, offset } of results) {
         expect(bad, `${id}: art pixels that are not one even block (best offset ${offset})`).toBe(0);
     }
 }
@@ -148,7 +182,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: 'panel' });
+                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel', eachFigure: true, drawn: window.art ? drawnStep => aboutDrawn({ ...size, step: drawnStep }) : null });
                         await closeWindow(page);
                     });
                 }
@@ -165,7 +199,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: 'banner' });
+                        await expectEven(page, { scale, step, expectMode: 'banner', eachFigure: true, drawn: window.art ? drawnStep => aboutDrawn({ ...size, step: drawnStep }) : null });
                         await closeWindow(page);
                     });
                 }
@@ -224,6 +258,26 @@ test('a banner on a landscape phone of scale 1.5 steps down to one device pixel 
         await browser.close();
     }
 });
+
+/*
+ * A screen whose scale is not whole draws the pair of About at the lower whole step before it leaves the shorter face out: on a
+ * 1.5 screen a window of 1280x720 (a 1920x1080 laptop at 150%) would hold her face only from 992px of height at step 2, and
+ * holds it at step 1, one device pixel per art pixel, so both figures are drawn and every art pixel is one even block.
+ */
+for (const [scale, width, height] of [[1.5, 1280, 720], [1.75, 1280, 800]]) {
+    test(`About on a screen of scale ${scale} and ${width}x${height} draws both figures at step 1, in even blocks`, async ({}, testInfo) => {
+        const size = { scale, width, height };
+        const { browser, page } = await launch(testInfo, size);
+        try {
+            await startHome(page, size);
+            const about = WINDOWS.find(window => window.name === 'About');
+            await openAndSettle(page, about);
+            await expectEven(page, { scale, step: 1, expectMode: 'banner', exactStep: true, eachFigure: true, drawn: about.art });
+        } finally {
+            await browser.close();
+        }
+    });
+}
 
 /*
  * The splash draws the mascot at the largest whole step whose art is at most 42% of the viewport height. It is a still

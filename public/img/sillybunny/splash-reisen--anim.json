@@ -2,7 +2,7 @@
     "id": "splash-reisen",
     "grid": {
         "cell": 2.7558823529411764,
-        "width": 281,
+        "width": 297,
         "height": 371
     },
     "layers": [
@@ -11,17 +11,21 @@
             "z": 1,
             "left": 0,
             "top": 0,
-            "width": 281,
+            "width": 297,
             "height": 371,
             "base": "idle",
             "frames": {
-                "raised": "splash-reisen--raised@native.webp",
                 "idle": "splash-reisen--idle@native.webp",
                 "rise": "splash-reisen--rise@native.webp",
+                "raised": "splash-reisen--raised@native.webp",
                 "inhale": "splash-reisen--inhale@native.webp",
                 "call": "splash-reisen--call@native.webp",
                 "hold": "splash-reisen--hold@native.webp",
-                "lower": "splash-reisen--lower@native.webp"
+                "lower": "splash-reisen--lower@native.webp",
+                "idle-half": "splash-reisen--idle-half@native.webp",
+                "idle-closed": "splash-reisen--idle-closed@native.webp",
+                "lower-half": "splash-reisen--lower-half@native.webp",
+                "lower-closed": "splash-reisen--lower-closed@native.webp"
             }
         }
     ],
@@ -66,8 +70,8 @@
                         "hold"
                     ],
                     "from": 1.45,
-                    "x": 224,
-                    "y": 96
+                    "x": 76,
+                    "y": 85
                 }
             ]
         }
@@ -88,12 +92,16 @@
             }
         ],
         "gapMs": [
-            4000,
-            5000
+            3000,
+            8000
         ],
         "never": {
             "reisen": [
-                "call"
+                "call",
+                "rise",
+                "raised",
+                "inhale",
+                "hold"
             ]
         }
     }

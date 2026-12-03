@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "welcome-both--reisen--breath-c-half.png",
-    "sha256": "41b1c0aeec3821199baf90ea57f274fbdb4659a905ec46e236b9e7d695b6744e",
+    "sha256": "942cfd4aa4c8645fd2ec8ebd08e3c1e68f5025d38d9dd50c0cff9539a6e8d4c9",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-02",
+    "made": "2026-11-29",
     "models": [
         {
             "provider": "openai",
@@ -18,14 +18,45 @@
             ],
             "first": "2026-11-01",
             "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
-        "breath-frames"
+        "breath-frames",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "frame-composite",
+        "copy-composite"
     ],
     "handEdits": false,
-    "record": "sha256:a7ad4961261ca27ccbdc9520699dee65af2d85041032e3cba9dc2c963f20a5da"
+    "record": "sha256:92db806c0ce50c3d697756b24a57b6c071cb7f3411eb4f6c876f802047da48eb",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }
