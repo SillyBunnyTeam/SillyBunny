@@ -260,6 +260,26 @@ test('a banner on a landscape phone of scale 1.5 steps down to one device pixel 
 });
 
 /*
+ * A screen whose scale is not whole draws the pair of About at the lower whole step before it leaves the shorter face out: on a
+ * 1.5 screen a window of 1280x720 (a 1920x1080 laptop at 150%) would hold her face only from 992px of height at step 2, and
+ * holds it at step 1, one device pixel per art pixel, so both figures are drawn and every art pixel is one even block.
+ */
+for (const [scale, width, height] of [[1.5, 1280, 720], [1.75, 1280, 800]]) {
+    test(`About on a screen of scale ${scale} and ${width}x${height} draws both figures at step 1, in even blocks`, async ({}, testInfo) => {
+        const size = { scale, width, height };
+        const { browser, page } = await launch(testInfo, size);
+        try {
+            await startHome(page, size);
+            const about = WINDOWS.find(window => window.name === 'About');
+            await openAndSettle(page, about);
+            await expectEven(page, { scale, step: 1, expectMode: 'banner', exactStep: true, eachFigure: true, drawn: about.art });
+        } finally {
+            await browser.close();
+        }
+    });
+}
+
+/*
  * The splash draws the mascot at the largest whole step whose art is at most 42% of the viewport height. It is a still
  * picture on an opaque surface, so every opaque art pixel must be one even block of device pixels at that step.
  */
