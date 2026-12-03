@@ -353,7 +353,7 @@ export async function importPowerUserModule({
     const openAlertMock = openAlertOverride ?? jest.fn(async () => 'cancel');
     const customCssAiMock = {
         generateCustomCssWithAI: jest.fn(async () => ''),
-        resolveCustomCssAIProfile: jest.fn(() => ({ id: 'p1', name: 'Test Profile' })),
+        resolveCustomCssAIRequestProfile: jest.fn(async profileId => profileId),
         ...customCssAiOverrides,
     };
     const utilsMock = {

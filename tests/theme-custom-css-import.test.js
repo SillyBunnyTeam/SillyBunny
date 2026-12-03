@@ -319,30 +319,66 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(indicator.attr('aria-disabled')).toBe('true');
     });
 
-    test('Custom CSS AI wand asks for no profile while the choice is the preselected one, and keeps a profile the user picked', async () => {
-        await loadThemesIntoPowerUser({
-            themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],
-            activeTheme: 'Theme A',
-            customCss: '.initial {}',
+    describe('the Custom CSS AI dialog and the profile its request uses', () => {
+        beforeEach(async () => {
+            await loadThemesIntoPowerUser({
+                themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],
+                activeTheme: 'Theme A',
+                customCss: '.initial {}',
+            });
+            mocks.customCssAi.generateCustomCssWithAI.mockResolvedValue('.ai-generated {}');
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockReset().mockImplementation(async profileId => profileId);
         });
-        mocks.customCssAi.resolveCustomCssAIProfile.mockImplementation(profileId => profileId || 'sel');
-        mocks.customCssAi.generateCustomCssWithAI.mockResolvedValue('.ai-generated {}');
 
-        const runWand = async pickedProfile => {
+        /** Opens the dialog, picks a profile unless `picked` is null, and answers Generate. Gives what the dialog showed and sent. */
+        async function runWand(picked) {
+            const shown = {};
             mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
+                shown.preselected = content.find('#custom_css_ai_profile').val();
                 content.find('#custom_css_ai_instruction').val('Make buttons rounded');
-                if (pickedProfile !== null) content.find('#custom_css_ai_profile').val(pickedProfile);
+                if (picked !== null) content.find('#custom_css_ai_profile').val(picked);
+                shown.chosen = content.find('#custom_css_ai_profile').val();
                 return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
             });
             mocks.customCssAi.generateCustomCssWithAI.mockClear();
             $('#custom_css_ai_wand').trigger('click');
             await flushMicrotasks();
-            return mocks.customCssAi.generateCustomCssWithAI.mock.calls[0][0].profileId;
-        };
+            return { shown, request: mocks.customCssAi.generateCustomCssWithAI.mock.calls[0]?.[0] };
+        }
 
-        expect(await runWand(null)).toBe('');
-        expect(await runWand('other')).toBe('other');
-        expect(await runWand('')).toBe('');
+        test('preselects the empty option, whatever profile is active', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('sel');
+            const { shown } = await runWand(null);
+            expect(shown.preselected).toBe('');
+        });
+
+        test('resolves the choice once, at the request, and hands the result to the generator', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('resolved');
+            const { request } = await runWand(null);
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledTimes(1);
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledWith('');
+            expect(request.requestProfileId).toBe('resolved');
+        });
+
+        test('a profile the user picks goes through as it is', async () => {
+            const { shown, request } = await runWand('other');
+            expect(shown.chosen).toBe('other');
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledWith('other');
+            expect(request.requestProfileId).toBe('other');
+        });
+
+        test('with no connection, the guard follows the same resolution as the request', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('');
+            const { request } = await runWand(null);
+            expect(request).toBeUndefined();
+            expect(global.toastr.warning).toHaveBeenCalledWith('Connect to an API or select a usable connection profile first');
+
+            global.toastr.warning.mockClear();
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('sel');
+            const second = await runWand(null);
+            expect(second.request.requestProfileId).toBe('sel');
+            expect(global.toastr.warning).not.toHaveBeenCalled();
+        });
     });
 
     test('Custom CSS AI wand detects edits made during generation and asks with Append default and Replace last', async () => {

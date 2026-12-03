@@ -85,6 +85,20 @@ describe('SillyBunny Custom CSS AI helper', () => {
         expect(css).toBe('.fallback { color: blue; }');
     });
 
+    test('uses the profile the caller resolved, and the main model for an empty one, without resolving again', async () => {
+        const { helper, sendRequest, generateRaw, resolveConnectionProfileForRequest } = await importHelper();
+
+        await helper.generateCustomCssWithAI({ instruction: 'Use red accents.', requestProfileId: 'resolved', paletteSnapshot: '' });
+        expect(sendRequest.mock.calls[0][0]).toBe('resolved');
+        expect(generateRaw).not.toHaveBeenCalled();
+
+        sendRequest.mockClear();
+        await helper.generateCustomCssWithAI({ instruction: 'Use red accents.', profileId: 'ignored', requestProfileId: '', paletteSnapshot: '' });
+        expect(sendRequest).not.toHaveBeenCalled();
+        expect(generateRaw).toHaveBeenCalledTimes(1);
+        expect(resolveConnectionProfileForRequest).not.toHaveBeenCalled();
+    });
+
     test('falls back to the main model when the profile request fails', async () => {
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
         const { helper, sendRequest, generateRaw } = await importHelper({
