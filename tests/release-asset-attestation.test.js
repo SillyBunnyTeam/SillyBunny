@@ -1052,76 +1052,79 @@ describe('release asset Sigstore / gh attestation fail-closed verification', () 
         expect(fs.readFileSync(path.join(cloneDir, 'dist', '.release-assets-no-gh'), 'utf8')).toBe('v2.7.0\nmissing\n');
     });
 
-    // Windows skips the shell updater because bash rejects native Windows drive paths.
-    const cannotVerifyUpdaterKinds = process.platform === 'win32' ? [['js']] : [['js'], ['sh']];
-    test.each(cannotVerifyUpdaterKinds)('self-update.%s starts no seeder for a remembered "cannot verify" until gh changes', async (kind) => {
-        const workParent = path.join(tempDir, `self-update-cannot-verify-${kind}`);
-        const remoteDir = path.join(workParent, 'remote.git');
-        const upstreamDir = path.join(workParent, 'upstream');
-        const cloneDir = path.join(workParent, 'clone');
-        const ghDir = path.join(workParent, 'gh-bin');
-        const ghFile = path.join(ghDir, 'gh');
-        fs.mkdirSync(ghDir, { recursive: true });
-        // An old gh: it exits 1 for `attestation verify --help`, which the seeder remembers as "cannot verify".
-        fs.writeFileSync(ghFile, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    // The stand-in for an old gh is a shell script, which the seeder never runs on Windows: it looks for gh.exe there,
+    // and hosted Windows runners have a current gh.exe on the PATH. The shell updater is POSIX-only as well.
+    const describeOnPosix = process.platform === 'win32' ? describe.skip : describe;
+    describeOnPosix('a remembered "cannot verify" stamp', () => {
+        test.each([['js'], ['sh']])('self-update.%s starts no seeder for a remembered "cannot verify" until gh changes', async (kind) => {
+            const workParent = path.join(tempDir, `self-update-cannot-verify-${kind}`);
+            const remoteDir = path.join(workParent, 'remote.git');
+            const upstreamDir = path.join(workParent, 'upstream');
+            const cloneDir = path.join(workParent, 'clone');
+            const ghDir = path.join(workParent, 'gh-bin');
+            const ghFile = path.join(ghDir, 'gh');
+            fs.mkdirSync(ghDir, { recursive: true });
+            // An old gh: it exits 1 for `attestation verify --help`, which the seeder remembers as "cannot verify".
+            fs.writeFileSync(ghFile, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
-        git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
-        git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
-        fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
-        fs.copyFileSync(seedScriptPath, path.join(upstreamDir, 'scripts', 'seed-release-assets.js'));
-        fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.js'), path.join(upstreamDir, 'scripts', 'self-update.js'));
-        fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), path.join(upstreamDir, 'scripts', 'self-update.sh'));
-        fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version: '2.7.0' }));
-        fs.writeFileSync(path.join(upstreamDir, '.gitignore'), '/dist\n');
-        git(upstreamDir, 'add', '-A');
-        git(upstreamDir, 'commit', '--quiet', '-m', 'v2.7.0');
-        git(upstreamDir, 'remote', 'add', 'origin', remoteDir);
-        git(upstreamDir, 'push', '--quiet', '-u', 'origin', 'release');
-        git(workParent, 'clone', '--quiet', '--branch', 'release', remoteDir, cloneDir);
+            git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
+            git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
+            fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
+            fs.copyFileSync(seedScriptPath, path.join(upstreamDir, 'scripts', 'seed-release-assets.js'));
+            fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.js'), path.join(upstreamDir, 'scripts', 'self-update.js'));
+            fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), path.join(upstreamDir, 'scripts', 'self-update.sh'));
+            fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version: '2.7.0' }));
+            fs.writeFileSync(path.join(upstreamDir, '.gitignore'), '/dist\n');
+            git(upstreamDir, 'add', '-A');
+            git(upstreamDir, 'commit', '--quiet', '-m', 'v2.7.0');
+            git(upstreamDir, 'remote', 'add', 'origin', remoteDir);
+            git(upstreamDir, 'push', '--quiet', '-u', 'origin', 'release');
+            git(workParent, 'clone', '--quiet', '--branch', 'release', remoteDir, cloneDir);
 
-        const requestedUrls = [];
-        const baseUrl = await listen((req, res) => {
-            requestedUrls.push(req.url);
-            res.writeHead(404);
-            res.end();
-        });
-        const env = makeGitEnv({
-            PATH: `${ghDir}${path.delimiter}${process.env.PATH || ''}`,
-            SILLYBUNNY_RELEASE_ASSET_BASE_URL: baseUrl,
-        });
-        const runUpdater = () => runCommandAsync(
-            kind === 'js' ? process.execPath : 'bash',
-            [path.join(cloneDir, 'scripts', kind === 'js' ? 'self-update.js' : 'self-update.sh'), '--optional'],
-            { cwd: cloneDir, env },
-        );
-        const stampPath = path.join(cloneDir, 'dist', '.release-assets-no-gh');
+            const requestedUrls = [];
+            const baseUrl = await listen((req, res) => {
+                requestedUrls.push(req.url);
+                res.writeHead(404);
+                res.end();
+            });
+            const env = makeGitEnv({
+                PATH: `${ghDir}${path.delimiter}${process.env.PATH || ''}`,
+                SILLYBUNNY_RELEASE_ASSET_BASE_URL: baseUrl,
+            });
+            const runUpdater = () => runCommandAsync(
+                kind === 'js' ? process.execPath : 'bash',
+                [path.join(cloneDir, 'scripts', kind === 'js' ? 'self-update.js' : 'self-update.sh'), '--optional'],
+                { cwd: cloneDir, env },
+            );
+            const stampPath = path.join(cloneDir, 'dist', '.release-assets-no-gh');
 
-        const first = await runUpdater();
-        expect(first.status).toBe(0);
-        expect(first.stderr).toBe('');
-        expect(fs.readFileSync(stampPath, 'utf8')).toBe(`v2.7.0\n${describeGhState(env)}\n`);
-        expect(requestedUrls).toEqual([]);
+            const first = await runUpdater();
+            expect(first.status).toBe(0);
+            expect(first.stderr).toBe('');
+            expect(fs.readFileSync(stampPath, 'utf8')).toBe(`v2.7.0\n${describeGhState(env)}\n`);
+            expect(requestedUrls).toEqual([]);
 
-        // From here on a started seeder leaves a marker.
-        const marker = path.join(cloneDir, 'seeder-was-started');
-        git(cloneDir, 'update-index', '--skip-worktree', 'scripts/seed-release-assets.js');
-        fs.writeFileSync(
-            path.join(cloneDir, 'scripts', 'seed-release-assets.js'),
-            `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(marker)}, 'started\\n');\n`,
-        );
+            // From here on a started seeder leaves a marker.
+            const marker = path.join(cloneDir, 'seeder-was-started');
+            git(cloneDir, 'update-index', '--skip-worktree', 'scripts/seed-release-assets.js');
+            fs.writeFileSync(
+                path.join(cloneDir, 'scripts', 'seed-release-assets.js'),
+                `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(marker)}, 'started\\n');\n`,
+            );
 
-        for (let launch = 0; launch < 2; launch += 1) {
-            const result = await runUpdater();
-            expect(result.status).toBe(0);
-            expect(result.stderr).toBe('');
-        }
-        expect(fs.existsSync(marker)).toBe(false);
+            for (let launch = 0; launch < 2; launch += 1) {
+                const result = await runUpdater();
+                expect(result.status).toBe(0);
+                expect(result.stderr).toBe('');
+            }
+            expect(fs.existsSync(marker)).toBe(false);
 
-        // A new gh (a different size) is a new question.
-        fs.writeFileSync(ghFile, '#!/bin/sh\n# upgraded\nexit 1\n', { mode: 0o755 });
-        await runUpdater();
-        expect(fs.readFileSync(marker, 'utf8')).toBe('started\n');
-    }, 60_000);
+            // A new gh (a different size) is a new question.
+            fs.writeFileSync(ghFile, '#!/bin/sh\n# upgraded\nexit 1\n', { mode: 0o755 });
+            await runUpdater();
+            expect(fs.readFileSync(marker, 'utf8')).toBe('started\n');
+        }, 60_000);
+    });
 
     const ghProbe = spawnSync('gh', ['attestation', 'verify', '--help'], { encoding: 'utf8', windowsHide: true });
     const hasRealGh = ghProbe.status === 0 && String(ghProbe.stdout || '').includes('--source-digest') && String(ghProbe.stdout || '').includes('--hostname');
