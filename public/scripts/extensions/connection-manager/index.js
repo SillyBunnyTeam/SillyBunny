@@ -1532,12 +1532,18 @@ export async function init() {
     }
     toggleProfileSpecificButtons();
     initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
-    // SillyBunny: lends Update's own read (on a clone, so nothing is saved), the apply state, the live backend with the map from a
-    // profile's api to its backend, and the Update action itself.
+    // SillyBunny: lends Update's own read (on a clone, so nothing is saved), the same read in a given mode, the apply state, the
+    // live backend with the map from a profile's api to its backend, and the Update action itself.
     registerProfileDirtySource({
         readNext: async profile => {
             const next = structuredClone(profile);
             await updateConnectionProfile(next);
+            return next;
+        },
+        // Update reads in the live mode. The profile's own mode shows its settings that do not depend on the live API while another Backend Type is live.
+        readNextInMode: async (profile, mode) => {
+            const next = structuredClone(profile);
+            await readProfileFromCommands(mode, next, true);
             return next;
         },
         isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,

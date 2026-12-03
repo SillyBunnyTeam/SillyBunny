@@ -150,9 +150,11 @@ function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfi
  *     Reports whether Update would change the selected profile. It is passed in so that this module imports no extension code.
  * @param {(nextId: string) => Promise<boolean>} [deps.confirmProfileSwitch]
  *     Asks whether a switch to another saved profile may discard unsaved changes. Passed in for the same reason.
+ * @param {(targetBackend: string) => Promise<void>} [deps.captureProfileEdits]
+ *     Keeps the selected profile's unsaved edits before the user changes the Backend Type by hand. Passed in for the same reason.
  * @returns {object}
  */
-export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {}, confirmProfileSwitch = async () => true }) {
+export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {}, confirmProfileSwitch = async () => true, captureProfileEdits = async () => {} }) {
     const column = createElement('div', {
         className: `sb-shell-column ${SB_CONNECTIONS_PANEL_CLASS}`,
         attrs: { 'data-sb-presentation': 'manual', 'data-sb-connections-panel': '' },
@@ -225,7 +227,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
                 ['other', t`Other`],
             ],
             value: state.backend,
-            onChange: next => selectBackend(next),
+            onChange: next => selectBackend(next, { byHand: true }),
         });
         backendGroup.append(backendToggle);
         state.controllers.push(backendToggle);
@@ -301,7 +303,25 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         if (!applySelectValue(select, apiId)) applyPanelApiVisibility(apiId);
     }
 
+    /**
+     * Changes the Backend Type. A change by hand keeps the selected profile's unsaved edits first, because with another Backend
+     * Type live a read of the profile no longer shows them, so it applies after that read and returns its promise.
+     * @param {string} backendId `chat`, `text` or `other`
+     * @param {{ apiId?: string, byHand?: boolean }} [options] `apiId`: the backend to select. `byHand`: the user picked it.
+     * @returns {Promise<void> | undefined}
+     */
     function selectBackend(backendId, options = {}) {
+        if (!options.byHand) {
+            applyBackend(backendId, options);
+            return undefined;
+        }
+        return Promise.resolve()
+            .then(() => captureProfileEdits(backendId))
+            .catch(error => console.warn('[SillyBunny] Could not keep the unsaved changes of the connection profile', error))
+            .then(() => applyBackend(backendId, options));
+    }
+
+    function applyBackend(backendId, options) {
         const apiId = options.apiId ?? apiForBackend(backendId);
         if (apiId) {
             applyApi(apiId);

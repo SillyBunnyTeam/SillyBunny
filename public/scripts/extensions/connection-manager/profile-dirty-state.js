@@ -3,6 +3,7 @@
 // read saves nothing. The same source answers the switch guard, which asks before a pick discards those changes.
 
 import { event_types, eventSource } from '../../events.js';
+import { t } from '../../i18n.js';
 import { askLeaveEditor } from '../../sillybunny-editor/leave-dialog.js';
 import { getBackendTypeOfMainApi, getProfileBackendType, getProfileDirtyCommands } from './profile-change-model.js';
 import {
@@ -11,6 +12,8 @@ import {
     getSelectedProfile,
     getSelectedProfileId,
     isSelectedProfileDirtyNow,
+    listSelectedProfileChangesNow,
+    listSelectedProfileEditsOutsideLiveApiNow,
     recordProfileDirtyState,
     setProfileDirtySource,
 } from './profile-dirty-read.js';
@@ -226,6 +229,116 @@ async function recompute() {
 }
 
 /**
+ * The edits a profile had on its own Backend Type when the user changed the Backend Type by hand. They are live no more,
+ * because each backend keeps its own settings, but the profile still has them to lose. They count for one profile and one
+ * apply sequence, so a switch, a Reload or a script's `/profile` ends them.
+ * @type {{ profileId: string, sequence: number, ids: string[] } | null}
+ */
+let carriedEdits = null;
+/** @type {(() => void) | null} */
+let unbindCarriedEvents = null;
+
+/** The keys of a profile record that belong to its listing and never to what it applies. */
+const LISTING_KEYS = new Set(['fav', 'folderId']);
+
+/**
+ * @param {object} record Profile record
+ * @returns {string} The record as text, without the listing keys and in key order
+ */
+function describeAppliedContent(record) {
+    const entries = Object.entries(record ?? {}).filter(([key]) => !LISTING_KEYS.has(key));
+    return JSON.stringify(entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
+}
+
+/**
+ * Keeps or drops the carried edits. The events that end them are listened to only while some are kept: the profile is
+ * updated (Update, the Edit dialog or Undo), applied or deleted. A change that only touches the listing (the favorite
+ * toggle) does not end them.
+ * @param {{ profileId: string, sequence: number, ids: string[] } | null} next The edits to keep, or null to drop them
+ */
+function setCarriedEdits(next) {
+    carriedEdits = next;
+    if (next === null) {
+        unbindCarriedEvents?.();
+        unbindCarriedEvents = null;
+        return;
+    }
+    if (unbindCarriedEvents) {
+        return;
+    }
+    const onUpdated = (/** @type {{ id?: string } | undefined} */ before, /** @type {{ id?: string } | undefined} */ after) => {
+        if (carriedEdits && (after?.id ?? before?.id) === carriedEdits.profileId && describeAppliedContent(before) !== describeAppliedContent(after)) {
+            setCarriedEdits(null);
+        }
+    };
+    const onEnded = () => setCarriedEdits(null);
+    const bindings = /** @type {[string | undefined, (...args: any[]) => void][]} */ ([
+        [event_types.CONNECTION_PROFILE_UPDATED, onUpdated],
+        [event_types.CONNECTION_PROFILE_LOADED, onEnded],
+        [event_types.CONNECTION_PROFILE_DELETED, onEnded],
+    ]).filter(([name]) => name);
+    for (const [name, handler] of bindings) {
+        eventSource.on(/** @type {string} */ (name), handler);
+    }
+    unbindCarriedEvents = () => {
+        for (const [name, handler] of bindings) {
+            eventSource.removeListener(/** @type {string} */ (name), handler);
+        }
+    };
+}
+
+/**
+ * @param {string} profileId The selected profile
+ * @returns {boolean} Whether the profile carries edits from its own Backend Type that still hold
+ */
+function hasCarriedEdits(profileId) {
+    const source = getProfileDirtySource();
+    if (carriedEdits && (carriedEdits.profileId !== profileId || !source || carriedEdits.sequence !== source.getApplySequence())) {
+        setCarriedEdits(null);
+    }
+    return carriedEdits !== null;
+}
+
+/**
+ * Keeps the unsaved edits of the selected profile before the user changes the Backend Type by hand, so a later pick of
+ * another profile can still tell them from nothing: with another Backend Type live, a read of the profile no longer shows
+ * them. The panel awaits this before it applies the change.
+ * With the live Backend Type the profile's own, it reads the live settings now and keeps the dirty ids, or drops an
+ * earlier capture when the profile is clean. With another Backend Type live already, the earlier capture stays, because
+ * the live settings no longer hold the edits. A change back to the profile's own Backend Type drops it, because the edits
+ * are live again.
+ * @param {string} targetBackend The Backend Type the user changes to: `chat`, `text` or `other`
+ * @returns {Promise<void>}
+ */
+export async function captureProfileEdits(targetBackend) {
+    const source = getProfileDirtySource();
+    const profile = getSelectedProfile();
+    if (!source || !profile) {
+        return;
+    }
+    const ownBackend = getProfileBackendType(profile, source.resolveMainApi);
+    if (targetBackend === ownBackend) {
+        setCarriedEdits(null);
+        return;
+    }
+    if (getBackendTypeOfMainApi(source.getMainApi()) !== ownBackend) {
+        return;
+    }
+    const sequence = source.getApplySequence();
+    const ids = await listSelectedProfileChangesNow();
+    if (ids === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
+        return;
+    }
+    setCarriedEdits(ids.length > 0 ? { profileId: profile.id, sequence, ids } : null);
+}
+
+const BACKEND_TYPE_NAMES = {
+    chat: () => t`Chat Completions`,
+    text: () => t`Text Completions`,
+    other: () => t`Other`,
+};
+
+/**
  * Asks whether a switch from the selected profile to another saved one may go on. It asks only when the selected profile
  * has unsaved changes, by the rule of the mark, read now: the mark's state is up to the debounce old, and a pick can come
  * right after an edit. A read that finds the selection or the apply sequence changed lets the switch go on, because
@@ -234,6 +347,7 @@ async function recompute() {
  * the same profile is still selected and no apply started or runs. Otherwise the answer is false and nothing is saved,
  * because Update would write the live settings into the wrong profile.
  * Save runs Update on the selected profile first. If that fails the answer is false, so the user stays with the changes.
+ * While the live Backend Type is not the profile's, the dialog has no Save (see `confirmSwitchAwayFromOwnBackend`).
  * @param {string} nextId The id the user picked; empty for `<None>`, which keeps the live settings and so never asks
  * @returns {Promise<boolean>} Whether to go on with the switch
  */
@@ -243,14 +357,17 @@ export async function confirmProfileSwitch(nextId) {
     if (!source || !nextId || !profile || nextId === profile.id || source.isApplying()) {
         return true;
     }
-    // After a backend change the profile differs from the live settings through its mode. Save, the default answer, would then
-    // run Update in the live mode, which converts the profile and deletes its settings of the other mode. Other (Kobold Classic,
-    // AI Horde, NovelAI) is Text Completion mode too, so Save from there would rewrite a Text Completions profile as one of those.
-    if (getBackendTypeOfMainApi(source.getMainApi()) !== getProfileBackendType(profile, source.resolveMainApi)) {
-        return true;
-    }
     const sequence = source.getApplySequence();
     const isSettled = () => getSelectedProfileId() === profile.id && source.getApplySequence() === sequence && !source.isApplying();
+    const ownBackend = getProfileBackendType(profile, source.resolveMainApi);
+    // After a Backend Type change the profile differs from the live settings through its mode. Save, the default answer, would
+    // run Update in the live mode, which converts the profile and deletes its settings of the other mode. Other (Kobold Classic,
+    // AI Horde, NovelAI) is Text Completion mode too, so Save from there would rewrite a Text Completions profile as one of those.
+    // The user can lose edits all the same, so the dialog has no Save then: it asks Cancel or Discard.
+    if (getBackendTypeOfMainApi(source.getMainApi()) !== ownBackend) {
+        return confirmSwitchAwayFromOwnBackend(profile, ownBackend, isSettled);
+    }
+    setCarriedEdits(null);
     if (!(await isSelectedProfileDirtyNow())) {
         return true;
     }
@@ -268,4 +385,27 @@ export async function confirmProfileSwitch(nextId) {
         console.error('[SillyBunny] Could not update the connection profile before switching', error);
         return false;
     }
+}
+
+/**
+ * The guard for a profile whose Backend Type is not the live one. The profile has edits to lose when it carries some from
+ * its own Backend Type, or when settings that do not depend on the live API differ now. The form of the dialog has Cancel
+ * and Discard only, because Save would run Update on the other Backend Type, and its second line says how to save.
+ * @param {{ id: string }} profile The selected profile
+ * @param {'chat' | 'text' | 'other'} ownBackend The Backend Type of the profile
+ * @param {() => boolean} isSettled Whether the selection and the apply sequence are still those of the pick
+ * @returns {Promise<boolean>} Whether to go on with the switch
+ */
+async function confirmSwitchAwayFromOwnBackend(profile, ownBackend, isSettled) {
+    if (!hasCarriedEdits(profile.id)) {
+        const edits = await listSelectedProfileEditsOutsideLiveApiNow();
+        if (!edits?.length) {
+            return true;
+        }
+    }
+    const answer = await askLeaveEditor({
+        save: false,
+        detail: t`Switch Backend Type back to ${BACKEND_TYPE_NAMES[ownBackend]()} to save them`,
+    });
+    return answer === 'discard' && isSettled();
 }

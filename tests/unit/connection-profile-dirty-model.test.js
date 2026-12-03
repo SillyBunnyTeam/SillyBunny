@@ -5,6 +5,8 @@ import {
     getBackendTypeOfMainApi,
     getProfileBackendType,
     getProfileDirtyCommands,
+    getProfileEditsOutsideLiveApi,
+    LIVE_API_COMMANDS,
 } from '../../public/scripts/extensions/connection-manager/profile-change-model.js';
 
 // Trimmed copies of the command tables in connection-manager/index.js: every id a rule below touches, in apply order.
@@ -252,5 +254,63 @@ describe('the Backend Type of a live backend and of a profile', () => {
         ['neither api nor mode', {}, 'text'],
     ])('a profile with %s is %s', (_label, fields, type) => {
         expect(getProfileBackendType({ id: 'p', ...fields }, mainApiOf)).toBe(type);
+    });
+});
+
+describe('the edits outside the live API', () => {
+    function outside(saved, next, resolveServiceTier = () => undefined) {
+        return getProfileEditsOutsideLiveApi(saved, next, { ccCommands, tcCommands, allowEmpty, resolveServiceTier });
+    }
+
+    test('the commands that depend on the live API are exactly these seven', () => {
+        expect([...LIVE_API_COMMANDS].sort()).toEqual(['api', 'api-url', 'custom-endpoint-profile', 'model', 'preset', 'secret-id', 'service-tier']);
+    });
+
+    test('a record equal to its read has no edit', () => {
+        expect(outside(cc(), cc())).toEqual([]);
+    });
+
+    test.each([
+        ['mode', { mode: 'tc' }],
+        ['api', { api: 'claude' }],
+        ['preset', { preset: 'Other' }],
+        ['model', { model: 'gpt-5' }],
+        ['api-url', { 'api-url': 'http://other' }],
+        ['secret-id', { 'secret-id': 'abc' }],
+        ['custom-endpoint-profile', { 'custom-endpoint-profile': 'Gone' }],
+    ])('a change of %s alone is not an edit, because a read under another backend shows that backend', (_id, change) => {
+        const saved = cc({ 'api-url': 'http://x', 'secret-id': 'a', 'custom-endpoint-profile': 'E' });
+        expect(outside(saved, { ...saved, ...change })).toEqual([]);
+    });
+
+    test('a lost api-url, secret-id or custom-endpoint-profile is not an edit', () => {
+        const saved = cc({ 'api-url': 'http://x', 'secret-id': 'a', 'custom-endpoint-profile': 'E' });
+        const next = { ...saved };
+        for (const id of ['api-url', 'secret-id', 'custom-endpoint-profile', 'model']) delete next[id];
+        expect(outside(saved, next)).toEqual([]);
+    });
+
+    test('the service tier is not an edit, whatever the resolver gives', () => {
+        const saved = cc({ api: 'openrouter', 'service-tier': 'flex' });
+        expect(outside(saved, { ...saved, 'service-tier': 'default' }, resolveOpenRouterTier)).toEqual([]);
+    });
+
+    test('a setting that reads a settings object directly is an edit, in apply order and with the live ones dropped', () => {
+        const saved = cc({ 'start-reply-with': 'a', 'reasoning-effort': 'low' });
+        const next = { ...saved, model: 'gpt-5', 'reasoning-effort': 'high', 'start-reply-with': 'b' };
+        expect(outside(saved, next)).toEqual(['start-reply-with', 'reasoning-effort']);
+    });
+
+    test('Text Completion settings that read power_user directly are edits', () => {
+        const saved = tc({ 'stop-strings': '["a"]', context: 'Alpaca', tokenizer: 'llama3' });
+        const next = { ...saved, 'stop-strings': '["b"]', context: 'ChatML', model: 'other', 'api-url': 'http://y' };
+        expect(outside(saved, next)).toEqual(['context', 'stop-strings']);
+    });
+
+    test('the rules of the mark still hold: stop strings forms and a lost guarded key are no edit', () => {
+        const saved = tc({ 'stop-strings': '', 'sysprompt-state': 'false', sysprompt: 'Neutral' });
+        const next = { ...saved, 'stop-strings': '[]' };
+        delete next.sysprompt;
+        expect(outside(saved, next)).toEqual([]);
     });
 });

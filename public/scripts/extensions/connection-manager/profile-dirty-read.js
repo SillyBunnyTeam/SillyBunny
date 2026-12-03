@@ -3,13 +3,15 @@
 // It imports no dialog or event code, so a module that only needs the answer can import it without loading a popup.
 
 import { extension_settings } from '../../extensions.js';
-import { getProfileDirtyCommands } from './profile-change-model.js';
+import { getProfileDirtyCommands, getProfileEditsOutsideLiveApi } from './profile-change-model.js';
 
 /** @typedef {import('./profile-change-model.js').ProfileDirtyTables} ProfileDirtyTables */
 
 /**
  * @typedef {object} ProfileDirtySource What the Connection Manager lends.
  * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
+ * @property {(profile: object, mode: string) => Promise<object>} readNextInMode Gives the profile read in the given mode
+ * whatever backend is live, on a clone, with the mode left as it is.
  * @property {() => boolean} isApplying Whether a profile apply is running.
  * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
  * @property {() => string} getMainApi The live `main_api`.
@@ -74,27 +76,74 @@ export function isSelectedProfileDirtyLast() {
 }
 
 /**
+ * Reads the selected profile and lists where the read differs from it. A result is dropped when there is nothing to compare
+ * (no source, no selected profile, or an apply that runs: the live settings are half written then, so the saved profile
+ * counts) and when another switch took over during the read (the selection or the apply sequence changed).
+ * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read Reads the profile from the live settings
+ * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list Lists the differing command ids
+ * @returns {Promise<string[] | null>} The ids, or null when the result is dropped. A failed read throws.
+ */
+async function listChanges(read, list) {
+    const current = source;
+    const profile = getSelectedProfile();
+    if (!current || !profile || current.isApplying()) {
+        return null;
+    }
+    const sequence = current.getApplySequence();
+    const next = await read(current, profile);
+    if (getSelectedProfileId() !== profile.id || current.getApplySequence() !== sequence) {
+        return null;
+    }
+    return list(profile, next, current.tables);
+}
+
+/**
  * Whether pressing Update now would change a setting the selected profile applies, read at this moment: the state of the
- * mark is up to the debounce old. It is false when there is nothing to compare: no source, no selected profile, or an
- * apply that runs (the live settings are half written then, so the saved profile counts), and when another switch took over
- * during the read (the selection or the apply sequence changed). A read that fails gives the last state of the mark for the
- * same profile.
+ * mark is up to the debounce old. It is false when there is nothing to compare, and when another switch took over during
+ * the read. A read that fails gives the last state of the mark for the same profile.
  * @returns {Promise<boolean>}
  */
 export async function isSelectedProfileDirtyNow() {
-    const profile = getSelectedProfile();
-    if (!source || !profile || source.isApplying()) {
-        return false;
-    }
-    const sequence = source.getApplySequence();
+    const profileId = getSelectedProfileId();
     try {
-        const next = await source.readNext(profile);
-        if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
-            return false;
-        }
-        return getProfileDirtyCommands(profile, next, source.tables).length > 0;
+        const changes = await listChanges((current, profile) => current.readNext(profile), getProfileDirtyCommands);
+        return changes !== null && changes.length > 0;
     } catch (error) {
         console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
-        return state.dirty && state.profileId === profile.id;
+        return state.dirty && state.profileId === profileId;
+    }
+}
+
+/**
+ * Lists what pressing Update would change in the selected profile, read at this moment, with the ids that
+ * `getProfileDirtyCommands()` gives.
+ * @returns {Promise<string[] | null>} The ids, or null when there is nothing to compare, another switch took over during the
+ * read, or the read failed
+ */
+export async function listSelectedProfileChangesNow() {
+    try {
+        return await listChanges((current, profile) => current.readNext(profile), getProfileDirtyCommands);
+    } catch (error) {
+        console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
+        return null;
+    }
+}
+
+/**
+ * Lists the changes to the selected profile in settings that do not depend on the live API, read at this moment in the
+ * profile's own mode. It serves a profile whose Backend Type is not the live one, where the full read would show the live
+ * backend in place of the profile's own.
+ * @returns {Promise<string[] | null>} The ids, or null when there is nothing to compare, another switch took over during the
+ * read, or the read failed
+ */
+export async function listSelectedProfileEditsOutsideLiveApiNow() {
+    try {
+        return await listChanges(
+            (current, profile) => current.readNextInMode(profile, profile.mode === 'cc' ? 'cc' : 'tc'),
+            getProfileEditsOutsideLiveApi,
+        );
+    } catch (error) {
+        console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
+        return null;
     }
 }

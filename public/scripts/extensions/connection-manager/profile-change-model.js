@@ -482,6 +482,37 @@ export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, a
 }
 
 /**
+ * The commands whose read gives the value of the live backend, so a read in a profile's own mode while another Backend
+ * Type is live describes that backend and not the profile: `api` and `preset` follow `main_api` (`/api` falls back to the
+ * live `main_api`, `/preset` picks the preset manager of it), `api-url`, `model` and `secret-id` use the control or key of
+ * the live backend, `service-tier` answers `''` unless the live backend has the control, and `custom-endpoint-profile`
+ * answers `''` unless the live Chat Completion source is Custom. Every other command reads a settings object directly.
+ * @type {readonly string[]}
+ */
+export const LIVE_API_COMMANDS = Object.freeze([
+    'api',
+    'preset',
+    'api-url',
+    'model',
+    'secret-id',
+    'service-tier',
+    'custom-endpoint-profile',
+]);
+
+/**
+ * Lists what pressing Update would change in a saved profile among the settings that do not depend on the live API:
+ * `getProfileDirtyCommands()` without `mode` and without the commands of `LIVE_API_COMMANDS`. `next` is the profile read in
+ * its own mode while another Backend Type is live, where the dropped entries would only show the live backend.
+ * @param {object} saved Saved connection profile
+ * @param {object} next The profile after a read in its own mode
+ * @param {ProfileDirtyTables} tables Command tables and the service tier resolver
+ * @returns {string[]} The changed command ids in apply order
+ */
+export function getProfileEditsOutsideLiveApi(saved, next, tables) {
+    return getProfileDirtyCommands(saved, next, tables).filter(id => id !== 'mode' && !LIVE_API_COMMANDS.includes(id));
+}
+
+/**
  * Whether the enabled Regex scripts differ. Global and scoped scripts always count; preset scripts count only
  * while the backend and its completion preset are unchanged, because a preset change swaps them anyway (and the
  * preset scripts of a snapshot are read under the main api in effect, not per backend).

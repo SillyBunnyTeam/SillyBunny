@@ -158,7 +158,7 @@ function buildUpstreamDom() {
     `;
 }
 
-function mountPanel(initialApi = 'openai') {
+function mountPanel(initialApi = 'openai', deps = {}) {
     buildUpstreamDom();
     const mainApiSelect = document.getElementById('main_api');
     mainApiSelect.value = initialApi;
@@ -168,10 +168,13 @@ function mountPanel(initialApi = 'openai') {
         getActiveApi: () => mainApiSelect.value,
         applyPanelApiVisibility,
         subscribeProfileDirtyState,
+        ...deps,
     });
     document.getElementById('panel_host').append(panel.column);
     return { panel, mainApiSelect, applyPanelApiVisibility };
 }
+
+const flushTasks = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('SillyBunny Connections panel', () => {
     let activePanel = null;
@@ -216,7 +219,7 @@ describe('SillyBunny Connections panel', () => {
         expect(children[7].querySelector('.ds-pref-group-heading').textContent).toBe('General');
     });
 
-    test('uses the shared radio toggle and three shared source picker rows', () => {
+    test('uses the shared radio toggle and three shared source picker rows', async () => {
         const { panel, mainApiSelect } = mountPanel('openai');
         activePanel = panel;
 
@@ -242,6 +245,7 @@ describe('SillyBunny Connections panel', () => {
         expect(sourceRows.find(r => r.dataset.sbBackendSource === 'other').hidden).toBe(true);
 
         choiceInputs[2].click();
+        await flushTasks();
         expect(mainApiSelect.value).toBe('novel');
         const otherRow = panel.column.querySelector('[data-sb-backend-source="other"]');
         expect(otherRow.hidden).toBe(false);
@@ -645,7 +649,7 @@ describe('SillyBunny Connections panel', () => {
         expect(tabsCss).toContain('.sb-legacy-api-drawer');
     });
 
-    test('keeps a selected profile on every manual backend or source pick', () => {
+    test('keeps a selected profile on every manual backend or source pick', async () => {
         const { panel, mainApiSelect } = mountPanel('openai');
         activePanel = panel;
 
@@ -656,10 +660,12 @@ describe('SillyBunny Connections panel', () => {
         profileSelect.value = 'prof-1';
         const [, textRadio, otherRadio] = panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]');
         textRadio.click();
+        await flushTasks();
         expect(mainApiSelect.value).toBe('textgenerationwebui');
         expect(profileSelect.value).toBe('prof-1');
 
         otherRadio.click();
+        await flushTasks();
         const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
         otherSelect.value = 'kobold';
         otherSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -667,6 +673,85 @@ describe('SillyBunny Connections panel', () => {
         expect(panel.column.querySelector('[data-sb-provider="kobold"]').hidden).toBe(false);
         expect(profileSelect.value).toBe('prof-1');
         expect(profileChanges).toEqual([]);
+    });
+
+    describe('keeping the profile\'s unsaved edits before a Backend Type change by hand', () => {
+        const radios = panel => [...panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]')];
+
+        test('the Backend Type toggle keeps the edits first, with the live backend still unchanged, and then applies the change', async () => {
+            const seen = [];
+            let mainApiSelect = null;
+            const captureProfileEdits = jest.fn(async target => { seen.push([target, mainApiSelect.value]); });
+            const mounted = mountPanel('openai', { captureProfileEdits });
+            mainApiSelect = mounted.mainApiSelect;
+            activePanel = mounted.panel;
+
+            radios(mounted.panel)[1].click();
+            await flushTasks();
+            expect(seen).toEqual([['text', 'openai']]);
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+        });
+
+        test('the change waits for the capture to finish', async () => {
+            let release;
+            const captureProfileEdits = jest.fn(() => new Promise(resolve => { release = resolve; }));
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[1].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('openai');
+            release();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+        });
+
+        test('a capture that fails still lets the change through, and warns in the console', async () => {
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const captureProfileEdits = jest.fn(async () => { throw new Error('read'); });
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[1].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+            expect(warn).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        test('a panel built without the dependency still changes the Backend Type', async () => {
+            const { panel, mainApiSelect } = mountPanel('openai');
+            activePanel = panel;
+            radios(panel)[2].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('novel');
+        });
+
+        test('a change that is not by hand applies at once and keeps nothing', () => {
+            const captureProfileEdits = jest.fn(async () => {});
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            panel.selectBackend('text');
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+            expect(captureProfileEdits).not.toHaveBeenCalled();
+        });
+
+        test('a pick in a Source row keeps nothing, because it does not change the Backend Type', async () => {
+            const captureProfileEdits = jest.fn(async () => {});
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[2].click();
+            await flushTasks();
+            captureProfileEdits.mockClear();
+            const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
+            otherSelect.value = 'kobold';
+            otherSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('kobold');
+            expect(captureProfileEdits).not.toHaveBeenCalled();
+        });
     });
 
     test('a Source row pick leaves the profile selection alone', () => {

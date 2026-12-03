@@ -11,13 +11,14 @@ afterEach(() => {
 });
 
 describe('Connections panel wiring in the tabs module', () => {
-    test('the panel gets the dirty-state subscription and the switch guard from the Connection Manager module', async () => {
+    test('the panel gets the dirty-state subscription, the switch guard and the capture of unsaved edits from the Connection Manager module', async () => {
         const subscribeProfileDirtyState = jest.fn(() => () => {});
         const confirmProfileSwitch = jest.fn(async () => true);
+        const captureProfileEdits = jest.fn(async () => {});
         let deps = null;
         loaded = await importTabsModule({
             mocks: {
-                'scripts/extensions/connection-manager/profile-dirty-state.js': { subscribeProfileDirtyState, confirmProfileSwitch },
+                'scripts/extensions/connection-manager/profile-dirty-state.js': { subscribeProfileDirtyState, confirmProfileSwitch, captureProfileEdits },
                 'scripts/sillybunny-connections-panel.js': {
                     createConnectionsPanel: jest.fn(options => {
                         deps = options;
@@ -32,5 +33,7 @@ describe('Connections panel wiring in the tabs module', () => {
         expect(subscribeProfileDirtyState).toHaveBeenCalledTimes(1);
         await expect(deps.confirmProfileSwitch('p2')).resolves.toBe(true);
         expect(confirmProfileSwitch).toHaveBeenCalledWith('p2');
+        await deps.captureProfileEdits('text');
+        expect(captureProfileEdits).toHaveBeenCalledWith('text');
     });
 });

@@ -83,6 +83,9 @@ beforeEach(async () => {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: jest.fn() }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
+        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
+    }));
     controller = await import('../../public/scripts/extensions/connection-manager/profile-dirty-state.js');
 });
 

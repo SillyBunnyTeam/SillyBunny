@@ -40,6 +40,7 @@ describe('profile dirty state wiring', () => {
         expect(source.tables.allowEmpty).toContain('stop-strings');
         expect(typeof source.tables.resolveServiceTier).toBe('function');
         expect(typeof source.readNext).toBe('function');
+        expect(typeof source.readNextInMode).toBe('function');
         expect(source.isApplying()).toBe(false);
         expect(typeof source.getApplySequence()).toBe('number');
     });
@@ -55,6 +56,48 @@ describe('profile dirty state wiring', () => {
         expect(next.model).toBe('gpt-5');
         expect(saved).toEqual(recordBefore);
         expect(getProfileDirtyCommands(saved, next, source.tables)).toEqual(['model']);
+    });
+
+    describe('readNextInMode, the read in the profile\'s own mode', () => {
+        test('reads the commands of the given mode on a clone, and leaves the saved record and its mode alone', async () => {
+            const { source, state } = await load({ commandValues: { api: 'openai', model: 'gpt-5', proxy: 'None', 'reasoning-effort': 'high' } });
+            const saved = state.extension_settings.connectionManager.profiles[0];
+            saved['reasoning-effort'] = 'low';
+            const recordBefore = structuredClone(saved);
+
+            const next = await source.readNextInMode(saved, 'cc');
+
+            expect(next).not.toBe(saved);
+            expect(saved).toEqual(recordBefore);
+            expect(next.mode).toBe('cc');
+            expect(next['reasoning-effort']).toBe('high');
+            expect(getProfileDirtyCommands(saved, next, source.tables)).toEqual(['model', 'reasoning-effort']);
+        });
+
+        test('reads the Text Completion commands for a Chat Completion profile when asked for tc, and drops the keys of cc', async () => {
+            const { source, state } = await load({ commandValues: { api: 'ooba', model: 'm', context: 'ChatML' } });
+            const saved = { ...state.extension_settings.connectionManager.profiles[0], proxy: 'None', 'reasoning-effort': 'low' };
+
+            const next = await source.readNextInMode(saved, 'tc');
+
+            expect(next.context).toBe('ChatML');
+            expect(next).not.toHaveProperty('proxy');
+            expect(next).not.toHaveProperty('reasoning-effort');
+        });
+
+        test('runs the same commands as the full read, with the same arguments, whatever the live mode', async () => {
+            const calls = [];
+            const record = name => async (args, value) => {
+                calls.push([name, args.quiet, value]);
+                return '';
+            };
+            const { source, state } = await load({ commands: { model: record('model'), 'reasoning-effort': record('reasoning-effort') } });
+            const saved = state.extension_settings.connectionManager.profiles[0];
+
+            await source.readNextInMode(saved, 'cc');
+
+            expect(calls).toEqual([['model', 'true', ''], ['reasoning-effort', 'true', '']]);
+        });
     });
 
     test('the clone read and a real Update click write the same applied values', async () => {

@@ -22,6 +22,7 @@ let applying;
 let sequence;
 let ask;
 let liveApi;
+let ownModeResult;
 
 const clean = profile => ({ ...profile });
 const changed = profile => ({ ...profile, model: 'gpt-5' });
@@ -42,8 +43,10 @@ beforeEach(async () => {
     readResult = changed;
     ask = jest.fn(async () => 'cancel');
     liveApi = 'openai';
+    ownModeResult = clean;
     source = {
         readNext: jest.fn(async profile => readResult({ ...profile })),
+        readNextInMode: jest.fn(async profile => ownModeResult({ ...profile })),
         isApplying: jest.fn(() => applying),
         getApplySequence: jest.fn(() => sequence),
         getMainApi: jest.fn(() => liveApi),
@@ -58,6 +61,9 @@ beforeEach(async () => {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: ask }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
+        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
+    }));
     controller = await import('../../public/scripts/extensions/connection-manager/profile-dirty-state.js');
 });
 
@@ -151,7 +157,7 @@ describe('confirmProfileSwitch', () => {
             ['Other (Kobold Classic)', 'kobold'],
             ['Other (AI Horde)', 'koboldhorde'],
             ['Other (NovelAI)', 'novel'],
-        ])('a Chat Completions profile with %s live: no dialog, no read, nothing saved', async (_label, mainApi) => {
+        ])('a Chat Completions profile with %s live and nothing edited outside the live API: no dialog, no full read, nothing saved', async (_label, mainApi) => {
             liveApi = mainApi;
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
             expect(ask).not.toHaveBeenCalled();
@@ -162,7 +168,7 @@ describe('confirmProfileSwitch', () => {
         test.each([
             ['Chat Completions', 'openai'],
             ['Other', 'kobold'],
-        ])('a Text Completions profile with %s live: no dialog', async (_label, mainApi) => {
+        ])('a Text Completions profile with %s live and nothing edited outside the live API: no dialog', async (_label, mainApi) => {
             profile({ mode: 'tc', api: 'ooba' });
             liveApi = mainApi;
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
