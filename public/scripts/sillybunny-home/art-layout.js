@@ -22,8 +22,8 @@ import {
  * Where a character's art goes in a window or on Home. Wide enough: a panel beside the content, the whole figure.
  * Otherwise a banner above the content, from the head down to the hips at most, with a faded bottom edge. The panel
  * keeps the fixed step of the screen, so one character is the same size in every window. A banner may use a smaller
- * whole step when the row is too wide or the screen too short, and the art is hidden when even that leaves too few
- * rows. The choice depends on the size of each picture and on the room the host has, which only this code knows, so
+ * whole step when the row is too wide, when the screen is too short, and, on a screen whose scale is not whole, when a
+ * shorter figure's face would otherwise be left out. The art is hidden when even that leaves too few rows. The choice depends on the size of each picture and on the room the host has, which only this code knows, so
  * the CSS holds a floor under it and never has to decide. A panel may ask for the banner at every width, and then the
  * window is not widened for it.
  */
@@ -125,6 +125,14 @@ export function isFigureShown({ rows, chinLine = null, panelHeight }) {
 }
 
 /**
+ * Whether a device pixel ratio is a whole number. A screen may report 1.9999999 for a scale of 2.
+ * @param {number} ratio
+ */
+function isWholeScale(ratio) {
+    return Math.abs(ratio - Math.round(ratio)) < 1e-6;
+}
+
+/**
  * The scale and the rows of a banner on a viewport of this height. The step is the largest whole one, from the
  * given scale down, that still shows `MIN_BANNER_ROWS`: a 1.5 screen cannot show 90 rows of step 2 in a landscape
  * phone, and shows them at step 1. The figures of a banner stand on one line, as in a panel, so the group shows the
@@ -138,11 +146,13 @@ export function isFigureShown({ rows, chinLine = null, panelHeight }) {
  * whole steps first, from the largest, while an art pixel stays at least `MIN_SMALLER_STEP_UNIT` CSS pixels: the whole
  * panel is drawn at the first step that shows every such face, and one device pixel per art pixel stays crisp. Where no
  * such step shows them, the fixed step is kept and the figure is left out.
- * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number, hidden?: number[] }} input
+ * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number, hidden?: number[], screenRatio?: number }} input
+ *   `screenRatio` is the device pixel ratio of the screen, which says whether its scale is whole. It is the ratio of `scale`
+ *   unless the width fit has enlarged that one to shrink the pair, which is always at step 1.
  * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[], fade: number } | null} `fade` is the
  *   share of the panel at which the fade starts. Null when even step 1 shows fewer rows.
  */
-export function planBanner({ ids, scale, viewportHeight, hidden = [] }) {
+export function planBanner({ ids, scale, viewportHeight, hidden = [], screenRatio = scale.ratio }) {
     const arts = ids.map(getPixelArt);
     const heights = arts.map(art => art.height);
     const tallest = Math.max(...heights);
@@ -172,7 +182,7 @@ export function planBanner({ ids, scale, viewportHeight, hidden = [] }) {
     for (let step = scale.step; step >= 1 && !plan; step--) {
         plan = planAt(step);
     }
-    if (!plan || Number.isInteger(scale.ratio)) {
+    if (!plan || isWholeScale(screenRatio)) {
         return plan;
     }
     // A shorter figure with a chin row that the fixed step leaves out. A figure that the width fit left out is not one of them.
@@ -490,7 +500,7 @@ function fitBanner(ids, scale, availableWidth) {
 function planBannerFor(ids, fixed, contentWidth, viewportHeight) {
     let leftOut = new Set();
     let widthFit = fitBanner(ids, fixed, contentWidth);
-    let banner = planBanner({ ids, scale: widthFit, viewportHeight });
+    let banner = planBanner({ ids, scale: widthFit, viewportHeight, screenRatio: fixed.ratio });
     for (let pass = 0; banner && pass < ids.length; pass++) {
         const next = new Set(banner.shown.flatMap((isShown, index) => (isShown ? [] : [index])));
         if (next.size === leftOut.size) {
@@ -498,7 +508,7 @@ function planBannerFor(ids, fixed, contentWidth, viewportHeight) {
         }
         leftOut = next;
         widthFit = fitBanner(ids.filter((_, index) => !leftOut.has(index)), fixed, contentWidth);
-        banner = planBanner({ ids, scale: widthFit, viewportHeight, hidden: [...leftOut] });
+        banner = planBanner({ ids, scale: widthFit, viewportHeight, hidden: [...leftOut], screenRatio: fixed.ratio });
     }
     return { widthFit, banner };
 }

@@ -290,6 +290,70 @@ describe('maxBannerRows and planBanner', () => {
                 expect(at(3, 2.5, 614).shown).toEqual([true, true]);
             });
 
+            /** The chin rule written out by hand, for one step, so that a case can say which steps show her without asking `planBanner`. */
+            const showsHer = (step, ratio, height) => {
+                const row = step / ratio;
+                const limit = Math.floor(((0.3 * height - 12) * ratio) / step + 1e-6);
+                const panel = PANEL_PADDING + Math.min(248, limit) * row;
+                return limit >= MIN_BANNER_ROWS && PANEL_PADDING + (95 + 74) * row <= 0.8 * panel;
+            };
+
+            // A 3.5 screen has step 4 as the fixed step, and rows of 1.143 (step 4), 0.857 (step 3), 0.571 (step 2) and 0.286 (step 1)
+            // CSS pixels. By the rule written out by hand step 4 shows her from 856px, step 3 from 655px and step 2 from 454px, and
+            // step 1 is under the floor.
+            test.each([
+                [855, 3],
+                [700, 3],
+                [655, 3],
+            ])('on a 3.5x screen of %spx, where steps 3 and 2 both show her, takes the larger step %s', (height, step) => {
+                const result = at(4, 3.5, height);
+
+                expect(result.scale).toEqual({ step, ratio: 3.5 });
+                expect(result.shown).toEqual([true, true]);
+                // Step 2 shows her too, so only the order of the tries picks step 3.
+                expect([showsHer(4, 3.5, height), showsHer(3, 3.5, height), showsHer(2, 3.5, height)]).toEqual([false, true, true]);
+            });
+
+            test.each([
+                [654, 2],
+                [600, 2],
+                [454, 2],
+            ])('on a 3.5x screen of %spx, where only step 2 shows her, takes step %s', (height, step) => {
+                const result = at(4, 3.5, height);
+
+                expect(result.scale).toEqual({ step, ratio: 3.5 });
+                expect(result.shown).toEqual([true, true]);
+                // Steps 4 and 3 leave her out here.
+                expect([showsHer(4, 3.5, height), showsHer(3, 3.5, height), showsHer(2, 3.5, height)]).toEqual([false, false, true]);
+            });
+
+            test('keeps step 4 and leaves her out on a 3.5x screen under 454px, where step 1 is under the floor', () => {
+                const result = at(4, 3.5, 453);
+
+                expect(result.scale).toEqual({ step: 4, ratio: 3.5 });
+                expect(result.shown).toEqual([true, false]);
+            });
+
+            test('takes a ratio within a millionth of a whole number as whole, so a screen that reports 1.9999999 does not shrink the pair', () => {
+                for (const ratio of [1.9999999, 2.0000001]) {
+                    const result = at(2, ratio, 600);
+
+                    expect(result.scale.step).toBe(2);
+                    expect(result.shown).toEqual([true, false]);
+                }
+                // The control: a scale that is not nearly whole takes the smaller step.
+                expect(at(2, 1.99, 600).scale.step).toBe(1);
+            });
+
+            test('decides on the ratio of the screen, and not on the ratio of a scale that the width fit has enlarged', () => {
+                // A width fit that shrinks the pair gives a ratio that is not whole, at step 1; on a whole screen no lower step is tried.
+                const onWholeScreen = planBanner({ ids: pair, scale: { step: 2, ratio: 1.5 }, screenRatio: 2, viewportHeight: 600 });
+                const onFractionalScreen = planBanner({ ids: pair, scale: { step: 2, ratio: 1.5 }, viewportHeight: 600 });
+
+                expect(onWholeScreen.scale.step).toBe(2);
+                expect(onFractionalScreen.scale.step).toBe(1);
+            });
+
             test('never draws an art pixel below 0.5 CSS pixels for it, so a step that would shrink the pair too far is not tried', () => {
                 // At 2.5, step 1 is 0.4 CSS pixels a row, which is under the floor, and step 2 does not show her at 613px: fixed step, left out.
                 const result = at(3, 2.5, 613);
