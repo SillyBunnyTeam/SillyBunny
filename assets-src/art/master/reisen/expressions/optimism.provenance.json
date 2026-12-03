@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "optimism.png",
-    "sha256": "830610edca5b2cd8e4fc9799fe5daa42186aa20b5609d7a6a7cb2bf90adcdff9",
+    "sha256": "3bf5d66d2b9ab8c38d7ef936bb13c2ca22c7e46ab84c88d326c6ab5a64aa0e8d",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-12-02",
+    "made": "2026-12-03",
     "models": [
         {
             "provider": "openai",
@@ -53,7 +53,7 @@
         "whole-step-frame"
     ],
     "handEdits": false,
-    "record": "sha256:6c1dd0c69072690947701c0c070a2ecbd37838612f9bab515557b225dff2a8c7",
+    "record": "sha256:4a03c25ef27b6bed6205a31475f41d6aa0426699abfaeba7410a0ca873162143",
     "tools": [
         {
             "name": "sharp",
