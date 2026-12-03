@@ -765,6 +765,8 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect(dialog.getByRole('button')).toHaveCount(3);
         for (const name of ['Cancel', 'Discard', 'Save']) await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
         await expect(dialog.locator('.sb-editor-discard')).toHaveText('Discard');
+        // Save is the default response: it holds the first focus, and Escape still answers Cancel (below).
+        await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
 
         // Cancel: nothing changes, and the focus goes back to the control the user came from.
         await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -799,7 +801,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
     });
 
-    test(`Save in the dialog updates the profile with its Undo toast, then switches at ${viewport.width}px`, async ({ page }) => {
+    test(`Return on the dialog's default Save updates the profile with its Undo toast, then switches at ${viewport.width}px`, async ({ page }) => {
         test.slow(); // An Update and a switch.
         await page.setViewportSize(viewport);
         await loadApp(page);
@@ -818,7 +820,9 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         const loaded = waitForProfileLoaded(page, 'CC_B');
         await pickProfileInRow(page, 'CC_B');
         await expect(dialog).toBeVisible();
-        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        // Return activates the default response, Save.
+        await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+        await page.keyboard.press('Enter');
         await loaded;
 
         // The Update ran first and completely, so its events and its toast come before the switch.

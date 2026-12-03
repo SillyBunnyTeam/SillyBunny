@@ -8,7 +8,9 @@ import { t } from '../i18n.js';
 export const LEAVE_DISCARD_RESULT = 2;
 
 /**
- * Asks what to do with unsaved changes. Cancel is the default response, so Escape and a click outside keep the user in place.
+ * Asks what to do with unsaved changes. Save is the default response: it gets the first focus and Return activates it,
+ * as in libadwaita's own save-changes dialog, because saving is neither destructive nor irreversible. Escape and a click
+ * outside end the popup with `CANCELLED`, whatever the default is, so they keep the user in place.
  * @returns {Promise<'save'|'discard'|'cancel'>}
  */
 export async function askLeaveEditor() {
@@ -18,7 +20,7 @@ export async function askLeaveEditor() {
         okButton: t`Save`,
         cancelButton: t`Cancel`,
         customButtons: [{ text: t`Discard`, result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard'] }],
-        defaultResult: POPUP_RESULT.NEGATIVE,
+        defaultResult: POPUP_RESULT.AFFIRMATIVE,
     });
     const result = await popup.show();
     if (result === POPUP_RESULT.AFFIRMATIVE) return 'save';
