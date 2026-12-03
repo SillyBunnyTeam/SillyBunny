@@ -303,12 +303,27 @@ async function readAboutArt(host) {
     });
 }
 
-async function expectAboutPair(host, { rtl = false } = {}) {
+/**
+ * @param {import('@playwright/test').Locator} host
+ * @param {{ rtl?: boolean, tewi?: 'drawn' | 'left out' }} [options] Tewi is left out of a banner that has too few rows for her face
+ *   to stand above the fade, such as the 168 rows of a 360x640 phone, and Reisen is then centred.
+ */
+async function expectAboutPair(host, { rtl = false, tewi = 'drawn' } = {}) {
     await expectRealLogo(host.locator('.sbAboutLogo'), ABOUT_LOGO);
     const pair = ['about-reisen', 'about-tewi'];
     const mode = await expectArt(host, 'about-reisen', pair);
-    await expectArt(host, 'about-tewi', pair);
     expect(mode, 'the art of About is a banner at every width').toBe('banner');
+    if (tewi === 'left out') {
+        await expect(host.locator('.sbArtPanel > [data-sb-art-placeholder="about-tewi"]')).toBeHidden();
+        const left = await readAboutArt(host);
+        expect(left.inPanel).toEqual(['about-reisen', 'about-tewi']);
+        expect(Math.abs(left.reisen.centre - left.panel.centre), 'Reisen is centred in the banner').toBeLessThanOrEqual(1);
+        expect(left.tewi.width, 'she takes no room').toBe(0);
+        expect(left.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(left.panel.bottom - 1);
+        expect(left.scrollsSideways).toBe(false);
+        return left;
+    }
+    await expectArt(host, 'about-tewi', pair);
     const art = await readAboutArt(host);
     const cssSize = artPixels => (artPixels * Math.max(1, Math.round(art.ratio))) / art.ratio;
 
@@ -2667,7 +2682,7 @@ test.describe('Intros with a larger type size on a desktop', () => {
 test.describe('About on a 360px phone', () => {
     test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
 
-    test('shows Reisen and Tewi as one banner above the logo, without leaving the sheet', async ({ page }) => {
+    test('shows Reisen as the banner above the logo, without leaving the sheet, where Tewi\'s face has no room above the fade', async ({ page }) => {
         await protectMaintainerServer(page);
         await openQuietChatForSmoke(page, { selectCharacter: false });
         await expectHome(page);
@@ -2675,7 +2690,7 @@ test.describe('About on a 360px phone', () => {
         const host = await openFromMenu(page, 'About SillyBunny');
 
         await expect(host).toHaveAttribute('data-presentation', 'sheet');
-        await expectAboutPair(host);
+        await expectAboutPair(host, { tewi: 'left out' });
     });
 });
 

@@ -20,6 +20,19 @@ test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 180_000 });
 
 const STARTUP_TIMEOUT = 30_000;
+/**
+ * The figures of the About banner that are drawn on a viewport of this height, worked out from the rules and not from the
+ * layout code: the banner has the usual crop of Reisen (401 rows) cut to 30% of the height, and Tewi, whose head is 95 rows
+ * lower and whose chin is on row 74, is drawn when the line under her chin is within 80% of the panel. A row is `step / scale`
+ * CSS pixels.
+ */
+function aboutDrawn({ height, step, scale }) {
+    const row = step / scale;
+    const rows = Math.min(Math.floor(401 * 0.62), Math.floor(((0.3 * height - 12) * scale) / step + 1e-6));
+    const chinLine = 12 + (95 + 74) * row;
+    return chinLine <= 0.8 * (12 + rows * row) ? ['about-reisen', 'about-tewi'] : ['about-reisen'];
+}
+
 /** A figure with at least this many rows above the fade has opaque pixels in them, and a figure that does not draw has none. */
 const MEASURED_ROWS_THAT_MUST_DRAW = 20;
 
@@ -134,7 +147,9 @@ async function expectEven(page, { scale, step, expectMode, exactStep = false, ea
         // Where the room is tall, every figure has to draw, and a second figure that does not draw must fail. The check reads the
         // rows above the fade, so a figure whose head is lower than that has nothing to measure and is skipped.
         // A figure that is not drawn has no box, so it is not in the figures that were read.
-        expect(results.map(({ id }) => id), 'every figure of the window is drawn').toEqual(expectedFigures ?? figures.map(figure => figure.id));
+        // The step that the banner really has decides how many rows it holds, and a banner may step down to fit its figures.
+        const expected = typeof expectedFigures === 'function' ? expectedFigures(drawn[0].step) : expectedFigures;
+        expect(results.map(({ id }) => id), 'every figure of the window is drawn').toEqual(expected ?? figures.map(figure => figure.id));
         for (const [index, { id, total }] of results.entries()) {
             const figure = drawn[index];
             const aboveFade = Math.floor(((figure.panelTop + figure.panelHeight * 0.5 - figure.top) * scale) / figure.step);
@@ -167,7 +182,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel', eachFigure: true, drawn: window.art ?? null });
+                        await expectEven(page, { scale, step, expectMode: window.banner ? 'banner' : 'panel', eachFigure: true, drawn: window.art ? drawnStep => aboutDrawn({ ...size, step: drawnStep }) : null });
                         await closeWindow(page);
                     });
                 }
@@ -184,7 +199,7 @@ for (const scale of SCALES) {
                 for (const window of WINDOWS) {
                     await test.step(window.name, async () => {
                         await openAndSettle(page, window);
-                        await expectEven(page, { scale, step, expectMode: 'banner', eachFigure: true, drawn: window.art ?? null });
+                        await expectEven(page, { scale, step, expectMode: 'banner', eachFigure: true, drawn: window.art ? drawnStep => aboutDrawn({ ...size, step: drawnStep }) : null });
                         await closeWindow(page);
                     });
                 }

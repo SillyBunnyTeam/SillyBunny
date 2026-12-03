@@ -3,6 +3,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { stubTheme } from './helpers/theme-stub.js';
+import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 
 /*
  * The art of a window is a panel beside its content on a wide screen and a banner above it on a narrow or a short one.
@@ -22,6 +23,34 @@ const BANNER_SHARE = 0.62;
 /** A banner is at most 30% of the viewport height, less the 12px above the art, in rows at a whole step. */
 const BANNER_HEIGHT_SHARE = 0.3;
 const PADDING = 12;
+/** A shorter figure of a banner is drawn when the line under its chin is within this share of the panel, which leaves the rest for the fade. */
+const CHIN_SHARE_LIMIT = 0.8;
+const FADE_START = 0.58;
+
+/**
+ * What a banner of these figures shows on a screen of a whole scale, where one art row is one CSS pixel: the rows of the
+ * group, which of the figures are drawn, and where the fade starts. A shorter figure that has a chin row is drawn when the
+ * line under its chin is within 80% of the panel, and the fade then starts under the lowest chin that is drawn.
+ * @param {string[]} ids
+ * @param {number} rowLimit The most rows that the viewport lets a banner show.
+ */
+function bannerOf(ids, rowLimit) {
+    const arts = ids.map(id => getPixelArt(id));
+    const tallest = Math.max(...arts.map(art => art.height));
+    const groupRows = Math.min(Math.floor(tallest * BANNER_SHARE), rowLimit);
+    const panelHeight = PADDING + groupRows;
+    let fade = FADE_START;
+    const rows = arts.map(art => Math.max(0, groupRows - (tallest - art.height)));
+    const drawn = arts.map((art, index) => {
+        if (rows[index] <= 0) return false;
+        if (art.chin === undefined || art.height === tallest) return true;
+        const chinLine = PADDING + (tallest - art.height) + art.chin;
+        if (chinLine > CHIN_SHARE_LIMIT * panelHeight) return false;
+        fade = Math.max(fade, chinLine / panelHeight);
+        return true;
+    });
+    return { rows, drawn, fade, panelHeight, ids: ids.filter((_, index) => drawn[index]) };
+}
 
 /**
  * `rowLimit` is the most rows that a banner shows, worked out by hand: 30% of the height, less 12, at one CSS pixel per
@@ -112,6 +141,7 @@ async function readLayout(page) {
             hostMode: host.dataset.sbArtMode ?? null,
             ariaHidden: panel.getAttribute('aria-hidden'),
             panel: rect(panel),
+            fade: panel.style.getPropertyValue('--sb-art-fade'),
             surface: rect(surface),
             host: rect(host),
             hostPadding: { start: Number.parseFloat(hostStyle.paddingInlineStart), end: Number.parseFloat(hostStyle.paddingInlineEnd) },
@@ -121,6 +151,7 @@ async function readLayout(page) {
                 box: rect(figure),
                 imageBox: rect(figure.firstElementChild),
                 alt: figure.firstElementChild.getAttribute('alt'),
+                hidden: figure.hasAttribute('data-sb-art-hidden') && getComputedStyle(figure).display === 'none',
                 loaded: figure.firstElementChild.complete ? figure.firstElementChild.naturalWidth : 0,
                 rendering: getComputedStyle(figure.firstElementChild).imageRendering,
             })),
@@ -182,7 +213,8 @@ for (const viewport of VIEWPORTS) {
             for (const window of WINDOWS) {
                 const mode = window.banner ? 'banner' : viewport.mode;
                 test(`${window.name}: ${mode === 'panel' ? 'a panel beside the content' : 'a banner above the content'}`, async ({ page }) => {
-                    await openWindow(page, window);
+                    const banner = mode === 'banner' ? bannerOf(window.art, viewport.rowLimit) : null;
+                    await openWindow(page, { ...window, art: banner?.ids ?? window.art });
                     const native = await readNative(page, window.art);
                     const layout = await readLayout(page);
                     const step = Math.max(1, Math.round(scale));
@@ -198,12 +230,17 @@ for (const viewport of VIEWPORTS) {
                     expect(layout.overflowsSideways, 'the body does not scroll sideways').toBe(false);
 
                     // The figures of a banner stand on one line: the group shows the usual crop of its tallest figure, and a shorter
-                    // figure shows that many rows less the rows by which it is shorter.
-                    const tallest = Math.max(...window.art.map(id => native[id].height));
-                    const groupRows = Math.min(Math.floor(tallest * BANNER_SHARE), viewport.rowLimit);
-                    for (const figure of layout.figures) {
+                    // figure shows that many rows less the rows by which it is shorter. A shorter figure whose face would stand in the
+                    // fade is left out.
+                    for (const [index, figure] of layout.figures.entries()) {
                         const art = native[figure.id];
-                        const rows = mode === 'banner' ? Math.max(0, groupRows - (tallest - art.height)) : art.height;
+                        if (banner && !banner.drawn[index]) {
+                            expect(figure.hidden, `${figure.id} is left out`).toBe(true);
+                            expect(figure.box.width).toBe(0);
+                            continue;
+                        }
+                        expect(figure.hidden, `${figure.id} is drawn`).toBe(false);
+                        const rows = banner ? banner.rows[index] : art.height;
                         expect(figure.alt, 'the picture has no text of its own').toBe('');
                         expect(figure.loaded, 'the file is the size in the table').toBe(art.width);
                         expect(figure.rendering).toBe('pixelated');
@@ -233,6 +270,12 @@ for (const viewport of VIEWPORTS) {
                         expect(layout.panel.width, 'the banner is as wide as the content').toBeCloseTo(layout.host.width - layout.hostPadding.start - layout.hostPadding.end, 0);
                         expect(layout.panel.height, 'the banner is at most 30% of the viewport height').toBeLessThanOrEqual(BANNER_HEIGHT_SHARE * layout.viewport.height + 0.5);
                         expect(layout.panel.height, 'and it is the padding above the tallest crop').toBeCloseTo(PADDING + Math.max(...layout.figures.map(figure => figure.box.height)), 1);
+                        expect(layout.panel.height).toBeCloseTo(banner.panelHeight, 1);
+                        if (banner.fade > FADE_START) {
+                            expect(Number.parseFloat(layout.fade), 'the fade starts under the lowest chin that is drawn').toBeCloseTo(banner.fade * 100, 1);
+                        } else {
+                            expect(layout.fade, 'the fade starts where it usually does').toBe('');
+                        }
                     }
                 });
             }
@@ -288,12 +331,13 @@ test.describe('a viewport too short for a banner', () => {
 });
 
 /**
- * The second figure of a pair shows its head 95 rows below the first, so on a viewport of 340 to 359px, where the banner
- * has 90 to 94 rows, it has no rows. It is then not drawn, and it leaves no gap beside the figure that is drawn, which
- * is centred in the banner.
+ * The shorter figure of a pair stands with its head 95 rows below the first, and Tewi's chin is on row 74 of her picture. The
+ * banner keeps her face above the fade: where the line under her chin is within 80% of the panel she is drawn, and the fade
+ * starts under it. Where it is not, she is left out, takes no width and no gap, and Reisen is centred. At one CSS pixel per
+ * row that line is 181px down, so the banner needs 215 rows, a viewport 757px tall.
  */
-test.describe('a banner whose second figure has no rows', () => {
-    test.use({ viewport: { width: 844, height: 350 }, deviceScaleFactor: 1 });
+test.describe('a banner whose shorter figure keeps its face above the fade, or is left out', () => {
+    test.use({ deviceScaleFactor: 1 });
 
     const readPair = page => page.evaluate(() => {
         const panel = document.querySelector('.sb-dialog-host[open] .sbArtPanel');
@@ -303,42 +347,82 @@ test.describe('a banner whose second figure has no rows', () => {
         return {
             mode: panel.dataset.sbArtMode,
             fit: panel.dataset.sbArtFit,
+            fade: Number.parseFloat(panel.style.getPropertyValue('--sb-art-fade')) || null,
+            maskImage: getComputedStyle(panel).maskImage || getComputedStyle(panel).webkitMaskImage,
+            panelHeight: box(panel).height,
             panelCentre: (box(panel).left + box(panel).right) / 2,
             reisenCentre: (box(reisen).left + box(reisen).right) / 2,
-            reisenWidth: box(reisen).width,
             reisenRows: box(reisen).height,
             tewiDisplay: getComputedStyle(tewi).display,
             tewiHidden: tewi.hasAttribute('data-sb-art-hidden'),
+            tewiTop: box(tewi).top,
+            tewiBottom: box(tewi).bottom,
+            panelTop: box(panel).top,
         };
     });
 
-    test('About: the figure with no rows is not drawn, and the other is centred', async ({ page }) => {
+    /** Opens About and waits until the pair is laid out for this viewport. */
+    async function openPair(page, expectTewiHidden) {
         await startHome(page);
         await page.evaluate(windowNamed('About').open);
         await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
-        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(true);
+        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(expectTewiHidden);
         await expect.poll(() => page.locator('.sb-dialog-host[open] .sbArtPanel [data-sb-art-placeholder="about-reisen"] img').evaluate(image => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+    }
 
-        const pair = await readPair(page);
+    // The expected fade is the line under the chin over the height of the panel: 12 + 95 + 74 = 181 over 12 + the rows.
+    for (const [name, width, height, rows, fade] of [
+        ['a 390x844 phone', 390, 844, 241, 71.5],
+        ['a 1280x800 window', 1280, 800, 228, 75.4],
+        ['a window 757px tall, the least that holds her face', 1280, 757, 215, 79.7],
+    ]) {
+        test(`${name}: Tewi is drawn, and the fade starts at ${fade}%`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openPair(page, false);
 
-        expect(pair.mode).toBe('banner');
-        expect(pair.fit, 'the figure that remains is at the fixed step').toBe('fixed');
-        expect(pair.tewiDisplay).toBe('none');
-        expect(pair.reisenRows, 'Reisen shows the 93 rows that 350px allow').toBeCloseTo(93, 0);
-        expect(Math.abs(pair.reisenCentre - pair.panelCentre), 'Reisen is centred in the banner').toBeLessThanOrEqual(1);
-    });
+            const pair = await readPair(page);
 
-    test('About: the second figure is drawn again when the viewport has the rows for it', async ({ page }) => {
-        await startHome(page);
-        await page.evaluate(windowNamed('About').open);
-        await expect(page.locator('dialog.sb-dialog-host[open]')).toBeVisible();
-        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(true);
+            expect(pair.mode).toBe('banner');
+            expect(pair.reisenRows).toBeCloseTo(rows, 0);
+            expect(pair.panelHeight).toBeCloseTo(PADDING + rows, 0);
+            expect(pair.tewiDisplay).not.toBe('none');
+            expect(pair.fade, 'the fade starts under her chin').toBeCloseTo(fade, 1);
+            expect(pair.maskImage).toContain('linear-gradient');
+            expect(pair.tewiBottom, 'she stands on the line of Reisen').toBeCloseTo(pair.panelTop + pair.panelHeight, 0);
+        });
+    }
 
-        // 360px allow 96 rows, one more than the 95 above Tewi's head.
-        await page.setViewportSize({ width: 844, height: 360 });
+    for (const [name, width, height] of [
+        ['a window 756px tall, one row short', 1280, 756],
+        ['a 1024x600 window', 1024, 600],
+        ['a 844x390 phone', 844, 390],
+        ['a 844x350 phone', 844, 350],
+    ]) {
+        test(`${name}: Tewi is left out, Reisen is centred, and the fade starts at the usual 58%`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openPair(page, true);
 
+            const pair = await readPair(page);
+
+            expect(pair.mode).toBe('banner');
+            expect(pair.fit, 'the figure that remains is at the fixed step').toBe('fixed');
+            expect(pair.tewiDisplay).toBe('none');
+            expect(pair.fade, 'the usual fade, from the stylesheet').toBeNull();
+            expect(Math.abs(pair.reisenCentre - pair.panelCentre), 'Reisen is centred in the banner').toBeLessThanOrEqual(1);
+        });
+    }
+
+    test('Tewi is drawn again when the viewport grows to the least that holds her face, and left out again when it shrinks', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 756 });
+        await openPair(page, true);
+
+        await page.setViewportSize({ width: 1280, height: 757 });
         await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(false);
-        expect((await readPair(page)).tewiDisplay).not.toBe('none');
+        expect((await readPair(page)).fade).toBeCloseTo(79.7, 1);
+
+        await page.setViewportSize({ width: 1280, height: 756 });
+        await expect.poll(async () => (await readPair(page)).tewiHidden).toBe(true);
+        expect((await readPair(page)).fade).toBeNull();
     });
 });
 
@@ -404,13 +488,14 @@ test.describe('the backdrop of a panel', () => {
 /**
  * A banner is as wide as the body of the window. A pair that is wider takes a smaller whole step, and when even one device
  * pixel per art pixel is too wide it is shrunk by a fraction and sampled smoothly, because blocks of uneven size would show
- * as stripes. The pair of About is 180 + 8 + 122 = 310px wide at one device pixel per art pixel.
+ * as stripes. The pair of About is 180 + 8 + 122 = 310px wide at one device pixel per art pixel. The phones here are 800px
+ * tall, because Tewi's face needs a banner of 215 rows to stand above the fade, and a shorter phone leaves her out.
  */
 test.describe('a banner whose pair is wider than the body', () => {
     test.use({ deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 
-    test.describe('on a 320x568 phone, where the body is 296px', () => {
-        test.use({ viewport: { width: 320, height: 568 } });
+    test.describe('on a 320x800 phone, where the body is 296px', () => {
+        test.use({ viewport: { width: 320, height: 800 } });
 
         test('the pair is shrunk to the body and drawn with smooth sampling', async ({ page }) => {
             await startHome(page);
@@ -432,12 +517,12 @@ test.describe('a banner whose pair is wider than the body', () => {
             // The two figures keep the proportions of their art.
             const native = await readNative(page, ['about-reisen', 'about-tewi']);
             expect(layout.figures[0].box.width / layout.figures[1].box.width).toBeCloseTo(native['about-reisen'].width / native['about-tewi'].width, 2);
-            expect(layout.panel.height, 'and the banner is at most 30% of the viewport height').toBeLessThanOrEqual(BANNER_HEIGHT_SHARE * 568 + 0.5);
+            expect(layout.panel.height, 'and the banner is at most 30% of the viewport height').toBeLessThanOrEqual(BANNER_HEIGHT_SHARE * 800 + 0.5);
         });
     });
 
-    test.describe('on a 334x640 phone, where the body is exactly the 310px of the pair', () => {
-        test.use({ viewport: { width: 334, height: 640 } });
+    test.describe('on a 334x800 phone, where the body is exactly the 310px of the pair', () => {
+        test.use({ viewport: { width: 334, height: 800 } });
 
         test('the pair fits exactly, so it keeps the fixed step and its blocks', async ({ page }) => {
             await startHome(page);
@@ -641,17 +726,18 @@ test.describe('a window at 200% text', () => {
 
     const TEXT_SCALE = 2;
     const AT_200_PERCENT = [
-        { windowName: 'About', modeAt100: 'banner', mode: 'banner', minColumn: MIN_CONTENT },
+        // The banner of a 600px viewport has 168 rows, too few for Tewi's face, so only Reisen is drawn.
+        { windowName: 'About', modeAt100: 'banner', mode: 'banner', minColumn: MIN_CONTENT, art: ['about-reisen'] },
         { windowName: 'Getting Started', modeAt100: 'panel', mode: 'panel', minColumn: MIN_CONTENT * TEXT_SCALE },
     ];
 
     /** Sets the text scale the way the Global Font Size slider does, before the window opens. */
     const scaleText = (page, scale) => page.evaluate(value => document.documentElement.style.setProperty('--fontScale', String(value)), scale);
 
-    for (const { windowName, modeAt100, mode, minColumn } of AT_200_PERCENT) {
+    for (const { windowName, modeAt100, mode, minColumn, art } of AT_200_PERCENT) {
         test(`${windowName}: at 100% text a ${modeAt100}, at 200% a ${mode}, and the column keeps ${minColumn}px`, async ({ page }) => {
             await startHome(page);
-            const shown = windowNamed(windowName);
+            const shown = { ...windowNamed(windowName), ...(art && { art }) };
 
             await openWindow(page, shown);
             expect((await readLayout(page)).mode, 'the mode at 100% text').toBe(modeAt100);
