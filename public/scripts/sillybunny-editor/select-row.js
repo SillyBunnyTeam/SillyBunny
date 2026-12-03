@@ -171,6 +171,9 @@ function rememberPosition(nodes) {
  * @param {Element|null} [options.bounds=null]
  * @param {(value: string|string[]) => void} [options.onChange]  Called on every change event of the select.
  * @param {(value: string|string[]) => void} [options.onPick]  Called before write-back, only for a choice made in the picker.
+ * @param {(value: string|string[]) => Promise<boolean>|boolean} [options.confirmPick]  Asked about a choice made in the picker,
+ *     after the picker has closed and before `onPick` and the write-back. A falsy answer or a rejection drops the
+ *     choice and leaves the select as it is. While one answer is pending, further picks are ignored.
  * @param {{ label: string, icon?: string|Element, onSelect: () => void }[]} [options.footer=[]]  Actions under the picker's list.
  * @param {{ onCreate: (text: string) => void, label?: (text: string) => string }|null} [options.create=null]  Offers to create
  *     what the picker's search names when no option has that label (see openPicker).
@@ -180,7 +183,7 @@ function rememberPosition(nodes) {
  *     labels (a count, for a multiple select whose labels the row shows elsewhere).
  * @returns {object}
  */
-export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], create = null, summarize = null, followsHidden = false }) {
+export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], create = null, summarize = null, followsHidden = false, confirmPick }) {
     if (!(select instanceof HTMLSelectElement)) throw new TypeError('Expected a select element.');
     const container = select.nextElementSibling?.matches('.select2-container') ? select.nextElementSibling : null;
     const previous = { tabIndex: select.getAttribute('tabindex'), ariaHidden: select.getAttribute('aria-hidden') };
@@ -264,16 +267,48 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
     };
 
     let picker = null;
-    const choose = chosen => {
+    const nextValue = chosen => {
         const values = selectedValues(select);
-        const next = !select.multiple ? chosen
+        return !select.multiple ? chosen
             : values.includes(chosen) ? values.filter(item => item !== chosen) : [...values, chosen];
+    };
+    const commit = chosen => {
+        const values = selectedValues(select);
+        const next = nextValue(chosen);
         if (ordered && select.multiple && !values.includes(chosen)) {
             const option = [...select.options].find(option => option.value === chosen);
             if (option) select.append(option);
         }
         onPick?.(next);
         writeBack(select, next);
+    };
+    let confirming = false;
+    let destroyed = false;
+    const confirmThenCommit = async chosen => {
+        // The confirmation may open a dialog. The picker closes right after its select handler returns and gives the focus
+        // back to the trigger, which would take the focus from a dialog that opened first.
+        await Promise.resolve();
+        try {
+            if (!(await confirmPick(nextValue(chosen))) || destroyed) return;
+        } catch (error) {
+            console.error('A pick confirmation failed', error);
+            return;
+        }
+        try {
+            commit(chosen);
+        } catch (error) {
+            console.error('A confirmed pick failed', error);
+        }
+    };
+    const choose = chosen => {
+        if (!confirmPick) {
+            commit(chosen);
+            return;
+        }
+        // The pick is a no-op until the first one has an answer: a second one would stack a second dialog.
+        if (confirming) return;
+        confirming = true;
+        void confirmThenCommit(chosen).finally(() => { confirming = false; });
     };
     const open = () => {
         if (trigger.disabled) return;
@@ -343,6 +378,7 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
             sync();
         },
         destroy() {
+            destroyed = true;
             observer.disconnect();
             changes.unbind();
             if (isPickerOpen(trigger)) closePicker({ animate: false, restoreFocus: false });

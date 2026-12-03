@@ -48,6 +48,12 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-action-menu.js'
     isActionMenuOpen: () => actionMenuOpen,
     positionPopover: jest.fn(() => '0px 0'),
 }));
+const dirtySubscribers = new Set();
+const subscribeProfileDirtyState = jest.fn(listener => {
+    dirtySubscribers.add(listener);
+    listener({ dirty: false, animate: false });
+    return () => dirtySubscribers.delete(listener);
+});
 await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-editor/list-shell.js'), () => ({
     loadListEditorStyles: jest.fn(),
 }));
@@ -60,6 +66,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-connections-gro
 }));
 
 const { createConnectionsPanel } = await import('../public/scripts/sillybunny-connections-panel.js');
+const { closePicker } = await import('../public/scripts/sillybunny-editor/picker.js');
 
 function createElement(tagName, { className, attrs } = {}) {
     const element = document.createElement(tagName);
@@ -83,8 +90,8 @@ function buildUpstreamDom() {
                 <option value="kobold">KoboldAI</option>
             </select>
             <div class="wide100p" id="profile_card_root">
-                <select id="connection_profiles">
-                    <option value="">None</option>
+                <select id="connection_profiles" aria-describedby="sb-connection-profile-sets">
+                    <option value="">&lt;None&gt;</option>
                     <option value="prof-1">My Profile</option>
                 </select>
                 <span id="connection_profile_spinner"></span>
@@ -151,7 +158,7 @@ function buildUpstreamDom() {
     `;
 }
 
-function mountPanel(initialApi = 'openai') {
+function mountPanel(initialApi = 'openai', deps = {}) {
     buildUpstreamDom();
     const mainApiSelect = document.getElementById('main_api');
     mainApiSelect.value = initialApi;
@@ -160,10 +167,14 @@ function mountPanel(initialApi = 'openai') {
         createElement,
         getActiveApi: () => mainApiSelect.value,
         applyPanelApiVisibility,
+        subscribeProfileDirtyState,
+        ...deps,
     });
     document.getElementById('panel_host').append(panel.column);
     return { panel, mainApiSelect, applyPanelApiVisibility };
 }
+
+const flushTasks = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('SillyBunny Connections panel', () => {
     let activePanel = null;
@@ -186,6 +197,8 @@ describe('SillyBunny Connections panel', () => {
     test('mounts its own panel into the base tab of the backend shell', () => {
         expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
         expect(tabsSource).toContain('createConnectionsPanel({');
+        expect(tabsSource).toContain('connectionsPanel.setActive(true);');
+        expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');
     });
 
@@ -206,7 +219,7 @@ describe('SillyBunny Connections panel', () => {
         expect(children[7].querySelector('.ds-pref-group-heading').textContent).toBe('General');
     });
 
-    test('uses the shared radio toggle and three shared source picker rows', () => {
+    test('uses the shared radio toggle and three shared source picker rows', async () => {
         const { panel, mainApiSelect } = mountPanel('openai');
         activePanel = panel;
 
@@ -232,6 +245,7 @@ describe('SillyBunny Connections panel', () => {
         expect(sourceRows.find(r => r.dataset.sbBackendSource === 'other').hidden).toBe(true);
 
         choiceInputs[2].click();
+        await flushTasks();
         expect(mainApiSelect.value).toBe('novel');
         const otherRow = panel.column.querySelector('[data-sb-backend-source="other"]');
         expect(otherRow.hidden).toBe(false);
@@ -270,6 +284,295 @@ describe('SillyBunny Connections panel', () => {
         document.getElementById('view_connection_profile').addEventListener('click', viewSpy);
         items.find(item => item.label === 'View Details').onSelect();
         expect(viewSpy).toHaveBeenCalledTimes(1);
+    });
+
+    describe('unsaved-changes mark on the profile row', () => {
+        const setDirty = (dirty, animate = true) => { for (const listener of [...dirtySubscribers]) listener({ dirty, animate }); };
+        const markOf = panel => panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty');
+
+        function mountActive() {
+            const mounted = mountPanel('openai');
+            mounted.panel.setActive(true);
+            return mounted;
+        }
+
+        test('sits in the trigger after the value and before the chevron, hidden while clean', () => {
+            const { panel } = mountActive();
+            activePanel = panel;
+
+            const trigger = panel.column.querySelector('.ds-profile-row .ds-select-row__trigger');
+            const children = [...trigger.children];
+            expect(children.map(node => node.className.split(' ')[0])).toEqual([
+                'ds-select-row__value', 'sb-editor-dirty', 'fa-solid',
+            ]);
+            expect(children[2].classList.contains('ds-select-row__arrow')).toBe(true);
+            expect(children[1].hidden).toBe(true);
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('follows the tab: the mark is mounted, and the subscription exists only while the tab is shown', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            expect(markOf(panel)).not.toBeNull();
+            expect(dirtySubscribers.size).toBe(0);
+
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+
+            setDirty(true);
+            panel.setActive(false);
+            expect(dirtySubscribers.size).toBe(0);
+            expect(markOf(panel)).not.toBeNull();
+            expect(markOf(panel).hidden).toBe(false);
+
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('a panel that is told it is shown before its mark exists subscribes when the mark is mounted', () => {
+            buildUpstreamDom();
+            const mainApiSelect = document.getElementById('main_api');
+            const panel = createConnectionsPanel({
+                createElement,
+                getActiveApi: () => mainApiSelect.value,
+                applyPanelApiVisibility: jest.fn(),
+                subscribeProfileDirtyState,
+                deferMount: true,
+            });
+            activePanel = panel;
+            document.getElementById('panel_host').append(panel.column);
+            panel.setActive(true);
+            expect(dirtySubscribers.size).toBe(0);
+            panel.onActivate();
+            expect(dirtySubscribers.size).toBe(1);
+        });
+
+        test('shows while dirty, and the dot adds nothing to the accessibility tree by itself', () => {
+            const { panel } = mountActive();
+            activePanel = panel;
+            const mark = markOf(panel);
+
+            setDirty(true);
+
+            expect(mark.hidden).toBe(false);
+            expect(mark.getAttribute('aria-hidden')).toBe('true');
+            expect(mark.hasAttribute('role')).toBe(false);
+            expect(mark.hasAttribute('aria-live')).toBe(false);
+            expect(mark.hasAttribute('aria-label')).toBe(false);
+        });
+
+        describe('transition', () => {
+            let animate;
+
+            beforeEach(() => {
+                animate = jest.fn(() => ({ finished: new Promise(() => {}), cancel: jest.fn() }));
+                HTMLElement.prototype.animate = animate;
+            });
+
+            afterEach(() => {
+                delete HTMLElement.prototype.animate;
+            });
+
+            test('fades in for a change, and not for a state the subscriber starts with', () => {
+                const { panel } = mountActive();
+                activePanel = panel;
+
+                setDirty(true, false);
+                expect(markOf(panel).hidden).toBe(false);
+                expect(animate).not.toHaveBeenCalled();
+
+                setDirty(false, false);
+                expect(markOf(panel).hidden).toBe(true);
+                setDirty(true, true);
+                expect(animate).toHaveBeenCalledTimes(1);
+            });
+
+            test('a state that was already true is shown without a fade when the tab opens again', () => {
+                const { panel } = mountPanel('openai');
+                activePanel = panel;
+                subscribeProfileDirtyState.mockImplementationOnce(listener => {
+                    dirtySubscribers.add(listener);
+                    listener({ dirty: true, animate: false });
+                    return () => dirtySubscribers.delete(listener);
+                });
+                panel.setActive(true);
+                expect(markOf(panel).hidden).toBe(false);
+                expect(animate).not.toHaveBeenCalled();
+            });
+        });
+
+        test('the trigger is described by "Unsaved Changes" only while dirty, before the other descriptions', () => {
+            const { panel } = mountActive();
+            activePanel = panel;
+            const trigger = panel.column.querySelector('.ds-select-row__trigger');
+            const describedBy = () => (trigger.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+            const textOf = id => document.getElementById(id)?.textContent;
+
+            expect(describedBy()).toEqual(['sb-connection-profile-sets']);
+
+            setDirty(true);
+            expect(describedBy()).toEqual(['sb-connections-profile-dirty-description', 'sb-connection-profile-sets']);
+            expect(textOf('sb-connections-profile-dirty-description')).toBe('Unsaved Changes');
+
+            // The row rebuilds the trigger's description from the select on every change.
+            document.getElementById('connection_profiles').dispatchEvent(new Event('change'));
+            expect(describedBy()).toEqual(['sb-connections-profile-dirty-description', 'sb-connection-profile-sets']);
+
+            setDirty(false);
+            expect(describedBy()).toEqual(['sb-connection-profile-sets']);
+            expect(textOf('sb-connections-profile-dirty-description')).toBe('');
+            expect(markOf(panel).hidden).toBe(true);
+        });
+
+        test('teardown unsubscribes, removes the dot and the description, and leaves the select as it was', () => {
+            const { panel } = mountActive();
+            const select = document.getElementById('connection_profiles');
+            setDirty(true);
+            expect(select.getAttribute('aria-describedby')).toContain('sb-connections-profile-dirty-description');
+
+            panel.teardown();
+
+            expect(dirtySubscribers.size).toBe(0);
+            expect(document.querySelector('.sb-editor-dirty')).toBeNull();
+            expect(document.getElementById('sb-connections-profile-dirty-description')).toBeNull();
+            expect(select.getAttribute('aria-describedby')).toBe('sb-connection-profile-sets');
+        });
+    });
+
+    describe('the empty choice of the Profile row', () => {
+        const valueOf = panel => panel.column.querySelector('.ds-profile-row .ds-select-row__value');
+
+        beforeEach(() => {
+            Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: jest.fn(() => ({ matches: false })) });
+        });
+
+        afterEach(() => {
+            closePicker({ animate: false });
+        });
+
+        test('reads None in the placeholder colour while no profile is selected, and a profile name as a value', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            const select = document.getElementById('connection_profiles');
+            expect(select.value).toBe('');
+            expect(valueOf(panel).textContent).toBe('None');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(true);
+
+            select.value = 'prof-1';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            expect(valueOf(panel).textContent).toBe('My Profile');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(false);
+
+            select.value = '';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            expect(valueOf(panel).textContent).toBe('None');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(true);
+        });
+
+        test('the picker lists None, and the native option keeps its own text and value', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const labels = [...document.querySelectorAll('.sb-picker__list [role="option"]')].map(option => option.textContent.trim());
+            expect(labels).toContain('None');
+            expect(labels.some(label => label.includes('<None>'))).toBe(false);
+
+            const [none] = document.getElementById('connection_profiles').options;
+            expect(none.value).toBe('');
+            expect(none.textContent).toBe('<None>');
+        });
+
+        test('the picker search finds None, and a profile name still finds the profile', async () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const search = document.querySelector('.sb-picker__search');
+            const shown = () => [...document.querySelectorAll('.sb-picker__list [role="option"]')]
+                .filter(option => !option.hidden).map(option => option.textContent.trim());
+            const type = async text => {
+                search.value = text;
+                search.dispatchEvent(new Event('input', { bubbles: true }));
+                await new Promise(resolve => setTimeout(resolve, 400));
+            };
+            await type('non');
+            expect(shown()).toEqual(['None']);
+            await type('my prof');
+            expect(shown()).toEqual(['My Profile']);
+        });
+    });
+
+    describe('the switch guard on the Profile row', () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+        const profileSelect = () => document.getElementById('connection_profiles');
+
+        beforeEach(() => {
+            Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: jest.fn(() => ({ matches: false })) });
+        });
+
+        afterEach(() => {
+            closePicker({ animate: false });
+        });
+
+        function mountWithGuard(confirmProfileSwitch) {
+            buildUpstreamDom();
+            const mainApiSelect = document.getElementById('main_api');
+            const panel = createConnectionsPanel({
+                createElement,
+                getActiveApi: () => mainApiSelect.value,
+                applyPanelApiVisibility: jest.fn(),
+                subscribeProfileDirtyState,
+                confirmProfileSwitch,
+            });
+            document.getElementById('panel_host').append(panel.column);
+            activePanel = panel;
+            return panel;
+        }
+
+        async function pick(panel, label) {
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            [...document.querySelectorAll('.sb-picker__list [role="option"]')]
+                .find(option => option.textContent.includes(label)).click();
+            await flush();
+        }
+
+        test('a pick of another saved profile asks first, and the answer decides whether the select changes', async () => {
+            const guard = jest.fn(async () => false);
+            const panel = mountWithGuard(guard);
+            const changes = jest.fn();
+            profileSelect().addEventListener('change', changes);
+
+            await pick(panel, 'My Profile');
+            expect(guard).toHaveBeenCalledWith('prof-1');
+            expect(profileSelect().value).toBe('');
+            expect(changes).not.toHaveBeenCalled();
+
+            guard.mockResolvedValue(true);
+            await pick(panel, 'My Profile');
+            expect(profileSelect().value).toBe('prof-1');
+            expect(changes).toHaveBeenCalledTimes(1);
+        });
+
+        test('<None> and the profile that is already selected never ask', async () => {
+            const guard = jest.fn(async () => false);
+            const panel = mountWithGuard(guard);
+            profileSelect().value = 'prof-1';
+
+            await pick(panel, 'My Profile');
+            expect(guard).not.toHaveBeenCalled();
+
+            await pick(panel, 'None');
+            expect(guard).not.toHaveBeenCalled();
+            expect(profileSelect().value).toBe('');
+        });
+
+        test('a panel built without the guard switches as before', async () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            await pick(panel, 'My Profile');
+            expect(profileSelect().value).toBe('prof-1');
+        });
     });
 
     test('records adopted upstream nodes and restores them on teardown', () => {
@@ -346,7 +649,7 @@ describe('SillyBunny Connections panel', () => {
         expect(tabsCss).toContain('.sb-legacy-api-drawer');
     });
 
-    test('clears a selected profile for every manual backend or source pick', () => {
+    test('keeps a selected profile on every manual backend or source pick', async () => {
         const { panel, mainApiSelect } = mountPanel('openai');
         activePanel = panel;
 
@@ -357,16 +660,113 @@ describe('SillyBunny Connections panel', () => {
         profileSelect.value = 'prof-1';
         const [, textRadio, otherRadio] = panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]');
         textRadio.click();
-        expect(profileSelect.value).toBe('');
-        expect(profileChanges).toEqual(['']);
+        await flushTasks();
+        expect(mainApiSelect.value).toBe('textgenerationwebui');
+        expect(profileSelect.value).toBe('prof-1');
 
         otherRadio.click();
-        profileSelect.value = 'prof-1';
+        await flushTasks();
         const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
         otherSelect.value = 'kobold';
         otherSelect.dispatchEvent(new Event('change', { bubbles: true }));
         expect(mainApiSelect.value).toBe('kobold');
         expect(panel.column.querySelector('[data-sb-provider="kobold"]').hidden).toBe(false);
+        expect(profileSelect.value).toBe('prof-1');
+        expect(profileChanges).toEqual([]);
+    });
+
+    describe('keeping the profile\'s unsaved edits before a Backend Type change by hand', () => {
+        const radios = panel => [...panel.column.querySelectorAll('[data-sb-editor-field="backend-type"] input[type="radio"]')];
+
+        test('the Backend Type toggle keeps the edits first, with the live backend still unchanged, and then applies the change', async () => {
+            const seen = [];
+            let mainApiSelect = null;
+            const captureProfileEdits = jest.fn(async target => { seen.push([target, mainApiSelect.value]); });
+            const mounted = mountPanel('openai', { captureProfileEdits });
+            mainApiSelect = mounted.mainApiSelect;
+            activePanel = mounted.panel;
+
+            radios(mounted.panel)[1].click();
+            await flushTasks();
+            expect(seen).toEqual([['text', 'openai']]);
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+        });
+
+        test('the change waits for the capture to finish', async () => {
+            let release;
+            const captureProfileEdits = jest.fn(() => new Promise(resolve => { release = resolve; }));
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[1].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('openai');
+            release();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+        });
+
+        test('a capture that fails still lets the change through, and warns in the console', async () => {
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const captureProfileEdits = jest.fn(async () => { throw new Error('read'); });
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[1].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+            expect(warn).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        test('a panel built without the dependency still changes the Backend Type', async () => {
+            const { panel, mainApiSelect } = mountPanel('openai');
+            activePanel = panel;
+            radios(panel)[2].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('novel');
+        });
+
+        test('a change that is not by hand applies at once and keeps nothing', () => {
+            const captureProfileEdits = jest.fn(async () => {});
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            panel.selectBackend('text');
+            expect(mainApiSelect.value).toBe('textgenerationwebui');
+            expect(captureProfileEdits).not.toHaveBeenCalled();
+        });
+
+        test('a pick in a Source row keeps nothing, because it does not change the Backend Type', async () => {
+            const captureProfileEdits = jest.fn(async () => {});
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[2].click();
+            await flushTasks();
+            captureProfileEdits.mockClear();
+            const otherSelect = panel.column.querySelector('select.sb-connections-other-source');
+            otherSelect.value = 'kobold';
+            otherSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('kobold');
+            expect(captureProfileEdits).not.toHaveBeenCalled();
+        });
+    });
+
+    test('a Source row pick leaves the profile selection alone', () => {
+        const { panel } = mountPanel('openai');
+        activePanel = panel;
+
+        const profileSelect = document.getElementById('connection_profiles');
+        profileSelect.value = 'prof-1';
+        const sourceRow = panel.column.querySelector('[data-sb-backend-source="chat"]');
+        sourceRow.querySelector('.ds-select-row__trigger').click();
+        const options = [...document.querySelectorAll('.sb-picker [role="option"]')];
+        expect(options.length).toBeGreaterThan(1);
+        const other = options.find(option => option.getAttribute('aria-selected') !== 'true');
+        other.click();
+        expect(profileSelect.value).toBe('prof-1');
     });
 
     test('puts provider status first and keeps the C2a secondary status row', () => {

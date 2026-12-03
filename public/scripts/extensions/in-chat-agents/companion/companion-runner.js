@@ -25,6 +25,7 @@ import {
     isAgentHidden,
     isAgentRuntimeAllowed,
     isCompanionAgent,
+    describeCompanionConnectionProfile,
     isTrackerFixAgent,
     resolveCompanionConnectionProfile,
 } from '../agent-store.js';
@@ -467,8 +468,10 @@ function capResultContent(value = '') {
     return stripMarkdownFence(value).slice(0, MAX_COMPANION_RESULT_CHARS);
 }
 
-function getProfileLabel(agent, responseProfileId = '') {
-    const profileId = String(responseProfileId || resolveCompanionConnectionProfile(agent?.connectionProfile) || '').trim();
+// A response names where its request went, and an empty id is the live connection. Only a card with no response yet follows
+// the last state of the mark.
+function getProfileLabel(agent, responseProfileId) {
+    const profileId = String(responseProfileId ?? resolveCompanionConnectionProfile(agent?.connectionProfile) ?? '').trim();
     if (!profileId) {
         return 'Main model';
     }
@@ -1168,8 +1171,10 @@ export async function buildCompanionPromptMessages(agent, messageIndex, generati
 
 function getBatchKey(agent, messageIndex) {
     const companion = getCompanionConfig(agent);
+    const profile = describeCompanionConnectionProfile(agent.connectionProfile);
     return JSON.stringify({
-        profile: resolveCompanionConnectionProfile(agent.connectionProfile),
+        profile: profile.id,
+        fromSelectedProfile: profile.fromSelectedProfile,
         model: String(agent.modelOverride ?? '').trim(),
         contextMessages: companion.contextMessages,
         minContextTokens: companion.minContextTokens,
@@ -1662,7 +1667,7 @@ async function buildBatchPromptPayload(agents, messageIndex, generationType, { e
     return { promptMessages, taskPayloads };
 }
 
-async function cancelCompanionAgentResults(message, agents, messageIndex, profileId = '') {
+async function cancelCompanionAgentResults(message, agents, messageIndex, profileId) {
     for (const agent of agents) {
         if (!isAgentRuntimeAllowed(agent)) continue;
         setCompanionResult(message, agent, {
@@ -1670,7 +1675,7 @@ async function cancelCompanionAgentResults(message, agents, messageIndex, profil
             content: '',
             error: 'Cancelled.',
             tokenUsage: null,
-            profileId,
+            profileId: profileId ?? '',
             profileLabel: getProfileLabel(agent, profileId),
             modelLabel: getModelLabel(agent),
         });

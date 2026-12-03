@@ -1,5 +1,6 @@
 // Pure model for the connection profile change notice: which profile commands count as applied on a switch,
-// which of those are connection fields vs. overrides, and the labels/copy shown to the user.
+// which of those are connection fields vs. overrides, and the labels/copy shown to the user. It also holds the
+// comparison that tells whether pressing Update would change a profile (`getProfileDirtyCommands`).
 // This module is import-free on purpose so Jest (Node, no jsdom) can load it directly.
 
 /**
@@ -380,6 +381,135 @@ function isStopStringsChanged(a, b) {
     const before = normalizeStopStrings(a);
     const after = normalizeStopStrings(b);
     return before.list && after.list ? !isSameValue(before.list, after.list) : before.text !== after.text;
+}
+
+/**
+ * @typedef {Pick<ProfileCommandTables, 'ccCommands' | 'tcCommands' | 'allowEmpty'> & {
+ *     resolveServiceTier?: (profile: object) => string | undefined }} ProfileDirtyTables Command tables, plus the
+ * resolver of the service tier a switch sends: `undefined` when the profile's source has none, `''` for the default.
+ */
+
+/**
+ * The paired state commands whose "off" value makes Update's cleanup delete the setting they guard.
+ * @type {Readonly<Record<string, string>>}
+ */
+const STATE_GUARD_BY_COMMAND = Object.freeze({ sysprompt: 'sysprompt-state', instruct: 'instruct-state' });
+
+/**
+ * Gets the value a switch to the profile applies for a command id. A profile without a proxy applies `None`, and the
+ * service tier goes through the resolver, whose `''` is sent as `default`.
+ * @param {object} saved Saved connection profile
+ * @param {string} id Command id applied on switch
+ * @param {string | undefined} serviceTier Resolved service tier of the profile
+ * @returns {unknown} The applied value
+ */
+function getAppliedValue(saved, id, serviceTier) {
+    if (id === 'proxy' && !saved?.proxy) {
+        return 'None';
+    }
+    if (id === 'service-tier') {
+        return serviceTier === '' ? 'default' : serviceTier;
+    }
+    return saved?.[id];
+}
+
+/**
+ * The Backend Type of a live backend: Chat Completions, Text Completions, or Other (Kobold Classic, AI Horde, NovelAI).
+ * @param {string} mainApi The live `main_api`
+ * @returns {'chat' | 'text' | 'other'}
+ */
+export function getBackendTypeOfMainApi(mainApi) {
+    if (mainApi === 'openai') {
+        return 'chat';
+    }
+    return mainApi === 'textgenerationwebui' ? 'text' : 'other';
+}
+
+/**
+ * The Backend Type a profile belongs to, by the backend its `api` names. A profile whose `api` is missing or unknown is
+ * judged by its mode, and one without a mode is a Text Completions profile, as a switch treats it.
+ * @param {{ api?: string, mode?: string }} profile Saved connection profile
+ * @param {(api: string) => string | undefined} resolveMainApi Gives the `main_api` that an `api` name selects
+ * @returns {'chat' | 'text' | 'other'}
+ */
+export function getProfileBackendType(profile, resolveMainApi) {
+    const mainApi = profile?.api ? resolveMainApi(profile.api) : undefined;
+    if (mainApi) {
+        return getBackendTypeOfMainApi(mainApi);
+    }
+    return profile?.mode === 'cc' ? 'chat' : 'text';
+}
+
+/**
+ * Lists what pressing Update would change in a saved profile, judged on the settings a switch to it applies. `next` is
+ * the profile as Update would write it (a clone of `saved` after the read of the live settings), so reading it adds no
+ * side effect. Update's own writes that a switch cannot undo are not changes: a key only `next` has, the enrichment
+ * snapshot fields, and the stop strings or proxy forms that mean the same thing.
+ * @param {object} saved Saved connection profile
+ * @param {object} next The profile after Update's read
+ * @param {ProfileDirtyTables} tables Command tables and the service tier resolver
+ * @returns {string[]} `'mode'` when it differs, then each changed command id in apply order
+ */
+export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, allowEmpty, resolveServiceTier = () => undefined }) {
+    /** @type {string[]} */
+    const changed = [];
+    // A switch never writes `mode`, so a profile saved without one would stay dirty after a Reload without this default.
+    if ((saved?.mode ?? 'tc') !== next?.mode) {
+        changed.push('mode');
+    }
+    const serviceTier = resolveServiceTier(saved);
+    const applied = getAppliedCommands(saved, { ccCommands, tcCommands, allowEmpty, serviceTierApplied: serviceTier !== undefined });
+    for (const id of applied) {
+        const wanted = getAppliedValue(saved, id, serviceTier);
+        const read = next?.[id];
+        if (read === undefined) {
+            const guard = STATE_GUARD_BY_COMMAND[id];
+            // A saved state of 'false' makes Update's cleanup delete the guarded key on every read, so its loss is no
+            // change. The state of the read does not count: with no saved state, a switch would turn the setting on.
+            const switchedOff = guard !== undefined && saved?.[guard] === 'false';
+            // A key that neither the record nor the read holds (proxy, service tier) is no change.
+            if (!switchedOff && Object.hasOwn(saved, id)) {
+                changed.push(id);
+            }
+            continue;
+        }
+        const differs = id === 'stop-strings' ? isStopStringsChanged(wanted, read) : !isSameValue(wanted, read);
+        if (differs) {
+            changed.push(id);
+        }
+    }
+    return changed;
+}
+
+/**
+ * The commands whose read gives the value of the live backend, so a read in a profile's own mode while another Backend
+ * Type is live describes that backend and not the profile: `api` and `preset` follow `main_api` (`/api` falls back to the
+ * live `main_api`, `/preset` picks the preset manager of it), `api-url`, `model` and `secret-id` use the control or key of
+ * the live backend, `service-tier` answers `''` unless the live backend has the control, and `custom-endpoint-profile`
+ * answers `''` unless the live Chat Completion source is Custom. Every other command reads a settings object directly.
+ * @type {readonly string[]}
+ */
+export const LIVE_API_COMMANDS = Object.freeze([
+    'api',
+    'preset',
+    'api-url',
+    'model',
+    'secret-id',
+    'service-tier',
+    'custom-endpoint-profile',
+]);
+
+/**
+ * Lists what pressing Update would change in a saved profile among the settings that do not depend on the live API:
+ * `getProfileDirtyCommands()` without `mode` and without the commands of `LIVE_API_COMMANDS`. `next` is the profile read in
+ * its own mode while another Backend Type is live, where the dropped entries would only show the live backend.
+ * @param {object} saved Saved connection profile
+ * @param {object} next The profile after a read in its own mode
+ * @param {ProfileDirtyTables} tables Command tables and the service tier resolver
+ * @returns {string[]} The changed command ids in apply order
+ */
+export function getProfileEditsOutsideLiveApi(saved, next, tables) {
+    return getProfileDirtyCommands(saved, next, tables).filter(id => id !== 'mode' && !LIVE_API_COMMANDS.includes(id));
 }
 
 /**

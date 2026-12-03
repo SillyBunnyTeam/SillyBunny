@@ -84,7 +84,7 @@ import { t } from './i18n.js';
 import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
-import { generateCustomCssWithAI, resolveCustomCssAIProfile } from './sillybunny-custom-css-ai.js';
+import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js';
 import { THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, getGeneratedCustomCss, getRenamedBundledThemeName, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
 // SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
@@ -1777,10 +1777,9 @@ function buildCustomCssAiPopup(currentCss) {
         </div>
     `);
 
-    const activeProfileId = resolveCustomCssAIProfile('');
     populateConnectionProfileSelect(content.find('#custom_css_ai_profile').get(0), {
         emptyLabel: 'Use active connection profile',
-        selectedValue: activeProfileId,
+        selectedValue: '', // SillyBunny: the empty option stands for the active profile, which gives way to the live connection while it has unsaved changes. A profile picked here is explicit.
     });
 
     return content;
@@ -1865,10 +1864,10 @@ async function handleCustomCssAiWandClick() {
 
     const instruction = String(content.find('#custom_css_ai_instruction').val() ?? '').trim();
     const selectedProfileId = String(content.find('#custom_css_ai_profile').val() ?? '').trim();
-    const effectiveProfileId = resolveCustomCssAIProfile(selectedProfileId);
+    const requestProfileId = await resolveCustomCssAIRequestProfile(selectedProfileId); // SillyBunny: read once, for the guard below and for the request
     const applyMode = String(content.find('input[name="custom_css_ai_apply_mode"]:checked').val() ?? 'replace');
 
-    if (!effectiveProfileId && online_status === 'no_connection') {
+    if (!requestProfileId && online_status === 'no_connection') {
         globalThis.toastr?.warning?.('Connect to an API or select a usable connection profile first'); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
@@ -1883,7 +1882,7 @@ async function handleCustomCssAiWandClick() {
         const generatedCss = await generateCustomCssWithAI({
             instruction,
             currentCss: startCss,
-            profileId: effectiveProfileId,
+            requestProfileId, // SillyBunny: the profile resolved above, so the request does not read again
         });
         globalThis.toastr?.clear?.();
 
