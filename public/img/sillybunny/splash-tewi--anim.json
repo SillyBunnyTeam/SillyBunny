@@ -2,8 +2,8 @@
     "id": "splash-tewi",
     "grid": {
         "cell": 3.1731448763250882,
-        "width": 237,
-        "height": 317
+        "width": 230,
+        "height": 287
     },
     "layers": [
         {
@@ -11,23 +11,28 @@
             "z": 1,
             "left": 0,
             "top": 0,
-            "width": 237,
-            "height": 317,
+            "width": 230,
+            "height": 287,
             "base": "raised",
             "frames": {
                 "raised": "splash-tewi--raised@native.webp",
                 "windup": "splash-tewi--windup@native.webp",
                 "swing": "splash-tewi--swing@native.webp",
                 "mid": "splash-tewi--mid@native.webp",
+                "down": "splash-tewi--down@native.webp",
                 "strike": "splash-tewi--strike@native.webp",
                 "rebound": "splash-tewi--rebound@native.webp",
-                "hoist": "splash-tewi--hoist@native.webp"
+                "hoist": "splash-tewi--hoist@native.webp",
+                "raised-half": "splash-tewi--raised-half@native.webp",
+                "raised-closed": "splash-tewi--raised-closed@native.webp",
+                "hoist-half": "splash-tewi--hoist-half@native.webp",
+                "hoist-closed": "splash-tewi--hoist-closed@native.webp"
             }
         }
     ],
     "timelines": {
         "tewi": {
-            "seconds": 1.62,
+            "seconds": 1.72,
             "keys": [
                 {
                     "at": 0,
@@ -47,14 +52,18 @@
                 },
                 {
                     "at": 0.84,
+                    "frame": "down"
+                },
+                {
+                    "at": 0.94,
                     "frame": "strike"
                 },
                 {
-                    "at": 1.06,
+                    "at": 1.16,
                     "frame": "rebound"
                 },
                 {
-                    "at": 1.28,
+                    "at": 1.38,
                     "frame": "hoist"
                 }
             ],
@@ -66,9 +75,9 @@
                         "rebound",
                         "hoist"
                     ],
-                    "from": 0.84,
-                    "x": 194,
-                    "y": 234
+                    "from": 0.94,
+                    "x": 174,
+                    "y": 220
                 }
             ]
         }
@@ -89,12 +98,17 @@
             }
         ],
         "gapMs": [
-            4000,
-            5000
+            3000,
+            8000
         ],
         "never": {
             "tewi": [
-                "strike"
+                "strike",
+                "windup",
+                "swing",
+                "mid",
+                "down",
+                "rebound"
             ]
         }
     }

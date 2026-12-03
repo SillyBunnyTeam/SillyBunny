@@ -158,8 +158,8 @@ describe('createPixelFigure and sizePixelFigure', () => {
         expect(image.tagName).toBe('IMG');
         expect(image.getAttribute('alt')).toBe('');
         expect(image.getAttribute('src')).toMatch(/^\/img\/sillybunny\/gs-reisen@native\.webp\?v=\d+[a-z]$/);
-        expect(image.getAttribute('width')).toBe('189');
-        expect(image.getAttribute('height')).toBe('372');
+        expect(image.getAttribute('width')).toBe('177');
+        expect(image.getAttribute('height')).toBe('396');
         expect(() => createPixelFigure('no-such-art')).toThrow('no-such-art');
     });
 
@@ -168,17 +168,17 @@ describe('createPixelFigure and sizePixelFigure', () => {
 
         sizePixelFigure(figure, { step: 2, ratio: 2 });
 
-        expect([figure.style.width, figure.style.height]).toEqual(['145px', '305px']);
-        expect([figure.firstElementChild.style.width, figure.firstElementChild.style.height]).toEqual(['145px', '305px']);
+        expect([figure.style.width, figure.style.height]).toEqual(['122px', '306px']);
+        expect([figure.firstElementChild.style.width, figure.firstElementChild.style.height]).toEqual(['122px', '306px']);
     });
 
     test('a banner clips the figure to its rows and leaves the picture whole', () => {
         const figure = createPixelFigure('about-tewi');
 
-        sizePixelFigure(figure, { step: 3, ratio: 3, rows: bannerRows(305) });
+        sizePixelFigure(figure, { step: 3, ratio: 3, rows: bannerRows(306) });
 
-        expect([figure.style.width, figure.style.height]).toEqual(['145px', '189px']);
-        expect(figure.firstElementChild.style.height).toBe('305px');
+        expect([figure.style.width, figure.style.height]).toEqual(['122px', '189px']);
+        expect(figure.firstElementChild.style.height).toBe('306px');
     });
 });
 

@@ -2,8 +2,8 @@
     "id": "splash-both",
     "grid": {
         "cell": 2.767,
-        "width": 295,
-        "height": 362
+        "width": 306,
+        "height": 371
     },
     "layers": [
         {
@@ -11,8 +11,8 @@
             "z": 1,
             "left": 0,
             "top": 0,
-            "width": 295,
-            "height": 362,
+            "width": 306,
+            "height": 371,
             "base": "write-a",
             "frames": {
                 "write-a": "splash-both--write-a@native.webp",
@@ -73,8 +73,8 @@
                         "sigh"
                     ],
                     "from": 2.9,
-                    "x": 109,
-                    "y": 87
+                    "x": 113,
+                    "y": 89
                 }
             ]
         }

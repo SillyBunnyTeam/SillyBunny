@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "splash-reisen--idle.png",
-    "sha256": "1563f31ff94f2535a804040cf82d94d5db27a7e0cae6d2b6175c5d003354cfe4",
+    "sha256": "c85d8fdf2d9b5763f2c3d3185b67f9aba2409aca3da66a816d92ee42f5877f40",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-25",
     "models": [
         {
             "provider": "openai",
@@ -18,14 +18,45 @@
             ],
             "first": "2026-11-01",
             "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
         }
     ],
     "references": "own-art",
     "steps": [
         "rim-recolour",
-        "splash-frames"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "copy-composite",
+        "redraw-picture",
+        "frame-composite",
+        "patch-ref",
+        "transplant-composite"
     ],
     "handEdits": false,
-    "record": "sha256:5827265ff56b9fe7b4b0a32160c73cb9eaaeaf1035085e9af04170c92b82c0e5",
-    "incomplete": "1 source is not in the generation log."
+    "record": "sha256:9bfe68fd71f879b5be5d63ddac7be429e2d905466fa80baa2ccbdf10621d064f",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

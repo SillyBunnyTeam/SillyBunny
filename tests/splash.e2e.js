@@ -18,9 +18,9 @@ const VIEWPORTS = [
 const STARTUP_TIMEOUT = 20_000;
 /** The pictures at their own size in art pixels. The tallest one decides the step of all three. */
 const ART = {
-    reisen: { file: 'splash-reisen@native.webp', width: 281, height: 371 },
-    tewi: { file: 'splash-tewi@native.webp', width: 237, height: 317 },
-    both: { file: 'splash-both@native.webp', width: 295, height: 362 },
+    reisen: { file: 'splash-reisen@native.webp', width: 297, height: 371 },
+    tewi: { file: 'splash-tewi@native.webp', width: 230, height: 287 },
+    both: { file: 'splash-both@native.webp', width: 306, height: 371 },
 };
 const TALLEST_ROWS = 371;
 const HEIGHT_SHARE = 0.42;

@@ -91,6 +91,7 @@ test('check wants a provenance record for each sprite and lists a file of the fo
 test('a changed pack is a problem for check, and bump --write raises the version of its sprites item and keeps the earlier hashes', async (t) => {
     const { root, names } = await copyWithPack(t);
     const before = readJson(root, MANAGED);
+    const version = before.items.find(({ filename }) => filename === 'Assistant Reisen').version;
     const managedCodes = async () => codes(await runCheck({ root })).filter((code) => code.startsWith('managed-'));
     assert.deepEqual(await managedCodes(), [], 'the files are still the shipped ones');
     assert.deepEqual(managedItemsOf(readManifest(root).manifest).map(({ type, filename, asset }) => [type, filename, asset]), [['sprites', 'Assistant Reisen', 'expressions-reisen']]);
@@ -99,9 +100,9 @@ test('a changed pack is a problem for check, and bump --write raises the version
 
     const stale = (await runCheck({ root })).result.problems.filter(({ code }) => code.startsWith('managed-'));
     assert.deepEqual(stale.map(({ code, asset, path }) => [code, asset, path]), [['managed-stale', 'expressions-reisen', REISEN_PACK_FOLDER]]);
-    assert.match(stale[0].message, /records version 1 of Assistant Reisen .* raises it to version 2\.$/);
+    assert.match(stale[0].message, new RegExp(`records version ${version} of Assistant Reisen .* raises it to version ${version + 1}\\.$`));
     const planned = await runBump({ root });
-    assert.deepEqual([codes(planned), planned.result.managed], [[], [{ asset: 'expressions-reisen', item: 'Assistant Reisen', type: 'sprites', from: 1, to: 2 }]]);
+    assert.deepEqual([codes(planned), planned.result.managed], [[], [{ asset: 'expressions-reisen', item: 'Assistant Reisen', type: 'sprites', from: version, to: version + 1 }]]);
     assert.deepEqual(readJson(root, MANAGED), before, 'a bump without --write writes nothing');
 
     const bumped = await runBump({ root, write: true });
@@ -109,10 +110,10 @@ test('a changed pack is a problem for check, and bump --write raises the version
     assert.deepEqual([codes(bumped), bumped.result.written], [[], [MANAGED]]);
     const after = readJson(root, MANAGED);
     const [was, now] = [before, after].map((managed) => managed.items.find((item) => item.filename === 'Assistant Reisen'));
-    assert.equal(now.version, 2);
+    assert.equal(now.version, version + 1);
     for (const file of now.files) {
         const earlier = was.files.find(({ name }) => name === file.name);
-        assert.deepEqual(file.previous, [earlier.sha256, ...earlier.previous], `${file.name} keeps its earlier hash, so an untouched copy of version 1 is updated`);
+        assert.deepEqual(file.previous, [earlier.sha256, ...earlier.previous], `${file.name} keeps its earlier hash, so an untouched copy of the earlier version is updated`);
     }
     assert.equal(now.files.length, names.length);
     assert.deepEqual(after.items.filter(({ filename }) => filename !== 'Assistant Reisen'), before.items.filter(({ filename }) => filename !== 'Assistant Reisen'));

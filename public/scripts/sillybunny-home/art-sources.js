@@ -1,5 +1,5 @@
 /** Changes with every new set of picture files, because the service worker caches `/img/` by the full URL. */
-export const ART_VERSION = '20261105a';
+export const ART_VERSION = '20261202a';
 
 const ART_BASE = '/img/sillybunny/';
 
@@ -7,24 +7,29 @@ const ART_BASE = '/img/sillybunny/';
  * The pixel placements that `assets-src/art/art-manifest.json` derives for Home, with the size of the file in art
  * pixels. A pixel placement is stored at its own size, so the size is what the layout needs before the picture has
  * loaded. `tests/unit/sillybunny-home-art-sources.test.js` reads every file and the manifest, and fails when a size or a
- * name is stale.
- * @type {Readonly<Record<string, { file: string, width: number, height: number }>>}
+ * name is stale. `chin` is the row under the chin of a figure that can be the shorter one in a banner, counted from the
+ * top of the picture: the banner keeps the face above its fade, or leaves the figure out. It is measured on the picture.
+ * @type {Readonly<Record<string, { file: string, width: number, height: number, chin?: number }>>}
  */
 const PIXEL_ART = Object.freeze({
-    'welcome-both': { file: 'welcome-both@native.webp', width: 312, height: 365 },
-    'welcome-persona-tewi': { file: 'welcome-persona-tewi@native.webp', width: 153, height: 329 },
-    'welcome-next-reisen': { file: 'welcome-next-reisen@native.webp', width: 276, height: 395 },
-    'gs-reisen': { file: 'gs-reisen@native.webp', width: 189, height: 372 },
-    'gs-reisen-done': { file: 'gs-reisen-done@native.webp', width: 213, height: 425 },
-    'help-reisen': { file: 'help-reisen@native.webp', width: 196, height: 402 },
-    'extras-tewi': { file: 'extras-tewi@native.webp', width: 172, height: 317 },
-    'shortcuts-tewi': { file: 'shortcuts-tewi@native.webp', width: 143, height: 315 },
-    'about-reisen': { file: 'about-reisen@native.webp', width: 183, height: 368 },
-    'about-tewi': { file: 'about-tewi@native.webp', width: 145, height: 305 },
-    'troubleshooting-reisen': { file: 'troubleshooting-reisen@native.webp', width: 197, height: 366 },
-    'empty-tewi': { file: 'empty-tewi@native.webp', width: 159, height: 318 },
-    'hero-duo': { file: 'hero-duo@native.webp', width: 384, height: 368 },
-    'hero-duo-night': { file: 'hero-duo-night@native.webp', width: 361, height: 362 },
+    'welcome-both': { file: 'welcome-both@native.webp', width: 296, height: 381 },
+    'welcome-persona-tewi': { file: 'welcome-persona-tewi@native.webp', width: 134, height: 305 },
+    'welcome-next-reisen': { file: 'welcome-next-reisen@native.webp', width: 230, height: 396 },
+    'gs-reisen': { file: 'gs-reisen@native.webp', width: 177, height: 396 },
+    'gs-reisen-done': { file: 'gs-reisen-done@native.webp', width: 211, height: 404 },
+    'help-reisen': { file: 'help-reisen@native.webp', width: 190, height: 402 },
+    'extras-tewi': { file: 'extras-tewi@native.webp', width: 150, height: 307 },
+    'shortcuts-tewi': { file: 'shortcuts-tewi@native.webp', width: 131, height: 307 },
+    'about-reisen': { file: 'about-reisen@native.webp', width: 180, height: 401 },
+    'about-tewi': { file: 'about-tewi@native.webp', width: 122, height: 306, chin: 74 },
+    'troubleshooting-reisen': { file: 'troubleshooting-reisen@native.webp', width: 188, height: 398 },
+    'empty-tewi': { file: 'empty-tewi@native.webp', width: 155, height: 308 },
+    'hero-duo': { file: 'hero-duo@native.webp', width: 363, height: 381 },
+    'hero-duo-night': { file: 'hero-duo-night@native.webp', width: 342, height: 384 },
+    'login-column-day': { file: 'login-column-day@native.webp', width: 272, height: 384 },
+    'login-column-night': { file: 'login-column-night@native.webp', width: 272, height: 384 },
+    'login-banner-day': { file: 'login-banner-day@native.webp', width: 352, height: 212 },
+    'login-banner-night': { file: 'login-banner-night@native.webp', width: 352, height: 212 },
 });
 
 /**
@@ -34,8 +39,8 @@ const PIXEL_ART = Object.freeze({
  * @type {Readonly<Record<string, number>>}
  */
 const HERO_CENTRE = Object.freeze({
-    'hero-duo': 163.7,
-    'hero-duo-night': 161.1,
+    'hero-duo': 169.5,
+    'hero-duo-night': 145.0,
 });
 
 /**
@@ -69,14 +74,14 @@ export function pictureUrl(file) {
 
 /**
  * @param {string} id For example `gs-reisen`.
- * @returns {{ id: string, url: string, width: number, height: number }}
+ * @returns {{ id: string, url: string, width: number, height: number, chin?: number }}
  */
 export function getPixelArt(id) {
     const art = PIXEL_ART[id];
     if (!art) {
         throw new Error(`There is no pixel art named "${id}". Add it to PIXEL_ART in art-sources.js and to the export spec.`);
     }
-    return { id, url: pictureUrl(art.file), width: art.width, height: art.height };
+    return { id, url: pictureUrl(art.file), width: art.width, height: art.height, ...(art.chin !== undefined && { chin: art.chin }) };
 }
 
 /**

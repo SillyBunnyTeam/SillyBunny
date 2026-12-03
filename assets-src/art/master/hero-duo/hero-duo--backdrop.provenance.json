@@ -1,10 +1,10 @@
 {
     "format": 1,
     "file": "hero-duo--backdrop.png",
-    "sha256": "f69d9aa81d2cc2cfb8cf816ed1c2078714fbd306c42aa8e557d7db2ad6401df2",
+    "sha256": "c5a06ff1dd910d99b55efa9d625a46faefcfa288e6cb61db76b4e922ffb06508",
     "characters": [],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-30",
     "models": [
         {
             "provider": "openai",
@@ -15,16 +15,54 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-04"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-30"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
-        "compose-scene",
-        "breath-frames"
+        "breath-frames",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "frame-composite",
+        "reference-enlarge",
+        "prop-crop",
+        "patch-ref",
+        "patch-composite",
+        "copy-composite",
+        "pose-room",
+        "transplant-composite",
+        "compose-scene"
     ],
     "handEdits": false,
-    "record": "sha256:ce6cfb6d786ae14c219a2c959ad586040c8a53a24af341b2da411d9e45744289"
+    "record": "sha256:55aea7c3744e288f3088e64a647acbddd0326ba6e462e7d70295eceda989a315",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

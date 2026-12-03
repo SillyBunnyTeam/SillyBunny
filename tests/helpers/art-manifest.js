@@ -22,7 +22,7 @@ export function picturesWithSizes(asset) {
     if (!asset.grid) {
         return [];
     }
-    const pictures = [...sized(asset.outputs, asset.grid)];
+    const pictures = [...sized(asset.outputs ?? [], asset.grid)];
     for (const frame of Object.values(asset.frames ?? {})) {
         pictures.push(...sized(frame.outputs, asset.grid));
     }
@@ -43,7 +43,7 @@ export function picturesWithSizes(asset) {
  * @returns {string[]}
  */
 export function shippedFilesOf(asset) {
-    const files = asset.outputs.map(({ path }) => path);
+    const files = (asset.outputs ?? []).map(({ path }) => path);
     for (const frame of Object.values(asset.frames ?? {})) {
         files.push(...frame.outputs.map(({ path }) => path));
     }

@@ -154,8 +154,9 @@ function createMainContent(server, pages) {
     developer.className = 'sbAboutDeveloper';
     developer.textContent = 'SillyBunnyTeam';
     header.append(createLogo(), name, developer);
-    // Both characters share one panel at one step, so Tewi stands at her own height beside Reisen. The logo stays in the header.
-    const { panel: characters } = createArtPanel(['about-reisen', 'about-tewi']);
+    // Both characters share one panel at one step and stand on one line. The art is a banner above the header at every
+    // width, so the window keeps the width of its content and has no empty margin beside the art.
+    const { panel: characters } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
 
     const branch = createPropertyRow({ label: t`Branch`, value: server.details.branch, field: 'about-branch', mono: true });
     const commit = createPropertyRow({ label: t`Commit`, value: server.details.commit, field: 'about-commit', mono: true });
