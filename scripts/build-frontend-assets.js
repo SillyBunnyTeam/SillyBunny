@@ -814,22 +814,22 @@ async function buildPublicLibBundle() {
     }
 }
 
-async function optimizeJsAsset(inputPath, sourcePosix, ext, warnings, sourceBuffer = null) {
+async function optimizeJsAsset(inputPath, sourcePosix, ext, warnings, sourceBuffer = null, { terserMinify = undefined } = {}) {
     const buffer = sourceBuffer ?? await fs.readFile(inputPath);
 
     if (shouldSkipJsMinification(sourcePosix)) {
         return buffer;
     }
 
-    const terserMinify = await loadTerserMinify();
-    if (!terserMinify) {
+    const minifyFn = terserMinify !== undefined ? terserMinify : await loadTerserMinify();
+    if (typeof minifyFn !== 'function') {
         warnings.push(`Skipped JS minification for ${sourcePosix}: terser is not installed.`);
         return buffer;
     }
 
     const source = buffer.toString('utf8');
     try {
-        const result = await terserMinify(source, {
+        const result = await minifyFn(source, {
             module: ext === '.mjs' || !isClassicScript(sourcePosix),
             compress: {
                 passes: 1,
@@ -884,13 +884,16 @@ function getBuildTimestamp() {
     return new Date().toISOString();
 }
 
-function parseCliArgs(argv) {
+export function parseCliArgs(argv) {
     let tarballPath = null;
     let distPath = null;
+    let requireTerser = false;
 
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
-        if (arg === '--tarball') {
+        if (arg === '--require-terser') {
+            requireTerser = true;
+        } else if (arg === '--tarball') {
             const next = argv[i + 1];
             if (!next || next.startsWith('--')) {
                 throw new Error('--tarball requires an output file path.');
@@ -917,7 +920,7 @@ function parseCliArgs(argv) {
         }
     }
 
-    return { tarballPath, distPath };
+    return { tarballPath, distPath, requireTerser };
 }
 
 export async function buildFrontendAssets({
@@ -925,7 +928,15 @@ export async function buildFrontendAssets({
     publicRoot = path.join(repoRoot, 'public'),
     distRoot = path.join(repoRoot, 'dist', 'frontend'),
     tarballPath = null,
+    requireTerser = false,
+    loadTerser = loadTerserMinify,
 } = {}) {
+    const loadedTerser = await loadTerser();
+    const terserMinify = typeof loadedTerser === 'function' ? loadedTerser : null;
+    if (requireTerser && !terserMinify) {
+        throw new Error('terser is required for JS minification (--require-terser), but terser could not be loaded.');
+    }
+
     await fs.rm(distRoot, { recursive: true, force: true });
     await fs.mkdir(distRoot, { recursive: true });
 
@@ -933,9 +944,10 @@ export async function buildFrontendAssets({
     const files = await walkPublicAssets(publicRoot, publicRoot);
     files.sort((a, b) => compareLex(a.source, b.source));
 
-    const assetSourceBuffers = new Map([
-        ['lib.js', await buildPublicLibBundle()],
-    ]);
+    const assetSourceBuffers = new Map();
+    if (files.some(file => file.source === 'lib.js')) {
+        assetSourceBuffers.set('lib.js', await buildPublicLibBundle());
+    }
 
     const assets = {};
     const cssBundles = {};
@@ -956,7 +968,7 @@ export async function buildFrontendAssets({
         if (HASHED_EXTENSIONS.has(ext)) {
             const sourceBuffer = assetSourceBuffers.get(source) ?? null;
             const buffer = (ext === '.js' || ext === '.mjs')
-                ? await optimizeJsAsset(inputPath, source, ext, warnings, sourceBuffer)
+                ? await optimizeJsAsset(inputPath, source, ext, warnings, sourceBuffer, { terserMinify })
                 : (sourceBuffer ?? await fs.readFile(inputPath));
             const hash = getHash(buffer);
             const output = getOutputName(relativePath, hash);
@@ -1058,10 +1070,11 @@ const isDirectExecution = process.argv[1]
     && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
 if (isDirectExecution) {
-    const { tarballPath, distPath } = parseCliArgs(process.argv.slice(2));
+    const { tarballPath, distPath, requireTerser } = parseCliArgs(process.argv.slice(2));
     buildFrontendAssets({
         distRoot: distPath ? path.resolve(defaultRepoRoot, distPath) : undefined,
         tarballPath,
+        requireTerser,
     }).catch((error) => {
         console.error(error);
         process.exitCode = 1;

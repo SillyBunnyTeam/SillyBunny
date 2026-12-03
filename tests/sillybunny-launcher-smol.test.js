@@ -141,7 +141,7 @@ describe('launcher parity', () => {
     });
 
     test('Start.bat gates a --smol branch on the normalised flag', () => {
-        expect(startBatSource).toMatch(/else if "!_bun_smol!"=="1"/);
+        expect(startBatSource).toMatch(/else if "%_bun_smol%"=="1"/);
         expect(startBatSource).toMatch(/bun --smol server\.js %\*/);
     });
 
@@ -188,7 +188,7 @@ describe('launcher parity', () => {
         expect(serverIndex).toBeGreaterThan(initIndex);
         expect(startNodeBatSource).toMatch(/node scripts\\dependency-state\.js check !_dependency_profile!/);
         expect(startNodeBatSource).toMatch(/call npm ci --no-audit --no-fund --omit=dev --loglevel=error/);
-        expect(startNodeBatSource).toMatch(/if "!_server_exit!"=="75"/);
+        expect(startNodeBatSource).toMatch(/if "%_server_exit%"=="75"/);
     });
 
     test('the Docker entrypoint gates --smol on the same accepted values', () => {

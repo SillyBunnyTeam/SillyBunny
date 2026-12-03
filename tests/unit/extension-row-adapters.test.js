@@ -121,6 +121,29 @@ describe('a regex script row', () => {
         sections[2].items[0].onSelect();
         expect(clicks.delete).toHaveBeenCalledTimes(1);
     });
+
+    test('the menu keeps action labels when tooltips move title to data-sttt--title', async () => {
+        const menuLabels = async (row) => {
+            openActionMenu.mockClear();
+            row.querySelector('.regex-script-menu').click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const { sections } = openActionMenu.mock.calls[0][0];
+            return sections.flatMap(section => section.items.map(item => item.label));
+        };
+        const { row: plainRow } = scriptRow();
+        document.querySelector('#global_scripts_block').append(plainRow);
+        const expected = await menuLabels(plainRow);
+        plainRow.remove();
+
+        const { row } = scriptRow();
+        document.querySelector('#global_scripts_block').append(row);
+        for (const button of row.querySelectorAll('[title]')) {
+            button.setAttribute('data-sttt--title', button.getAttribute('title'));
+            button.removeAttribute('title');
+        }
+        expect(expected).toHaveLength(5);
+        expect(await menuLabels(row)).toEqual(expected);
+    });
 });
 
 describe('an injection position', () => {
@@ -177,5 +200,21 @@ describe('an injection position', () => {
         const { root } = positions();
         adoptPositionRadios(root, 'vectors_file_position_db');
         expect(root.querySelectorAll('select#vectors_file_position_db')).toHaveLength(1);
+    });
+
+    test('keeps option descriptions when tooltips move title to data-sttt--title', () => {
+        document.body.innerHTML = `
+            <label for="demo_pos">Position</label>
+            <div class="radio_group">
+                <label title="Omit from prompt"><input type="radio" name="demo_pos" value="-1" checked><span data-i18n="None">None</span></label>
+                <label><input type="radio" name="demo_pos" value="1"><span data-i18n="In-chat">In-chat</span><i class="fa-solid fa-circle-info" title="Inject at depth"></i></label>
+            </div>`;
+        for (const node of document.body.querySelectorAll('[title]')) {
+            node.setAttribute('data-sttt--title', node.getAttribute('title'));
+            node.removeAttribute('title');
+        }
+        adoptPositionRadios(document.body, 'demo_pos');
+        const options = [...document.querySelector('select#demo_pos').options];
+        expect(options.map(option => option.dataset.sbDescription)).toEqual(['Omit from prompt', 'Inject at depth']);
     });
 });

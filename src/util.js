@@ -24,6 +24,8 @@ import { getResumableGeneration } from './resumable-generations.js';
 import { isBunRuntime } from './runtime.js';
 // SillyBunny: re-export Node V8 compile cache helpers from the lightweight dependency-free module.
 export { enableNodeCompileCache, flushNodeCompileCache } from './node-compile-cache.js';
+// SillyBunny: tolerate libuv < 1.51 Windows lstat/stat dev === 0 when matching against fstat dev.
+import { sameFileIdentity } from './file-identity.js';
 
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
 const VERSION_CACHE_TTL_MS = 30_000;
@@ -2541,7 +2543,7 @@ function recoverFileWriteOnceSync(filePath) {
     // creation time is checked alongside dev/ino whenever the record carries one. Records written
     // before this field existed, and those the write path could not vouch for, have none and fall
     // back to dev/ino on its own.
-    if (String(pathStats.dev) !== record.dev || String(pathStats.ino) !== record.ino
+    if (!sameFileIdentity(pathStats, record)
         || (record.birthtime !== undefined && String(pathStats.birthtimeNs) !== record.birthtime)) {
         throw Object.assign(new Error(`Refused to recover a replaced file: ${filePath}`), { code: 'ESTALE' });
     }
@@ -2552,7 +2554,7 @@ function recoverFileWriteOnceSync(filePath) {
     const fileDescriptor = fs.openSync(filePath, 'r+');
     try {
         const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-        if (descriptorStats.dev !== pathStats.dev || descriptorStats.ino !== pathStats.ino || descriptorStats.nlink !== 1n) {
+        if (!sameFileIdentity(descriptorStats, pathStats) || !sameFileIdentity(descriptorStats, record) || descriptorStats.nlink !== 1n) {
             throw Object.assign(new Error(`Refused to recover a replaced file: ${filePath}`), { code: 'ESTALE' });
         }
         writeAllSync(fileDescriptor, originalData);
@@ -2561,7 +2563,7 @@ function recoverFileWriteOnceSync(filePath) {
 
         const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
         const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-        if (finalDescriptorStats.dev !== finalPathStats.dev || finalDescriptorStats.ino !== finalPathStats.ino
+        if (!sameFileIdentity(finalDescriptorStats, finalPathStats)
             || finalDescriptorStats.nlink !== 1n || finalPathStats.nlink !== 1n) {
             removeFileWriteRecovery(recoveryPath);
             throw Object.assign(new Error(`Refused to finish recovering a replaced file: ${filePath}`), { code: 'ESTALE' });
@@ -2670,7 +2672,7 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                 fs.fsyncSync(fileDescriptor);
             }
             const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-            if (finalPathStats.dev !== createdIdentity.dev || finalPathStats.ino !== createdIdentity.ino) {
+            if (!sameFileIdentity(finalPathStats, createdIdentity)) {
                 throw Object.assign(new Error(`Refused to finish creating a changed file: ${filePath}`), { code: 'ESTALE' });
             }
         } catch (error) {
@@ -2683,7 +2685,7 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                 fileDescriptor = undefined;
                 try {
                     const pathStats = fs.lstatSync(filePath, { bigint: true });
-                    if (createdIdentity && pathStats.dev === createdIdentity.dev && pathStats.ino === createdIdentity.ino) {
+                    if (createdIdentity && sameFileIdentity(pathStats, createdIdentity)) {
                         fs.unlinkSync(filePath);
                     }
                 } catch {
@@ -2724,9 +2726,9 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                 const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
                 const pathStats = fs.lstatSync(filePath, { bigint: true });
                 const matchesExpectedIdentity = !expectedFileIdentity
-                    || (descriptorStats.dev === expectedFileIdentity.dev && descriptorStats.ino === expectedFileIdentity.ino);
+                    || sameFileIdentity(descriptorStats, expectedFileIdentity);
                 if (!descriptorStats.isFile() || !pathStats.isFile()
-                    || descriptorStats.dev !== pathStats.dev || descriptorStats.ino !== pathStats.ino
+                    || !sameFileIdentity(descriptorStats, pathStats)
                     || !matchesExpectedIdentity) {
                     throw Object.assign(new Error(`Refused to overwrite a replaced file: ${filePath}`), { code: 'ESTALE' });
                 }
@@ -2803,7 +2805,7 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
 
                 const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
                 const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-                if (finalDescriptorStats.dev !== finalPathStats.dev || finalDescriptorStats.ino !== finalPathStats.ino
+                if (!sameFileIdentity(finalDescriptorStats, finalPathStats)
                     || finalDescriptorStats.nlink !== 1n || finalPathStats.nlink !== 1n) {
                     throw Object.assign(new Error(`Refused to finish writing a replaced or hard-linked file: ${filePath}`), { code: 'ESTALE' });
                 }
@@ -2849,13 +2851,13 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             return;
         }
         const initialStats = fs.lstatSync(filePath, { bigint: true });
-        if (expectedFileIdentity && (initialStats.dev !== expectedFileIdentity.dev || initialStats.ino !== expectedFileIdentity.ino)) {
+        if (expectedFileIdentity && !sameFileIdentity(initialStats, expectedFileIdentity)) {
             throw Object.assign(new Error(`Refused to replace a changed file: ${filePath}`), { code: 'ESTALE' });
         }
         if (expectedFileHash) {
             const currentData = fs.readFileSync(filePath);
             const finalStats = fs.lstatSync(filePath, { bigint: true });
-            if (finalStats.dev !== initialStats.dev || finalStats.ino !== initialStats.ino
+            if (!sameFileIdentity(finalStats, initialStats)
                 || hashFileWriteData(currentData) !== expectedFileHash) {
                 throw Object.assign(new Error(`Refused to replace a changed file: ${filePath}`), { code: 'ESTALE' });
             }
