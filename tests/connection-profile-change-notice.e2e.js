@@ -1456,3 +1456,105 @@ test('a same-id regex reapply with a slow save reports an order-only scoped chan
     const applied = await page.evaluate(async () => (await import('/script.js')).characters[0].data.extensions.regex_scripts.map(script => ({ id: script.id, disabled: script.disabled })));
     expect(applied).toEqual(scripts.map(script => ({ id: script.id, disabled: false })));
 });
+
+// Unsaved values kept across a Reload (Undo) and across a script's `/profile` round trip (Restore).
+const RESTORE_BODY = 'A script switched profiles and replaced your unsaved changes';
+// Longer than the quiet time of the Restore notification (5 s) plus the apply and the events that restart it.
+const RESTORE_NOTICE_TIMEOUT_MS = 20000;
+const liveEffort = page => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort);
+const restoreNotice = page => page.locator(TOAST_SELECTOR, { hasText: RESTORE_BODY });
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`Reload with unsaved changes offers Undo, which brings the value and the mark back at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A Reload that applies a whole profile, and an Undo that applies it again.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        const readSaved = await startDirtyOnProfileA(page);
+        const before = await readSaved();
+        const { mark } = profileRowLocators(page);
+
+        await selectProfileMenuAction(page, 'Reload');
+        const toast = page.locator(TOAST_SELECTOR, { hasText: 'Connection profile reloaded' });
+        const undo = toast.getByRole('button', { name: 'Undo' });
+        await expect(undo).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        await expect.poll(() => liveEffort(page)).toBe('high');
+        await expect(mark).toBeHidden({ timeout: MARK_RELOAD_TIMEOUT_MS });
+
+        await undo.click();
+        await expect(toast).toHaveCount(0);
+        await expect.poll(() => liveEffort(page), { timeout: MARK_RELOAD_TIMEOUT_MS }).toBe('low');
+        await expect(mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        expect(await selectedProfileId(page)).toBe(CC_A.id);
+        // The saved record never changes: Undo applies live values and writes nothing to the profile.
+        expect(await readSaved()).toEqual(before);
+    });
+
+    test(`Reload of a clean profile keeps upstream's toast, with no Undo at ${viewport.width}px`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        await sleep(page, MARK_SETTLE_MS);
+        await expect(profileRowLocators(page).mark).toBeHidden();
+
+        await selectProfileMenuAction(page, 'Reload');
+        const toast = page.locator(TOAST_SELECTOR, { hasText: 'Connection profile reloaded' });
+        await expect(toast).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        await expect(toast.getByRole('button')).toHaveCount(0);
+    });
+
+    test(`a scripted round trip keeps the unsaved value, applies it before LOADED and shows no notification at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Two scripted switches, a restore and a mark that settles.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+        // What the live setting is when a script's `await=true` resumes: the restore has to be done by then.
+        await page.evaluate(() => {
+            const { eventSource, eventTypes } = window.SillyTavern.getContext();
+            window.sbLoadedEfforts = [];
+            eventSource.on(eventTypes.CONNECTION_PROFILE_LOADED, async name => {
+                window.sbLoadedEfforts.push([name, (await import('/scripts/openai.js')).oai_settings.reasoning_effort]);
+            });
+        });
+
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_B');
+        await expect.poll(() => selectedProfileId(page)).toBe(CC_B.id);
+        expect(await liveEffort(page)).toBe('low');
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_A');
+        expect(await selectedProfileId(page)).toBe(CC_A.id);
+
+        expect(await liveEffort(page)).toBe('low');
+        expect(await page.evaluate(() => window.sbLoadedEfforts.at(-1))).toEqual(['CC_A', 'low']);
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        // Past the quiet time with the profile back: nothing to tell.
+        await sleep(page, 6000);
+        await expect(restoreNotice(page)).toHaveCount(0);
+    });
+
+    test(`a scripted switch with no way back shows the Restore notification, and Restore brings the profile and its value back at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A scripted switch, the quiet time and a restore.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+        await clearToasts(page);
+
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_B');
+        await expect.poll(() => selectedProfileId(page)).toBe(CC_B.id);
+        expect(await liveEffort(page)).toBe('low');
+
+        const notice = restoreNotice(page);
+        await expect(notice).toBeVisible({ timeout: RESTORE_NOTICE_TIMEOUT_MS });
+        await expect(notice.locator('.toast-title')).toHaveText('CC_A');
+        await expect(notice.getByRole('button', { name: 'Restore' })).toBeVisible();
+        await expect(notice.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
+
+        await notice.getByRole('button', { name: 'Restore' }).click();
+        await expect(notice).toHaveCount(0);
+        await expect.poll(() => selectedProfileId(page)).toBe(CC_A.id);
+        await expect.poll(() => liveEffort(page), { timeout: MARK_RELOAD_TIMEOUT_MS }).toBe('low');
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+    });
+}
