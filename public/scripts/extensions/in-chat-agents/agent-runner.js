@@ -42,7 +42,9 @@ import {
     isToolAgent,
     normalizePreProcessMaxTokens,
     normalizePromptTransformMaxTokens,
+    resolveCompanionConnectionProfile,
     resolveCompanionConnectionProfileForRequest,
+    resolveConnectionProfile,
     resolveConnectionProfileForRequest,
 } from './agent-store.js';
 import { regexFromString, uuidv4 } from '../../utils.js';
@@ -2251,6 +2253,13 @@ function resolveAgentConnectionProfile(agent) {
         : resolveConnectionProfileForRequest(agent?.connectionProfile);
 }
 
+// For a run that makes no request, so it names the profile without a read.
+function getAgentConnectionProfileLastKnown(agent) {
+    return isCompanionAgent(agent)
+        ? resolveCompanionConnectionProfile(agent?.connectionProfile)
+        : resolveConnectionProfile(agent?.connectionProfile);
+}
+
 function getPromptTransformAgents(activeAgents) {
     return activeAgents.filter(agent =>
         !isCompanionAgent(agent) &&
@@ -3237,12 +3246,15 @@ export async function runAsInternalPromptTransform(requestFn, signal = null) {
     }
 }
 
+/**
+ * Sends one helper request. `options.profileId` is a profile the caller already resolved (`''` for the live connection),
+ * so the request goes where the caller said. Without it the profile is resolved here, once.
+ */
 export async function requestPromptTransform(agent, promptMessages, maxTokens, options = {}) {
     const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
     if (!isRuntimeAllowed()) {
         throw new DOMException('', 'AbortError');
     }
-    const profileId = await resolveAgentConnectionProfile(agent);
     const modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride.trim() : '';
     const context = getContext();
     const CMRS = context?.ConnectionManagerRequestService;
@@ -3251,9 +3263,14 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
         if (!isRuntimeAllowed()) throw new DOMException('', 'AbortError');
         return requestFn();
     }, requestAbortController.signal);
+    // The controller is registered before the first await, so a Stop during the read of the profile reaches this request.
     activeAgentRequestAbortControllers.add(requestAbortController);
 
     try {
+        const profileId = typeof options.profileId === 'string' ? options.profileId : await resolveAgentConnectionProfile(agent);
+        if (requestAbortController.signal.aborted || !isRuntimeAllowed()) {
+            throw new DOMException('', 'AbortError');
+        }
         if (profileId) {
             if (!CMRS || typeof CMRS.sendRequest !== 'function') {
                 throw new Error(`${describePromptTransformTarget(profileId, 'profile')} is set, but Connection Manager is unavailable.`);
@@ -3330,8 +3347,9 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     const transformMessageText = currentMessageText.slice(protectedPartialPrefill.length);
     const normalizedGenerationType = normalizeGenerationType(generationType);
     const promptTransformMode = getPromptTransformMode(agent);
-    const profileId = await resolveAgentConnectionProfile(agent);
-    const runMetadata = getPromptTransformRunMetadata(agent, profileId);
+    // A run that ends before its request names the profile as the label does. The request resolves it once, below.
+    let profileId = getAgentConnectionProfileLastKnown(agent);
+    let runMetadata = getPromptTransformRunMetadata(agent, profileId);
     const showNotifications = shouldShowPromptTransformNotifications(agent);
 
     const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
@@ -3387,7 +3405,26 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
         normalizedGenerationType,
         promptTransformMode,
     ));
+    // Taken before the read of the profile, so a Stop during the read is seen.
     const cancelRevision = agentGenerationCancelRevision;
+    profileId = await resolveAgentConnectionProfile(agent);
+    runMetadata = getPromptTransformRunMetadata(agent, profileId);
+    if (agentGenerationCancelRevision !== cancelRevision || !isRuntimeAllowed()) {
+        return {
+            agentId: agent.id,
+            agentName: agent.name,
+            changed: false,
+            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            mode: promptTransformMode,
+            profileId,
+            ...runMetadata,
+            runner: 'none',
+            timestamp: new Date().toISOString(),
+            outputText: '',
+            nextMessageText: currentMessageText,
+            beforeText: currentMessageText,
+        };
+    }
     const runningToast = showNotifications
         ? showPromptTransformRunningToast(agent, promptTransformMode, profileId)
         : null;
@@ -3398,7 +3435,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
             agent,
             helperRequest.promptMessages,
             maxTokens,
-            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, runtimeAgents: options.runtimeAgents },
+            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, runtimeAgents: options.runtimeAgents, profileId },
         );
         const promptOutputText = unwrapAssistantResponseWrapper(response.output).trim();
 
@@ -4611,7 +4648,6 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
     const applyMode = ['wrap', 'patch'].includes(String(agent?.preProcess?.applyMode))
         ? String(agent.preProcess.applyMode)
         : 'replace';
-    const profileId = await resolveAgentConnectionProfile(agent);
     const baseResult = {
         agentId: agent.id,
         agentName: agent.name,
@@ -4642,7 +4678,16 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
     const helperRequest = appendConfiguredHelperPrefillMessages(
         buildContextInterceptMessages(expandedPrompt, currentContextText, generationType, contextFormat, timing),
     );
+    // Taken before the read of the profile, so a Stop during the read is seen.
     const cancelRevision = agentGenerationCancelRevision;
+    const profileId = await resolveAgentConnectionProfile(agent);
+    if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        return {
+            ...baseResult,
+            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            profileId,
+        };
+    }
     const skipChanges = timing === POST_MAIN_GENERATION_INTERCEPT_TIMING && Boolean(options?.skipChanges);
     const showRunningToast = skipChanges || shouldShowPreInterceptNotifications(agent);
     const runningToast = showRunningToast
@@ -4659,7 +4704,7 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
             agent,
             helperRequest.promptMessages,
             normalizePreProcessMaxTokens(agent.preProcess?.maxTokens),
-            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail },
+            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, profileId },
         );
 
         if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
