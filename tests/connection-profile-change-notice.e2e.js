@@ -1464,6 +1464,22 @@ const RESTORE_NOTICE_TIMEOUT_MS = 20000;
 const liveEffort = page => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort);
 const restoreNotice = page => page.locator(TOAST_SELECTOR, { hasText: RESTORE_BODY });
 
+/**
+ * Counts every time the Restore notification is made, so that a notification that came and went is seen as well.
+ * @param {import('@playwright/test').Page} page
+ */
+async function countRestoreNotices(page) {
+    await page.evaluate(body => {
+        window.sbRestoreShown = 0;
+        const info = window.toastr.info.bind(window.toastr);
+        window.toastr.info = (message, ...rest) => {
+            if (String(message?.textContent ?? message).includes(body)) window.sbRestoreShown += 1;
+            return info(message, ...rest);
+        };
+    }, RESTORE_BODY);
+}
+const restoreNoticeCount = page => page.evaluate(() => window.sbRestoreShown);
+
 for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
     test(`Reload with unsaved changes offers Undo, which brings the value and the mark back at ${viewport.width}px`, async ({ page }) => {
         test.slow(); // A Reload that applies a whole profile, and an Undo that applies it again.
@@ -1477,9 +1493,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         const toast = page.locator(TOAST_SELECTOR, { hasText: 'Connection profile reloaded' });
         const undo = toast.getByRole('button', { name: 'Undo' });
         await expect(undo).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
-        await expect.poll(() => liveEffort(page)).toBe('high');
-        await expect(mark).toBeHidden({ timeout: MARK_RELOAD_TIMEOUT_MS });
-
+        // The toast lives for a few seconds, so Undo is pressed before anything else is waited for.
         await undo.click();
         await expect(toast).toHaveCount(0);
         await expect.poll(() => liveEffort(page), { timeout: MARK_RELOAD_TIMEOUT_MS }).toBe('low');
@@ -1519,9 +1533,12 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
             });
         });
 
+        await countRestoreNotices(page);
         await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_B');
         await expect.poll(() => selectedProfileId(page)).toBe(CC_B.id);
         expect(await liveEffort(page)).toBe('low');
+        // A gap shorter than the quiet time: with no quiet time the notification would show in it.
+        await sleep(page, 2000);
         await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_A');
         expect(await selectedProfileId(page)).toBe(CC_A.id);
 
@@ -1531,6 +1548,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         // Past the quiet time with the profile back: nothing to tell.
         await sleep(page, 6000);
         await expect(restoreNotice(page)).toHaveCount(0);
+        expect(await restoreNoticeCount(page)).toBe(0);
     });
 
     test(`Guided Generations' own switch and restore around one generation keep the unsaved value at ${viewport.width}px`, async ({ page }) => {
@@ -1540,6 +1558,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await startDirtyOnProfileA(page);
         await sleep(page, MARK_SETTLE_MS);
 
+        await countRestoreNotices(page);
         // The functions Guided Generations calls around a generation (`guidedImpersonate()`): the generation itself is left out.
         const result = await page.evaluate(async ({ targetId, originalId }) => {
             const { handleSwitching } = await import('/scripts/extensions/guided-generations/scripts/presetUtils.js');
@@ -1547,6 +1566,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
             const switching = await handleSwitching(targetId, '', originalId);
             await switching.switch();
             const during = window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile;
+            await new Promise(resolve => setTimeout(resolve, 2000));
             await switching.restore();
             return { during, after: window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile, effort: oai_settings.reasoning_effort };
         }, { targetId: CC_B.id, originalId: CC_A.id });
@@ -1555,6 +1575,90 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
         await sleep(page, 6000);
         await expect(restoreNotice(page)).toHaveCount(0);
+        expect(await restoreNoticeCount(page)).toBe(0);
+    });
+
+    test(`Guided Generations' own switch with a target profile and a target preset restores the unsaved value, and tells nothing at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A switch, a preset change, a gap and the restore.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+        await countRestoreNotices(page);
+
+        // The target profile CC_B is on another preset, and Guided Generations then selects `Default`: the target has unsaved changes of its own when it is left.
+        const result = await page.evaluate(async ({ targetId, originalId, preset }) => {
+            const { handleSwitching } = await import('/scripts/extensions/guided-generations/scripts/presetUtils.js');
+            const { oai_settings } = await import('/scripts/openai.js');
+            const switching = await handleSwitching(targetId, preset, originalId);
+            await switching.switch();
+            const during = window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile;
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            await switching.restore();
+            return { during, after: window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile, effort: oai_settings.reasoning_effort };
+        }, { targetId: CC_B.id, originalId: CC_A.id, preset: 'Default' });
+
+        expect(result).toEqual({ during: CC_B.id, after: CC_A.id, effort: 'low' });
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
+        // The preset change holds the notification back for longer than the quiet time, so wait past that.
+        await sleep(page, 20000);
+        await expect(restoreNotice(page)).toHaveCount(0);
+        expect(await restoreNoticeCount(page)).toBe(0);
+    });
+
+    test(`a generation in flight holds the Restore notification back, and it shows after the generation ends at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Waits through the quiet time twice.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+        await countRestoreNotices(page);
+
+        // A profile on the same preset, so that no preset change holds the notification back by itself.
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, CC_HTML.name);
+        // A generation that has started and is still before the stage where the app counts it (the interceptors): only its events tell.
+        await page.evaluate(() => {
+            const { eventSource, eventTypes } = window.SillyTavern.getContext();
+            window.sbGenerationSignal = new AbortController().signal;
+            return eventSource.emit(eventTypes.GENERATION_STARTED, 'quiet', { signal: window.sbGenerationSignal }, false);
+        });
+        await sleep(page, 8000);
+        expect(await restoreNoticeCount(page)).toBe(0);
+        await page.evaluate(() => {
+            const { eventSource, eventTypes } = window.SillyTavern.getContext();
+            return eventSource.emit(eventTypes.GENERATION_ENDED, 1);
+        });
+        await expect(restoreNotice(page)).toBeVisible({ timeout: RESTORE_NOTICE_TIMEOUT_MS });
+    });
+
+    test(`with no generation in flight the Restore notification shows inside the wait that a generation holds back at ${viewport.width}px`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, CC_HTML.name);
+        // Inside the 8 s that the case above holds it back for.
+        await expect(restoreNotice(page)).toBeVisible({ timeout: 7500 });
+    });
+
+    test(`a script's /profile to the profile that is already selected keeps its unsaved value for Restore at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A scripted switch, the quiet time and a restore.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await startDirtyOnProfileA(page);
+        await sleep(page, MARK_SETTLE_MS);
+
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_A');
+        expect(await selectedProfileId(page)).toBe(CC_A.id);
+        expect(await liveEffort(page)).toBe('high');
+        const notice = restoreNotice(page);
+        await expect(notice).toBeVisible({ timeout: RESTORE_NOTICE_TIMEOUT_MS });
+        await notice.getByRole('button', { name: 'Restore' }).click();
+        await expect(notice).toHaveCount(0);
+        await expect.poll(() => liveEffort(page), { timeout: MARK_RELOAD_TIMEOUT_MS }).toBe('low');
+        expect(await selectedProfileId(page)).toBe(CC_A.id);
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_RELOAD_TIMEOUT_MS });
     });
 
     test(`a scripted switch with no way back shows the Restore notification, and Restore brings the profile and its value back at ${viewport.width}px`, async ({ page }) => {
