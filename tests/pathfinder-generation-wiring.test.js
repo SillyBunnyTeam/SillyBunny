@@ -231,6 +231,7 @@ async function createHost({
                 normalizePreProcessMaxTokens: v => v,
                 normalizePromptTransformMaxTokens: v => v,
                 resolveCompanionConnectionProfile: () => null,
+                describeCompanionConnectionProfile: () => ({ id: '', fromSelectedProfile: false }),
                 resolveConnectionProfile: () => null,
                 resolveCompanionConnectionProfileForRequest: async () => null,
                 resolveConnectionProfileForRequest: async () => null,

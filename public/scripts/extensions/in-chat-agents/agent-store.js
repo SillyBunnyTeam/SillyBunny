@@ -610,6 +610,18 @@ export function resolveCompanionConnectionProfile(profileId = '') {
 }
 
 /**
+ * What a Companion's batch key needs: the profile as `resolveCompanionConnectionProfile()` gives it, and whether it is a
+ * fallback to the selected Connection Manager profile. A fallback can turn into the live connection at the request, and an
+ * explicit profile cannot, so the two never share a request.
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {{ id: string, fromSelectedProfile: boolean }}
+ */
+export function describeCompanionConnectionProfile(profileId = '') {
+    const choice = chooseConnectionProfile(profileId, true);
+    return { id: applyLastKnownLiveConnection(choice), fromSelectedProfile: choice.fromSelectedProfile };
+}
+
+/**
  * The Companion version of `resolveConnectionProfileForRequest()`.
  * @param {string} [profileId] Agent-level profile override
  * @returns {Promise<string>} The profile id, or an empty string for the live connection

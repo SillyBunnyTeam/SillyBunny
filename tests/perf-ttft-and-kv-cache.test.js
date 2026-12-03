@@ -778,6 +778,7 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
             normalizePreProcessMaxTokens: () => 512,
             normalizePromptTransformMaxTokens: () => 512,
             resolveCompanionConnectionProfile: () => '',
+            describeCompanionConnectionProfile: () => ({ id: '', fromSelectedProfile: false }),
             resolveConnectionProfile: () => '',
             resolveCompanionConnectionProfileForRequest: async () => '',
             resolveConnectionProfileForRequest: async () => '',

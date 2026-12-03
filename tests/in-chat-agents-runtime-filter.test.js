@@ -1004,6 +1004,49 @@ describe('requests that fall back to the selected Connection Manager profile', (
         expect(source.readNext).not.toHaveBeenCalled();
     });
 
+    describe('a Companion, its card label and its batch', () => {
+        const dirtyRead = async profile => ({ ...profile, model: 'gpt-5' });
+
+        test('a finished card is labelled from where its request went, not from the last state of the mark', async () => {
+            const [agent] = loadAgents({ id: 'card', execution: 'companion' });
+            const message = addMessage();
+            const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            // The mark never showed, as when the Connections tab was hidden, but the read at the request finds the changes.
+            source.readNext.mockImplementation(dirtyRead);
+            context.ConnectionManagerRequestService = { sendRequest: jest.fn(async () => ({ content: 'note' })) };
+            await companions.runCompanionAgentOnMessage(agent.id, 0);
+            expect(context.generateRaw).toHaveBeenCalledTimes(1);
+            expect(companions.getCompanionResults(message).card).toMatchObject({ status: 'done', profileId: '', profileLabel: 'Main model' });
+        });
+
+        async function runBatch(secondFields) {
+            const agents = loadAgents(
+                { id: 'first', execution: 'companion', companion: { batch: true, batchAgentIds: ['second'] } },
+                { id: 'second', execution: 'companion', ...secondFields },
+            );
+            const message = addMessage();
+            const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const sendRequest = jest.fn(async () => ({ content: '<<<companion:first>>>one<<<end:first>>>\n<<<companion:second>>>two<<<end:second>>>' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            await companions.runCompanionStage({ messageIndex: 0, message, activeAgents: agents });
+            return sendRequest;
+        }
+
+        test('two Companions that both fall back to the selected profile share one request', async () => {
+            const sendRequest = await runBatch({});
+            expect(sendRequest).toHaveBeenCalledTimes(1);
+            expect(sendRequest.mock.calls[0][1][1].content).toContain('<<<companion:second>>>');
+        });
+
+        test('a Companion with the selected profile as its own never batches behind one that falls back to it', async () => {
+            const sendRequest = await runBatch({ connectionProfile: 'selected' });
+            expect(sendRequest).toHaveBeenCalledTimes(2);
+            for (const [, messages] of sendRequest.mock.calls) {
+                expect(messages[1].content).not.toContain('<<<companion:');
+            }
+        });
+    });
+
     describe('Stop during the read that decides where a request goes', () => {
         const messages = [{ role: 'user', content: 'test' }];
 

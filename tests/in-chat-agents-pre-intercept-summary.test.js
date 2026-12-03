@@ -130,6 +130,7 @@ beforeAll(async () => {
         applyTrackerCompanionAutoLoopDefaults: jest.fn(() => false),
         convertAgentExecution: jest.fn(() => false),
         resolveCompanionConnectionProfile: jest.fn(value => value ?? ''),
+        describeCompanionConnectionProfile: jest.fn(value => ({ id: value ?? '', fromSelectedProfile: false })),
         isCompanionAgent: jest.fn(agent => agent?.execution === 'companion' || agent?.category === 'companion'),
         isToolAgent: jest.fn(agent => agent?.category === 'tool'),
         isPathfinderSubmoduleEnabled: jest.fn(() => false),
