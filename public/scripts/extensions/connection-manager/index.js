@@ -26,7 +26,7 @@ import { abandonProfileSwitchReport, beginProfileSwitchReport, clearProfileSwitc
 import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
 import { offerProfileUpdateUndo } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
-import { dropKeptValues, keepValuesOnScriptedLeave, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
+import { keepValuesOnScriptedLeave, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
 import { offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
@@ -1749,13 +1749,17 @@ export async function init() {
 
     profiles.addEventListener('change', async function () {
         const sbSwitchStart = takeProfileSwitchStart(); // SillyBunny: read the switch origin before the first await.
-        // SillyBunny: a user pick ends the values a script kept. A scripted switch keeps the unsaved values of the profile it leaves, before the apply writes over them.
-        if (sbSwitchStart.origin === 'scripted') {
-            await keepValuesOnScriptedLeave(sbSwitchStart.previousProfileId, profiles.value);
-        } else {
-            dropKeptValues();
-        }
+        const sbSequenceBefore = profileApplySequence; // SillyBunny: the carried edits of the profile belong to the sequence from before this switch.
         const applySequence = ++profileApplySequence;
+        // SillyBunny: a user pick ends the values a script kept. A scripted switch keeps the unsaved values of the profile it leaves, before the apply writes over them, and a newer switch that started meanwhile wins.
+        if (sbSwitchStart.origin === 'scripted') {
+            await keepValuesOnScriptedLeave(sbSwitchStart.previousProfileId, profiles.value, sbSequenceBefore);
+            if (applySequence !== profileApplySequence) {
+                return;
+            }
+        } else {
+            noteUserSwitch();
+        }
         const selectedProfile = profiles.selectedOptions[0];
         if (!selectedProfile) {
             // Safety net for preventing the command getting stuck
@@ -1798,7 +1802,7 @@ export async function init() {
         }
 
         // SillyBunny: a script that comes back to a profile gets its unsaved values again before LOADED, so `/profile await=true` resumes after the restore.
-        if (!await restoreKeptValuesOnReturn(profile, applySequence)) {
+        if (!await restoreKeptValuesOnReturn(profile, applySequence, sbSwitchStart.previousProfileId)) {
             return;
         }
         await saveSettings();
@@ -1818,7 +1822,11 @@ export async function init() {
             console.debug('No profile selected');
             return;
         }
+        const sbSequence = profileApplySequence;
         const sbKept = await prepareProfileReload(); // SillyBunny: keeps the unsaved values for Undo, before the apply overwrites them.
+        if (sbSequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== profile.id) {
+            return; // SillyBunny: a switch took over while the values were read, so there is nothing to reload.
+        }
         const applySequence = ++profileApplySequence;
         const sbReport = beginProfileSwitchReport({ profile, applySequence, origin: 'user', notify: true, previousProfileId: profile.id }); // SillyBunny: Reload reports as a user switch.
         try {
@@ -2087,6 +2095,7 @@ export async function init() {
 
             if (value === NONE) {
                 profiles.selectedIndex = 0;
+                markScriptedProfileSwitch({ notify: false }); // SillyBunny: a script's switch to None keeps the unsaved values of the profile it leaves.
                 profiles.dispatchEvent(new Event('change'));
                 return NONE;
             }

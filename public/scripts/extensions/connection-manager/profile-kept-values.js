@@ -1,11 +1,11 @@
 // Keeps the unsaved values of a connection profile across something that is about to overwrite them: a Reload, or a
-// script's `/profile` that switches to another profile and back (Guided Generations does this around one generation).
-// A kept set is the live values of the settings the profile applies, read just before the overwrite, and one way to apply
-// them again: the profile apply, run on those values with the profile still selected. Nothing here is saved to disk.
+// script's profile switch away from it and back. A kept set is the live values of the settings the profile applies, read
+// just before the overwrite, and one way to apply them again: the profile apply, run on those values with the profile
+// still selected. Nothing here is saved to disk.
 
 import { event_types, eventSource } from '../../events.js';
 import { LIVE_API_COMMANDS, getBackendTypeOfMainApi, getProfileBackendType, getProfileCommandList } from './profile-change-model.js';
-import { getCarriedProfileEdits } from './profile-dirty-state.js';
+import { carryProfileEditsAgain, getCarriedProfileEdits } from './profile-dirty-state.js';
 import {
     describeAppliedContent,
     getProfileDirtySource,
@@ -21,6 +21,8 @@ import {
  * @property {string} name The profile's name when the values were read
  * @property {object[]} steps Profile objects to apply in order. Two when the profile's Backend Type was not the live one:
  * its own values first, then the live ones, so that the live Backend Type ends where it was.
+ * @property {{ ids: string[], values: object } | null} carried The edits the profile carried from its own Backend Type when the
+ * set was read. Applying the set puts them back live, so they are carried again from then on.
  */
 
 /** @type {KeptValues | null} */
@@ -57,9 +59,14 @@ function setKept(next) {
     unbindEnds?.();
     unbindEnds = null;
     if (next) {
-        const onUpdated = (/** @type {{ id?: string } | undefined} */ before, /** @type {{ id?: string } | undefined} */ after) => {
-            if ((after?.id ?? before?.id) === next.profileId && describeAppliedContent(before) !== describeAppliedContent(after)) {
+        const onUpdated = (/** @type {{ id?: string, name?: string } | undefined} */ before, /** @type {{ id?: string, name?: string } | undefined} */ after) => {
+            if ((after?.id ?? before?.id) !== next.profileId) {
+                return;
+            }
+            if (describeAppliedContent(before) !== describeAppliedContent(after)) {
                 dropKeptValues();
+            } else if (after?.name) {
+                next.name = after.name;
             }
         };
         const onDeleted = (/** @type {{ id?: string } | undefined} */ deleted) => {
@@ -86,6 +93,42 @@ function setKept(next) {
 /** Drops the kept set: a user pick, a Reload, an Update or the deletion of its profile ends what a script kept. */
 export function dropKeptValues() {
     setKept(null);
+}
+
+// The profile a script switched to, while it stays selected. Its unsaved changes are the script's own (a preset it selected
+// after the switch, say), so a script that leaves it keeps nothing, and the set of the user's profile stays.
+/** @type {string | null} */
+let scriptedProfileId = null;
+/** @type {KeptValues | null} */
+let restoringValues = null;
+
+/**
+ * A user switch (a pick in the Profile row, or the pick of a Restore): the profile it selects is the user's, and the set a
+ * script kept ends, unless the pick belongs to the restore of that very set.
+ */
+export function noteUserSwitch() {
+    scriptedProfileId = null;
+    if (kept !== restoringValues) {
+        dropKeptValues();
+    }
+}
+
+/**
+ * Marks a set as the one a restore is applying, so the user pick that selects its profile does not end it. The restore
+ * drops the set itself once its values are applied.
+ * @param {KeptValues} values The set
+ */
+export function beginRestoring(values) {
+    restoringValues = values;
+}
+
+/**
+ * @param {KeptValues} values The set a restore was applying
+ */
+export function endRestoring(values) {
+    if (restoringValues === values) {
+        restoringValues = null;
+    }
 }
 
 /**
@@ -118,10 +161,12 @@ function mergeOwnModeValues(profile, captured, ownRead, tables) {
  * Reads the selected profile's unsaved values, at this moment, before something overwrites them. A profile is unsaved when
  * the mark's rule says so; while another Backend Type is live, when it carries edits from its own Backend Type or has edits
  * in settings that do not depend on the live API (the rule of the Cancel/Discard form).
+ * @param {{ carriedSequence?: number }} [options] `carriedSequence`: the apply sequence the carried edits were captured in, for a
+ * switch that has counted its own apply already
  * @returns {Promise<KeptValues | null>} The values, or null when the profile is clean, nothing can be compared, an apply
  * runs (the live settings are half written then), another switch took over during the read, or the read failed
  */
-export async function readKeptValuesOfSelected() {
+export async function readKeptValuesOfSelected({ carriedSequence = undefined } = {}) {
     const source = getProfileDirtySource();
     const profile = getSelectedProfile();
     if (!source || !profile || source.isApplying()) {
@@ -131,6 +176,8 @@ export async function readKeptValuesOfSelected() {
     try {
         /** @type {object[]} */
         let steps;
+        /** @type {KeptValues['carried']} */
+        let carried = null;
         if (getBackendTypeOfMainApi(source.getMainApi()) === getProfileBackendType(profile, source.resolveMainApi)) {
             const found = await readSelectedProfileChangesNow();
             if (!found?.ids.length) {
@@ -138,7 +185,7 @@ export async function readKeptValuesOfSelected() {
             }
             steps = [found.next];
         } else {
-            const carried = getCarriedProfileEdits(profile.id);
+            carried = getCarriedProfileEdits(profile.id, carriedSequence);
             const own = await readSelectedProfileEditsOutsideLiveApiNow();
             if (!own || (!carried && own.ids.length === 0)) {
                 return null;
@@ -149,7 +196,7 @@ export async function readKeptValuesOfSelected() {
         if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
             return null;
         }
-        return { profileId: profile.id, name: profile.name, steps };
+        return { profileId: profile.id, name: profile.name, steps, carried };
     } catch (error) {
         console.warn('[SillyBunny] Could not keep the unsaved values of the selected connection profile', error);
         return null;
@@ -165,22 +212,35 @@ export async function readKeptValuesOfSelected() {
  */
 export async function applyKeptValues(values, { newApply = true } = {}) {
     const source = getProfileDirtySource();
-    return source ? source.applyValues(values.steps, { newApply }) : false;
+    const done = source ? await source.applyValues(values.steps, { newApply }) : false;
+    // The edits are live again, on the profile's own Backend Type, but the live Backend Type is the other one: the profile has
+    // them to lose again, which only the capture can tell.
+    if (done && values.carried && getSelectedProfileId() === values.profileId) {
+        carryProfileEditsAgain(values.profileId, values.carried);
+    }
+    return done;
 }
 
 /**
- * A scripted switch to another profile is about to start: keeps the unsaved values of the profile it leaves, before the
- * new profile's apply writes over them. A profile with no unsaved values leaves the set that is kept as it is, and a set of
- * another profile is replaced by this one. Call it before the switch starts an apply, while the profile is still selected.
+ * A scripted switch is about to start: keeps the unsaved values of the profile it leaves, before the new profile's apply
+ * writes over them, and notes which profile the script lands on. Only a profile the user selected is kept. A profile with no
+ * unsaved values leaves the set that is kept as it is, and a set of another profile is replaced by this one. A switch to the
+ * profile that is already selected is a scripted Reload: its values are kept, and the apply does not put them back.
+ * Call it while the leaving profile is still selected.
  * @param {string | null} previousId The profile selected before the switch
- * @param {string} targetId The profile the switch selects
+ * @param {string} targetId The profile the switch selects; empty for `<None>`
+ * @param {number} [carriedSequence] The apply sequence from before the switch counted its own apply
  * @returns {Promise<void>}
  */
-export async function keepValuesOnScriptedLeave(previousId, targetId) {
-    if (!previousId || previousId === targetId) {
+export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSequence = undefined) {
+    const leavingScriptedProfile = Boolean(previousId) && scriptedProfileId === previousId;
+    if (previousId !== targetId) {
+        scriptedProfileId = kept?.profileId === targetId ? null : (targetId || null);
+    }
+    if (!previousId || leavingScriptedProfile) {
         return;
     }
-    const values = await readKeptValuesOfSelected();
+    const values = await readKeptValuesOfSelected({ carriedSequence });
     if (values && values.profileId === previousId) {
         setKept(values);
     }
@@ -188,14 +248,16 @@ export async function keepValuesOnScriptedLeave(previousId, targetId) {
 
 /**
  * The profile of a scripted switch has been applied: when its unsaved values are kept, applies them again now, inside the
- * switch, so `CONNECTION_PROFILE_LOADED` and a script that waits for it come after the restore. The set is used up.
+ * switch, so `CONNECTION_PROFILE_LOADED` and a script that waits for it come after the restore. The set is used up. A switch
+ * to the profile that was selected already does not restore: the values stay kept for the Restore notification.
  * @param {{ id: string }} profile The profile the switch applied
  * @param {number} applySequence The apply sequence of the switch
+ * @param {string | null} previousId The profile that was selected before the switch
  * @returns {Promise<boolean>} False when another apply took over during the restore, so the switch has to stop
  */
-export async function restoreKeptValuesOnReturn(profile, applySequence) {
+export async function restoreKeptValuesOnReturn(profile, applySequence, previousId) {
     const source = getProfileDirtySource();
-    if (!kept || kept.profileId !== profile.id || !source) {
+    if (!kept || kept.profileId !== profile.id || !source || previousId === profile.id) {
         return true;
     }
     const taken = kept;

@@ -87,42 +87,84 @@ describe('a profile switch and the kept values', () => {
     const scripted = previousProfileId => ({ origin: 'scripted', notify: false, previousProfileId });
     const user = previousProfileId => ({ origin: 'user', notify: true, previousProfileId });
 
-    test('a scripted switch keeps the values of the profile it leaves before the apply starts and before the sequence counts it', async () => {
+    test('a scripted switch counts its apply sequence first, as upstream does, then keeps the values of the profile it leaves before the apply starts', async () => {
         const timeline = [];
-        const keepValuesOnScriptedLeave = jest.fn(async (previousId, targetId) => { timeline.push(`keep:${previousId}->${targetId}`); });
+        let lent;
+        const keepValuesOnScriptedLeave = jest.fn(async (previousId, targetId, sequenceBefore) => {
+            timeline.push(`keep:${previousId}->${targetId}:${sequenceBefore}:${lent.getApplySequence()}`);
+        });
         const { source } = await load({
             timeline,
             notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) },
             keptValues: { keepValuesOnScriptedLeave },
         });
+        lent = source;
         const sequenceBefore = source.getApplySequence();
         const select = document.getElementById('connection_profiles');
         select.value = 'p2';
         select.dispatchEvent(new Event('change'));
-        expect(source.getApplySequence()).toBe(sequenceBefore);
+        expect(source.getApplySequence()).toBe(sequenceBefore + 1);
         await settle();
-        expect(timeline[0]).toBe('keep:p1->p2');
+        expect(timeline[0]).toBe(`keep:p1->p2:${sequenceBefore}:${sequenceBefore + 1}`);
         expect(timeline.indexOf('apply:api:openai')).toBeGreaterThan(0);
         expect(source.getApplySequence()).toBe(sequenceBefore + 1);
     });
 
-    test('a user pick drops the kept values and keeps nothing', async () => {
+    test('an older scripted switch that finds a newer one started during its keep ends there, and the newer one applies', async () => {
+        const timeline = [];
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        let calls = 0;
+        const keepValuesOnScriptedLeave = jest.fn(async () => {
+            calls += 1;
+            if (calls === 1) {
+                await gate;
+            }
+        });
+        const { source } = await load({
+            timeline,
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) },
+            keptValues: { keepValuesOnScriptedLeave },
+            commands: {
+                model: async (_args, value) => { timeline.push(`apply:model:${value}`); return value; },
+            },
+        });
+        const sequenceBefore = source.getApplySequence();
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p2';
+        select.dispatchEvent(new Event('change'));
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        release();
+        await settle();
+        expect(source.getApplySequence()).toBe(sequenceBefore + 2);
+        expect(timeline.filter(entry => entry.startsWith('apply:model'))).toEqual(['apply:model:gpt-4o']);
+        expect(document.getElementById('connection_profiles').value).toBe('p1');
+    });
+
+    test('a user pick is noted as the user\'s, and keeps nothing', async () => {
         const { mocks } = await load({ notice: { takeProfileSwitchStart: jest.fn(() => user('p1')) } });
         const select = document.getElementById('connection_profiles');
         select.value = 'p2';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(mocks.keptValues.dropKeptValues).toHaveBeenCalledTimes(1);
+        expect(mocks.keptValues.noteUserSwitch).toHaveBeenCalledTimes(1);
         expect(mocks.keptValues.keepValuesOnScriptedLeave).not.toHaveBeenCalled();
     });
 
-    test('a scripted switch does not drop what it is about to keep', async () => {
+    test('a scripted switch is not a user pick', async () => {
         const { mocks } = await load({ notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) } });
         const select = document.getElementById('connection_profiles');
         select.value = 'p2';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(mocks.keptValues.dropKeptValues).not.toHaveBeenCalled();
+        expect(mocks.keptValues.noteUserSwitch).not.toHaveBeenCalled();
+    });
+
+    test('a script\'s switch to <None> is marked scripted, so it keeps the values of the profile it leaves', async () => {
+        const { addedCommands, mocks } = await load();
+        await addedCommands.get('profile').callback({ await: 'false' }, '<None>');
+        expect(mocks.notice.markScriptedProfileSwitch).toHaveBeenCalledTimes(1);
     });
 
     test('the values are applied again after the profile and before CONNECTION_PROFILE_LOADED', async () => {
@@ -153,7 +195,7 @@ describe('a profile switch and the kept values', () => {
         select.value = 'p1';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(restoreKeptValuesOnReturn).toHaveBeenCalledWith(state.extension_settings.connectionManager.profiles[0], sequenceBefore + 1);
+        expect(restoreKeptValuesOnReturn).toHaveBeenCalledWith(state.extension_settings.connectionManager.profiles[0], sequenceBefore + 1, 'p2');
     });
 
     test('a restore that finds another apply took over ends the switch without LOADED', async () => {
@@ -193,6 +235,40 @@ describe('Reload and the kept values', () => {
         expect(timeline[0]).toBe('prepare');
         expect(sequenceAtPrepare).toBe(sequenceBefore);
         expect(mocks.keptNotices.offerProfileReloadUndo).toHaveBeenCalledTimes(1);
+    });
+
+    test('a Reload ends when another switch took the selection over while the values were read', async () => {
+        const timeline = [];
+        const { state, mocks } = await load({
+            timeline,
+            keptNotices: {
+                prepareProfileReload: jest.fn(async () => {
+                    state.extension_settings.connectionManager.selectedProfile = 'p2';
+                    return null;
+                }),
+            },
+        });
+        await reload();
+        expect(timeline.filter(entry => entry.startsWith('apply:'))).toEqual([]);
+        expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
+    });
+
+    test('a Reload ends when another apply started while the values were read', async () => {
+        const timeline = [];
+        let lent;
+        const { source, mocks } = await load({
+            timeline,
+            keptNotices: {
+                prepareProfileReload: jest.fn(async () => {
+                    lent.applyValues([], { newApply: true });
+                    return null;
+                }),
+            },
+        });
+        lent = source;
+        await reload();
+        expect(timeline.filter(entry => entry.startsWith('apply:'))).toEqual([]);
+        expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
     });
 
     test('a clean Reload keeps upstream\'s toast exactly as it is', async () => {

@@ -181,7 +181,7 @@ describe('profile change notice wiring', () => {
 
         mocks.notice.markScriptedProfileSwitch.mockClear();
         await profileCmd.callback({ await: 'true' }, '<None>');
-        expect(mocks.notice.markScriptedProfileSwitch).not.toHaveBeenCalled();
+        expect(mocks.notice.markScriptedProfileSwitch).toHaveBeenCalledTimes(1);
     });
 
     test('the card line is in settings.html and init/renderDetailsContent refresh it', async () => {

@@ -52,7 +52,8 @@ beforeEach(async () => {
             selectedProfile: 'p1',
             profiles: [
                 { id: 'p1', name: 'One', mode: 'cc', api: 'openai', model: 'gpt-4o', 'reasoning-effort': 'low', 'start-reply-with': '', fav: false },
-                { id: 'p2', name: 'Two', mode: 'tc', api: 'ooba', model: 'm' },
+                { id: 'p2', name: 'Two', mode: 'cc', api: 'openai', model: 'm' },
+                { id: 'p3', name: 'Three', mode: 'cc', api: 'openai', model: 'm3' },
             ],
         },
     };
@@ -183,6 +184,38 @@ describe('reading the unsaved values of the selected profile', () => {
             expect(own['start-reply-with']).toBe('Sure');
         });
 
+        test('the carried edits go with the set, and applying the set carries them again for the selected profile', async () => {
+            await carryEditsToText();
+            const values = await kept.readKeptValuesOfSelected();
+            expect(values.carried.ids).toEqual(expect.arrayContaining(['model']));
+            sequence += 1;
+            await kept.applyKeptValues(values);
+            expect(controller.getCarriedProfileEdits('p1')).toEqual(values.carried);
+        });
+
+        test('they are not carried again for a profile that is no longer selected', async () => {
+            await carryEditsToText();
+            const values = await kept.readKeptValuesOfSelected();
+            sequence += 1;
+            settings.connectionManager.selectedProfile = 'p2';
+            await kept.applyKeptValues(values);
+            expect(controller.getCarriedProfileEdits('p1')).toBeNull();
+        });
+
+        test('a switch that counted its own apply before the read still finds the edits carried before it', async () => {
+            await carryEditsToText();
+            sequence += 1;
+            const values = await kept.readKeptValuesOfSelected({ carriedSequence: sequence - 1 });
+            expect(values.carried).not.toBeNull();
+            expect((await kept.readKeptValuesOfSelected()).carried).toBeNull();
+        });
+
+        test('a single set carries nothing', async () => {
+            liveApi = 'openai';
+            fullRead = editedModel;
+            expect((await kept.readKeptValuesOfSelected()).carried).toBeNull();
+        });
+
         test('nothing is kept without carried edits and without edits in the settings that do not follow the live API', async () => {
             liveApi = 'textgenerationwebui';
             await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
@@ -228,13 +261,6 @@ describe('a scripted round trip', () => {
         expect(kept.getKeptValues()).toBeNull();
     });
 
-    test('a switch to the same profile leaves nothing, so it keeps nothing', async () => {
-        fullRead = editedModel;
-        await kept.keepValuesOnScriptedLeave('p1', 'p1');
-        expect(kept.getKeptValues()).toBeNull();
-        expect(source.readNext).not.toHaveBeenCalled();
-    });
-
     test('leaving a clean profile keeps the set that is kept already', async () => {
         await keepA();
         const first = kept.getKeptValues();
@@ -247,8 +273,8 @@ describe('a scripted round trip', () => {
     test('leaving another profile with unsaved changes keeps its values instead, and only one set is kept', async () => {
         await keepA();
         settings.connectionManager.selectedProfile = 'p2';
+        kept.noteUserSwitch();
         fullRead = profile => ({ ...profile, model: 'other' });
-        liveApi = 'textgenerationwebui';
         await kept.keepValuesOnScriptedLeave('p2', 'p1');
         expect(kept.getKeptValues().profileId).toBe('p2');
     });
@@ -257,7 +283,7 @@ describe('a scripted round trip', () => {
         await keepA();
         settings.connectionManager.selectedProfile = 'p1';
         const profile = settings.connectionManager.profiles[0];
-        await expect(kept.restoreKeptValuesOnReturn(profile, 4)).resolves.toBe(true);
+        await expect(kept.restoreKeptValuesOnReturn(profile, 4, 'p2')).resolves.toBe(true);
         expect(applied).toHaveLength(1);
         expect(applied[0].options).toEqual({ newApply: false });
         expect(applied[0].values[0].model).toBe('gpt-5');
@@ -287,6 +313,113 @@ describe('a scripted round trip', () => {
         source.applyValues.mockRejectedValue(new Error('apply'));
         silenceConsole();
         await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4)).resolves.toBe(true);
+    });
+
+    describe('only the profile the user selected is kept (decision 22)', () => {
+        const select = id => { settings.connectionManager.selectedProfile = id; };
+
+        test('a profile a script switched to is not kept when a script leaves it, even with unsaved changes', async () => {
+            await keepA();
+            select('p2');
+            fullRead = profile => ({ ...profile, model: 'preset-applied' });
+            await kept.keepValuesOnScriptedLeave('p2', 'p3');
+            expect(kept.getKeptValues().profileId).toBe('p1');
+            expect(kept.getKeptValues().steps[0].model).toBe('gpt-5');
+        });
+
+        test('a chain A, G, H, A keeps the set of A and restores it on the return', async () => {
+            await keepA();
+            select('p2');
+            await kept.keepValuesOnScriptedLeave('p2', 'p3');
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'h-edited' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p1');
+            select('p1');
+            expect(kept.getKeptValues().profileId).toBe('p1');
+            await kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4, 'p3');
+            expect(applied).toHaveLength(1);
+            expect(applied[0].values[0].model).toBe('gpt-5');
+        });
+
+        test('after the return the profile is the user\'s again, so a later scripted leave keeps it', async () => {
+            await keepA();
+            select('p2');
+            await kept.keepValuesOnScriptedLeave('p2', 'p1');
+            select('p1');
+            await kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4, 'p2');
+            fullRead = profile => ({ ...profile, model: 'second' });
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues().steps[0].model).toBe('second');
+        });
+
+        test('a user pick makes the profile the user\'s, and ends the set a script kept', async () => {
+            await keepA();
+            select('p2');
+            kept.noteUserSwitch();
+            expect(kept.getKeptValues()).toBeNull();
+            fullRead = profile => ({ ...profile, model: 'mine' });
+            await kept.keepValuesOnScriptedLeave('p2', 'p1');
+            expect(kept.getKeptValues().profileId).toBe('p2');
+        });
+
+        test('the profile selected at startup is the user\'s', async () => {
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues().profileId).toBe('p1');
+        });
+
+        test('<None> is a landing that no profile owns, and leaving the user\'s profile for it keeps its values', async () => {
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', '');
+            expect(kept.getKeptValues().profileId).toBe('p1');
+        });
+    });
+
+    describe('a scripted switch to the profile that is already selected (decision 23)', () => {
+        test('keeps its unsaved values, and the apply of the switch does not put them back by itself', async () => {
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p1');
+            expect(kept.getKeptValues().steps[0].model).toBe('gpt-5');
+            await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4, 'p1')).resolves.toBe(true);
+            expect(applied).toHaveLength(0);
+            expect(kept.getKeptValues()).not.toBeNull();
+        });
+
+        test('a clean profile keeps nothing', async () => {
+            await kept.keepValuesOnScriptedLeave('p1', 'p1');
+            expect(kept.getKeptValues()).toBeNull();
+        });
+
+        test('a profile a script switched to keeps nothing', async () => {
+            fullRead = editedModel;
+            settings.connectionManager.selectedProfile = 'p2';
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            kept.dropKeptValues();
+            fullRead = profile => ({ ...profile, model: 'x' });
+            await kept.keepValuesOnScriptedLeave('p2', 'p2');
+            expect(kept.getKeptValues()).toBeNull();
+        });
+    });
+
+    describe('a restore that is in progress', () => {
+        test('is not ended by the user pick it makes, and the set is dropped when the restore ends', async () => {
+            await keepA();
+            const values = kept.getKeptValues();
+            kept.beginRestoring(values);
+            kept.noteUserSwitch();
+            expect(kept.getKeptValues()).toBe(values);
+            kept.endRestoring(values);
+            expect(kept.getKeptValues()).toBe(values);
+            kept.noteUserSwitch();
+            expect(kept.getKeptValues()).toBeNull();
+        });
+    });
+
+    test('a rename keeps the set and its name follows it', async () => {
+        await keepA();
+        emit(EVENTS.UPDATED, { id: 'p1', name: 'One', model: 'gpt-4o' }, { id: 'p1', name: 'Uno', model: 'gpt-4o' });
+        expect(kept.getKeptValues()).not.toBeNull();
+        expect(kept.getKeptValues().name).toBe('Uno');
     });
 
     describe('the set is dropped', () => {
