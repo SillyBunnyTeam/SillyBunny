@@ -149,6 +149,20 @@ describe('the Summarize settings', () => {
         const inChat = [...select.options].find(option => option.value === '1');
         expect(inChat.dataset.sbDescription).toContain('How many messages before the current end of the chat');
     });
+
+    test('keeps prompt builder descriptions when tooltips move title to data-sttt--title', () => {
+        document.body.innerHTML = readFile('extensions/memory/settings.html');
+        const root = document.querySelector('#memory_settings');
+        for (const node of root.querySelectorAll('[title]')) {
+            node.setAttribute('data-sttt--title', node.getAttribute('title'));
+            node.removeAttribute('title');
+        }
+        root.querySelector('input[name="memory_prompt_builder"][value="0"]').checked = true;
+        root.querySelector('input[name="memory_position"][value="0"]').checked = true;
+        adoptSummarizeSettings(root);
+        const row = root.querySelector('input[name="memory_prompt_builder"]').closest('.ds-toggle-row');
+        expect(row.querySelector('.ds-row-subtitle').textContent).toContain('regular main prompt builder');
+    });
 });
 
 describe('a Quick Reply row', () => {
@@ -197,6 +211,22 @@ describe('a Quick Reply row', () => {
         expect(sections[2].items[0].danger).toBe(true);
         sections[2].items[0].onSelect();
         expect(removed).toHaveBeenCalledTimes(1);
+    });
+
+    test('the menu keeps all actions when tooltips move title to data-sttt--title', async () => {
+        const { item } = quickReplyRow();
+        for (const node of item.querySelectorAll('[title]')) {
+            node.setAttribute('data-sttt--title', node.getAttribute('title'));
+            node.removeAttribute('title');
+        }
+        item.querySelector('.qr--set-itemMenu').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const { sections } = openActionMenu.mock.calls[0][0];
+        expect(sections.map(section => section.items.map(entry => entry.label))).toEqual([
+            ['Additional options:', 'Move quick reply to other set', 'Copy quick reply to clipboard', 'Cut quick reply to clipboard', 'Export quick reply as file'],
+            ['Add quick reply', 'Add quick reply from clipboard', 'Add quick reply from JSON file'],
+            ['Remove Quick Reply'],
+        ]);
     });
 });
 
@@ -249,6 +279,15 @@ describe('the Image Generation settings', () => {
         swap.click();
         expect(onSwap).toHaveBeenCalledTimes(1);
         expect(root.querySelector('#sd_style').getAttribute('aria-label')).toBe('Preset');
+    });
+
+    test('adopts the swap button when tooltips move title to data-sttt--title', () => {
+        document.body.innerHTML = '<div id="sd_container"><div id="sd_swap_dimensions" class="right_menu_button" data-sttt--title="Swap width and height" data-i18n="[title]Swap width and height"><i class="fa-solid fa-arrow-right-arrow-left"></i></div><select id="sd_style" class="text_pole"></select></div>';
+        const root = document.querySelector('#sd_container');
+        adoptImageGenerationSettings(root);
+        const swap = root.querySelector('#sd_swap_dimensions');
+        expect(swap.matches('.ds-row.ds-button-row')).toBe(true);
+        expect(swap.querySelector('.ds-row-label').textContent).toBe('Swap width and height');
     });
 });
 
@@ -372,5 +411,24 @@ describe('the extension settings pass', () => {
         expect(row.querySelector('.ds-row-label').textContent).toBe('Preset');
         expect(row.querySelector('.ds-row-subtitle').textContent).toBe('Save and switch between groups.');
         expect(row.querySelector('.ds-select-row__value').textContent).toBe('No presets saved');
+    });
+
+    test('keeps loose button subtitles and tooltip-titled field names when tooltips move title to data-sttt--title', () => {
+        const { scope } = page(`
+            <div>
+                <select id="deepl_api_endpoint" class="text_pole" data-sttt--title="DeepL API Endpoint"><option value="free">Free</option></select>
+            </div>
+            <div class="ds-pref-group">
+                <div class="ds-row"><span class="ds-row-label">Existing</span></div>
+                <div id="demo_action" class="menu_button" data-sttt--title="Run the demo action" data-i18n="[title]Run the demo action"><span>Run Demo</span></div>
+            </div>
+        `);
+        const selectRow = scope.querySelector('#deepl_api_endpoint').closest('.ds-select-row');
+        expect(selectRow).not.toBeNull();
+        expect(selectRow.querySelector('.ds-row-label').textContent).toBe('DeepL API Endpoint');
+
+        const buttonRow = scope.querySelector('#demo_action').closest('.ds-row-actions');
+        expect(buttonRow).not.toBeNull();
+        expect(buttonRow.querySelector('.ds-row-subtitle').textContent).toBe('Run the demo action');
     });
 });

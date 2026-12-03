@@ -174,47 +174,47 @@ describe('conversation-list-drag regressions', () => {
     });
 });
 
+function mountConversationListControls({ entries, layout }) {
+    const list = document.createElement('div');
+    for (const entry of entries) {
+        const row = document.createElement('div');
+        row.className = 'sb-conversation-list-row';
+        row.dataset.conversationId = entry.id;
+        const item = document.createElement('button');
+        item.className = 'sb-conversation-list-item';
+        row.append(item);
+        list.append(row);
+    }
+    document.body.append(list);
+
+    const folders = {
+        layout: jest.fn(() => layout),
+        setFavoritesExpanded: jest.fn(),
+        updateFolder: jest.fn(),
+    };
+    const render = jest.fn();
+
+    bindConversationListControls(list, {
+        getEntries: () => entries,
+        runAction: jest.fn(),
+        openDetails: jest.fn(),
+        render,
+        folders,
+        getPersonaId: () => 'persona-1',
+    });
+
+    return { list, folders, render };
+}
+
 describe('conversation-list-controls favorite section expansion', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         document.body.replaceChildren();
     });
 
-    function mountControls({ entries, layout }) {
-        const list = document.createElement('div');
-        for (const entry of entries) {
-            const row = document.createElement('div');
-            row.className = 'sb-conversation-list-row';
-            row.dataset.conversationId = entry.id;
-            const item = document.createElement('button');
-            item.className = 'sb-conversation-list-item';
-            row.append(item);
-            list.append(row);
-        }
-        document.body.append(list);
-
-        const folders = {
-            layout: jest.fn(() => layout),
-            setFavoritesExpanded: jest.fn(),
-            updateFolder: jest.fn(),
-        };
-        const render = jest.fn();
-
-        bindConversationListControls(list, {
-            getEntries: () => entries,
-            runAction: jest.fn(),
-            openDetails: jest.fn(),
-            render,
-            folders,
-            getPersonaId: () => 'persona-1',
-        });
-
-        return { list, folders, render };
-    }
-
     test('expands a collapsed Favorites section when favoriting a conversation', () => {
         const entry = { id: 'conv-1', name: 'Ada', favorite: false, folderId: '', muted: false, unread: 0, lastMessageRole: 'character', active: false, avatar: 'ada.png', groupId: '' };
-        const { list, folders, render } = mountControls({
+        const { list, folders, render } = mountConversationListControls({
             entries: [entry],
             layout: { favoritesExpanded: false, folders: [] },
         });
@@ -230,7 +230,7 @@ describe('conversation-list-controls favorite section expansion', () => {
 
     test('expands a collapsed destination folder when unfavoriting a conversation that belongs to it', () => {
         const entry = { id: 'conv-2', name: 'Grace', favorite: true, folderId: 'folder-work', muted: false, unread: 0, lastMessageRole: 'character', active: false, avatar: 'grace.png', groupId: '' };
-        const { list, folders, render } = mountControls({
+        const { list, folders, render } = mountConversationListControls({
             entries: [entry],
             layout: { favoritesExpanded: true, folders: [{ id: 'folder-work', name: 'Work', color: '', expanded: false }] },
         });
@@ -242,5 +242,34 @@ describe('conversation-list-controls favorite section expansion', () => {
 
         expect(folders.updateFolder).toHaveBeenCalledWith('persona-1', 'folder-work', { expanded: true });
         expect(render).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('conversation-list-controls ContextMenu suppression', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        document.body.replaceChildren();
+    });
+
+    test('suppresses follow-up contextmenu after ContextMenu keydown and clears suppression on mouse pointerdown', () => {
+        const entry = { id: 'conv-3', name: 'Linus', favorite: false, folderId: '', muted: false, unread: 0, lastMessageRole: 'character', active: false, avatar: 'linus.png', groupId: '' };
+        const { list } = mountConversationListControls({
+            entries: [entry],
+            layout: { favoritesExpanded: true, folders: [] },
+        });
+        const item = list.querySelector('.sb-conversation-list-item');
+
+        item.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+        item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
+
+        expect(openActionMenu).toHaveBeenCalledTimes(1);
+        expect(openActionMenu.mock.calls[0][0].keyboard).toBe(true);
+
+        const mouseDown = Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'mouse' });
+        item.dispatchEvent(mouseDown);
+        item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 14 }));
+
+        expect(openActionMenu).toHaveBeenCalledTimes(2);
+        expect(openActionMenu.mock.calls[1][0].keyboard).toBe(false);
     });
 });

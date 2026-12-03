@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { auditPromptingLayout } from './helpers/libadwaita-audit.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
@@ -1191,7 +1192,7 @@ test.describe('Backgrounds settings consistency', () => {
     }
 
     test('saved source rows retain selection, removal, and mobile keyboard focus', async ({ page, baseURL }) => {
-        await page.route('**/BunnyPresetTools/content.js*', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+        await page.route(assetRouteRegex('/scripts/extensions/third-party/BunnyPresetTools/content.js'), route => route.fulfill({ contentType: 'text/javascript', body: '' }));
         await loadSettings(page, baseURL);
         await page.setViewportSize({ width: 390, height: 844 });
         const appearance = await openSettingsTab(page, 'appearance', 'right');
@@ -1252,7 +1253,7 @@ test.describe('Backgrounds settings consistency', () => {
 
     test('late normalization and reopening preserve original fixture nodes, values, and handlers', async ({ page, baseURL }) => {
         // The extension's one-second bootstrap would otherwise overwrite the fixture's control state.
-        await page.route('**/BunnyPresetTools/content.js*', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+        await page.route(assetRouteRegex('/scripts/extensions/third-party/BunnyPresetTools/content.js'), route => route.fulfill({ contentType: 'text/javascript', body: '' }));
         await loadSettings(page, baseURL);
         const appearance = await openSettingsTab(page, 'appearance', 'right');
         await ensureAnimatedBackgroundPanel(page);

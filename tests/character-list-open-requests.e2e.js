@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex, matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 
@@ -15,9 +16,9 @@ test('the sheets of the Characters list are requested while its module is still 
     const moduleHeld = new Promise(resolve => { releaseModule = resolve; });
     const listSheetRequests = [];
     page.on('request', request => {
-        if (/\/css\/sillybunny-character-list\.css/.test(request.url())) listSheetRequests.push(request.url());
+        if (matchesAssetPath(request.url(), '/css/sillybunny-character-list.css')) listSheetRequests.push(request.url());
     });
-    await page.route('**/scripts/sillybunny-character-list.js', async route => {
+    await page.route(assetRouteRegex('/scripts/sillybunny-character-list.js'), async route => {
         await moduleHeld;
         await route.continue();
     });

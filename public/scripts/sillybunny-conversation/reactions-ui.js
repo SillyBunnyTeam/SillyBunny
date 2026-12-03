@@ -356,6 +356,7 @@ export function bindReactionChips() {
     let longPressActive = false;
     // The click that ends a long press comes right after the release, and would toggle the reaction that the list is about.
     let swallowClicksUntil = 0;
+    let swallowContextMenuUntil = 0;
     const isEndOfLongPress = () => longPressActive || Date.now() < swallowClicksUntil;
 
     const cancelPress = () => {
@@ -374,11 +375,19 @@ export function bindReactionChips() {
 
     document.addEventListener('contextmenu', (event) => {
         const chip = getChip(event.target);
-        if (!(chip instanceof HTMLElement) || event.shiftKey) {
+        if (!(chip instanceof HTMLElement)) {
+            return;
+        }
+        // A Windows ContextMenu/Shift+F10 keydown opens the list first, and the browser then sends this event (with shiftKey still set for Shift+F10): swallow it before the native menu or toggle runs.
+        if (Date.now() < swallowContextMenuUntil) {
+            event.preventDefault();
+            return;
+        }
+        if (event.shiftKey) {
             return;
         }
         event.preventDefault();
-        // A long press opens the list by its own timer, and the browser then sends this event too: opening again would close it.
+        // A long press opens the list first, and the browser can send this event too: opening again would close it.
         if (!isEndOfLongPress()) {
             openReactionPeople(chip);
         }
@@ -392,12 +401,17 @@ export function bindReactionChips() {
         }
         event.preventDefault();
         event.stopPropagation();
+        swallowContextMenuUntil = Date.now() + CLICK_SWALLOW_MS;
         openReactionPeople(chip);
     }, true);
 
     document.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse') {
+            swallowContextMenuUntil = 0;
+            return;
+        }
         const chip = getChip(event.target);
-        if (!(chip instanceof HTMLElement) || event.pointerType === 'mouse') {
+        if (!(chip instanceof HTMLElement)) {
             return;
         }
         cancelPress();

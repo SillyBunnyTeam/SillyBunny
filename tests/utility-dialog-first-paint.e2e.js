@@ -19,7 +19,7 @@ test.use({ serviceWorkers: 'block' });
 const SURFACES = [
     { surface: 'recent', rows: ['Max recent chats', 'Collapsed recent chats'] },
     { surface: 'persona', rows: ['Name', 'Persona Title (optional, display only)'] },
-    { surface: 'secret', rows: ['Secret value (can be empty):', 'Label (optional):'], popups: 2 },
+    { surface: 'secret', rows: ['Secret Value (Can Be Empty)', 'Label (Optional)'], popups: 2 },
     { surface: 'web' },
     { surface: 'youtube' },
     { surface: 'image' },

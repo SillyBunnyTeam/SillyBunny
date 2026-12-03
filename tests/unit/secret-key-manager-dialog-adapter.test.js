@@ -276,6 +276,29 @@ describe('createSecretKeyManagerAdapter', () => {
         ]);
     });
 
+    test('menu labels read titles that a tooltip extension moved to data-sttt--title', () => {
+        const root = buildManagerTemplate();
+        const adapter = createSecretKeyManagerAdapter(root, { key: 'api_key_openai', name: 'OpenAI' });
+        const popup = wrapInWindowPopup(root);
+        const secret = { id: 'sec-moved', label: 'Moved', value: 'sk-...move', active: false };
+        const row = buildRowTemplate(secret);
+        for (const node of row.querySelectorAll('[title]')) {
+            node.setAttribute('data-sttt--title', `${node.getAttribute('title')} (moved)`);
+            node.removeAttribute('title');
+        }
+
+        adapter.decorateRow(row, secret);
+        root.querySelector('.secretKeyManagerList').append(row);
+        adapter.onRendered([secret]);
+        adapter.dialogOptions().onOpening(popup);
+        row.querySelector('.sb-secret-row__menu').click();
+
+        expect(menuOptions.sections.map(s => s.items.map(i => i.label))).toEqual([
+            ['Select (moved)', 'Copy (moved)', 'Copy ID (moved)', 'Rename (moved)'],
+            ['Delete (moved)'],
+        ]);
+    });
+
     test('filters rows live via header search and restores on clear, and shows empty status page with Add action', () => {
         const root = buildManagerTemplate();
         const addClicks = jest.fn();
