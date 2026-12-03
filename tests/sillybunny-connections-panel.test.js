@@ -91,7 +91,7 @@ function buildUpstreamDom() {
             </select>
             <div class="wide100p" id="profile_card_root">
                 <select id="connection_profiles" aria-describedby="sb-connection-profile-sets">
-                    <option value="">None</option>
+                    <option value="">&lt;None&gt;</option>
                     <option value="prof-1">My Profile</option>
                 </select>
                 <span id="connection_profile_spinner"></span>
@@ -434,6 +434,68 @@ describe('SillyBunny Connections panel', () => {
             expect(document.querySelector('.sb-editor-dirty')).toBeNull();
             expect(document.getElementById('sb-connections-profile-dirty-description')).toBeNull();
             expect(select.getAttribute('aria-describedby')).toBe('sb-connection-profile-sets');
+        });
+    });
+
+    describe('the empty choice of the Profile row', () => {
+        const valueOf = panel => panel.column.querySelector('.ds-profile-row .ds-select-row__value');
+
+        beforeEach(() => {
+            Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: jest.fn(() => ({ matches: false })) });
+        });
+
+        afterEach(() => {
+            closePicker({ animate: false });
+        });
+
+        test('reads None in the placeholder colour while no profile is selected, and a profile name as a value', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            const select = document.getElementById('connection_profiles');
+            expect(select.value).toBe('');
+            expect(valueOf(panel).textContent).toBe('None');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(true);
+
+            select.value = 'prof-1';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            expect(valueOf(panel).textContent).toBe('My Profile');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(false);
+
+            select.value = '';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            expect(valueOf(panel).textContent).toBe('None');
+            expect(valueOf(panel).classList.contains('is-placeholder')).toBe(true);
+        });
+
+        test('the picker lists None, and the native option keeps its own text and value', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const labels = [...document.querySelectorAll('.sb-picker__list [role="option"]')].map(option => option.textContent.trim());
+            expect(labels).toContain('None');
+            expect(labels.some(label => label.includes('<None>'))).toBe(false);
+
+            const [none] = document.getElementById('connection_profiles').options;
+            expect(none.value).toBe('');
+            expect(none.textContent).toBe('<None>');
+        });
+
+        test('the picker search finds None, and a profile name still finds the profile', async () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const search = document.querySelector('.sb-picker__search');
+            const shown = () => [...document.querySelectorAll('.sb-picker__list [role="option"]')]
+                .filter(option => !option.hidden).map(option => option.textContent.trim());
+            const type = async text => {
+                search.value = text;
+                search.dispatchEvent(new Event('input', { bubbles: true }));
+                await new Promise(resolve => setTimeout(resolve, 400));
+            };
+            await type('non');
+            expect(shown()).toEqual(['None']);
+            await type('my prof');
+            expect(shown()).toEqual(['My Profile']);
         });
     });
 

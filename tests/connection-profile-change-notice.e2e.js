@@ -863,7 +863,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await sleep(page, MARK_SETTLE_MS);
         await makeLiveChange(page, 'high', CC_B.id);
         loaded = waitForProfileLoaded(page, '<None>');
-        await pickProfileInRow(page, '<None>');
+        await pickProfileInRow(page, 'None');
         await loaded;
         await expect(dialogs).toHaveCount(0);
         await expect(page.locator('#connection_profiles')).toHaveValue('');
@@ -878,6 +878,49 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect.poll(() => selectedProfileId(page)).toBe(CC_B.id);
         await expect(dialogs).toHaveCount(0);
         await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+    });
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`the Profile row reads None in the placeholder colour while no profile is selected at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        const { trigger } = profileRowLocators(page);
+        const value = trigger.locator('.ds-select-row__value');
+        const colourOf = locator => locator.evaluate(element => getComputedStyle(element).color);
+        const placeholderColour = await page.evaluate(() => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--sb-input-placeholder)';
+            document.body.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        });
+
+        await expect(page.locator('#connection_profiles')).toHaveValue('');
+        await expect(value).toHaveText('None');
+        await expect(value).toHaveClass(/is-placeholder/);
+        expect(await colourOf(value)).toBe(placeholderColour);
+        await expect(trigger).toHaveAccessibleName('Profile None');
+        // Only the row reads None: the native option keeps upstream's text and value.
+        await expect(page.locator('#connection_profiles option[value=""]')).toHaveText('<None>');
+
+        await trigger.click();
+        const noneOption = page.locator('.sb-picker__list [role="option"]', { hasText: 'None' });
+        await expect(noneOption).toHaveText('None');
+        await page.locator('.sb-picker__search').fill('non');
+        await expect(noneOption).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        await selectProfile(page, 'CC_A');
+        await expect(value).toHaveText('CC_A');
+        await expect(value).not.toHaveClass(/is-placeholder/);
+        expect(await colourOf(value)).not.toBe(placeholderColour);
+
+        await selectProfile(page, '<None>');
+        await expect(value).toHaveText('None');
+        await expect(value).toHaveClass(/is-placeholder/);
     });
 }
 

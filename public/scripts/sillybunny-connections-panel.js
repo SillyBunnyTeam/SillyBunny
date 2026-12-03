@@ -382,6 +382,10 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             title: t`Connection Profile`,
             searchLabel: t`Search Profiles`,
             searchPlaceholder: t`Search profiles`,
+            // Upstream writes the empty choice as `<None>`. The option, its value and `/profile <None>` keep that, and only the row
+            // reads "None", dimmed like any empty choice.
+            noneLabel: t`None`,
+            mapItem: item => (item.value === '' ? { ...item, label: t`None` } : undefined),
             menuLabel: t`Profile Menu`,
             suffix: spinner ? [spinner] : [],
             // Only a pick in this row asks. `<None>` keeps the live settings, so it discards nothing, and the same profile is no switch.
