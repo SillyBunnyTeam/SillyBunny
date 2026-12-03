@@ -412,6 +412,33 @@ test.describe('a banner whose shorter figure keeps its face above the fade, or i
         });
     }
 
+    // The chin row is a measurement of the picture, so a redraw that moves her chin must fail here and not leave the banner with a wrong line.
+    test('the chin row of about-tewi is the first row under the outline of her chin, in the column of her face', async ({ page }) => {
+        await page.goto('/login.html', { waitUntil: 'domcontentloaded' });
+        const { chin, url } = getPixelArt('about-tewi');
+
+        const rows = await page.evaluate(async ({ source, last }) => {
+            const bitmap = await createImageBitmap(await (await fetch(source)).blob());
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext('2d');
+            context.drawImage(bitmap, 0, 0);
+            const FACE_COLUMN = 52;
+            const read = (row) => {
+                const [r, g, b, alpha] = context.getImageData(FACE_COLUMN, row, 1, 1).data;
+                return { row, alpha, lightness: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 };
+            };
+            return [last - 4, last - 3, last - 2, last - 1, last].map(read);
+        }, { source: url, last: chin });
+        const [skin, outlineFirst, outlineMiddle, outlineLast, under] = rows;
+
+        expect(skin.lightness, `row ${skin.row} is skin`).toBeGreaterThan(0.8);
+        for (const outline of [outlineFirst, outlineMiddle, outlineLast]) {
+            expect(outline.alpha, `row ${outline.row} of the outline is opaque`).toBe(255);
+            expect(outline.lightness, `row ${outline.row} is the dark outline of her chin`).toBeLessThan(0.3);
+        }
+        expect(under.lightness, `row ${under.row} is the first row under the outline`).toBeGreaterThan(0.5);
+    });
+
     test('Tewi is drawn again when the viewport grows to the least that holds her face, and left out again when it shrinks', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 756 });
         await openPair(page, true);
