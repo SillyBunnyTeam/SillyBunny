@@ -12,7 +12,7 @@ import {
     loadFrontendManifest,
 } from '../frontend-assets.js';
 import { serverDirectory } from '../server-directory.js';
-import { resolveStaticRequest } from './response-compression.js';
+import { hasUnsafeStaticPathSegment, resolveStaticRequest } from './response-compression.js';
 
 export function setPublicAssetHeaders(res, requestPath) {
     if (/\.(?:m?js|css)$/i.test(requestPath)) {
@@ -33,6 +33,15 @@ export function setPublicAssetHeaders(res, requestPath) {
 
 const isHashedName = filePath => HASHED_FRONTEND_ASSET_RE.test(path.basename(filePath));
 
+function resolveCanonicalPath(filePath) {
+    try {
+        const realpath = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+        return realpath(filePath);
+    } catch {
+        return null;
+    }
+}
+
 export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {}) {
     const resolvedDistRoot = path.resolve(distRoot);
     const distImmutable = express.static(distRoot, {
@@ -45,9 +54,31 @@ export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {
     });
 
     // A file with a hash in its name is sent with a one-year immutable cache header, so its bytes must match that hash.
-    // A file without a hash carries no such claim. The route and a cache in front of it both ask this, so they cannot
-    // disagree about a file.
-    const canServeImmutable = (filePath, stat) => !isHashedName(filePath) || isHashedAssetIntact(filePath, stat);
+    // A file without a hash carries no such claim, unless its canonical filesystem name (e.g. via a Windows 8.3 alias
+    // or symlink) is hashed. The route and a cache in front of it both ask this, so they cannot disagree about a file.
+    const canServeImmutable = (filePath, stat) => {
+        if (typeof filePath !== 'string' || !filePath || filePath.includes('\0') || /[\\/]$/.test(filePath)) {
+            return false;
+        }
+        const resolvedFilePath = path.resolve(filePath);
+        const relative = path.relative(resolvedDistRoot, resolvedFilePath);
+        if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+            return false;
+        }
+        if (hasUnsafeStaticPathSegment(relative)) {
+            return false;
+        }
+        if (isHashedName(resolvedFilePath)) {
+            return isHashedAssetIntact(resolvedFilePath, stat);
+        }
+
+        const canonicalPath = resolveCanonicalPath(resolvedFilePath);
+        if (canonicalPath !== null && isHashedName(canonicalPath)) {
+            return isHashedAssetIntact(canonicalPath, stat);
+        }
+
+        return true;
+    };
 
     return {
         immutableAssets: (req, res, next) => {
@@ -62,7 +93,13 @@ export function getFrontendAssetMiddleware({ distRoot = FRONTEND_DIST_ROOT } = {
             const filePath = requested.type === 'file' ? requested.filePath : null;
             if (filePath !== null && !canServeImmutable(filePath)) {
                 // A damaged hashed file is not served, and the manifest is distrusted so that the next GET / serves raw public/.
-                if (fs.existsSync(filePath)) {
+                let isRegularFile = false;
+                try {
+                    isRegularFile = fs.statSync(filePath).isFile();
+                } catch {
+                    isRegularFile = false;
+                }
+                if (isRegularFile) {
                     console.warn(`Frontend asset ${path.basename(filePath)} does not match the hash in its name; not serving it, and falling back to raw public/ assets.`);
                     distrustFrontendManifest({ distRoot });
                 }

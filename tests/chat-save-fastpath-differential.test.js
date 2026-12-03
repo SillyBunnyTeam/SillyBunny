@@ -1792,4 +1792,60 @@ describe('HTTP fast paths (/api/chats/get, /api/chats/search, /api/chats/recent)
         expect(Math.min(...getTimings)).toBeLessThan(500);
         expect(searchMs).toBeLessThan(2000);
     });
+
+    test('/api/chats/save replaces a cross-device symlink without mixing target dev and symlink ino', async () => {
+        const charDir = path.join(directories.chats, 'CrossDev');
+        fs.mkdirSync(charDir, { recursive: true });
+        const chatPath = path.join(charDir, 'linked.jsonl');
+        const initialChat = makeLargeChat(2, 'cross-dev-initial');
+        const initialRes = await postJson('/api/chats/save', {
+            avatar_url: 'CrossDev.png',
+            file_name: 'linked',
+            chat: initialChat,
+            deferBackup: true,
+        });
+        expect(initialRes.status).toBe(200);
+        const initialBody = await initialRes.json();
+        const initialSize = Number(fs.statSync(chatPath).size);
+
+        const realLstatSync = fs.lstatSync.bind(fs);
+        const realFstatSync = fs.fstatSync.bind(fs);
+        jest.spyOn(fs, 'lstatSync').mockImplementation((target, options) => {
+            const stats = realLstatSync(target, options);
+            if (path.resolve(String(target)) === path.resolve(chatPath) && Number(stats.size) === initialSize) {
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    dev: typeof stats.dev === 'bigint' ? 10n : 10,
+                    ino: typeof stats.ino === 'bigint' ? 101n : 101,
+                    isFile: () => false,
+                    isSymbolicLink: () => true,
+                });
+            }
+            return stats;
+        });
+        jest.spyOn(fs, 'fstatSync').mockImplementation((fd, options) => {
+            const stats = realFstatSync(fd, options);
+            if (Number(stats.size) === initialSize) {
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    dev: typeof stats.dev === 'bigint' ? 20n : 20,
+                    ino: typeof stats.ino === 'bigint' ? 202n : 202,
+                });
+            }
+            return stats;
+        });
+
+        const updatedChat = [
+            { ...initialChat[0], chat_metadata: { ...(initialChat[0].chat_metadata || {}), integrity: initialBody.integrity } },
+            ...initialChat.slice(1),
+            { name: 'User', is_user: true, mes: 'Appended message across symlinked device boundary' },
+        ];
+        const saveRes = await postJson('/api/chats/save', {
+            avatar_url: 'CrossDev.png',
+            file_name: 'linked',
+            chat: updatedChat,
+            deferBackup: true,
+        });
+        expect(saveRes.status).toBe(200);
+        const savedBody = await saveRes.json();
+        expect(savedBody.ok).toBe(true);
+    });
 });

@@ -1457,10 +1457,30 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
             try {
                 await withServer(mountProductionStatics(distDir, cache), async (port) => {
                     for (const output of damaged) {
+                        const encoded = browserForm(output);
                         const spellings = [
-                            ...spellingsOf(browserForm(output)),
+                            ...spellingsOf(encoded),
+                            ['a trailing dot', `${encoded}.`],
+                            ['an encoded trailing dot', `${encoded}%2e`],
+                            ['an uppercase encoded trailing dot', `${encoded}%2E`],
+                            ['an encoded trailing space', `${encoded}%20`],
+                            ['trailing dot and encoded space', `${encoded}.%20`],
+                            ['an NTFS ::$DATA stream', `${encoded}::$DATA`],
+                            ['a lowercase NTFS ::$data stream', `${encoded}::$data`],
+                            ['an encoded NTFS ::$DATA stream', `${encoded}%3a%3a$DATA`],
+                            ['a trailing backslash', `${encoded}\\`],
+                            ['a doubled trailing backslash', `${encoded}\\\\`],
+                            ['a dot segment with trailing backslash', `${encoded}/.\\`],
                             ...(output.includes('@') ? [['the at sign as %40', output.replace('@', '%40')], ['the at sign as %40 and the dot as %2e', output.replace('@', '%40').replace('.js', '%2ejs')]] : []),
-                            ...(output.includes('/') ? [['the slash as %2f', output.replace('/', '%2f')], ['the slash as %2F', output.replace('/', '%2F')], ['the slash as %5c', output.replace('/', '%5c')]] : []),
+                            ...(output.includes('/') ? [
+                                ['the slash as %2f', output.replace('/', '%2f')],
+                                ['the slash as %2F', output.replace('/', '%2F')],
+                                ['the slash as %5c', output.replace('/', '%5c')],
+                                ['the slash as a literal backslash', encoded.replace('/', '\\')],
+                                ['a trailing dot on the directory segment', encoded.replace('/', './')],
+                                ['an encoded trailing space on the directory segment', encoded.replace('/', '%20/')],
+                                ['an NTFS stream on the directory segment', encoded.replace('/', '::$INDEX_ALLOCATION/')],
+                            ] : []),
                         ];
                         for (const [label, spelling] of spellings) {
                             for (const acceptEncoding of ['gzip', undefined]) {
@@ -1656,7 +1676,7 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
                 state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x297a2d39) >>> 0;
                 return state % limit;
             };
-            const pieces = ['a', '.js', 'sub', 'b', 'deep', 'c-0123456789ab', '.', '..', '%2e', '%2E', '%2e%2e', '%61', '%2d', '-', '/', '//', 'd', 'index.html', '.d', '.h', 'x', '%00', '%zz', '%', '%c0%af', '%2f', '%5c'];
+            const pieces = ['a', '.js', 'sub', 'b', 'deep', 'c-0123456789ab', '.', '..', '%2e', '%2E', '%2e%2e', '%61', '%2d', '-', '/', '//', '\\', 'd', 'index.html', '.d', '.h', 'x', '%00', '%zz', '%', '%c0%af', '%2f', '%5c'];
             const escapeAt = (text, index) => `${text.slice(0, index)}%${text.charCodeAt(index).toString(16)}${text.slice(index + 1)}`;
             const mutations = [
                 text => escapeAt(text, 1 + random(text.length - 1)),
@@ -1693,10 +1713,22 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
                     seen[resolved.type] += 1;
                     seen.served += served === null ? 0 : 1;
 
-                    // An encoded separator is refused on purpose, where `send` would decode it.
-                    const refusedOnPurpose = /%(?:2f|5c)/i.test(requestPath);
+                    // Encoded separators, literal backslashes, and Windows NTFS alias segments are refused on purpose, where `send` would accept them.
+                    let hasNtfsAlias = false;
+                    try {
+                        const decoded = decodeURIComponent(requestPath);
+                        const normalized = path.normalize(`.${path.sep}${decoded}`);
+                        if (!decoded.includes('\0') && !/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(normalized)) {
+                            hasNtfsAlias = normalized.split(/[\\/]/).some(segment => segment && segment !== '.' && segment !== '..' && (segment.includes(':') || /[. ]$/.test(segment)));
+                        }
+                    } catch {
+                        hasNtfsAlias = false;
+                    }
+                    const refusedOnPurpose = /(?:%(?:2f|5c)|\\)/i.test(requestPath) || hasNtfsAlias;
                     let consistent = response.status < 500;
-                    if (resolved.type === 'file') {
+                    if (refusedOnPurpose) {
+                        consistent &&= resolved.type === 'refused';
+                    } else if (resolved.type === 'file') {
                         const relativePath = path.relative(root, resolved.filePath).split(path.sep).join('/');
                         const isFile = fs.existsSync(resolved.filePath) && fs.statSync(resolved.filePath).isFile();
                         consistent &&= served === (isFile ? relativePath : null);
@@ -1705,7 +1737,7 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
                     } else {
                         consistent &&= served === null;
                     }
-                    expect({ requestPath, served, resolved, consistent: consistent || refusedOnPurpose }).toEqual({ requestPath, served, resolved, consistent: true });
+                    expect({ requestPath, served, resolved, consistent }).toEqual({ requestPath, served, resolved, consistent: true });
                 }
 
                 // The generator must reach every class, and some of its requests must be served, or the loop proves nothing.

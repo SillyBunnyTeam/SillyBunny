@@ -1,6 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 pushd %~dp0
+REM SillyBunny: Node.js reads NODE_COMPILE_CACHE when a process starts, so an unchecked external value is cleared before any Node.js process runs.
+set "SILLYBUNNY_REQUESTED_COMPILE_CACHE=!NODE_COMPILE_CACHE!"
+set "NODE_COMPILE_CACHE="
 
 set "PATH=%USERPROFILE%\.bun\bin;%ProgramFiles%\nodejs;%ProgramFiles(x86)%\nodejs;%APPDATA%\npm;%LocalAppData%\Volta\bin;%USERPROFILE%\scoop\shims;%ProgramFiles%\Git\cmd;%ProgramFiles(x86)%\Git\cmd;%LocalAppData%\Programs\Git\cmd;%LocalAppData%\SillyBunny\MinGit\cmd;%PATH%"
 set "_need_git=0"
@@ -241,15 +244,16 @@ if "!_warm_boot_hit!"=="1" (
             ) else (
                 echo Installing packages via npm ^(Node.js mode^)...
             )
+            REM SillyBunny: NODE_ENV=production makes npm omit devDependencies unless --include=dev is explicit.
             if exist package-lock.json (
                 if "!_dependency_profile!"=="node-development" (
-                    call npm ci --no-audit --no-fund --loglevel=error
+                    call npm ci --no-audit --no-fund --include=dev --loglevel=error
                 ) else (
                     call npm ci --no-audit --no-fund --omit=dev --loglevel=error
                 )
             ) else (
                 if "!_dependency_profile!"=="node-development" (
-                    call npm install --no-audit --no-fund --loglevel=error
+                    call npm install --no-audit --no-fund --include=dev --loglevel=error
                 ) else (
                     call npm install --no-audit --no-fund --omit=dev --loglevel=error
                 )
@@ -325,26 +329,33 @@ if "!_bun_smol!"=="1" if "!_server_runtime!"=="node" (
     echo [SillyBunny] For Bun with --smol, use Start-Bun.bat.
 )
 
-REM SillyBunny: enable Node V8 bytecode compile cache outside git-tracked paths.
-if not defined NODE_COMPILE_CACHE set "NODE_COMPILE_CACHE=%~dp0node_modules\.cache\sillybunny-v8"
+REM SillyBunny: Windows uses only the default folder. It shares the trust of the install's own JavaScript, and the owner and ACL of another folder cannot be checked cheaply.
+REM SillyBunny: delayed expansion is off while the cache path is set so exclamation marks in paths stay literal.
+setlocal disabledelayedexpansion
+if "%_server_runtime%"=="node" (
+    set "NODE_COMPILE_CACHE=%~dp0node_modules\.cache\sillybunny-v8"
+    call :warn_ignored_compile_cache
+)
+set "SILLYBUNNY_REQUESTED_COMPILE_CACHE="
 
 :server_loop
-if "!_server_runtime!"=="node" (
+if "%_server_runtime%"=="node" (
     node --no-warnings server.js %*
-) else if "!_bun_smol!"=="1" (
+) else if "%_bun_smol%"=="1" (
     REM Bun grows the JSC heap freely while RAM looks plentiful; --smol trades
     REM throughput for much more aggressive GC on memory-constrained hosts.
     bun --smol server.js %*
 ) else (
     bun server.js %*
 )
-set "_server_exit=!errorlevel!"
-if "!_server_exit!"=="75" (
+set "_server_exit=%errorlevel%"
+if "%_server_exit%"=="75" (
     echo.
     echo [SillyBunny] Restarting server...
     set SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH=1
     goto server_loop
 )
+endlocal
 
 :end
 pause
@@ -426,4 +437,13 @@ for %%P in ("package.json" "package-lock.json" "bun.lock" "default\config.yaml" 
     )
 )
 set "_boot_stamp=v1;!_dependency_profile!;!NODE_ENV!;!_head_state!!_files_state!"
+exit /b 0
+
+:warn_ignored_compile_cache
+REM Delayed expansion keeps quotes, ampersands, carets and percent signs in the captured value literal.
+setlocal enabledelayedexpansion
+if defined SILLYBUNNY_REQUESTED_COMPILE_CACHE if /i not "!SILLYBUNNY_REQUESTED_COMPILE_CACHE!"=="!NODE_COMPILE_CACHE!" (
+    echo [SillyBunny] Ignoring NODE_COMPILE_CACHE: on Windows only the default compile cache folder is used.
+)
+endlocal
 exit /b 0
