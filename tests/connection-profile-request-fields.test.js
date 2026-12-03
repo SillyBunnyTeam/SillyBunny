@@ -409,6 +409,33 @@ test('Pollinations profiles pass only their endpoint and honor a caller endpoint
     }
 });
 
+test('LinkAPI profiles pass their region endpoint and honor a caller endpoint override', async () => {
+    const profile = { id: 'linkapi-profile', mode: 'cc', api: 'linkapi', model: '[SP]claude-sonnet-4-5', 'api-url': 'us', 'secret-id': 'linkapi-sec-2' };
+    const processRequest = jest.fn(async payload => payload);
+    const originalContext = global.SillyTavern;
+    global.SillyTavern = {
+        getContext: () => ({
+            extensionSettings: { disabledExtensions: [], connectionManager: { profiles: [profile] } },
+            ChatCompletionService: { processRequest },
+            CONNECT_API_MAP: { linkapi: { selected: 'openai', source: 'linkapi' } },
+        }),
+    };
+
+    try {
+        const result = await ConnectionManagerRequestService.sendRequest(profile.id, 'Hello', 100);
+        expect(result.chat_completion_source).toBe('linkapi');
+        expect(result.model).toBe('[SP]claude-sonnet-4-5');
+        expect(result.secret_id).toBe('linkapi-sec-2');
+        expect(result.linkapi_endpoint).toBe('us');
+        expect(result).not.toHaveProperty('custom_url');
+        const overridden = await ConnectionManagerRequestService.sendRequest(profile.id, 'Hello', 100, {}, { linkapi_endpoint: 'hk' });
+        expect(overridden.linkapi_endpoint).toBe('hk');
+        expect(profile['api-url']).toBe('us');
+    } finally {
+        global.SillyTavern = originalContext;
+    }
+});
+
 test('KoboldCpp Chat Completion profiles send their URL and honor a caller URL override', async () => {
     const profile = { id: 'koboldcpp-profile', mode: 'cc', api: 'koboldcpp-chat', model: '', 'api-url': 'http://127.0.0.1:5001' };
     const processRequest = jest.fn(async payload => payload);

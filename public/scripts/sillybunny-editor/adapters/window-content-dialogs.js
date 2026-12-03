@@ -3,6 +3,7 @@ import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { createEntryRow, createPrefGroup, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
+import { getActionLabel } from '../tooltip-text.js';
 
 // The admin user rows are shared entity rows. This sheet is a panel sheet, which the idle activation skips, so the Admin Panel has to request it itself.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
@@ -135,7 +136,7 @@ function adaptNewUserForm(root) {
 
 function menuAction(button) {
     return {
-        label: button.title,
+        label: getActionLabel(button),
         icon: button.querySelector('i'),
         danger: button.classList.contains('warning'),
         onSelect: () => button.click(),

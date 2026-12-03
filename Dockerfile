@@ -1,7 +1,41 @@
+# SillyBunny: multi-stage build installs devDependencies (including terser) only in the builder stage so the final runtime image stays production-only.
+ARG APP_HOME=/home/bun/app
+
+FROM oven/bun:1.4.4-alpine AS builder
+
+ARG APP_HOME
+
+# Node.js runs Webpack and Terser asset builds; gcompat covers glibc-linked helpers.
+RUN apk add --no-cache gcompat nodejs
+
+WORKDIR ${APP_HOME}
+RUN chown bun:bun ${APP_HOME}
+
+# SillyBunny: copy manifests before app source so code edits reuse the cached layer, and omit --production so devDependencies (terser) install here.
+COPY --chown=bun:bun package.json bun.lock .npmrc ./
+
+RUN \
+  echo "*** Install Bun build packages ***" && \
+  bun install --frozen-lockfile
+
+COPY --chown=bun:bun . ./
+
+# SillyBunny: pre-compile Node-minified public libraries (falling back to docker/build-lib.js) and hashed dist/frontend assets; require terser so a missing package triggers the fallback instead of shipping unminified JS.
+# A failed frontend build does not fail the image: dist/frontend is removed so that the server serves public/, and one line names the exit code.
+RUN \
+  echo "*** Build prebuilt lib.js and dist/frontend assets ***" && \
+  if [ -f "./scripts/build-prebuilt-lib.js" ]; then node "./scripts/build-prebuilt-lib.js"; else bun "./docker/build-lib.js"; fi && \
+  if [ -f "./scripts/build-frontend-assets.js" ]; then \
+    node "./scripts/build-frontend-assets.js" --require-terser || { rc=$?; rm -rf dist/frontend; echo "*** Frontend asset build (node ./scripts/build-frontend-assets.js --require-terser) failed with exit code ${rc}; dist/frontend was removed and the server will serve public/. ***"; }; \
+  fi && \
+  mkdir -p dist && \
+  chown -R bun:bun dist
+
 FROM oven/bun:1.4.4-alpine
 
 # Arguments
-ARG APP_HOME=/home/bun/app
+# SillyBunny: inherits default from the global ARG APP_HOME above.
+ARG APP_HOME
 
 # Install system dependencies
 # "Don't rely on the base image for tools; if you call it, you install it." ;)
@@ -26,6 +60,9 @@ RUN \
 # Bundle app source and set ownership
 COPY --chown=bun:bun . ./
 
+# SillyBunny: copy prebuilt lib.js and minified dist/frontend assets from the builder stage without shipping devDependencies.
+COPY --from=builder --chown=bun:bun ${APP_HOME}/dist ./dist
+
 # Create config directory and link config.yaml. Added hardcoded dirs(constants.js?)
 # that must be present for Non-Root Mode and volumeless docker runs.
 RUN \
@@ -33,17 +70,6 @@ RUN \
   mkdir -p config data plugins public/scripts/extensions/third-party backups && \
   chown -R bun:bun config data plugins public/scripts/extensions/third-party backups && \
   ln -s "./config/config.yaml" "config.yaml"
-
-# SillyBunny: pre-compile Node-minified public libraries (falling back to docker/build-lib.js) and hashed dist/frontend assets when available.
-# A failed frontend build does not fail the image: dist/frontend is removed so that the server serves public/, and one line names the exit code.
-RUN \
-  echo "*** Build prebuilt lib.js and dist/frontend assets ***" && \
-  if [ -f "./scripts/build-prebuilt-lib.js" ]; then node "./scripts/build-prebuilt-lib.js"; else bun "./docker/build-lib.js"; fi && \
-  if [ -f "./scripts/build-frontend-assets.js" ]; then \
-    node "./scripts/build-frontend-assets.js" || { rc=$?; rm -rf dist/frontend; echo "*** Frontend asset build (node ./scripts/build-frontend-assets.js) failed with exit code ${rc}; dist/frontend was removed and the server will serve public/. ***"; }; \
-  fi && \
-  mkdir -p dist && \
-  chown -R bun:bun dist
 
 # Set the entrypoint script and cleanup
 RUN \

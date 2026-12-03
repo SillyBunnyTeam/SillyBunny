@@ -14,7 +14,7 @@ import { imageSize } from 'image-size';
 
 import { setConfigFilePath } from '../src/util.js';
 import { Jimp, JimpMime } from '../src/jimp.js';
-import { safeCover } from '../src/jimp-safe.js';
+import { MAX_SAFE_COVER_DIMENSION, MAX_SAFE_COVER_PIXELS, safeCover } from '../src/jimp-safe.js';
 import {
     ANDROID_SQLITE_MMAP_SIZE,
     CharacterIndex,
@@ -563,6 +563,188 @@ describe('2. Image & Thumbnail Pipeline Modernization', () => {
         expect(thumbnailSize.width).toBeLessThanOrEqual(300);
         expect(thumbnailSize.height).toBeLessThanOrEqual(300);
         expect(thumbnailSize.width / thumbnailSize.height).toBeCloseTo(boxWidth / boxHeight, 1);
+    });
+
+    test('safeCover bounds extreme aspect-ratio intermediate resizes and rejects oversized or invalid targets', () => {
+        expect(MAX_SAFE_COVER_DIMENSION).toBe(8192);
+        expect(MAX_SAFE_COVER_PIXELS).toBe(33_554_432);
+
+        const guardResize = (img) => {
+            const origResize = img.resize.bind(img);
+            const calls = [];
+            jest.spyOn(img, 'resize').mockImplementation((options) => {
+                calls.push({ w: options.w, h: options.h });
+                if (
+                    options.w > MAX_SAFE_COVER_DIMENSION
+                    || options.h > MAX_SAFE_COVER_DIMENSION
+                    || options.w * options.h > MAX_SAFE_COVER_PIXELS
+                ) {
+                    throw new Error(`Unbounded intermediate resize attempted: ${options.w}x${options.h}`);
+                }
+                return origResize(options);
+            });
+            return calls;
+        };
+
+        const tallStrip = new Jimp({ width: 1, height: 10_000, color: 0x336699ff });
+        const tallCalls = guardResize(tallStrip);
+        safeCover(tallStrip, { w: 512, h: 768 });
+        expect(tallStrip.bitmap.width).toBe(512);
+        expect(tallStrip.bitmap.height).toBe(768);
+        expect(tallCalls.length).toBeGreaterThan(0);
+
+        const wideStrip = new Jimp({ width: 10_000, height: 1, color: 0x336699ff });
+        const wideCalls = guardResize(wideStrip);
+        safeCover(wideStrip, { w: 512, h: 768 });
+        expect(wideStrip.bitmap.width).toBe(512);
+        expect(wideStrip.bitmap.height).toBe(768);
+        expect(wideCalls.length).toBeGreaterThan(0);
+
+        // When pre-crop ceil rounding would still push the intermediate bitmap past 8192px, fall back directly to target size.
+        const syntheticCalls = [];
+        const syntheticImage = {
+            bitmap: {
+                width: 1,
+                height: 10_000,
+                data: Buffer.alloc(1 * 10_000 * 4),
+            },
+            resize(options) {
+                syntheticCalls.push({ w: options.w, h: options.h });
+                this.bitmap.width = options.w;
+                this.bitmap.height = options.h;
+                this.bitmap.data = Buffer.alloc(4);
+                return this;
+            },
+        };
+        safeCover(syntheticImage, { w: 4500, h: 7000 });
+        expect(syntheticCalls).toEqual([{ w: 4500, h: 7000 }]);
+        expect(syntheticImage.bitmap.width).toBe(4500);
+        expect(syntheticImage.bitmap.height).toBe(7000);
+
+        const sample = new Jimp({ width: 16, height: 16, color: 0x336699ff });
+        for (const bad of [
+            { w: MAX_SAFE_COVER_DIMENSION + 1, h: 100 },
+            { w: 100, h: MAX_SAFE_COVER_DIMENSION + 1 },
+            { w: MAX_SAFE_COVER_DIMENSION, h: MAX_SAFE_COVER_DIMENSION },
+            { w: 6000, h: 6000 },
+            { w: 0, h: 512 },
+            { w: -10, h: 512 },
+            { w: Number.NaN, h: 512 },
+            { w: Number.POSITIVE_INFINITY, h: 512 },
+        ]) {
+            expect(() => safeCover(sample, bad)).toThrow(RangeError);
+        }
+    });
+
+    test('safeCover caps a target only when it enlarges the source', () => {
+        // A tall source above the side cap: a target equal to the source is a no-op and one inside it only crops.
+        const tallSource = new Jimp({ width: 2, height: 9000, color: 0x336699ff });
+        const sourceBitmap = tallSource.bitmap.data;
+        safeCover(tallSource, { w: 2, h: 9000 });
+        expect(tallSource.bitmap.width).toBe(2);
+        expect(tallSource.bitmap.height).toBe(9000);
+        expect(tallSource.bitmap.data).toBe(sourceBitmap);
+
+        const insideSource = new Jimp({ width: 2, height: 9000, color: 0x336699ff });
+        safeCover(insideSource, { w: 2, h: 8500 });
+        expect(insideSource.bitmap.width).toBe(2);
+        expect(insideSource.bitmap.height).toBe(8500);
+
+        // Enlarging past the cap still throws, whatever the source size.
+        const tallEnlarged = new Jimp({ width: 2, height: 9000, color: 0x336699ff });
+        expect(() => safeCover(tallEnlarged, { w: 2, h: 9001 })).toThrow(RangeError);
+        expect(() => safeCover(tallEnlarged, { w: MAX_SAFE_COVER_DIMENSION + 1, h: 100 })).toThrow(RangeError);
+    });
+
+    test('applyAvatarCropResize clamps unresized output to cropped bitmap and rejects out-of-bounds crop payloads', async () => {
+        const { applyAvatarCropResize } = await import('../src/endpoints/characters.js');
+        const tinyPng = createMinimalPng(16, 16);
+
+        for (const badCrop of [
+            { x: 0, y: 0, width: 0, height: 16, want_resize: false },
+            { x: 0, y: 0, width: -1, height: 16, want_resize: false },
+            { x: 0, y: 0, width: Number.NaN, height: 16, want_resize: false },
+            { x: Number.POSITIVE_INFINITY, y: 0, width: 16, height: 16, want_resize: false },
+        ]) {
+            await expect(applyAvatarCropResize(await Jimp.read(tinyPng), badCrop)).rejects.toThrow(RangeError);
+        }
+
+        // Crop dimensions larger than the source bitmap must clamp to the cropped bitmap, not enlarge.
+        const clampedOutput = await applyAvatarCropResize(await Jimp.read(tinyPng), {
+            x: 0,
+            y: 0,
+            width: 5000,
+            height: 5000,
+            want_resize: false,
+        });
+        expect(imageSize(clampedOutput)).toMatchObject({ width: 16, height: 16 });
+
+        // A crop far larger than the source clamps to the source and is not refused by a size cap.
+        const hugeCropOutput = await applyAvatarCropResize(await Jimp.read(tinyPng), {
+            x: 0,
+            y: 0,
+            width: 100_000,
+            height: 100_000,
+            want_resize: false,
+        });
+        expect(imageSize(hugeCropOutput)).toMatchObject({ width: 16, height: 16 });
+
+        // 1px Cropper.js rounding overshoot clamps cleanly to the source dimensions when want_resize is false.
+        const roundingPng = createMinimalPng(300, 200);
+        const roundedOutput = await applyAvatarCropResize(await Jimp.read(roundingPng), {
+            x: 0,
+            y: 0,
+            width: 301,
+            height: 201,
+            want_resize: false,
+        });
+        expect(imageSize(roundedOutput)).toMatchObject({ width: 300, height: 200 });
+
+        // Explicit null crop must not throw a TypeError.
+        const nullCropOutput = await applyAvatarCropResize(await Jimp.read(tinyPng), null);
+        expect(imageSize(nullCropOutput)).toMatchObject({ width: 16, height: 16 });
+
+        // Extreme aspect-ratio image with want_resize: true succeeds at 512x768 without unbounded intermediate allocation.
+        const stripPng = createMinimalPng(1, 5000);
+        const resizedStrip = await applyAvatarCropResize(await Jimp.read(stripPng), {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 5000,
+            want_resize: true,
+        });
+        expect(imageSize(resizedStrip)).toMatchObject({ width: 512, height: 768 });
+    });
+
+    test('applyAvatarCropResize accepts sources and crops taller than the cover cap when nothing is enlarged', async () => {
+        const { applyAvatarCropResize } = await import('../src/endpoints/characters.js');
+        const tallPng = createMinimalPng(2, 9000);
+
+        const noCrop = await applyAvatarCropResize(await Jimp.read(tallPng), undefined);
+        expect(imageSize(noCrop)).toMatchObject({ width: 2, height: 9000 });
+
+        const unresizedCrop = await applyAvatarCropResize(await Jimp.read(tallPng), {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 8500,
+            want_resize: false,
+        });
+        expect(imageSize(unresizedCrop)).toMatchObject({ width: 2, height: 8500 });
+
+        const resizedCrop = await applyAvatarCropResize(await Jimp.read(tallPng), {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 9000,
+            want_resize: true,
+        });
+        expect(imageSize(resizedCrop)).toMatchObject({ width: 512, height: 768 });
+    });
+
+    test('safeCover still refuses an enlargement above the cap on a source that is itself tall', () => {
+        const tallSource = new Jimp({ width: 2, height: 9000, color: 0x336699ff });
+        expect(() => safeCover(tallSource, { w: 4, h: 9500 })).toThrow(RangeError);
     });
 
     test('stripped Jimp keeps resize + WebP MIME and drops unused plugins', () => {

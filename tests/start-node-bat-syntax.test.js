@@ -594,7 +594,7 @@ describeWin32('Start-Node.bat runtime execution under cmd.exe (#672)', () => {
         expect(result.status).toBe(0);
         expect(result.stderr).not.toMatch(/was unexpected at this time/i);
         expect(result.stdout).toContain('Installing packages via npm including development tooling (Node.js mode)...');
-        expect(result.stdout).toContain('STUB_NPM ci --no-audit --no-fund --loglevel=error');
+        expect(result.stdout).toContain('STUB_NPM ci --no-audit --no-fund --include=dev --loglevel=error');
         expect(result.stdout).toContain('STUB_SERVER_INIT');
         expect(result.stdout).toContain('STUB_SERVER_LAUNCHED');
         expect(result.bootStamp).toMatch(/^v1;node-development;production;/);

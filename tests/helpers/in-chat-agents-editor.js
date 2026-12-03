@@ -182,14 +182,19 @@ export async function openEditorAgents(page, baseURL, width, { seed = true } = {
         width,
         height: 1000,
     });
-    // Deny by default before the first navigation, including reloads and model calls.
+    // Split non-origin blocking and API write stubbing so same-origin static assets bypass Playwright route IPC during boot and reloads.
+    const escapedOrigin = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     await page.context().route(
-        '**/*',
+        new RegExp(`^(?!${escapedOrigin}(?:/|$))`),
+        route => route.abort(),
+    );
+    await page.context().route(
+        '**/api/**',
         async route => {
             const request = route.request();
             const url = new URL(request.url());
             if (url.origin !== origin) return route.abort();
-            if (!url.pathname.startsWith('/api/') || request.method() === 'GET') return route.continue();
+            if (request.method() === 'GET') return route.continue();
             if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
             if (/^\/api\/chats\/(?:group\/)?get$/.test(url.pathname) && request.postDataJSON()?.allow_create !== true) {
                 return route.continue();

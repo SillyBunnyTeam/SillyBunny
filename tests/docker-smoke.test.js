@@ -1094,6 +1094,18 @@ describe('Dockerfile command inventory alignment', () => {
         expect(packages.has('echo')).toBe(false);
     });
 
+    test('parseDockerfileApkPackages counts only the packages of the last stage', () => {
+        const sample = [
+            'FROM oven/bun:1.4.4-alpine AS builder',
+            'RUN apk add --no-cache gcompat nodejs git',
+            'FROM oven/bun:1.4.4-alpine',
+            'RUN apk add --no-cache tini',
+        ].join('\n');
+        const packages = parseDockerfileApkPackages(sample);
+        expect([...packages]).toEqual(['tini']);
+        expect(findMissingDockerfilePackages(sample).map(item => item.command)).toEqual(expect.arrayContaining(['node', 'git']));
+    });
+
     test('findMissingDockerfilePackages flags removed packages', () => {
         const stripped = 'FROM oven/bun:1.4.4-alpine\nRUN apk add --no-cache tini git\n';
         const missing = findMissingDockerfilePackages(stripped);

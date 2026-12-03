@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
+import { matchesAssetPath, normalizeAssetPathname } from './helpers/frontend-asset-url.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -43,22 +44,23 @@ function recordScriptRequests(page) {
 }
 
 /**
- * Groups URLs by path and keeps the paths that load under more than one query string.
+ * Groups URLs by logical asset path and keeps any module that loaded under more than one URL
+ * (such as differing query strings or both raw and hashed `/frontend-assets/` spellings).
  * @param {string[]} urls Paths with their query strings
- * @returns {{ path: string, queries: string[] }[]}
+ * @returns {{ path: string, urls: string[] }[]}
  */
 function findPathsLoadedTwice(urls) {
-    const queriesByPath = new Map();
+    const variantsByPath = new Map();
     for (const url of urls) {
-        const [pathname, query = ''] = url.split('?');
-        if (!queriesByPath.has(pathname)) {
-            queriesByPath.set(pathname, new Set());
+        const logicalPath = normalizeAssetPathname(url);
+        if (!variantsByPath.has(logicalPath)) {
+            variantsByPath.set(logicalPath, new Set());
         }
-        queriesByPath.get(pathname).add(query);
+        variantsByPath.get(logicalPath).add(url);
     }
-    return [...queriesByPath]
-        .filter(([, queries]) => queries.size > 1)
-        .map(([pathname, queries]) => ({ path: pathname, queries: [...queries] }));
+    return [...variantsByPath]
+        .filter(([, variants]) => variants.size > 1)
+        .map(([logicalPath, variants]) => ({ path: logicalPath, urls: [...variants] }));
 }
 
 test('a TTS provider setting is saved by the one tts/index.js module @smoke', async ({ page }) => {
@@ -95,7 +97,7 @@ test('a TTS provider setting is saved by the one tts/index.js module @smoke', as
     const saved = (await saveRequest).postDataJSON();
     expect(saved.extension_settings.tts[PROVIDER].model).toBe(MODEL);
 
-    expect(requested.filter(url => url.split('?')[0] === '/scripts/extensions/tts/index.js')).toHaveLength(1);
+    expect(requested.filter(url => matchesAssetPath(url, '/scripts/extensions/tts/index.js'))).toHaveLength(1);
 });
 
 test('no bundled extension module loads under two URLs', async ({ page }) => {
@@ -138,7 +140,11 @@ test('no bundled extension module loads under two URLs', async ({ page }) => {
         .filter(url => url.origin === location.origin && /\.m?js$/.test(url.pathname))
         .map(url => url.pathname + url.search));
 
-    const extensionUrls = list => list.filter(url => url.startsWith('/scripts/extensions/'));
-    expect(findPathsLoadedTwice(extensionUrls(requested))).toEqual([]);
-    expect(findPathsLoadedTwice(extensionUrls(resources))).toEqual([]);
+    const extensionUrls = list => list.filter(url => normalizeAssetPathname(url).startsWith('/scripts/extensions/'));
+    const requestedExtensions = extensionUrls(requested);
+    const resourceExtensions = extensionUrls(resources);
+    expect(requestedExtensions.length).toBeGreaterThan(0);
+    expect(resourceExtensions.length).toBeGreaterThan(0);
+    expect(findPathsLoadedTwice(requestedExtensions)).toEqual([]);
+    expect(findPathsLoadedTwice(resourceExtensions)).toEqual([]);
 });

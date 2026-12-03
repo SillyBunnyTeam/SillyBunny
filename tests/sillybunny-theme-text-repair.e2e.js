@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
+import { assetRouteRegex, matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -67,7 +68,7 @@ async function captureSettingsSaves(page) {
     return saves;
 }
 
-const REVISIONS_MODULE = '**/scripts/sillybunny-theme-revisions.js*';
+const REVISIONS_MODULE = assetRouteRegex('/scripts/sillybunny-theme-revisions.js');
 
 /** Boots as the stubbed user. `moduleRequests` lists every request for the repair module, and `blockModule` makes them fail. */
 async function boot(page, stub, { blockModule = false } = {}) {
@@ -75,7 +76,7 @@ async function boot(page, stub, { blockModule = false } = {}) {
     const saves = await captureSettingsSaves(page);
     const moduleRequests = [];
     page.on('request', (request) => {
-        if (request.url().includes('/sillybunny-theme-revisions.js')) {
+        if (matchesAssetPath(request.url(), '/scripts/sillybunny-theme-revisions.js')) {
             moduleRequests.push(request.url());
         }
     });
