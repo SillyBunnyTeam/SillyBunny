@@ -127,12 +127,13 @@ export function isFigureShown({ rows, chinLine = null, panelHeight }) {
  * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A shorter figure
  * that has a chin row keeps its face above the fade: the fade starts under the lowest chin that is shown, and a figure
  * whose chin is too low for that is not shown (`isFigureShown`). A figure that has no chin row is shown when it has rows.
- * The head and the shoulders are the top rows, so they stay.
- * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number }} input
+ * The head and the shoulders are the top rows, so they stay. `hidden` lists figures that are left out whatever their rows,
+ * such as a figure that the width fit has left out; they start no fade.
+ * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number, hidden?: number[] }} input
  * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[], fade: number } | null} `fade` is the
  *   share of the panel at which the fade starts. Null when even step 1 shows fewer rows.
  */
-export function planBanner({ ids, scale, viewportHeight }) {
+export function planBanner({ ids, scale, viewportHeight, hidden = [] }) {
     const arts = ids.map(getPixelArt);
     const heights = arts.map(art => art.height);
     const tallest = Math.max(...heights);
@@ -148,7 +149,7 @@ export function planBanner({ ids, scale, viewportHeight }) {
                 const chinLine = art.height < tallest && art.chin !== undefined
                     ? PANEL_PADDING + (tallest - art.height + art.chin) * rowSize
                     : null;
-                const isShown = isFigureShown({ rows: rows[index], chinLine, panelHeight });
+                const isShown = !hidden.includes(index) && isFigureShown({ rows: rows[index], chinLine, panelHeight });
                 if (isShown && chinLine !== null) {
                     fade = Math.max(fade, chinLine / panelHeight);
                 }
@@ -221,9 +222,10 @@ function readHostMetrics(host) {
  * The width of the host between its paddings, as it would be without a panel. A panel adds to the start padding, so
  * the end padding stands for the start padding that a panel would replace: every host pads both sides alike.
  * @param {HTMLElement} host
+ * @param {number} [inset] The end padding of the host, when the caller has read it already.
  */
-function contentWidthOf(host) {
-    return host.clientWidth - 2 * readHostMetrics(host).inset;
+function contentWidthOf(host, inset = readHostMetrics(host).inset) {
+    return host.clientWidth - 2 * inset;
 }
 
 /**
@@ -445,10 +447,13 @@ function fitBanner(ids, scale, availableWidth) {
 }
 
 /**
- * The banner of a panel: the width fit of the figures that are drawn, and the rows of all of them. A figure that has no
- * rows leaves the width, and the figures that remain may then fit a larger step, which cuts the rows the group may show,
- * so the choice is worked out again until it stops changing. A larger step only lowers the rows, so a figure that was left
- * out stays out and the work ends after at most one pass for each figure.
+ * The banner of a panel: the width fit of the figures that are drawn, and the rows of all of them. A figure that is left
+ * out leaves the width, and the figures that remain may then fit a larger step, which changes the rows the group may show,
+ * so the choice is worked out again. The passes are bounded, not monotone: a larger step lowers the rows, which can only
+ * leave more figures out of the rows test, but the chin test depends on the size of a row as well, and a figure that
+ * the rows test left out can pass it again. So a figure that the width fit has left out stays out of the later plans
+ * (`hidden`), and the plan that is returned always fits the width that was fitted to it, however many figures there are.
+ * The work ends after at most one pass for each figure.
  * @param {string[]} ids
  * @param {{ step: number, ratio: number }} fixed
  * @param {number} contentWidth The width that the banner has.
@@ -460,12 +465,12 @@ function planBannerFor(ids, fixed, contentWidth, viewportHeight) {
     let banner = planBanner({ ids, scale: widthFit, viewportHeight });
     for (let pass = 0; banner && pass < ids.length; pass++) {
         const next = new Set(banner.shown.flatMap((isShown, index) => (isShown ? [] : [index])));
-        if (next.size === leftOut.size && [...next].every(index => leftOut.has(index))) {
+        if (next.size === leftOut.size) {
             break;
         }
         leftOut = next;
         widthFit = fitBanner(ids.filter((_, index) => !leftOut.has(index)), fixed, contentWidth);
-        banner = planBanner({ ids, scale: widthFit, viewportHeight });
+        banner = planBanner({ ids, scale: widthFit, viewportHeight, hidden: [...leftOut] });
     }
     return { widthFit, banner };
 }
@@ -536,19 +541,20 @@ function measurePanel(controller) {
     const fixed = readFixedScale();
     const size = measureArtPanel(controller.ids, fixed);
     const metrics = readHostMetrics(host);
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    // A panel that asks for the banner has no widening and no choice to make, so it reads nothing else from the window.
+    // A panel that asks for the banner has no widening and no choice to make, so it reads nothing else from the window
+    // than the height of the viewport.
     if (controller.placement === 'banner') {
-        const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host), viewport.height);
+        const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host, metrics.inset), window.innerHeight);
         return banner
             ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside: null }
             : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside: null };
     }
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
     const surface = /** @type {HTMLElement | null} */ (host.closest('.sb-dialog'));
     const minContentWidth = MIN_CONTENT_WIDTH * readTextScale();
     // A window widens to hold the panel, and never narrows again while it is open, so moving between pages does not make it jump.
     const asideBefore = surface ? readDialogAside(surface) : 0;
-    const contentBefore = contentWidthOf(host);
+    const contentBefore = contentWidthOf(host, metrics.inset);
     const availableHeight = availableHeightOf(host, surface, viewport.height);
     // The window grows no further than the width of the screen. A window that a style rule limits sooner shows it as a
     // small gain, which `planWidening` takes back.

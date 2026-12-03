@@ -2,7 +2,8 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for the art layout. */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import {
     ART_GAP,
@@ -214,6 +215,34 @@ describe('maxBannerRows and planBanner', () => {
             expect(shown).toBe(CHIN_LINE <= CHIN_SHARE_LIMIT * (PANEL_PADDING + rows));
         });
 
+        // Tewi is drawn from the least viewport height whose banner holds her face, which depends on the size of a row in CSS
+        // pixels (`step / ratio`) and not on the step alone. The thresholds were worked out by writing the rule out by hand.
+        test.each([
+            ['1x', 1, 1, 757],
+            ['1.25x', 1, 1.25, 614],
+            ['1.5x, at step 2', 2, 1.5, 992],
+            ['1.75x, at step 2', 2, 1.75, 856],
+            ['2x', 2, 2, 757],
+            ['3x', 3, 3, 757],
+        ])('on a %s screen Tewi is drawn from %spx of viewport height up, and the fade then starts under her chin', (_name, step, ratio, threshold) => {
+            const at = height => planBanner({ ids: pair, scale: { step, ratio }, viewportHeight: height });
+            const row = step / ratio;
+
+            expect(at(threshold - 1).shown).toEqual([true, false]);
+            expect(at(threshold - 1).fade).toBe(BANNER_FADE_START);
+            expect(at(threshold).shown).toEqual([true, true]);
+            const { rows } = at(threshold);
+            expect(at(threshold).fade).toBeCloseTo((PANEL_PADDING + (95 + 74) * row) / (PANEL_PADDING + rows[0] * row), 10);
+            expect(at(threshold).fade).toBeLessThanOrEqual(CHIN_SHARE_LIMIT + 1e-9);
+        });
+
+        test('leaves out a figure that the width fit has left out, and then starts no fade for it', () => {
+            const result = planBanner({ ids: pair, scale: { step: 1, ratio: 1 }, viewportHeight: 2000, hidden: [1] });
+
+            expect(result.shown).toEqual([true, false]);
+            expect(result.fade).toBe(BANNER_FADE_START);
+        });
+
         test('starts the fade just under the shown chin, and keeps the usual start where the figure is left out', () => {
             expect(BANNER_FADE_START).toBe(0.58);
             expect(plan(pair, 844).fade).toBeCloseTo(CHIN_LINE / (PANEL_PADDING + 241), 10);
@@ -299,6 +328,36 @@ describe('the stylesheet of a banner', () => {
 
     test('leaves out a figure that has the attribute of a figure with no place', () => {
         expect(rule('.sbArtFigure[data-sb-art-hidden]')).toMatch(/display:\s*none/);
+    });
+});
+
+describe('the panels that have more than one figure', () => {
+    const sources = (dir => {
+        const found = [];
+        const walk = (current) => {
+            for (const entry of readdirSync(current, { withFileTypes: true })) {
+                if (entry.isDirectory()) walk(`${current}/${entry.name}`);
+                else if (entry.name.endsWith('.js')) found.push(readFileSync(`${current}/${entry.name}`, 'utf8'));
+            }
+        };
+        walk(dir);
+        return found;
+    })(fileURLToPath(new URL('../../public/scripts', import.meta.url)));
+
+    test('every shorter figure of a panel of several figures has a chin row, because the banner keeps its face above the fade', () => {
+        const groups = sources.flatMap(text => [...text.matchAll(/createArtPanel\(\[([^\]]*)\]/g)].map(match => [...match[1].matchAll(/'([^']+)'/g)].map(id => id[1])));
+        const several = groups.filter(ids => ids.length > 1);
+
+        // The panels of several figures that the scripts make.
+        expect(several).toEqual([['about-reisen', 'about-tewi']]);
+        for (const ids of several) {
+            const arts = ids.map(id => getPixelArt(id));
+            const tallest = Math.max(...arts.map(art => art.height));
+            for (const art of arts.filter(each => each.height < tallest)) {
+                // A figure that is shorter than the tallest of its panel.
+                expect(art.chin).toBeGreaterThan(0);
+            }
+        }
     });
 });
 
@@ -426,7 +485,7 @@ describe('createArtPanel', () => {
         test('is left out of the width that the banner has to fit, so the figure that remains keeps the fixed step', () => {
             window.innerHeight = 350;
             // The pair is 180 + 8 + 122 = 310 art pixels wide, and Reisen alone is 180. In 305px the pair would have to shrink by 1.7%,
-            // which gives the banner 94 rows, one short of Tewi's first row, so she is left out and Reisen is at the fixed step.
+            // which gives the banner 94 rows, two short of the 96 that give Tewi her first row, so she is left out and Reisen is at the fixed step.
             const host = hostOfWidth(305);
             const { panel } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
             host.append(panel);
@@ -435,6 +494,19 @@ describe('createArtPanel', () => {
             expect(panel.dataset.sbArtMode).toBe('banner');
             expect(panel.dataset.sbArtFit).toBe('fixed');
             expect(figuresOf(panel)[0].style.width).toBe('180px');
+        });
+
+        test('is left out of the width for every figure that has no room, so three figures never overflow', () => {
+            window.innerHeight = 350;
+            // Reisen is 180 art pixels wide and each Tewi 122, so the three are 180 + 122 + 122 + 16 = 440 wide, and the host has 305.
+            const host = hostOfWidth(305);
+            const { panel } = createArtPanel(['about-reisen', 'about-tewi', 'about-tewi'], { placement: 'banner' });
+            host.append(panel);
+            document.body.append(host);
+
+            expect(figuresOf(panel).map(figure => figure.hasAttribute('data-sb-art-hidden'))).toEqual([false, true, true]);
+            const drawnWidth = figuresOf(panel).filter(figure => !figure.hasAttribute('data-sb-art-hidden')).reduce((sum, figure) => sum + Number.parseFloat(figure.style.width), 0);
+            expect(drawnWidth).toBeLessThanOrEqual(305);
         });
 
         test('is counted again when it has rows, and the pair then has to fit', () => {
