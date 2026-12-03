@@ -32,6 +32,8 @@ export async function readFigures(page, { scope = 'body', figureSelector = '.sbA
                 mode: mask?.dataset.sbArtMode ?? 'panel',
                 panelHeight: mask?.getBoundingClientRect().height ?? box.height,
                 panelTop: mask?.getBoundingClientRect().top ?? box.top,
+                // Where the fade of a banner starts, as a share of the panel: the panel sets it to keep a face clear, and the stylesheet falls back to 58%.
+                fade: (Number.parseFloat(mask?.style.getPropertyValue('--sb-art-fade')) || 58) / 100,
             };
         }), { root: scope, selector: figureSelector });
 }
@@ -58,9 +60,10 @@ export async function measureEvenness(page, { figures, ratio, shot }) {
             image.src = box.src;
             await image.decode();
             const art = readPixels(image, image.naturalWidth, image.naturalHeight);
-            // A banner fades out below 58% of its height, and the fade blends the figure into the surface.
+            // A banner fades out below the start of its fade, and the fade blends the figure into the surface. The rows whose bottom
+            // edge is above the start are whole.
             const lastRow = box.mode === 'banner'
-                ? Math.floor(((box.panelTop + box.panelHeight * 0.5 - box.top) * scale) / blockSize)
+                ? Math.floor(((box.panelTop + box.panelHeight * (box.fade ?? 0.58) - box.top) * scale) / blockSize)
                 : image.naturalHeight;
             const rows = Math.min(image.naturalHeight, Math.floor((box.height * scale) / blockSize + 1e-6), lastRow);
             const left = Math.round(box.left * scale);
@@ -156,9 +159,9 @@ export async function measureLayeredEvenness(page, { selector, figure: box, rati
         }
         const art = context.getImageData(0, 0, canvas.width, canvas.height);
 
-        // A banner fades out below 58% of its height, and the fade blends the figure into the surface.
+        // A banner fades out below the start of its fade, and the fade blends the figure into the surface.
         const lastRow = placed.mode === 'banner'
-            ? Math.floor((placed.panelTop + placed.panelHeight * 0.5 - placed.top) * scale)
+            ? Math.floor((placed.panelTop + placed.panelHeight * (placed.fade ?? 0.58) - placed.top) * scale)
             : canvas.height;
         const rows = Math.min(canvas.height, Math.floor(placed.height * scale + 1e-6), lastRow);
         const left = Math.round(placed.left * scale);

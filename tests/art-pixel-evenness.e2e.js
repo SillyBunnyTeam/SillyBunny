@@ -144,19 +144,19 @@ async function expectEven(page, { scale, step, expectMode, exactStep = false, ea
     // the pictures of a window are counted together.
     expect(results.reduce((sum, { total }) => sum + total, 0), 'the window has opaque art pixels to check').toBeGreaterThan(1000);
     if (eachFigure) {
-        // Where the room is tall, every figure has to draw, and a second figure that does not draw must fail. The check reads the
-        // rows above the fade, so a figure whose head is lower than that has nothing to measure and is skipped.
+        // Where the room is tall, every figure has to draw, and a second figure that does not draw must fail. The check reads
+        // the rows above the fade, which a banner starts under the face of a shorter figure, so the figure has rows to read.
+        // A step that the banner lowers to fit its figures decides how many rows it holds, so the expected figures may be a
+        // function of the step.
         // A figure that is not drawn has no box, so it is not in the figures that were read.
-        // The step that the banner really has decides how many rows it holds, and a banner may step down to fit its figures.
         const expected = typeof expectedFigures === 'function' ? expectedFigures(drawn[0].step) : expectedFigures;
         expect(results.map(({ id }) => id), 'every figure of the window is drawn').toEqual(expected ?? figures.map(figure => figure.id));
         for (const [index, { id, total }] of results.entries()) {
             const figure = drawn[index];
-            const aboveFade = Math.floor(((figure.panelTop + figure.panelHeight * 0.5 - figure.top) * scale) / figure.step);
+            const aboveFade = Math.floor(((figure.panelTop + figure.panelHeight * figure.fade - figure.top) * scale) / figure.step);
             const measured = Math.min(Math.floor((figure.height * scale) / figure.step), aboveFade);
-            if (measured >= MEASURED_ROWS_THAT_MUST_DRAW) {
-                expect(total, `${id} has opaque art pixels in its ${measured} measured rows`).toBeGreaterThan(0);
-            }
+            expect(measured, `${id} has rows above the fade to measure`).toBeGreaterThanOrEqual(MEASURED_ROWS_THAT_MUST_DRAW);
+            expect(total, `${id} has opaque art pixels in its ${measured} measured rows`).toBeGreaterThan(0);
         }
     }
     for (const { id, bad, offset } of results) {
