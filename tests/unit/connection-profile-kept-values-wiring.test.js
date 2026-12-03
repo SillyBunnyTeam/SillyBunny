@@ -170,3 +170,55 @@ describe('a profile switch and the kept values', () => {
         expect(loaded).not.toHaveBeenCalled();
     });
 });
+
+describe('Reload and the kept values', () => {
+    const reload = async () => {
+        document.getElementById('reload_connection_profile').click();
+        await settle();
+    };
+
+    test('reads the unsaved values before the Reload applies the profile, and before the sequence counts it', async () => {
+        const timeline = [];
+        let sequenceAtPrepare = null;
+        let lent;
+        const { source, mocks } = await load({
+            timeline,
+            keptNotices: {
+                prepareProfileReload: jest.fn(async () => { timeline.push('prepare'); sequenceAtPrepare = lent.getApplySequence(); return null; }),
+            },
+        });
+        lent = source;
+        const sequenceBefore = source.getApplySequence();
+        await reload();
+        expect(timeline[0]).toBe('prepare');
+        expect(sequenceAtPrepare).toBe(sequenceBefore);
+        expect(mocks.keptNotices.offerProfileReloadUndo).toHaveBeenCalledTimes(1);
+    });
+
+    test('a clean Reload keeps upstream\'s toast exactly as it is', async () => {
+        const { mocks } = await load();
+        await reload();
+        expect(mocks.toastr.success).toHaveBeenCalledWith('Connection profile reloaded', '', { timeOut: 1500 });
+    });
+
+    test('a Reload that overwrote unsaved values offers Undo with them, after LOADED, and shows no other toast', async () => {
+        const timeline = [];
+        const values = { profileId: 'p1', name: 'Profile p1', steps: [{ id: 'p1' }] };
+        const { mocks, eventSource, event_types } = await load({
+            keptNotices: {
+                prepareProfileReload: jest.fn(async () => values),
+                offerProfileReloadUndo: jest.fn(() => { timeline.push('offer'); return true; }),
+            },
+        });
+        eventSource.on(event_types.CONNECTION_PROFILE_LOADED, () => { timeline.push('loaded'); });
+        await reload();
+        expect(timeline).toEqual(['loaded', 'offer']);
+        expect(mocks.keptNotices.offerProfileReloadUndo).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), values);
+        expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
+    });
+});
+
+test('the Connection Manager starts the Restore notification once, with its source', async () => {
+    const { mocks } = await load();
+    expect(mocks.keptNotices.watchKeptValues).toHaveBeenCalledTimes(1);
+});

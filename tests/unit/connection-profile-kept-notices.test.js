@@ -1,0 +1,426 @@
+/** @jest-environment jsdom */
+/* global globalThis */
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fileURLToPath } from 'node:url';
+import v8 from 'node:v8';
+
+// jsdom has no structuredClone, as in the Connection Manager harness.
+if (typeof globalThis.structuredClone !== 'function') {
+    globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
+}
+
+const pub = relative => fileURLToPath(new URL(`../../public/${relative}`, import.meta.url));
+
+const TABLES = {
+    ccCommands: ['api', 'preset', 'model', 'start-reply-with'],
+    tcCommands: ['api', 'preset', 'model', 'context'],
+    allowEmpty: ['start-reply-with'],
+    resolveServiceTier: () => undefined,
+};
+const EVENTS = {
+    UPDATED: 'updated',
+    LOADED: 'loaded',
+    DELETED: 'deleted',
+    GENERATION_STARTED: 'generation_started',
+    GENERATION_ENDED: 'generation_ended',
+    GENERATION_STOPPED: 'generation_stopped',
+    ONLINE_STATUS_CHANGED: 'online_status_changed',
+};
+const BODY = 'A script switched profiles and replaced your unsaved changes';
+
+let notices;
+let keptValues;
+let controller;
+let settings;
+let source;
+let handlers;
+let applying;
+let sequence;
+let generating;
+let applied;
+let fullRead;
+let toasts;
+let ask;
+let select;
+
+const clean = profile => ({ ...profile });
+const editedModel = profile => ({ ...profile, model: 'gpt-5' });
+
+async function emit(name, ...args) {
+    for (const handler of [...(handlers.get(name) ?? [])]) await handler(...args);
+}
+
+function makeToast(kind, message, title, options) {
+    const toast = { kind, message, title, options, element: document.createElement('div'), cleared: false };
+    toast.element.append(message);
+    toasts.push(toast);
+    return toast.element;
+}
+
+const lastToast = () => toasts[toasts.length - 1];
+const toastOf = element => toasts.find(toast => toast.element === element);
+
+beforeEach(async () => {
+    jest.resetModules();
+    jest.useFakeTimers();
+    settings = {
+        connectionManager: {
+            selectedProfile: 'p1',
+            profiles: [
+                { id: 'p1', name: 'One', mode: 'cc', api: 'openai', model: 'gpt-4o', 'start-reply-with': '' },
+                { id: 'p2', name: 'Two <b>', mode: 'cc', api: 'openai', model: 'm' },
+            ],
+        },
+    };
+    handlers = new Map();
+    applying = false;
+    sequence = 4;
+    generating = false;
+    fullRead = clean;
+    toasts = [];
+    applied = [];
+    ask = jest.fn(async () => 'cancel');
+    document.body.innerHTML = '<select id="connection_profiles"><option value="">None</option><option value="p1">One</option><option value="p2">Two</option></select>';
+    select = document.getElementById('connection_profiles');
+    select.value = 'p1';
+    select.addEventListener('change', async () => {
+        settings.connectionManager.selectedProfile = select.value;
+        sequence += 1;
+        await emit(EVENTS.LOADED, 'name');
+    });
+    source = {
+        readNext: jest.fn(async profile => fullRead({ ...profile })),
+        readNextInMode: jest.fn(async profile => clean({ ...profile })),
+        isApplying: jest.fn(() => applying),
+        getApplySequence: jest.fn(() => sequence),
+        getMainApi: jest.fn(() => 'openai'),
+        resolveMainApi: jest.fn(() => 'openai'),
+        saveSelected: jest.fn(async () => {}),
+        applyValues: jest.fn(async (values, options) => {
+            applied.push({ values: structuredClone(values), options });
+            if (options.newApply) sequence += 1;
+            return true;
+        }),
+        tables: TABLES,
+    };
+    globalThis.toastr = {
+        success: jest.fn((message, title, options) => makeToast('success', message, title, options)),
+        info: jest.fn((message, title, options) => makeToast('info', message, title, options)),
+        clear: jest.fn(element => {
+            const toast = toastOf(element);
+            if (toast) {
+                toast.cleared = true;
+                toast.options.onHidden?.();
+            }
+        }),
+    };
+
+    const eventSource = {
+        on: jest.fn((name, handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler])),
+        once: jest.fn((name, handler) => {
+            const once = (...args) => {
+                handlers.set(name, (handlers.get(name) ?? []).filter(known => known !== once));
+                return handler(...args);
+            };
+            handlers.set(name, [...(handlers.get(name) ?? []), once]);
+        }),
+        removeListener: jest.fn((name, handler) => handlers.set(name, (handlers.get(name) ?? []).filter(known => known !== handler))),
+        emit: jest.fn(),
+    };
+    const eventTypes = {
+        CONNECTION_PROFILE_UPDATED: EVENTS.UPDATED,
+        CONNECTION_PROFILE_LOADED: EVENTS.LOADED,
+        CONNECTION_PROFILE_DELETED: EVENTS.DELETED,
+        GENERATION_STARTED: EVENTS.GENERATION_STARTED,
+        GENERATION_ENDED: EVENTS.GENERATION_ENDED,
+        GENERATION_STOPPED: EVENTS.GENERATION_STOPPED,
+        ONLINE_STATUS_CHANGED: EVENTS.ONLINE_STATUS_CHANGED,
+    };
+    await jest.unstable_mockModule(pub('scripts/events.js'), () => ({ eventSource, event_types: eventTypes }));
+    await jest.unstable_mockModule(pub('script.js'), () => ({
+        eventSource,
+        event_types: eventTypes,
+        saveSettings: jest.fn(async () => {}),
+        isGenerating: () => generating,
+    }));
+    await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
+    await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({ fixToastrForDialogs: jest.fn() }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: ask }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
+        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
+    }));
+    controller = await import('../../public/scripts/extensions/connection-manager/profile-dirty-state.js');
+    keptValues = await import('../../public/scripts/extensions/connection-manager/profile-kept-values.js');
+    notices = await import('../../public/scripts/extensions/connection-manager/profile-kept-notices.js');
+    controller.registerProfileDirtySource(source);
+});
+
+afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    delete globalThis.toastr;
+});
+
+const profileOne = () => settings.connectionManager.profiles[0];
+
+describe('the Reload toast', () => {
+    test('prepareProfileReload reads the unsaved values of the selected profile, and nothing for a clean one', async () => {
+        await expect(notices.prepareProfileReload()).resolves.toBeNull();
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        expect(values.steps[0].model).toBe('gpt-5');
+    });
+
+    test('a clean Reload offers no Undo, so the caller keeps upstream\'s toast', () => {
+        expect(notices.offerProfileReloadUndo(profileOne(), null)).toBe(false);
+        expect(toasts).toHaveLength(0);
+    });
+
+    test('with unsaved values it shows "Connection profile reloaded" and an Undo button, with the default toast timing', async () => {
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        expect(notices.offerProfileReloadUndo(profileOne(), values)).toBe(true);
+        const toast = lastToast();
+        expect(toast.kind).toBe('success');
+        expect(toast.message.firstChild.textContent).toBe('Connection profile reloaded');
+        expect(toast.message.querySelector('button').textContent).toBe('Undo');
+        expect(toast.options.escapeHtml).toBe(false);
+        expect(toast.options).not.toHaveProperty('timeOut');
+    });
+
+    test('Undo applies the kept values once, as an apply of its own, and the toast goes', async () => {
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        notices.offerProfileReloadUndo(profileOne(), values);
+        const button = lastToast().message.querySelector('button');
+        button.click();
+        button.click();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(applied).toHaveLength(1);
+        expect(applied[0].options).toEqual({ newApply: true });
+        expect(applied[0].values[0].model).toBe('gpt-5');
+        expect(button.disabled).toBe(true);
+        expect(lastToast().cleared).toBe(true);
+    });
+
+    test.each([
+        ['another apply started since', () => { sequence += 1; }],
+        ['another profile is selected', () => { settings.connectionManager.selectedProfile = 'p2'; }],
+        ['an apply is running', () => { applying = true; }],
+    ])('Undo does nothing when %s, and the toast goes', async (_name, change) => {
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        notices.offerProfileReloadUndo(profileOne(), values);
+        change();
+        lastToast().message.querySelector('button').click();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(applied).toHaveLength(0);
+        expect(lastToast().cleared).toBe(true);
+    });
+
+    describe('the toast goes', () => {
+        const offer = async () => {
+            fullRead = editedModel;
+            notices.offerProfileReloadUndo(profileOne(), await notices.prepareProfileReload());
+            return lastToast();
+        };
+
+        test('on a newer switch or Reload, which both emit CONNECTION_PROFILE_LOADED', async () => {
+            const toast = await offer();
+            await emit(EVENTS.LOADED, 'Two');
+            expect(toast.cleared).toBe(true);
+        });
+
+        test('on an Update or an Undo of an Update of the profile, which change what it applies', async () => {
+            const toast = await offer();
+            await emit(EVENTS.UPDATED, { id: 'p1', model: 'a' }, { id: 'p1', model: 'b' });
+            expect(toast.cleared).toBe(true);
+        });
+
+        test('on the deletion of the profile', async () => {
+            const toast = await offer();
+            await emit(EVENTS.DELETED, { id: 'p1' });
+            expect(toast.cleared).toBe(true);
+        });
+
+        test('not on a favorite toggle or on an update of another profile', async () => {
+            const toast = await offer();
+            await emit(EVENTS.UPDATED, { id: 'p1', model: 'a', fav: false }, { id: 'p1', model: 'a', fav: true });
+            await emit(EVENTS.UPDATED, { id: 'p2', model: 'a' }, { id: 'p2', model: 'b' });
+            await emit(EVENTS.DELETED, { id: 'p2' });
+            expect(toast.cleared).toBe(false);
+        });
+
+        test('when the next Reload is prepared, and its listeners go with it', async () => {
+            const toast = await offer();
+            await notices.prepareProfileReload();
+            expect(toast.cleared).toBe(true);
+            expect([...handlers.values()].flat()).toHaveLength(0);
+        });
+    });
+
+    test('a Reload ends the values a script kept', async () => {
+        fullRead = editedModel;
+        await keptValues.keepValuesOnScriptedLeave('p1', 'p2');
+        expect(keptValues.getKeptValues()).not.toBeNull();
+        await notices.prepareProfileReload();
+        expect(keptValues.getKeptValues()).toBeNull();
+    });
+});
+
+describe('the Restore notification', () => {
+    const leaveWithUnsavedValues = async () => {
+        notices.watchKeptValues();
+        fullRead = editedModel;
+        await keptValues.keepValuesOnScriptedLeave('p1', 'p2');
+        settings.connectionManager.selectedProfile = 'p2';
+        select.value = 'p2';
+        sequence += 1;
+        await emit(EVENTS.LOADED, 'Two <b>');
+    };
+
+    test('shows after the quiet time, names the profile as text, and carries the body text and a Restore button', async () => {
+        await leaveWithUnsavedValues();
+        expect(toasts).toHaveLength(0);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(toasts).toHaveLength(1);
+        const toast = lastToast();
+        expect(toast.kind).toBe('info');
+        expect(toast.title.textContent).toBe('One');
+        expect(toast.message.textContent).toContain(BODY);
+        expect(toast.message.querySelector('button').textContent).toBe('Restore');
+        expect(toast.message.querySelector('[data-sb-copy-placeholder]')).toBeNull();
+        expect(toast.options.timeOut).toBe(0);
+        expect(toast.options.extendedTimeOut).toBe(0);
+        expect(toast.options.escapeHtml).toBe(false);
+    });
+
+    test('the profile\'s name is never read as markup', async () => {
+        settings.connectionManager.profiles[0].name = '<img src=x onerror=alert(1)>';
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(lastToast().title.querySelector('img')).toBeNull();
+        expect(lastToast().title.textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    test('never shows while a script switches back inside the quiet time', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS - 1000);
+        settings.connectionManager.selectedProfile = 'p1';
+        await keptValues.restoreKeptValuesOnReturn(profileOne(), 4);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+        expect(toasts).toHaveLength(0);
+    });
+
+    test('waits while a generation runs, however long it takes, and counts the quiet time from its end', async () => {
+        await leaveWithUnsavedValues();
+        generating = true;
+        await emit(EVENTS.GENERATION_STARTED);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 5);
+        expect(toasts).toHaveLength(0);
+        generating = false;
+        await emit(EVENTS.GENERATION_ENDED);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS - 100);
+        expect(toasts).toHaveLength(0);
+        await jest.advanceTimersByTimeAsync(200);
+        expect(toasts).toHaveLength(1);
+    });
+
+    test.each([
+        ['an apply runs', () => { applying = true; }],
+    ])('waits while %s', async (_name, start) => {
+        await leaveWithUnsavedValues();
+        start();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 3);
+        expect(toasts).toHaveLength(0);
+        applying = false;
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(toasts).toHaveLength(1);
+    });
+
+    test('a profile apply, a generation end or a stop and a connection change each restart the quiet time', async () => {
+        await leaveWithUnsavedValues();
+        for (const name of [EVENTS.LOADED, EVENTS.GENERATION_ENDED, EVENTS.GENERATION_STOPPED, EVENTS.ONLINE_STATUS_CHANGED]) {
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS - 500);
+            await emit(name);
+        }
+        expect(toasts).toHaveLength(0);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(toasts).toHaveLength(1);
+    });
+
+    test('does not show when the kept values are gone by the time the quiet time ends', async () => {
+        await leaveWithUnsavedValues();
+        keptValues.dropKeptValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+        expect(toasts).toHaveLength(0);
+    });
+
+    test('goes when the values are dropped or used, and the quiet time ends with them', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        const toast = lastToast();
+        keptValues.dropKeptValues();
+        expect(toast.cleared).toBe(true);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+        expect(toasts).toHaveLength(1);
+    });
+
+    test('goes when the profile comes back by a scripted switch', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        const toast = lastToast();
+        settings.connectionManager.selectedProfile = 'p1';
+        await keptValues.restoreKeptValuesOnReturn(profileOne(), 4);
+        expect(toast.cleared).toBe(true);
+    });
+
+    describe('Restore', () => {
+        const press = async () => {
+            lastToast().message.querySelector('button').click();
+            await jest.advanceTimersByTimeAsync(0);
+        };
+
+        test('selects the profile as a user pick, then applies the kept values again, as an apply of its own', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            ask.mockResolvedValue('discard');
+            await press();
+            expect(select.value).toBe('p1');
+            expect(settings.connectionManager.selectedProfile).toBe('p1');
+            expect(applied).toHaveLength(1);
+            expect(applied[0].options).toEqual({ newApply: true });
+            expect(applied[0].values[0].model).toBe('gpt-5');
+            expect(keptValues.getKeptValues()).toBeNull();
+            expect(lastToast().cleared).toBe(true);
+        });
+
+        test('asks the switch question of the profile then selected first, and does nothing when the user cancels it', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            await press();
+            expect(ask).toHaveBeenCalledTimes(1);
+            expect(settings.connectionManager.selectedProfile).toBe('p2');
+            expect(applied).toHaveLength(0);
+            expect(keptValues.getKeptValues()).not.toBeNull();
+            expect(lastToast().cleared).toBe(false);
+            expect(lastToast().message.querySelector('button').disabled).toBe(false);
+        });
+
+        test('does not apply the values over a profile another switch selected meanwhile', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            ask.mockResolvedValue('discard');
+            const loaded = select.dispatchEvent.bind(select);
+            select.dispatchEvent = event => {
+                const result = loaded(event);
+                if (event.type === 'change') {
+                    settings.connectionManager.selectedProfile = 'p2';
+                }
+                return result;
+            };
+            await press();
+            expect(applied).toHaveLength(0);
+        });
+    });
+});

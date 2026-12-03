@@ -27,6 +27,7 @@ import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getPro
 import { offerProfileUpdateUndo } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
 import { dropKeptValues, keepValuesOnScriptedLeave, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
+import { offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
 
@@ -1575,6 +1576,7 @@ export async function init() {
         },
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });
+    watchKeptValues(); // SillyBunny: shows the Restore notification when a script's switch leaves unsaved values behind.
 
     /**
      * Refreshes profile organization controls after folder/favorite changes.
@@ -1816,6 +1818,7 @@ export async function init() {
             console.debug('No profile selected');
             return;
         }
+        const sbKept = await prepareProfileReload(); // SillyBunny: keeps the unsaved values for Undo, before the apply overwrites them.
         const applySequence = ++profileApplySequence;
         const sbReport = beginProfileSwitchReport({ profile, applySequence, origin: 'user', notify: true, previousProfileId: profile.id }); // SillyBunny: Reload reports as a user switch.
         try {
@@ -1830,7 +1833,9 @@ export async function init() {
         await renderDetailsContent(detailsContent);
         await saveSettings();
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
-        toastr.success('Connection profile reloaded', '', { timeOut: 1500 });
+        if (!offerProfileReloadUndo(profile, sbKept)) { // SillyBunny: Undo when the Reload overwrote unsaved values, else upstream's toast.
+            toastr.success('Connection profile reloaded', '', { timeOut: 1500 });
+        }
         void finishProfileSwitchReport(sbReport, () => applySequence === profileApplySequence); // SillyBunny: summarize once settled.
     });
 

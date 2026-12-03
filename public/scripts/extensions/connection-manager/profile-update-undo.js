@@ -53,12 +53,13 @@ export function profileRecordsEqual(left, right) {
 
 /**
  * Builds the toast message: the text and the Undo button.
+ * @param {string} text The message
  * @param {() => void} onUndo Called when the button is pressed
  * @returns {{ message: HTMLElement, button: HTMLButtonElement }} Message node and its button
  */
-function buildMessage(onUndo) {
+function buildMessage(text, onUndo) {
     const message = document.createElement('div');
-    message.textContent = UPDATED_TEXT;
+    message.textContent = text;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'menu_button';
@@ -69,6 +70,28 @@ function buildMessage(onUndo) {
     });
     message.append(button);
     return { message, button };
+}
+
+/**
+ * Shows a success toast with an Undo button, in the form of the Update toast: the text, then one button that acts once, and the
+ * default toast timing, because a fixed timeout would hide the button too soon to press.
+ * @param {object} options Options
+ * @param {string} options.text The message
+ * @param {() => void} options.onUndo Called when the button is pressed
+ * @param {() => void} options.onHidden Called when the toast has left the screen
+ * @returns {{ toast: JQuery<HTMLElement> | null, button: HTMLButtonElement }} The toast and its button
+ */
+export function showUndoToast({ text, onUndo, onHidden }) {
+    const { message, button } = buildMessage(text, onUndo);
+    const toast = toastr.success(message, '', {
+        escapeHtml: false,
+        onHidden: () => {
+            onHidden();
+            // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+            fixToastrForDialogs();
+        },
+    });
+    return { toast, button };
 }
 
 /**
@@ -93,6 +116,8 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
     let spent = false;
     let finished = false;
     let toast = null;
+    /** @type {HTMLButtonElement | null} */
+    let button = null;
 
     const isSameProfile = (/** @type {ProfileRecord | undefined} */ record) => record?.id === profileId;
     const onProfileUpdated = (/** @type {ProfileRecord | undefined} */ oldProfile, /** @type {ProfileRecord | undefined} */ newProfile) => {
@@ -136,7 +161,9 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
             return;
         }
         spent = true;
-        button.disabled = true;
+        if (button) {
+            button.disabled = true;
+        }
         if (!isUndoable()) {
             dismiss();
             return;
@@ -159,19 +186,14 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
         }
     }
 
-    const { message, button } = buildMessage(() => {
-        undo().catch(error => console.error('[SillyBunny] Could not undo the profile update', error));
-    });
-
     eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, onProfileUpdated);
     eventSource.on(event_types.CONNECTION_PROFILE_DELETED, onProfileDeleted);
     activeOffer = offer;
-    toast = toastr.success(message, '', {
-        escapeHtml: false,
-        onHidden: () => {
-            finish();
-            // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
-            fixToastrForDialogs();
+    ({ toast, button } = showUndoToast({
+        text: UPDATED_TEXT,
+        onUndo: () => {
+            undo().catch(error => console.error('[SillyBunny] Could not undo the profile update', error));
         },
-    });
+        onHidden: finish,
+    }));
 }
