@@ -26,6 +26,7 @@ import { abandonProfileSwitchReport, beginProfileSwitchReport, clearProfileSwitc
 import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
 import { offerProfileUpdateUndo } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
+import { dropKeptValues, keepValuesOnScriptedLeave, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
 
@@ -1551,6 +1552,27 @@ export async function init() {
         getMainApi: () => main_api,
         resolveMainApi: api => CONNECT_API_MAP[api]?.selected,
         saveSelected: updateSelectedProfile,
+        // Applies profile objects that hold kept values. A new apply counts as one for Undo and Restore; inside a switch it shares the switch's sequence.
+        applyValues: async (values, { newApply }) => {
+            const sequence = newApply ? ++profileApplySequence : profileApplySequence;
+            for (const value of values) {
+                try {
+                    await applyConnectionProfile(value);
+                } catch (error) {
+                    if (!isProfileApplicationAbort(error)) {
+                        console.error('Failed to apply kept connection profile values', error);
+                    }
+                    return false;
+                }
+                if (sequence !== profileApplySequence) {
+                    return false;
+                }
+            }
+            if (newApply) {
+                await saveSettings();
+            }
+            return true;
+        },
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });
 
@@ -1725,6 +1747,12 @@ export async function init() {
 
     profiles.addEventListener('change', async function () {
         const sbSwitchStart = takeProfileSwitchStart(); // SillyBunny: read the switch origin before the first await.
+        // SillyBunny: a user pick ends the values a script kept. A scripted switch keeps the unsaved values of the profile it leaves, before the apply writes over them.
+        if (sbSwitchStart.origin === 'scripted') {
+            await keepValuesOnScriptedLeave(sbSwitchStart.previousProfileId, profiles.value);
+        } else {
+            dropKeptValues();
+        }
         const applySequence = ++profileApplySequence;
         const selectedProfile = profiles.selectedOptions[0];
         if (!selectedProfile) {
@@ -1767,6 +1795,10 @@ export async function init() {
             return;
         }
 
+        // SillyBunny: a script that comes back to a profile gets its unsaved values again before LOADED, so `/profile await=true` resumes after the restore.
+        if (!await restoreKeptValuesOnReturn(profile, applySequence)) {
+            return;
+        }
         await saveSettings();
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         void finishProfileSwitchReport(sbReport, () => applySequence === profileApplySequence); // SillyBunny: summarize once settled.

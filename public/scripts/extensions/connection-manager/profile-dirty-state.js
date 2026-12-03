@@ -11,8 +11,9 @@ import {
     getProfileDirtyState,
     getSelectedProfile,
     getSelectedProfileId,
+    describeAppliedContent,
     isSelectedProfileDirtyNow,
-    listSelectedProfileChangesNow,
+    readSelectedProfileChangesNow,
     listSelectedProfileEditsOutsideLiveApiNow,
     recordProfileDirtyState,
     setProfileDirtySource,
@@ -231,30 +232,19 @@ async function recompute() {
 /**
  * The edits a profile had on its own Backend Type when the user changed the Backend Type by hand. They are live no more,
  * because each backend keeps its own settings, but the profile still has them to lose. They count for one profile and one
- * apply sequence, so a switch, a Reload or a script's `/profile` ends them.
- * @type {{ profileId: string, sequence: number, ids: string[] } | null}
+ * apply sequence, so a switch, a Reload or a script's `/profile` ends them. `values` is the profile as it was read then, with
+ * the live values of the settings that the other Backend Type no longer shows, so that applying it brings them back.
+ * @type {{ profileId: string, sequence: number, ids: string[], values: object } | null}
  */
 let carriedEdits = null;
 /** @type {(() => void) | null} */
 let unbindCarriedEvents = null;
 
-/** The keys of a profile record that belong to its listing and never to what it applies. */
-const LISTING_KEYS = new Set(['fav', 'folderId']);
-
-/**
- * @param {object} record Profile record
- * @returns {string} The record as text, without the listing keys and in key order
- */
-function describeAppliedContent(record) {
-    const entries = Object.entries(record ?? {}).filter(([key]) => !LISTING_KEYS.has(key));
-    return JSON.stringify(entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
-}
-
 /**
  * Keeps or drops the carried edits. The events that end them are listened to only while some are kept: the profile is
  * updated (Update, the Edit dialog or Undo), applied or deleted. A change that only touches the listing (the favorite
  * toggle) does not end them.
- * @param {{ profileId: string, sequence: number, ids: string[] } | null} next The edits to keep, or null to drop them
+ * @param {{ profileId: string, sequence: number, ids: string[], values: object } | null} next The edits to keep, or null to drop them
  */
 function setCarriedEdits(next) {
     carriedEdits = next;
@@ -300,6 +290,15 @@ function hasCarriedEdits(profileId) {
 }
 
 /**
+ * @param {string} profileId The selected profile
+ * @returns {{ ids: string[], values: object } | null} The edits the profile carried from its own Backend Type and the profile
+ * as it was read when they were captured, or null when it carries none
+ */
+export function getCarriedProfileEdits(profileId) {
+    return hasCarriedEdits(profileId) && carriedEdits ? { ids: carriedEdits.ids, values: carriedEdits.values } : null;
+}
+
+/**
  * Keeps the unsaved edits of the selected profile before the user changes the Backend Type by hand, so a later pick of
  * another profile can still tell them from nothing: with another Backend Type live, a read of the profile no longer shows
  * them. The panel awaits this before it applies the change.
@@ -325,11 +324,11 @@ export async function captureProfileEdits(targetBackend) {
         return;
     }
     const sequence = source.getApplySequence();
-    const ids = await listSelectedProfileChangesNow();
-    if (ids === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
+    const found = await readSelectedProfileChangesNow();
+    if (found === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
         return;
     }
-    setCarriedEdits(ids.length > 0 ? { profileId: profile.id, sequence, ids } : null);
+    setCarriedEdits(found.ids.length > 0 ? { profileId: profile.id, sequence, ids: found.ids, values: found.next } : null);
 }
 
 const BACKEND_TYPE_NAMES = {

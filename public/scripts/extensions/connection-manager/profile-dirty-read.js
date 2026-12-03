@@ -17,6 +17,10 @@ import { getProfileDirtyCommands, getProfileEditsOutsideLiveApi } from './profil
  * @property {() => string} getMainApi The live `main_api`.
  * @property {(api: string) => string | undefined} resolveMainApi The `main_api` that a profile's `api` name selects.
  * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
+ * @property {(profiles: object[], options: { newApply: boolean }) => Promise<boolean>} applyValues Applies profile objects one
+ * after the other with the profile apply, keeping the selection as it is. With `newApply` it counts as an apply of its own
+ * (a new apply sequence, and the settings are saved afterwards); without it, it runs inside the switch that called it.
+ * The answer is false when another apply took over or one failed.
  * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
  */
 
@@ -84,6 +88,17 @@ export function isSelectedProfileDirtyLast() {
  * @returns {Promise<string[] | null>} The ids, or null when the result is dropped. A failed read throws.
  */
 async function listChanges(read, list) {
+    const found = await readChanges(read, list);
+    return found === null ? null : found.ids;
+}
+
+/**
+ * The read of `listChanges()`, with the profile as it was read next to the ids.
+ * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read Reads the profile from the live settings
+ * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list Lists the differing command ids
+ * @returns {Promise<{ ids: string[], next: object } | null>} Null when the result is dropped. A failed read throws.
+ */
+async function readChanges(read, list) {
     const current = source;
     const profile = getSelectedProfile();
     if (!current || !profile || current.isApplying()) {
@@ -94,7 +109,7 @@ async function listChanges(read, list) {
     if (getSelectedProfileId() !== profile.id || current.getApplySequence() !== sequence) {
         return null;
     }
-    return list(profile, next, current.tables);
+    return { ids: list(profile, next, current.tables), next };
 }
 
 /**
@@ -115,14 +130,14 @@ export async function isSelectedProfileDirtyNow() {
 }
 
 /**
- * Lists what pressing Update would change in the selected profile, read at this moment, with the ids that
- * `getProfileDirtyCommands()` gives.
- * @returns {Promise<string[] | null>} The ids, or null when there is nothing to compare, another switch took over during the
- * read, or the read failed
+ * Reads the selected profile as Update would write it, with what pressing Update would change in it, at this moment. The
+ * profile read is a clone that holds the live values of the settings the profile applies, so applying it puts them back.
+ * @returns {Promise<{ ids: string[], next: object } | null>} Null when there is nothing to compare, another switch took
+ * over during the read, or the read failed
  */
-export async function listSelectedProfileChangesNow() {
+export async function readSelectedProfileChangesNow() {
     try {
-        return await listChanges((current, profile) => current.readNext(profile), getProfileDirtyCommands);
+        return await readChanges((current, profile) => current.readNext(profile), getProfileDirtyCommands);
     } catch (error) {
         console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
         return null;
@@ -137,8 +152,17 @@ export async function listSelectedProfileChangesNow() {
  * read, or the read failed
  */
 export async function listSelectedProfileEditsOutsideLiveApiNow() {
+    return (await readSelectedProfileEditsOutsideLiveApiNow())?.ids ?? null;
+}
+
+/**
+ * The read of `listSelectedProfileEditsOutsideLiveApiNow()`, with the profile as it was read in its own mode.
+ * @returns {Promise<{ ids: string[], next: object } | null>} Null when there is nothing to compare, another switch took over
+ * during the read, or the read failed
+ */
+export async function readSelectedProfileEditsOutsideLiveApiNow() {
     try {
-        return await listChanges(
+        return await readChanges(
             (current, profile) => current.readNextInMode(profile, profile.mode === 'cc' ? 'cc' : 'tc'),
             getProfileEditsOutsideLiveApi,
         );
@@ -146,4 +170,17 @@ export async function listSelectedProfileEditsOutsideLiveApiNow() {
         console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
         return null;
     }
+}
+
+/** The keys of a profile record that belong to its listing and never to what it applies. */
+const LISTING_KEYS = new Set(['fav', 'folderId']);
+
+/**
+ * @param {object} record Profile record
+ * @returns {string} The record as text, without the listing keys and in key order, so two records that apply the same
+ * settings give the same text
+ */
+export function describeAppliedContent(record) {
+    const entries = Object.entries(record ?? {}).filter(([key]) => !LISTING_KEYS.has(key));
+    return JSON.stringify(entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
 }

@@ -1,0 +1,346 @@
+/** @jest-environment jsdom */
+/* global globalThis */
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fileURLToPath } from 'node:url';
+import v8 from 'node:v8';
+
+// jsdom has no structuredClone, as in the Connection Manager harness.
+if (typeof globalThis.structuredClone !== 'function') {
+    globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
+}
+
+const pub = relative => fileURLToPath(new URL(`../../public/${relative}`, import.meta.url));
+
+const TABLES = {
+    ccCommands: ['api', 'preset', 'api-url', 'model', 'service-tier', 'proxy', 'stop-strings', 'start-reply-with', 'reasoning-effort'],
+    tcCommands: ['api', 'preset', 'api-url', 'model', 'service-tier', 'context', 'stop-strings', 'start-reply-with'],
+    allowEmpty: ['stop-strings', 'start-reply-with'],
+    resolveServiceTier: () => undefined,
+};
+
+const MAIN_APIS = { openai: 'openai', ooba: 'textgenerationwebui', kobold: 'kobold' };
+const EVENTS = { UPDATED: 'updated', LOADED: 'loaded', DELETED: 'deleted' };
+
+let kept;
+let controller;
+let settings;
+let source;
+let handlers;
+let applying;
+let sequence;
+let liveApi;
+let applied;
+// What the full read (Update's) and the read in the profile's own mode give, per call.
+let fullRead;
+let ownModeRead;
+
+const clean = profile => ({ ...profile });
+const editedModel = profile => ({ ...profile, model: 'gpt-5' });
+
+function emit(name, ...args) {
+    for (const handler of handlers.get(name) ?? []) handler(...args);
+}
+
+function listenerCount() {
+    return [...handlers.values()].reduce((total, list) => total + list.length, 0);
+}
+
+beforeEach(async () => {
+    jest.resetModules();
+    settings = {
+        connectionManager: {
+            selectedProfile: 'p1',
+            profiles: [
+                { id: 'p1', name: 'One', mode: 'cc', api: 'openai', model: 'gpt-4o', 'reasoning-effort': 'low', 'start-reply-with': '', fav: false },
+                { id: 'p2', name: 'Two', mode: 'tc', api: 'ooba', model: 'm' },
+            ],
+        },
+    };
+    handlers = new Map();
+    applying = false;
+    sequence = 4;
+    fullRead = clean;
+    ownModeRead = clean;
+    liveApi = 'openai';
+    applied = [];
+    source = {
+        readNext: jest.fn(async profile => fullRead({ ...profile })),
+        readNextInMode: jest.fn(async (profile, _mode) => ownModeRead({ ...profile })),
+        isApplying: jest.fn(() => applying),
+        getApplySequence: jest.fn(() => sequence),
+        getMainApi: jest.fn(() => liveApi),
+        resolveMainApi: jest.fn(api => MAIN_APIS[api]),
+        saveSelected: jest.fn(async () => {}),
+        applyValues: jest.fn(async (values, options) => {
+            applied.push({ values: structuredClone(values), options });
+            return true;
+        }),
+        tables: TABLES,
+    };
+
+    await jest.unstable_mockModule(pub('scripts/events.js'), () => ({
+        eventSource: {
+            on: jest.fn((name, handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler])),
+            removeListener: jest.fn((name, handler) => handlers.set(name, (handlers.get(name) ?? []).filter(known => known !== handler))),
+        },
+        event_types: {
+            CONNECTION_PROFILE_UPDATED: EVENTS.UPDATED,
+            CONNECTION_PROFILE_LOADED: EVENTS.LOADED,
+            CONNECTION_PROFILE_DELETED: EVENTS.DELETED,
+        },
+    }));
+    await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: jest.fn(async () => 'cancel') }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
+        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
+    }));
+    controller = await import('../../public/scripts/extensions/connection-manager/profile-dirty-state.js');
+    kept = await import('../../public/scripts/extensions/connection-manager/profile-kept-values.js');
+    controller.registerProfileDirtySource(source);
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+});
+
+describe('reading the unsaved values of the selected profile', () => {
+    test('one read of the live settings, when the live Backend Type is the profile\'s', async () => {
+        fullRead = editedModel;
+        const values = await kept.readKeptValuesOfSelected();
+        expect(values.profileId).toBe('p1');
+        expect(values.name).toBe('One');
+        expect(values.steps).toHaveLength(1);
+        expect(values.steps[0].model).toBe('gpt-5');
+        expect(source.readNext).toHaveBeenCalledTimes(1);
+        expect(source.readNextInMode).not.toHaveBeenCalled();
+    });
+
+    test('a clean profile has nothing to keep', async () => {
+        await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
+    });
+
+    test('nothing is kept while a profile apply runs, because the live settings are half written', async () => {
+        fullRead = editedModel;
+        applying = true;
+        await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
+        expect(source.readNext).not.toHaveBeenCalled();
+    });
+
+    test('nothing is kept when another apply started during the read', async () => {
+        source.readNext.mockImplementation(async profile => {
+            sequence += 1;
+            return editedModel({ ...profile });
+        });
+        await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
+    });
+
+    test('nothing is kept when the read fails', async () => {
+        silenceConsole();
+        source.readNext.mockRejectedValue(new Error('read'));
+        await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
+    });
+
+    describe('with another Backend Type live', () => {
+        const carryEditsToText = async () => {
+            fullRead = profile => ({ ...profile, model: 'gpt-5', 'reasoning-effort': 'high' });
+            await controller.captureProfileEdits('text');
+            liveApi = 'textgenerationwebui';
+            // Text Completions is live: the full read gives the live backend's values, in the live mode.
+            fullRead = profile => ({ id: profile.id, name: profile.name, mode: 'tc', api: 'ooba', model: 'live-tc', context: 'ChatML' });
+            // The read in the profile's own mode gives the live backend's API-dependent values and the shared settings.
+            ownModeRead = profile => ({ ...profile, model: 'live-tc', api: 'ooba', 'start-reply-with': 'Sure', 'reasoning-effort': 'high' });
+        };
+
+        test('two sets: the profile\'s own values first and the live ones last, so the live Backend Type ends where it was', async () => {
+            await carryEditsToText();
+            const values = await kept.readKeptValuesOfSelected();
+            expect(values.steps).toHaveLength(2);
+            const [own, live] = values.steps;
+            expect(own.mode).toBe('cc');
+            expect(live.mode).toBe('tc');
+            expect(live.api).toBe('ooba');
+        });
+
+        test('the own values take the settings that follow the live API from the capture, and the others from the read now', async () => {
+            await carryEditsToText();
+            const [own] = (await kept.readKeptValuesOfSelected()).steps;
+            // Captured before the hand change: the live backend no longer shows them.
+            expect(own.model).toBe('gpt-5');
+            expect(own.api).toBe('openai');
+            // Edited since the hand change, in a setting that every backend reads from the same place.
+            expect(own['start-reply-with']).toBe('Sure');
+            // A shared setting is read now, so the value it has now is the one kept.
+            expect(own['reasoning-effort']).toBe('high');
+        });
+
+        test('with no capture, a setting that follows the live API comes from the saved profile, which a switch applies', async () => {
+            liveApi = 'textgenerationwebui';
+            ownModeRead = profile => ({ ...profile, model: 'live-tc', api: 'ooba', 'start-reply-with': 'Sure' });
+            fullRead = profile => ({ id: profile.id, mode: 'tc', api: 'ooba', model: 'live-tc' });
+            const [own] = (await kept.readKeptValuesOfSelected()).steps;
+            expect(own.model).toBe('gpt-4o');
+            expect(own.api).toBe('openai');
+            expect(own['start-reply-with']).toBe('Sure');
+        });
+
+        test('nothing is kept without carried edits and without edits in the settings that do not follow the live API', async () => {
+            liveApi = 'textgenerationwebui';
+            await expect(kept.readKeptValuesOfSelected()).resolves.toBeNull();
+            expect(source.readNext).not.toHaveBeenCalled();
+        });
+
+        test('the saved profile is never changed by the merge', async () => {
+            await carryEditsToText();
+            const before = structuredClone(settings.connectionManager.profiles[0]);
+            await kept.readKeptValuesOfSelected();
+            expect(settings.connectionManager.profiles[0]).toEqual(before);
+        });
+    });
+});
+
+describe('applying the kept values again', () => {
+    test('hands the sets to the apply in order, as an apply of its own by default', async () => {
+        const values = { profileId: 'p1', name: 'One', steps: [{ a: 1 }, { b: 2 }] };
+        await expect(kept.applyKeptValues(values)).resolves.toBe(true);
+        expect(applied).toEqual([{ values: [{ a: 1 }, { b: 2 }], options: { newApply: true } }]);
+    });
+
+    test('inside a switch it shares the sequence of the switch', async () => {
+        await kept.applyKeptValues({ profileId: 'p1', name: 'One', steps: [{}] }, { newApply: false });
+        expect(applied[0].options).toEqual({ newApply: false });
+    });
+});
+
+describe('a scripted round trip', () => {
+    const keepA = async () => {
+        fullRead = editedModel;
+        await kept.keepValuesOnScriptedLeave('p1', 'p2');
+    };
+
+    test('leaving the profile with unsaved changes keeps its values', async () => {
+        await keepA();
+        expect(kept.getKeptValues().profileId).toBe('p1');
+        expect(kept.getKeptValues().steps[0].model).toBe('gpt-5');
+    });
+
+    test('leaving a clean profile keeps nothing', async () => {
+        await kept.keepValuesOnScriptedLeave('p1', 'p2');
+        expect(kept.getKeptValues()).toBeNull();
+    });
+
+    test('a switch to the same profile leaves nothing, so it keeps nothing', async () => {
+        fullRead = editedModel;
+        await kept.keepValuesOnScriptedLeave('p1', 'p1');
+        expect(kept.getKeptValues()).toBeNull();
+        expect(source.readNext).not.toHaveBeenCalled();
+    });
+
+    test('leaving a clean profile keeps the set that is kept already', async () => {
+        await keepA();
+        const first = kept.getKeptValues();
+        settings.connectionManager.selectedProfile = 'p2';
+        fullRead = clean;
+        await kept.keepValuesOnScriptedLeave('p2', 'p1');
+        expect(kept.getKeptValues()).toBe(first);
+    });
+
+    test('leaving another profile with unsaved changes keeps its values instead, and only one set is kept', async () => {
+        await keepA();
+        settings.connectionManager.selectedProfile = 'p2';
+        fullRead = profile => ({ ...profile, model: 'other' });
+        liveApi = 'textgenerationwebui';
+        await kept.keepValuesOnScriptedLeave('p2', 'p1');
+        expect(kept.getKeptValues().profileId).toBe('p2');
+    });
+
+    test('a later switch that lands on the profile applies the values inside the switch, once, and uses the set up', async () => {
+        await keepA();
+        settings.connectionManager.selectedProfile = 'p1';
+        const profile = settings.connectionManager.profiles[0];
+        await expect(kept.restoreKeptValuesOnReturn(profile, 4)).resolves.toBe(true);
+        expect(applied).toHaveLength(1);
+        expect(applied[0].options).toEqual({ newApply: false });
+        expect(applied[0].values[0].model).toBe('gpt-5');
+        expect(kept.getKeptValues()).toBeNull();
+        await kept.restoreKeptValuesOnReturn(profile, 4);
+        expect(applied).toHaveLength(1);
+    });
+
+    test('a switch that lands on another profile leaves the set where it is', async () => {
+        await keepA();
+        await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[1], 4)).resolves.toBe(true);
+        expect(applied).toHaveLength(0);
+        expect(kept.getKeptValues()).not.toBeNull();
+    });
+
+    test('it tells the switch to stop when another apply took over during the restore', async () => {
+        await keepA();
+        source.applyValues.mockImplementation(async () => {
+            sequence += 1;
+            return false;
+        });
+        await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4)).resolves.toBe(false);
+    });
+
+    test('a failed restore does not stop the switch', async () => {
+        await keepA();
+        source.applyValues.mockRejectedValue(new Error('apply'));
+        silenceConsole();
+        await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4)).resolves.toBe(true);
+    });
+
+    describe('the set is dropped', () => {
+        test('by dropKeptValues, as a user pick or a Reload does', async () => {
+            await keepA();
+            kept.dropKeptValues();
+            expect(kept.getKeptValues()).toBeNull();
+        });
+
+        test('when the profile is updated so that it applies something else (Update, the Edit dialog, Undo of an Update)', async () => {
+            await keepA();
+            emit(EVENTS.UPDATED, { id: 'p1', model: 'gpt-4o' }, { id: 'p1', model: 'gpt-5' });
+            expect(kept.getKeptValues()).toBeNull();
+        });
+
+        test('but not by a favorite toggle, which touches the listing only', async () => {
+            await keepA();
+            emit(EVENTS.UPDATED, { id: 'p1', model: 'gpt-4o', fav: false }, { id: 'p1', model: 'gpt-4o', fav: true });
+            expect(kept.getKeptValues()).not.toBeNull();
+        });
+
+        test('and not by an update of another profile', async () => {
+            await keepA();
+            emit(EVENTS.UPDATED, { id: 'p2', model: 'a' }, { id: 'p2', model: 'b' });
+            expect(kept.getKeptValues()).not.toBeNull();
+        });
+
+        test('when the profile is deleted', async () => {
+            await keepA();
+            emit(EVENTS.DELETED, { id: 'p1' });
+            expect(kept.getKeptValues()).toBeNull();
+        });
+
+        test('and its listeners go with the set', async () => {
+            await keepA();
+            expect(listenerCount()).toBe(2);
+            kept.dropKeptValues();
+            expect(listenerCount()).toBe(0);
+        });
+    });
+
+    test('listeners hear each change of the set, with the new set or null', async () => {
+        const listener = jest.fn();
+        kept.subscribeKeptValues(listener);
+        await keepA();
+        expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ profileId: 'p1' }));
+        kept.dropKeptValues();
+        expect(listener).toHaveBeenLastCalledWith(null);
+        kept.dropKeptValues();
+        expect(listener).toHaveBeenCalledTimes(2);
+    });
+});
+
+function silenceConsole() {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+}

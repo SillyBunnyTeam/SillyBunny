@@ -272,6 +272,13 @@ export async function importConnectionManagerModule(options = {}) {
         ...(options.dirtyState ?? {}),
     };
 
+    const keptValuesMock = {
+        dropKeptValues: jest.fn(),
+        keepValuesOnScriptedLeave: jest.fn(async () => {}),
+        restoreKeptValuesOnReturn: jest.fn(async () => true),
+        ...(options.keptValues ?? {}),
+    };
+
     const dialogsMock = {
         adaptProfileDeletion: jest.fn(() => ({ tier: 'dialog' })),
         adaptProfileDetails: jest.fn(),
@@ -335,6 +342,7 @@ export async function importConnectionManagerModule(options = {}) {
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-change-notice.js'), () => noticeMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-update-undo.js'), () => undoMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-dirty-state.js'), () => dirtyStateMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-kept-values.js'), () => keptValuesMock);
     if (options.useRealDialogs !== true) {
         await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/sillybunny-dialogs.js'), () => dialogsMock);
     }
@@ -410,6 +418,7 @@ export async function importConnectionManagerModule(options = {}) {
             notice: noticeMock,
             undo: undoMock,
             dirtyState: dirtyStateMock,
+            keptValues: keptValuesMock,
             dialogs: dialogsMock,
             shared: sharedMock,
             toastr,

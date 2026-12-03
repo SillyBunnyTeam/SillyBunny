@@ -1,0 +1,172 @@
+/** @jest-environment jsdom */
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+
+import { importConnectionManagerModule } from '../util/connection-manager-harness.js';
+
+async function settle() {
+    await new Promise(resolve => setTimeout(resolve, 0));
+}
+
+afterEach(() => {
+    jest.restoreAllMocks();
+    document.body.replaceChildren();
+});
+
+const makeProfile = (id = 'p1', model = 'gpt-4o') => ({ id, name: `Profile ${id}`, mode: 'cc', api: 'openai', model, exclude: [] });
+
+async function load(overrides = {}) {
+    const timeline = overrides.timeline ?? [];
+    const result = await importConnectionManagerModule({
+        extension_settings: {
+            connectionManager: { selectedProfile: 'p1', profiles: [makeProfile('p1'), makeProfile('p2', 'm2')], folders: [], favorites: [] },
+        },
+        oai_settings: { chat_completion_source: 'openai' },
+        commands: {
+            api: async (_args, value) => { timeline.push(`apply:api:${value}`); return value || 'openai'; },
+            model: async (_args, value) => { timeline.push(`apply:model:${value}`); return value || 'live'; },
+        },
+        ...overrides,
+    });
+    const [source] = result.mocks.dirtyState.registerProfileDirtySource.mock.calls[0];
+    return { ...result, source, timeline };
+}
+
+describe('applyValues, the apply the kept values use', () => {
+    test('applies each profile object in order with the profile apply, and saves once at the end of an apply of its own', async () => {
+        const { source, timeline, mocks } = await load();
+        mocks.script.saveSettings.mockClear();
+        const ok = await source.applyValues([makeProfile('p1', 'first'), makeProfile('p1', 'second')], { newApply: true });
+        expect(ok).toBe(true);
+        expect(timeline.filter(entry => entry.startsWith('apply:model'))).toEqual(['apply:model:first', 'apply:model:second']);
+        expect(mocks.script.saveSettings).toHaveBeenCalledTimes(1);
+    });
+
+    test('an apply of its own is a new apply sequence, so Undo and a stale read can tell it from before', async () => {
+        const { source } = await load();
+        const before = source.getApplySequence();
+        await source.applyValues([makeProfile()], { newApply: true });
+        expect(source.getApplySequence()).toBe(before + 1);
+    });
+
+    test('inside a switch it keeps the sequence of the switch and leaves the save to the switch', async () => {
+        const { source, mocks } = await load();
+        mocks.script.saveSettings.mockClear();
+        const before = source.getApplySequence();
+        await expect(source.applyValues([makeProfile()], { newApply: false })).resolves.toBe(true);
+        expect(source.getApplySequence()).toBe(before);
+        expect(mocks.script.saveSettings).not.toHaveBeenCalled();
+    });
+
+    test('keeps the selected profile as it is', async () => {
+        const { source, state } = await load();
+        await source.applyValues([makeProfile('p1', 'kept')], { newApply: true });
+        expect(state.extension_settings.connectionManager.selectedProfile).toBe('p1');
+    });
+
+    test('is false when another apply started during it, and stops there', async () => {
+        const timeline = [];
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const { source } = await load({
+            timeline,
+            commands: {
+                model: async (_args, value) => { timeline.push(`apply:model:${value}`); await gate; return value; },
+            },
+        });
+        const running = source.applyValues([makeProfile('p1', 'first'), makeProfile('p1', 'second')], { newApply: true });
+        await settle();
+        document.getElementById('reload_connection_profile').click();
+        await settle();
+        release();
+        await expect(running).resolves.toBe(false);
+        expect(timeline).not.toContain('apply:model:second');
+    });
+});
+
+describe('a profile switch and the kept values', () => {
+    const scripted = previousProfileId => ({ origin: 'scripted', notify: false, previousProfileId });
+    const user = previousProfileId => ({ origin: 'user', notify: true, previousProfileId });
+
+    test('a scripted switch keeps the values of the profile it leaves before the apply starts and before the sequence counts it', async () => {
+        const timeline = [];
+        const keepValuesOnScriptedLeave = jest.fn(async (previousId, targetId) => { timeline.push(`keep:${previousId}->${targetId}`); });
+        const { source } = await load({
+            timeline,
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) },
+            keptValues: { keepValuesOnScriptedLeave },
+        });
+        const sequenceBefore = source.getApplySequence();
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p2';
+        select.dispatchEvent(new Event('change'));
+        expect(source.getApplySequence()).toBe(sequenceBefore);
+        await settle();
+        expect(timeline[0]).toBe('keep:p1->p2');
+        expect(timeline.indexOf('apply:api:openai')).toBeGreaterThan(0);
+        expect(source.getApplySequence()).toBe(sequenceBefore + 1);
+    });
+
+    test('a user pick drops the kept values and keeps nothing', async () => {
+        const { mocks } = await load({ notice: { takeProfileSwitchStart: jest.fn(() => user('p1')) } });
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p2';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(mocks.keptValues.dropKeptValues).toHaveBeenCalledTimes(1);
+        expect(mocks.keptValues.keepValuesOnScriptedLeave).not.toHaveBeenCalled();
+    });
+
+    test('a scripted switch does not drop what it is about to keep', async () => {
+        const { mocks } = await load({ notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) } });
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p2';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(mocks.keptValues.dropKeptValues).not.toHaveBeenCalled();
+    });
+
+    test('the values are applied again after the profile and before CONNECTION_PROFILE_LOADED', async () => {
+        const timeline = [];
+        const { eventSource, event_types } = await load({
+            timeline,
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p2')) },
+            keptValues: { restoreKeptValuesOnReturn: jest.fn(async profile => { timeline.push(`restore:${profile.id}`); return true; }) },
+        });
+        eventSource.on(event_types.CONNECTION_PROFILE_LOADED, name => { timeline.push(`loaded:${name}`); });
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        const restore = timeline.indexOf('restore:p1');
+        expect(restore).toBeGreaterThan(timeline.lastIndexOf('apply:model:gpt-4o'));
+        expect(timeline.indexOf('loaded:Profile p1')).toBeGreaterThan(restore);
+    });
+
+    test('the restore gets the profile and the sequence of its own switch', async () => {
+        const restoreKeptValuesOnReturn = jest.fn(async () => true);
+        const { source, state } = await load({
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p2')) },
+            keptValues: { restoreKeptValuesOnReturn },
+        });
+        const sequenceBefore = source.getApplySequence();
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(restoreKeptValuesOnReturn).toHaveBeenCalledWith(state.extension_settings.connectionManager.profiles[0], sequenceBefore + 1);
+    });
+
+    test('a restore that finds another apply took over ends the switch without LOADED', async () => {
+        const { eventSource, event_types } = await load({
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p2')) },
+            keptValues: { restoreKeptValuesOnReturn: jest.fn(async () => false) },
+        });
+        const loaded = jest.fn();
+        eventSource.on(event_types.CONNECTION_PROFILE_LOADED, loaded);
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(loaded).not.toHaveBeenCalled();
+    });
+});
