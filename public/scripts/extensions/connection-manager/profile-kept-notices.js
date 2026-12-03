@@ -9,11 +9,14 @@ import {
     describeAppliedContent,
     getProfileDirtySource,
     getSelectedProfileId,
+    isSelectedProfileDirtyNow,
 } from './profile-dirty-read.js';
 import { confirmProfileSwitch } from './profile-dirty-state.js';
 import {
     applyKeptValues,
+    beginRestoring,
     dropKeptValues,
+    endRestoring,
     getKeptValues,
     readKeptValuesOfSelected,
     subscribeKeptValues,
@@ -25,13 +28,25 @@ import { showUndoToast } from './profile-update-undo.js';
 const RELOADED_TEXT = 'Connection profile reloaded';
 
 /**
- * How long nothing may happen before the Restore notification shows. A script that switches profiles around one generation
- * (Guided Generations) waits for the switch, which can wait up to 2 s for the connection (`/profile await=true`), then starts
- * the generation, and switches back as soon as the generation ends. The wait restarts at every apply and every generation
- * event and holds while one runs, so it has to cover only the gap from the end of the switch to the start of the generation.
- * 5 s is that 2 s plus time for the generation to start, so a switch that comes back never shows the notification.
+ * How long nothing may happen before the Restore notification shows. The wait restarts at every profile apply and generation
+ * event and holds while a generation or an apply runs, so a script that switches away and back around one generation gets its
+ * values back before the wait ends. What the wait has to cover is the gap between the end of the switch away, where the
+ * connection can still be coming up for up to a couple of seconds, and the start of the generation, which can take a moment
+ * to begin. 5 s is that gap with a margin.
  */
 export const RESTORE_QUIET_MS = 5000;
+
+/**
+ * After a preset change the backend reconnects, and a script that waits for the connection can wait 10 s without any event.
+ * The notification does not show until that wait could have ended, plus the quiet time.
+ */
+export const PRESET_HOLD_MS = 12000;
+
+/** How long a Restore waits for the switch it started to end, because a switch that fails sends no event. */
+export const RESTORE_SWITCH_TIMEOUT_MS = 60000;
+// A switch that ends without an event leaves no apply running; a short grace lets the apply start first.
+const SWITCH_START_GRACE_MS = 1500;
+const SWITCH_POLL_MS = 200;
 
 /** @type {{ dismiss: () => void } | null} */
 let reloadOffer = null;
@@ -114,7 +129,8 @@ export function offerProfileReloadUndo(profile, values) {
         }
         const stillThere = getSelectedProfileId() === profile.id && source?.getApplySequence() === sequence && !source.isApplying();
         try {
-            if (stillThere) {
+            // Settings changed by hand since the Reload are unsaved changes of their own, and applying the old values would overwrite them.
+            if (stillThere && !(await isSelectedProfileDirtyNow())) {
                 await applyKeptValues(values, { newApply: true });
             }
         } finally {
@@ -138,10 +154,17 @@ export function offerProfileReloadUndo(profile, values) {
 
 /** @type {JQuery<HTMLElement> | null} */
 let notification = null;
+// A notification shows once for a set, so Dismiss is final for it while the values stay kept.
+/** @type {WeakSet<KeptValues>} */
+const notifiedSets = new WeakSet();
+// Generations between `GENERATION_STARTED` and their end, by the signal of their request. A generation runs a while before
+// the app counts it as one (`isGenerating()` turns true after the interceptors), so the events are what tell.
+/** @type {Set<object>} */
+const generationsInFlight = new Set();
+let presetHoldUntil = 0;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let quietTimer = null;
 /** @type {(() => void) | null} */
-let unbindActivity = null;
 let watching = false;
 
 function dismissNotification() {
@@ -153,10 +176,46 @@ function dismissNotification() {
 }
 
 /**
+ * Writes the picker as a user pick of the Profile row does, and waits for the switch it starts to end.
+ * @param {HTMLSelectElement} select The profile picker
+ * @param {import('./profile-dirty-read.js').ProfileDirtySource} source The Connection Manager's source
+ * @param {string} profileId The profile to select
+ * @returns {Promise<boolean>} True when the profile was applied. False when another apply took over, the switch failed or it
+ * did not end within `RESTORE_SWITCH_TIMEOUT_MS`.
+ */
+function pickProfileAsUser(select, source, profileId) {
+    return new Promise(resolve => {
+        let loaded = false;
+        const onLoaded = () => {
+            loaded = true;
+        };
+        eventSource.on(event_types.CONNECTION_PROFILE_LOADED, onLoaded);
+        select.value = profileId;
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        // A pick counts its apply before it first waits, so this is the sequence of the switch the pick started.
+        const sequence = source.getApplySequence();
+        const startedAt = Date.now();
+        const poll = setInterval(() => {
+            const elapsed = Date.now() - startedAt;
+            const overtaken = source.getApplySequence() !== sequence;
+            const failed = !source.isApplying() && elapsed > SWITCH_START_GRACE_MS;
+            if (!loaded && !overtaken && !failed && elapsed < RESTORE_SWITCH_TIMEOUT_MS) {
+                return;
+            }
+            clearInterval(poll);
+            eventSource.removeListener(event_types.CONNECTION_PROFILE_LOADED, onLoaded);
+            resolve(loaded && !overtaken && getSelectedProfileId() === profileId);
+        }, SWITCH_POLL_MS);
+    });
+}
+
+/**
  * Selects the kept profile as the user would pick it in the Profile row, then applies its values again. The switch question
- * of the profile then selected comes first, so a Cancel there leaves everything as it is.
+ * of the profile then selected comes first, so a Cancel there leaves everything as it is. The set is dropped only once its
+ * values are applied, so a switch that fails or is taken over leaves it kept and the notification on screen.
  * @param {KeptValues} values The kept set
- * @returns {Promise<boolean>} False when the user cancelled the question or the profile could not be selected
+ * @returns {Promise<boolean>} False when the user cancelled the question, the profile could not be selected or the values could not be applied
  */
 async function restoreProfile(values) {
     const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('connection_profiles'));
@@ -164,25 +223,27 @@ async function restoreProfile(values) {
     if (!select || !source || !Array.from(select.options).some(option => option.value === values.profileId)) {
         return false;
     }
-    if (getSelectedProfileId() !== values.profileId && !(await confirmProfileSwitch(values.profileId))) {
+    const needsPick = getSelectedProfileId() !== values.profileId;
+    if (needsPick && !(await confirmProfileSwitch(values.profileId))) {
         return false;
     }
     if (getKeptValues() !== values) {
         return false;
     }
-    // The pick below is a user pick, which drops the kept set, so the set is taken first.
-    dropKeptValues();
-    if (getSelectedProfileId() !== values.profileId) {
-        const loaded = new Promise(resolve => eventSource.once(event_types.CONNECTION_PROFILE_LOADED, resolve));
-        select.value = values.profileId;
-        select.dispatchEvent(new Event('input', { bubbles: true }));
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        await loaded;
+    // The pick below is a user pick, which ends the set a script kept, unless it is told that this restore owns the set.
+    beginRestoring(values);
+    try {
+        if (needsPick && !(await pickProfileAsUser(select, source, values.profileId))) {
+            return false;
+        }
+        if (getSelectedProfileId() !== values.profileId || source.isApplying() || !(await applyKeptValues(values, { newApply: true }))) {
+            return false;
+        }
+        dropKeptValues();
+        return true;
+    } finally {
+        endRestoring(values);
     }
-    if (getSelectedProfileId() === values.profileId && !source.isApplying()) {
-        await applyKeptValues(values, { newApply: true });
-    }
-    return true;
 }
 
 /**
@@ -222,57 +283,77 @@ function showNotification(values) {
     });
 }
 
+function isBusy() {
+    return generationsInFlight.size > 0 || isGenerating() || Date.now() < presetHoldUntil || Boolean(getProfileDirtySource()?.isApplying());
+}
+
 function armQuietTimer() {
     if (quietTimer !== null) {
         clearTimeout(quietTimer);
     }
+    if (!getKeptValues()) {
+        quietTimer = null;
+        return;
+    }
     quietTimer = setTimeout(() => {
         quietTimer = null;
         const values = getKeptValues();
-        if (!values || notification) {
+        if (!values || notification || notifiedSets.has(values)) {
             return;
         }
-        if (isGenerating() || getProfileDirtySource()?.isApplying()) {
+        if (isBusy()) {
             armQuietTimer();
             return;
         }
-        if (getSelectedProfileId() === values.profileId) {
-            return;
-        }
+        notifiedSets.add(values);
         showNotification(values);
     }, RESTORE_QUIET_MS);
+}
+
+/**
+ * @param {unknown} type Generation type
+ * @param {{ signal?: AbortSignal, isAuxiliaryGeneration?: boolean } | undefined} params What the generation was started with
+ * @param {boolean} [dryRun] Whether it only builds the prompt
+ */
+function onGenerationStarted(type, params, dryRun) {
+    if (dryRun || params?.isAuxiliaryGeneration) {
+        return;
+    }
+    const token = params?.signal ?? {};
+    generationsInFlight.add(token);
+    // A generation that is aborted (a chat change, say) sends no end event, so the abort ends it too.
+    params?.signal?.addEventListener('abort', () => {
+        generationsInFlight.delete(token);
+        armQuietTimer();
+    }, { once: true });
+    armQuietTimer();
+}
+
+function onGenerationEnded() {
+    const [oldest] = generationsInFlight;
+    if (oldest !== undefined) {
+        generationsInFlight.delete(oldest);
+    }
+    armQuietTimer();
+}
+
+function onPresetChanged() {
+    presetHoldUntil = Date.now() + PRESET_HOLD_MS;
+    armQuietTimer();
 }
 
 /**
  * @param {KeptValues | null} values The kept set, or null once it is dropped or used
  */
 function onKeptChange(values) {
-    unbindActivity?.();
-    unbindActivity = null;
     if (quietTimer !== null) {
         clearTimeout(quietTimer);
         quietTimer = null;
     }
     dismissNotification();
-    if (!values) {
-        return;
+    if (values) {
+        armQuietTimer();
     }
-    const names = [
-        event_types.CONNECTION_PROFILE_LOADED,
-        event_types.GENERATION_STARTED,
-        event_types.GENERATION_ENDED,
-        event_types.GENERATION_STOPPED,
-        event_types.ONLINE_STATUS_CHANGED,
-    ].filter(Boolean);
-    for (const name of names) {
-        eventSource.on(name, armQuietTimer);
-    }
-    unbindActivity = () => {
-        for (const name of names) {
-            eventSource.removeListener(name, armQuietTimer);
-        }
-    };
-    armQuietTimer();
 }
 
 /**
@@ -283,5 +364,19 @@ export function watchKeptValues() {
         return;
     }
     watching = true;
+    const bindings = /** @type {[string | undefined, (...args: any[]) => void][]} */ ([
+        [event_types.CONNECTION_PROFILE_LOADED, armQuietTimer],
+        [event_types.ONLINE_STATUS_CHANGED, armQuietTimer],
+        [event_types.GENERATION_STARTED, onGenerationStarted],
+        [event_types.GENERATION_ENDED, onGenerationEnded],
+        [event_types.GENERATION_STOPPED, onGenerationEnded],
+        [event_types.PRESET_CHANGED, onPresetChanged],
+        [event_types.OAI_PRESET_CHANGED_AFTER, onPresetChanged],
+    ]);
+    for (const [name, handler] of bindings) {
+        if (name) {
+            eventSource.on(name, handler);
+        }
+    }
     subscribeKeptValues(onKeptChange);
 }

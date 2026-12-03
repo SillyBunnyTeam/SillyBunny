@@ -25,6 +25,8 @@ const EVENTS = {
     GENERATION_ENDED: 'generation_ended',
     GENERATION_STOPPED: 'generation_stopped',
     ONLINE_STATUS_CHANGED: 'online_status_changed',
+    PRESET_CHANGED: 'preset_changed',
+    OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after',
 };
 const BODY = 'A script switched profiles and replaced your unsaved changes';
 
@@ -41,6 +43,7 @@ let applied;
 let fullRead;
 let toasts;
 let ask;
+let pickOutcome;
 let select;
 
 const clean = profile => ({ ...profile });
@@ -80,13 +83,21 @@ beforeEach(async () => {
     toasts = [];
     applied = [];
     ask = jest.fn(async () => 'cancel');
+    pickOutcome = 'applied';
     document.body.innerHTML = '<select id="connection_profiles"><option value="">None</option><option value="p1">One</option><option value="p2">Two</option></select>';
     select = document.getElementById('connection_profiles');
     select.value = 'p1';
     select.addEventListener('change', async () => {
-        settings.connectionManager.selectedProfile = select.value;
+        keptValues.noteUserSwitch();
         sequence += 1;
-        await emit(EVENTS.LOADED, 'name');
+        if (pickOutcome === 'applied') {
+            settings.connectionManager.selectedProfile = select.value;
+            await emit(EVENTS.LOADED, 'name');
+        } else if (pickOutcome === 'overtaken') {
+            // Another switch counts its apply while this one is still running.
+            applying = true;
+            setTimeout(() => { sequence += 1; }, 300);
+        }
     });
     source = {
         readNext: jest.fn(async profile => fullRead({ ...profile })),
@@ -135,6 +146,8 @@ beforeEach(async () => {
         GENERATION_ENDED: EVENTS.GENERATION_ENDED,
         GENERATION_STOPPED: EVENTS.GENERATION_STOPPED,
         ONLINE_STATUS_CHANGED: EVENTS.ONLINE_STATUS_CHANGED,
+        PRESET_CHANGED: EVENTS.PRESET_CHANGED,
+        OAI_PRESET_CHANGED_AFTER: EVENTS.OAI_PRESET_CHANGED_AFTER,
     };
     await jest.unstable_mockModule(pub('scripts/events.js'), () => ({ eventSource, event_types: eventTypes }));
     await jest.unstable_mockModule(pub('script.js'), () => ({
@@ -192,6 +205,7 @@ describe('the Reload toast', () => {
         fullRead = editedModel;
         const values = await notices.prepareProfileReload();
         notices.offerProfileReloadUndo(profileOne(), values);
+        fullRead = clean;
         const button = lastToast().message.querySelector('button');
         button.click();
         button.click();
@@ -211,11 +225,32 @@ describe('the Reload toast', () => {
         fullRead = editedModel;
         const values = await notices.prepareProfileReload();
         notices.offerProfileReloadUndo(profileOne(), values);
+        fullRead = clean;
         change();
         lastToast().message.querySelector('button').click();
         await jest.advanceTimersByTimeAsync(0);
         expect(applied).toHaveLength(0);
         expect(lastToast().cleared).toBe(true);
+    });
+
+    test('Undo does nothing when the live settings are no longer what the Reload left, and the toast goes', async () => {
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        notices.offerProfileReloadUndo(profileOne(), values);
+        // The user edited the profile's settings by hand after the Reload: the fresh read shows it unsaved again.
+        fullRead = profile => ({ ...profile, model: 'typed-after-reload' });
+        lastToast().message.querySelector('button').click();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(applied).toHaveLength(0);
+        expect(lastToast().cleared).toBe(true);
+    });
+
+    test('a rename of the profile keeps the toast and its Undo', async () => {
+        fullRead = editedModel;
+        notices.offerProfileReloadUndo(profileOne(), await notices.prepareProfileReload());
+        const toast = lastToast();
+        await emit(EVENTS.UPDATED, { id: 'p1', name: 'One', model: 'a' }, { id: 'p1', name: 'Uno', model: 'a' });
+        expect(toast.cleared).toBe(false);
     });
 
     describe('the toast goes', () => {
@@ -278,6 +313,7 @@ describe('the Restore notification', () => {
         sequence += 1;
         await emit(EVENTS.LOADED, 'Two <b>');
     };
+    const generationStarted = (signal = new AbortController().signal) => emit(EVENTS.GENERATION_STARTED, 'quiet', { signal }, false);
 
     test('shows after the quiet time, names the profile as text, and carries the body text and a Restore button', async () => {
         await leaveWithUnsavedValues();
@@ -324,6 +360,84 @@ describe('the Restore notification', () => {
         expect(toasts).toHaveLength(0);
         await jest.advanceTimersByTimeAsync(200);
         expect(toasts).toHaveLength(1);
+    });
+
+    describe('while a generation is in flight (counted from its start to its end)', () => {
+        test('waits through the interceptor phase, when `isGenerating()` is still false, and counts the quiet time from the end', async () => {
+            await leaveWithUnsavedValues();
+            await generationStarted();
+            expect(generating).toBe(false);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 4);
+            expect(toasts).toHaveLength(0);
+            await emit(EVENTS.GENERATION_ENDED);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS - 100);
+            expect(toasts).toHaveLength(0);
+            await jest.advanceTimersByTimeAsync(200);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('shows during the same wait when the generation is not counted, so the wait is what holds it back', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('a stop ends it too', async () => {
+            await leaveWithUnsavedValues();
+            await generationStarted();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            await emit(EVENTS.GENERATION_STOPPED);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 100);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('a dry run and an auxiliary generation are not counted', async () => {
+            await leaveWithUnsavedValues();
+            await emit(EVENTS.GENERATION_STARTED, 'normal', { signal: new AbortController().signal }, true);
+            await emit(EVENTS.GENERATION_STARTED, 'quiet', { signal: new AbortController().signal, isAuxiliaryGeneration: true }, false);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('a generation that was aborted without an end event is not counted for ever', async () => {
+            await leaveWithUnsavedValues();
+            const controller = new AbortController();
+            await generationStarted(controller.signal);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(0);
+            controller.abort();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(1);
+        });
+    });
+
+    test('a preset change holds it back too, because the backend reconnects and nothing tells when it is done', async () => {
+        await leaveWithUnsavedValues();
+        await emit(EVENTS.PRESET_CHANGED);
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 1000);
+        expect(toasts).toHaveLength(0);
+        await jest.advanceTimersByTimeAsync(notices.PRESET_HOLD_MS + notices.RESTORE_QUIET_MS);
+        expect(toasts).toHaveLength(1);
+    });
+
+    test('shows once for a set: Dismiss does not bring it back, and the values stay kept for a scripted return', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        const toast = lastToast();
+        toast.options.onHidden();
+        await emit(EVENTS.LOADED, 'Two');
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 3);
+        expect(toasts).toHaveLength(1);
+        expect(keptValues.getKeptValues()).not.toBeNull();
+    });
+
+    test('shows for a profile that is selected, when a script switched to it while its values were unsaved (a scripted Reload)', async () => {
+        notices.watchKeptValues();
+        fullRead = editedModel;
+        await keptValues.keepValuesOnScriptedLeave('p1', 'p1');
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(toasts).toHaveLength(1);
+        expect(lastToast().title.textContent).toBe('One');
     });
 
     test.each([
@@ -378,7 +492,7 @@ describe('the Restore notification', () => {
     describe('Restore', () => {
         const press = async () => {
             lastToast().message.querySelector('button').click();
-            await jest.advanceTimersByTimeAsync(0);
+            await jest.advanceTimersByTimeAsync(500);
         };
 
         test('selects the profile as a user pick, then applies the kept values again, as an apply of its own', async () => {
@@ -405,6 +519,44 @@ describe('the Restore notification', () => {
             expect(keptValues.getKeptValues()).not.toBeNull();
             expect(lastToast().cleared).toBe(false);
             expect(lastToast().message.querySelector('button').disabled).toBe(false);
+        });
+
+        test('keeps the set until its values are applied: the pick of a user does not end it, and an aborted switch leaves it kept', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            ask.mockResolvedValue('discard');
+            pickOutcome = 'overtaken';
+            lastToast().message.querySelector('button').click();
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(applied).toHaveLength(0);
+            expect(keptValues.getKeptValues()).not.toBeNull();
+            expect(lastToast().cleared).toBe(false);
+            expect(lastToast().message.querySelector('button').disabled).toBe(false);
+        });
+
+        test('does not hang on a switch that fails without an event: it gives up after a time-out and leaves the set kept', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            ask.mockResolvedValue('discard');
+            pickOutcome = 'silent';
+            lastToast().message.querySelector('button').click();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_SWITCH_TIMEOUT_MS + 1000);
+            expect(applied).toHaveLength(0);
+            expect(keptValues.getKeptValues()).not.toBeNull();
+            expect(lastToast().message.querySelector('button').disabled).toBe(false);
+        });
+
+        test('with the profile selected already (a scripted Reload) it applies the values again and keeps the selection', async () => {
+            notices.watchKeptValues();
+            fullRead = editedModel;
+            await keptValues.keepValuesOnScriptedLeave('p1', 'p1');
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            lastToast().message.querySelector('button').click();
+            await jest.advanceTimersByTimeAsync(0);
+            expect(ask).not.toHaveBeenCalled();
+            expect(applied).toHaveLength(1);
+            expect(settings.connectionManager.selectedProfile).toBe('p1');
+            expect(keptValues.getKeptValues()).toBeNull();
         });
 
         test('does not apply the values over a profile another switch selected meanwhile', async () => {
