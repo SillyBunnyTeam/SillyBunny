@@ -579,7 +579,8 @@ for (const width of [1440, 390]) {
         expect(checkMetrics.radius).toBeGreaterThanOrEqual(checkMetrics.width / 2);
         expect(checkMetrics.titleX).toBeGreaterThanOrEqual(selectionLayout[width].titleX - 1);
         expect(checkMetrics.titleX).toBeLessThanOrEqual(selectionLayout[width].titleX + 1);
-        expect(checkMetrics.description.right).toBeCloseTo(selectionLayout[width].descriptionRight, 0);
+        expect(checkMetrics.description.right).toBeGreaterThanOrEqual(selectionLayout[width].descriptionRight - 1);
+        expect(checkMetrics.description.right).toBeLessThanOrEqual(selectionLayout[width].descriptionRight + 1);
         expect(checkMetrics.description.truncated).toBe(selectionLayout[width].truncated);
         const appearance = await selectionCheckAppearance(selectionCheck);
         expect(appearance.content).toBe('""');

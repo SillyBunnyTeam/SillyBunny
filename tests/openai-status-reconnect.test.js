@@ -481,6 +481,23 @@ describe('Chat Completion reconnect status ownership', () => {
         await harness.connect();
         expect(harness.script.online_status).toBe('Valid');
     });
+
+    test('LinkAPI status refresh keeps #linkapi_other_models populated, preserves custom IDs, and syncs #linkapi_model_id input', async () => {
+        const harness = await createReconnectHarness();
+        harness.openai.oai_settings.linkapi_model = '[SP]claude-sonnet-4-5';
+        harness.fetchMock.mockResolvedValueOnce(response(['lb-first', 'lb-target']));
+
+        await harness.connect();
+
+        expect(Array.from(document.querySelectorAll('#linkapi_other_models option')).map(opt => opt.value)).toEqual(['lb-first', 'lb-target']);
+        expect(harness.openai.oai_settings.linkapi_model).toBe('[SP]claude-sonnet-4-5');
+        expect(document.getElementById('linkapi_model_id').value).toBe('[SP]claude-sonnet-4-5');
+        expect(document.getElementById('model_linkapi_select').value).toBe('[SP]claude-sonnet-4-5');
+
+        harness.$('#linkapi_model_id').val('lb-target').trigger('input');
+        expect(harness.openai.oai_settings.linkapi_model).toBe('lb-target');
+        expect(document.getElementById('model_linkapi_select').value).toBe('lb-target');
+    });
 });
 
 describe('startStatusLoading() hook', () => {

@@ -5,6 +5,7 @@ import { testSetup } from './frontend/frontent-test-utils.js';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR } from './helpers/assistant-library.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { HOME_COPY } from './helpers/copy-home.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
@@ -2259,7 +2260,7 @@ test.describe('Home filtered empty state', () => {
         await installFixtureChats(page);
         let releaseSheet = () => {};
         const sheetGate = new Promise((resolve) => { releaseSheet = resolve; });
-        await page.route('**/sillybunny-editor-shell.css*', async (route) => {
+        await page.route(assetRouteRegex('/css/sillybunny-editor-shell.css'), async (route) => {
             await sheetGate;
             await route.continue();
         });

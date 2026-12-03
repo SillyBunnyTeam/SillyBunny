@@ -7,8 +7,10 @@ import {
     CONNECTION_ATTRIBUTE,
     createConnectionReflection,
     getConnectionState,
+    isStatusCheckPending,
     setConnectionStatus,
     setStatusCheckPending,
+    waitForPendingStatusCheck,
 } from '../../public/scripts/sillybunny-connection-state.js';
 
 describe('getConnectionState', () => {
@@ -120,6 +122,98 @@ describe('the connection reflection', () => {
         reflection.setStatus('no_connection');
         expect(getRoot).toHaveBeenCalled();
     });
+
+    test('waitForIdle resolves true when idle and true when the pending check ends', async () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
+
+        expect(reflection.isPending()).toBe(false);
+        await expect(reflection.waitForIdle({ timeoutMs: 500 })).resolves.toBe(true);
+
+        reflection.setPending(true);
+        expect(reflection.isPending()).toBe(true);
+        let settled = false;
+        const waiting = reflection.waitForIdle({ timeoutMs: 5000 }).then(result => {
+            settled = true;
+            return result;
+        });
+        await Promise.resolve();
+        expect(settled).toBe(false);
+
+        reflection.setPending(false);
+        await expect(waiting).resolves.toBe(true);
+        expect(reflection.isPending()).toBe(false);
+    });
+
+    test('waitForIdle resolves false when the signal aborts, before or during the wait', async () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
+        reflection.setPending(true);
+
+        const controller = new AbortController();
+        const abortedWait = reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal });
+        controller.abort();
+        await expect(abortedWait).resolves.toBe(false);
+
+        await expect(reflection.waitForIdle({ timeoutMs: 5000, signal: controller.signal })).resolves.toBe(false);
+        reflection.setPending(false);
+    });
+
+    test('waitForIdle resolves false when the timeout passes first', async () => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+
+            const waiting = reflection.waitForIdle({ timeoutMs: 100 });
+            await jest.advanceTimersByTimeAsync(100);
+
+            await expect(waiting).resolves.toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each([
+        ['NaN', Number.NaN],
+        ['zero', 0],
+        ['a negative number', -1],
+        ['Infinity', Number.POSITIVE_INFINITY],
+        ['a string', '100'],
+    ])('waitForIdle with %s as the timeout uses the default limit instead of waiting forever', async (_label, timeoutMs) => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+
+            const waiting = reflection.waitForIdle({ timeoutMs });
+            await jest.advanceTimersByTimeAsync(4999);
+            let settled = false;
+            void waiting.then(() => {
+                settled = true;
+            });
+            await Promise.resolve();
+            expect(settled).toBe(false);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await expect(waiting).resolves.toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a finished wait leaves no timer behind', async () => {
+        jest.useFakeTimers();
+        try {
+            const reflection = createConnectionReflection(() => document.createElement('div'));
+            reflection.setPending(true);
+            const waiting = reflection.waitForIdle({ timeoutMs: 5000 });
+            reflection.setPending(false);
+            await expect(waiting).resolves.toBe(true);
+
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });
 
 describe('the app-wide hooks', () => {
@@ -142,7 +236,11 @@ describe('the app-wide hooks', () => {
 
         setConnectionStatus('Valid');
         setStatusCheckPending(true);
+        expect(isStatusCheckPending()).toBe(true);
+        const idle = waitForPendingStatusCheck({ timeoutMs: 1000 });
         setStatusCheckPending(false);
+        expect(isStatusCheckPending()).toBe(false);
+        void idle;
 
         expect(onDocument).not.toHaveBeenCalled();
         expect(onWindow).not.toHaveBeenCalled();

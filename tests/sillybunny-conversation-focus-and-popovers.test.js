@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
 globalThis.CSS ??= { escape: value => String(value).replace(/(["\\])/g, '\\$1') };
@@ -139,7 +139,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/emoji/
 }));
 
 const { renderConversationAttachments } = await import('../public/scripts/sillybunny-conversation/prompt.js');
-const { openReactionChooser } = await import('../public/scripts/sillybunny-conversation/reactions-ui.js');
+const { bindReactionChips, openReactionChooser } = await import('../public/scripts/sillybunny-conversation/reactions-ui.js');
 const { renderConversationTimeline } = await import('../public/scripts/sillybunny-conversation/timeline-render.js');
 const { conversationState } = await import('../public/scripts/sillybunny-conversation/state.js');
 const { openFolderNamePopover } = await import('../public/scripts/sillybunny-editor/folder-popovers.js');
@@ -346,6 +346,54 @@ describe('timeline reconciliation focus preservation and More Reactions stabilit
         const detached = document.createElement('button');
         await openReactionChooser('m-gone', detached);
         expect(openEmojiChooser).not.toHaveBeenCalled();
+    });
+});
+
+describe('reaction chips ContextMenu suppression', () => {
+    beforeAll(() => {
+        bindReactionChips();
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        popoverCall = null;
+        document.body.replaceChildren();
+        const timeline = document.createElement('div');
+        timeline.id = 'sb_conversation_timeline';
+        document.body.append(timeline);
+        currentMessages = [{
+            id: 'm1',
+            role: 'character',
+            name: 'Aster',
+            mes: 'Hello',
+            created_at: 1000,
+            extra: {
+                conversation_reactions: [
+                    { emoji: '👍', by: 'char.png', at: 1 },
+                ],
+            },
+        }];
+        renderConversationTimeline();
+    });
+
+    test('suppresses immediate follow-up contextmenu after ContextMenu keydown and clears suppression on mouse pointerdown', () => {
+        const chip = document.querySelector('.sb-conversation-message-reaction-chip[data-reaction="👍"]');
+        chip.focus();
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+        chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(openPopover).toHaveBeenCalledTimes(1);
+
+        const mouseDown = Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'mouse' });
+        chip.dispatchEvent(mouseDown);
+        chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(openPopover).toHaveBeenCalledTimes(2);
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+        const shiftFollowUp = new MouseEvent('contextmenu', { shiftKey: true, bubbles: true, cancelable: true });
+        chip.dispatchEvent(shiftFollowUp);
+        expect(shiftFollowUp.defaultPrevented).toBe(true);
+        expect(openPopover).toHaveBeenCalledTimes(3);
     });
 });
 

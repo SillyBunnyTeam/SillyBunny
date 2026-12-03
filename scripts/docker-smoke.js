@@ -240,6 +240,11 @@ export function parseDockerfileApkPackages(dockerfileContent) {
 
     for (const rawLine of joined.split(/\r?\n/)) {
         const trimmed = rawLine.trim();
+        // Only the last stage becomes the image, so packages that an earlier build stage installs do not count.
+        if (/^FROM\s+/i.test(trimmed)) {
+            packages.clear();
+            continue;
+        }
         if (!/^RUN\s+/i.test(trimmed)) {
             continue;
         }

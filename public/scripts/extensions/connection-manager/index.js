@@ -3,6 +3,7 @@ import { DOMPurify, Fuse } from '../../../lib.js';
 import { activateSendButtons, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
+import { waitForPendingStatusCheck } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before model selection.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -1067,6 +1068,17 @@ async function applyConnectionProfile(profile) {
             }
             if (!argument && !(allowEmpty && argument === '')) {
                 continue;
+            }
+            if (command === 'model') {
+                // SillyBunny: secret rotation and endpoint updates start async status checks that refresh key-scoped model lists.
+                const statusCheckFinished = await waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal });
+                cancelDebounce(saveSettingsDebounced);
+                if (spinner.isAborted()) {
+                    throw new Error(PROFILE_APPLICATION_ABORTED);
+                }
+                if (!statusCheckFinished) {
+                    console.warn('Connection Manager: the status check did not finish in time, so /model runs against the model list loaded so far.');
+                }
             }
             try {
                 const args = getNamedArguments(allowEmpty ? { force: 'true' } : {});
