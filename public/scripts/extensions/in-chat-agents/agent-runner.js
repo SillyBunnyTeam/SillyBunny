@@ -42,8 +42,8 @@ import {
     isToolAgent,
     normalizePreProcessMaxTokens,
     normalizePromptTransformMaxTokens,
-    resolveCompanionConnectionProfile,
-    resolveConnectionProfile,
+    resolveCompanionConnectionProfileForRequest,
+    resolveConnectionProfileForRequest,
 } from './agent-store.js';
 import { regexFromString, uuidv4 } from '../../utils.js';
 import { resetChatBackupSequence } from '../../chat-backup-sequence.js';
@@ -2247,8 +2247,8 @@ export function refreshRegexSnapshotsForAgent(agentId, { generationType = 'norma
 
 function resolveAgentConnectionProfile(agent) {
     return isCompanionAgent(agent)
-        ? resolveCompanionConnectionProfile(agent?.connectionProfile)
-        : resolveConnectionProfile(agent?.connectionProfile);
+        ? resolveCompanionConnectionProfileForRequest(agent?.connectionProfile)
+        : resolveConnectionProfileForRequest(agent?.connectionProfile);
 }
 
 function getPromptTransformAgents(activeAgents) {
@@ -3242,7 +3242,7 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
     if (!isRuntimeAllowed()) {
         throw new DOMException('', 'AbortError');
     }
-    const profileId = resolveAgentConnectionProfile(agent);
+    const profileId = await resolveAgentConnectionProfile(agent);
     const modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride.trim() : '';
     const context = getContext();
     const CMRS = context?.ConnectionManagerRequestService;
@@ -3330,7 +3330,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     const transformMessageText = currentMessageText.slice(protectedPartialPrefill.length);
     const normalizedGenerationType = normalizeGenerationType(generationType);
     const promptTransformMode = getPromptTransformMode(agent);
-    const profileId = resolveAgentConnectionProfile(agent);
+    const profileId = await resolveAgentConnectionProfile(agent);
     const runMetadata = getPromptTransformRunMetadata(agent, profileId);
     const showNotifications = shouldShowPromptTransformNotifications(agent);
 
@@ -4611,7 +4611,7 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
     const applyMode = ['wrap', 'patch'].includes(String(agent?.preProcess?.applyMode))
         ? String(agent.preProcess.applyMode)
         : 'replace';
-    const profileId = resolveAgentConnectionProfile(agent);
+    const profileId = await resolveAgentConnectionProfile(agent);
     const baseResult = {
         agentId: agent.id,
         agentName: agent.name,

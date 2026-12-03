@@ -3,21 +3,19 @@
 // read saves nothing. The same source answers the switch guard, which asks before a pick discards those changes.
 
 import { event_types, eventSource } from '../../events.js';
-import { extension_settings } from '../../extensions.js';
 import { askLeaveEditor } from '../../sillybunny-editor/leave-dialog.js';
 import { getProfileDirtyCommands } from './profile-change-model.js';
+import {
+    getProfileDirtySource,
+    getProfileDirtyState,
+    getSelectedProfile,
+    getSelectedProfileId,
+    isSelectedProfileDirtyNow,
+    recordProfileDirtyState,
+    setProfileDirtySource,
+} from './profile-dirty-read.js';
 
-/** @typedef {import('./profile-change-model.js').ProfileDirtyTables} ProfileDirtyTables */
-
-/**
- * @typedef {object} ProfileDirtySource What the Connection Manager lends the controller.
- * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
- * @property {() => boolean} isApplying Whether a profile apply is running.
- * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
- * @property {() => 'cc' | 'tc'} getLiveMode The mode a profile saved now would get: `cc` for Chat Completion, else `tc`.
- * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
- * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
- */
+/** @typedef {import('./profile-dirty-read.js').ProfileDirtySource} ProfileDirtySource */
 
 /**
  * @typedef {object} ProfileDirtyState What a listener is told.
@@ -31,13 +29,8 @@ const DEBOUNCE_MS = 500;
 const BUSY_DEFER_MS = 3000;
 const BUSY_SELECTOR = '.api_button.disabled';
 
-/** @type {ProfileDirtySource | null} */
-let source = null;
 /** @type {Set<(state: ProfileDirtyState) => void>} */
 const subscribers = new Set();
-// The state belongs to one profile: a state kept for another profile would stay on screen while a new one is applied.
-/** @type {{ dirty: boolean, profileId: string | null }} */
-let state = { dirty: false, profileId: null };
 /** @type {ReturnType<typeof setTimeout> | null} */
 let timer = null;
 // Counts the restarts of the wait, so a read that started before the latest one is dropped: a newer read follows it.
@@ -54,7 +47,7 @@ let unbind = null;
  * @param {ProfileDirtySource} next The source
  */
 export function registerProfileDirtySource(next) {
-    source = next;
+    setProfileDirtySource(next);
     if (subscribers.size > 0) {
         arm();
     }
@@ -92,7 +85,7 @@ export function subscribeProfileDirtyState(listener) {
  */
 function notify(listener, animate) {
     try {
-        listener({ dirty: state.dirty, animate });
+        listener({ dirty: getProfileDirtyState().dirty, animate });
     } catch (error) {
         console.warn('[SillyBunny] A profile dirty state listener failed', error);
     }
@@ -104,8 +97,8 @@ function notify(listener, animate) {
  * @param {boolean} animate Whether the change may transition
  */
 function publish(dirty, profileId, animate) {
-    const changed = state.dirty !== dirty;
-    state = { dirty, profileId };
+    const changed = getProfileDirtyState().dirty !== dirty;
+    recordProfileDirtyState(dirty, profileId);
     if (changed) {
         for (const listener of [...subscribers]) {
             notify(listener, animate);
@@ -113,15 +106,10 @@ function publish(dirty, profileId, animate) {
     }
 }
 
-/** @returns {string | null} The id of the selected profile, if it has a saved record */
-function getSelectedProfileId() {
-    return getSelectedProfile()?.id ?? null;
-}
-
 /** Turns the state clean when it was computed for a profile other than the selected one. */
 function dropStateOfOtherProfile() {
     const selectedId = getSelectedProfileId();
-    if (state.profileId !== selectedId) {
+    if (getProfileDirtyState().profileId !== selectedId) {
         publish(false, selectedId, true);
     }
 }
@@ -185,21 +173,12 @@ function teardown() {
 }
 
 /**
- * @returns {{ id: string } | null} The saved profile that is selected
- */
-function getSelectedProfile() {
-    const manager = extension_settings.connectionManager;
-    const id = manager?.selectedProfile;
-    return id ? manager.profiles?.find(/** @param {{ id: string }} profile */ profile => profile.id === id) ?? null : null;
-}
-
-/**
  * Whether the read has to wait: a profile apply is running (never read then, the live settings are half written), or a
  * connect button is disabled (a connection is settling), for at most `BUSY_DEFER_MS` after it was first seen.
  * @returns {boolean} True to skip this read and try again later
  */
 function shouldDefer() {
-    if (source?.isApplying()) {
+    if (getProfileDirtySource()?.isApplying()) {
         return true;
     }
     if (document.querySelector(BUSY_SELECTOR) === null) {
@@ -211,6 +190,7 @@ function shouldDefer() {
 }
 
 async function recompute() {
+    const source = getProfileDirtySource();
     if (!source || subscribers.size === 0) {
         return;
     }
@@ -258,6 +238,7 @@ async function recompute() {
  * @returns {Promise<boolean>} Whether to go on with the switch
  */
 export async function confirmProfileSwitch(nextId) {
+    const source = getProfileDirtySource();
     const profile = getSelectedProfile();
     if (!source || !nextId || !profile || nextId === profile.id || source.isApplying()) {
         return true;
@@ -269,18 +250,7 @@ export async function confirmProfileSwitch(nextId) {
     }
     const sequence = source.getApplySequence();
     const isSettled = () => getSelectedProfileId() === profile.id && source.getApplySequence() === sequence && !source.isApplying();
-    let dirty;
-    try {
-        const next = await source.readNext(profile);
-        if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
-            return true;
-        }
-        dirty = getProfileDirtyCommands(profile, next, source.tables).length > 0;
-    } catch (error) {
-        console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
-        dirty = state.dirty && state.profileId === profile.id;
-    }
-    if (!dirty) {
+    if (!(await isSelectedProfileDirtyNow())) {
         return true;
     }
     const answer = await askLeaveEditor();

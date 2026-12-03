@@ -94,6 +94,8 @@ await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/agent-stor
     normalizePromptTransformMaxTokens: v => v,
     resolveCompanionConnectionProfile: () => null,
     resolveConnectionProfile: () => null,
+    resolveCompanionConnectionProfileForRequest: async () => null,
+    resolveConnectionProfileForRequest: async () => null,
 }));
 await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/profile-utils.js'), () => ({
     listConnectionProfiles: () => [],

@@ -138,6 +138,8 @@ beforeAll(async () => {
         getRedundantBundledAgentDuplicateIds: jest.fn(() => []),
         reconcileScopedEnabledAgentIdsFromLegacyFlags: jest.fn(() => false),
         resolveConnectionProfile: jest.fn(value => value ?? ''),
+        resolveCompanionConnectionProfileForRequest: jest.fn(async value => value ?? ''),
+        resolveConnectionProfileForRequest: jest.fn(async value => value ?? ''),
         setAgentEnabledForCurrentScope: jest.fn(),
         setGlobalSettings: jest.fn(),
         setPathfinderSubmoduleEnabled: jest.fn(),

@@ -1782,6 +1782,8 @@ function buildCustomCssAiPopup(currentCss) {
         emptyLabel: 'Use active connection profile',
         selectedValue: activeProfileId,
     });
+    // SillyBunny: the preselected profile is a fallback, not a choice. A request that keeps it asks for no profile, so it follows the live connection while that profile has unsaved changes.
+    content.find('#custom_css_ai_profile').attr('data-sb-default-profile', activeProfileId);
 
     return content;
 }
@@ -1865,6 +1867,7 @@ async function handleCustomCssAiWandClick() {
 
     const instruction = String(content.find('#custom_css_ai_instruction').val() ?? '').trim();
     const selectedProfileId = String(content.find('#custom_css_ai_profile').val() ?? '').trim();
+    const defaultProfileId = String(content.find('#custom_css_ai_profile').attr('data-sb-default-profile') ?? '');
     const effectiveProfileId = resolveCustomCssAIProfile(selectedProfileId);
     const applyMode = String(content.find('input[name="custom_css_ai_apply_mode"]:checked').val() ?? 'replace');
 
@@ -1883,7 +1886,7 @@ async function handleCustomCssAiWandClick() {
         const generatedCss = await generateCustomCssWithAI({
             instruction,
             currentCss: startCss,
-            profileId: effectiveProfileId,
+            profileId: selectedProfileId === defaultProfileId ? '' : selectedProfileId, // SillyBunny: an unchanged preselection is a fallback, not a choice
         });
         globalThis.toastr?.clear?.();
 

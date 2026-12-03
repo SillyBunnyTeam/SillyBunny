@@ -1,5 +1,5 @@
 import { generateRaw } from '../script.js';
-import { resolveConnectionProfile } from './extensions/in-chat-agents/agent-store.js';
+import { resolveConnectionProfile, resolveConnectionProfileForRequest } from './extensions/in-chat-agents/agent-store.js';
 import { extractProfileResponseText } from './extensions/in-chat-agents/llm-utils.js';
 import { getConnectionManagerRequestService } from './extensions/in-chat-agents/profile-utils.js';
 import { isAbortLikeError } from './util/abort-error.js';
@@ -99,7 +99,7 @@ export async function generateCustomCssWithAI({
     }
 
     const messages = buildCustomCssAIMessages({ instruction, currentCss, paletteSnapshot });
-    const resolvedProfileId = resolveCustomCssAIProfile(profileId);
+    const resolvedProfileId = await resolveConnectionProfileForRequest(profileId);
     const CMRS = getConnectionManagerRequestService();
 
     if (resolvedProfileId && CMRS && typeof CMRS.sendRequest === 'function') {

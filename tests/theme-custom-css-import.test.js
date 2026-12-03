@@ -319,6 +319,32 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(indicator.attr('aria-disabled')).toBe('true');
     });
 
+    test('Custom CSS AI wand asks for no profile while the choice is the preselected one, and keeps a profile the user picked', async () => {
+        await loadThemesIntoPowerUser({
+            themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],
+            activeTheme: 'Theme A',
+            customCss: '.initial {}',
+        });
+        mocks.customCssAi.resolveCustomCssAIProfile.mockImplementation(profileId => profileId || 'sel');
+        mocks.customCssAi.generateCustomCssWithAI.mockResolvedValue('.ai-generated {}');
+
+        const runWand = async pickedProfile => {
+            mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
+                content.find('#custom_css_ai_instruction').val('Make buttons rounded');
+                if (pickedProfile !== null) content.find('#custom_css_ai_profile').val(pickedProfile);
+                return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
+            });
+            mocks.customCssAi.generateCustomCssWithAI.mockClear();
+            $('#custom_css_ai_wand').trigger('click');
+            await flushMicrotasks();
+            return mocks.customCssAi.generateCustomCssWithAI.mock.calls[0][0].profileId;
+        };
+
+        expect(await runWand(null)).toBe('');
+        expect(await runWand('other')).toBe('other');
+        expect(await runWand('')).toBe('');
+    });
+
     test('Custom CSS AI wand detects edits made during generation and asks with Append default and Replace last', async () => {
         await loadThemesIntoPowerUser({
             themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],

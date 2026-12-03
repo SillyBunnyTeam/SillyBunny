@@ -779,6 +779,8 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
             normalizePromptTransformMaxTokens: () => 512,
             resolveCompanionConnectionProfile: () => '',
             resolveConnectionProfile: () => '',
+            resolveCompanionConnectionProfileForRequest: async () => '',
+            resolveConnectionProfileForRequest: async () => '',
         }));
         await jest.unstable_mockModule('../public/scripts/utils.js', () => ({
             regexFromString: jest.fn(),

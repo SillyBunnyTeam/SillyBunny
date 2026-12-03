@@ -618,6 +618,8 @@ describe('runtime checks at agent dispatch', () => {
         const sendRequest = jest.fn(() => response.promise);
         context.ConnectionManagerRequestService = { sendRequest };
         const running = runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        // The profile is resolved before the request starts, so the exclusion has to come after the request is under way.
+        while (sendRequest.mock.calls.length === 0) await Promise.resolve();
         store.setRuntimeAgentFilter(OWNER, () => false);
         response.resolve({ content: '' });
         await expect(running).rejects.toMatchObject({ name: 'AbortError' });
@@ -922,5 +924,83 @@ describe('companion runtime filtering across waits', () => {
         expect(companions.getCompanionResults(message).tracker).toEqual(previous);
         expect(context.generateRaw).not.toHaveBeenCalled();
         expect(saveChatDebounced).not.toHaveBeenCalled();
+    });
+});
+
+describe('requests that fall back to the selected Connection Manager profile', () => {
+    let readResult;
+    let source;
+
+    beforeEach(async () => {
+        extensionSettings.connectionManager = {
+            selectedProfile: 'selected',
+            profiles: [{ id: 'selected', name: 'Selected', mode: 'cc', api: 'openai', model: 'gpt-4o' }],
+        };
+        readResult = profile => ({ ...profile });
+        source = {
+            readNext: jest.fn(async profile => readResult({ ...profile })),
+            isApplying: () => false,
+            getApplySequence: () => 0,
+            getLiveMode: () => 'cc',
+            saveSelected: jest.fn(),
+            tables: { ccCommands: ['api', 'model'], tcCommands: ['api', 'model'], allowEmpty: [], resolveServiceTier: () => undefined },
+        };
+        const { setProfileDirtySource } = await import('../public/scripts/extensions/connection-manager/profile-dirty-read.js');
+        setProfileDirtySource(source);
+    });
+
+    test.each([
+        ['a regular agent', {}],
+        ['a Companion', { execution: 'companion' }],
+    ])('%s without a profile of its own sends through the selected profile while it is clean', async (_label, fields) => {
+        const [agent] = loadAgents({ id: 'plain', ...fields });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        const response = await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest.mock.calls[0][0]).toBe('selected');
+        expect(response.profileId).toBe('selected');
+        expect(context.generateRaw).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['a regular agent', {}],
+        ['a Companion', { execution: 'companion' }],
+    ])('%s without a profile of its own sends through the live connection while the selected profile has unsaved changes', async (_label, fields) => {
+        const [agent] = loadAgents({ id: 'plain', ...fields });
+        readResult = profile => ({ ...profile, model: 'gpt-5' });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest).not.toHaveBeenCalled();
+        expect(context.generateRaw).toHaveBeenCalledTimes(1);
+        expect(context.generateRaw.mock.calls[0][0]).toMatchObject({ api: 'openai' });
+    });
+
+    test('a Companion card names the main model while the mark last showed for the selected profile, and the profile otherwise', async () => {
+        const [agent] = loadAgents({ id: 'card', execution: 'companion', connectionProfile: '' });
+        const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+        const { recordProfileDirtyState } = await import('../public/scripts/extensions/connection-manager/profile-dirty-read.js');
+        const labelOf = () => {
+            const message = addMessage();
+            return companions.setCompanionResult(message, agent, { status: 'pending' })?.card?.profileLabel
+                ?? companions.getCompanionResults(message).card.profileLabel;
+        };
+        // The display name of an unnamed profile is its id, which the label leaves out.
+        expect(labelOf()).toBe('');
+        recordProfileDirtyState(true, 'selected');
+        expect(labelOf()).toBe('Main model');
+        recordProfileDirtyState(false, 'selected');
+        expect(labelOf()).toBe('');
+        expect(source.readNext).not.toHaveBeenCalled();
+    });
+
+    test('an agent with a profile of its own keeps it while the selected profile has unsaved changes', async () => {
+        const [agent] = loadAgents({ id: 'own', connectionProfile: 'own-profile' });
+        readResult = profile => ({ ...profile, model: 'gpt-5' });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest.mock.calls[0][0]).toBe('own-profile');
+        expect(source.readNext).not.toHaveBeenCalled();
     });
 });

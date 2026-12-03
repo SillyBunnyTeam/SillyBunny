@@ -232,6 +232,8 @@ async function createHost({
                 normalizePromptTransformMaxTokens: v => v,
                 resolveCompanionConnectionProfile: () => null,
                 resolveConnectionProfile: () => null,
+                resolveCompanionConnectionProfileForRequest: async () => null,
+                resolveConnectionProfileForRequest: async () => null,
             },
             'scripts/extensions/in-chat-agents/profile-utils.js': {
                 listConnectionProfiles: () => [],
