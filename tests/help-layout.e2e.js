@@ -1,6 +1,7 @@
 import { chromium, expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { openFixtureTopic } from './helpers/help-topic-fixture.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { measureEvenness, readFigures } from './helpers/pixel-evenness.js';
 import { variantContextOptions } from './helpers/surface-matrix.js';
@@ -194,3 +195,168 @@ test.describe('the art of Overview at compact density', () => {
         }
     }
 });
+
+/*
+ * A topic body is styled from its markup. The fixture topic holds every element of the contract (a template that the
+ * test serves in place of the template of a topic), and the cells run it at both window sizes, in both densities and at
+ * 200% text. Expected values are read from the tokens in the page, so a rule that stops using a token fails here.
+ */
+const TOPIC = `${HELP} .sbHelpPage[data-sb-help-view="topic"]`;
+
+const BODY_CELLS = SIZES.flatMap(size => [
+    { size, name: 'normal density', variant: { viewport: size.id, density: 'normal' } },
+    { size, name: 'compact density', variant: { viewport: size.id, density: 'compact' } },
+    { size, name: '200% text', variant: { viewport: size.id, density: 'normal', textScale: 2 } },
+]);
+
+/** Reads what the assertions need from the shown topic page, in one round trip so the page cannot change between reads. */
+const readBody = page => page.locator(HELP).evaluate((dialog) => {
+    const shown = element => element.getClientRects().length > 0;
+    const topic = [...dialog.querySelectorAll('.sbHelpPage[data-sb-help-view="topic"]')].find(shown);
+    const probe = (css) => {
+        const element = document.createElement('div');
+        element.style.cssText = `position:absolute;visibility:hidden;${css}`;
+        dialog.append(element);
+        const style = getComputedStyle(element);
+        const read = { color: style.color, background: style.backgroundColor, radius: style.borderTopLeftRadius, size: style.fontSize, paddingTop: style.paddingTop, paddingLeft: style.paddingLeft };
+        element.remove();
+        return read;
+    };
+    const style = (element, ...properties) => Object.fromEntries(properties.map(property => [property, getComputedStyle(element)[property]]));
+    const first = selector => topic.querySelector(`:scope > ${selector}`);
+    const scroller = (() => {
+        let node = topic;
+        while (node && !(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+        return node ?? topic;
+    })();
+    const keyLook = (key) => style(key, 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontFamily', 'fontSize');
+
+    // The look of a key in Keyboard Shortcuts, taken from a real one.
+    const outer = document.createElement('kbd');
+    outer.className = 'sbKeys';
+    outer.style.cssText = 'position:absolute;visibility:hidden';
+    outer.append(document.createElement('kbd'));
+    outer.firstChild.textContent = 'K';
+    dialog.append(outer);
+    const shortcutKey = keyLook(outer.firstChild);
+    outer.remove();
+
+    const key = first('p kbd') ?? topic.querySelector('p kbd');
+    const keyInNote = topic.querySelector(':scope > .sbHelpNote kbd');
+    const wideRight = scroller.getBoundingClientRect().right;
+    const tables = [...topic.querySelectorAll(':scope > .sbHelpTable')];
+    const blocks = [...topic.querySelectorAll(':scope > :is(p, h4, ul, ol, .sbHelpNote)')];
+    const ancestors = [];
+    for (let node = topic; node && node !== dialog; node = node.parentElement) {
+        ancestors.push({ tag: node.className || node.tagName, overflow: node.scrollWidth - node.clientWidth });
+    }
+    return {
+        tokens: {
+            cardRadius: probe('border-radius:var(--sb-radius-card)').radius,
+            accent: probe('color:var(--sb-accent)').color,
+            warning: probe('color:var(--sb-color-warning)').color,
+            noteFill: probe('background-color:color-mix(in srgb, var(--sb-accent) 10%, transparent)').background,
+            cardFill: probe('background-color:var(--sb-card-fill)').background,
+            titleSize: probe('font-size:var(--sb-type-title)').size,
+            medium: probe('padding-top:var(--spacing-md);padding-left:var(--spacing-lg)'),
+            bodyInk: getComputedStyle(first('p')).color,
+        },
+        note: first('.sbHelpNote') && {
+            ...style(first('.sbHelpNote'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'paddingTop', 'paddingLeft'),
+        },
+        steps: first('ol.sbHelpSteps') && {
+            ...style(first('ol.sbHelpSteps'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopLeftRadius', 'backgroundColor', 'listStyleType', 'boxShadow'),
+            marker: getComputedStyle(first('ol.sbHelpSteps > li'), '::marker').fontVariantNumeric,
+        },
+        heading: style(first('h4'), 'fontWeight', 'fontSize', 'lineHeight'),
+        keys: { shortcutKey, key: keyLook(key), keyDisplay: getComputedStyle(key).display, keyWrap: getComputedStyle(key).whiteSpace, keyInNote: keyInNote && getComputedStyle(keyInNote).backgroundColor },
+        lists: {
+            plain: style(first('ul'), 'listStyleType', 'paddingInlineStart'),
+            nested: style(first('ul > li > ul'), 'listStyleType'),
+            nestedSteps: style(first('ol.sbHelpSteps > li > ol'), 'listStyleType'),
+        },
+        tables: tables.map(box => ({ ...style(box, 'overflowX', 'borderTopLeftRadius', 'backgroundColor'), scrollWidth: box.scrollWidth, clientWidth: box.clientWidth, right: box.getBoundingClientRect().right, height: box.getBoundingClientRect().height })),
+        wideRight,
+        blocks: blocks.map(block => ({ tag: block.tagName, scrollWidth: block.scrollWidth, clientWidth: block.clientWidth, right: block.getBoundingClientRect().right })),
+        ancestors,
+        page: { scrollWidth: document.documentElement.scrollWidth, innerWidth },
+        trail: style(topic.querySelector('.sbHelpTrail > ol'), 'listStyleType', 'display'),
+        placeholder: topic.querySelector('[data-sb-copy-placeholder="true"]') !== null,
+    };
+});
+
+for (const cell of BODY_CELLS) {
+    test.describe(`a topic body at ${cell.size.id}, ${cell.name}`, () => {
+        test.use(variantContextOptions(cell.variant));
+
+        test('is styled from its markup and does not widen the page', async ({ page, baseURL }) => {
+            await bootSurfaceApp(page, baseURL, { variant: cell.variant });
+            await openFixtureTopic(page);
+            await expect(page.locator(`${TOPIC} .sbHelpTable`).first()).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            const body = await readBody(page);
+            const { tokens } = body;
+
+            // Nothing scrolls sideways, in the page or in any box that holds it.
+            expect(body.page.scrollWidth, 'the document does not scroll sideways').toBeLessThanOrEqual(body.page.innerWidth);
+            for (const ancestor of body.ancestors) {
+                expect(ancestor.overflow, `${ancestor.tag} has no sideways overflow`).toBeLessThanOrEqual(1);
+            }
+            for (const block of body.blocks) {
+                expect(block.scrollWidth, `a ${block.tag} holds its own text`).toBeLessThanOrEqual(block.clientWidth + 1);
+                expect(block.right, `a ${block.tag} stays inside the page`).toBeLessThanOrEqual(body.wideRight + 1);
+            }
+
+            // A table scrolls inside its own box: the wide one does, the short one needs none, and neither is wider than the page.
+            expect(body.tables).toHaveLength(2);
+            const [short, wide] = body.tables;
+            for (const box of body.tables) {
+                expect(box.overflowX).toBe('auto');
+                expect(box.right, 'the box of a table stays inside the page').toBeLessThanOrEqual(body.wideRight + 1);
+                expect(box.borderTopLeftRadius).toBe(tokens.cardRadius);
+                expect(box.backgroundColor, 'the box of a table is a card').toBe(tokens.cardFill);
+                expect(box.height, 'the box of a table keeps its height in a scrolling page').toBeGreaterThan(40);
+            }
+            // At 200% text the pane of a wide window is about 320px, which the short table does not fit either, so it scrolls too.
+            if (!cell.variant.textScale) {
+                expect(short.scrollWidth, 'a table that fits does not scroll').toBeLessThanOrEqual(short.clientWidth + 1);
+            }
+            expect(wide.scrollWidth, 'a table that is wider than the page scrolls in its box').toBeGreaterThan(wide.clientWidth + 1);
+
+            // A note is a tinted box with a stripe, in the body ink.
+            expect(body.note.borderInlineStartWidth).toBe('3px');
+            expect(body.note.borderInlineStartColor).toBe(tokens.accent);
+            expect(body.note.backgroundColor).toBe(tokens.noteFill);
+            expect(body.note.borderTopLeftRadius).toBe(tokens.cardRadius);
+            expect(body.note.color).toBe(tokens.bodyInk);
+            expect(body.note.paddingTop).toBe(tokens.medium.paddingTop);
+            expect(body.note.paddingLeft).toBe(tokens.medium.paddingLeft);
+
+            // Steps are a card with a stripe and numbers in tabular figures; a nested list changes its marker.
+            expect(body.steps.borderInlineStartWidth).toBe('3px');
+            expect(body.steps.borderInlineStartColor).toBe(tokens.warning);
+            expect(body.steps.backgroundColor).toBe(tokens.cardFill);
+            expect(body.steps.borderTopLeftRadius).toBe(tokens.cardRadius);
+            expect(body.steps.listStyleType).toBe('decimal');
+            expect(body.steps.boxShadow).not.toBe('none');
+            expect(body.steps.marker).toContain('tabular-nums');
+            expect(body.lists.plain.listStyleType).toBe('disc');
+            expect(body.lists.nested.listStyleType).toBe('circle');
+            expect(body.lists.nestedSteps.listStyleType).toBe('lower-alpha');
+
+            // A sub-heading takes the Title role.
+            expect(body.heading.fontWeight).toBe('700');
+            expect(body.heading.fontSize).toBe(tokens.titleSize);
+
+            // A key has the look of a keycap of Keyboard Shortcuts, in the line of text, and loses its fill inside a box.
+            expect(body.keys.key).toEqual(body.keys.shortcutKey);
+            expect(body.keys.keyDisplay).toBe('inline-block');
+            expect(body.keys.keyWrap).toBe('nowrap');
+            expect(body.keys.keyInNote).toBe('rgba(0, 0, 0, 0)');
+
+            // The trail keeps its own list style, which the body rules must not reach.
+            expect(body.trail).toEqual({ listStyleType: 'none', display: 'flex' });
+            expect(body.placeholder).toBe(true);
+        });
+    });
+}
