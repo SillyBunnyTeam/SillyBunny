@@ -33,6 +33,8 @@ import { getEntityLastChat, prepareEntityLastChatMove, readEntityLastChats, remo
 import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
+// SillyBunny: tolerate libuv < 1.51 Windows stat/lstat dev === 0 when matching against fstat dev.
+import { runtimeHasZeroPathStatDev, sameFileIdentity } from '../file-identity.js';
 import {
     clearChatRecoveryState,
     createCharacterChatTarget,
@@ -100,7 +102,14 @@ const isSameFile = (firstPath, secondPath) => {
     try {
         const firstStats = fs.statSync(firstPath, { bigint: true });
         const secondStats = fs.statSync(secondPath, { bigint: true });
-        return firstStats.dev === secondStats.dev && firstStats.ino !== 0n && firstStats.ino === secondStats.ino;
+        if (!sameFileIdentity(firstStats, secondStats, { requireNonZeroIno: true, requireMatchingBirthtime: true })) {
+            return false;
+        }
+        // SillyBunny: Windows libuv < 1.51 leaves statSync dev at 0n, so compare drive roots alongside ino/birthtimeNs.
+        if (runtimeHasZeroPathStatDev && firstStats.dev === 0n && secondStats.dev === 0n) {
+            return path.parse(path.resolve(firstPath)).root.toLowerCase() === path.parse(path.resolve(secondPath)).root.toLowerCase();
+        }
+        return true;
     } catch {
         return false;
     }
@@ -394,7 +403,7 @@ function loadCharacterJimp() {
  * Applies avatar crop and resize operations to an image.
  * I couldn't fix the type issue, so the first argument has {any} type.
  * @param {object} jimp Jimp image instance
- * @param {Crop|undefined} [crop] Crop parameters
+ * @param {Crop|null|undefined} [crop] Crop parameters
  * @returns {Promise<Buffer>} Processed image buffer
  */
 export async function applyAvatarCropResize(jimp, crop) {
@@ -406,16 +415,25 @@ export async function applyAvatarCropResize(jimp, crop) {
     const image = /** @type {InstanceType<typeof Jimp>} */ (jimp);
     let finalWidth = image.bitmap.width, finalHeight = image.bitmap.height;
 
-    // Apply crop if defined
-    if (typeof crop == 'object' && [crop.x, crop.y, crop.width, crop.height].every(x => typeof x === 'number')) {
-        safeCrop(image, { x: crop.x, y: crop.y, w: crop.width, h: crop.height });
+    // SillyBunny: bound crop values to finite positive numbers and clamp unresized output to the cropped bitmap to prevent unintended upscaling.
+    if (crop !== null && typeof crop === 'object' && [crop.x, crop.y, crop.width, crop.height].every(value => typeof value === 'number')) {
+        if (![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite)) {
+            throw new RangeError('Avatar crop parameters must be finite numbers');
+        }
+        const cropWidth = Math.round(crop.width);
+        const cropHeight = Math.round(crop.height);
+        if (cropWidth < 1 || cropHeight < 1) {
+            throw new RangeError(`Avatar crop dimensions (${cropWidth}x${cropHeight}) must be positive`);
+        }
+
+        safeCrop(image, { x: crop.x, y: crop.y, w: cropWidth, h: cropHeight });
         // Apply standard resize if requested
         if (crop.want_resize) {
             finalWidth = AVATAR_WIDTH;
             finalHeight = AVATAR_HEIGHT;
         } else {
-            finalWidth = crop.width;
-            finalHeight = crop.height;
+            finalWidth = image.bitmap.width;
+            finalHeight = image.bitmap.height;
         }
     }
 

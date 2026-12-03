@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { resetConversations, uniquePersona } from './helpers/conversation-seed.js';
+import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
@@ -46,7 +47,7 @@ async function boot(page, baseURL, { stylesheetDelay = 0 } = {}) {
         if (url.pathname === '/api/settings/save') {
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
-        if (url.pathname.endsWith('/sillybunny-conversation.css') && stylesheetDelay) {
+        if (matchesAssetPath(url.pathname, '/css/sillybunny-conversation.css') && stylesheetDelay) {
             await new Promise(resolve => setTimeout(resolve, stylesheetDelay));
             return route.continue();
         }

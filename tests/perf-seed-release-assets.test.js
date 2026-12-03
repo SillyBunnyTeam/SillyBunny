@@ -22,6 +22,20 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 // src/prebuilt-lib.js and src/frontend-assets.js only exist once the prebuilt-lib and frontend-asset builds are
 // merged, and a seeder that finds them validates what it unpacks. Tests pin the world they test with these.
 const NO_HELPER_MODULES = Object.freeze({ prebuiltLib: null, frontendAssets: null });
+// Synthetic local tarballs in this suite have no Sigstore provenance, so bypass attestation checks here.
+const PASS_TEST_ATTESTATION = () => {};
+const TEST_SEEDER_SHIM = [
+    'import process from \'node:process\';',
+    'import { parseSeedReleaseAssetsArgs, seedReleaseAssets } from \'./seed-release-assets.real.js\';',
+    'const result = await seedReleaseAssets({ ...parseSeedReleaseAssetsArgs(process.argv.slice(2)), verifyAttestation: () => {} });',
+    'if (!result.ok) { process.exitCode = 1; }',
+    '',
+].join('\n');
+
+function installTestSeeder(scriptsDir) {
+    fs.copyFileSync(path.join(repoRoot, 'scripts', 'seed-release-assets.js'), path.join(scriptsDir, 'seed-release-assets.real.js'));
+    fs.writeFileSync(path.join(scriptsDir, 'seed-release-assets.js'), TEST_SEEDER_SHIM);
+}
 
 function sha256Hex(data) {
     return crypto.createHash('sha256').update(data).digest('hex');
@@ -168,17 +182,52 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(staticSpecifiers.length).toBeGreaterThan(0);
         expect(staticSpecifiers.every(specifier => specifier.startsWith('node:'))).toBe(true);
 
-        // Dockerfile layer-caches dependencies ahead of full repo copy and conditionally builds the prebuilt lib.
-        const copyPkgIdx = dockerfile.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
-        const bunInstallIdx = dockerfile.indexOf('bun install --frozen-lockfile --production');
-        const copyAllIdx = dockerfile.indexOf('COPY --chown=bun:bun . ./');
-        expect(copyPkgIdx).toBeGreaterThan(-1);
-        expect(bunInstallIdx).toBeGreaterThan(copyPkgIdx);
-        expect(copyAllIdx).toBeGreaterThan(bunInstallIdx);
-        expect(dockerfile).toContain('node "./scripts/build-prebuilt-lib.js"');
-        expect(dockerfile).toContain('bun "./docker/build-lib.js"');
-        expect(dockerfile).toContain('node "./scripts/build-frontend-assets.js"');
-        expect(dockerfile).toContain('chown -R bun:bun dist');
+        // terser is a devDependency, so the builder stage installs full packages while the runtime stage stays production-only.
+        const dockerfileCode = dockerfile.replace(/^\s*#.*$/gm, '');
+        const stageStarts = [...dockerfileCode.matchAll(/^FROM\s+.+$/gm)].map(match => match.index);
+        expect(stageStarts).toHaveLength(2);
+        const preamble = dockerfileCode.slice(0, stageStarts[0]);
+        const builderStage = dockerfileCode.slice(stageStarts[0], stageStarts[1]);
+        const runtimeStage = dockerfileCode.slice(stageStarts[1]);
+
+        expect(preamble).toMatch(/^ARG APP_HOME=\/home\/bun\/app$/m);
+
+        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine AS builder$/m);
+        expect(builderStage).toMatch(/^ARG APP_HOME$/m);
+        expect(builderStage).toMatch(/^RUN apk add --no-cache\b[^\n]*\bgcompat\b[^\n]*\bnodejs\b/m);
+        expect(builderStage).not.toMatch(/--production\b|--omit(?:=|\s+)dev\b|\bNODE_ENV\s*(?:=|\s)\s*['"]?production\b/);
+        const builderWorkdirIdx = builderStage.indexOf('WORKDIR ${APP_HOME}');
+        const builderCopyPkgIdx = builderStage.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
+        const builderInstallMatch = /\bbun install --frozen-lockfile\b/.exec(builderStage);
+        const builderCopyAllIdx = builderStage.indexOf('COPY --chown=bun:bun . ./');
+        expect(builderWorkdirIdx).toBeGreaterThan(-1);
+        expect(builderCopyPkgIdx).toBeGreaterThan(builderWorkdirIdx);
+        expect(builderInstallMatch).not.toBeNull();
+        expect(builderInstallMatch.index).toBeGreaterThan(builderCopyPkgIdx);
+        expect(builderCopyAllIdx).toBeGreaterThan(builderInstallMatch.index);
+        const builderPostCopy = builderStage.slice(builderCopyAllIdx);
+        expect(builderPostCopy).toContain('node "./scripts/build-prebuilt-lib.js"');
+        expect(builderPostCopy).toContain('bun "./docker/build-lib.js"');
+        expect(builderPostCopy).toContain('node "./scripts/build-frontend-assets.js" --require-terser');
+        expect(builderPostCopy).toContain('chown -R bun:bun dist');
+
+        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
+        expect(runtimeStage).toMatch(/^ARG APP_HOME$/m);
+        expect(runtimeStage).toContain('ENV NODE_ENV=production');
+        expect(runtimeStage).toContain('ENV SILLYBUNNY_DOCKER=1');
+        const runtimeWorkdirIdx = runtimeStage.indexOf('WORKDIR ${APP_HOME}');
+        const runtimeCopyPkgIdx = runtimeStage.indexOf('COPY --chown=bun:bun package.json bun.lock .npmrc ./');
+        const runtimeInstallIdx = runtimeStage.indexOf('bun install --frozen-lockfile --production');
+        const runtimeCopyAllIdx = runtimeStage.indexOf('COPY --chown=bun:bun . ./');
+        const copyDistIdx = runtimeStage.indexOf('COPY --from=builder --chown=bun:bun ${APP_HOME}/dist ./dist');
+        expect(runtimeWorkdirIdx).toBeGreaterThan(-1);
+        expect(runtimeCopyPkgIdx).toBeGreaterThan(runtimeWorkdirIdx);
+        expect(runtimeInstallIdx).toBeGreaterThan(runtimeCopyPkgIdx);
+        expect(runtimeCopyAllIdx).toBeGreaterThan(runtimeInstallIdx);
+        expect(copyDistIdx).toBeGreaterThan(runtimeCopyAllIdx);
+        expect(runtimeStage).not.toContain('build-prebuilt-lib.js');
+        expect(runtimeStage).not.toContain('build-lib.js');
+        expect(runtimeStage).not.toContain('build-frontend-assets.js');
 
         // docker-entrypoint.sh runs server-init.js directly.
         expect(entrypoint).toContain('$PREFIX bun src/server-init.js');
@@ -191,8 +240,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         // commands. A stub frontend build leaves output in dist/frontend before it exits, like a build that stops half way.
         function runBuildStep({ failing = {}, withFrontendScript = true } = {}) {
             const dockerfile = fs.readFileSync(path.join(repoRoot, 'Dockerfile'), 'utf8');
-            const block = dockerfile.split('\n\n').find(part => part.includes('build-lib.js'));
-            const stepText = block.slice(block.indexOf('RUN ') + 'RUN '.length).replace(/\\\n/g, ' ');
+            const stageStarts = [...dockerfile.matchAll(/^FROM\s+.+$/gm)].map(match => match.index);
+            const builderStage = dockerfile.slice(stageStarts[0], stageStarts[1]);
+            const block = builderStage.split('\n\n').find(part => part.includes('build-lib.js'));
+            const runMatch = /^RUN\s/m.exec(block);
+            const stepText = block.slice(runMatch.index + runMatch[0].length).replace(/\\\n/g, ' ');
 
             const appDir = fs.mkdtempSync(path.join(tempDir, 'docker-step-'));
             const binDir = path.join(appDir, 'stub-bin');
@@ -251,7 +303,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             const result = runBuildStep();
             expect(result.status).toBe(0);
             expect(result.outputLines).toEqual([HEADER_LINE]);
-            expect(result.calls).toContain('node ./scripts/build-frontend-assets.js');
+            expect(result.calls).toContain('node ./scripts/build-frontend-assets.js --require-terser');
             expect(result.frontendExists).toBe(true);
             expect(result.calls).toContain('chown -R bun:bun dist');
         });
@@ -263,7 +315,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(result.distExists).toBe(true);
             expect(result.outputLines).toHaveLength(2);
             expect(result.outputLines[0]).toBe(HEADER_LINE);
-            expect(result.outputLines[1]).toContain('node ./scripts/build-frontend-assets.js');
+            expect(result.outputLines[1]).toContain('node ./scripts/build-frontend-assets.js --require-terser');
             expect(result.outputLines[1]).toContain('exit code 3');
             expect(result.calls).toContain('chown -R bun:bun dist');
         });
@@ -387,6 +439,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.0',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -403,6 +456,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.0',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -423,6 +477,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.1',
             baseUrl,
             helpers: NO_HELPER_MODULES,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: makeGitEnv(),
             stdout: () => {},
             stderr: () => {},
@@ -460,6 +515,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl,
             optional: false,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -471,6 +527,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl,
             optional: true,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -482,6 +539,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             tag: 'v2.0.2',
             baseUrl: 'http://example.com/releases',
             optional: false,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             stdout: () => {},
             stderr: () => {},
         });
@@ -492,6 +550,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             repoDir: fixtureRepo,
             tag: 'v2.0.2',
             baseUrl,
+            verifyAttestation: PASS_TEST_ATTESTATION,
             env: { SILLYBUNNY_SKIP_RELEASE_ASSETS: '1' },
             stdout: () => {},
             stderr: () => {},
@@ -523,6 +582,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 tag: 'v2.3.0',
                 baseUrl,
                 optional: true,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -565,6 +625,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 tag: 'v2.3.1',
                 baseUrl,
                 optional: false,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -710,6 +771,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 baseUrl,
                 optional: true,
                 helpers: NO_HELPER_MODULES,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -802,6 +864,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                     tag: 'v2.3.0',
                     baseUrl: releaseHost.url,
                     helpers: NO_HELPER_MODULES,
+                    verifyAttestation: PASS_TEST_ATTESTATION,
                     env: makeGitEnv(),
                     stdout: () => {},
                     stderr: () => {},
@@ -925,6 +988,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                         res.end(sums);
                         return;
                     }
+                    if (!req.url.endsWith('/sillybunny-prebuilt-lib.tar.gz')) {
+                        res.writeHead(404);
+                        res.end();
+                        return;
+                    }
                     res.writeHead(200, { 'Content-Length': String(declared) });
                     res.write('the start of a tarball that never comes');
                 });
@@ -945,6 +1013,11 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                     if (req.url.endsWith('/SHA256SUMS')) {
                         res.writeHead(200);
                         res.end(sums);
+                        return;
+                    }
+                    if (!req.url.endsWith('/sillybunny-prebuilt-lib.tar.gz')) {
+                        res.writeHead(404);
+                        res.end();
                         return;
                     }
                     streamBody(res, stats, { chunkBytes: 64 * 1024, limitBytes: 150 * MIB });
@@ -1026,6 +1099,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 baseUrl,
                 optional: true,
                 helpers: modules,
+                verifyAttestation: PASS_TEST_ATTESTATION,
                 env: makeGitEnv(),
                 stdout: () => {},
                 stderr: message => stderrLines.push(message),
@@ -1223,9 +1297,8 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
             git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
             git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
             fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
-            for (const script of ['seed-release-assets.js', 'self-update.sh']) {
-                fs.copyFileSync(path.join(repoRoot, 'scripts', script), path.join(upstreamDir, 'scripts', script));
-            }
+            installTestSeeder(path.join(upstreamDir, 'scripts'));
+            fs.copyFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), path.join(upstreamDir, 'scripts', 'self-update.sh'));
             fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version }));
             fs.writeFileSync(path.join(upstreamDir, '.gitignore'), '/dist\n');
             if (withHelperModules) {
@@ -1385,9 +1458,9 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
         git(workParent, 'init', '--quiet', '--bare', '--initial-branch=release', remoteDir);
         git(workParent, 'init', '--quiet', '--initial-branch=release', upstreamDir);
         fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
-        fs.copyFileSync(path.join(repoRoot, 'scripts', 'seed-release-assets.js'), path.join(upstreamDir, 'scripts', 'seed-release-assets.js'));
+        installTestSeeder(path.join(upstreamDir, 'scripts'));
         fs.writeFileSync(path.join(upstreamDir, 'package.json'), JSON.stringify({ name: 'sillybunny', type: 'module', version: '2.1.0' }));
-        git(upstreamDir, 'add', 'package.json', 'scripts/seed-release-assets.js');
+        git(upstreamDir, 'add', 'package.json', 'scripts/seed-release-assets.js', 'scripts/seed-release-assets.real.js');
         git(upstreamDir, 'commit', '--quiet', '-m', 'v2.1.0');
         git(upstreamDir, 'remote', 'add', 'origin', remoteDir);
         git(upstreamDir, 'push', '--quiet', '-u', 'origin', 'release');

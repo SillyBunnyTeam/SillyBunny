@@ -595,12 +595,34 @@ export function getDefaultStaticCompressionCache() {
 // Same pattern that `send` (behind `express.static`) uses to refuse a path that climbs out of the root.
 const PARENT_SEGMENT_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
-// `send` decodes `%2f` and `%5c` into path separators. The build and browsers write `/` and never need them, and
-// each one gives a file a second name that a check on the raw path does not recognise.
+// `send` decodes `%2f` and `%5c` into path separators, and Windows accepts literal `\`. The build and browsers
+// write `/` and never need them, and each one gives a file a second name that a check on the raw path misses.
 const ENCODED_SEPARATOR_RE = /%(?:2f|5c)/i;
+
+// On Windows NTFS, trailing dots/spaces and `:` stream suffixes (e.g. `::$DATA`) resolve to the underlying file
+// while changing the basename so hashed-asset filename matching misses it.
+const TRAILING_DOT_OR_SPACE_RE = /[. ]$/;
 
 const REFUSED_REQUEST = Object.freeze({ type: 'refused' });
 const DIRECTORY_REQUEST = Object.freeze({ type: 'directory' });
+
+/**
+ * Returns true when any segment of a relative path carries a Windows NTFS alias suffix
+ * (trailing dot, trailing space, or colon alternate-data-stream marker).
+ * @param {string} relativePath Relative static path
+ * @returns {boolean}
+ */
+export function hasUnsafeStaticPathSegment(relativePath) {
+    for (const segment of String(relativePath).split(/[\\/]/)) {
+        if (!segment || segment === '.') {
+            continue;
+        }
+        if (segment.includes(':') || TRAILING_DOT_OR_SPACE_RE.test(segment)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /**
  * Decides which file `express.static` with default options streams for a request path, by the same steps as `send`:
@@ -611,11 +633,11 @@ const DIRECTORY_REQUEST = Object.freeze({ type: 'directory' });
  * @param {string} requestPath Request path relative to the mount point, still percent-encoded
  * @returns {{ type: 'file', filePath: string } | { type: 'directory' } | { type: 'refused' }} `file`: the absolute path
  * that `send` streams. `directory`: `send` answers with an index file or a redirect, so the path names no file.
- * `refused`: `send` answers 400, 403 or 404, or the path holds an encoded `/` or `\`.
+ * `refused`: `send` answers 400, 403 or 404, or the path holds a backslash, an encoded `/` or `\`, or an NTFS alias segment.
  */
 export function resolveStaticRequest(rootDir, requestPath) {
     const rawPath = String(requestPath || '/');
-    if (ENCODED_SEPARATOR_RE.test(rawPath)) {
+    if (ENCODED_SEPARATOR_RE.test(rawPath) || rawPath.includes('\\')) {
         return REFUSED_REQUEST;
     }
 
@@ -626,7 +648,7 @@ export function resolveStaticRequest(rootDir, requestPath) {
         return REFUSED_REQUEST;
     }
 
-    if (decodedPath.includes('\0')) {
+    if (decodedPath.includes('\0') || decodedPath.includes('\\')) {
         return REFUSED_REQUEST;
     }
 
@@ -637,8 +659,12 @@ export function resolveStaticRequest(rootDir, requestPath) {
         return REFUSED_REQUEST;
     }
 
+    if (hasUnsafeStaticPathSegment(relativePath)) {
+        return REFUSED_REQUEST;
+    }
+
     // A trailing slash asks `send` for `<path>/index.html`, never for the file itself.
-    if (relativePath === '.' || relativePath.endsWith(path.sep)) {
+    if (relativePath === '.' || decodedPath.endsWith('/')) {
         return DIRECTORY_REQUEST;
     }
 
@@ -884,9 +910,16 @@ export function shouldCompressResponse(request, response) {
  * @param {object} [options]
  * @param {number} [options.threshold] Minimum payload byte length to compress
  * @param {number} [options.level] zstd compression level
+ * @param {((level: number) => import('node:stream').Transform) | null} [options.createStream] Optional streaming compressor override
+ * @param {(input: Buffer, level?: number) => Promise<Buffer>} [options.compressBuffer] Optional async buffer compressor override
  * @returns {import('express').RequestHandler}
  */
-function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_COMPRESSION_THRESHOLD_BYTES, level = DEFAULT_ZSTD_LEVEL } = {}) {
+export function createZstdResponseMiddleware(fallbackMiddleware, {
+    threshold = DEFAULT_COMPRESSION_THRESHOLD_BYTES,
+    level = DEFAULT_ZSTD_LEVEL,
+    createStream = typeof zlib.createZstdCompress === 'function' ? createZstdStream : null,
+    compressBuffer = compressZstdBuffer,
+} = {}) {
     return function responseCompressionMiddleware(request, response, next) {
         if (request.method === 'HEAD' || negotiateCompressionEncoding(request.headers?.['accept-encoding']) !== 'zstd') {
             return fallbackMiddleware(request, response, next);
@@ -901,12 +934,16 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
         let passthrough = false;
         let zstdStream = null;
         let bufferedChunks = null;
+        let endRequested = false;
         let streamEnded = false;
         let upstreamWaitingForDrain = false;
         let downstreamPaused = false;
         let emittingUpstreamDrain = false;
 
         const canCompress = (sizeHint, isFinalSingleShot) => {
+            if (response.headersSent || response.destroyed || response.writableEnded) {
+                return false;
+            }
             if (response.statusCode < 200 || response.statusCode === 204 || response.statusCode === 304) {
                 return false;
             }
@@ -935,21 +972,41 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
             }
         };
 
-        const initStreamingZstd = () => {
-            appendVaryAcceptEncoding(response);
-            response.removeHeader('Content-Length');
-            response.setHeader('Content-Encoding', 'zstd');
+        // Once Content-Encoding: zstd headers are on the wire, ending normally writes a clean chunked EOF
+        // and delivers a truncated or corrupt payload; destroying the socket signals premature truncation.
+        const abortResponse = () => {
+            if (response.socket && !response.socket.destroyed) {
+                response.socket.destroy();
+            }
+            if (!response.destroyed) {
+                response.destroy();
+            }
+        };
 
-            if (typeof zlib.createZstdCompress === 'function') {
-                zstdStream = createZstdStream(level);
+        const initStreamingZstd = () => {
+            if (typeof createStream === 'function') {
+                let stream;
+                try {
+                    stream = createStream(level);
+                } catch {
+                    passthrough = true;
+                    return;
+                }
+                appendVaryAcceptEncoding(response);
+                response.removeHeader('Content-Length');
+                response.setHeader('Content-Encoding', 'zstd');
+                zstdStream = stream;
                 zstdStream.on('data', compressedChunk => {
+                    if (streamEnded || response.destroyed || response.writableEnded) {
+                        return;
+                    }
                     if (origWrite.call(response, compressedChunk) === false) {
                         downstreamPaused = true;
                         zstdStream.pause();
                     }
                 });
                 zstdStream.on('drain', () => {
-                    if (!upstreamWaitingForDrain) {
+                    if (!upstreamWaitingForDrain || streamEnded || response.destroyed) {
                         return;
                     }
                     upstreamWaitingForDrain = false;
@@ -961,17 +1018,37 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     }
                 });
                 zstdStream.on('end', () => {
+                    if (streamEnded || response.destroyed || response.writableEnded) {
+                        return;
+                    }
                     streamEnded = true;
                     origEnd.call(response);
                 });
                 zstdStream.on('error', () => {
-                    streamEnded = true;
-                    if (!response.writableEnded) {
-                        origEnd.call(response);
+                    if (streamEnded) {
+                        return;
                     }
+                    streamEnded = true;
+                    if (!zstdStream.destroyed) {
+                        zstdStream.destroy();
+                    }
+                    if (response.destroyed || response.writableEnded) {
+                        return;
+                    }
+                    if (response.headersSent) {
+                        abortResponse();
+                        return;
+                    }
+                    response.removeHeader('Content-Encoding');
+                    response.removeHeader('Content-Length');
+                    response.removeHeader('ETag');
+                    response.removeHeader('Last-Modified');
+                    response.setHeader('Cache-Control', 'no-store');
+                    response.statusCode = 500;
+                    origEnd.call(response);
                 });
                 response.on('drain', () => {
-                    if (emittingUpstreamDrain || !downstreamPaused) {
+                    if (emittingUpstreamDrain || !downstreamPaused || streamEnded || response.destroyed) {
                         return;
                     }
                     downstreamPaused = false;
@@ -979,11 +1056,18 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 });
                 response.on('close', cleanupStream);
             } else {
+                appendVaryAcceptEncoding(response);
+                response.removeHeader('Content-Length');
+                response.setHeader('Content-Encoding', 'zstd');
                 bufferedChunks = [];
             }
         };
 
         response.writeHead = function zstdWriteHead(statusCode, reasonPhrase, headers) {
+            if (response.destroyed || response.writableEnded) {
+                return this;
+            }
+
             let headerArg = headers;
             let reasonArg = reasonPhrase;
             if (reasonPhrase && typeof reasonPhrase === 'object') {
@@ -1041,12 +1125,28 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 return origWrite.call(this, chunk, encoding, callback);
             }
 
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                const cb = typeof encoding === 'function' ? encoding : callback;
+                if (typeof cb === 'function') {
+                    cb(null);
+                }
+                return false;
+            }
+
             if (zstdStream) {
                 const canContinue = zstdStream.write(chunk, encoding, callback);
                 if (!canContinue) {
                     upstreamWaitingForDrain = true;
                 }
                 return canContinue;
+            }
+
+            if (!bufferedChunks) {
+                const cb = typeof encoding === 'function' ? encoding : callback;
+                if (typeof cb === 'function') {
+                    cb(null);
+                }
+                return false;
             }
 
             if (chunk) {
@@ -1085,13 +1185,15 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     return origEnd.call(this, chunk, encoding, callback);
                 }
 
+                endRequested = true;
                 appendVaryAcceptEncoding(response);
                 response.removeHeader('Content-Length');
                 response.setHeader('Content-Encoding', 'zstd');
 
-                compressZstdBuffer(payload, level)
+                Promise.resolve()
+                    .then(() => compressBuffer(payload, level))
                     .then(compressed => {
-                        if (response.destroyed) {
+                        if (response.destroyed || response.writableEnded) {
                             actualCallback?.();
                             return;
                         }
@@ -1099,13 +1201,17 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                         origEnd.call(this, actualCallback);
                     })
                     .catch(() => {
-                        if (response.destroyed) {
+                        if (response.destroyed || response.writableEnded) {
                             actualCallback?.();
                             return;
                         }
-                        if (!response.headersSent) {
-                            response.removeHeader('Content-Encoding');
+                        if (response.headersSent) {
+                            abortResponse();
+                            actualCallback?.();
+                            return;
                         }
+                        response.removeHeader('Content-Encoding');
+                        response.removeHeader('Content-Length');
                         origEnd.call(this, payload, actualCallback);
                     });
                 return this;
@@ -1114,6 +1220,13 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
             if (passthrough) {
                 return origEnd.call(this, chunk, encoding, callback);
             }
+
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                actualCallback?.();
+                return this;
+            }
+
+            endRequested = true;
 
             if (zstdStream) {
                 if (actualCallback) {
@@ -1127,13 +1240,20 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                 return this;
             }
 
+            if (!bufferedChunks) {
+                actualCallback?.();
+                return this;
+            }
+
             if (actualChunk !== undefined && actualChunk !== null) {
                 bufferedChunks.push(toBuffer(actualChunk, actualEncoding));
             }
             const combined = Buffer.concat(bufferedChunks);
-            compressZstdBuffer(combined, level)
+            bufferedChunks = null;
+            Promise.resolve()
+                .then(() => compressBuffer(combined, level))
                 .then(compressed => {
-                    if (response.destroyed) {
+                    if (response.destroyed || response.writableEnded) {
                         actualCallback?.();
                         return;
                     }
@@ -1141,14 +1261,27 @@ function createZstdResponseMiddleware(fallbackMiddleware, { threshold = DEFAULT_
                     origEnd.call(this, actualCallback);
                 })
                 .catch(() => {
-                    if (!response.destroyed) {
-                        origEnd.call(this, actualCallback);
+                    if (response.destroyed || response.writableEnded) {
+                        actualCallback?.();
+                        return;
                     }
+                    if (response.headersSent) {
+                        abortResponse();
+                        actualCallback?.();
+                        return;
+                    }
+                    response.removeHeader('Content-Encoding');
+                    response.removeHeader('Content-Length');
+                    // The cast avoids TypeScript's pick of the (chunk, encoding, callback) overload for `.call`.
+                    /** @type {Function} */ (origEnd).call(this, combined, actualCallback);
                 });
             return this;
         };
 
         response.flush = function zstdFlush() {
+            if (endRequested || streamEnded || response.destroyed || response.writableEnded) {
+                return;
+            }
             if (zstdStream && typeof zstdStream.flush === 'function') {
                 zstdStream.flush();
                 return;

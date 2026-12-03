@@ -25,6 +25,7 @@ import { filterValidIpPatterns, getIpFromRequest } from './express-common.js';
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
 import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipEntryName, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate, Unix modes and cleaned names for the backup ZIP entries.
+import { sameFileIdentity } from './file-identity.js'; // SillyBunny: tolerate libuv < 1.51 Windows lstat dev === 0 when matching against fstat dev.
 
 export const KEY_PREFIX = 'user:';
 const AVATAR_PREFIX = 'avatar:';
@@ -1655,7 +1656,7 @@ async function openBackupFile(absolutePath) {
 
         try {
             const fdStat = await fileHandle.stat();
-            if (fdStat.isFile() && fdStat.dev === pathStat.dev && fdStat.ino === pathStat.ino) {
+            if (fdStat.isFile() && sameFileIdentity(fdStat, pathStat)) {
                 return { fileHandle, stat: fdStat };
             }
         } catch (error) {

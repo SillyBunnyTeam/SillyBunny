@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import {
     FIRST_ORPHAN_HASH,
     FIRST_READ_TOKEN,
@@ -291,14 +292,15 @@ test.describe('the selection title on a phone', () => {
     });
 });
 
-const ARCHIVE_UI = /\/sillybunny-chats-archive\/src\/ui\.js(\?|$)/;
+const ARCHIVE_ENTRY = assetRouteRegex('/scripts/extensions/sillybunny-chats-archive/index.js');
+const ARCHIVE_UI = assetRouteRegex('/scripts/extensions/sillybunny-chats-archive/src/ui.js');
 
 test('the archive code loads on the first open and not before', async ({ page }) => {
     const requested = [];
     page.on('request', request => requested.push(request.url()));
     await bootArchive(page, { width: 1440, height: 900 }, { fixture: bigFixture() });
     await showCharacterList(page);
-    expect(requested.some(url => /\/sillybunny-chats-archive\/index\.js(\?|$)/.test(url)), 'the entry point loads at startup').toBe(true);
+    expect(requested.some(url => ARCHIVE_ENTRY.test(url)), 'the entry point loads at startup').toBe(true);
     expect(requested.filter(url => ARCHIVE_UI.test(url)), 'nothing loads the archive UI yet').toEqual([]);
 
     await drawerButton(page).click();

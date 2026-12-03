@@ -634,6 +634,10 @@ export class ConnectionManagerRequestService {
                         case 'pollinations':
                             ccRequestData.pollinations_endpoint = overridePayload.pollinations_endpoint || profile['api-url'];
                             break;
+                        // SillyBunny: honor LinkAPI region saved on the connection profile.
+                        case 'linkapi':
+                            ccRequestData.linkapi_endpoint = overridePayload.linkapi_endpoint || profile['api-url'];
+                            break;
                         // SillyBunny: KoboldCpp's own Chat Completions API.
                         case 'koboldcpp':
                             ccRequestData.koboldcpp_url = overridePayload.koboldcpp_url || profile['api-url'];

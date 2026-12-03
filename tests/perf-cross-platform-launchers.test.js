@@ -74,8 +74,24 @@ function toPosixShellPath(bashExecutable, targetPath) {
 }
 
 function makeGitEnv(extraEnv = {}) {
-    const env = {
-        ...process.env,
+    const env = { ...process.env };
+    const setCaseInsensitive = (key, value) => {
+        if (process.platform === 'win32') {
+            const lower = key.toLowerCase();
+            for (const existing of Object.keys(env)) {
+                if (existing.toLowerCase() === lower && existing !== key) {
+                    delete env[existing];
+                }
+            }
+        }
+        if (value === undefined) {
+            delete env[key];
+        } else {
+            env[key] = value;
+        }
+    };
+
+    const defaults = {
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_CONFIG_GLOBAL: emptyGitConfigPath,
         GIT_AUTHOR_NAME: 'Test Author',
@@ -84,9 +100,12 @@ function makeGitEnv(extraEnv = {}) {
         GIT_COMMITTER_EMAIL: 'test@example.com',
         ...extraEnv,
     };
-    delete env.GIT_DIR;
-    delete env.GIT_WORK_TREE;
-    delete env.GIT_INDEX_FILE;
+    for (const [key, value] of Object.entries(defaults)) {
+        setCaseInsensitive(key, value);
+    }
+    for (const removed of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
+        setCaseInsensitive(removed, undefined);
+    }
     return env;
 }
 
@@ -251,6 +270,7 @@ const bashExecutable = resolveUsableBash(probeRoot);
 fs.rmSync(probeRoot, { recursive: true, force: true });
 
 const describeWin32 = process.platform === 'win32' ? describe : describe.skip;
+const describeWin32Bun = process.platform === 'win32' && hasBun ? describe : describe.skip;
 const describeShell = bashExecutable ? describe : describe.skip;
 
 beforeAll(() => {
@@ -1035,6 +1055,140 @@ describeWin32('Windows batch launcher stamp and updater failure handling', () =>
         expect(result.stdout).toContain('Skipping self-update: the updater stopped with exit code 3.');
         expect(takeBootCalls(appDir)).toEqual(['updater', ...BOOT_FIXTURE_COLD_CALLS]);
     });
+
+    test.each([
+        ['Start.bat'],
+        ['Start-Node.bat'],
+    ])('%s hands Node.js only the default compile cache folder and never an unchecked NODE_COMPILE_CACHE', (batName) => {
+        const appDir = createBootApp(`win-compile-cache-${batName}`, path.join(repoRoot, batName));
+        fs.writeFileSync(
+            path.join(appDir, 'src', 'server-init.js'),
+            'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `init:${process.env.NODE_COMPILE_CACHE || ""}\\n`);\n',
+        );
+        fs.writeFileSync(
+            path.join(appDir, 'server.js'),
+            'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `server:${process.env.NODE_COMPILE_CACHE || ""}|req:${process.env.SILLYBUNNY_REQUESTED_COMPILE_CACHE || ""}\\n`);\n',
+        );
+        const expectedDefaultDir = path.resolve(appDir, 'node_modules', '.cache', 'sillybunny-v8');
+        // The warm-boot stamp skips init after the first run, so only the cache value of each line is compared.
+        const readTrace = () => {
+            const lines = fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim().split(/\r?\n/);
+            return {
+                initLines: lines.filter(line => line.startsWith('init:')),
+                serverLines: lines.filter(line => line.startsWith('server:')),
+            };
+        };
+        const expectDefaultFolder = () => {
+            const { initLines, serverLines } = readTrace();
+            expect(initLines.every(line => line === 'init:')).toBe(true);
+            expect(serverLines).toEqual([`server:${expectedDefaultDir}|req:`]);
+        };
+        const run = (compileCache) => {
+            fs.writeFileSync(path.join(appDir, 'env-trace.log'), '');
+            return runBatIn(appDir, batName, { NODE_COMPILE_CACHE: compileCache });
+        };
+        const ignoredNotice = 'Ignoring NODE_COMPILE_CACHE';
+
+        const unsetRun = run(undefined);
+        expect(unsetRun.status).toBe(0);
+        expect(unsetRun.stdout).not.toContain(ignoredNotice);
+        expect(readTrace().initLines).toEqual(['init:']);
+        expectDefaultFolder();
+
+        const sameRun = run(expectedDefaultDir.toUpperCase());
+        expect(sameRun.status).toBe(0);
+        expect(sameRun.stdout).not.toContain(ignoredNotice);
+        expectDefaultFolder();
+
+        const externalDir = path.join(suiteRoot, `win-external-cache-${batName}`);
+        const externalRun = run(externalDir);
+        expect(externalRun.status).toBe(0);
+        expect(externalRun.stdout.split(/\r?\n/).filter(line => line.includes(ignoredNotice))).toHaveLength(1);
+        expect(fs.existsSync(externalDir)).toBe(false);
+        expectDefaultFolder();
+
+        // The value is captured with delayed expansion, so none of these may run as a command or expand.
+        for (const hostile of [
+            'C:\\cache"&echo INJECTED&"',
+            'C:\\cache^&echo INJECTED',
+            'C:\\%PATH%\\cache%',
+            'C:\\cache^%PATH^%^^',
+            'C:\\cache!PATH!',
+        ]) {
+            const hostileRun = run(hostile);
+            expect(hostileRun.status).toBe(0);
+            expect(hostileRun.stdout).not.toContain('INJECTED');
+            expect(hostileRun.stderr).not.toMatch(/was unexpected at this time|is not recognized/i);
+            expectDefaultFolder();
+        }
+    });
+
+    test.each([
+        ['Start.bat'],
+        ['Start-Node.bat'],
+    ])('%s passes --include=dev for node-development and --omit=dev for node-production under NODE_ENV=production', (batName) => {
+        const appDir = createBootApp(`win-npm-dev-flag-${batName}`, path.join(repoRoot, batName));
+        fs.writeFileSync(
+            path.join(appDir, 'scripts', 'dependency-state.js'),
+            'if (process.argv[2] === "check") process.exit(1);\n',
+        );
+        // cmd.exe resolves npm.cmd in the current directory before PATH so the stub captures exact flags.
+        fs.writeFileSync(
+            path.join(appDir, 'npm.cmd'),
+            '@echo off\r\necho %NODE_ENV%^|%*>>"npm-calls.log"\r\nexit /b 0\r\n',
+            'utf8',
+        );
+
+        const eslintPkg = path.join(appDir, 'node_modules', 'eslint', 'package.json');
+        const lockFile = path.join(appDir, 'package-lock.json');
+        const takeNpmCalls = () => {
+            const logPath = path.join(appDir, 'npm-calls.log');
+            const lines = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).filter(Boolean) : [];
+            fs.writeFileSync(logPath, '');
+            return lines;
+        };
+
+        fs.mkdirSync(path.dirname(eslintPkg), { recursive: true });
+        fs.writeFileSync(eslintPkg, '{"name":"eslint"}\n');
+        expect(runBatIn(appDir, batName, { SILLYBUNNY_FORCE_INIT: '1' }).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|ci --no-audit --no-fund --include=dev --loglevel=error']);
+
+        fs.rmSync(lockFile);
+        expect(runBatIn(appDir, batName, { SILLYBUNNY_FORCE_INIT: '1' }).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|install --no-audit --no-fund --include=dev --loglevel=error']);
+
+        fs.rmSync(eslintPkg);
+        fs.writeFileSync(lockFile, '{"lockfileVersion":3}\n');
+        expect(runBatIn(appDir, batName, { SILLYBUNNY_FORCE_INIT: '1' }).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|ci --no-audit --no-fund --omit=dev --loglevel=error']);
+
+        fs.rmSync(lockFile);
+        expect(runBatIn(appDir, batName, { SILLYBUNNY_FORCE_INIT: '1' }).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|install --no-audit --no-fund --omit=dev --loglevel=error']);
+    });
+});
+
+describeWin32Bun('Windows Start.bat Bun-mode compile-cache handling', () => {
+    test('Start.bat leaves NODE_COMPILE_CACHE unset in Bun mode and never runs the compile-cache module', () => {
+        const appDir = createBootApp('win-bun-compile-cache-skip', startBatPath);
+        fs.writeFileSync(
+            path.join(appDir, 'src', 'node-compile-cache.js'),
+            'process.stderr.write("UNEXPECTED_COMPILE_CACHE_CHECK\\n"); process.exit(9);\n',
+        );
+        fs.writeFileSync(
+            path.join(appDir, 'server.js'),
+            'import fs from "node:fs"; fs.appendFileSync("env-trace.log", `bun:${process.env.NODE_COMPILE_CACHE || ""}|req:${process.env.SILLYBUNNY_REQUESTED_COMPILE_CACHE || ""}\\n`);\n',
+        );
+
+        const result = runBatIn(appDir, 'Start.bat', {
+            SILLYBUNNY_USE_NODE: '0',
+            SILLYBUNNY_USE_BUN: '1',
+            NODE_COMPILE_CACHE: path.join(suiteRoot, 'ignored-in-bun'),
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).not.toContain('UNEXPECTED_COMPILE_CACHE_CHECK');
+        expect(fs.readFileSync(path.join(appDir, 'env-trace.log'), 'utf8').trim()).toBe('bun:|req:');
+    });
 });
 
 describeShell('POSIX shell warm-boot fast-stamp and self-update execution', () => {
@@ -1384,5 +1538,50 @@ describeShell('POSIX shell warm-boot fast-stamp and self-update execution', () =
         const noUpstream = runShUpdate();
         expect(noUpstream.status).toBe(1);
         expect(noUpstream.stderr).toContain('Self-update failed: branch \'untracked-local-branch\' does not have an upstream configured.');
+    });
+
+    test('start.sh passes --include=dev for node-development and --omit=dev for node-production under NODE_ENV=production', () => {
+        const appDir = createBootApp('posix-npm-dev-flag');
+        fs.writeFileSync(
+            path.join(appDir, 'scripts', 'dependency-state.js'),
+            'if (process.argv[2] === "check") process.exit(1);\n',
+        );
+        const stubBinDir = path.join(appDir, 'stub-bin');
+        fs.mkdirSync(stubBinDir, { recursive: true });
+        const npmStubPath = path.join(stubBinDir, 'npm');
+        fs.writeFileSync(npmStubPath, '#!/bin/sh\nprintf "%s|%s\\n" "${NODE_ENV-}" "$*" >> npm-calls.log\n');
+        fs.chmodSync(npmStubPath, 0o755);
+
+        const eslintPkg = path.join(appDir, 'node_modules', 'eslint', 'package.json');
+        const lockFile = path.join(appDir, 'package-lock.json');
+        const env = {
+            PATH: `${stubBinDir}${path.delimiter}${process.env.PATH}`,
+            SILLYBUNNY_FORCE_INIT: '1',
+            SILLYBUNNY_NODE_INSTALL: path.join(appDir, 'missing-macos-node'),
+        };
+        const takeNpmCalls = () => {
+            const logPath = path.join(appDir, 'npm-calls.log');
+            const lines = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).filter(Boolean) : [];
+            fs.writeFileSync(logPath, '');
+            return lines;
+        };
+
+        fs.mkdirSync(path.dirname(eslintPkg), { recursive: true });
+        fs.writeFileSync(eslintPkg, '{"name":"eslint"}\n');
+        expect(runStartShIn(appDir, ['--skip-self-update'], env).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|ci --no-audit --no-fund --include=dev']);
+
+        fs.rmSync(lockFile);
+        expect(runStartShIn(appDir, ['--skip-self-update'], env).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|install --no-audit --no-fund --include=dev']);
+
+        fs.rmSync(eslintPkg);
+        fs.writeFileSync(lockFile, '{"lockfileVersion":3}\n');
+        expect(runStartShIn(appDir, ['--skip-self-update'], env).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|ci --no-audit --no-fund --omit=dev']);
+
+        fs.rmSync(lockFile);
+        expect(runStartShIn(appDir, ['--skip-self-update'], env).status).toBe(0);
+        expect(takeNpmCalls()).toEqual(['production|install --no-audit --no-fund --omit=dev']);
     });
 });

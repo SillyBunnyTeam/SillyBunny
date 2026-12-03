@@ -14,12 +14,13 @@ import {
     currentTimeNs,
     extractStatTuple,
     getEntryRawBuffer,
-    isReliableStatTuple,
+    isReliablePathStatTuple,
     isStatTupleRacy,
     statTuplesEqual,
     withValidationTime,
     writeDurableAtomicFileSync,
 } from './chat-io-fastpath.js';
+import { sameFileIdentity } from './file-identity.js';
 import { fsyncDirectorySync, recoverFileWriteSync } from './util.js';
 
 export const CHAT_RECOVERY_DIRECTORY = '_chat_recovery';
@@ -168,7 +169,7 @@ function readRegularFile(filePath, { includeStats = false } = {}) {
         if (!descriptorStats.isFile()) {
             return corruptResult('non-regular');
         }
-        if (pathStats.ino && descriptorStats.ino && (pathStats.dev !== descriptorStats.dev || pathStats.ino !== descriptorStats.ino)) {
+        if (pathStats.ino && descriptorStats.ino && !sameFileIdentity(pathStats, descriptorStats)) {
             return corruptResult('changed-during-read');
         }
         const data = fs.readFileSync(descriptor);
@@ -712,7 +713,7 @@ function storeValidSnapshotInternal(target, dataBuffer, { dataSha = undefined, c
             const existingTuple = extractStatTuple(existingStats);
             const metaMatchesDisk = Boolean(
                 knownMeta
-                && isReliableStatTuple(knownMeta.tuple)
+                && isReliablePathStatTuple(knownMeta.tuple)
                 && statTuplesEqual(existingTuple, knownMeta.tuple),
             );
             let validatedAtNs = currentTimeNs();
@@ -964,7 +965,7 @@ function isRecoverySnapshotUpToDateFast(target, cached) {
     if (target.maxRecoveryStates === 0 || !cached.latestEqualsActive) {
         return false;
     }
-    if (!cached.latestTuple || !isReliableStatTuple(cached.latestTuple)) {
+    if (!cached.latestTuple || !isReliablePathStatTuple(cached.latestTuple)) {
         return false;
     }
     const { latestPath, tombstonePath } = getChatRecoveryPaths(target);
@@ -1052,7 +1053,7 @@ export function loadActiveChatWithRecovery(target) {
             console.warn('Failed to refresh the exact chat recovery snapshot; continuing with the valid active chat.', error);
         }
 
-        if (rawActive.statTuple && isReliableStatTuple(rawActive.statTuple)) {
+        if (rawActive.statTuple && isReliablePathStatTuple(rawActive.statTuple)) {
             const isCanonical = active[CHAT_IS_CANONICAL_SYMBOL] === true;
             chatStateCache.set(normalizedTarget.activePath, {
                 ...rawActive.statTuple,
@@ -1152,7 +1153,7 @@ export function loadActiveChatWithRecovery(target) {
     }
 
     const restoredTuple = atomicRestoreActive(normalizedTarget, snapshot.data);
-    if (restoredTuple && isReliableStatTuple(restoredTuple)) {
+    if (restoredTuple && isReliablePathStatTuple(restoredTuple)) {
         const restoredSha = computeSha256(snapshot.data);
         const isCanonical = snapshot[CHAT_IS_CANONICAL_SYMBOL] === true;
         chatStateCache.set(normalizedTarget.activePath, {
