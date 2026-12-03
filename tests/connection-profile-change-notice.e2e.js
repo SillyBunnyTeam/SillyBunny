@@ -969,6 +969,165 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
     });
 }
 
+const SAVE_LATER = 'Switch Backend Type back to Chat Completions to save them';
+// A Chat Completion profile that records its model, which depends on the live API.
+const CC_MODEL = ccProfile({ id: 'sb-e2e-cc-model', name: 'CC_MODEL', model: 'gpt-4o' });
+
+/**
+ * Changes Start Reply With in the live settings the way typing in the field does. It is a setting that every backend
+ * reads from the same place, so it does not depend on the live API.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} text New value
+ */
+async function typeStartReplyWith(page, text) {
+    await page.evaluate(text => {
+        const field = document.querySelector('#start_reply_with');
+        field.value = text;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, text);
+    await expect.poll(() => page.evaluate(async () => (await import('/scripts/power-user.js')).power_user.user_prompt_bias)).toBe(text);
+}
+
+/**
+ * Changes the Chat Completion model in the live settings, a setting that depends on the live API.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<string>} The model that was set
+ */
+async function changeLiveModel(page) {
+    const model = await page.evaluate(() => {
+        const select = document.querySelector('#model_openai_select');
+        const other = [...select.options].find(option => option.value !== select.value);
+        select.value = other.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return other.value;
+    });
+    await expect.poll(() => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openai_model)).toBe(model);
+    return model;
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`edits on a profile's own Backend Type, then a hand switch and a pick: Cancel and Escape stay, Discard switches at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Reasoning Effort edit, a hand switch and three picks, one of them an apply that waits for a connection.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        await sleep(page, MARK_SETTLE_MS);
+        const readSaved = await makeLiveChange(page, 'low', CC_A.id);
+        const before = await readSaved();
+        const { trigger } = profileRowLocators(page);
+        const dialog = leaveDialogOf(page);
+
+        // Text Completions by hand: the profile stays selected.
+        await page.locator('.ds-toggle-row input[value="text"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('textgenerationwebui');
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+
+        await pickProfileInRow(page, 'TC_A');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('p').first()).toHaveText('You have unsaved changes');
+        await expect(dialog.locator('.sb-editor-leave-detail')).toHaveText(SAVE_LATER);
+        await expect(dialog.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
+        // Cancel and Discard only: Save would run Update on the other Backend Type.
+        await expect(dialog.getByRole('button')).toHaveCount(2);
+        for (const name of ['Cancel', 'Discard']) await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+        await expect(dialog.locator('.sb-editor-discard')).toHaveText('Discard');
+        // A destructive choice has no default response: Cancel holds the first focus.
+        await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+
+        // Escape stays on the profile, with its record and the live settings as they were.
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+        await expect(trigger).toHaveText(/CC_A/);
+        expect(await readSaved()).toEqual(before);
+        expect(await mainApiOf(page)).toBe('textgenerationwebui');
+        await expect(trigger).toBeFocused();
+
+        // Return answers Cancel too, because Cancel has the focus.
+        await pickProfileInRow(page, 'TC_A');
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+        expect(await readSaved()).toEqual(before);
+
+        // Discard switches, and the saved record of the old profile stays as it was.
+        const loaded = waitForProfileLoaded(page, 'TC_A');
+        await pickProfileInRow(page, 'TC_A');
+        await expect(dialog).toBeVisible();
+        await dialog.locator('.sb-editor-discard').click();
+        await loaded;
+        await expect(page.locator('#connection_profiles')).toHaveValue(TC_A.id);
+        await expect(trigger).toHaveText(/TC_A/);
+        expect(await readSaved()).toEqual(before);
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+    });
+
+    test(`an edit of a setting that depends on the live API is carried through the hand switch at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A hand switch and a pick that waits for a connection.
+        await page.setViewportSize(viewport);
+        await loadApp(page, { profiles: [...PROFILES, CC_MODEL] });
+        await openConnections(page);
+        await startFrom(page, 'CC_MODEL');
+        await sleep(page, MARK_SETTLE_MS);
+        await changeLiveModel(page);
+        await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+        const dialog = leaveDialogOf(page);
+
+        // The Chat Completion model is not read while Text Completions is live, so only the capture before the hand switch knows it.
+        await page.locator('.ds-toggle-row input[value="text"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('textgenerationwebui');
+        await pickProfileInRow(page, 'TC_A');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('.sb-editor-leave-detail')).toHaveText(SAVE_LATER);
+        await expect(dialog.getByRole('button')).toHaveCount(2);
+
+        // Back on Chat Completions the edit is live again, so the full dialog with Save is the question, and the carried edit is gone.
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await page.locator('.ds-toggle-row input[value="chat"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('openai');
+        await pickProfileInRow(page, 'CC_B');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+        await expect(dialog.locator('.sb-editor-leave-detail')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+    });
+
+    test(`an edit made in a setting that does not depend on the API, after the hand switch, asks at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // A hand switch and a pick.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        await startFrom(page, 'CC_A');
+        await sleep(page, MARK_SETTLE_MS);
+        const dialog = leaveDialogOf(page);
+
+        // Text Completions by hand, then an edit in a setting that every backend reads from the same place.
+        await page.locator('.ds-toggle-row input[value="text"]').check();
+        await expect.poll(() => mainApiOf(page)).toBe('textgenerationwebui');
+        await typeStartReplyWith(page, 'Sure');
+        await pickProfileInRow(page, 'TC_A');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('.sb-editor-leave-detail')).toHaveText(SAVE_LATER);
+        await expect(dialog.getByRole('button')).toHaveCount(2);
+        await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+
+        // The edit is undone by hand: nothing is left to lose, and the pick goes through.
+        await typeStartReplyWith(page, '');
+        const loaded = waitForProfileLoaded(page, 'TC_A');
+        await pickProfileInRow(page, 'TC_A');
+        await loaded;
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(TC_A.id);
+    });
+}
+
 test('/profile is silent and quiet=false reports', async ({ page }) => {
     test.slow(); // Two switches and a 4 s silent window.
     await loadApp(page);
