@@ -15,6 +15,7 @@ import {
     isFigureShown,
     maxBannerRows,
     measureArtPanel,
+    MIN_SMALLER_STEP_UNIT,
     MIN_BANNER_ROWS,
     MIN_CONTENT_WIDTH,
     PANEL_PADDING,
@@ -23,7 +24,7 @@ import {
     planWidening,
 } from '../../public/scripts/sillybunny-home/art-layout.js';
 import { getPixelArt } from '../../public/scripts/sillybunny-home/art-sources.js';
-import { BANNER_FADE_START, BANNER_SHARE } from '../../public/scripts/sillybunny-home/pixel-art.js';
+import { BANNER_FADE_START, BANNER_SHARE, pixelCssSize } from '../../public/scripts/sillybunny-home/pixel-art.js';
 
 // jsdom has no ResizeObserver. The stub records what the layout asks of it.
 const observer = { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() };
@@ -217,11 +218,11 @@ describe('maxBannerRows and planBanner', () => {
 
         // Tewi is drawn from the least viewport height whose banner holds her face, which depends on the size of a row in CSS
         // pixels (`step / ratio`) and not on the step alone. The thresholds were worked out by writing the rule out by hand.
+        // A screen whose scale is not whole, such as 1.5x and 1.75x, tries a smaller step before it leaves her out, and has its
+        // own cases in the next group; 1.25x has no step below its fixed step 1.
         test.each([
             ['1x', 1, 1, 757],
             ['1.25x', 1, 1.25, 614],
-            ['1.5x, at step 2', 2, 1.5, 992],
-            ['1.75x, at step 2', 2, 1.75, 856],
             ['2x', 2, 2, 757],
             ['3x', 3, 3, 757],
         ])('on a %s screen Tewi is drawn from %spx of viewport height up, and the fade then starts under her chin', (_name, step, ratio, threshold) => {
@@ -234,6 +235,96 @@ describe('maxBannerRows and planBanner', () => {
             const { rows } = at(threshold);
             expect(at(threshold).fade).toBeCloseTo((PANEL_PADDING + (95 + 74) * row) / (PANEL_PADDING + rows[0] * row), 10);
             expect(at(threshold).fade).toBeLessThanOrEqual(CHIN_SHARE_LIMIT + 1e-9);
+        });
+
+        describe('a smaller whole step on a fractional screen, tried before the figure is left out', () => {
+            const at = (step, ratio, height, ids = pair) => planBanner({ ids, scale: { step, ratio }, viewportHeight: height });
+            const fadeOf = (step, ratio, rows) => (PANEL_PADDING + (95 + 74) * (step / ratio)) / (PANEL_PADDING + rows * (step / ratio));
+
+            test('stays at the fixed step where the fixed step shows her face', () => {
+                expect(MIN_SMALLER_STEP_UNIT).toBe(0.5);
+                expect(at(2, 1.5, 992).scale).toEqual({ step: 2, ratio: 1.5 });
+                expect(at(2, 1.75, 856).scale).toEqual({ step: 2, ratio: 1.75 });
+                expect(at(3, 2.5, 896).scale).toEqual({ step: 3, ratio: 2.5 });
+            });
+
+            test.each([
+                ['1.5x', 2, 1.5, 991, 520],
+                ['1.75x', 2, 1.75, 855, 454],
+            ])('on a %s screen the pair is drawn at step 1 from the old threshold down to %spx, with both faces shown', (_name, step, ratio, old, least) => {
+                for (const height of [old, 800, 720, least]) {
+                    const result = at(step, ratio, height);
+
+                    expect(result.scale).toEqual({ step: 1, ratio });
+                    expect(result.shown).toEqual([true, true]);
+                    expect(result.rows[0]).toBe(Math.min(248, Math.floor(((0.3 * height - 12) * ratio) / 1)));
+                    expect(result.fade).toBeCloseTo(fadeOf(1, ratio, result.rows[0]), 10);
+                    expect(result.fade).toBeLessThanOrEqual(CHIN_SHARE_LIMIT + 1e-9);
+                }
+            });
+
+            test.each([
+                ['1.5x', 2, 1.5, 519],
+                ['1.75x', 2, 1.75, 453],
+            ])('on a %s screen the fixed step is kept, with her left out, where even step 1 does not show her face (%spx)', (_name, step, ratio, height) => {
+                const result = at(step, ratio, height);
+
+                expect(result.scale).toEqual({ step, ratio });
+                expect(result.shown).toEqual([true, false]);
+                expect(result.fade).toBe(BANNER_FADE_START);
+            });
+
+            test('draws the whole panel at the lower step, so Reisen shrinks with her', () => {
+                const result = at(2, 1.5, 800);
+
+                // At step 1 on a 1.5 screen a row is 2/3 of a CSS pixel, so 248 rows of Reisen are 165.3px and the panel adds 12.
+                expect(result.rows).toEqual([248, 153]);
+                expect(pixelCssSize(1, result.scale.step, result.scale.ratio)).toBeCloseTo(2 / 3, 10);
+            });
+
+            test('tries the lower steps from the largest, and takes the first that shows her', () => {
+                // A 2.5 screen has step 3 as the fixed step, and step 2 (0.8 CSS pixels a row) is the largest lower one.
+                expect(at(3, 2.5, 895).scale).toEqual({ step: 2, ratio: 2.5 });
+                expect(at(3, 2.5, 895).shown).toEqual([true, true]);
+                expect(at(3, 2.5, 614).scale).toEqual({ step: 2, ratio: 2.5 });
+                expect(at(3, 2.5, 614).shown).toEqual([true, true]);
+            });
+
+            test('never draws an art pixel below 0.5 CSS pixels for it, so a step that would shrink the pair too far is not tried', () => {
+                // At 2.5, step 1 is 0.4 CSS pixels a row, which is under the floor, and step 2 does not show her at 613px: fixed step, left out.
+                const result = at(3, 2.5, 613);
+                expect(result.scale).toEqual({ step: 3, ratio: 2.5 });
+                expect(result.shown).toEqual([true, false]);
+                // At 2.25 step 1 is 0.444 CSS pixels a row, and the fixed step 2 does not show her at 600px.
+                const other = at(2, 2.25, 600);
+                expect(other.scale).toEqual({ step: 2, ratio: 2.25 });
+                expect(other.shown).toEqual([true, false]);
+            });
+
+            test.each([
+                ['1x', 1, 1],
+                ['2x', 2, 2],
+                ['3x', 3, 3],
+            ])('never on a %s screen, whose steps are whole: the figure is left out as before', (_name, step, ratio) => {
+                const result = at(step, ratio, 600);
+
+                expect(result.scale).toEqual({ step, ratio });
+                expect(result.shown).toEqual([true, false]);
+            });
+
+            test('does not touch a figure that has no chin row, a single figure or the group of a pair that has no figure with a chin', () => {
+                expect(at(2, 1.5, 600, ['about-reisen', 'gs-reisen']).scale).toEqual({ step: 2, ratio: 1.5 });
+                expect(at(2, 1.5, 600, ['about-tewi']).scale).toEqual({ step: 2, ratio: 1.5 });
+                expect(at(2, 1.5, 600, ['empty-tewi']).scale).toEqual({ step: 2, ratio: 1.5 });
+            });
+
+            test('leaves out a figure that the width fit has left out, whatever the step', () => {
+                const result = planBanner({ ids: pair, scale: { step: 2, ratio: 1.5 }, viewportHeight: 800, hidden: [1] });
+
+                expect(result.shown).toEqual([true, false]);
+                // A figure that is left out for width does not make the pair shrink.
+                expect(result.scale.step).toBe(2);
+            });
         });
 
         test('leaves out a figure that the width fit has left out, and then starts no fade for it', () => {
@@ -442,6 +533,18 @@ describe('createArtPanel', () => {
         const { panel } = createArtPanel(['gs-reisen']);
 
         expect(panel.dataset.sbArtMode).toBe('hidden');
+    });
+
+    test('draws the pair of About at step 1 on a 1.5 screen of 720px, a 1920x1080 laptop at 150%, with both figures shown', () => {
+        window.devicePixelRatio = 1.5;
+        window.innerHeight = 720;
+
+        const { panel } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
+
+        expect([...panel.children].map(figure => figure.hasAttribute('data-sb-art-hidden'))).toEqual([false, false]);
+        // 180 art pixels at one device pixel each, on a 1.5 screen.
+        expect(Number.parseFloat(panel.firstElementChild.style.width)).toBeCloseTo(120, 6);
+        expect(Number.parseFloat(panel.style.getPropertyValue('--sb-art-fade'))).toBeGreaterThan(58);
     });
 
     describe('a figure that has no rows', () => {

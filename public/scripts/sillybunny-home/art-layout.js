@@ -59,6 +59,11 @@ export const MIN_BANNER_ROWS = 90;
  * which leaves at least 20% of the panel for the fade.
  */
 export const CHIN_SHARE_LIMIT = 0.8;
+/**
+ * The smallest CSS size of an art pixel to which a banner shrinks its figures to keep a shorter face (`step / ratio`).
+ * Below it the pair would be too small to read.
+ */
+export const MIN_SMALLER_STEP_UNIT = 0.5;
 /** Room for the rounding of a division that lands exactly on a whole row. */
 const ROW_EPSILON = 1e-6;
 
@@ -129,6 +134,10 @@ export function isFigureShown({ rows, chinLine = null, panelHeight }) {
  * whose chin is too low for that is not shown (`isFigureShown`). A figure that has no chin row is shown when it has rows.
  * The head and the shoulders are the top rows, so they stay. `hidden` lists figures that are left out whatever their rows,
  * such as a figure that the width fit has left out; they start no fade.
+ * On a screen whose scale is not whole, a shorter figure that has a chin row and would be left out is tried at the lower
+ * whole steps first, from the largest, while an art pixel stays at least `MIN_SMALLER_STEP_UNIT` CSS pixels: the whole
+ * panel is drawn at the first step that shows every such face, and one device pixel per art pixel stays crisp. Where no
+ * such step shows them, the fixed step is kept and the figure is left out.
  * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number, hidden?: number[] }} input
  * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[], fade: number } | null} `fade` is the
  *   share of the panel at which the fade starts. Null when even step 1 shows fewer rows.
@@ -137,28 +146,47 @@ export function planBanner({ ids, scale, viewportHeight, hidden = [] }) {
     const arts = ids.map(getPixelArt);
     const heights = arts.map(art => art.height);
     const tallest = Math.max(...heights);
-    for (let step = scale.step; step >= 1; step--) {
+    const planAt = (step) => {
         const limit = maxBannerRows({ viewportHeight, step, ratio: scale.ratio });
-        if (limit >= MIN_BANNER_ROWS) {
-            const groupRows = Math.min(bannerRows(tallest), limit);
-            const rows = heights.map(height => Math.max(0, groupRows - (tallest - height)));
-            const rowSize = pixelCssSize(1, step, scale.ratio);
-            const panelHeight = PANEL_PADDING + groupRows * rowSize;
-            let fade = BANNER_FADE_START;
-            const shown = arts.map((art, index) => {
-                const chinLine = art.height < tallest && art.chin !== undefined
-                    ? PANEL_PADDING + (tallest - art.height + art.chin) * rowSize
-                    : null;
-                const isShown = !hidden.includes(index) && isFigureShown({ rows: rows[index], chinLine, panelHeight });
-                if (isShown && chinLine !== null) {
-                    fade = Math.max(fade, chinLine / panelHeight);
-                }
-                return isShown;
-            });
-            return { scale: { step, ratio: scale.ratio }, rows, shown, fade };
+        if (limit < MIN_BANNER_ROWS) {
+            return null;
+        }
+        const groupRows = Math.min(bannerRows(tallest), limit);
+        const rows = heights.map(height => Math.max(0, groupRows - (tallest - height)));
+        const rowSize = pixelCssSize(1, step, scale.ratio);
+        const panelHeight = PANEL_PADDING + groupRows * rowSize;
+        let fade = BANNER_FADE_START;
+        const shown = arts.map((art, index) => {
+            const chinLine = art.height < tallest && art.chin !== undefined
+                ? PANEL_PADDING + (tallest - art.height + art.chin) * rowSize
+                : null;
+            const isShown = !hidden.includes(index) && isFigureShown({ rows: rows[index], chinLine, panelHeight });
+            if (isShown && chinLine !== null) {
+                fade = Math.max(fade, chinLine / panelHeight);
+            }
+            return isShown;
+        });
+        return { scale: { step, ratio: scale.ratio }, rows, shown, fade };
+    };
+    let plan = null;
+    for (let step = scale.step; step >= 1 && !plan; step--) {
+        plan = planAt(step);
+    }
+    if (!plan || Number.isInteger(scale.ratio)) {
+        return plan;
+    }
+    // A shorter figure with a chin row that the fixed step leaves out. A figure that the width fit left out is not one of them.
+    const faceLeftOut = candidate => arts.some((art, index) => art.height < tallest && art.chin !== undefined && !hidden.includes(index) && !candidate.shown[index]);
+    if (!faceLeftOut(plan)) {
+        return plan;
+    }
+    for (let step = plan.scale.step - 1; step >= 1 && pixelCssSize(1, step, scale.ratio) >= MIN_SMALLER_STEP_UNIT; step--) {
+        const smaller = planAt(step);
+        if (smaller && !faceLeftOut(smaller)) {
+            return smaller;
         }
     }
-    return null;
+    return plan;
 }
 
 /**
