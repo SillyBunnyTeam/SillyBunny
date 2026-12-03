@@ -393,6 +393,127 @@ describe('createSelectRow', () => {
         expect(onPick).toHaveBeenCalledWith('gpt');
     });
 
+    describe('confirmPick', () => {
+        const pick = label => pickerOptions().find(option => option.textContent === label).click();
+
+        test('a row without it writes the choice in the same task, with no microtask in between', () => {
+            const select = makeSelect();
+            const onPick = jest.fn();
+            const { trigger } = mount({ select, onPick });
+            trigger.click();
+            pick('GPT-4o');
+            expect(select.value).toBe('gpt');
+            expect(onPick).toHaveBeenCalledWith('gpt');
+        });
+
+        test('asks with the chosen value before anything is written', async () => {
+            const select = makeSelect();
+            const order = [];
+            const onPick = jest.fn(() => order.push('onPick'));
+            const confirmPick = jest.fn(async () => { order.push('confirm'); return true; });
+            select.addEventListener('change', () => order.push('change'));
+            const { trigger } = mount({ select, onPick, confirmPick });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            expect(confirmPick).toHaveBeenCalledWith('gpt');
+            expect(order).toEqual(['confirm', 'onPick', 'change']);
+            expect(select.value).toBe('gpt');
+        });
+
+        test('false writes nothing: no onPick, no events, the value stays', async () => {
+            const select = makeSelect();
+            select.value = 'claude';
+            const onPick = jest.fn();
+            const onChange = jest.fn();
+            select.addEventListener('input', onChange);
+            select.addEventListener('change', onChange);
+            const { trigger } = mount({ select, onPick, confirmPick: async () => false });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            expect(onPick).not.toHaveBeenCalled();
+            expect(onChange).not.toHaveBeenCalled();
+            expect(select.value).toBe('claude');
+            expect(trigger.textContent).toContain('Claude Sonnet');
+        });
+
+        test('a rejected confirmation counts as no answer', async () => {
+            const select = makeSelect();
+            const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+            const { trigger } = mount({ select, confirmPick: async () => { throw new Error('boom'); } });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            expect(select.value).toBe('');
+            expect(error).toHaveBeenCalled();
+            error.mockRestore();
+        });
+
+        test('the picker is closed before the confirmation starts, so a dialog it opens is not disturbed', () => {
+            const select = makeSelect();
+            let pickerOpenAtAsk = null;
+            const { trigger } = mount({
+                select,
+                confirmPick: async () => {
+                    pickerOpenAtAsk = document.querySelector('.sb-picker__list') !== null;
+                    return false;
+                },
+            });
+            trigger.click();
+            pick('GPT-4o');
+            return flush().then(() => {
+                expect(pickerOpenAtAsk).toBe(false);
+            });
+        });
+
+        test('a second pick while the first confirmation is pending is ignored', async () => {
+            const select = makeSelect();
+            let answer;
+            const confirmPick = jest.fn(() => new Promise(resolve => { answer = resolve; }));
+            const { trigger } = mount({ select, confirmPick });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            trigger.click();
+            pick('Claude Sonnet');
+            await flush();
+            expect(confirmPick).toHaveBeenCalledTimes(1);
+            answer(true);
+            await flush();
+            expect(select.value).toBe('gpt');
+            trigger.click();
+            pick('Claude Sonnet');
+            await flush();
+            expect(confirmPick).toHaveBeenCalledTimes(2);
+        });
+
+        test('an answer that arrives after destroy() writes nothing', async () => {
+            const select = makeSelect();
+            let answer;
+            const { trigger, destroy } = mount({ select, confirmPick: () => new Promise(resolve => { answer = resolve; }) });
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            destroy();
+            answer(true);
+            await flush();
+            expect(select.value).toBe('');
+        });
+
+        test('createProfileRow passes it through', async () => {
+            const select = makeSelect();
+            const confirmPick = jest.fn(async () => false);
+            const { row, trigger } = createProfileRow({ select, label: 'Profile', field: 'profile', confirmPick });
+            document.body.append(row);
+            trigger.click();
+            pick('GPT-4o');
+            await flush();
+            expect(confirmPick).toHaveBeenCalledWith('gpt');
+            expect(select.value).toBe('');
+        });
+    });
+
     test('a disabled select makes the trigger insensitive', async () => {
         const select = makeSelect();
         const { trigger } = mount({ select });

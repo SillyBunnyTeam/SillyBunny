@@ -1,9 +1,10 @@
 // Decides when to recompute whether pressing Update would change a setting the selected connection profile applies.
 // It computes only while a subscriber exists. The source gives the profile as Update would write it, on a clone, so a
-// read saves nothing.
+// read saves nothing. The same source answers the switch guard, which asks before a pick discards those changes.
 
 import { event_types, eventSource } from '../../events.js';
 import { extension_settings } from '../../extensions.js';
+import { askLeaveEditor } from '../../sillybunny-editor/leave-dialog.js';
 import { getProfileDirtyCommands } from './profile-change-model.js';
 
 /** @typedef {import('./profile-change-model.js').ProfileDirtyTables} ProfileDirtyTables */
@@ -13,6 +14,7 @@ import { getProfileDirtyCommands } from './profile-change-model.js';
  * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
  * @property {() => boolean} isApplying Whether a profile apply is running.
  * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
+ * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
  * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
  */
 
@@ -239,5 +241,47 @@ async function recompute() {
             readFailureLogged = true;
             console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
         }
+    }
+}
+
+/**
+ * Asks whether a switch from the selected profile to another saved one may go on. It asks only when the selected profile
+ * has unsaved changes, by the rule of the mark, read now: the mark's state is up to the debounce old, and a pick can come
+ * right after an edit. A read that cannot be trusted (it failed, or an apply started during it) lets the switch go on,
+ * as the mark shows nothing then either.
+ * Save runs Update on the selected profile first. If that fails the answer is false, so the user stays with the changes.
+ * @param {string} nextId The id the user picked; empty for `<None>`, which keeps the live settings and so never asks
+ * @returns {Promise<boolean>} Whether to go on with the switch
+ */
+export async function confirmProfileSwitch(nextId) {
+    const profile = getSelectedProfile();
+    if (!source || !nextId || !profile || nextId === profile.id || source.isApplying()) {
+        return true;
+    }
+    const sequence = source.getApplySequence();
+    let dirty;
+    try {
+        const next = await source.readNext(profile);
+        if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
+            return true;
+        }
+        dirty = getProfileDirtyCommands(profile, next, source.tables).length > 0;
+    } catch (error) {
+        console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
+        return true;
+    }
+    if (!dirty) {
+        return true;
+    }
+    const answer = await askLeaveEditor();
+    if (answer !== 'save') {
+        return answer === 'discard';
+    }
+    try {
+        await source.saveSelected();
+        return true;
+    } catch (error) {
+        console.error('[SillyBunny] Could not update the connection profile before switching', error);
+        return false;
     }
 }

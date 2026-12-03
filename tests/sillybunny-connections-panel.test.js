@@ -66,6 +66,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-connections-gro
 }));
 
 const { createConnectionsPanel } = await import('../public/scripts/sillybunny-connections-panel.js');
+const { closePicker } = await import('../public/scripts/sillybunny-editor/picker.js');
 
 function createElement(tagName, { className, attrs } = {}) {
     const element = document.createElement(tagName);
@@ -193,8 +194,8 @@ describe('SillyBunny Connections panel', () => {
     test('mounts its own panel into the base tab of the backend shell', () => {
         expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
         expect(tabsSource).toContain('createConnectionsPanel({');
-        expect(tabsSource).toContain('import { subscribeProfileDirtyState } from \'./extensions/connection-manager/profile-dirty-state.js\';');
-        expect(tabsSource).toMatch(/createConnectionsPanel\(\{[^}]*subscribeProfileDirtyState,/);
+        expect(tabsSource).toContain('import { confirmProfileSwitch, subscribeProfileDirtyState } from \'./extensions/connection-manager/profile-dirty-state.js\';');
+        expect(tabsSource).toMatch(/createConnectionsPanel\(\{[^}]*subscribeProfileDirtyState,[^}]*confirmProfileSwitch,/);
         expect(tabsSource).toContain('connectionsPanel.setActive(true);');
         expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');
@@ -435,6 +436,78 @@ describe('SillyBunny Connections panel', () => {
             expect(document.querySelector('.sb-editor-dirty')).toBeNull();
             expect(document.getElementById('sb-connections-profile-dirty-description')).toBeNull();
             expect(select.getAttribute('aria-describedby')).toBe('sb-connection-profile-sets');
+        });
+    });
+
+    describe('the switch guard on the Profile row', () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+        const profileSelect = () => document.getElementById('connection_profiles');
+
+        beforeEach(() => {
+            Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: jest.fn(() => ({ matches: false })) });
+        });
+
+        afterEach(() => {
+            closePicker({ animate: false });
+        });
+
+        function mountWithGuard(confirmProfileSwitch) {
+            buildUpstreamDom();
+            const mainApiSelect = document.getElementById('main_api');
+            const panel = createConnectionsPanel({
+                createElement,
+                getActiveApi: () => mainApiSelect.value,
+                applyPanelApiVisibility: jest.fn(),
+                subscribeProfileDirtyState,
+                confirmProfileSwitch,
+            });
+            document.getElementById('panel_host').append(panel.column);
+            activePanel = panel;
+            return panel;
+        }
+
+        async function pick(panel, label) {
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            [...document.querySelectorAll('.sb-picker__list [role="option"]')]
+                .find(option => option.textContent.includes(label)).click();
+            await flush();
+        }
+
+        test('a pick of another saved profile asks first, and the answer decides whether the select changes', async () => {
+            const guard = jest.fn(async () => false);
+            const panel = mountWithGuard(guard);
+            const changes = jest.fn();
+            profileSelect().addEventListener('change', changes);
+
+            await pick(panel, 'My Profile');
+            expect(guard).toHaveBeenCalledWith('prof-1');
+            expect(profileSelect().value).toBe('');
+            expect(changes).not.toHaveBeenCalled();
+
+            guard.mockResolvedValue(true);
+            await pick(panel, 'My Profile');
+            expect(profileSelect().value).toBe('prof-1');
+            expect(changes).toHaveBeenCalledTimes(1);
+        });
+
+        test('<None> and the profile that is already selected never ask', async () => {
+            const guard = jest.fn(async () => false);
+            const panel = mountWithGuard(guard);
+            profileSelect().value = 'prof-1';
+
+            await pick(panel, 'My Profile');
+            expect(guard).not.toHaveBeenCalled();
+
+            await pick(panel, 'None');
+            expect(guard).not.toHaveBeenCalled();
+            expect(profileSelect().value).toBe('');
+        });
+
+        test('a panel built without the guard switches as before', async () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            await pick(panel, 'My Profile');
+            expect(profileSelect().value).toBe('prof-1');
         });
     });
 

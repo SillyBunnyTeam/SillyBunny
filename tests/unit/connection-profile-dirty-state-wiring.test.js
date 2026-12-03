@@ -80,6 +80,53 @@ describe('profile dirty state wiring', () => {
         expect(getProfileDirtyCommands(updated, next, source.tables)).toEqual([]);
     });
 
+    describe('saveSelected, the Update the switch guard runs for Save', () => {
+        /** Clicks Update, or calls the lent function, and records what each change of state looked like. */
+        async function runUpdate(run) {
+            const { source, state, eventSource, event_types, mocks } = await load();
+            const timeline = [];
+            eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, () => { timeline.push('updated'); });
+            eventSource.on(event_types.CONNECTION_PROFILE_LOADED, () => { timeline.push('loaded'); });
+            const recordBefore = structuredClone(state.extension_settings.connectionManager.profiles[0]);
+            await run(source);
+            await settle();
+            const saved = state.extension_settings.connectionManager.profiles[0];
+            return { saved, recordBefore, timeline, offers: mocks.undo.offerProfileUpdateUndo.mock.calls };
+        }
+
+        test('is the code the Update button runs: one record change, UPDATED then LOADED, and the Undo offer', async () => {
+            const viaButton = await runUpdate(async () => { document.getElementById('update_connection_profile').click(); });
+            document.body.replaceChildren();
+            const viaSource = await runUpdate(source => source.saveSelected());
+
+            for (const result of [viaButton, viaSource]) {
+                expect(result.saved.model).toBe('gpt-5');
+                expect(result.timeline).toEqual(['updated', 'loaded']);
+                expect(result.offers).toHaveLength(1);
+                expect(result.offers[0][0].profile).toBe(result.saved);
+                expect(result.offers[0][0].before).toEqual(result.recordBefore);
+            }
+            expect(viaSource.saved).toEqual(viaButton.saved);
+        });
+
+        test('its promise covers the whole Update, the Undo offer included', async () => {
+            const { source, mocks } = await load();
+            await source.saveSelected();
+            expect(mocks.undo.offerProfileUpdateUndo).toHaveBeenCalledTimes(1);
+        });
+
+        test('the button still does nothing while Update is disabled, and the lent function does not look at the button', async () => {
+            const { source, mocks } = await load();
+            const button = document.getElementById('update_connection_profile');
+            button.classList.add('disabled');
+            button.click();
+            await settle();
+            expect(mocks.undo.offerProfileUpdateUndo).not.toHaveBeenCalled();
+            await source.saveSelected();
+            expect(mocks.undo.offerProfileUpdateUndo).toHaveBeenCalledTimes(1);
+        });
+    });
+
     test('isApplying is true while a profile apply runs and getApplySequence counts it', async () => {
         let applyingDuringApply = null;
         let lendedSource = null;

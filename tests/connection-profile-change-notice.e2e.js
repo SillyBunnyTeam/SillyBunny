@@ -703,6 +703,178 @@ test('a profile in the upstream format shows no mark once it has settled', async
     await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
 });
 
+const LEAVE_DIALOG = 'dialog.popup[open]:not([closing])';
+
+/** @param {import('@playwright/test').Page} page */
+const leaveDialogOf = page => page.locator(LEAVE_DIALOG, { hasText: 'You have unsaved changes' });
+
+/**
+ * Picks a profile in the Profile row's own picker, as a user does. The native select's `selectOption()` skips the row, and
+ * so skips the guard.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} name Option label
+ */
+async function pickProfileInRow(page, name) {
+    await profileRowLocators(page).trigger.click();
+    await page.locator('.sb-picker__list [role="option"]', { hasText: name }).click();
+}
+
+/**
+ * Selects `CC_A`, then changes a setting it applies in the live settings, until the mark shows.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<() => Promise<object>>} Reads the saved record of `CC_A`
+ */
+async function startDirtyOnProfileA(page) {
+    await openConnections(page);
+    await startFrom(page, 'CC_A');
+    return makeLiveChange(page, 'low', CC_A.id);
+}
+
+/**
+ * Sets Reasoning Effort in the live settings from the Prompting tab, back on Connections the mark shows.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} effort Value of the Reasoning Effort select
+ * @param {string} id Profile id whose record the returned reader gives
+ * @returns {Promise<() => Promise<object>>}
+ */
+async function makeLiveChange(page, effort, id) {
+    const presets = await openPanel(page, 'prompting');
+    await presets.locator('#openai_reasoning_effort').selectOption(effort);
+    await expect.poll(() => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort)).toBe(effort);
+    await openConnections(page);
+    await expect(profileRowLocators(page).mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
+    return () => page.evaluate(id => structuredClone(window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id)), id);
+}
+
+const selectedProfileId = page => page.evaluate(() => window.SillyTavern.getContext().extensionSettings.connectionManager.selectedProfile);
+
+for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
+    test(`a pick with unsaved changes asks first: Cancel and Escape stay, Discard switches at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Two switches and a mark that settles each time.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        const readSaved = await startDirtyOnProfileA(page);
+        const before = await readSaved();
+        const { trigger, mark } = profileRowLocators(page);
+        const dialog = leaveDialogOf(page);
+
+        await pickProfileInRow(page, 'CC_B');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('p')).toHaveText('You have unsaved changes');
+        // The theme orders the buttons on screen; the markup order is not the point here.
+        await expect(dialog.getByRole('button')).toHaveCount(3);
+        for (const name of ['Cancel', 'Discard', 'Save']) await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
+        await expect(dialog.locator('.sb-editor-discard')).toHaveText('Discard');
+
+        // Cancel: nothing changes, and the focus goes back to the control the user came from.
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+        await expect(trigger).toHaveText(/CC_A/);
+        await expect(mark).toBeVisible();
+        expect(await readSaved()).toEqual(before);
+        await expect(trigger).toBeFocused();
+
+        // Escape is the same answer.
+        await pickProfileInRow(page, 'CC_B');
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_A.id);
+        await expect(mark).toBeVisible();
+        expect(await readSaved()).toEqual(before);
+        await expect(trigger).toBeFocused();
+        expect(await selectedProfileId(page)).toBe(CC_A.id);
+
+        // Discard: the switch goes on and the saved record of the old profile stays as it was.
+        const loaded = waitForProfileLoaded(page, 'CC_B');
+        await pickProfileInRow(page, 'CC_B');
+        await expect(dialog).toBeVisible();
+        await dialog.locator('.sb-editor-discard').click();
+        await loaded;
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+        await expect(trigger).toHaveText(/CC_B/);
+        expect(await readSaved()).toEqual(before);
+        expect(await selectedProfileId(page)).toBe(CC_B.id);
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+    });
+
+    test(`Save in the dialog updates the profile with its Undo toast, then switches at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // An Update and a switch.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        const readSaved = await startDirtyOnProfileA(page);
+        const before = await readSaved();
+        expect(before['reasoning-effort']).toBe('high');
+        await recordToastTexts(page);
+        await page.evaluate(() => {
+            const { eventSource, eventTypes } = window.SillyTavern.getContext();
+            window.sbProfileEvents = [];
+            eventSource.on(eventTypes.CONNECTION_PROFILE_UPDATED, () => window.sbProfileEvents.push('updated'));
+            eventSource.on(eventTypes.CONNECTION_PROFILE_LOADED, name => window.sbProfileEvents.push(`loaded ${name}`));
+        });
+        const dialog = leaveDialogOf(page);
+
+        const loaded = waitForProfileLoaded(page, 'CC_B');
+        await pickProfileInRow(page, 'CC_B');
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await loaded;
+
+        // The Update ran first and completely, so its events and its toast come before the switch.
+        expect(await page.evaluate(() => window.sbProfileEvents)).toEqual(['updated', 'loaded CC_A', 'loaded CC_B']);
+        const saved = await readSaved();
+        expect(saved['reasoning-effort']).toBe('low');
+        expect(await readToastTexts(page)).toEqual(expect.arrayContaining([expect.stringMatching(/Connection profile updated\s*Undo/)]));
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+        expect(await selectedProfileId(page)).toBe(CC_B.id);
+        await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+        // B was applied over the live settings and its own record is untouched.
+        const readB = () => page.evaluate(id => window.SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(item => item.id === id)['reasoning-effort'], CC_B.id);
+        expect(await readB()).toBe('low');
+    });
+
+    test(`a pick that has nothing to lose asks nothing: clean, <None> and /profile at ${viewport.width}px`, async ({ page }) => {
+        test.slow(); // Four switches, three of them behind a mark that settles.
+        await page.setViewportSize(viewport);
+        await loadApp(page);
+        await openConnections(page);
+        const dialogs = page.locator('dialog.popup[open]');
+        const { trigger, mark } = profileRowLocators(page);
+
+        // A clean profile: the mark is hidden for a full settle, and the pick goes straight through.
+        await startFrom(page, 'CC_A');
+        await sleep(page, MARK_SETTLE_MS);
+        await expect(mark).toBeHidden();
+        let loaded = waitForProfileLoaded(page, 'CC_B');
+        await pickProfileInRow(page, 'CC_B');
+        await loaded;
+        await expect(dialogs).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+        await expect(trigger).toHaveText(/CC_B/);
+
+        // A profile with unsaved changes (the mark shows) picks <None> without a question: the live settings stay.
+        await sleep(page, MARK_SETTLE_MS);
+        await makeLiveChange(page, 'high', CC_B.id);
+        loaded = waitForProfileLoaded(page, '<None>');
+        await pickProfileInRow(page, '<None>');
+        await loaded;
+        await expect(dialogs).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue('');
+        expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort)).toBe('high');
+
+        // /profile from a script never asks, with the mark showing.
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_A');
+        await expect.poll(() => selectedProfileId(page)).toBe(CC_A.id);
+        await sleep(page, MARK_SETTLE_MS);
+        await makeLiveChange(page, 'low', CC_A.id);
+        await runProfileCommand(page, { await: 'true', timeout: '0' }, 'CC_B');
+        await expect.poll(() => selectedProfileId(page)).toBe(CC_B.id);
+        await expect(dialogs).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+    });
+}
+
 test('/profile is silent and quiet=false reports', async ({ page }) => {
     test.slow(); // Two switches and a 4 s silent window.
     await loadApp(page);

@@ -1541,6 +1541,7 @@ export async function init() {
         },
         isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,
         getApplySequence: () => profileApplySequence,
+        saveSelected: updateSelectedProfile,
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });
 
@@ -1808,12 +1809,8 @@ export async function init() {
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
     });
 
-    const updateButton = document.getElementById('update_connection_profile');
-    updateButton.addEventListener('click', async () => {
-        if (isActionButtonDisabled(updateButton)) {
-            return;
-        }
-
+    // SillyBunny: the Update action is a named function, so the Update button and the switch guard's Save run the same code.
+    async function updateSelectedProfile() {
         const selectedProfile = extension_settings.connectionManager.selectedProfile;
         const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
         if (!profile) {
@@ -1828,6 +1825,15 @@ export async function init() {
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         // SillyBunny: Undo in the Update toast. It takes the default toast timing, because a fixed timeOut would hide it too soon to press.
         offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
+    }
+
+    const updateButton = document.getElementById('update_connection_profile');
+    updateButton.addEventListener('click', async () => {
+        if (isActionButtonDisabled(updateButton)) {
+            return;
+        }
+
+        await updateSelectedProfile(); // SillyBunny: the body moved into updateSelectedProfile().
     });
 
     const deleteAllButton = document.getElementById('delete_all_connection_profiles');

@@ -148,9 +148,11 @@ function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfi
  * @param {(apiId: string) => void} deps.applyPanelApiVisibility
  * @param {(listener: (state: { dirty: boolean, animate: boolean }) => void) => (() => void)} [deps.subscribeProfileDirtyState]
  *     Reports whether Update would change the selected profile. It is passed in so that this module imports no extension code.
+ * @param {(nextId: string) => Promise<boolean>} [deps.confirmProfileSwitch]
+ *     Asks whether a switch to another saved profile may discard unsaved changes. Passed in for the same reason.
  * @returns {object}
  */
-export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {} }) {
+export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {}, confirmProfileSwitch = async () => true }) {
     const column = createElement('div', {
         className: `sb-shell-column ${SB_CONNECTIONS_PANEL_CLASS}`,
         attrs: { 'data-sb-presentation': 'manual', 'data-sb-connections-panel': '' },
@@ -390,6 +392,8 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             searchPlaceholder: t`Search profiles`,
             menuLabel: t`Profile Menu`,
             suffix: spinner ? [spinner] : [],
+            // Only a pick in this row asks. `<None>` keeps the live settings, so it discards nothing, and the same profile is no switch.
+            confirmPick: next => next === '' || next === profileSelect.value || confirmProfileSwitch(next),
             onMenu: menuButton => openActionMenu({
                 trigger: menuButton,
                 title: t`Connection Profile`,
