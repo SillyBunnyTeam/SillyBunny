@@ -414,7 +414,7 @@ function getAppliedValue(saved, id, serviceTier) {
 }
 
 /**
- * The panel's Backend Type of a live backend: Chat Completions, Text Completions, or Other (Kobold Classic, AI Horde, NovelAI).
+ * The Backend Type of a live backend: Chat Completions, Text Completions, or Other (Kobold Classic, AI Horde, NovelAI).
  * @param {string} mainApi The live `main_api`
  * @returns {'chat' | 'text' | 'other'}
  */

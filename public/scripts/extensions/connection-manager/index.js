@@ -1532,8 +1532,8 @@ export async function init() {
     }
     toggleProfileSpecificButtons();
     initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
-    // SillyBunny: lends the unsaved-changes mark Update's own read (on a clone, so nothing is saved) and the apply state, and the
-    // Update action itself for the Save of the switch guard.
+    // SillyBunny: lends Update's own read (on a clone, so nothing is saved), the apply state, the live backend with the map from a
+    // profile's api to its backend, and the Update action itself.
     registerProfileDirtySource({
         readNext: async profile => {
             const next = structuredClone(profile);
@@ -1542,8 +1542,8 @@ export async function init() {
         },
         isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,
         getApplySequence: () => profileApplySequence,
-        getMainApi: () => main_api, // SillyBunny: the switch guard asks only while the live backend type is the profile's.
-        resolveMainApi: api => CONNECT_API_MAP[api]?.selected, // SillyBunny: gives the backend type of a profile's api.
+        getMainApi: () => main_api,
+        resolveMainApi: api => CONNECT_API_MAP[api]?.selected,
         saveSelected: updateSelectedProfile,
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });

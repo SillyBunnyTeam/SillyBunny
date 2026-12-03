@@ -1,6 +1,6 @@
-// Holds the source that the Connection Manager lends and answers whether pressing Update would change a setting the selected
-// profile applies. The mark, the switch guard and the helpers that fall back to the selected profile all read it here.
-// It imports no dialog or event code, so other extensions can import it without loading a popup.
+// Holds the source that the Connection Manager lends, the last state recorded for the selected profile, and the read that
+// tells whether pressing Update would change a setting the selected profile applies.
+// It imports no dialog or event code, so a module that only needs the answer can import it without loading a popup.
 
 import { extension_settings } from '../../extensions.js';
 import { getProfileDirtyCommands } from './profile-change-model.js';
