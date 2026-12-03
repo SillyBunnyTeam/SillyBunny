@@ -11,6 +11,9 @@ const TABLES = {
     resolveServiceTier: () => undefined,
 };
 
+// What CONNECT_API_MAP[api].selected gives.
+const MAIN_APIS = { openai: 'openai', claude: 'openai', ooba: 'textgenerationwebui', koboldcpp: 'textgenerationwebui', kobold: 'kobold', horde: 'koboldhorde', novel: 'novel' };
+
 let controller;
 let settings;
 let source;
@@ -18,7 +21,7 @@ let readResult;
 let applying;
 let sequence;
 let ask;
-let liveMode;
+let liveApi;
 
 const clean = profile => ({ ...profile });
 const changed = profile => ({ ...profile, model: 'gpt-5' });
@@ -38,12 +41,13 @@ beforeEach(async () => {
     sequence = 0;
     readResult = changed;
     ask = jest.fn(async () => 'cancel');
-    liveMode = 'cc';
+    liveApi = 'openai';
     source = {
         readNext: jest.fn(async profile => readResult({ ...profile })),
         isApplying: jest.fn(() => applying),
         getApplySequence: jest.fn(() => sequence),
-        getLiveMode: jest.fn(() => liveMode),
+        getMainApi: jest.fn(() => liveApi),
+        resolveMainApi: jest.fn(api => MAIN_APIS[api]),
         saveSelected: jest.fn(async () => {}),
         tables: TABLES,
     };
@@ -136,29 +140,82 @@ describe('confirmProfileSwitch', () => {
             controller.registerProfileDirtySource(source);
         });
 
-        test('answers true without a dialog or a read when the live backend type is not the mode of the profile', async () => {
-            liveMode = 'tc';
+        const profile = fields => {
+            const [saved] = settings.connectionManager.profiles;
+            for (const key of ['mode', 'api']) delete saved[key];
+            Object.assign(saved, fields);
+        };
+
+        test.each([
+            ['Text Completions', 'textgenerationwebui'],
+            ['Other (Kobold Classic)', 'kobold'],
+            ['Other (AI Horde)', 'koboldhorde'],
+            ['Other (NovelAI)', 'novel'],
+        ])('a Chat Completions profile with %s live: no dialog, no read, nothing saved', async (_label, mainApi) => {
+            liveApi = mainApi;
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
             expect(ask).not.toHaveBeenCalled();
             expect(source.readNext).not.toHaveBeenCalled();
             expect(source.saveSelected).not.toHaveBeenCalled();
         });
 
-        test('a profile without a mode is a Text Completion profile', async () => {
-            delete settings.connectionManager.profiles[0].mode;
-            liveMode = 'cc';
+        test.each([
+            ['Chat Completions', 'openai'],
+            ['Other', 'kobold'],
+        ])('a Text Completions profile with %s live: no dialog', async (_label, mainApi) => {
+            profile({ mode: 'tc', api: 'ooba' });
+            liveApi = mainApi;
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
             expect(ask).not.toHaveBeenCalled();
+            expect(source.readNext).not.toHaveBeenCalled();
+        });
 
-            liveMode = 'tc';
+        test('a Text Completions profile with Text Completions live asks', async () => {
+            profile({ mode: 'tc', api: 'ooba' });
+            liveApi = 'textgenerationwebui';
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
             expect(ask).toHaveBeenCalledTimes(1);
         });
 
-        test('still asks when the live backend type is the mode of the profile', async () => {
-            liveMode = 'cc';
+        test.each([
+            ['Kobold Classic', 'kobold', 'kobold'],
+            ['AI Horde', 'horde', 'koboldhorde'],
+            ['NovelAI', 'novel', 'novel'],
+        ])('a %s profile (saved as Text Completion mode) asks only while Other is live', async (_label, api, mainApi) => {
+            profile({ mode: 'tc', api });
+            liveApi = 'textgenerationwebui';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            expect(ask).not.toHaveBeenCalled();
+
+            liveApi = mainApi;
             await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
             expect(ask).toHaveBeenCalledTimes(1);
+        });
+
+        test('a Chat Completions profile with Chat Completions live asks, whatever the source', async () => {
+            profile({ mode: 'cc', api: 'claude' });
+            liveApi = 'openai';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+            expect(ask).toHaveBeenCalledTimes(1);
+        });
+
+        test('a profile with neither mode nor api is a Text Completions profile', async () => {
+            profile({});
+            liveApi = 'openai';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            expect(ask).not.toHaveBeenCalled();
+
+            liveApi = 'textgenerationwebui';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+            expect(ask).toHaveBeenCalledTimes(1);
+        });
+
+        test('a profile with a mode but an api the map does not know falls back to its mode', async () => {
+            profile({ mode: 'cc', api: 'gone' });
+            liveApi = 'textgenerationwebui';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(true);
+            liveApi = 'openai';
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
         });
     });
 

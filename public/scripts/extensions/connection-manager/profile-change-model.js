@@ -414,6 +414,33 @@ function getAppliedValue(saved, id, serviceTier) {
 }
 
 /**
+ * The panel's Backend Type of a live backend: Chat Completions, Text Completions, or Other (Kobold Classic, AI Horde, NovelAI).
+ * @param {string} mainApi The live `main_api`
+ * @returns {'chat' | 'text' | 'other'}
+ */
+export function getBackendTypeOfMainApi(mainApi) {
+    if (mainApi === 'openai') {
+        return 'chat';
+    }
+    return mainApi === 'textgenerationwebui' ? 'text' : 'other';
+}
+
+/**
+ * The Backend Type a profile belongs to, by the backend its `api` names. A profile whose `api` is missing or unknown is
+ * judged by its mode, and one without a mode is a Text Completions profile, as a switch treats it.
+ * @param {{ api?: string, mode?: string }} profile Saved connection profile
+ * @param {(api: string) => string | undefined} resolveMainApi Gives the `main_api` that an `api` name selects
+ * @returns {'chat' | 'text' | 'other'}
+ */
+export function getProfileBackendType(profile, resolveMainApi) {
+    const mainApi = profile?.api ? resolveMainApi(profile.api) : undefined;
+    if (mainApi) {
+        return getBackendTypeOfMainApi(mainApi);
+    }
+    return profile?.mode === 'cc' ? 'chat' : 'text';
+}
+
+/**
  * Lists what pressing Update would change in a saved profile, judged on the settings a switch to it applies. `next` is
  * the profile as Update would write it (a clone of `saved` after the read of the live settings), so reading it adds no
  * side effect. Update's own writes that a switch cannot undo are not changes: a key only `next` has, the enrichment

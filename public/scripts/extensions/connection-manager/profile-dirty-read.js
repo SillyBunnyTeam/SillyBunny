@@ -12,7 +12,8 @@ import { getProfileDirtyCommands } from './profile-change-model.js';
  * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
  * @property {() => boolean} isApplying Whether a profile apply is running.
  * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
- * @property {() => 'cc' | 'tc'} getLiveMode The mode a profile saved now would get: `cc` for Chat Completion, else `tc`.
+ * @property {() => string} getMainApi The live `main_api`.
+ * @property {(api: string) => string | undefined} resolveMainApi The `main_api` that a profile's `api` name selects.
  * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
  * @property {ProfileDirtyTables} tables Command tables and the service tier resolver.
  */

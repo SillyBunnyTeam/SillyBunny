@@ -1,6 +1,6 @@
 import { DOMPurify, Fuse } from '../../../lib.js';
 
-import { activateSendButtons, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js';
+import { activateSendButtons, CONNECT_API_MAP, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js'; // SillyBunny: CONNECT_API_MAP names the backend of a profile's api.
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
@@ -1542,7 +1542,8 @@ export async function init() {
         },
         isApplying: () => ConnectionManagerSpinner.abortControllers.length > 0,
         getApplySequence: () => profileApplySequence,
-        getLiveMode: () => (main_api === 'openai' ? 'cc' : 'tc'), // SillyBunny: the switch guard asks only while the live backend type is the profile's mode.
+        getMainApi: () => main_api, // SillyBunny: the switch guard asks only while the live backend type is the profile's.
+        resolveMainApi: api => CONNECT_API_MAP[api]?.selected, // SillyBunny: gives the backend type of a profile's api.
         saveSelected: updateSelectedProfile,
         tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
     });

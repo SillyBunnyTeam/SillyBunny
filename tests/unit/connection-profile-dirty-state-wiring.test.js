@@ -127,15 +127,17 @@ describe('profile dirty state wiring', () => {
         });
     });
 
-    test.each([
-        ['openai', 'cc'],
-        ['textgenerationwebui', 'tc'],
-        ['kobold', 'tc'],
-    ])('getLiveMode gives the mode that Update would write while the backend is %s', async (mainApi, mode) => {
-        const { source, state } = await load({ main_api: mainApi });
-        const saved = state.extension_settings.connectionManager.profiles[0];
-        expect(source.getLiveMode()).toBe(mode);
-        expect((await source.readNext(saved)).mode).toBe(mode);
+    test.each(['openai', 'textgenerationwebui', 'kobold', 'koboldhorde', 'novel'])('getMainApi gives the live backend while it is %s', async mainApi => {
+        const { source } = await load({ main_api: mainApi });
+        expect(source.getMainApi()).toBe(mainApi);
+    });
+
+    test('resolveMainApi gives the backend that CONNECT_API_MAP names for a profile api', async () => {
+        const { source } = await load({ script: { CONNECT_API_MAP: { claude: { selected: 'openai' }, ooba: { selected: 'textgenerationwebui' }, horde: { selected: 'koboldhorde' } } } });
+        expect(source.resolveMainApi('claude')).toBe('openai');
+        expect(source.resolveMainApi('ooba')).toBe('textgenerationwebui');
+        expect(source.resolveMainApi('horde')).toBe('koboldhorde');
+        expect(source.resolveMainApi('gone')).toBeUndefined();
     });
 
     test('isApplying is true while a profile apply runs and getApplySequence counts it', async () => {

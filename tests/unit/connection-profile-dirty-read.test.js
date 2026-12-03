@@ -39,7 +39,8 @@ beforeEach(async () => {
         readNext: jest.fn(async profile => readResult({ ...profile })),
         isApplying: jest.fn(() => applying),
         getApplySequence: jest.fn(() => sequence),
-        getLiveMode: jest.fn(() => 'cc'),
+        getMainApi: jest.fn(() => 'openai'),
+        resolveMainApi: jest.fn(api => api),
         saveSelected: jest.fn(async () => {}),
         tables: TABLES,
     };

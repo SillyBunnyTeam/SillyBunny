@@ -4,7 +4,7 @@
 
 import { event_types, eventSource } from '../../events.js';
 import { askLeaveEditor } from '../../sillybunny-editor/leave-dialog.js';
-import { getProfileDirtyCommands } from './profile-change-model.js';
+import { getBackendTypeOfMainApi, getProfileBackendType, getProfileDirtyCommands } from './profile-change-model.js';
 import {
     getProfileDirtySource,
     getProfileDirtyState,
@@ -243,9 +243,10 @@ export async function confirmProfileSwitch(nextId) {
     if (!source || !nextId || !profile || nextId === profile.id || source.isApplying()) {
         return true;
     }
-    // After a backend change the profile differs through its mode. Save, the default answer, would then run Update in the
-    // other mode, which converts the profile and deletes its settings of the first mode, so the switch goes on unasked.
-    if (source.getLiveMode() !== (profile.mode ?? 'tc')) {
+    // After a backend change the profile differs from the live settings through its mode. Save, the default answer, would then
+    // run Update in the live mode, which converts the profile and deletes its settings of the other mode. Other (Kobold Classic,
+    // AI Horde, NovelAI) is Text Completion mode too, so Save from there would rewrite a Text Completions profile as one of those.
+    if (getBackendTypeOfMainApi(source.getMainApi()) !== getProfileBackendType(profile, source.resolveMainApi)) {
         return true;
     }
     const sequence = source.getApplySequence();

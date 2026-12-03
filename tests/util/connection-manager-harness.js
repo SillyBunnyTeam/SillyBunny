@@ -179,6 +179,7 @@ export async function importConnectionManagerModule(options = {}) {
         deactivateSendButtons: jest.fn(),
         event_types,
         eventSource,
+        CONNECT_API_MAP: {},
         get main_api() { return state.main_api; },
         get online_status() { return state.online_status; },
         saveSettings: jest.fn(async () => {}),

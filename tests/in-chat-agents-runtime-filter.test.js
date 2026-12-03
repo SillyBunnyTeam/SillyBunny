@@ -950,7 +950,8 @@ describe('requests that fall back to the selected Connection Manager profile', (
             readNext: jest.fn(async profile => readResult({ ...profile })),
             isApplying: () => false,
             getApplySequence: () => 0,
-            getLiveMode: () => 'cc',
+            getMainApi: () => 'openai',
+            resolveMainApi: api => api,
             saveSelected: jest.fn(),
             tables: { ccCommands: ['api', 'model'], tcCommands: ['api', 'model'], allowEmpty: [], resolveServiceTier: () => undefined },
         };

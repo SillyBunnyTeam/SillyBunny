@@ -2,6 +2,8 @@ import { describe, expect, test } from '@jest/globals';
 
 import {
     PROFILE_SNAPSHOT_NAMES,
+    getBackendTypeOfMainApi,
+    getProfileBackendType,
     getProfileDirtyCommands,
 } from '../../public/scripts/extensions/connection-manager/profile-change-model.js';
 
@@ -214,5 +216,41 @@ describe('getProfileDirtyCommands', () => {
         const saved = cc({ model: 'a', 'start-reply-with': 'x' });
         const next = { ...cc({ model: 'b', 'start-reply-with': 'y' }), mode: 'tc' };
         expect(dirty(saved, next)).toEqual(['mode', 'model', 'start-reply-with']);
+    });
+});
+
+describe('the Backend Type of a live backend and of a profile', () => {
+    // What CONNECT_API_MAP[api].selected gives for the names a profile can hold.
+    const mainApiOf = api => ({
+        openai: 'openai', claude: 'openai', 'koboldcpp-chat': 'openai',
+        ooba: 'textgenerationwebui', koboldcpp: 'textgenerationwebui',
+        kobold: 'kobold', horde: 'koboldhorde', novel: 'novel',
+    })[api];
+
+    test.each([
+        ['openai', 'chat'],
+        ['textgenerationwebui', 'text'],
+        ['kobold', 'other'],
+        ['koboldhorde', 'other'],
+        ['novel', 'other'],
+    ])('the live backend %s is %s', (mainApi, type) => {
+        expect(getBackendTypeOfMainApi(mainApi)).toBe(type);
+    });
+
+    test.each([
+        ['a Chat Completion source', { mode: 'cc', api: 'claude' }, 'chat'],
+        ['KoboldCpp as a Chat Completion source', { mode: 'cc', api: 'koboldcpp-chat' }, 'chat'],
+        ['a Text Completion type', { mode: 'tc', api: 'ooba' }, 'text'],
+        ['KoboldCpp as a Text Completion type', { mode: 'tc', api: 'koboldcpp' }, 'text'],
+        ['Kobold Classic, which is saved as a Text Completion profile', { mode: 'tc', api: 'kobold' }, 'other'],
+        ['AI Horde', { mode: 'tc', api: 'horde' }, 'other'],
+        ['NovelAI', { mode: 'tc', api: 'novel' }, 'other'],
+        ['an api that the map does not know, in Chat Completion mode', { mode: 'cc', api: 'gone' }, 'chat'],
+        ['an api that the map does not know, in Text Completion mode', { mode: 'tc', api: 'gone' }, 'text'],
+        ['no api, in Chat Completion mode', { mode: 'cc' }, 'chat'],
+        ['no api, in Text Completion mode', { mode: 'tc' }, 'text'],
+        ['neither api nor mode', {}, 'text'],
+    ])('a profile with %s is %s', (_label, fields, type) => {
+        expect(getProfileBackendType({ id: 'p', ...fields }, mainApiOf)).toBe(type);
     });
 });
