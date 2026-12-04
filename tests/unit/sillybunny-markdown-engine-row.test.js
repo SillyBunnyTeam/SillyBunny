@@ -17,7 +17,7 @@ const SOURCE = `
     <div id="source">
         <label for="markdown_engine">
             <small data-i18n="Markdown Engine">Markdown Engine</small>
-            <small class="ds-row-subtitle" data-i18n="Some words" data-sb-copy-placeholder="true">Some words</small>
+            <small class="ds-row-subtitle" data-i18n="Some words">Some words</small>
         </label>
         <select id="markdown_engine">
             <option value="markdown-it">markdown-it</option>
@@ -115,11 +115,10 @@ describe('the Markdown Engine toggle row', () => {
         expect(presentMarkdownEngineRow(root)).toBeNull();
     });
 
-    test('moves the subtitle of the markup into the row with its translation key and copy marker', () => {
+    test('moves the subtitle of the markup into the row with its translation key', () => {
         const subtitle = mount().row.querySelector('.ds-row-subtitle');
         expect(subtitle.textContent).toBe('Some words');
         expect(subtitle.dataset.i18n).toBe('Some words');
-        expect(subtitle.dataset.sbCopyPlaceholder).toBe('true');
     });
 
     test('has no subtitle line when the markup has none', () => {
@@ -160,13 +159,14 @@ describe('the Markdown Engine row in Customize > Messages', () => {
         expect(rows[engine].querySelector('.ds-row-label').textContent).toBe('Markdown Engine');
     });
 
-    test('settings search finds the row by its title and by the names of its two engines, and skips the placeholder copy', () => {
+    test('settings search finds the row by its title and by the names of its two engines and finds its subtitle', () => {
         const { messages } = splitAuthoredSettings();
         const row = messages.querySelector('#markdown_engine').closest('.ds-toggle-row');
         const text = getRowSearchText(row);
         expect(text).toContain('markdown engine');
         expect(text).toContain('markdown-it');
         expect(text).toContain('showdown');
+        expect(text).toContain('reloads the chat');
         expect(text).not.toContain('todo(copy)');
         for (const query of ['markdown engine', 'showdown']) {
             const { groups } = analyzeSearchRoots([messages], tokenizeQuery(query), { isAvailable: () => true });

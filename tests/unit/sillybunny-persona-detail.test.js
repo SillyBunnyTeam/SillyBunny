@@ -49,6 +49,7 @@ let activeId;
 let defaultId;
 let chatLock;
 let currentConnection;
+let appendixScope;
 let deps;
 const getPersonaRecord = jest.fn(id => state.personas[id] === undefined ? null : ({ avatarId: id, name: state.personas[id], descriptor: state.persona_descriptions[id] }));
 const getPersonaActiveAppendixIds = jest.fn(id => [...(state.persona_descriptions[id]?.activeAppendices?.['alice.png'] ?? [])]);
@@ -83,7 +84,7 @@ await jest.unstable_mockModule('../../public/scripts/personas.js', () => ({
         chat: chatLock === id,
         character: Boolean(currentConnection && state.persona_descriptions[id]?.connections?.some(connection => connection.id === currentConnection.id)),
     } }),
-    getPersonaAppendixScope: () => ({ key: 'alice.png', kind: 'character' }),
+    getPersonaAppendixScope: () => appendixScope,
     getCurrentConnectionObj: () => currentConnection,
     usePersona, setPersonaDefault, setPersonaChatLock, setPersonaCharacterConnection, removePersonaConnection,
     setPersonaLorebook, setPersonaAppendicesActive, createPersonaRecord, duplicatePersonaRecord,
@@ -221,6 +222,7 @@ beforeEach(() => {
     activeId = 'first.png';
     defaultId = '';
     chatLock = '';
+    appendixScope = { key: 'alice.png', kind: 'character' };
     currentConnection = { type: 'character', id: 'alice.png' };
     state = { personas: { 'first.png': 'First', 'other.png': 'Other' }, persona_descriptions: {
         'first.png': descriptor(), 'other.png': descriptor({ description: 'Other base', title: 'Other title' }),
@@ -484,6 +486,29 @@ describe('Scenario notes and immediate state', () => {
         expect([...host.querySelectorAll('[data-sb-editor-field="appendix-active"]')].every(node => node.hidden)).toBe(true);
     });
 
+    test('the Scenario Notes description is one string chosen by use and by scope', () => {
+        const { host, controller } = mount();
+        const notes = host.querySelector('[data-sb-section="notes"] .ds-pref-group-subtitle');
+        expect(notes.textContent).toBe('Notes switched on apply to Alice');
+        appendixScope = { key: 'group-1', kind: 'group' };
+        controller.refresh('states');
+        expect(notes.textContent).toBe('Notes switched on apply to Test group');
+        appendixScope = { key: 'default', kind: 'default' };
+        controller.refresh('states');
+        expect(notes.textContent).toBe('Notes switched on apply when no character or group is open');
+        activeId = 'other.png';
+        controller.refresh('states');
+        expect(notes.textContent).toBe('Notes apply only while this persona is in use');
+    });
+
+    test('a new scenario note is named by its place in the list', () => {
+        const { host } = mount();
+        host.querySelector('[data-sb-editor-field="appendix-add"]').click();
+        host.querySelector('[data-sb-editor-field="appendix-add"]').click();
+        const names = [...host.querySelectorAll('[data-sb-editor-field="appendix"]')].map(note => field(note, 'appendix-name').value);
+        expect(names).toEqual(['Note one', 'Scenario Note 2', 'Scenario Note 3']);
+    });
+
     test('Import uses the shared picker and copies only the source base description', () => {
         const { host, controller } = mount();
         host.querySelector('[data-sb-editor-field="appendix-import"]').click();
@@ -641,11 +666,11 @@ describe('Scenario notes and immediate state', () => {
         });
     });
 
-    test('the Persona Title row carries a caption placeholder that the list shows as its summary', () => {
+    test('the Persona Title row says where the title shows and carries no copy marker', () => {
         const { host } = mount();
         const caption = host.querySelector('[data-sb-editor-field="title"] .ds-row-subtitle');
-        expect(caption.textContent).toBe('TODO(copy)');
-        expect(caption.getAttribute('data-sb-copy-placeholder')).toBe('true');
+        expect(caption.textContent).toBe('Shown in the persona list instead of the first line of the description');
+        expect(caption.hasAttribute('data-sb-copy-placeholder')).toBe(false);
     });
 
     test.each([
@@ -706,7 +731,7 @@ describe('Scenario notes and immediate state', () => {
         state.persona_descriptions['first.png'].connections = [{ type: 'character', id: 'alice.png' }];
         const { host } = mount();
         const row = host.querySelector('[data-sb-editor-field="connection"]');
-        expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe('lorum ipsum');
+        expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe('Opens the character and its chat');
         expect(row.querySelector('.ds-entity-row__chevron')).not.toBeNull();
         if (activation === 'click') row.querySelector('.ds-entity-row__title').click();
         else keydown(row, activation);
@@ -921,7 +946,7 @@ describe('Save receipts, creation, backups and concurrency', () => {
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
         expect(state.persona_descriptions['first.png'].description).toBe('Base description');
-        expect(global.toastr.error).toHaveBeenCalledWith('lorum ipsum');
+        expect(global.toastr.error).toHaveBeenCalledWith('The persona change could not be saved.');
     });
 
     test('later edits during coalesced saves stay dirty against the submitted snapshot', async () => {
@@ -1006,6 +1031,8 @@ describe('Save receipts, creation, backups and concurrency', () => {
         state.persona_descriptions['first.png'].title = 'External title';
         controller.refresh('persona', 'first.png');
         expect(host.querySelector('.sb-persona-entry-banner').hidden).toBe(false);
+        expect(host.querySelector('.sb-persona-entry-banner-message').textContent).toBe('This persona changed elsewhere');
+        expect(host.querySelector('.sb-persona-entry-keep-mine').textContent).toBe('Keep Edits');
         host.querySelector('.sb-persona-entry-keep-mine').click();
         expect(field(host, 'description').value).toBe('Mine');
         expect(field(host, 'title').value).toBe('External title');
@@ -1029,6 +1056,8 @@ describe('Save receipts, creation, backups and concurrency', () => {
         expect(stored()).toBeNull();
         expect(host.querySelector('.sb-persona-entry-save').disabled).toBe(true);
         expect(await controller.save()).toBe(false);
+        expect(host.querySelector('.sb-persona-entry-banner-message').textContent).toBe('This persona was deleted elsewhere');
+        expect(host.querySelector('.sb-persona-entry-save-as-new').textContent).toBe('Save as New Persona');
         host.querySelector('.sb-persona-entry-save-as-new').click();
         await settle();
         expect(state.persona_descriptions['new.png'].description).toBe('Rescue me');

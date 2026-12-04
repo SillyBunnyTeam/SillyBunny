@@ -550,7 +550,6 @@ function createGroup({ id, title, titleKey, description, descriptionKey, headles
         // A group whose one row carries the title has no heading of its own; its box is named by a label instead.
         body.setAttribute('role', 'group');
         body.setAttribute('aria-label', title);
-        section.dataset.sbDescription = 'none';
         section.append(body);
         return { section, body };
     }
@@ -569,8 +568,6 @@ function createGroup({ id, title, titleKey, description, descriptionKey, headles
         caption.textContent = description;
         if (descriptionKey) caption.dataset.i18n = descriptionKey;
         heading.append(caption);
-    } else {
-        section.dataset.sbDescription = 'none';
     }
     header.append(heading);
     section.append(header, body);

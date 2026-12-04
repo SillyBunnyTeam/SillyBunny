@@ -178,6 +178,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await menu.getByRole('menuitem', { name: 'Remove Font', exact: true }).click();
             const confirm = page.locator('dialog.sb-dialog-host[open]');
             await expect(confirm.getByRole('heading', { name: 'Remove Font' })).toBeVisible();
+            await expect(confirm).toContainText('The font file is deleted.');
             await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
             await expect(confirm).toBeHidden();
             expect((await power(page)).fonts).toHaveLength(1);
@@ -285,7 +286,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(trigger(row)).toHaveText('Lobster Two');
             const subtitle = row.locator('.ds-row-text > .ds-row-subtitle').first();
             await expect(subtitle).not.toHaveText('Pick a locally saved global font for the user interface');
-            await expect(subtitle).toHaveAttribute('data-sb-copy-placeholder', 'true');
+            await expect(subtitle).toHaveText('This font loads from Google Fonts');
+            await expect(subtitle).not.toHaveAttribute('data-sb-copy-placeholder', /.*/);
             const list = await openList(page, row);
             await expect(list.locator('.sb-picker__group-heading')).toHaveText(['Presets', 'Google Fonts']);
             await list.getByRole('option', { name: 'Inter', exact: true }).click();

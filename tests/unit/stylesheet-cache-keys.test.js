@@ -59,6 +59,8 @@ describe('stylesheet cache keys', () => {
             'css/sillybunny-background-gallery.css': '20261118zo',
             'css/streaming-display.css': null,
             'css/sillybunny-home.css': '20261123b',
+            'css/sillybunny-theme.css': '20261126a',
+            'css/sillybunny-windows.css': '20261118zx',
             'style.css': '20261126a',
         };
         const references = stylesheetReferences();

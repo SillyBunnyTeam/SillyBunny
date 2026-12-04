@@ -149,7 +149,7 @@ describe('what the chooser is made of', () => {
         expect(view.element.querySelector('[role="listbox"]').getAttribute('aria-label')).toBe('Emoji');
     });
 
-    test('shows a failed load as the status page with a way to try again, and a description that is a placeholder', () => {
+    test('shows a failed load as the status page with a way to try again, and a description', () => {
         const view = createChooserView({ kind: 'insert', recents: [], columns: () => 4, schedule, requestClose() {}, recordRecent() {}, onPick() {} });
         document.body.append(view.element);
         const retry = jest.fn();
@@ -159,7 +159,8 @@ describe('what the chooser is made of', () => {
         expect(page.dataset.state).toBe('error');
         expect(page.querySelector('.sb-status-page__title').textContent).toBe('Emoji Unavailable');
         const description = page.querySelector('.sb-status-page__description');
-        expect([description.textContent, description.dataset.sbCopyPlaceholder]).toEqual(['TODO(copy)', 'true']);
+        expect(description.textContent).toBe('The emoji list could not be loaded.');
+        expect(description.dataset.sbCopyPlaceholder).toBeUndefined();
         page.querySelector('.sb-status-page__action').click();
         expect(retry).toHaveBeenCalledTimes(1);
         expect(view.element.querySelector('[role="listbox"]')).toBeNull();

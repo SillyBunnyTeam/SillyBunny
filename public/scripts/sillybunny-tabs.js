@@ -7604,7 +7604,7 @@ function createBackendGroupHeader(title, attrs = {}, description = '') {
     if (description) {
         heading.append(createElement('small', {
             text: description,
-            attrs: description === 'TODO(copy)' ? { 'data-sb-copy-placeholder': 'true' } : { 'data-i18n': description },
+            attrs: { 'data-i18n': description },
         }));
     }
     header.append(heading);

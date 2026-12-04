@@ -358,7 +358,7 @@ describe('World Info shell', () => {
         expect(picker.title).toBe('Used By');
         expect(picker.multiple).toBeUndefined();
         expect(picker.items.map(item => [item.value, item.subtitle])).toEqual([
-            ['character:alice.png', 'Primary Lorebook · lorum ipsum'], ['persona:persona.png', 'Persona'],
+            ['character:alice.png', 'Primary Lorebook · Opens the character and its chat'], ['persona:persona.png', 'Persona'],
         ]);
         picker.onSelect('persona:persona.png');
         await settle();
@@ -564,7 +564,7 @@ describe('World Info shell', () => {
         const bar = container.querySelector('.sb-wi-search-field');
         expect([...bar.children].map(node => node.className.split(' ')[0])).toEqual(['sb-search-entry', 'sb-list-header__button']);
         const sort = bar.querySelector('.sb-wi-sort-button');
-        expect(sort.getAttribute('aria-label')).toBe('lorum ipsum');
+        expect(sort.getAttribute('aria-label')).toBe('Sort');
         expect(sort.getAttribute('aria-haspopup')).toBe('menu');
         expect(container.querySelector('.sb-wi-list-header .sb-wi-sort-button')).toBeNull();
         expect([...container.querySelectorAll('.sb-wi-list-header .sb-list-header__button')].map(button => button.dataset.actionId)).toEqual(['search', 'new', 'book']);
@@ -1236,13 +1236,23 @@ describe('World Info selection mode', () => {
         await open(0);
         await open(7);
         await action('delete');
-        expect(confirm).toHaveBeenCalledWith('lorum ipsum (2)', 'This action is irreversible!', expect.objectContaining({ okButton: 'Delete', defaultResult: 0 }));
+        expect(confirm).toHaveBeenCalledWith('Delete 2 Entries?', 'This action is irreversible!', expect.objectContaining({ okButton: 'Delete', defaultResult: 0 }));
         expect(deleteEntry.mock.calls).toEqual([[data, '0', { silent: true }], [data, '7', { silent: true }]]);
         expect(saveWorldInfo).toHaveBeenCalledTimes(1);
         expect(detail.destroy).toHaveBeenCalled();
         expect(container.querySelector('.sb-wi-editor').dataset.open).toBe('false');
         expect(count()).toBe('0 selected');
         expect(container.querySelectorAll('.sb-wi-row')).toHaveLength(1);
+    });
+
+    test('bulk Delete of one entry asks about one entry', async () => {
+        const data = book(3);
+        deleteEntry.mockImplementation(async (data, uid) => { delete data.entries[uid]; return true; });
+        await mount({ name: 'Book A', data });
+        await selectMenuAction('Select');
+        await open(0);
+        await action('delete');
+        expect(confirm).toHaveBeenCalledWith('Delete Entry?', 'This action is irreversible!', expect.objectContaining({ okButton: 'Delete' }));
     });
 
     test('cancelled dirty guard prevents destructive bulk deletion', async () => {

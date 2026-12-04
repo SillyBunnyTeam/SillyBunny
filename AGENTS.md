@@ -18,6 +18,7 @@ Read the docs below in full before you start; they change more often than this f
 | Editing an upstream-origin file | `docs/upstream-touch-ledger.md` | |
 | Build, cache or generated-asset changes | `docs/frontend-build.md` | |
 | Adding, changing or removing a user-facing feature, setting or Help topic | `docs/lexicon.md` | How to keep the SillyBunny Lexicon, the assistants' shared lorebook, in step with the program. |
+| Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` | How Help topics are written, checked with the help:* commands, and added. |
 | Release, RC, hotfix, tagging or CI workflow work | `CONTRIBUTING.md` § Release process | |
 
 ## Hard rules
@@ -87,7 +88,6 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 
 - Never write documentation, changelogs, release notes, PR titles or bodies, marketing copy or other prose that represents the project; ask the user for it.
 - When code needs text the user has not supplied, use the placeholder `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`. Report every location.
-- `lorum ipsum` marks older placeholders. Leave them for maintainers, never add new ones, and list any you find in your report.
 - Comments follow CONTRIBUTING § Best Code Practices. Never use comments as hidden documentation drafts.
 - Every root `*.md` file except `LESSONS.md`, plus `DESIGN.json` and `docs/**`, is human-written, including this file. Only make mechanical edits there (paths, command names, links, versions) when asked, unless a contributor explicitly authorises or supplies the wording.
 - Keep `LESSONS.md` current. Add each new fix, guard or test to its area's section, and add a section for a new recurring bug class. Remove or correct entries the code no longer supports. Use the file's existing format, and record only facts you verified in code, tests or git history, citing files, tests, PRs or commits.

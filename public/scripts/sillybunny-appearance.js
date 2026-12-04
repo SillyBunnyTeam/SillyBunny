@@ -256,12 +256,10 @@ function presentFont(container) {
         if (!subtitle) return;
         const google = presetSelect.dataset.sbFontSource === 'google';
         if (google) {
-            subtitle.textContent = t`TODO(copy)`;
-            subtitle.dataset.sbCopyPlaceholder = 'true';
+            subtitle.textContent = t`This font loads from Google Fonts`;
             delete subtitle.dataset.i18n;
         } else {
             subtitle.textContent = localSubtitle.text;
-            delete subtitle.dataset.sbCopyPlaceholder;
             if (localSubtitle.i18n) subtitle.dataset.i18n = localSubtitle.i18n;
         }
     };

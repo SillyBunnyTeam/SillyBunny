@@ -690,8 +690,7 @@ export async function openFontNamingDialog({ fileName, suggestion = guessFromFil
         value: style,
         onChange: value => { style = value; },
     });
-    const { section } = createPrefGroup({ field: 'font-import', subtitle: t`TODO(copy)`, rows: [family, weight, styleRow] });
-    section.querySelector('.ds-pref-group-subtitle')?.setAttribute('data-sb-copy-placeholder', 'true');
+    const { section } = createPrefGroup({ field: 'font-import', subtitle: t`The file has no readable name, so enter the family, weight and style`, rows: [family, weight, styleRow] });
 
     const dialog = openDialog({
         title: t`Import Font`,
@@ -719,10 +718,10 @@ export async function importFontFiles(files, host) {
     let fonts = normalizeFonts(host.getFonts());
     const added = [];
     const replaced = [];
-    const rejected = file => toastr.error(t`TODO(copy)`, file.name);
+    const rejected = file => toastr.error(t`This file cannot be used as a font.`, file.name);
 
     if (fonts.length + list.length > MAX_FONT_FILES) {
-        toastr.error(t`TODO(copy)`);
+        toastr.error(t`No more than ${MAX_FONT_FILES} font files can be saved.`);
         return [];
     }
 
@@ -739,7 +738,7 @@ export async function importFontFiles(files, host) {
             if (!face) continue;
         }
         if (!listImportedFamilies([...fonts, ...added]).includes(face.family) && listImportedFamilies([...fonts, ...added]).length >= MAX_FONT_FAMILIES) {
-            toastr.error(t`TODO(copy)`);
+            toastr.error(t`No more than ${MAX_FONT_FAMILIES} font families can be saved.`);
             continue;
         }
         if (!await browserAccepts(face.family, bytes, face)) {
@@ -790,7 +789,7 @@ export async function removeFontFamily(family, host) {
     const { openAlert } = await import('./sillybunny-editor/dialog.js');
     const response = await openAlert({
         heading: t`Remove Font`,
-        body: t`TODO(copy)`,
+        body: t`The font file is deleted.`,
         responses: [
             { id: 'cancel', label: t`Cancel` },
             { id: 'delete', label: t`Delete`, appearance: 'destructive' },

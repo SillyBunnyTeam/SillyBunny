@@ -269,7 +269,7 @@ for (const { label, width, height, touch } of [
             await page.locator(STUB(NAMES[4])).click();
             await page.locator('.sb-bg-selection-bar').getByRole('button', { name: 'Delete' }).click();
             const confirmation = page.locator('.sb-popup-destructive-confirm');
-            await expect(confirmation).toContainText('2 backgrounds');
+            await expect(confirmation).toContainText('Delete 2 backgrounds? This cannot be undone.');
             await confirmation.getByRole('button', { name: 'Cancel' }).click();
             await expect(page.locator(STUB(NAMES[3]))).toBeVisible();
             await page.locator('.sb-bg-selection-bar').getByRole('button', { name: 'Delete' }).click();

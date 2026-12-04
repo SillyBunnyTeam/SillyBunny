@@ -21,6 +21,7 @@ import { mountAgentSettings } from './settings-page.js';
 import { mountCompanionsPage } from './companions-page.js';
 import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
+import { agentDestructiveActionCopy } from './agent-copy.js';
 
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
@@ -273,11 +274,10 @@ export function mountAgentsPanel(column) {
     }));
     header.element.insertBefore(switchTarget(globalSwitch), header.button('stop'));
     const banner = createBanner({
-        title: t`lorum ipsum`, actionLabel: t`Turn On`, onActivate: () => run(async () => {
+        title: t`Agents are off`, actionLabel: t`Turn On`, onActivate: () => run(async () => {
             await adapter.setGlobalEnabled(true); refresh();
         }),
     });
-    banner.element.firstElementChild.dataset.sbCopyPlaceholder = 'true';
     function filterSections() {
         return [{
             items: [
@@ -370,7 +370,9 @@ export function mountAgentsPanel(column) {
         const keys = selection.selectedKeys;
         if (action === 'delete') {
             const count = adapter.getEntries().filter(entry => entry.kind === 'agent' && keys.includes(entry.key)).length;
-            if (!count || !await confirmDestructiveAction({ text: t`lorum ipsum`, confirmLabel: t`Delete ${count} Saved Agents`, copyPlaceholder: true })) return;
+            const text = count === 1 ? t`Delete this agent? This cannot be undone.` : t`Delete ${count} agents? This cannot be undone.`;
+            const confirmLabel = count === 1 ? t`Delete Saved Agent` : t`Delete ${count} Saved Agents`;
+            if (!count || !await confirmDestructiveAction({ text, confirmLabel })) return;
         }
         bulkBusy = true;
         updateSelectionActions();
@@ -440,7 +442,7 @@ export function mountAgentsPanel(column) {
             items: [
                 ...getAgentRowMenuItems(current.entry, { model, rowKey: current.key }).filter(item => item.section === section && !item.id.startsWith('move-')).map(item => ({
                     label: menuLabel(item), icon: `fa-solid fa-${ROW_MENU_GLYPHS[item.id]}`, danger: item.danger, onSelect: () => run(async () => {
-                        if (item.danger && !await confirmDestructiveAction({ text: t`lorum ipsum`, heading: item.id === 'delete' ? t`Delete Agent` : t`Restore Default`, confirmLabel: item.id === 'delete' ? t`Delete` : t`Restore Default`, copyPlaceholder: true })) return;
+                        if (item.danger && !await confirmDestructiveAction(agentDestructiveActionCopy(item.id))) return;
                         await mutate(row, entry => adapter.perform(entry, item.id));
                     }),
                 })),
@@ -659,11 +661,6 @@ export function mountAgentsPanel(column) {
                     },
                 });
                 if (creation?.maker) queueMicrotask(() => pageController?.maker?.());
-            } else {
-                const status = createStatusPage({ state: 'unavailable', icon: 'user-group', title: t`Companions Unavailable`, description: t`lorum ipsum`, actions: [{ label: t`Back`, onActivate: onClose }] });
-                status.element.querySelector('.sb-status-page__description').dataset.sbCopyPlaceholder = 'true';
-                host.replaceChildren(status.element);
-                pageController = { destroy: () => status.element.remove() };
             }
         },
         findRow: key => {

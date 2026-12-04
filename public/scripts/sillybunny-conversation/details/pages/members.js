@@ -1,6 +1,6 @@
 import { requireView } from '../access.js';
 import { getGeneralSignature, getMembersPage } from '../details-logic.js';
-import { copyPlaceholder, createCollection, createHint, createPage, createPillButton, redrawKeepingFocus, watchConversation } from '../page-kit.js';
+import { createCollection, createHint, createPage, createPillButton, el, redrawKeepingFocus, watchConversation } from '../page-kit.js';
 import { createPersonRow } from './people.js';
 
 /**
@@ -39,8 +39,7 @@ export function buildMembers({ conversationId, nav }) {
         action.append(createPillButton('Add Member', { onClick: () => nav.push('add-member') }));
         clamp.append(action);
     } else {
-        // An extra no longer speaks, and none can be added; why is for the maintainer to say.
-        clamp.append(copyPlaceholder('p', 'sb-details-note'));
+        clamp.append(el('p', 'sb-details-note', 'Extras come from older conversations, so they do not speak and none can be added'));
     }
 
     const stop = watchConversation(conversationId, getGeneralSignature, { onChange: draw, onGone: () => nav.gone() });

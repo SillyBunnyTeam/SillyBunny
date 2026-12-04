@@ -22,8 +22,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
         const present = new Set();
         for (const section of state.sections) {
             if (!groups.has(section.id)) {
-                const group = createPrefGroup({ title: section.id === 'builtin' ? t`Built-In Groups` : t`Custom Groups`, subtitle: t`lorum ipsum`, field: section.id, rows: [] });
-                group.section.querySelector('.ds-pref-group-subtitle').dataset.sbCopyPlaceholder = 'true';
+                const group = createPrefGroup({ title: section.id === 'builtin' ? t`Built-In Groups` : t`Custom Groups`, field: section.id, rows: [] });
                 groups.set(section.id, group);
                 page.body.append(group.section);
             }
@@ -81,7 +80,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
             ...services,
             confirmDelete: () => {
                 preparePopup?.(null);
-                return confirmDestructiveAction({ text: t`lorum ipsum`, confirmLabel: t`Delete`, copyPlaceholder: true });
+                return confirmDestructiveAction({ heading: t`Delete Group?`, text: t`The agents turned on from this group stay on.`, confirmLabel: t`Delete` });
             },
             notifyTurnOn: ({ added, enabled }) => toastr.success(t`${added} added · ${enabled} enabled`),
         },
