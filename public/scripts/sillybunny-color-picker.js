@@ -301,7 +301,9 @@ function revealFocusedControl(state) {
 function syncPlacement() {
     if (!active) return;
     const state = active;
-    if (!state.picker.isConnected || !state.button.getClientRects().length
+    // A sheet or pushed-page dialog is not anchored to the trigger button, and pushing onto a sheet hides the
+    // underlying page (emptying the trigger's client rects), so only popover mode requires a laid-out button.
+    if (!state.picker.isConnected || (!state.dialog && !state.button.getClientRects().length)
         || Boolean(state.dialog) !== window.matchMedia(MENU_SHEET_QUERY).matches) {
         closeColorMenu();
         return;
