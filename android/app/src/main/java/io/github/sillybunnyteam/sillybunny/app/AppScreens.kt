@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ import io.github.sillybunnyteam.sillybunny.settings.SettingsDependencies
 import io.github.sillybunnyteam.sillybunny.settings.SettingsLogsScreen
 import io.github.sillybunnyteam.sillybunny.settings.SettingsScreen
 import io.github.sillybunnyteam.sillybunny.settings.rememberLogShareState
+import io.github.sillybunnyteam.sillybunny.web.LocalTitleBarUnderStatusBar
 import io.github.sillybunnyteam.sillybunny.web.retainedWebShell
 import kotlin.math.PI
 import kotlin.math.cos
@@ -495,35 +497,37 @@ private fun WebHost(
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(fullscreen, docked) { revealed = false }
     val openInBrowser = { onOpenInBrowser(session) }
-    Box(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
-        Column(Modifier.fillMaxSize()) {
-            if (docked) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = openInBrowser)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .topEdgeSwipe(enabled = hideable, onTouchDown = { revealed = false }, onSwipe = { revealed = true }),
-            ) {
-                // The bar's top inset is the web view's own when no bar is docked.
-                components.webContent(session, if (docked) Modifier.consumeWindowInsets(BAR_INSETS) else Modifier)
+    CompositionLocalProvider(LocalTitleBarUnderStatusBar provides (docked || (revealed && hideable))) {
+        Box(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
+            Column(Modifier.fillMaxSize()) {
+                if (docked) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = openInBrowser)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .topEdgeSwipe(enabled = hideable, onTouchDown = { revealed = false }, onSwipe = { revealed = true }),
+                ) {
+                    // The bar's top inset is the web view's own when no bar is docked.
+                    components.webContent(session, if (docked) Modifier.consumeWindowInsets(BAR_INSETS) else Modifier)
+                }
             }
-        }
-        TemporaryTitleBar(
-            visible = revealed && hideable,
-            onHide = { revealed = false },
-            modifier = Modifier.align(Alignment.TopStart),
-        ) { barModifier ->
-            AppBar(
-                onOpenSettings = {
-                    onOpenSettings()
-                    revealed = false
-                },
-                onOpenInBrowser = {
-                    openInBrowser()
-                    revealed = false
-                },
-                modifier = barModifier,
-            )
+            TemporaryTitleBar(
+                visible = revealed && hideable,
+                onHide = { revealed = false },
+                modifier = Modifier.align(Alignment.TopStart),
+            ) { barModifier ->
+                AppBar(
+                    onOpenSettings = {
+                        onOpenSettings()
+                        revealed = false
+                    },
+                    onOpenInBrowser = {
+                        openInBrowser()
+                        revealed = false
+                    },
+                    modifier = barModifier,
+                )
+            }
         }
     }
 }

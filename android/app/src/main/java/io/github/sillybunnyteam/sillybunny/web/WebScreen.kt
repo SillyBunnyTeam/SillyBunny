@@ -34,21 +34,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -133,6 +136,12 @@ internal object WebScreenTags {
     const val RETRY = "web_retry"
 }
 
+/**
+ * True while the app's native title bar, docked or revealed, lies under the status bar. The bar's colour, not the
+ * web theme's, then decides whether the status bar icons are dark or light.
+ */
+internal val LocalTitleBarUnderStatusBar = compositionLocalOf { false }
+
 @Composable
 internal fun WebScreenContent(
     shell: WebShell,
@@ -156,11 +165,17 @@ internal fun WebScreenContent(
     val hostThemeBar = shell.hostThemeBar
     val window = LocalActivity.current?.window
     val hostView = LocalView.current
-    DisposableEffect(window, hostView, hostThemeBar?.isDark) {
+    val barUnderStatusBar = LocalTitleBarUnderStatusBar.current
+    val titleBarArgb = colorResource(R.color.libadwaita_headerbar).toArgb()
+    DisposableEffect(window, hostView, hostThemeBar?.isDark, barUnderStatusBar, titleBarArgb) {
         val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
-        val lightSystemBars = hostThemeBar?.isDark == false
-        controller?.isAppearanceLightStatusBars = lightSystemBars
-        controller?.isAppearanceLightNavigationBars = lightSystemBars
+        val lightWebTheme = hostThemeBar?.isDark == false
+        controller?.isAppearanceLightStatusBars = if (barUnderStatusBar) {
+            ColorUtils.calculateLuminance(titleBarArgb) > 0.5
+        } else {
+            lightWebTheme
+        }
+        controller?.isAppearanceLightNavigationBars = lightWebTheme
         onDispose {
             // Native Compose screens (Settings, FirstRun) stay dark; restore dark-surface light icons on exit.
             controller?.isAppearanceLightStatusBars = false

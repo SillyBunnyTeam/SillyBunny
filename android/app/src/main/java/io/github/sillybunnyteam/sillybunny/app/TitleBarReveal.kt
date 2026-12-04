@@ -1,5 +1,7 @@
 package io.github.sillybunnyteam.sillybunny.app
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInCubic
@@ -27,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sillybunnyteam.sillybunny.settings.AppSettings
 import kotlinx.coroutines.delay
@@ -40,9 +43,9 @@ private const val BAR_EXIT_MILLIS = 200
 private val BAR_SHADE = 6.dp
 
 /**
- * Whether the title bar stays docked above the web content: the setting is on, or touch exploration (TalkBack) is
- * on. Touch exploration turns a one-finger swipe into a move of the accessibility focus, so the reveal gesture
- * could never run and the bar, the only way to Settings from a web page, would be out of reach.
+ * Whether the title bar stays docked above the web content: the setting is on, or an assistive service drives input
+ * ([drivesInput]). Such a service cannot perform the reveal swipe, and a hidden bar is not in the semantics tree, so
+ * the bar, the only way to Settings from a web page, would be out of reach.
  */
 @Composable
 internal fun rememberTitleBarDocked(): Boolean {
@@ -50,20 +53,57 @@ internal fun rememberTitleBarDocked(): Boolean {
     val settings = remember(context) { AppSettings(context) }
     val show by remember(settings) { settings.showTitleBarUpdates() }
         .collectAsStateWithLifecycle(initialValue = settings.showTitleBar)
-    return show || rememberTouchExplorationEnabled()
+    return show || rememberAssistiveInputActive()
 }
 
+private const val INPUT_CAPABILITIES = AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_TOUCH_EXPLORATION or
+    AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES or
+    AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS
+
+/**
+ * Whether this service reads window content and acts for the user: TalkBack explores by touch, Switch Access takes
+ * switch keys and Voice Access performs gestures. A service that only reads window content, such as the autofill
+ * helper of a password manager, does not count, so the setting keeps working for most users who run one.
+ */
+internal fun AccessibilityServiceInfo.drivesInput(): Boolean =
+    capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT != 0 &&
+        capabilities and INPUT_CAPABILITIES != 0
+
+internal fun AccessibilityManager.assistiveInputActive(): Boolean =
+    isTouchExplorationEnabled ||
+        (isEnabled && getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { it.drivesInput() })
+
 @Composable
-private fun rememberTouchExplorationEnabled(): Boolean {
+private fun rememberAssistiveInputActive(): Boolean {
     val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
-    var enabled by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    var active by remember(manager) { mutableStateOf(manager?.assistiveInputActive() == true) }
     DisposableEffect(manager) {
-        val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled = it }
-        manager?.addTouchExplorationStateChangeListener(listener)
-        enabled = manager?.isTouchExplorationEnabled == true
-        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+        val refresh = { active = manager?.assistiveInputActive() == true }
+        val touchListener = AccessibilityManager.TouchExplorationStateChangeListener { refresh() }
+        val stateListener = AccessibilityManager.AccessibilityStateChangeListener { refresh() }
+        manager?.addTouchExplorationStateChangeListener(touchListener)
+        manager?.addAccessibilityStateChangeListener(stateListener)
+        // Before API 33 nothing reports a second service that starts while one already runs; the resume check covers it.
+        val servicesListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            AccessibilityManager.AccessibilityServicesStateChangeListener { refresh() }
+                .also { manager?.addAccessibilityServicesStateChangeListener(it) }
+        } else {
+            null
+        }
+        refresh()
+        onDispose {
+            manager?.removeTouchExplorationStateChangeListener(touchListener)
+            manager?.removeAccessibilityStateChangeListener(stateListener)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && servicesListener != null) {
+                manager?.removeAccessibilityServicesStateChangeListener(servicesListener)
+            }
+        }
     }
-    return enabled
+    LifecycleResumeEffect(manager) {
+        active = manager?.assistiveInputActive() == true
+        onPauseOrDispose { }
+    }
+    return active
 }
 
 /**

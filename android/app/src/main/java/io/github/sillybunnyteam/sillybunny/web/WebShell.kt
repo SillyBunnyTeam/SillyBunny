@@ -113,7 +113,7 @@ internal class WebShell(
 
     /** Dynamic system-bar appearance and backdrop color synced from the active SillyBunny theme. */
     var hostThemeBar by mutableStateOf<HostThemeBar?>(null)
-        private set
+        @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE) internal set
 
     private var inExternalSignIn by mutableStateOf(false)
 

@@ -1,24 +1,26 @@
 package io.github.sillybunnyteam.sillybunny.app
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityManager
-import android.webkit.WebView
 import android.webkit.WebChromeClient
-import android.os.Looper
+import android.webkit.WebView
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
@@ -33,6 +35,7 @@ import io.github.sillybunnyteam.sillybunny.settings.SettingsTags
 import io.github.sillybunnyteam.sillybunny.update.UpdateStore
 import io.github.sillybunnyteam.sillybunny.web.EventLog
 import io.github.sillybunnyteam.sillybunny.web.FakeWebShellPlatform
+import io.github.sillybunnyteam.sillybunny.web.HostThemeBar
 import io.github.sillybunnyteam.sillybunny.web.RecordingChooser
 import io.github.sillybunnyteam.sillybunny.web.RecordingDownloads
 import io.github.sillybunnyteam.sillybunny.web.WebAddress
@@ -53,6 +56,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The title bar that the user can hide (Settings > Device): with it hidden the web content takes the window below
@@ -94,7 +98,10 @@ class HiddenTitleBarTest {
         scenario?.close()
         AppComponents.replaceForTest(null)
         AppSettings(context).showTitleBar = true
-        shadowOf(context.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(false)
+        val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        accessibility.setTouchExplorationEnabled(false)
+        accessibility.setEnabled(false)
+        accessibility.setEnabledAccessibilityServiceList(emptyList())
     }
 
     /** The web route over a [STATUS_BAR_PX] high status bar, with the page loaded. */
@@ -360,6 +367,64 @@ class HiddenTitleBarTest {
         assertTrue(!barShown())
     }
 
+    @Test
+    fun aServiceThatActsForTheUserDocksTheBarAndOneThatOnlyReadsTheWindowDoesNot() {
+        val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        showWeb(titleBar = false)
+        accessibility.setEnabledAccessibilityServiceList(listOf(service(RETRIEVE)))
+        accessibility.setEnabled(true)
+        compose.waitForIdle()
+        assertTrue("an autofill helper that only reads the window leaves the bar hidden", !barShown())
+        accessibility.setEnabled(false)
+        accessibility.setEnabledAccessibilityServiceList(listOf(service(RETRIEVE or KEY_EVENTS)))
+        accessibility.setEnabled(true)
+        compose.waitForIdle()
+        assertTrue("a switch service docks the bar", barShown())
+        accessibility.setEnabled(false)
+        compose.waitForIdle()
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun statusBarIconsFollowTheBarWhileItIsUnderTheStatusBarAndTheWebThemeOtherwise() {
+        showWeb(titleBar = true)
+        checkNotNull(scenario).onActivity { activity ->
+            val factory = WebShellHolder.factory { WebShell(activity.applicationContext, platform) }
+            ViewModelProvider(activity, factory)[WebShellHolder.KEY, WebShellHolder::class.java].shell()
+                .hostThemeBar = HostThemeBar(isDark = false, backgroundArgb = 0xFFFAFAFA.toInt())
+        }
+        compose.waitForIdle()
+        assertEquals("the dark docked bar gets light icons; the navigation bar follows the light web theme", listOf(false, true), lightIcons())
+        AppSettings(context).showTitleBar = false
+        compose.waitForIdle()
+        assertEquals("with the bar hidden both follow the light web theme", listOf(true, true), lightIcons())
+        manualClock()
+        reveal()
+        assertEquals("the revealed bar lies under the status bar again", listOf(false, true), lightIcons())
+        advance(REVEALED_BAR_TIMEOUT_MILLIS + 400)
+        assertEquals(listOf(true, true), lightIcons())
+    }
+
+    /** Whether the status bar and the navigation bar have dark icons for a light background. */
+    private fun lightIcons(): List<Boolean> {
+        Snapshot.sendApplyNotifications()
+        compose.waitForIdle()
+        var icons = emptyList<Boolean>()
+        checkNotNull(scenario).onActivity { activity ->
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            icons = listOf(controller.isAppearanceLightStatusBars, controller.isAppearanceLightNavigationBars)
+        }
+        return icons
+    }
+
+    private fun service(capabilities: Int) = AccessibilityServiceInfo().also {
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            it,
+            "setCapabilities",
+            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, capabilities),
+        )
+    }
+
     private val WebView.chrome get() = shadowOf(this).webChromeClient
 
     private fun enterFullscreen() {
@@ -370,6 +435,8 @@ class HiddenTitleBarTest {
     }
 
     private companion object {
+        const val RETRIEVE = AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT
+        const val KEY_EVENTS = AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS
         const val LABEL = "sb-abcdefghijklmnopqrstuvwxyz"
         const val STATUS_BAR_PX = 72
     }
