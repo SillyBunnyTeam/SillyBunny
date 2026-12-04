@@ -5,6 +5,7 @@ import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        hiddenTrimHandler.removeCallbacks(trimServerWhileHidden)
         components.onActivityStarted(this)
         if (components.repairStartDeferred.getAndSet(false)) components.repair.startServer()
     }
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        hiddenTrimHandler.removeCallbacks(trimServerWhileHidden)
         if (isFinishing) {
             WebShell.discardPrewarmed()
         }
@@ -145,6 +148,15 @@ class MainActivity : ComponentActivity() {
         if (::components.isInitialized && MemoryPressure.shouldTrimServer(level)) {
             (components.server as? ServerManager)?.requestTrimMemory()
         }
+        if (MemoryPressure.trimsServerAfterStayingHidden(level)) {
+            hiddenTrimHandler.removeCallbacks(trimServerWhileHidden)
+            hiddenTrimHandler.postDelayed(trimServerWhileHidden, MemoryPressure.HIDDEN_SERVER_TRIM_DELAY_MILLIS)
+        }
+    }
+
+    private val hiddenTrimHandler = Handler(Looper.getMainLooper())
+    private val trimServerWhileHidden = Runnable {
+        if (::components.isInitialized) (components.server as? ServerManager)?.requestTrimMemory()
     }
 
     private fun handleIncomingShareIntent(incoming: Intent?) {

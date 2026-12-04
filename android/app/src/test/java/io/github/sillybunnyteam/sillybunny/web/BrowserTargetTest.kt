@@ -41,7 +41,7 @@ class BrowserTargetTest {
             webHandlers = listOf(chrome, firefox),
             uriHandlers = listOf(shady, chrome, firefox),
         )
-        assertEquals(BrowserTarget.AnyBrowser(excluded = listOf(shady)), target)
+        assertEquals(BrowserTarget.AnyBrowser(packages = listOf(chrome.packageName, firefox.packageName)), target)
     }
 
     @Test
@@ -55,13 +55,13 @@ class BrowserTargetTest {
     }
 
     @Test
-    fun severalBrowsersAndNoOtherHandlerNeedNoExclusion() {
+    fun severalBrowsersWithoutADefaultAreOfferedByPackage() {
         val target = BrowserTarget.choose(
             defaultHandler = null,
             webHandlers = listOf(chrome, firefox),
             uriHandlers = listOf(chrome, firefox),
         )
-        assertEquals(BrowserTarget.AnyBrowser(excluded = emptyList()), target)
+        assertEquals(BrowserTarget.AnyBrowser(packages = listOf(chrome.packageName, firefox.packageName)), target)
     }
 
     @Test

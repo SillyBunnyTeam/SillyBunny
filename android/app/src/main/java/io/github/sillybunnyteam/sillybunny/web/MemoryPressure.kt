@@ -21,4 +21,14 @@ internal object MemoryPressure {
      */
     fun shouldTrimServer(level: Int): Boolean =
         level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || shouldClearWebCache(level)
+
+    /**
+     * The server runs under a foreground service, so the process is not on the LRU list and `BACKGROUND` does
+     * not arrive while it runs. On API 34 and later nothing else reports pressure, so an app that stays hidden
+     * this long trims the server once. A short absence (another app for a moment, the screen off and on) ends
+     * before the delay and keeps the caches.
+     */
+    fun trimsServerAfterStayingHidden(level: Int): Boolean = level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+
+    const val HIDDEN_SERVER_TRIM_DELAY_MILLIS = 60_000L
 }

@@ -308,7 +308,7 @@ class AppUpdater internal constructor(
             val result = repository.check()
             post {
                 busy = false
-                // Nothing to report: the limit lifts by itself, and the next foreground checks again.
+                // Nothing to report: the limit lifts by itself, and the next automatic check runs at the next app start.
                 if (automatic && !manualCheckRequested && result == UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED)) {
                     return@post
                 }

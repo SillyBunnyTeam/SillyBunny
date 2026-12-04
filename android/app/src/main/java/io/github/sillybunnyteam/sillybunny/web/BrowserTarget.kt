@@ -11,8 +11,11 @@ internal sealed interface BrowserTarget {
     /** Start the intent in this one package. */
     data class Browser(val packageName: String) : BrowserTarget
 
-    /** Let the system choose among the browsers: the handlers in [excluded] are not browsers. */
-    data class AnyBrowser(val excluded: List<ComponentName>) : BrowserTarget
+    /**
+     * Let the user choose among these browser packages only. The choice is never left to the system resolver:
+     * on Android 11 it also lists apps that package visibility hides from this app, so they cannot be excluded.
+     */
+    data class AnyBrowser(val packages: List<String>) : BrowserTarget
 
     data object None : BrowserTarget
 
@@ -35,7 +38,7 @@ internal sealed interface BrowserTarget {
                 browsers.isEmpty() -> None
                 preferred != null -> Browser(preferred)
                 browsers.size == 1 -> Browser(browsers.single())
-                else -> AnyBrowser(uriHandlers.filter { it.packageName !in browsers })
+                else -> AnyBrowser(browsers.toList())
             }
         }
     }

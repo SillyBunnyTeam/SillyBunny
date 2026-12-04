@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import java.nio.ByteBuffer
@@ -150,6 +151,22 @@ class BrowserHandoffTest {
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(firefox.packageName, intent.`package`)
+    }
+
+    @Test
+    fun withoutADefaultTheChooserOffersTheBrowserPackagesAndNothingElse() {
+        // A plain intent would go to the system resolver, which on Android 11 also lists apps that this app cannot
+        // see. Robolectric resolves two matching activities to the first one, so the chooser is built directly.
+        val uri = BrowserHandoff.uri(LaunchSession(41_234, token), address)
+        val chooser = browserChooser(uri, listOf(chrome.packageName, firefox.packageName))
+
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val first = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
+        val rest = IntentCompat.getParcelableArrayExtra(chooser, Intent.EXTRA_INITIAL_INTENTS, Intent::class.java)!!
+            .map { it as Intent }
+        val offered = listOf(first) + rest
+        assertEquals(listOf(chrome.packageName, firefox.packageName), offered.map { it.`package` })
+        assertTrue(offered.all { it.action == Intent.ACTION_VIEW && it.data == uri && it.hasCategory(Intent.CATEGORY_BROWSABLE) })
     }
 
     private val chrome = ComponentName("com.android.chrome", "com.google.android.apps.chrome.Main")

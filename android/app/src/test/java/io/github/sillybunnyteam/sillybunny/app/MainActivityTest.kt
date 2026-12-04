@@ -54,6 +54,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import io.github.sillybunnyteam.sillybunny.web.MemoryPressure
+import java.time.Duration
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -340,6 +342,9 @@ class MainActivityTest {
             it.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         }
         compose.waitForIdle()
+        assertEquals(1, platform.views.size)
+        // The delayed trim of an app that stays hidden runs on the main looper and must not disturb the WebView either.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MemoryPressure.HIDDEN_SERVER_TRIM_DELAY_MILLIS + 1))
         assertEquals(1, platform.views.size)
     }
 

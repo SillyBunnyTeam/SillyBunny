@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Parcelable
 import androidx.core.net.toUri
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import java.nio.ByteBuffer
@@ -85,7 +86,8 @@ internal fun startViewIntent(context: Context, uri: Uri): Boolean = startActivit
  * Starts `ACTION_VIEW` for the handoff [uri] in a browser only, never in an app that merely declares a
  * filter for its `*.localhost` host. On Android 10 and 11 such an app can appear in the system resolver, and
  * the user's pick would give it the single-use code. A browser is an app that also handles a neutral `https`
- * link; the user's default browser gets the intent directly. False when no browser can take it.
+ * link; the user's default browser gets the intent directly, and without a default the chooser offers the
+ * browser packages only. False when no browser can take it.
  */
 internal fun startBrowserIntent(context: Context, uri: Uri): Boolean {
     val packages = context.packageManager
@@ -99,15 +101,15 @@ internal fun startBrowserIntent(context: Context, uri: Uri): Boolean {
     return when (target) {
         BrowserTarget.None -> false
         is BrowserTarget.Browser -> startActivityQuietly(context, intent.setPackage(target.packageName))
-        is BrowserTarget.AnyBrowser -> {
-            val chosen = if (target.excluded.isEmpty()) {
-                intent
-            } else {
-                Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, target.excluded.toTypedArray())
-            }
-            startActivityQuietly(context, chosen)
-        }
+        is BrowserTarget.AnyBrowser -> startActivityQuietly(context, browserChooser(uri, target.packages))
     }
+}
+
+/** A chooser that offers [uri] to each of [packages] and to nothing else. */
+internal fun browserChooser(uri: Uri, packages: List<String>): Intent {
+    val choices = packages.map { viewIntent(uri).setPackage(it) }
+    return Intent.createChooser(choices.first(), null)
+        .putExtra(Intent.EXTRA_INITIAL_INTENTS, choices.drop(1).toTypedArray<Parcelable>())
 }
 
 /** Never sent anywhere: it only asks the system which apps handle web links. */
