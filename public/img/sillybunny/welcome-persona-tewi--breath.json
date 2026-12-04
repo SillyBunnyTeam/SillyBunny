@@ -2,8 +2,8 @@
     "scene": "welcome-persona-tewi",
     "grid": {
         "cell": 3.1130742049469964,
-        "width": 153,
-        "height": 329
+        "width": 134,
+        "height": 305
     },
     "rhythm": {
         "cycleSeconds": 3.5,
@@ -20,15 +20,19 @@
             "z": 0,
             "left": 0,
             "top": 0,
-            "width": 153,
-            "height": 329,
-            "waist": 180,
+            "width": 134,
+            "height": 305,
+            "waist": 167,
             "images": {
                 "c": {
-                    "base": "welcome-persona-tewi@native.webp"
+                    "base": "welcome-persona-tewi@native.webp",
+                    "half": "welcome-persona-tewi--half@native.webp",
+                    "closed": "welcome-persona-tewi--closed@native.webp"
                 },
                 "b": {
-                    "base": "welcome-persona-tewi--breath-b@native.webp"
+                    "base": "welcome-persona-tewi--breath-b@native.webp",
+                    "half": "welcome-persona-tewi--breath-b-half@native.webp",
+                    "closed": "welcome-persona-tewi--breath-b-closed@native.webp"
                 }
             }
         }

@@ -345,4 +345,88 @@ describe('connection manager profile save behaviour', () => {
             custom_include_headers: 'X-H: 2',
         });
     });
+
+    test('waits for a pending status check triggered by secret-id before applying model and aborts cleanly if superseded', async () => {
+        const events = [];
+        const profileA = {
+            id: 'p-linkapi-a',
+            name: 'LinkAPI A',
+            mode: 'cc',
+            api: 'linkapi',
+            'secret-id': 'sec-a',
+            model: 'model-a',
+            exclude: [],
+        };
+        const profileB = {
+            id: 'p-linkapi-b',
+            name: 'LinkAPI B',
+            mode: 'cc',
+            api: 'linkapi',
+            'secret-id': 'sec-b',
+            model: 'model-b',
+            exclude: [],
+        };
+
+        let setPending;
+        await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: {
+                    selectedProfile: '',
+                    profiles: [profileA, profileB],
+                    folders: [],
+                    favorites: [],
+                },
+            },
+            oai_settings: { chat_completion_source: 'linkapi' },
+            commands: {
+                api: async (_a, v) => { events.push(`api:${v}`); return v; },
+                'secret-id': async (_a, v) => {
+                    events.push(`secret-id:${v}`);
+                    setPending(true);
+                    return v;
+                },
+                model: async (_a, v) => {
+                    events.push(`model:${v}`);
+                    return v;
+                },
+            },
+        });
+        const connectionState = await import('../public/scripts/sillybunny-connection-state.js');
+        setPending = connectionState.setStatusCheckPending;
+
+        try {
+            const select = document.getElementById('connection_profiles');
+            select.value = 'p-linkapi-a';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+
+            expect(events).toContain('secret-id:sec-a');
+            expect(events).not.toContain('model:model-a');
+
+            // Finishing the pending status check unblocks model application.
+            events.push('status-finished');
+            setPending(false);
+            await settle();
+            expect(events.indexOf('model:model-a')).toBeGreaterThan(events.indexOf('status-finished'));
+
+            // Superseding while waiting aborts the old profile without applying its model.
+            events.length = 0;
+            select.value = 'p-linkapi-a';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+            expect(events).toContain('secret-id:sec-a');
+            expect(events).not.toContain('model:model-a');
+
+            select.value = 'p-linkapi-b';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+            setPending(false);
+            await settle();
+
+            expect(events).not.toContain('model:model-a');
+            expect(events).toContain('model:model-b');
+        } finally {
+            setPending(false);
+        }
+    });
 });

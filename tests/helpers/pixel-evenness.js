@@ -32,13 +32,15 @@ export async function readFigures(page, { scope = 'body', figureSelector = '.sbA
                 mode: mask?.dataset.sbArtMode ?? 'panel',
                 panelHeight: mask?.getBoundingClientRect().height ?? box.height,
                 panelTop: mask?.getBoundingClientRect().top ?? box.top,
+                // Where the fade of a banner starts, as a share of the panel: the panel sets it to keep a face clear, and the stylesheet falls back to 58%.
+                fade: (Number.parseFloat(mask?.style.getPropertyValue('--sb-art-fade')) || 58) / 100,
             };
         }), { root: scope, selector: figureSelector });
 }
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ figures: (Awaited<ReturnType<typeof readFigures>>[number] & { step: number })[], ratio: number, shot: Buffer }} input
+ * @param {{ figures: (Awaited<ReturnType<typeof readFigures>>[number] & { step: number, clip?: { left: number, top: number, right: number, bottom: number, corner?: number } })[], ratio: number, shot: Buffer }} input
  * @returns {Promise<{ id: string, total: number, bad: number, offset: [number, number] }[]>}
  */
 export async function measureEvenness(page, { figures, ratio, shot }) {
@@ -58,9 +60,10 @@ export async function measureEvenness(page, { figures, ratio, shot }) {
             image.src = box.src;
             await image.decode();
             const art = readPixels(image, image.naturalWidth, image.naturalHeight);
-            // A banner fades out below 58% of its height, and the fade blends the figure into the surface.
+            // A banner fades out below the start of its fade, and the fade blends the figure into the surface. The rows whose bottom
+            // edge is above the start are whole.
             const lastRow = box.mode === 'banner'
-                ? Math.floor(((box.panelTop + box.panelHeight * 0.5 - box.top) * scale) / blockSize)
+                ? Math.floor(((box.panelTop + box.panelHeight * (box.fade ?? 0.58) - box.top) * scale) / blockSize)
                 : image.naturalHeight;
             const rows = Math.min(image.naturalHeight, Math.floor((box.height * scale) / blockSize + 1e-6), lastRow);
             const left = Math.round(box.left * scale);
@@ -75,6 +78,24 @@ export async function measureEvenness(page, { figures, ratio, shot }) {
                             const at = (y * image.naturalWidth + x) * 4;
                             if (art.data[at + 3] !== 255) {
                                 continue;
+                            }
+                            if (box.clip) {
+                                // A slot that crops the picture shows only the blocks that lie inside it, and not those under its rounded corners.
+                                const px = left + shiftX + x * blockSize;
+                                const py = top + shiftY + y * blockSize;
+                                const edge = {
+                                    left: Math.round(box.clip.left * scale),
+                                    top: Math.round(box.clip.top * scale),
+                                    right: Math.round(box.clip.right * scale),
+                                    bottom: Math.round(box.clip.bottom * scale),
+                                    corner: Math.ceil((box.clip.corner ?? 0) * scale),
+                                };
+                                const outside = px < edge.left || py < edge.top || px + blockSize > edge.right || py + blockSize > edge.bottom;
+                                const inCorner = (px < edge.left + edge.corner || px + blockSize > edge.right - edge.corner)
+                                    && (py < edge.top + edge.corner || py + blockSize > edge.bottom - edge.corner);
+                                if (outside || inCorner) {
+                                    continue;
+                                }
                             }
                             total++;
                             let even = true;
@@ -138,9 +159,9 @@ export async function measureLayeredEvenness(page, { selector, figure: box, rati
         }
         const art = context.getImageData(0, 0, canvas.width, canvas.height);
 
-        // A banner fades out below 58% of its height, and the fade blends the figure into the surface.
+        // A banner fades out below the start of its fade, and the fade blends the figure into the surface.
         const lastRow = placed.mode === 'banner'
-            ? Math.floor((placed.panelTop + placed.panelHeight * 0.5 - placed.top) * scale)
+            ? Math.floor((placed.panelTop + placed.panelHeight * (placed.fade ?? 0.58) - placed.top) * scale)
             : canvas.height;
         const rows = Math.min(canvas.height, Math.floor(placed.height * scale + 1e-6), lastRow);
         const left = Math.round(placed.left * scale);

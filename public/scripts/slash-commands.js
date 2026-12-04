@@ -78,6 +78,8 @@ import { getRegexedString, regex_placement } from './extensions/regex/engine.js'
 // SillyBunny: member commands use pagination-independent action transport
 import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
+import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
+import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
 import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
@@ -3205,6 +3207,8 @@ export function initDefaultSlashCommands() {
                     new SlashCommandEnumValue('siliconflow', 'SiliconFlow', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'siliconflow')), 'S'),
                     new SlashCommandEnumValue('minimax', 'MiniMax', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'minimax')), 'M'),
                     new SlashCommandEnumValue('pollinations', 'Pollinations', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'pollinations')), 'P'),
+                    // SillyBunny: LinkAPI region endpoint selection via /api-url.
+                    new SlashCommandEnumValue('linkapi', 'LinkAPI', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'openai')), 'L'),
                     // SillyBunny: KoboldCpp's own Chat Completions API.
                     new SlashCommandEnumValue('koboldcpp-chat', 'KoboldCpp Chat Completion', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'openai')), 'K'),
                     new SlashCommandEnumValue('kobold', 'KoboldAI Classic', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'kobold')), 'K'),
@@ -6372,7 +6376,8 @@ function getModelOptions(quiet) {
         { id: 'model_cometapi_select', api: 'openai', type: chat_completion_sources.COMETAPI },
         { id: 'model_zai_select', api: 'openai', type: chat_completion_sources.ZAI },
         { id: 'model_workers_ai_select', api: 'openai', type: chat_completion_sources.WORKERS_AI },
-        { id: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
+        // SillyBunny: LinkAPI models are group-scoped per key and allow custom bracket-tagged IDs via #linkapi_model_id, which has no datalist, so the suggestions come from optionsId.
+        { id: 'linkapi_model_id', optionsId: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
         { id: 'model_novel_select', api: 'novel', type: null },
         { id: 'horde_model', api: 'koboldhorde', type: null },
     ];
@@ -6389,7 +6394,8 @@ function getModelOptions(quiet) {
     }
 
     const apiSubType = getSubType();
-    const modelSelectItem = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType)?.id;
+    const modelSelectEntry = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType);
+    const modelSelectItem = modelSelectEntry?.id;
 
     if (!modelSelectItem) {
         !quiet && toastr.info(t`Setting a model for your API is not supported or not implemented yet.`);
@@ -6422,7 +6428,11 @@ function getModelOptions(quiet) {
         return [valueOption];
     };
 
-    const options = getOptions(modelSelectControl).filter(x => x.value).filter(onlyUnique);
+    // SillyBunny: an input without a datalist lists the options of the select named by optionsId.
+    const rawOptions = modelSelectEntry.optionsId && modelSelectControl instanceof HTMLInputElement
+        ? getInputOptionsFromSelect(modelSelectControl, document.getElementById(modelSelectEntry.optionsId))
+        : getOptions(modelSelectControl);
+    const options = rawOptions.filter(x => x.value).filter(onlyUnique);
     return { control: modelSelectControl, options };
 }
 
@@ -6809,6 +6819,33 @@ async function setApiUrlCallback({ api = null, connect = 'true', quiet = 'false'
         }
 
         return oai_settings.pollinations_endpoint || POLLINATIONS_ENDPOINT.AUTHENTICATED;
+    }
+
+    // SillyBunny: allow /api-url to read and set LinkAPI regions so connection profiles keep them.
+    const isCurrentlyLinkApi = main_api === 'openai' && oai_settings.chat_completion_source === chat_completion_sources.LINKAPI;
+    if (api === chat_completion_sources.LINKAPI || (!api && isCurrentlyLinkApi)) {
+        if (!url) {
+            return oai_settings.linkapi_endpoint || LINKAPI_ENDPOINT.GLOBAL;
+        }
+
+        const permittedValues = Object.values(LINKAPI_ENDPOINT);
+        if (!permittedValues.includes(url)) {
+            !isQuiet && toastr.warning(t`Valid options are: ${permittedValues.join(', ')}`, t`LinkAPI endpoint '${url}' is not a valid option.`);
+            return '';
+        }
+
+        if (!isCurrentlyLinkApi && autoConnect) {
+            toastr.warning(t`LinkAPI is not the currently selected API, so we cannot do an auto-connect. Consider switching to it via /api beforehand.`);
+            return '';
+        }
+
+        $('#linkapi_endpoint').val(url).trigger('input');
+
+        if (autoConnect) {
+            $('#api_button_openai').trigger('click');
+        }
+
+        return oai_settings.linkapi_endpoint || LINKAPI_ENDPOINT.GLOBAL;
     }
 
     // SillyBunny: "koboldcpp" names the KoboldCpp Text Completion API, so its Chat Completion source goes by "koboldcpp-chat".

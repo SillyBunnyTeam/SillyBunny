@@ -1,0 +1,60 @@
+{
+    "format": 1,
+    "file": "splash-tewi--hoist-closed.png",
+    "sha256": "8e113de76074c729a135e4108f22dcd6393e42704ea3bb0179f93d56ea736db5",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-25",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-04"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "frame-composite",
+        "patch-composite",
+        "copy-composite",
+        "patch-ref"
+    ],
+    "handEdits": false,
+    "record": "sha256:22bd007cb62120bd9d07c73febb374fde4b2a58d6edc3768a0978e433e3c1f07",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

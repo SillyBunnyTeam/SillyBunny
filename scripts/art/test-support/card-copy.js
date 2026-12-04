@@ -5,7 +5,7 @@ import { MASTER_ROOT, readManifest } from '../lib/manifest.js';
 import { sha256 } from '../lib/raster.js';
 import { sampleRecord } from './manifests.js';
 import { REPO_ROOT, paint } from './pictures.js';
-import { copyOfArt, writeFixtureManifest } from './repos.js';
+import { copyOfArt, pinBack, writeFixtureManifest } from './repos.js';
 
 export const REISEN_CARD = 'default/content/default_AssistantReisen.png';
 /** The files of default/content that the managed manifest reads beside the cards and the expression packs. */
@@ -37,6 +37,8 @@ export async function copyWithDerivedCard(t) {
     writeFileSync(join(root, MASTER_ROOT, 'reisen/card-reisen.png'), masterBytes);
     writeFileSync(join(root, MASTER_ROOT, 'reisen/card-reisen.provenance.json'), `${JSON.stringify({ ...sampleRecord(), file: 'card-reisen.png', sha256: sha256(masterBytes) }, null, 4)}\n`);
     const { manifest } = readManifest(root);
+    // The copy has one derived card: the other card and the packs stay pinned, as the checkout held them.
+    pinBack(root, manifest, ['card-tewi', 'expressions-reisen', 'expressions-tewi']);
     manifest.assets['card-reisen'] = {
         type: 'card',
         key: null,

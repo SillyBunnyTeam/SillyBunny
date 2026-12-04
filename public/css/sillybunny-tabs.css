@@ -4522,7 +4522,7 @@ body.reduced-motion .sb-search-entry {
     }
 }
 
-.ds-row-entry--floating .ds-row-entry__field > input.is-masked {
+.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea).is-masked {
     -webkit-text-security: disc;
 }
 
@@ -4544,6 +4544,10 @@ body.reduced-motion .sb-search-entry {
     align-items: center;
     margin-inline-start: 6px;
     font-size: var(--sb-type-control);
+}
+
+.ds-row-entry__status[hidden] {
+    display: none;
 }
 
 /* The buttons after an entry row's field are targets of their own: a vertical separator sets them apart from the field and

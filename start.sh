@@ -457,7 +457,10 @@ prepare_package_install() {
             install_args=(install --no-audit --no-fund)
         fi
 
-        if [[ "$dependency_profile" != *development ]]; then
+        if [[ "$dependency_profile" == *development ]]; then
+            # SillyBunny: NODE_ENV=production makes npm omit devDependencies unless --include=dev is explicit.
+            install_args+=(--include=dev)
+        else
             install_args+=(--omit=dev)
         fi
 

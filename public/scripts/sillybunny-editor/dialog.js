@@ -217,22 +217,36 @@ export function bindHeaderLayout(header) {
         const sides = [...header.querySelectorAll(sideSelector)];
         const width = Math.max(0, ...sides.map(measuredWidth));
         const side = `${width}px`;
-        const measured = titles && title ? measureTitle(width) : null;
+        const available = Math.max(0, header.clientWidth - inlinePadding(header) - 12);
+        const measured = titles && title
+            ? measureTitle(width, available)
+            : { loose: symmetricOverflows(width, available), stacked: false };
         if (header.style.getPropertyValue('--sb-dialog-header-side') !== side) header.style.setProperty('--sb-dialog-header-side', side);
-        if (!measured) return;
         header.toggleAttribute('data-header-centering-loose', measured.loose);
         header.toggleAttribute('data-header-stacked', measured.stacked);
     };
-    const measureTitle = (width) => {
-        const start = measuredWidth(header.querySelector(':scope > .sb-dialog__header-start'));
-        const end = measuredWidth(header.querySelector(':scope > .sb-dialog__header-end'));
-        const controls = measuredWidth(header.querySelector(':scope > .popup-controls'));
-        const trailing = Math.max(end, controls);
-        const inlinePadding = node => {
-            const style = getComputedStyle(node);
-            return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
-        };
-        const available = Math.max(0, header.clientWidth - inlinePadding(header) - 12);
+    const inlinePadding = node => {
+        const style = getComputedStyle(node);
+        return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
+    };
+    // Two side tracks as wide as the wider side can be wider than the header (long labels at 200% text on a phone).
+    // The dialog then overflows sideways, even when the title has no width left, so the sides keep their own widths.
+    const symmetricOverflows = (width, available) => available > 0 && width * 2 > available;
+    const measureTitle = (width, available) => {
+        // A Popup header lays out the children of `.popup-controls` (`display: contents`) as its own. The CSS puts
+        // Cancel and Back on the start track, OK and Close on the end track, and the bottom bar outside the row, so
+        // each control counts for its own track and the bottom bar for none.
+        const start = Math.max(
+            measuredWidth(header.querySelector(':scope > .sb-dialog__header-start')),
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-cancel')),
+            measuredWidth(header.querySelector(':scope > .popup-button-close.sb-dialog__back')),
+        );
+        const trailing = Math.max(
+            measuredWidth(header.querySelector(':scope > .sb-dialog__header-end')),
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-ok')),
+            measuredWidth(header.querySelector(':scope > .popup-button-close:not(.sb-dialog__back)')),
+            measuredWidth(header.querySelector(':scope > .sb-dialog__chain-close')),
+        );
         // The title wrapper pads its inline edges, which the text cannot use.
         const titleWidth = title.scrollWidth + inlinePadding(titles);
         const centeredCapacity = Math.max(0, available - (width * 2));
@@ -246,7 +260,8 @@ export function bindHeaderLayout(header) {
         // clip, and flip again on every pass.
         const isClipped = title.clientWidth > 0 && title.scrollWidth > title.clientWidth;
         const slack = header.hasAttribute('data-header-centering-loose') ? -1 : 1;
-        const needsLooseCentering = (isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1;
+        const needsLooseCentering = symmetricOverflows(width, available)
+            || ((isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1);
         // The selection count is the one title that must stay readable. When it cannot share the row
         // with Cancel, Select All and Close, the CSS moves it to a second row, and the side columns
         // then only need their own width.

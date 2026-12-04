@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "gs-reisen-done.png",
-    "sha256": "51c7d6af95577ba6a6c0dc96921581818812d972aeec00bf8405d1afb655bb46",
+    "sha256": "9292ff81f330b0477ee649ba15c80560197a35b9cc2cd93ae53a41bc05e3cec8",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-01",
+    "made": "2026-11-22",
     "models": [
         {
             "provider": "openai",
@@ -17,14 +17,39 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-01"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-22"
         }
     ],
     "references": "own-art",
     "steps": [
         "rim-recolour",
-        "pixel-snap"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite"
     ],
     "handEdits": false,
-    "record": "sha256:ab57ca84c67ca008525d547c0fc5c3c5cd5267c701f4095436039a19b615c478"
+    "record": "sha256:9dbc9271b93d0405146e990395c505dcd4df5ad9b239d0e534efc81066d0f5f5",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

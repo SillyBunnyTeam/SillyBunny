@@ -133,7 +133,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         const filterRow = page.locator('.sb-character-list__filters');
         await expect(filterRow).toBeVisible();
         const height = await filterRow.evaluate(node => node.getBoundingClientRect().height);
-        const stylesheetLinks = await page.evaluate(() => [...document.querySelectorAll('link[href*="sillybunny-character-list.css"]')].map(link => link.href));
+        const stylesheetLinks = await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
+            .map(link => link.href)
+            .filter(href => /\/(?:frontend-assets\/)?css\/sillybunny-character-list(?:-[0-9a-f]{12})?\.css(?:\?|$)/.test(href)));
 
         expect(height).toBeLessThanOrEqual(viewport.width <= 768 ? 45 : 41);
         expect(stylesheetLinks).toHaveLength(1);

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { EXTRA_DESCRIPTIONS, HOME_COPY } from './helpers/copy-home.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
@@ -102,11 +103,23 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
             : route.fulfill({ status: 404, body: 'missing' });
     });
     // A theme from the server's allowlist needs a description of its own, and the fixture theme is not in the table of the app.
-    await page.route('**/scripts/sillybunny-home/bundled-extras-copy.js*', async (route) => {
-        const source = await (await route.fetch()).text();
-        const anchor = 'const DESCRIPTIONS = Object.freeze({';
-        expect(source).toContain(anchor);
-        return route.fulfill({ contentType: 'text/javascript', body: source.replace(anchor, `${anchor}\n    ${JSON.stringify(FIXTURE_THEME.id)}: () => ${JSON.stringify(FIXTURE_DESCRIPTION)},`) });
+    await page.route(assetRouteRegex('/scripts/sillybunny-home/bundled-extras-copy.js'), async (route) => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.has('sb_orig')) {
+            return route.continue();
+        }
+        url.searchParams.set('sb_orig', '1');
+        const origSpec = JSON.stringify(`${url.pathname}${url.search}`);
+        return route.fulfill({
+            contentType: 'application/javascript; charset=utf-8',
+            body: [
+                `import { getBundledExtraDescription as origGetBundledExtraDescription } from ${origSpec};`,
+                'export function getBundledExtraDescription(id) {',
+                `    if (id === ${JSON.stringify(FIXTURE_THEME.id)}) return ${JSON.stringify(FIXTURE_DESCRIPTION)};`,
+                '    return origGetBundledExtraDescription(id);',
+                '}',
+            ].join('\n'),
+        });
     });
     await page.route('**/api/extensions/install', async (route) => {
         const folder = new URL(route.request().postDataJSON().url).pathname.split('/').at(-1);

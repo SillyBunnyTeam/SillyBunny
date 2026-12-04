@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
@@ -39,6 +40,170 @@ describe('release pipeline workflows', () => {
         // The approval gate sits on publishing (docker-publish.yml), not on drafting. The one exception is the
         // Android signing job's environment (plan §6.3, §9.9), which the Android tests below pin to that job.
         expect(source.match(/^\s*environment:.*$/gm)).toEqual(['    environment: android-signing']);
+    });
+
+    test('release.yml isolates untrusted npm builds to a contents:read job and stages the attestation bundle in draft-release', () => {
+        const source = readWorkflow('release.yml');
+        const workflow = parse(source);
+        // Tag validation is the first step of decide, which also decides the Android APKs.
+        const { decide, 'build-assets': buildAssets, 'draft-release': draftRelease } = workflow.jobs;
+
+        expect(decide).toBeDefined();
+        expect(buildAssets).toBeDefined();
+        expect(draftRelease).toBeDefined();
+
+        expect(buildAssets.permissions).toEqual({ contents: 'read' });
+        expect(buildAssets.needs).toBe('decide');
+        expect(draftRelease.needs).toEqual(expect.arrayContaining(['decide', 'build-assets']));
+        // The draft job runs after skipped Android jobs, so it names the build result it requires.
+        expect(draftRelease.if).toContain('needs.build-assets.result == \'success\'');
+        expect(draftRelease.permissions).toEqual({
+            contents: 'write',
+            'id-token': 'write',
+            attestations: 'write',
+        });
+
+        // Every job checks out the exact tagged commit SHA validated up front to avoid tag-move TOCTOU races.
+        for (const job of [decide, buildAssets, draftRelease]) {
+            const checkout = job.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@'));
+            expect(checkout).toBeDefined();
+            expect(checkout.with?.ref).toBe('${{ github.sha }}');
+            // No job pushes with the checkout's token, so none of them leaves it in .git/config for later steps to read.
+            expect(checkout.with?.['persist-credentials']).toBe(false);
+        }
+
+        const buildRuns = buildAssets.steps.map(step => step.run || '').join('\n');
+        expect(buildRuns).toContain('npm ci --ignore-scripts');
+        expect(buildRuns).toContain('if npm run build:lib -- --verify --tarball');
+        expect(buildRuns).toContain('::warning title=Prebuilt lib.js skipped::');
+        expect(buildRuns).toContain('npm run build:frontend -- --require-terser --tarball "$out/sillybunny-frontend-assets.tar.gz"');
+        const uploadStep = buildAssets.steps.find(step => typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@'));
+        expect(uploadStep).toBeDefined();
+        expect(uploadStep.if).toBe('steps.build.outputs.has-tarballs == \'true\'');
+        expect(uploadStep.with?.name).toBe('release-tarballs');
+        expect(uploadStep.with?.['if-no-files-found']).toBe('error');
+        expect(uploadStep.with?.['compression-level']).toBe(0);
+
+        const draftRuns = draftRelease.steps.map(step => step.run || '').join('\n');
+        expect(draftRuns).not.toContain('npm ci');
+        expect(draftRuns).not.toContain('npm run build:lib');
+        expect(draftRuns).not.toContain('npm run build:frontend');
+        expect(draftRuns).toContain('if [ -L "$entry" ] || [ ! -f "$entry" ]; then');
+        expect(draftRuns).toContain('sillybunny-prebuilt-lib.tar.gz | sillybunny-frontend-assets.tar.gz)');
+        expect(draftRuns).toContain('if [ -d scripts/bootstrap ]; then');
+        expect(draftRuns).toContain('sha256sum -- * > SHA256SUMS');
+        expect(draftRuns).toContain('cp "$BUNDLE_PATH" "$ASSET_DIR/release-attestations.jsonl"');
+
+        const downloadStep = draftRelease.steps.find(step => step.name === 'Download built tarballs');
+        expect(downloadStep).toBeDefined();
+        expect(downloadStep.if).toBe('needs.build-assets.outputs.has-tarballs == \'true\'');
+        expect(downloadStep.with?.name).toBe('release-tarballs');
+
+        const collectIndex = draftRelease.steps.findIndex(step => step.name === 'Collect release assets');
+        const attestIndex = draftRelease.steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('actions/attest-build-provenance@'));
+        const stageBundleIndex = draftRelease.steps.findIndex(step => step.name === 'Stage attestation bundle');
+        const createIndex = draftRelease.steps.findIndex(step => step.name === 'Create draft release');
+        expect(collectIndex).toBeGreaterThan(-1);
+        expect(attestIndex).toBeGreaterThan(collectIndex);
+        expect(stageBundleIndex).toBeGreaterThan(attestIndex);
+        expect(createIndex).toBeGreaterThan(stageBundleIndex);
+
+        const attestStep = draftRelease.steps[attestIndex];
+        expect(attestStep.id).toBe('attest');
+        expect(attestStep.if).toBe('steps.assets.outputs.has-assets == \'true\'');
+        expect(attestStep.with?.['subject-path']).toBe('${{ steps.assets.outputs.dir }}/*');
+
+        const stageBundleStep = draftRelease.steps[stageBundleIndex];
+        expect(stageBundleStep.if).toBe('steps.assets.outputs.has-assets == \'true\'');
+        expect(stageBundleStep.env?.BUNDLE_PATH).toBe('${{ steps.attest.outputs.bundle-path }}');
+        expect(stageBundleStep.env?.ASSET_DIR).toBe('${{ steps.assets.outputs.dir }}');
+        expect(stageBundleStep.run).toContain('if [ -z "$BUNDLE_PATH" ] || [ ! -s "$BUNDLE_PATH" ]; then');
+
+        const createStep = draftRelease.steps[createIndex];
+        expect(createStep?.env?.PRERELEASE).toBe('${{ needs.decide.outputs.prerelease }}');
+    });
+
+    const describePosix = process.platform === 'win32' ? describe.skip : describe;
+    describePosix('release.yml Collect release assets allowlist behavior', () => {
+        function runCollectStep(setupBuiltTarballs) {
+            const workflow = parse(readWorkflow('release.yml'));
+            const collectStep = workflow.jobs['draft-release'].steps.find(step => step.name === 'Collect release assets');
+            expect(collectStep?.run).toBeDefined();
+
+            const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-release-collect-'));
+            const runnerTemp = path.join(workDir, 'runner-temp');
+            const builtDir = path.join(runnerTemp, 'built-tarballs');
+            const repoDir = path.join(workDir, 'repo');
+            const githubOutput = path.join(workDir, 'github-output');
+            fs.mkdirSync(builtDir, { recursive: true });
+            fs.mkdirSync(path.join(repoDir, 'scripts', 'bootstrap'), { recursive: true });
+            fs.writeFileSync(path.join(repoDir, 'scripts', 'bootstrap', 'install.sh'), '#!/bin/sh\n');
+            fs.writeFileSync(path.join(repoDir, 'scripts', 'bootstrap', 'install.ps1'), 'Write-Output ok\n');
+            fs.writeFileSync(path.join(repoDir, 'scripts', 'bootstrap', 'install.cmd'), '@echo off\r\n');
+            fs.writeFileSync(githubOutput, '');
+
+            try {
+                setupBuiltTarballs(builtDir, workDir);
+                const result = spawnSync('bash', ['-c', collectStep.run], {
+                    cwd: repoDir,
+                    env: {
+                        ...process.env,
+                        RUNNER_TEMP: runnerTemp,
+                        GITHUB_OUTPUT: githubOutput,
+                    },
+                    encoding: 'utf8',
+                });
+                const outputs = fs.readFileSync(githubOutput, 'utf8');
+                const assetDir = path.join(runnerTemp, 'release-assets');
+                const stagedFiles = fs.existsSync(assetDir) ? fs.readdirSync(assetDir).sort() : [];
+                const sumsText = fs.existsSync(path.join(assetDir, 'SHA256SUMS'))
+                    ? fs.readFileSync(path.join(assetDir, 'SHA256SUMS'), 'utf8')
+                    : '';
+                return { result, outputs, stagedFiles, sumsText };
+            } finally {
+                fs.rmSync(workDir, { recursive: true, force: true });
+            }
+        }
+
+        test('accepts a partial tarball set alongside git-sourced bootstrap scripts and writes SHA256SUMS', () => {
+            const { result, outputs, stagedFiles, sumsText } = runCollectStep((builtDir) => {
+                fs.writeFileSync(path.join(builtDir, 'sillybunny-frontend-assets.tar.gz'), 'frontend-tar-bytes');
+            });
+            expect(result.status).toBe(0);
+            expect(outputs).toContain('has-assets=true');
+            expect(stagedFiles).toEqual([
+                'SHA256SUMS',
+                'install.cmd',
+                'install.ps1',
+                'install.sh',
+                'sillybunny-frontend-assets.tar.gz',
+            ]);
+            expect(sumsText).toContain('sillybunny-frontend-assets.tar.gz');
+            expect(sumsText).toContain('install.sh');
+            expect(sumsText).not.toContain('SHA256SUMS');
+        });
+
+        test('rejects unexpected filenames, symlinks, and subdirectories inside built-tarballs', () => {
+            const unexpected = runCollectStep((builtDir) => {
+                fs.writeFileSync(path.join(builtDir, 'install.sh'), 'malicious');
+            });
+            expect(unexpected.result.status).not.toBe(0);
+            expect(unexpected.result.stderr).toContain('Unexpected file in release-tarballs artifact: install.sh');
+
+            const symlink = runCollectStep((builtDir, workDir) => {
+                const target = path.join(workDir, 'outside.txt');
+                fs.writeFileSync(target, 'outside');
+                fs.symlinkSync(target, path.join(builtDir, 'sillybunny-prebuilt-lib.tar.gz'));
+            });
+            expect(symlink.result.status).not.toBe(0);
+            expect(symlink.result.stderr).toContain('Unexpected non-file entry in release-tarballs artifact: sillybunny-prebuilt-lib.tar.gz');
+
+            const subdir = runCollectStep((builtDir) => {
+                fs.mkdirSync(path.join(builtDir, 'sillybunny-prebuilt-lib.tar.gz'));
+            });
+            expect(subdir.result.status).not.toBe(0);
+            expect(subdir.result.stderr).toContain('Unexpected non-file entry in release-tarballs artifact: sillybunny-prebuilt-lib.tar.gz');
+        });
     });
 
     test('prepare-release branches from staging into a release/v* branch that pr-metadata accepts', () => {
@@ -142,23 +307,25 @@ const stepIndex = (job, name) => job.steps.findIndex(step => step.name === name)
 
 describe('Android APK release jobs (plan §6.1-§6.3)', () => {
     test('the job graph decides, builds or re-attaches, runs the smoke, signs, then drafts', () => {
-        expect(Object.keys(jobs)).toEqual(['decide', 'android-build', 'android-smoke', 'android-sign', 'android-reattach', 'draft-release']);
+        expect(Object.keys(jobs)).toEqual(['decide', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach', 'draft-release']);
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, needsOf(job)]))).toEqual({
             'decide': [],
+            'build-assets': ['decide'],
             'android-build': ['decide'],
             'android-smoke': ['decide'],
             'android-sign': ['decide', 'android-build', 'android-smoke'],
             'android-reattach': ['decide', 'android-smoke'],
-            'draft-release': ['decide', 'android-build', 'android-smoke', 'android-sign', 'android-reattach'],
+            'draft-release': ['decide', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach'],
         });
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.if]))).toEqual({
             'decide': undefined,
+            'build-assets': undefined,
             'android-build': 'needs.decide.outputs.android == \'build\'',
             'android-smoke': 'needs.decide.outputs.android == \'build\' || needs.decide.outputs.android == \'reattach\'',
             // A release never signs or re-attaches APKs whose smoke was skipped.
             'android-sign': 'needs.decide.outputs.android == \'build\' && needs.android-smoke.outputs.outcome == \'passed\'',
             'android-reattach': 'needs.decide.outputs.android == \'reattach\' && needs.android-smoke.outputs.outcome == \'passed\'',
-            'draft-release': '${{ !cancelled() && needs.decide.result == \'success\' }}',
+            'draft-release': '${{ !cancelled() && needs.decide.result == \'success\' && needs.build-assets.result == \'success\' }}',
         });
         expect(jobs.decide.outputs).toEqual({
             'prerelease': '${{ steps.tag.outputs.prerelease }}',
@@ -178,6 +345,7 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.permissions]))).toEqual({
             // Draft releases are listed only to a token with push access, and the versionCode rule counts them.
             'decide': { 'contents': 'write' },
+            'build-assets': { 'contents': 'read' },
             'android-build': { 'contents': 'read' },
             'android-smoke': { 'contents': 'read' },
             'android-sign': { 'contents': 'read' },
@@ -189,6 +357,7 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
     test('every job has a realistic timeout except the reusable-workflow call, where GitHub forbids one', () => {
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job['timeout-minutes']]))).toEqual({
             'decide': 15,
+            'build-assets': 15,
             'android-build': 120,
             'android-smoke': undefined,
             'android-sign': 20,
@@ -304,10 +473,10 @@ describe('Android APK release jobs (plan §6.1-§6.3)', () => {
             'Download the sources archive',
             'Check the APKs against android-update.json',
             'Check the Android decision again',
-            'Install dependencies',
-            'Build and verify prebuilt frontend library bundle',
+            'Download built tarballs',
             'Collect release assets',
             'Attest release assets',
+            'Stage attestation bundle',
             'Create draft release',
             'Attach android-update.json',
         ]);
@@ -1027,13 +1196,12 @@ describePosix('release.yml step scripts (POSIX)', () => {
         mkdirSync(path.join(checkout, 'scripts', 'bootstrap'), { recursive: true });
         writeFileSync(path.join(checkout, 'scripts', 'bootstrap', 'install.sh'), '#!/bin/sh\n');
         writeFileSync(path.join(checkout, 'scripts', 'bootstrap', 'install.ps1'), 'Write-Host\n');
-        const bin = makeBin(checkout, {
-            git: 'printf "1700000000\\n"\n',
-            npm: 'while [ "$#" -gt 0 ]; do if [ "$1" = --tarball ]; then shift; printf "frontend-tarball" > "$1"; exit 0; fi; shift; done; exit 1\n',
-        });
+        // The step builds nothing: the tarballs come from the build-assets job's artifact.
         const collect = runner => {
-            writeFileSync(path.join(runner, 'sillybunny-prebuilt-lib.tar.gz'), 'prebuilt-lib-tarball');
-            return runStep(step.run, { cwd: checkout, bin, env: { RUNNER_TEMP: runner } });
+            mkdirSync(path.join(runner, 'built-tarballs'));
+            writeFileSync(path.join(runner, 'built-tarballs', 'sillybunny-prebuilt-lib.tar.gz'), 'prebuilt-lib-tarball');
+            writeFileSync(path.join(runner, 'built-tarballs', 'sillybunny-frontend-assets.tar.gz'), 'frontend-tarball');
+            return runStep(step.run, { cwd: checkout, env: { RUNNER_TEMP: runner } });
         };
         const sums = dir => readFileSync(path.join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n').map(line => line.split('  ')[1]);
 

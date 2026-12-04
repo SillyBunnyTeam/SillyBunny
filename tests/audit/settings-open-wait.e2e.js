@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assetRouteRegex } from '../helpers/frontend-asset-url.js';
 import { variantContextOptions } from '../helpers/surface-matrix.js';
 import { bootSurfaceApp } from '../helpers/surfaces/boot.js';
 import { surfaceById } from '../helpers/surfaces/index.js';
@@ -9,8 +10,15 @@ import { labelPage } from '../helpers/surfaces/steps.js';
 // make it slow on purpose: each module answers after MODULE_DELAY_MS, and the step is read the moment it returns, with no
 // wait of the test's own. Before the step waited, the page was still the raw upstream rows or a loading status.
 
+const combineAssetRoutes = paths => new RegExp(paths.map(path => assetRouteRegex(path).source).join('|'));
 const MODULE_DELAY_MS = 6000;
-const SLOW_MODULES = /\/scripts\/(?:sillybunny-appearance|sillybunny-backend-pages|sillybunny-sampling|sillybunny-data-security|sillybunny-server-tools)\.js/;
+const SLOW_MODULES = combineAssetRoutes([
+    '/scripts/sillybunny-appearance.js',
+    '/scripts/sillybunny-backend-pages.js',
+    '/scripts/sillybunny-sampling.js',
+    '/scripts/sillybunny-data-security.js',
+    '/scripts/sillybunny-server-tools.js',
+]);
 const APPEARANCE_PENDING = '[data-sb-panel="appearance"] .sb-shell-panel-scroller > [aria-busy="true"]';
 /**
  * `built` is something that only the module's own work leaves on the page. Interface and Messages are completed by the Appearance
@@ -55,7 +63,10 @@ for (const entry of PAGES) {
 // they are registered, show the loading status page after its short delay, and show the error page with Retry when the
 // module cannot load. `backend-panels.js` is one of the five tab modules, and the Presets, Editor, Formatting and the three
 // Customize pages wait for it.
-const HELD_MODULES = /\/scripts\/(?:sillybunny-tabs\/backend-panels|sillybunny-backend-pages)\.js/;
+const HELD_MODULES = combineAssetRoutes([
+    '/scripts/sillybunny-tabs/backend-panels.js',
+    '/scripts/sillybunny-backend-pages.js',
+]);
 const HELD_PAGES = [
     { id: 'settings.backend.presets', shell: 'left', tab: 'prompting' },
     { id: 'settings.backend.formatting', shell: 'left', tab: 'context' },

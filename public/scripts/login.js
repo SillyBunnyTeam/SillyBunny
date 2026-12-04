@@ -1,4 +1,8 @@
 import { initAccessibility } from './a11y.js';
+// SillyBunny: the art loads apart from the form, so a failed load or a throw in it cannot stop a login.
+import('./sillybunny-login-art.js')
+    .then(({ mountLoginArt }) => mountLoginArt(document.getElementById('loginArt')))
+    .catch(error => console.warn('The login art did not load.', error));
 
 /**
  * CRSF token for requests.

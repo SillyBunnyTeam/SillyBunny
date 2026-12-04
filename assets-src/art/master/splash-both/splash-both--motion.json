@@ -1,0 +1,101 @@
+{
+    "format": 1,
+    "kind": "splash-loop",
+    "recipe": "splash-both",
+    "base": "write-a",
+    "frames": {
+        "write-a": {
+            "file": "splash-both--write-a.png"
+        },
+        "write-b": {
+            "file": "splash-both--write-b.png"
+        },
+        "write-c": {
+            "file": "splash-both--write-c.png"
+        },
+        "lean-a": {
+            "file": "splash-both--lean-a.png"
+        },
+        "lean-b": {
+            "file": "splash-both--lean-b.png"
+        },
+        "sigh": {
+            "file": "splash-both--sigh.png"
+        },
+        "resume": {
+            "file": "splash-both--resume.png"
+        }
+    },
+    "timeline": {
+        "seconds": 4.8,
+        "keys": [
+            {
+                "at": 0,
+                "frame": "write-a"
+            },
+            {
+                "at": 0.5,
+                "frame": "write-b"
+            },
+            {
+                "at": 0.9,
+                "frame": "write-c"
+            },
+            {
+                "at": 1.3,
+                "frame": "lean-a"
+            },
+            {
+                "at": 1.7,
+                "frame": "lean-b"
+            },
+            {
+                "at": 2.1,
+                "frame": "lean-a"
+            },
+            {
+                "at": 2.5,
+                "frame": "lean-b"
+            },
+            {
+                "at": 2.9,
+                "frame": "sigh"
+            },
+            {
+                "at": 4.1,
+                "frame": "resume"
+            }
+        ],
+        "effects": [
+            {
+                "kind": "puff",
+                "frames": [
+                    "sigh"
+                ],
+                "x": 203,
+                "y": 160
+            }
+        ]
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 4000,
+            "max": 5000
+        },
+        "never": []
+    }
+}

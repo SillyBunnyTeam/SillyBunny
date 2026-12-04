@@ -6,6 +6,7 @@ import { cardOnGrid, differences, embedCard, loadAppCardParser } from '../lib/ca
 import { rgbOf } from '../lib/card-entry.js';
 import { decode, encode, encoderVersions } from '../lib/codec.js';
 import { runBump, runCheck, runDerive, runNotice, runProve } from '../lib/commands.js';
+import { isDerived } from '../lib/derive.js';
 import { MASTER_ROOT, mastersOf, outputsOf, picturesOf, readManifest, validateManifest } from '../lib/manifest.js';
 import { samePixels, sha256, upscaleNearest } from '../lib/raster.js';
 import { REISEN_CARD, copyWithDerivedCard } from '../test-support/card-copy.js';
@@ -204,6 +205,7 @@ test('a crop that cuts the figure wrongly, a translucent master, and a card file
 
 test('check, derive, prove, notice and bump take a card entry in place of a pinned card, and the card keeps the text it shipped with but its version', async (t) => {
     const root = await copyWithDerivedCard(t);
+    const version = JSON.parse(readFileSync(join(root, 'default/content/sillybunny-managed.json'), 'utf8')).items.find(({ filename }) => filename === 'default_AssistantReisen.png').version;
     const { read } = await loadAppCardParser();
     const shippedText = JSON.parse(read(readFileSync(join(root, REISEN_CARD))));
 
@@ -217,12 +219,12 @@ test('check, derive, prove, notice and bump take a card entry in place of a pinn
     assert.ok(!notice.includes('| card-reisen | 1 |'), 'and the card is no longer a shipped file without a master');
     const bumped = await runBump({ root, write: true, today: '2026-11-18' });
     assert.deepEqual([codes(bumped), bumped.result.bumps], [[], []], 'a card has no cache key');
-    assert.deepEqual(bumped.result.managed, [{ asset: 'card-reisen', item: 'default_AssistantReisen.png', type: 'character', from: 1, to: 2 }]);
-    assert.deepEqual(differences(shippedText, JSON.parse(read(readFileSync(join(root, REISEN_CARD))))), [{ path: 'data.character_version', expected: '1.0', actual: '2.0' }]);
+    assert.deepEqual(bumped.result.managed, [{ asset: 'card-reisen', item: 'default_AssistantReisen.png', type: 'character', from: version, to: version + 1 }]);
+    assert.deepEqual(differences(shippedText, JSON.parse(read(readFileSync(join(root, REISEN_CARD))))), [{ path: 'data.character_version', expected: `${version}.0`, actual: `${version + 1}.0` }]);
 
     const checked = await runCheck({ root });
     assert.deepEqual(codes(checked), []);
-    assert.deepEqual([checked.result.summary.derived, checked.result.summary.pinned], [38, 3]);
+    assert.deepEqual([checked.result.summary.derived, checked.result.summary.pinned], [Object.values(readManifest(root).manifest.assets).filter(isDerived).length, 3], 'the card, the other card and the packs are the three pins');
     assert.equal((await runProve({ root, only: ['card-reisen'] })).exitCode, 0);
     assert.deepEqual((await runDerive({ root, write: true })).result.written, [], 'a second derive changes nothing');
 });

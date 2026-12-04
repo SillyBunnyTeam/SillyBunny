@@ -328,6 +328,29 @@ maybe_seed_release_assets() {
         [[ "$no_assets_tag" != "$release_tag" ]] || return 0
     fi
 
+    # seed-release-assets.js writes this file when gh could not verify: the tag, then describeGhState() of that moment
+    # (the path, size and mtime in seconds of the first gh on the PATH, or "missing"). self-update.js builds the same text.
+    local no_gh_stamp="$REPO_DIR/dist/.release-assets-no-gh"
+    if [[ -f "$no_gh_stamp" ]]; then
+        local no_gh_tag="" no_gh_state="" gh_path="" gh_stat="" current_gh_state="missing"
+        {
+            IFS= read -r no_gh_tag || true
+            IFS= read -r no_gh_state || true
+        } < "$no_gh_stamp"
+        no_gh_tag="${no_gh_tag%$'\r'}"
+        no_gh_state="${no_gh_state%$'\r'}"
+        if [[ "$no_gh_tag" == "$release_tag" ]]; then
+            gh_path="$(type -P gh 2>/dev/null || true)"
+            if [[ -n "$gh_path" ]]; then
+                gh_stat="$(stat -L -c '%s|%Y' "$gh_path" 2>/dev/null || stat -L -f '%z|%m' "$gh_path" 2>/dev/null || true)"
+                if [[ -n "$gh_stat" ]]; then
+                    current_gh_state="$gh_path|$gh_stat"
+                fi
+            fi
+            [[ "$no_gh_state" != "$current_gh_state" ]] || return 0
+        fi
+    fi
+
     "$runtime_bin" "$seed_script" --optional --repo "$REPO_DIR" --tag "$release_tag" || true
 }
 

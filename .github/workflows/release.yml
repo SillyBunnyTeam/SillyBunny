@@ -41,8 +41,9 @@ jobs:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -131,6 +132,66 @@ jobs:
             exit 1
           fi
 
+  build-assets:
+    # Keep npm ci and bundler execution in a contents:read job so build dependencies never receive release or attestation tokens.
+    name: 📦 Build release assets
+    needs: decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      has-tarballs: ${{ steps.build.outputs.has-tarballs }}
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build release tarballs
+        id: build
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/built-tarballs"
+          mkdir -p "$out"
+          # Prebuilt lib.js is an optional startup optimization, so a failure must not block emergency hotfix tags.
+          if npm run build:lib -- --verify --tarball "$RUNNER_TEMP/sillybunny-prebuilt-lib.tar.gz"; then
+            cp "$RUNNER_TEMP/sillybunny-prebuilt-lib.tar.gz" "$out/sillybunny-prebuilt-lib.tar.gz"
+          else
+            rc=$?
+            rm -f "$RUNNER_TEMP/sillybunny-prebuilt-lib.tar.gz"
+            rm -rf dist/lib
+            echo "::warning title=Prebuilt lib.js skipped::npm run build:lib failed with exit code ${rc}; continuing without sillybunny-prebuilt-lib.tar.gz."
+          fi
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --require-terser --tarball "$out/sillybunny-frontend-assets.tar.gz"
+          if [ -n "$(ls -A "$out")" ]; then
+            echo "has-tarballs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-tarballs=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Upload built tarballs
+        if: steps.build.outputs.has-tarballs == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: ${{ steps.build.outputs.dir }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   # The whole recipe is android/release/build-release-apks.sh, under android/ where inputsHash covers it; this
   # job passes only the channel and the output directory. No signing secrets reach it.
   android-build:
@@ -146,6 +207,7 @@ jobs:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -241,6 +303,7 @@ jobs:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -346,6 +409,7 @@ jobs:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -402,12 +466,13 @@ jobs:
     name: 🏷️ Create draft release
     needs:
       - decide
+      - build-assets
       - android-build
       - android-smoke
       - android-sign
       - android-reattach
     # Runs after skipped Android jobs too; the first step fails unless they match the decision.
-    if: ${{ !cancelled() && needs.decide.result == 'success' }}
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.build-assets.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Serialize drafting across concurrent release tags so the re-decision and draft creation cannot race.
@@ -446,7 +511,7 @@ jobs:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -534,13 +599,12 @@ jobs:
             fi
           fi
 
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Build and verify prebuilt frontend library bundle
-        run: |
-          set -euo pipefail
-          npm run build:lib -- --verify --tarball "$RUNNER_TEMP/sillybunny-prebuilt-lib.tar.gz"
+      - name: Download built tarballs
+        if: needs.build-assets.outputs.has-tarballs == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: ${{ runner.temp }}/built-tarballs
 
       - name: Collect release assets
         id: assets
@@ -548,9 +612,26 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/release-assets"
           mkdir -p "$out"
-          cp "$RUNNER_TEMP/sillybunny-prebuilt-lib.tar.gz" "$out/sillybunny-prebuilt-lib.tar.gz"
-          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run build:frontend -- --tarball "$out/sillybunny-frontend-assets.tar.gz"
-          # Bootstrap installers ship once scripts/bootstrap/ exists (Phase 4).
+          # Accept only the two expected regular tarballs from build-assets so compromised build code cannot inject or overwrite bootstrap installers.
+          if [ -d "$RUNNER_TEMP/built-tarballs" ]; then
+            while IFS= read -r -d '' entry; do
+              name=${entry##*/}
+              if [ -L "$entry" ] || [ ! -f "$entry" ]; then
+                echo "Unexpected non-file entry in release-tarballs artifact: $name" >&2
+                exit 1
+              fi
+              case "$name" in
+                sillybunny-prebuilt-lib.tar.gz | sillybunny-frontend-assets.tar.gz)
+                  cp "$entry" "$out/$name"
+                  ;;
+                *)
+                  echo "Unexpected file in release-tarballs artifact: $name" >&2
+                  exit 1
+                  ;;
+              esac
+            done < <(find "$RUNNER_TEMP/built-tarballs" -mindepth 1 -maxdepth 1 -print0)
+          fi
+          # Source bootstrap installers directly from the tagged checkout so the unprivileged build job cannot alter them.
           if [ -d scripts/bootstrap ]; then
             find scripts/bootstrap -maxdepth 1 -type f \( -name '*.sh' -o -name '*.ps1' -o -name '*.cmd' \) -exec cp {} "$out/" \;
           fi
@@ -576,10 +657,24 @@ jobs:
           echo "dir=$out" >> "$GITHUB_OUTPUT"
 
       - name: Attest release assets
+        id: attest
         if: steps.assets.outputs.has-assets == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ steps.assets.outputs.dir }}/*
+
+      - name: Stage attestation bundle
+        if: steps.assets.outputs.has-assets == 'true'
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          ASSET_DIR: ${{ steps.assets.outputs.dir }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BUNDLE_PATH" ] || [ ! -s "$BUNDLE_PATH" ]; then
+            echo "Attestation bundle was not produced." >&2
+            exit 1
+          fi
+          cp "$BUNDLE_PATH" "$ASSET_DIR/release-attestations.jsonl"
 
       - name: Create draft release
         id: release

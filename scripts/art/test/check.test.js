@@ -21,6 +21,8 @@ test('the art of the checkout passes every check that needs no encoding, and eve
 test('a figure whose rings measure other widths than the manifest gives is a warning, which leaves the exit code alone', async (t) => {
     const root = copyOfArt(t, { pinned: true });
     const { manifest } = readManifest(root);
+    // The shipped figures are fitted down, and the rings of a fitted figure are drawn again as the manifest gives them, so the master is read as it is, at ratio 1.
+    manifest.assets['about-tewi'].ratio = '1';
     manifest.assets['about-tewi'].rings = { rim: 3, band: 2 };
     writeFixtureManifest(root, manifest);
 

@@ -2,8 +2,8 @@
     "scene": "hero-duo-night",
     "grid": {
         "cell": 2.752688172043011,
-        "width": 361,
-        "height": 362
+        "width": 342,
+        "height": 384
     },
     "rhythm": {
         "cycleSeconds": 3.5,
@@ -20,9 +20,9 @@
             "z": 3,
             "left": 2,
             "top": 2,
-            "width": 203,
-            "height": 358,
-            "waist": 196,
+            "width": 160,
+            "height": 380,
+            "waist": 209,
             "images": {
                 "c": {
                     "base": "hero-duo-night--reisen--breath-c@native.webp",
@@ -39,11 +39,11 @@
         {
             "id": "tewi",
             "z": 3,
-            "left": 183,
-            "top": 61,
-            "width": 136,
-            "height": 299,
-            "waist": 164,
+            "left": 167,
+            "top": 85,
+            "width": 130,
+            "height": 297,
+            "waist": 163,
             "images": {
                 "c": {
                     "base": "hero-duo-night--tewi--breath-c@native.webp"

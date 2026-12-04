@@ -45,6 +45,18 @@ describe('the pixel art table', () => {
         }
     });
 
+    test('a picture that can be the shorter figure of a banner has a chin row inside its own rows, and no other picture has one', () => {
+        const withChin = listPixelArtIds().filter(id => getPixelArt(id).chin !== undefined);
+
+        expect(withChin).toEqual(['about-tewi']);
+        const { chin, height } = getPixelArt('about-tewi');
+        // Her skin ends at row 70 and the outline of her chin takes rows 71 to 73, so the line under it is row 74.
+        expect(chin).toBe(74);
+        expect(Number.isInteger(chin) && chin > 0 && chin < height).toBe(true);
+        // The chin is in the top quarter of the figure.
+        expect(chin / height).toBeLessThan(0.25);
+    });
+
     test('asking for art that is not in the table fails with its name', () => {
         expect(() => getPixelArt('not-art')).toThrow('not-art');
     });

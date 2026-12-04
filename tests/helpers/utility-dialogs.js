@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
+import { assetRouteRegex, readRawPublicAsset } from './frontend-asset-url.js';
 import { bootMiscDialogs, MISC_VIEWPORTS } from './misc-dialogs.js';
-import { fetchBodyOrSkip } from './route-fetch.js';
 
 export const UTILITY_VIEWPORTS = MISC_VIEWPORTS;
 export const UTILITY_SURFACES = ['recent', 'persona', 'secret', 'regex', 'quick-reply', 'image', 'web', 'mediawiki', 'fandom', 'youtube', 'icons'];
@@ -13,12 +13,12 @@ function payload(request) {
 export async function bootUtilityDialogs(page, viewport, bootOptions = {}) {
     const state = { secrets: [], scrapes: [], replies: [], avatars: [] };
     // Internal entry points are exposed only in the test response, never the shipped module.
-    for (const [path, name] of [['welcome-screen.js', 'openRecentChatsSettingsPopup'], ['extensions/stable-diffusion/index.js', 'refinePrompt']]) {
-        await page.route(`**/scripts/${path}*`, async route => {
-            const fetched = await fetchBodyOrSkip(route, response => response.text());
-            if (!fetched) return;
-            return route.fulfill({ response: fetched.response, body: `${fetched.body}\nexport { ${name} as utilityTestOpen };\n` });
-        });
+    for (const [assetPath, name] of [['/scripts/welcome-screen.js', 'openRecentChatsSettingsPopup'], ['/scripts/extensions/stable-diffusion/index.js', 'refinePrompt']]) {
+        const source = `${readRawPublicAsset(assetPath)}\nexport { ${name} as utilityTestOpen };\n`;
+        await page.route(assetRouteRegex(assetPath), route => route.fulfill({
+            contentType: 'application/javascript; charset=utf-8',
+            body: source,
+        }));
     }
     await page.context().route(/\/api\/(?:secrets\/(?:write|delete|rotate|rename)|search\/(?:visit|transcript)|plugins\/fandom\/scrape[^/]*|sd\/[^/]+|quick-replies\/(?:save|delete)|avatars\/(?:upload|delete))$/, route => route.fulfill({ status: 400, body: 'Blocked by utility dialog test' }));
     await page.route('**/api/secrets/read', route => route.fulfill({ json: {} }));
