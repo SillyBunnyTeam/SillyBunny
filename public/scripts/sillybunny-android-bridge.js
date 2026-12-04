@@ -7,9 +7,14 @@
  * document-start `shell-bridge.js` installs `globalThis[Symbol.for('sillybunny.androidHost')]`),
  * reports overlay presence to native `BackHandler` without polling and handles incoming Back
  * dispatches so one swipe closes one surface and lets Android Predictive Back exit when idle.
+ *
+ * On a touch device with no native host (a mobile browser), `sillybunny-browser-back.js` is the
+ * host: it implements only `reportBackState` and `onBack`, so the same observers and listeners
+ * drive a CloseWatcher or a history sentinel.
  */
 
 import { setHostKeyboardInset } from './viewport-coordinator.js';
+import { avoidsAutoTextFocus, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
 
 export const ANDROID_HOST_SYMBOL = Symbol.for('sillybunny.androidHost');
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
@@ -30,13 +35,27 @@ const POPUP_LAYER_SELECTOR = [
 
 const FLOATING_DRAWER_SELECTOR = '#top-settings-holder .drawer-content.openDrawer:not(.fillLeft):not(.fillRight)';
 
+// A `.draggable` is a window that the user opened on top of the page (zoomed avatar, gallery, image, summary and
+// group member popouts). Pinned panels (Author's Note, CFG, World Info) never carry the class. The Quick Reply
+// popout stays out because its open state is a saved layout choice, so Back must not undo it.
+const FLOATING_WINDOW_SELECTOR = 'body > .draggable:not(.qr--popout), #movingDivs > .draggable:not(.qr--popout)';
+const FLOATING_WINDOW_CLOSE_SELECTOR = '.dragClose, #groupMemberListPopoutClose';
+
+// Drawer classes that decide whether FLOATING_DRAWER_SELECTOR matches.
+const DRAWER_BACK_STATE_CLASSES = ['openDrawer', 'fillLeft', 'fillRight'];
+
+// A key in a text field can only open or close a surface through these keys, or with a modifier held
+// (Ctrl+F opens search from inside a field). Any other key is typing.
+const COMMAND_KEYS = new Set(['Escape', 'Enter', 'Tab', 'ArrowUp']);
+
 /**
  * Checks whether an element is currently visible and interactive (not hidden, inert, or opacity 0).
  * @param {Element|null|undefined} element
- * @param {{ requireRects?: boolean }} [options]
+ * @param {{ requireRects?: boolean, allowTransparent?: boolean }} [options] `allowTransparent` accepts opacity 0,
+ * for windows that fade in from it.
  * @returns {boolean}
  */
-export function isVisibleSurface(element, { requireRects = true } = {}) {
+export function isVisibleSurface(element, { requireRects = true, allowTransparent = false } = {}) {
     if (!element || !element.isConnected) {
         return false;
     }
@@ -46,7 +65,7 @@ export function isVisibleSurface(element, { requireRects = true } = {}) {
     const view = element.ownerDocument?.defaultView ?? globalThis;
     if (typeof view?.getComputedStyle === 'function') {
         const style = view.getComputedStyle(element);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        if (style.display === 'none' || style.visibility === 'hidden' || (!allowTransparent && style.opacity === '0')) {
             return false;
         }
     }
@@ -82,6 +101,34 @@ function getTopmostPopupLayer(scope, visibilityOptions) {
     const layers = [...scope.querySelectorAll(POPUP_LAYER_SELECTOR)]
         .filter(layer => isVisibleSurface(layer, visibilityOptions));
     return layers.at(-1) ?? null;
+}
+
+// Floating windows sit under some pages (the zoomed avatar has a lower z-index than the shell), so a window
+// counts only while its visible part answers a hit test. A covered window gives way to the page above it.
+function isUnobscured(element, doc) {
+    if (typeof doc.elementFromPoint !== 'function' || typeof element.getBoundingClientRect !== 'function') {
+        return true;
+    }
+    const rect = element.getBoundingClientRect();
+    const view = doc.defaultView ?? globalThis;
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, Number.isFinite(view?.innerWidth) ? view.innerWidth - 1 : rect.right);
+    const bottom = Math.min(rect.bottom, Number.isFinite(view?.innerHeight) ? view.innerHeight - 1 : rect.bottom);
+    if (right < left || bottom < top) {
+        return false;
+    }
+    const hit = doc.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    return !hit || element.contains(hit);
+}
+
+function getTopmostFloatingWindow(doc, visibilityOptions) {
+    const options = { ...visibilityOptions, allowTransparent: true };
+    const windows = [...doc.querySelectorAll(FLOATING_WINDOW_SELECTOR)]
+        .filter(candidate => isVisibleSurface(candidate, options)
+            && candidate.querySelector?.(FLOATING_WINDOW_CLOSE_SELECTOR)
+            && isUnobscured(candidate, doc));
+    return windows.at(-1) ?? null;
 }
 
 function getOpenSettingsPage(doc, visibilityOptions) {
@@ -154,6 +201,23 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                     topDialog.close();
                 }
                 return true;
+            },
+        };
+    }
+
+    // 2b. Floating windows that the user opened on top of the page.
+    const floatingWindow = getTopmostFloatingWindow(doc, visibilityOptions);
+    if (floatingWindow) {
+        return {
+            kind: 'floating-window',
+            element: floatingWindow,
+            dismiss() {
+                const closeControl = floatingWindow.querySelector(FLOATING_WINDOW_CLOSE_SELECTOR);
+                if (closeControl && typeof closeControl.click === 'function') {
+                    closeControl.click();
+                    return true;
+                }
+                return dispatchEscape(doc, doc);
             },
         };
     }
@@ -611,10 +675,31 @@ export async function handleIncomingAndroidShare(payload, {
 
 let bridgeController = null;
 
+function keydownCanChangeBackState(event) {
+    if (!isTextEntryElement(event.target)) {
+        return true;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+        return true;
+    }
+    const { key } = event;
+    return typeof key !== 'string' || COMMAND_KEYS.has(key) || /^F\d{1,2}$/.test(key);
+}
+
+function drawerBackClassesChanged(record) {
+    const drawer = record.target;
+    if (!drawer?.classList?.contains('drawer-content')) {
+        return false;
+    }
+    const before = new Set(String(record.oldValue ?? '').split(/\s+/));
+    return DRAWER_BACK_STATE_CLASSES.some(name => before.has(name) !== drawer.classList.contains(name));
+}
+
 /**
  * Initializes `window.SillyBunnyShell` and, when running inside the SillyBunny Android WebView,
  * binds the origin-pinned `sillybunny.androidHost` bridge for Back gestures, host IME insets,
- * theme bar sync, native haptics, and validated `ACTION_SEND` share payloads.
+ * theme bar sync, native haptics, and validated `ACTION_SEND` share payloads. On a touch device
+ * with no native host, the same Back wiring serves the browser mechanism of `sillybunny-browser-back.js`.
  * Safe to call repeatedly; returns a teardown function for tests.
  * @param {object} [options]
  * @param {Window|typeof globalThis} [options.win=globalThis.window ?? globalThis]
@@ -643,6 +728,8 @@ export function initAndroidHostBridge({
     }
 
     const activeHost = host !== undefined ? host : (win?.[ANDROID_HOST_SYMBOL] ?? globalThis[ANDROID_HOST_SYMBOL] ?? null);
+    // The native host or the browser host: the one object that receives `reportBackState` and `onBack`.
+    let backHost = activeHost;
     let syncFrame = 0;
     let disposed = false;
     let lastInlineThemeColor = null;
@@ -676,8 +763,8 @@ export function initAndroidHostBridge({
             return false;
         }
         const canDismiss = hasBackTarget(doc, visibilityOptions);
-        if (activeHost && typeof activeHost.reportBackState === 'function') {
-            activeHost.reportBackState(canDismiss);
+        if (backHost && typeof backHost.reportBackState === 'function') {
+            backHost.reportBackState(canDismiss);
         }
         return canDismiss;
     };
@@ -695,6 +782,16 @@ export function initAndroidHostBridge({
         } else {
             syncBackState();
         }
+    };
+
+    // A Back pressed in the frame in which a layer opens must already see it, so a sync that the
+    // page asks for explicitly runs now and again on the next frame (animated closers).
+    const syncNowAndNextFrame = () => {
+        if (disposed) {
+            return;
+        }
+        syncBackState();
+        scheduleSync();
     };
 
     const shellApi = {
@@ -720,16 +817,92 @@ export function initAndroidHostBridge({
     /** @type {Array<() => void>} */
     const cleanups = [];
 
-    if (activeHost) {
-        if (typeof activeHost.onBack === 'function') {
-            cleanups.push(activeHost.onBack(() => {
-                const handled = handleBackGesture(doc, visibilityOptions);
-                // Re-sync both immediately (for synchronous closers) and on next frame (for animated closers).
-                syncBackState();
-                scheduleSync();
-                return handled;
-            }));
+    const bindBackHandler = host => {
+        if (typeof host.onBack !== 'function') {
+            return;
         }
+        cleanups.push(host.onBack(() => {
+            const handled = handleBackGesture(doc, visibilityOptions);
+            // Re-sync both immediately (for synchronous closers) and on next frame (for animated closers).
+            syncBackState();
+            scheduleSync();
+            return handled;
+        }));
+    };
+
+    // Everything that can change `hasBackTarget()` and tells the page to sync; the host decides what to do with the answer.
+    const bindBackStateSources = () => {
+        if (doc && typeof win?.MutationObserver === 'function') {
+            const Observer = win.MutationObserver;
+            const observers = [];
+            const observe = (target, config) => {
+                if (!target) return;
+                const observer = new Observer(scheduleSync);
+                observer.observe(target, config);
+                observers.push(observer);
+            };
+
+            // Shallow childList on body catches dialogs, sheets, popovers, and side panels without seeing #chat token streams.
+            observe(doc.body, { childList: true });
+            // Gallery, summary and group member windows are children of #movingDivs, not of body.
+            observe(doc.getElementById('movingDivs'), { childList: true });
+            observe(doc.documentElement, { attributes: true, attributeFilter: ['data-sb-settings-open', 'class'] });
+            observe(doc.getElementById('sb-settings-page'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+            observe(doc.getElementById('sb-universal-search'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+            observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+            observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
+            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
+
+            // Every class change inside a drawer reaches this observer, so its callback keeps out the ones that
+            // leave the drawer's open state alone before they cost a scan.
+            const drawerHolder = doc.getElementById('top-settings-holder');
+            if (drawerHolder) {
+                const drawerObserver = new Observer(records => {
+                    if (records.some(drawerBackClassesChanged)) {
+                        scheduleSync();
+                    }
+                });
+                drawerObserver.observe(drawerHolder, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+                observers.push(drawerObserver);
+            }
+
+            cleanups.push(() => {
+                for (const observer of observers) {
+                    observer.disconnect();
+                }
+            });
+        }
+
+        if (doc && typeof doc.addEventListener === 'function') {
+            const passive = { passive: true };
+            const capturePassive = { capture: true, passive: true };
+            const listeners = [
+                ['click', scheduleSync, passive],
+                ['keydown', event => {
+                    if (keydownCanChangeBackState(event)) {
+                        scheduleSync();
+                    }
+                }, passive],
+                ['close', scheduleSync, capturePassive],
+                ['cancel', scheduleSync, capturePassive],
+                ['sb-menu-layer-closed', scheduleSync, passive],
+                [BACK_STATE_DIRTY_EVENT, syncNowAndNextFrame, passive],
+            ];
+            for (const [type, handler, opts] of listeners) {
+                doc.addEventListener(type, handler, opts);
+            }
+            cleanups.push(() => {
+                for (const [type, handler, opts] of listeners) {
+                    doc.removeEventListener(type, handler, opts);
+                }
+            });
+        }
+
+        syncBackState();
+    };
+
+    if (activeHost) {
+        bindBackHandler(activeHost);
 
         if (typeof activeHost.onKeyboardInset === 'function' && typeof onKeyboardInset === 'function') {
             if (typeof activeHost.getKeyboardInset === 'function') {
@@ -761,65 +934,35 @@ export function initAndroidHostBridge({
             }));
         }
 
-        if (doc && typeof win?.MutationObserver === 'function') {
-            const Observer = win.MutationObserver;
-            const observers = [];
-            const observe = (target, config) => {
-                if (!target) return;
-                const observer = new Observer(scheduleSync);
-                observer.observe(target, config);
-                observers.push(observer);
-            };
+        bindBackStateSources();
 
-            // Shallow childList on body catches dialogs, sheets, popovers, and side panels without seeing #chat token streams.
-            observe(doc.body, { childList: true });
-            observe(doc.documentElement, { attributes: true, attributeFilter: ['data-sb-settings-open', 'class'] });
-            observe(doc.getElementById('sb-settings-page'), { attributes: true, attributeFilter: ['hidden', 'class'] });
-            observe(doc.getElementById('sb-universal-search'), { attributes: true, attributeFilter: ['hidden', 'class'] });
-            observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
-            observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
-            observe(doc.getElementById('top-settings-holder'), { attributes: true, attributeFilter: ['class'], subtree: true });
-            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
-
-            if (doc.documentElement) {
-                // Dedicated lightweight observer for --SmartThemeBlurTintColor updates (fast-paths past --sb-keyboard-inset frames).
-                const themeObserver = new Observer(() => {
-                    syncThemeBar(false);
-                });
-                themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] });
-                observers.push(themeObserver);
-            }
-
-            cleanups.push(() => {
-                for (const observer of observers) {
-                    observer.disconnect();
-                }
+        if (doc?.documentElement && typeof win?.MutationObserver === 'function') {
+            // Dedicated lightweight observer for --SmartThemeBlurTintColor updates (fast-paths past --sb-keyboard-inset frames).
+            const themeObserver = new win.MutationObserver(() => {
+                syncThemeBar(false);
             });
+            themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] });
+            cleanups.push(() => themeObserver.disconnect());
         }
 
-        if (doc && typeof doc.addEventListener === 'function') {
-            const passive = { passive: true };
-            const capturePassive = { capture: true, passive: true };
-            const listeners = [
-                ['click', scheduleSync, passive],
-                ['keydown', scheduleSync, passive],
-                ['close', scheduleSync, capturePassive],
-                ['cancel', scheduleSync, capturePassive],
-                ['sb-menu-layer-closed', scheduleSync, passive],
-                [BACK_STATE_DIRTY_EVENT, scheduleSync, passive],
-            ];
-            for (const [type, handler, opts] of listeners) {
-                doc.addEventListener(type, handler, opts);
-            }
-            cleanups.push(() => {
-                for (const [type, handler, opts] of listeners) {
-                    doc.removeEventListener(type, handler, opts);
-                }
-            });
-        }
-
-        syncBackState();
         syncThemeBar(true);
+    } else if (doc && win && avoidsAutoTextFocus(win)) {
+        // Loaded on demand so that a desktop start does not fetch it.
+        import('./sillybunny-browser-back.js').then(({ createBrowserBackHost }) => {
+            if (disposed) {
+                return;
+            }
+            const browserHost = createBrowserBackHost({ win, doc, requestSync: syncNowAndNextFrame });
+            if (!browserHost) {
+                return;
+            }
+            backHost = browserHost;
+            cleanups.push(() => browserHost.dispose());
+            bindBackHandler(browserHost);
+            bindBackStateSources();
+        }).catch(error => {
+            console.warn('SillyBunny: Back handling for this browser could not start.', error);
+        });
     }
 
     const controller = {
