@@ -199,7 +199,7 @@ describe('the Folder Manager with a store of its own', () => {
         expect(store.calls).toContainEqual(['setFolderExpanded', 'conversations', folder.id, false]);
     });
 
-    test('deletes through the store after the alert, with a placeholder body that is marked in markup', async () => {
+    test('deletes through the store after the alert, with the body that says the conversations stay in the list', async () => {
         const folder = store.createFolder('conversations', 'Delete me');
         store.setFolder('conversations', ['conv_1'], folder.id);
         mount();
@@ -207,7 +207,8 @@ describe('the Folder Manager with a store of its own', () => {
         menuOptions.sections.flatMap(section => section.items).find(item => item.label === 'Delete').onSelect();
         const alert = document.querySelector('.sb-dialog-host[role="alertdialog"]');
 
-        expect(alert.querySelector('[data-sb-copy-placeholder="true"]').textContent).toBe('TODO(copy)');
+        expect(alert.querySelector('.sb-dialog__message').textContent).toBe('The conversations in this folder stay in your list. They are no longer in a folder.');
+        expect(alert.querySelector('[data-sb-copy-placeholder]')).toBeNull();
         alert.querySelector('[data-response="delete"]').click();
         await settle();
 
@@ -240,12 +241,12 @@ describe('the Folder Manager with a store of its own', () => {
         expect(manager.root.querySelectorAll('.sb-folder-manager__folder-row')).toHaveLength(1);
     });
 
-    test('uses the placeholder copy for the empty page, marked in markup', () => {
+    test('words the empty page for conversations', () => {
         mount();
 
         const description = manager.root.querySelector('.sb-status-page__description');
-        expect(description.textContent).toBe('TODO(copy)');
-        expect(description.getAttribute('data-sb-copy-placeholder')).toBe('true');
+        expect(description.textContent).toBe('Create a folder to sort conversations in the list.');
+        expect(description.hasAttribute('data-sb-copy-placeholder')).toBe(false);
     });
 
     test('the colour picker of a row writes the colour through the store', () => {

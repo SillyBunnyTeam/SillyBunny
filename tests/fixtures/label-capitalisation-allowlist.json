@@ -33,5 +33,11 @@
         "text": "The emoji list could not be loaded.",
         "role": "caption",
         "reason": "A status page description that the maintainer approved with a final period, like the other descriptions of status pages. The rule alone would give one sentence no period."
+    },
+    {
+        "file": "public/scripts/sillybunny-home/mount.js",
+        "text": "The recent chats could not be loaded.",
+        "role": "caption",
+        "reason": "A status page description that the maintainer approved with a final period, like the other descriptions of status pages. The rule alone would give one sentence no period."
     }
 ]
