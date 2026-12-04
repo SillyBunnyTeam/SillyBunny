@@ -801,6 +801,15 @@ body:not(.movingUI) .drawer-content.maximized {
     #sb-topbar-divider-search-mobile,
     #sb-topbar-divider-mode-mobile {
         display: inline-block;
+        margin-inline: 0;
+    }
+
+    /* On a phone the two groups keep the width of their buttons and the title takes what is left. At 390px the default label
+       needs 91px and the bar left it 78px; the track gaps and the divider margins add up to 16px of the difference. The title
+       has its own padding and a button's box is wider than its icon, so the seams stay clear without them. A bar that is
+       still too narrow for the label shortens it by its own ellipsis, or hides it when less than 60px of it would show. */
+    #sb-topbar-inner {
+        gap: 0;
     }
 }
 
@@ -4712,15 +4721,20 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     cursor: pointer;
 }
 
+/* The title and the value share the row by content: the value keeps the width of its text and the title column takes the
+   rest, down to its longest word. A fixed share cut a short value on a phone whenever the title was long. When the value
+   does not fit beside even that, the row wraps as any row does and the value takes a line under the title, where it is
+   cut with an ellipsis only if it is longer than the row. */
 .ds-select-row > .ds-row-text {
-    flex: 0 0 auto;
+    flex: 1 1 0;
     max-width: 60%;
 }
 
 .ds-select-row > .ds-row-suffix {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     justify-content: flex-end;
     gap: 4px;
+    margin-inline-start: auto;
 }
 
 /* The wrap rule counts every control of the suffix: with a menu button beside the select, the pair moves under the

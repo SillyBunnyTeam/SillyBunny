@@ -1,15 +1,21 @@
 import { expect, test } from '@playwright/test';
-import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
+import { openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
+import { resetConversations, seedConversation, alternatingMessages } from './helpers/conversation-seed.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 // Compact Mode on a phone shrinks rows and bars, and a bar that fixed its height cut the text that no longer fitted: the title of
 // a settings page went out through the top of the pane when its description wrapped to two or three lines. These tests measure
 // geometry on a touch context at 360 and 390px: the header of each settings page holds its title and description, a title that is
 // a short fixed label is not cut, the bar is no taller in Compact Mode than in the normal density, and its buttons keep the 44px floor.
+// The same contexts check that a select row shows a short value whole beside a long title, and that the top bar's default
+// title is not cut where the bar has room for it.
 // Run with: SILLYBUNNY_TEST_BASE_URL=http://127.0.0.1:<port> npx playwright test mobile-compact-density-clipping.e2e.js
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, isMobile: true, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
+
+/** The width from which the top bar has room for its default title "SillyBunny". */
+const LABEL_FITS_FROM = 390;
 
 const PAGES = [
     { shell: 'left', tab: 'connections', title: 'Connections' },
@@ -20,6 +26,12 @@ const PAGES = [
     { shell: 'right', tab: 'extensions', title: 'Extensions' },
     { shell: 'characters', tab: 'characters', title: 'Characters' },
     { shell: 'characters', tab: 'world-info', title: 'World Info' },
+];
+
+/** Select rows whose value is short but sat in a 40% share of the row, so a long title cut it on a phone: [shell, tab, [title, value][]]. */
+const SELECT_ROW_VALUES = [
+    ['right', 'interface', [['MovingUI Preset', 'Default'], ['Keyboard', 'Select with Tab or Enter']]],
+    ['right', 'messages', [['Enter to Send', 'Automatic (PC)'], ['Example Messages Behavior', 'Gradual push-out'], ['Char List Subheader', 'Character Version']]],
 ];
 
 /** Reads the settings page's header bar and what it holds; the density is switched on the root, as the setting does. */
@@ -132,5 +144,55 @@ for (const width of [360, 390]) {
                 expect(button.height).toBeGreaterThanOrEqual(43.5);
             }
         });
+
+        for (const compact of [false, true]) {
+            test(`${compact ? 'Compact' : 'normal'} density: a select row keeps the whole of a short value`, async ({ page }) => {
+                page.setDefaultTimeout(15_000);
+                await protectMaintainerServer(page);
+                await page.addInitScript(value => localStorage.setItem('sb-compact-mode', value), String(compact));
+                await openQuietChatForSmoke(page);
+                await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(compact));
+
+                for (const [shell, tab, rows] of SELECT_ROW_VALUES) {
+                    await page.evaluate(([s, t]) => window.SillyBunnyShell.openTab(s, t), [shell, tab]);
+                    for (const [title, value] of rows) {
+                        const row = page.locator('#sb-settings-page .ds-select-row').filter({ has: page.locator('.ds-row-label', { hasText: new RegExp(`^${title}$`) }) });
+                        await expect(row.locator('.ds-select-row__value'), `${title} at ${width}px`).toHaveText(value);
+                        const read = await row.locator('.ds-select-row__value').evaluate(element => ({
+                            overflowX: element.scrollWidth - element.clientWidth,
+                            rowOverflowX: element.closest('.ds-select-row').scrollWidth - element.closest('.ds-select-row').clientWidth,
+                        }));
+                        // A value that fits shows whole: no ellipsis, and nothing runs out of the row.
+                        expect(read.overflowX, `${title} = "${value}" is cut at ${width}px`).toBeLessThanOrEqual(0);
+                        expect(read.rowOverflowX, `${title} runs out of its row at ${width}px`).toBeLessThanOrEqual(0);
+                    }
+                }
+            });
+
+            // A narrower bar shortens the title or hides it by design (the bar hides it when less than 60px of it would show).
+            if (width >= LABEL_FITS_FROM) {
+                test(`${compact ? 'Compact' : 'normal'} density: the default title of the top bar is not cut`, async ({ page }) => {
+                    page.setDefaultTimeout(15_000);
+                    await protectMaintainerServer(page);
+                    await page.addInitScript(value => localStorage.setItem('sb-compact-mode', value), String(compact));
+                    await openQuietChatForSmoke(page, { selectCharacter: false });
+                    await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(compact));
+                    // The Conversation workspace is where the bar shows the default label: no character is open there.
+                    const avatar = await page.evaluate(() => window.SillyTavern.getContext().characters[0].avatar);
+                    await resetConversations(page);
+                    await seedConversation(page, { avatar, replace: true, chats: [{ messages: alternatingMessages(['Hello there, traveller.', 'Hi! How are you?']) }] });
+                    await page.evaluate(async openAvatar => {
+                        const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
+                        await openConversationWorkspaceForAvatar(openAvatar, { showToast: false });
+                    }, avatar);
+                    await expect(page.locator('#sb-topbar-title')).toHaveText('SillyBunny');
+
+                    await waitForAnimationFrames(page, 3);
+                    await expect(page.locator('#sb-topbar-title')).toBeVisible();
+                    const overflowX = await page.locator('#sb-topbar-title').evaluate(element => element.scrollWidth - element.clientWidth);
+                    expect(overflowX, `the title of the bar is cut at ${width}px`).toBeLessThanOrEqual(0);
+                });
+            }
+        }
     });
 }
