@@ -164,7 +164,7 @@ describe('syncPlacement when the trigger button has no layout boxes', () => {
         expect(openDialogMock).toHaveBeenCalledTimes(1);
         expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
 
-        // Simulate the underlying dialog page becoming hidden once the pushed sheet finishes sliding in.
+        // The page under a pushed page is hidden when the slide ends, so the button under the sheet has no boxes.
         mockClientRects = [];
         window.dispatchEvent(new Event('resize'));
         await settle();
@@ -172,7 +172,6 @@ describe('syncPlacement when the trigger button has no layout boxes', () => {
         expect(document.getElementById('sb-color-picker-menu')).not.toBeNull();
         expect(openDialogMock.mock.results[0].value.close).not.toHaveBeenCalled();
 
-        // Clean up active state for subsequent tests.
         picker.remove();
         await settle();
     });
