@@ -1308,8 +1308,7 @@
                 "sb_topic": [
                     "find-your-way-around",
                     "find-a-setting",
-                    "switch-chat-mode",
-                    "use-sillybunny-on-a-phone"
+                    "switch-chat-mode"
                 ]
             }
         },
@@ -1679,8 +1678,7 @@
                     "install-an-extension",
                     "import-from-sillytavern",
                     "find-your-way-around",
-                    "arrange-the-interface",
-                    "slash-commands-stscript-and-macros"
+                    "arrange-the-interface"
                 ]
             }
         },
@@ -1779,7 +1777,6 @@
             "extensions": {
                 "sb_topic": [
                     "find-your-way-around",
-                    "use-sillybunny-on-a-phone",
                     "arrange-the-interface"
                 ]
             }
@@ -4800,6 +4797,112 @@
             "extensions": {
                 "sb_topic": [
                     "turn-on-an-agent"
+                ]
+            }
+        },
+        "94": {
+            "uid": 94,
+            "key": [
+                "on a phone",
+                "on my phone",
+                "phone layout",
+                "mobile layout",
+                "use on mobile",
+                "mobile settings",
+                "small screen",
+                "narrow screen",
+                "bottom chat bar",
+                "chat actions sheet",
+                "mobile button size",
+                "ios streaming stability",
+                "android streaming stability"
+            ],
+            "keysecondary": [],
+            "comment": "A94 Phone use",
+            "content": "SillyBunny uses its phone layout when the window is 768 px wide or narrower, so a narrow desktop window gets it too. Menus and pickers become bottom sheets in that layout, and dialogs and windows do under 450 px wide. The top bar shows icons only and has no Quick Access buttons (the Quick Access Shortcuts group is on the desktop settings page only). Settings pages show their tab list first: a tab opens its page with a Back button (\"Back to Settings Navigation\"), and \"Close Settings\" leaves. In Roleplay the bottom chat bar is one row of chips for the persona, the current chat and a tray of extension buttons; the chat chip opens the Chat Actions sheet, which holds the chat picker and every chat action. \"Show Bottom Chat Bar\" (Customize ▸ Interface ▸ Bottom Bar) turns the bar off. In Conversation the list is a screen of its own. Customize ▸ Interface has \"Mobile Button Size\" in its Mobile group, \"Compact Mode\" in General (less spacing and a shorter composer) and a Paper Texture group (\"Enable Paper Texture\", \"Texture Opacity\") that appears on phones only. Customize ▸ Messages has \"Gestures\" (swipe gestures on the last message trigger a swipe generation; mobile only) and two groups for long streamed replies: \"iOS Streaming Stability\" (iPhone and iPad WebKit) and \"Android Streaming Stability\" (an Android browser), whose switches lower the live update work, so turn them on if streaming stutters or freezes. Desktop-only settings are hidden on a phone: Icons Only Top Bar, Keep Characters Open, Limit Content Width, Desktop Button Size and MovingUI. A page that does not load on an iPhone or iPad is a different problem (the iOS loading failure entry).",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 786,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 94,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": true,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-sillybunny-on-a-phone"
+                ]
+            }
+        },
+        "95": {
+            "uid": 95,
+            "key": [
+                "slash commands",
+                "slash command",
+                "stscript",
+                "what are macros",
+                "macros list",
+                "autocomplete settings",
+                "parser flags",
+                "strict_escaping",
+                "replace_getvar",
+                "help slash",
+                "help macros",
+                "macro enhanced",
+                "lalib"
+            ],
+            "keysecondary": [],
+            "comment": "A95 Slash commands, STscript and macros",
+            "content": "Slash commands are typed in the message box of a Roleplay chat and start with a slash; a command runs instead of sending a message (for example /help). STscript is the scripting language behind them, which chains commands into scripts. Macros are text placeholders written in double curly braces that SillyBunny replaces in prompts, cards and messages. All three come from SillyTavern and keep its syntax, so its documentation for slash commands, STscript and macros applies. /help (alias /?) takes a topic: slash lists the commands, macros lists the macros, format shows the chat formatting help and hotkeys opens the Keyboard Shortcuts window; with no topic it shows the general help message. Settings are in Customize ▸ Interface: AutoComplete Settings has Visibility (Don't show, Input length > 1, Always show) for the suggestions of slash commands and macros, and STscript Settings (\"Set how STscript handles escaped characters and variable macros\") has the parser flags STRICT_ESCAPING and REPLACE_GETVAR. Bundled Extras lists Macro Enhanced (first-party, more macros) and LALib (third-party, more STscript commands), and the Quick Reply extension runs commands and scripts from buttons. The Conversation message box handles only /selfie, /remind, /schedule, /summarize and /ooc itself; any other text, including another command, is sent as an ordinary message.",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 700,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 95,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": true,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "slash-commands-stscript-and-macros"
                 ]
             }
         }
