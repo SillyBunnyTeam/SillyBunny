@@ -43,7 +43,10 @@ export async function bootMiscDialogs(page, viewport, { admin = false, configure
         settings.firstRun = false;
         applyWelcomeSettings(settings);
         settings.main_api = 'openai';
+        // Other specs share the server, so a value that one of them left there must not decide these. The emulated
+        // `prefers-reduced-motion: reduce` still turns reduced motion on.
         settings.power_user.font_scale = 1;
+        settings.power_user.reduced_motion = false;
         settings.power_user.sb_preset_autosave = false;
         settings.power_user.custom_css = '';
         settings.power_user.external_media_allowed_overrides = [];
