@@ -83,6 +83,9 @@ describe('release pipeline workflows', () => {
         expect(uploadStep.with?.name).toBe('release-tarballs');
         expect(uploadStep.with?.['if-no-files-found']).toBe('error');
         expect(uploadStep.with?.['compression-level']).toBe(0);
+        // The draft job downloads the tarballs after the signing approval, which can wait as long as the unsigned APKs are kept.
+        const unsignedApks = workflow.jobs['android-build'].steps.find(step => step.with?.name === 'android-unsigned-apks');
+        expect(uploadStep.with?.['retention-days']).toBe(unsignedApks.with['retention-days']);
 
         const draftRuns = draftRelease.steps.map(step => step.run || '').join('\n');
         expect(draftRuns).not.toContain('npm ci');
@@ -204,6 +207,20 @@ describe('release pipeline workflows', () => {
             expect(subdir.result.status).not.toBe(0);
             expect(subdir.result.stderr).toContain('Unexpected non-file entry in release-tarballs artifact: sillybunny-prebuilt-lib.tar.gz');
         });
+    });
+
+    test('release-checks makes the stable Android decision on every PR into release except a rollback', () => {
+        const job = parse(readWorkflow('release-checks.yml')).jobs['check-android-version'];
+        expect(job.if).toBe('${{ !startsWith(github.head_ref, \'rollback/\') }}');
+        expect(job.permissions).toBeUndefined();
+        expect(job.steps[0].with).toEqual({ 'ref': '${{ github.event.pull_request.head.sha }}', 'persist-credentials': false });
+        const step = job.steps.at(-1);
+        expect(step.env).toEqual({ GITHUB_TOKEN: '${{ github.token }}', HEAD_SHA: '${{ github.event.pull_request.head.sha }}' });
+        // The same flags as release.yml's decide, for a stable release, without the tag that does not exist yet.
+        expect(step.run).toContain('node android/release/release-decision.mjs --prerelease false --commit "$HEAD_SHA"');
+        expect(step.run).toContain('--github-repository "$GITHUB_REPOSITORY" --github-api-url "$GITHUB_API_URL" --skip-unpinned-runtime; then');
+        expect(step.run).not.toContain('--allow-unpinned-runtime');
+        expect(step.run).not.toContain('--exclude-tag');
     });
 
     test('prepare-release branches from staging into a release/v* branch that pr-metadata accepts', () => {

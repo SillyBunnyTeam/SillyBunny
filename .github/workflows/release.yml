@@ -190,7 +190,8 @@ jobs:
           path: ${{ steps.build.outputs.dir }}
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          # draft-release downloads this after the android-signing approval, which can wait as long as the unsigned APKs are kept.
+          retention-days: 30
 
   # The whole recipe is android/release/build-release-apks.sh, under android/ where inputsHash covers it; this
   # job passes only the channel and the output directory. No signing secrets reach it.
