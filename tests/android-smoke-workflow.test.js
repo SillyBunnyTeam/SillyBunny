@@ -651,7 +651,7 @@ describePosix('bootstrap-smoke.yml change detection', () => {
     test('runs the smoke for Android-relevant files only', () => {
         const cases = [
             [['README.md'], false],
-            [['docs/android-apk-plan.md'], false],
+            [['docs/lexicon.md'], false],
             [['tests/jest.config.json'], false],
             [['tests/frontend/chat.e2e.js'], false],
             [['src/endpoints/characters.js', 'public/index.html'], false],
