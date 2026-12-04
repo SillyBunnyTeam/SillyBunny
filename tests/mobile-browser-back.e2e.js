@@ -188,6 +188,39 @@ test.describe('history sentinel (no CloseWatcher)', () => {
         await expect.poll(() => page.url()).toBe('about:blank');
     });
 
+    test('a reload with a layer open starts the page once and leaves no sentinel', async ({ page, baseURL }) => {
+        await boot(page, baseURL, { closeWatcher: false });
+        await openSettingsByTap(page);
+        await expect.poll(() => sentinelOnTop(page)).toBe(true);
+
+        // A reload keeps the sentinel entry. The new page pops it with history.back(), which must stay inside the
+        // document: a second load here would mean the browser treats the entry below as another document.
+        await page.reload();
+        await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget));
+        await page.evaluate(() => {
+            window.__backTestMarker = 'alive';
+        });
+        await expect.poll(() => sentinelOnTop(page)).toBe(false);
+        await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- a second load would arrive after the first one settled
+        await page.waitForTimeout(1500);
+        expect(await markerSurvives(page)).toBe(true);
+
+        await openSettingsByTap(page);
+        await expect.poll(() => sentinelOnTop(page)).toBe(true);
+        // Settings opens with a page on top of its list, so it takes more than one Back.
+        const settingsPage = page.locator('#sb-settings-page');
+        let guard = 0;
+        while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+            await page.goBack();
+            expect(await markerSurvives(page)).toBe(true);
+            guard += 1;
+            await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await sentinelOnTop(page)).toBe(true);
+        }
+        await expect(settingsPage).toHaveAttribute('hidden', '');
+        await expect.poll(() => sentinelOnTop(page)).toBe(false);
+    });
+
     test('closing a layer with its own button leaves no sentinel behind', async ({ page, baseURL }) => {
         await boot(page, baseURL, { closeWatcher: false });
         await openSettingsByTap(page);
