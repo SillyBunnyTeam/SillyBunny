@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -35,6 +36,7 @@ import io.github.sillybunnyteam.sillybunny.settings.SettingsTags
 import io.github.sillybunnyteam.sillybunny.update.UpdateStore
 import io.github.sillybunnyteam.sillybunny.web.EventLog
 import io.github.sillybunnyteam.sillybunny.web.FakeWebShellPlatform
+import io.github.sillybunnyteam.sillybunny.web.HostHeaderColors
 import io.github.sillybunnyteam.sillybunny.web.HostThemeBar
 import io.github.sillybunnyteam.sillybunny.web.RecordingChooser
 import io.github.sillybunnyteam.sillybunny.web.RecordingDownloads
@@ -403,6 +405,44 @@ class HiddenTitleBarTest {
         assertEquals("the revealed bar lies under the status bar again", listOf(false, true), lightIcons())
         advance(REVEALED_BAR_TIMEOUT_MILLIS + 400)
         assertEquals(listOf(true, true), lightIcons())
+    }
+
+    @Test
+    fun theBarTakesTheWebHeaderColoursAndTheStatusBarIconsFollowThem() {
+        showWeb(titleBar = true)
+        setThemeBar(
+            HostThemeBar(
+                isDark = false,
+                backgroundArgb = 0xFFFAFAFA.toInt(),
+                header = HostHeaderColors(backgroundArgb = 0xFFFFFFFF.toInt(), foregroundArgb = 0xFF1E1E1E.toInt()),
+            ),
+        )
+        // The status bar icons read the bar's colour from the same place the bar paints it from.
+        assertEquals("a light bar under the status bar gets dark icons", listOf(true, true), lightIcons())
+        setThemeBar(
+            HostThemeBar(
+                isDark = true,
+                backgroundArgb = 0xFF1E1E1E.toInt(),
+                header = HostHeaderColors(backgroundArgb = 0xFF2E2E32.toInt(), foregroundArgb = 0xFFFFFFFF.toInt()),
+            ),
+        )
+        assertEquals(listOf(false, false), lightIcons())
+    }
+
+    @Test
+    fun theWebHeaderColoursGiveTheBarItsBackgroundTextAndLibadwaitaShade() {
+        val light = HostHeaderColors(backgroundArgb = 0xFFFFFFFF.toInt(), foregroundArgb = 0xFF1E1E1E.toInt()).toTitleBarColors()
+        assertEquals(TitleBarColors(Color.White, Color(0xFF1E1E1E), Color(0f, 0f, 6f / 255f, 0.12f)), light)
+        val dark = HostHeaderColors(backgroundArgb = 0xFF2E2E32.toInt(), foregroundArgb = 0xFFFFFFFF.toInt()).toTitleBarColors()
+        assertEquals(Color(0f, 0f, 6f / 255f, 0.36f), dark.shade)
+    }
+
+    private fun setThemeBar(themeBar: HostThemeBar) {
+        checkNotNull(scenario).onActivity { activity ->
+            val factory = WebShellHolder.factory { WebShell(activity.applicationContext, platform) }
+            ViewModelProvider(activity, factory)[WebShellHolder.KEY, WebShellHolder::class.java].shell().hostThemeBar = themeBar
+        }
+        compose.waitForIdle()
     }
 
     /** Whether the status bar and the navigation bar have dark icons for a light background. */

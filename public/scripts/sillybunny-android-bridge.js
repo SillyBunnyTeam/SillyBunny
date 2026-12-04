@@ -466,6 +466,19 @@ export function parseCssColorToRgb(raw) {
         const b = parseInt(expand.slice(4, 6), 16);
         return { r, g, b, hex: `#${expand.toLowerCase()}` };
     }
+    // Relative colours such as `rgb(from var(--x) r g b / 1)` compute to `color(srgb r g b)` with channels from 0 to 1.
+    const srgbMatch = /^color\(\s*srgb\s+([0-9]*\.?[0-9]+)\s+([0-9]*\.?[0-9]+)\s+([0-9]*\.?[0-9]+)(?:\s*\/\s*([0-9]*\.?[0-9]+%?))?\s*\)$/i.exec(trimmed);
+    if (srgbMatch) {
+        const alphaRaw = srgbMatch[4];
+        if (alphaRaw !== undefined) {
+            const alpha = alphaRaw.endsWith('%') ? parseFloat(alphaRaw) / 100 : parseFloat(alphaRaw);
+            if (!Number.isFinite(alpha) || alpha <= 0) {
+                return null;
+            }
+        }
+        const [r, g, b] = srgbMatch.slice(1, 4).map(value => Math.max(0, Math.min(255, Math.round(Number(value) * 255))));
+        return { r, g, b, hex: `#${[r, g, b].map(c => c.toString(16).padStart(2, '0')).join('')}` };
+    }
     const rgbMatch = /^rgba?\(\s*([0-9]+(?:\.[0-9]+)?)\s*[,\s]\s*([0-9]+(?:\.[0-9]+)?)\s*[,\s]\s*([0-9]+(?:\.[0-9]+)?)(?:\s*[,/]\s*([0-9]*\.?[0-9]+%?))?\s*\)$/i.exec(trimmed);
     if (!rgbMatch) {
         return null;
@@ -510,8 +523,31 @@ export function resolveThemeBarState(doc = document) {
         return null;
     }
     const luminance = (0.2126 * rgb.r) + (0.7152 * rgb.g) + (0.0722 * rgb.b);
-    return { dark: luminance < 128, color: rgb.hex };
+    const header = resolveHeaderBarColors(doc);
+    return header ? { dark: luminance < 128, color: rgb.hex, header } : { dark: luminance < 128, color: rgb.hex };
 }
+
+/**
+ * The colours of the web UI's header bar (`#top-bar`): its background and its text. The Android app paints its own
+ * title bar with them, so that bar reads as part of the page. Null when the bar or either colour is missing.
+ * @param {Document} doc
+ * @returns {{ color: string, foreground: string } | null}
+ */
+export function resolveHeaderBarColors(doc = document) {
+    const topBar = doc?.getElementById?.('top-bar');
+    const getStyle = doc?.defaultView?.getComputedStyle;
+    if (!topBar || typeof getStyle !== 'function') {
+        return null;
+    }
+    const style = getStyle(topBar);
+    const background = parseCssColorToRgb(style?.backgroundColor);
+    const foreground = parseCssColorToRgb(style?.color);
+    return background && foreground ? { color: background.hex, foreground: foreground.hex } : null;
+}
+
+// The theme properties that the bar colours derive from. The root's inline style also changes on every keyboard
+// frame, so the bar colours are read again only when one of these changes.
+const THEME_BAR_PROPERTIES = ['--SmartThemeBlurTintColor', '--SmartThemeChatTintColor', '--SmartThemeBodyColor'];
 
 const ALLOWED_SHARE_MIME_TYPES = new Set(['image/png', 'application/json']);
 const SHARE_PREVIEW_LIMIT = 200;
@@ -738,14 +774,15 @@ export function initAndroidHostBridge({
         if (disposed || !doc) {
             return null;
         }
-        const inlineRaw = doc.documentElement?.style?.getPropertyValue?.('--SmartThemeBlurTintColor')?.trim() ?? '';
+        const rootStyle = doc.documentElement?.style;
+        const inlineRaw = THEME_BAR_PROPERTIES.map(name => rootStyle?.getPropertyValue?.(name)?.trim() ?? '').join('|');
         if (!force && lastInlineThemeColor !== null && inlineRaw === lastInlineThemeColor) {
             return null;
         }
         lastInlineThemeColor = inlineRaw;
         const state = resolveThemeBarState(doc);
         if (state && activeHost && typeof activeHost.reportThemeBar === 'function') {
-            activeHost.reportThemeBar(state.dark, state.color);
+            activeHost.reportThemeBar(state.dark, state.color, state.header ?? null);
         }
         return state;
     };

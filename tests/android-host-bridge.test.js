@@ -630,6 +630,22 @@ describe('ThemeBar color/luminance sync and haptic bridge', () => {
         expect(resolveThemeBarState(makeThemeDoc('rgba(255, 247, 238, 1)'))).toEqual({ dark: false, color: '#fff7ee' });
     });
 
+    test('resolveThemeBarState adds the header bar colours of #top-bar, including relative colours that compute to color(srgb)', () => {
+        const topBar = { id: 'top-bar' };
+        const doc = {
+            documentElement: { style: { getPropertyValue: prop => (prop === '--SmartThemeBlurTintColor' ? '#fafafa' : '') } },
+            getElementById: id => (id === 'top-bar' ? topBar : null),
+            defaultView: {
+                getComputedStyle: element => (element === topBar
+                    ? { backgroundColor: 'color(srgb 1 1 1)', color: 'rgb(30, 30, 30)' }
+                    : { getPropertyValue: () => '' }),
+            },
+        };
+        expect(resolveThemeBarState(doc)).toEqual({ dark: false, color: '#fafafa', header: { color: '#ffffff', foreground: '#1e1e1e' } });
+        expect(parseCssColorToRgb('color(srgb 0.18 0.18 0.196)')).toEqual({ r: 46, g: 46, b: 50, hex: '#2e2e32' });
+        expect(parseCssColorToRgb('color(srgb 0 0 0 / 0)')).toBeNull();
+    });
+
     test('shell-bridge.js deduplicates reportThemeBar and allowlists triggerHaptic', () => {
         const { sandbox, posted } = runBridgeScript();
         const api = sandbox[ANDROID_HOST_SYMBOL];
@@ -641,9 +657,15 @@ describe('ThemeBar color/luminance sync and haptic bridge', () => {
         api.triggerHaptic('confirm');
         api.triggerHaptic('not-valid');
 
-        expect(posted.filter(m => m.t === 'themeBar').map(({ dark, color }) => ({ dark, color }))).toEqual([
-            { dark: false, color: '#fafafa' },
-            { dark: true, color: '#1e1e1e' },
+        api.reportThemeBar(true, '#1e1e1e', { color: '#2E2E32', foreground: '#FFFFFF' });
+        api.reportThemeBar(true, '#1e1e1e', { color: '#2e2e32', foreground: '#ffffff' });
+        api.reportThemeBar(true, '#1e1e1e', { color: '#2e2e32', foreground: 'white' });
+
+        expect(posted.filter(m => m.t === 'themeBar').map(({ dark, color, header }) => ({ dark, color, header }))).toEqual([
+            { dark: false, color: '#fafafa', header: undefined },
+            { dark: true, color: '#1e1e1e', header: undefined },
+            { dark: true, color: '#1e1e1e', header: { color: '#2e2e32', foreground: '#ffffff' } },
+            { dark: true, color: '#1e1e1e', header: undefined },
         ]);
         expect(posted.filter(m => m.t === 'haptic').map(m => m.kind)).toEqual(['tap', 'confirm']);
     });

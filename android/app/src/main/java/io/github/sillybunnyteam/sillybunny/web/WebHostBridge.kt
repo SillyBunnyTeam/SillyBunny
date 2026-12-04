@@ -11,11 +11,18 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONException
 import org.json.JSONObject
 
-/** System bar appearance and opaque backdrop color requested by the active SillyBunny web theme. */
+/**
+ * System bar appearance and opaque backdrop color requested by the active SillyBunny web theme, and the colours of the
+ * web UI's header bar, which the app's own title bar takes. A page from an older checkout sends no header colours.
+ */
 internal data class HostThemeBar(
     val isDark: Boolean,
     val backgroundArgb: Int,
+    val header: HostHeaderColors? = null,
 )
+
+/** The web UI's header bar background and text colours, both opaque ARGB. */
+internal data class HostHeaderColors(val backgroundArgb: Int, val foregroundArgb: Int)
 
 /** Subtle, allowlisted haptic cues forwarded from the web UI to Android's HapticFeedbackConstants. */
 internal enum class HostHapticKind {
@@ -254,7 +261,12 @@ internal class WebHostBridge(
                 val isDark = json.opt("dark") as? Boolean ?: return
                 val colorHex = json.opt("color") as? String ?: return
                 val argb = parseOpaqueHexColor(colorHex) ?: return
-                setThemeBar(HostThemeBar(isDark = isDark, backgroundArgb = argb))
+                val header = (json.opt("header") as? JSONObject)?.let { header ->
+                    val background = (header.opt("color") as? String)?.let(::parseOpaqueHexColor)
+                    val foreground = (header.opt("foreground") as? String)?.let(::parseOpaqueHexColor)
+                    if (background != null && foreground != null) HostHeaderColors(background, foreground) else null
+                }
+                setThemeBar(HostThemeBar(isDark = isDark, backgroundArgb = argb, header = header))
             }
             "haptic" -> {
                 if (doc != activeDoc) return

@@ -269,6 +269,14 @@ test.describe('Android APK WebView host bridge', () => {
             const latest = bars[bars.length - 1];
             return latest ? `${latest.dark}:${latest.color}` : null;
         })).toBe('true:#1e1e1e');
+        // The header bar colours come from the real #top-bar, whose background is a relative colour.
+        const header = await page.evaluate(() => {
+            const bars = window.__androidHostMessages.filter(m => m.t === 'themeBar');
+            return bars[bars.length - 1]?.header ?? null;
+        });
+        expect(header?.color).toMatch(/^#[0-9a-f]{6}$/);
+        expect(header?.foreground).toMatch(/^#[0-9a-f]{6}$/);
+        expect(header?.color).not.toBe(header?.foreground);
 
         const haptics = await page.evaluate(() =>
             window.__androidHostMessages.filter(m => m.t === 'haptic').map(m => m.kind),

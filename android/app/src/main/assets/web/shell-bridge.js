@@ -222,18 +222,26 @@
                 insetListeners.delete(handler);
             };
         },
-        reportThemeBar(dark, color) {
+        reportThemeBar(dark, color, header) {
             if (typeof color !== 'string' || !HEX_COLOR_RE.test(color)) {
                 return;
             }
             const normalizedDark = Boolean(dark);
             const normalizedColor = color.toLowerCase();
-            const key = `${normalizedDark ? '1' : '0'}:${normalizedColor}`;
+            // The header bar colours are optional: a page from an older checkout sends none, and the app keeps its own.
+            const normalizedHeader = header && typeof header === 'object'
+                && typeof header.color === 'string' && HEX_COLOR_RE.test(header.color)
+                && typeof header.foreground === 'string' && HEX_COLOR_RE.test(header.foreground)
+                ? { color: header.color.toLowerCase(), foreground: header.foreground.toLowerCase() }
+                : null;
+            const key = `${normalizedDark ? '1' : '0'}:${normalizedColor}:${normalizedHeader ? `${normalizedHeader.color}/${normalizedHeader.foreground}` : ''}`;
             if (key === lastThemeBarKey) {
                 return;
             }
             lastThemeBarKey = key;
-            post({ t: 'themeBar', dark: normalizedDark, color: normalizedColor });
+            post(normalizedHeader
+                ? { t: 'themeBar', dark: normalizedDark, color: normalizedColor, header: normalizedHeader }
+                : { t: 'themeBar', dark: normalizedDark, color: normalizedColor });
         },
         triggerHaptic(kind) {
             if (typeof kind !== 'string' || !HAPTIC_KINDS.has(kind)) {

@@ -60,6 +60,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
+import io.github.sillybunnyteam.sillybunny.app.LocalTitleBarColors
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.web.downloads.rememberWebDownloads
 import io.github.sillybunnyteam.sillybunny.web.files.rememberWebFileChooser
@@ -166,7 +167,7 @@ internal fun WebScreenContent(
     val window = LocalActivity.current?.window
     val hostView = LocalView.current
     val barUnderStatusBar = LocalTitleBarUnderStatusBar.current
-    val titleBarArgb = colorResource(R.color.libadwaita_headerbar).toArgb()
+    val titleBarArgb = (LocalTitleBarColors.current?.background ?: colorResource(R.color.libadwaita_headerbar)).toArgb()
     DisposableEffect(window, hostView, hostThemeBar?.isDark, barUnderStatusBar, titleBarArgb) {
         val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
         val lightWebTheme = hostThemeBar?.isDark == false

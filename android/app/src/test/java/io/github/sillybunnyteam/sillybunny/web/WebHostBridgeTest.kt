@@ -186,9 +186,28 @@ class WebHostBridgeTest {
         listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#fafafa"}""", appUri, true, replies::add)
         listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#FAFAFA"}""", appUri, true, replies::add)
         listener.onMessage("""{"t":"themeBar","doc":"d1","dark":true,"color":"#1e1e1e"}""", appUri, true, replies::add)
+        // Header bar colours ride along; an incomplete or malformed header leaves them out.
+        listener.onMessage(
+            """{"t":"themeBar","doc":"d1","dark":false,"color":"#fafafa","header":{"color":"#ffffff","foreground":"#1e1e1e"}}""",
+            appUri,
+            true,
+            replies::add,
+        )
+        listener.onMessage(
+            """{"t":"themeBar","doc":"d1","dark":true,"color":"#1e1e1e","header":{"color":"#2e2e32","foreground":"bad"}}""",
+            appUri,
+            true,
+            replies::add,
+        )
         assertEquals(
             listOf(
                 HostThemeBar(isDark = false, backgroundArgb = 0xFFFAFAFA.toInt()),
+                HostThemeBar(isDark = true, backgroundArgb = 0xFF1E1E1E.toInt()),
+                HostThemeBar(
+                    isDark = false,
+                    backgroundArgb = 0xFFFAFAFA.toInt(),
+                    header = HostHeaderColors(backgroundArgb = 0xFFFFFFFF.toInt(), foregroundArgb = 0xFF1E1E1E.toInt()),
+                ),
                 HostThemeBar(isDark = true, backgroundArgb = 0xFF1E1E1E.toInt()),
             ),
             themes,

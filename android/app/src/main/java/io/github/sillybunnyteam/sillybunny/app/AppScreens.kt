@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,6 +41,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
@@ -82,6 +85,7 @@ import io.github.sillybunnyteam.sillybunny.settings.SettingsDependencies
 import io.github.sillybunnyteam.sillybunny.settings.SettingsLogsScreen
 import io.github.sillybunnyteam.sillybunny.settings.SettingsScreen
 import io.github.sillybunnyteam.sillybunny.settings.rememberLogShareState
+import io.github.sillybunnyteam.sillybunny.web.HostHeaderColors
 import io.github.sillybunnyteam.sillybunny.web.LocalTitleBarUnderStatusBar
 import io.github.sillybunnyteam.sillybunny.web.retainedWebShell
 import kotlin.math.PI
@@ -422,49 +426,75 @@ private fun ServerFrame(
  */
 @Composable
 internal fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val headerBg = colorResource(R.color.libadwaita_headerbar)
-    val headerShade = colorResource(R.color.libadwaita_headerbar_shade)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(headerBg)
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                drawLine(
-                    color = headerShade,
-                    start = Offset(0f, size.height - stroke / 2f),
-                    end = Offset(size.width, size.height - stroke / 2f),
-                    strokeWidth = stroke,
-                )
+    val colors = LocalTitleBarColors.current ?: defaultTitleBarColors()
+    val headerBg = colors.background
+    val headerShade = colors.shade
+    CompositionLocalProvider(LocalContentColor provides colors.foreground) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(headerBg)
+                .drawBehind {
+                    val stroke = 1.dp.toPx()
+                    drawLine(
+                        color = headerShade,
+                        start = Offset(0f, size.height - stroke / 2f),
+                        end = Offset(size.width, size.height - stroke / 2f),
+                        strokeWidth = stroke,
+                    )
+                }
+                .testTag(AppTags.BAR)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .height(BAR_HEIGHT)
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_app_bar_logo),
+                contentDescription = null,
+                modifier = Modifier.size(28.dp).testTag(AppTags.BAR_LOGO),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onOpenInBrowser != null) {
+                IconButton(onClick = onOpenInBrowser, modifier = Modifier.testTag(AppTags.OPEN_IN_BROWSER)) {
+                    Icon(AppIcons.openInBrowser, contentDescription = stringResource(R.string.app_open_in_browser))
+                }
             }
-            .testTag(AppTags.BAR)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .height(BAR_HEIGHT)
-            .padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_app_bar_logo),
-            contentDescription = null,
-            modifier = Modifier.size(28.dp).testTag(AppTags.BAR_LOGO),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onOpenInBrowser != null) {
-            IconButton(onClick = onOpenInBrowser, modifier = Modifier.testTag(AppTags.OPEN_IN_BROWSER)) {
-                Icon(AppIcons.openInBrowser, contentDescription = stringResource(R.string.app_open_in_browser))
+            IconButton(onClick = onOpenSettings, modifier = Modifier.testTag(AppTags.OPEN_SETTINGS)) {
+                Icon(AppIcons.settings, contentDescription = stringResource(R.string.app_open_settings))
             }
-        }
-        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag(AppTags.OPEN_SETTINGS)) {
-            Icon(AppIcons.settings, contentDescription = stringResource(R.string.app_open_settings))
         }
     }
+}
+
+/** The title bar's background, its text and icons, and its 1px bottom shade. */
+internal data class TitleBarColors(val background: Color, val foreground: Color, val shade: Color)
+
+/** The colours of the web UI's header bar while the web route shows; null elsewhere, where the app's own apply. */
+internal val LocalTitleBarColors = compositionLocalOf<TitleBarColors?> { null }
+
+@Composable
+private fun defaultTitleBarColors() = TitleBarColors(
+    background = colorResource(R.color.libadwaita_headerbar),
+    foreground = LocalContentColor.current,
+    shade = colorResource(R.color.libadwaita_headerbar_shade),
+)
+
+/**
+ * The web header bar's colours, with libadwaita's shade for a light or a dark bar: rgb(0 0 6) at 12% on a light bar
+ * and at 36% on a dark one.
+ */
+internal fun HostHeaderColors.toTitleBarColors(): TitleBarColors {
+    val background = Color(backgroundArgb)
+    val shadeAlpha = if (background.luminance() > 0.5f) 0.12f else 0.36f
+    return TitleBarColors(background, Color(foregroundArgb), Color(0f, 0f, 6f / 255f, shadeAlpha))
 }
 
 /**
@@ -497,7 +527,11 @@ private fun WebHost(
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(fullscreen, docked) { revealed = false }
     val openInBrowser = { onOpenInBrowser(session) }
-    CompositionLocalProvider(LocalTitleBarUnderStatusBar provides (docked || (revealed && hideable))) {
+    val titleBarColors = shell.hostThemeBar?.header?.toTitleBarColors()
+    CompositionLocalProvider(
+        LocalTitleBarUnderStatusBar provides (docked || (revealed && hideable)),
+        LocalTitleBarColors provides titleBarColors,
+    ) {
         Box(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
             Column(Modifier.fillMaxSize()) {
                 if (docked) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = openInBrowser)
