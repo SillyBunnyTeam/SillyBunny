@@ -1,6 +1,6 @@
 name: 🚀 Prepare Release
 
-# Cuts release/vX.Y.Z from staging, bumps the version, adds an empty release notes section to docs/CHANGELOG.md,
+# Cuts release/vX.Y.Z from staging, bumps the version, adds a release notes section from the template to docs/CHANGELOG.md,
 # and opens a PR into release. Maintainers write the section on that PR and run `npm run release-notes:sync`.
 
 on:
