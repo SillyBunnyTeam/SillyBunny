@@ -1411,12 +1411,18 @@ for (const { name, sheet, options } of VIEWPORTS) {
             const OUTLINES = {
                 index: sheet ? ['H2 Overview', 'H3 Featured Topics', 'H3 All Sections'] : ['H2 Help', 'H3 Featured Topics', 'H3 All Sections'],
                 section: sheet ? ['H2 Models and Connections'] : ['H2 Help', 'H3 Models and Connections'],
-                topic: sheet ? ['H2 Connect to a Model', 'H3 More Information', 'H3 See Also'] : ['H2 Help', 'H3 Connect to a Model', 'H4 More Information', 'H4 See Also'],
+                topic: bodyHeadings => (sheet
+                    ? ['H2 Connect to a Model', ...bodyHeadings.map(text => `H3 ${text}`), 'H3 More Information', 'H3 See Also']
+                    : ['H2 Help', 'H3 Connect to a Model', ...bodyHeadings.map(text => `H4 ${text}`), 'H4 More Information', 'H4 See Also']),
             };
-            // The headings inside a topic body come from its Markdown source, which `npm run help:check` reads, so the outline leaves them out.
             const readOutline = host => host.locator('h2, h3, h4, h5, h6').evaluateAll(nodes => nodes
-                .filter(node => node.checkVisibility() && !node.matches('.sbHelpPage > h4'))
+                .filter(node => node.checkVisibility())
                 .map(node => `${node.tagName} ${node.textContent.trim()}`));
+            // The generated body writes its headings as h4. The page turns them into h3 when it has no heading of its own, so the outline needs no gap.
+            const readBodyHeadings = page => page.evaluate(async () => {
+                const markup = await (await fetch('/scripts/templates/help/connect-to-a-model.html')).text();
+                return [...new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('h4')].map(node => node.textContent.trim());
+            });
 
             test('the headings nest under the title of the window without skipping a level', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
@@ -1427,7 +1433,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect.poll(() => readOutline(host)).toEqual(OUTLINES.section);
 
                 await rowByLabel(helpView(host), 'Connect to a Model').click();
-                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic);
+                const bodyHeadings = await readBodyHeadings(page);
+                expect(bodyHeadings.length).toBeGreaterThan(0);
+                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic(bodyHeadings));
             });
 
             test('every page is a region named after its title, so a page that takes focus is announced', async ({ page }) => {

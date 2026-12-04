@@ -287,22 +287,41 @@ function createOpenPageButton(topic, openPage) {
 }
 
 /**
+ * The generated bodies write their sub-headings as `h4`, one level under the page title. A page with no title heading
+ * (a pushed page on a phone) has the window title as its `h2` and its own groups as `h3`, so an `h4` would skip a level.
+ * @param {Node} node
+ * @returns {Node}
+ */
+function retagBodyHeading(node) {
+    if (!(node instanceof HTMLElement) || node.localName !== 'h4') {
+        return node;
+    }
+    const retagged = document.createElement('h3');
+    for (const { name, value } of node.attributes) {
+        retagged.setAttribute(name, value);
+    }
+    retagged.append(...node.childNodes);
+    return retagged;
+}
+
+/**
  * The body of a topic: its template when it has loaded, and the placeholder otherwise. The template stays in the
  * page as direct children of the topic page, which is where the page styles its text. A topic with a target gets its
  * open-page button after the first paragraph.
  * @param {import('./topics.js').HelpTopic} topic
  * @param {TopicBodies} bodies
  * @param {(topic: import('./topics.js').HelpTopic) => void} openPage
+ * @param {boolean} heading Whether the page shows its title as a heading.
  * @returns {Node[]}
  */
-function createTopicBody(topic, bodies, openPage) {
+function createTopicBody(topic, bodies, openPage, heading) {
     const markup = bodies.get(topic.id);
     let nodes = [];
     if (markup) {
         const body = document.createElement('template');
         body.innerHTML = markup;
         if (body.content.childElementCount > 0) {
-            nodes = [...body.content.childNodes];
+            nodes = [...body.content.childNodes].map(node => (heading ? node : retagBodyHeading(node)));
         }
     }
     if (nodes.length === 0) {
@@ -322,7 +341,7 @@ function createTopicView(section, topic, { sections, heading, navigate, openPage
     root.prepend(createTrail(section, navigate));
     // Groups sit one level under a page heading, and directly under the window title when the page has none.
     const headingLevel = heading ? 4 : 3;
-    root.append(...createTopicBody(topic, bodies, openPage));
+    root.append(...createTopicBody(topic, bodies, openPage, heading));
 
     const parent = createLinkRow({
         label: section.title,
