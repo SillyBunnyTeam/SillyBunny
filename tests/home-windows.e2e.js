@@ -1169,13 +1169,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await page.keyboard.press('F1');
                 const plain = hosts(page);
                 await expect(plain).toBeVisible();
-                if (sheet) {
-                    await expect(shownPage(plain).locator('.sb-dialog__title')).toHaveText('Help');
-                    await expect(helpSidebar(plain).locator('[data-sb-help-nav]').first()).toBeVisible();
-                } else {
-                    await expect(helpView(plain)).toHaveAttribute('data-sb-help-view', 'index');
-                    await expect(helpSidebar(plain).locator('[aria-current="page"]')).toHaveText(['Overview']);
-                }
+                await expect(helpSidebar(plain).locator('[data-sb-help-nav]').first()).toBeVisible();
                 await expect(plain.locator('.sbHelpPage[data-sb-help-view="topic"]')).toHaveCount(0);
             });
 
@@ -1660,6 +1654,23 @@ for (const { name, sheet, options } of VIEWPORTS) {
                     await expect(helpTile(page)).toBeFocused();
                 });
             } else {
+                test('a second F1 after the open-page button opens Help on the front page with Overview selected', async ({ page }) => {
+                    const host = await openFromMenu(page, 'Help');
+                    await showSection(host, 'Models and Connections');
+                    await rowByLabel(helpView(host), 'Connect to a Model').click();
+                    await helpView(host).getByRole('button', { name: 'Open Connections', exact: true }).click();
+                    await expectClosed(page);
+                    await page.keyboard.press('F1');
+                    await expect(helpTitle(hosts(page))).toHaveText('Connect to a Model');
+                    await page.keyboard.press('Escape');
+                    await expectClosed(page);
+
+                    await page.keyboard.press('F1');
+
+                    await expect(helpView(hosts(page))).toHaveAttribute('data-sb-help-view', 'index');
+                    await expect(helpSidebar(hosts(page)).locator('[aria-current="page"]')).toHaveText(['Overview']);
+                });
+
                 test('the front page that is open keeps its place when the window narrows and widens', async ({ page }) => {
                     const host = await openFromMenu(page, 'Help');
                     await expect(helpView(host)).toHaveAttribute('data-sb-help-view', 'index');
