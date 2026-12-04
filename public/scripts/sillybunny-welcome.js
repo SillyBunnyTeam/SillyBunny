@@ -9,7 +9,6 @@ import { formatProgress, getSharedGettingStartedState } from './sillybunny-home/
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
 import { getWelcomeStartup } from './sillybunny-home/welcome-boot.js';
 import { createArtIntro } from './sillybunny-home/art-intro.js';
-import { markCopyPlaceholder } from './sillybunny-home/copy.js';
 import { openBundledExtras, openFromHomeTile, openGettingStarted, openHelp } from './sillybunny-home/windows.js';
 import { openAlert, openDialog } from './sillybunny-editor/dialog.js';
 import { createEntryRow, createPrefGroup, createRow, createSwitchRow } from './sillybunny-editor/rows.js';
@@ -202,7 +201,7 @@ function fillImport(body, { importer, canImportFolder }) {
         );
     } else {
         // Without a line the page shows one button and nothing that says why the folder import is missing.
-        body.append(markCopyPlaceholder(createTextBlock(''), 'WL-IMPORT-NO-FOLDER'));
+        body.append(createTextBlock(t`You're using a non-admin account, so you can't import a SillyTavern folder. Upload a backup ZIP instead. Sorry!`));
     }
     body.append(actions, status);
 }
