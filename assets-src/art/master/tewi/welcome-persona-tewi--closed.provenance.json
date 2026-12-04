@@ -1,0 +1,56 @@
+{
+    "format": 1,
+    "file": "welcome-persona-tewi--closed.png",
+    "sha256": "82bb433523cedf6f4d8533b4783186be4ba41a8d3a5c7e6033aef2cb2aa5c7cb",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-23",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-04"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-23"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "frame-composite"
+    ],
+    "handEdits": false,
+    "record": "sha256:b5d6c9a2e9eff366f504dd8766b19773a6f349266d7fdf8afdb51d74baa18cc6",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

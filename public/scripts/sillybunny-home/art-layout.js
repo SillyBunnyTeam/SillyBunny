@@ -5,6 +5,7 @@ import { getHeroCentre, getPixelArt } from './art-sources.js';
 import {
     alignToDevicePixels,
     balancingLead,
+    BANNER_FADE_START,
     bannerRows,
     createPixelFigure,
     describeFit,
@@ -21,9 +22,10 @@ import {
  * Where a character's art goes in a window or on Home. Wide enough: a panel beside the content, the whole figure.
  * Otherwise a banner above the content, from the head down to the hips at most, with a faded bottom edge. The panel
  * keeps the fixed step of the screen, so one character is the same size in every window. A banner may use a smaller
- * whole step when the row is too wide or the screen too short, and the art is hidden when even that leaves too few
- * rows. The choice depends on the size of each picture and on the room the host has, which only this code knows, so
- * the CSS holds a floor under it and never has to decide.
+ * whole step when the row is too wide, when the screen is too short, and, on a screen whose scale is not whole, when a
+ * shorter figure's face would otherwise be left out. The art is hidden when even that leaves too few rows. The choice depends on the size of each picture and on the room the host has, which only this code knows, so
+ * the CSS holds a floor under it and never has to decide. A panel may ask for the banner at every width, and then the
+ * window is not widened for it.
  */
 
 /** The content column keeps at least this width beside a panel, at the default text size. */
@@ -52,6 +54,16 @@ export const BANNER_HEIGHT_SHARE = 0.3;
  * says nothing about the character and still takes the room of the content.
  */
 export const MIN_BANNER_ROWS = 90;
+/**
+ * A shorter figure of a banner is shown only when the line under its chin is within this share of the height of the panel,
+ * which leaves at least 20% of the panel for the fade.
+ */
+export const CHIN_SHARE_LIMIT = 0.8;
+/**
+ * The smallest CSS size of an art pixel to which a banner shrinks its figures to keep a shorter face (`step / ratio`).
+ * Below it the pair would be too small to read.
+ */
+export const MIN_SMALLER_STEP_UNIT = 0.5;
 /** Room for the rounding of a division that lands exactly on a whole row. */
 const ROW_EPSILON = 1e-6;
 
@@ -97,24 +109,94 @@ export function maxBannerRows({ viewportHeight, step, ratio }) {
 }
 
 /**
+ * Whether a figure of a banner is drawn. A figure with no rows would still take its width and the gap beside it, and
+ * would push the figure that is drawn off the middle, so it is left out. A shorter figure that has a chin row is drawn
+ * only when its face fits above the fade: the line under its chin is within `CHIN_SHARE_LIMIT` of the panel. Otherwise
+ * its head would stand in the fade, and the figure is left out.
+ * @param {{ rows: number, chinLine?: number | null, panelHeight: number }} input `chinLine` is the CSS distance from the
+ *   top of the panel to the line under the chin, or null for a figure that has no chin row to keep.
+ * @returns {boolean}
+ */
+export function isFigureShown({ rows, chinLine = null, panelHeight }) {
+    if (rows <= 0) {
+        return false;
+    }
+    return chinLine === null || chinLine <= CHIN_SHARE_LIMIT * panelHeight;
+}
+
+/**
+ * Whether a device pixel ratio is a whole number. A screen may report 1.9999999 for a scale of 2.
+ * @param {number} ratio
+ */
+function isWholeScale(ratio) {
+    return Math.abs(ratio - Math.round(ratio)) < 1e-6;
+}
+
+/**
  * The scale and the rows of a banner on a viewport of this height. The step is the largest whole one, from the
  * given scale down, that still shows `MIN_BANNER_ROWS`: a 1.5 screen cannot show 90 rows of step 2 in a landscape
- * phone, and shows them at step 1. Each figure shows its usual crop, cut shorter where the room is short. The head and
- * the shoulders are the top rows, so they stay.
- * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number }} input
- * @returns {{ scale: { step: number, ratio: number }, rows: number[] } | null} Null when even step 1 shows fewer rows.
+ * phone, and shows them at step 1. The figures of a banner stand on one line, as in a panel, so the group shows the
+ * usual crop of its tallest figure, cut shorter where the room is short, and a shorter figure shows that many rows less
+ * the rows by which it is shorter: its head sits as far below the tallest head as it does in the panel. A shorter figure
+ * that has a chin row keeps its face above the fade: the fade starts under the lowest chin that is shown, and a figure
+ * whose chin is too low for that is not shown (`isFigureShown`). A figure that has no chin row is shown when it has rows.
+ * The head and the shoulders are the top rows, so they stay. `hidden` lists figures that are left out whatever their rows,
+ * such as a figure that the width fit has left out; they start no fade.
+ * On a screen whose scale is not whole, a shorter figure that has a chin row and would be left out is tried at the lower
+ * whole steps first, from the largest, while an art pixel stays at least `MIN_SMALLER_STEP_UNIT` CSS pixels: the whole
+ * panel is drawn at the first step that shows every such face, and one device pixel per art pixel stays crisp. Where no
+ * such step shows them, the fixed step is kept and the figure is left out.
+ * @param {{ ids: string[], scale: { step: number, ratio: number }, viewportHeight: number, hidden?: number[], screenRatio?: number }} input
+ *   `screenRatio` is the device pixel ratio of the screen, which says whether its scale is whole. It is the ratio of `scale`
+ *   unless the width fit has enlarged that one to shrink the pair, which is always at step 1.
+ * @returns {{ scale: { step: number, ratio: number }, rows: number[], shown: boolean[], fade: number } | null} `fade` is the
+ *   share of the panel at which the fade starts. Null when even step 1 shows fewer rows.
  */
-export function planBanner({ ids, scale, viewportHeight }) {
-    for (let step = scale.step; step >= 1; step--) {
+export function planBanner({ ids, scale, viewportHeight, hidden = [], screenRatio = scale.ratio }) {
+    const arts = ids.map(getPixelArt);
+    const heights = arts.map(art => art.height);
+    const tallest = Math.max(...heights);
+    const planAt = (step) => {
         const limit = maxBannerRows({ viewportHeight, step, ratio: scale.ratio });
-        if (limit >= MIN_BANNER_ROWS) {
-            return {
-                scale: { step, ratio: scale.ratio },
-                rows: ids.map(id => Math.min(bannerRows(getPixelArt(id).height), limit)),
-            };
+        if (limit < MIN_BANNER_ROWS) {
+            return null;
+        }
+        const groupRows = Math.min(bannerRows(tallest), limit);
+        const rows = heights.map(height => Math.max(0, groupRows - (tallest - height)));
+        const rowSize = pixelCssSize(1, step, scale.ratio);
+        const panelHeight = PANEL_PADDING + groupRows * rowSize;
+        let fade = BANNER_FADE_START;
+        const shown = arts.map((art, index) => {
+            const chinLine = art.height < tallest && art.chin !== undefined
+                ? PANEL_PADDING + (tallest - art.height + art.chin) * rowSize
+                : null;
+            const isShown = !hidden.includes(index) && isFigureShown({ rows: rows[index], chinLine, panelHeight });
+            if (isShown && chinLine !== null) {
+                fade = Math.max(fade, chinLine / panelHeight);
+            }
+            return isShown;
+        });
+        return { scale: { step, ratio: scale.ratio }, rows, shown, fade };
+    };
+    let plan = null;
+    for (let step = scale.step; step >= 1 && !plan; step--) {
+        plan = planAt(step);
+    }
+    if (!plan || isWholeScale(screenRatio)) {
+        return plan;
+    }
+    // A shorter figure with a chin row that the fixed step leaves out. A figure that the width fit left out is not one of them.
+    const faceLeftOut = candidate => arts.some((art, index) => art.height < tallest && art.chin !== undefined && !hidden.includes(index) && !candidate.shown[index]);
+    if (!faceLeftOut(plan)) {
+        return plan;
+    }
+    for (let step = plan.scale.step - 1; step >= 1 && pixelCssSize(1, step, scale.ratio) >= MIN_SMALLER_STEP_UNIT; step--) {
+        const smaller = planAt(step);
+        if (smaller && !faceLeftOut(smaller)) {
+            return smaller;
         }
     }
-    return null;
+    return plan;
 }
 
 /**
@@ -135,6 +217,11 @@ export function planArtMode({ contentWidth, availableHeight, panelWidth, panelHe
  */
 
 /**
+ * @typedef {'auto' | 'banner'} ArtPlacement `auto` is a panel beside the content where it fits, a banner above it where
+ *   it does not. `banner` is a banner at every width.
+ */
+
+/**
  * @typedef {object} ArtController
  * @property {HTMLElement} panel
  * @property {string[]} ids
@@ -143,6 +230,7 @@ export function planArtMode({ contentWidth, availableHeight, panelWidth, panelHe
  * @property {boolean} seen Whether the panel has been in the document.
  * @property {boolean} alignQueued
  * @property {'panel' | 'hero'} [kind] A hero is one figure fitted to the width of its band, with no panel, mode or window.
+ * @property {ArtPlacement} [placement] `banner` keeps a panel a banner at every width. A hero has none.
  * @property {(() => void) | null} [cancelWait] Ends the wait for the pages of the window to stop moving.
  */
 
@@ -172,9 +260,10 @@ function readHostMetrics(host) {
  * The width of the host between its paddings, as it would be without a panel. A panel adds to the start padding, so
  * the end padding stands for the start padding that a panel would replace: every host pads both sides alike.
  * @param {HTMLElement} host
+ * @param {number} [inset] The end padding of the host, when the caller has read it already.
  */
-function contentWidthOf(host) {
-    return host.clientWidth - 2 * readHostMetrics(host).inset;
+function contentWidthOf(host, inset = readHostMetrics(host).inset) {
+    return host.clientWidth - 2 * inset;
 }
 
 /**
@@ -302,13 +391,28 @@ function setFigures(controller, ids) {
 }
 
 /**
+ * Sets where the fade of a banner starts. The usual start is the fallback of the stylesheet, so it is not written.
+ * @param {HTMLElement} panel
+ * @param {number} [fade] A share of the height of the panel.
+ */
+function setFade(panel, fade) {
+    if (fade === undefined || fade <= BANNER_FADE_START) {
+        panel.style.removeProperty('--sb-art-fade');
+        return;
+    }
+    panel.style.setProperty('--sb-art-fade', `${(fade * 100).toFixed(2)}%`);
+}
+
+/**
  * @param {ArtController} controller
  * @param {{ step: number, ratio: number }} scale
  * @param {number[]} [rows] The rows that each figure shows. A figure shows all of its rows when this is left out.
+ * @param {boolean[]} [shown] Whether each figure is drawn. A figure that is left out takes neither width nor gap.
  */
-function sizeFigures(controller, scale, rows) {
+function sizeFigures(controller, scale, rows, shown) {
     controller.figures.forEach(({ figure }, index) => {
         sizePixelFigure(figure, { ...scale, rows: rows?.[index] });
+        figure.toggleAttribute('data-sb-art-hidden', shown?.[index] === false);
     });
 }
 
@@ -320,14 +424,17 @@ function sizeFigures(controller, scale, rows) {
  * @param {{ step: number, ratio: number }} layoutResult.scale The scale that the figures are drawn at.
  * @param {{ step: number, ratio: number }} layoutResult.fixed The fixed scale of the screen.
  * @param {number[]} [layoutResult.rows] The rows of a banner.
+ * @param {boolean[]} [layoutResult.shown] Which figures of a banner are drawn.
+ * @param {number} [layoutResult.fade] The share of the height of a banner at which its fade starts.
  * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
  *   content, read before any write of this layout so that no read has to follow a write.
  */
-function applyMode(controller, { mode, size, scale, fixed, rows, metrics }) {
+function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, metrics }) {
     const { panel, host } = controller;
     panel.dataset.sbArtMode = mode;
     if (mode !== 'hidden') {
-        sizeFigures(controller, scale, rows);
+        sizeFigures(controller, scale, rows, shown);
+        setFade(panel, fade);
         panel.dataset.sbArtFit = describeFit(scale, fixed);
         // Whether the motion can play depends on the fit, which the line above has just set.
         controller.figures.forEach(({ motion }) => motion?.refresh());
@@ -375,6 +482,35 @@ function adoptHost(controller) {
  */
 function fitBanner(ids, scale, availableWidth) {
     return largestStepThatFits({ widths: ids.map(id => getPixelArt(id).width), gap: FIGURE_GAP, ...scale, availableWidth });
+}
+
+/**
+ * The banner of a panel: the width fit of the figures that are drawn, and the rows of all of them. A figure that is left
+ * out leaves the width, and the figures that remain may then fit a larger step, which changes the rows the group may show,
+ * so the choice is worked out again. The passes are bounded, not monotone: a larger step lowers the rows, which can only
+ * leave more figures out of the rows test, but the chin test depends on the size of a row as well, and a figure that
+ * the rows test left out can pass it again. So a figure that the width fit has left out stays out of the later plans
+ * (`hidden`), and the plan that is returned always fits the width that was fitted to it, however many figures there are.
+ * The work ends after at most one pass for each figure.
+ * @param {string[]} ids
+ * @param {{ step: number, ratio: number }} fixed
+ * @param {number} contentWidth The width that the banner has.
+ * @param {number} viewportHeight
+ */
+function planBannerFor(ids, fixed, contentWidth, viewportHeight) {
+    let leftOut = new Set();
+    let widthFit = fitBanner(ids, fixed, contentWidth);
+    let banner = planBanner({ ids, scale: widthFit, viewportHeight, screenRatio: fixed.ratio });
+    for (let pass = 0; banner && pass < ids.length; pass++) {
+        const next = new Set(banner.shown.flatMap((isShown, index) => (isShown ? [] : [index])));
+        if (next.size === leftOut.size) {
+            break;
+        }
+        leftOut = next;
+        widthFit = fitBanner(ids.filter((_, index) => !leftOut.has(index)), fixed, contentWidth);
+        banner = planBanner({ ids, scale: widthFit, viewportHeight, hidden: [...leftOut], screenRatio: fixed.ratio });
+    }
+    return { widthFit, banner };
 }
 
 /**
@@ -443,12 +579,20 @@ function measurePanel(controller) {
     const fixed = readFixedScale();
     const size = measureArtPanel(controller.ids, fixed);
     const metrics = readHostMetrics(host);
+    // A panel that asks for the banner has no widening and no choice to make, so it reads nothing else from the window
+    // than the height of the viewport.
+    if (controller.placement === 'banner') {
+        const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host, metrics.inset), window.innerHeight);
+        return banner
+            ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside: null }
+            : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside: null };
+    }
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const surface = /** @type {HTMLElement | null} */ (host.closest('.sb-dialog'));
     const minContentWidth = MIN_CONTENT_WIDTH * readTextScale();
     // A window widens to hold the panel, and never narrows again while it is open, so moving between pages does not make it jump.
     const asideBefore = surface ? readDialogAside(surface) : 0;
-    const contentBefore = contentWidthOf(host);
+    const contentBefore = contentWidthOf(host, metrics.inset);
     const availableHeight = availableHeightOf(host, surface, viewport.height);
     // The window grows no further than the width of the screen. A window that a style rule limits sooner shows it as a
     // small gain, which `planWidening` takes back.
@@ -475,10 +619,9 @@ function measurePanel(controller) {
     }
     // The widening is taken back, and the banner is as wide as the host was before it.
     const restoreAside = surface && mayWiden ? { surface, aside: asideBefore } : null;
-    const widthFit = fitBanner(controller.ids, fixed, contentBefore);
-    const banner = planBanner({ ids: controller.ids, scale: widthFit, viewportHeight: viewport.height });
+    const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentBefore, viewport.height);
     return banner
-        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, metrics, restoreAside }
+        ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside }
         : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside };
 }
 
@@ -675,16 +818,21 @@ function definePanelElement() {
  * part in the host's own layout, and the host's other children stay where they are. It is `aria-hidden`.
  * It lays itself out when it enters the document and again whenever the host, the window or the screen scale changes.
  * @param {string[]} ids Names in the export spec. More than one stand side by side at the same step.
+ * @param {{ placement?: ArtPlacement }} [options] `placement: 'banner'` is for art that always goes above the content.
  * @returns {{ panel: HTMLElement, setArts: (ids: string[]) => void }}
  */
-export function createArtPanel(ids) {
+export function createArtPanel(ids, options) {
+    const { placement = 'auto' } = options ?? {};
+    if (placement !== 'auto' && placement !== 'banner') {
+        throw new Error(`Unknown art placement "${placement}". Use "auto" or "banner".`);
+    }
     definePanelElement();
     const panel = /** @type {HTMLElement & { bind: (hooks: { connected: () => void, disconnected: () => void }) => void }} */ (document.createElement(PANEL_TAG));
     panel.className = 'sbArtPanel';
     panel.setAttribute('aria-hidden', 'true');
     panel.dataset.sbArtMode = 'banner';
     /** @type {ArtController} */
-    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, cancelWait: null };
+    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, cancelWait: null, placement };
     const place = (next) => {
         setFigures(controller, next);
         panel.style.setProperty('--sb-art-pad', `${PANEL_PADDING}px`);
@@ -696,7 +844,8 @@ export function createArtPanel(ids) {
         if (panel.dataset.sbArtMode !== 'panel') {
             panel.dataset.sbArtMode = banner ? 'banner' : 'hidden';
         }
-        sizeFigures(controller, banner?.scale ?? fixed, banner?.rows);
+        sizeFigures(controller, banner?.scale ?? fixed, banner?.rows, banner?.shown);
+        setFade(panel, banner?.fade);
     };
     place(ids);
     panel.bind({

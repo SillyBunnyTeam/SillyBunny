@@ -1152,7 +1152,7 @@ const login = {
         },
     ],
     needs: [],
-    sources: ['public/login.html', 'public/css/login.css', 'public/scripts/login.js'],
+    sources: ['public/login.html', 'public/css/login.css', 'public/scripts/login.js', 'public/scripts/sillybunny-login-art.js'],
 };
 
 /** @type {import('./index.js').Surface[]} */

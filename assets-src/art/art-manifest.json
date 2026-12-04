@@ -9,13 +9,13 @@
     },
     "keys": {
         "home": {
-            "value": "20261105a",
-            "stamp": "38a904f56fcdeae20090e3397d3ed49c3eef49fc5fb528e5f4d74182b5f747ee"
+            "value": "20261202a",
+            "stamp": "72b586a6200636609d7dad4374e6d51f66aa74416b08bbad27feec5d7c409847"
         },
         "splash": {
-            "value": "20261106e",
-            "script": "20261110a",
-            "stamp": "c1a42cd225af01d66662fcc080a51736888445bacf818f069ee48203063d27cf"
+            "value": "20261202a",
+            "script": "20261202a",
+            "stamp": "a4e421d894514f550cd845441d85e5e7dc0899c971edb632358c43c9f8a72579"
         }
     },
     "assets": {
@@ -23,29 +23,29 @@
             "type": "scene",
             "key": "home",
             "master": "welcome-both/welcome-both.png",
-            "ratio": "1",
+            "ratio": "7/4",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                312,
-                365
+                296,
+                381
             ],
             "outputs": [
                 {
                     "path": "public/img/sillybunny/welcome-both@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "c39ab1f7fb5683bac43bfd93c127a402521850651a18d587c1f5aa7d209e59c3"
+                    "sha256": "76d2b9d650cf8433bf0ca8b4aefef5ab940607e327cde177bc77990e3e9a875d"
                 }
             ],
             "layers": {
                 "reisen": {
                     "box": [
+                        136,
                         2,
-                        2,
-                        221,
-                        361
+                        158,
+                        377
                     ],
                     "pictures": {
                         "breath-c": {
@@ -54,7 +54,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "48f604b64a16efe29afc1bde82139b74053664b325feef02ff34e8670c30f284"
+                                    "sha256": "d2979aaf763c1561a68ccf3ad7416a8f9d393f53d8e8c02ca2ecb868dc777c49"
                                 }
                             ]
                         },
@@ -64,7 +64,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-c-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "2c922dc36dc6b07cbc26be115128c122dedd35c2eedfdfc4f2e0cd96c5f414ea"
+                                    "sha256": "2ebd72280a1658900b9c056d7b76199e9013a1ac8f067196c42cec647a9323e4"
                                 }
                             ]
                         },
@@ -74,7 +74,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-c-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "67d3f6ec786c3109fe4faa0f735a4e38246f4681de85fc2bf63d91ff6d2d0af0"
+                                    "sha256": "6ce45b92813d76c75175653b6272461dda74223c9476887e39f67bfba465a73e"
                                 }
                             ]
                         },
@@ -84,7 +84,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "bd041748bf2f822d411b9e2242db05827ae1fba94be1449ae1fde822594628ea"
+                                    "sha256": "a2590c8f142a9af00f0377b3852e1dba7bbe69f953e2ae363b07388fa9a68cb8"
                                 }
                             ]
                         },
@@ -94,7 +94,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-b-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "72aab9756e1d194a80cce14b4a7628318950c6a362f55a5c6f764f21e1bad630"
+                                    "sha256": "417aacf60f48e8ffe6abda1915b601a60937fc67f33211b08330d43d0ea04abb"
                                 }
                             ]
                         },
@@ -104,7 +104,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--reisen--breath-b-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "21e67d887e5336efd5c8d416591fe24fcdb9083182c84c9bc1d8843247335acc"
+                                    "sha256": "4a251c47c5ff7526f7d75614c88f562953eed2651733a09f9fb94a0d7bbc20b3"
                                 }
                             ]
                         }
@@ -112,10 +112,10 @@
                 },
                 "tewi": {
                     "box": [
-                        166,
-                        63,
-                        144,
-                        300
+                        2,
+                        83,
+                        135,
+                        288
                     ],
                     "pictures": {
                         "breath-c": {
@@ -124,7 +124,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "fd8ba4a674d6e9b69befe2bb9979614557dd1fe916998abd6cf4a0c88f0ee8d8"
+                                    "sha256": "6acc116abbf4cdbcc3b390c505758b19a184a4071552a035484f741fdd54660b"
                                 }
                             ]
                         },
@@ -134,7 +134,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-c-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "5af3fb347cd49acbaeeb24fb4e9f41c7c9552a1d28eb142898635e451ba51428"
+                                    "sha256": "52346d5b9df0181a414d0acdda4cb0285bdaaa3ae71f638911f3653bc508640a"
                                 }
                             ]
                         },
@@ -144,7 +144,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-c-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "e2cd3239149c7e2a569f4e7462cfaebd95e76f7451f32b5250270c441725d55b"
+                                    "sha256": "4cdc3be6bb6df228a47f473c3f83aa02e51f7d1cf7657ffd06941fb693a30038"
                                 }
                             ]
                         },
@@ -154,7 +154,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "97149becf7af1f375bdf281e146fc5e6cc81498fcea7256877e8cd24e86755e5"
+                                    "sha256": "a3981edb31421c4ff820bfdd990a0da3998a6e9e6a2d3496d51f03381967b9bd"
                                 }
                             ]
                         },
@@ -164,7 +164,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-b-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "5aae7fba9464b67896e86d98fc666661b4d680a278f26cc9022a4bcc6b17f379"
+                                    "sha256": "88417ac6b58ba58c66644cd02d7be33a83df3fa1bd29cc05530bbaeacaa78fed"
                                 }
                             ]
                         },
@@ -174,7 +174,7 @@
                                 {
                                     "path": "public/img/sillybunny/welcome-both--tewi--breath-b-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "18f0449ccfad584bf4d38d3309c427457012029327026b5ed73ab1fe6ae5314e"
+                                    "sha256": "b98e97f74b874e8ee46164bbc36ccf722c01f97b2d7c9df2f35afb48369a0170"
                                 }
                             ]
                         }
@@ -185,23 +185,24 @@
                 "pose": "breath-c"
             },
             "motion": {
-                "master": "welcome-both/welcome-both--breath.json",
+                "master": "welcome-both/welcome-both--motion.json",
                 "output": "public/img/sillybunny/welcome-both--breath.json",
-                "sha256": "46a39286a26a8eacf3522d6016246688c66f8d31003bcd3bf12e19607e8fd293"
+                "cell": 2.7675675675675677,
+                "sha256": "f35d7d8eba8dae6c67b31604066275aa7851dafc65db568796d080ccbdfa905e"
             }
         },
         "welcome-persona-tewi": {
             "type": "still",
             "key": "home",
             "master": "tewi/welcome-persona-tewi.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                153,
-                329
+                134,
+                305
             ],
             "rings": {
                 "rim": 2,
@@ -211,7 +212,7 @@
                 {
                     "path": "public/img/sillybunny/welcome-persona-tewi@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "82d8d0a1891b834062fb5d65a9281aba518c35135375ce1d86a6c7b40f8b7940"
+                    "sha256": "e6ba43436e4be9c3e4da41ca915a86e1d9ddddbdd45e91b6040520d9ba752f43"
                 }
             ],
             "frames": {
@@ -221,29 +222,70 @@
                         {
                             "path": "public/img/sillybunny/welcome-persona-tewi--breath-b@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "be90e69c9cff876e4a2bb2eb7542a8690f94e6b54af3e12f8a314f3c30dc4615"
+                            "sha256": "d7a4665e41f0a20ebac9a0941770fa263f90fcb26237d1ca31727180f323bf91"
+                        }
+                    ]
+                },
+                "breath-b-half": {
+                    "master": "tewi/welcome-persona-tewi--breath-b-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-persona-tewi--breath-b-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "fe541c8c2ac156d2c31d38b2e135172d355b915457983e7f6b59fc86a499e804"
+                        }
+                    ]
+                },
+                "breath-b-closed": {
+                    "master": "tewi/welcome-persona-tewi--breath-b-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-persona-tewi--breath-b-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "d97a82ed0b4a569ad29e25415ec65b3f05cdf13d94402540791e444291be799c"
+                        }
+                    ]
+                },
+                "half": {
+                    "master": "tewi/welcome-persona-tewi--half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-persona-tewi--half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "075c578868fc3839838cbde27e2cf7d2ecd64413a8a2eba1f1b9a74acb9e3d50"
+                        }
+                    ]
+                },
+                "closed": {
+                    "master": "tewi/welcome-persona-tewi--closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-persona-tewi--closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "556a28d5df1ae356ee0a9a4a6247d22417ecb214a2d0f8c6d1e1bacfdc18b0dd"
                         }
                     ]
                 }
             },
             "motion": {
-                "master": "tewi/welcome-persona-tewi--breath.json",
+                "master": "tewi/welcome-persona-tewi--motion.json",
                 "output": "public/img/sillybunny/welcome-persona-tewi--breath.json",
-                "sha256": "167e2d0f0f284343b419a9f04db94092ef92d4116ca6be378164ebb13b53fa0c"
+                "cell": 3.1130742049469964,
+                "sha256": "8c217cc4a77914f4d8e1b1044cbd56711bb7436f650f84c853a9fe4586ee8900"
             }
         },
         "welcome-next-reisen": {
             "type": "still",
             "key": "home",
             "master": "reisen/welcome-next-reisen.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                276,
-                395
+                230,
+                396
             ],
             "rings": {
                 "rim": 2,
@@ -253,7 +295,7 @@
                 {
                     "path": "public/img/sillybunny/welcome-next-reisen@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "709cecff4b639edd74f1544d3ad0e4c8d1c7153111c23c8308e5e0a6afbe9b94"
+                    "sha256": "b75f452c60e853d70965c8ef44d5d8294a40ec374a2a423d2eb36cb4746e427e"
                 }
             ],
             "frames": {
@@ -263,29 +305,70 @@
                         {
                             "path": "public/img/sillybunny/welcome-next-reisen--breath-b@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "c22eee1f6d52b86a698df8bef7646ad87f18b478c9c910821c9c9192f8530573"
+                            "sha256": "1a19108d91dd23c383eacf7de6ff314207cd6ae097ea17bbecd48a4f3f7fcac6"
+                        }
+                    ]
+                },
+                "breath-b-half": {
+                    "master": "reisen/welcome-next-reisen--breath-b-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-next-reisen--breath-b-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "e71741cdc4863fe4be03ca4b39fc92ccab2ec8ee3c4889a0a49ddea1fb33ddac"
+                        }
+                    ]
+                },
+                "breath-b-closed": {
+                    "master": "reisen/welcome-next-reisen--breath-b-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-next-reisen--breath-b-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "01d833bf47637a8c965370b801549a7dd308b1048af0df260cc1be0ee02f030a"
+                        }
+                    ]
+                },
+                "half": {
+                    "master": "reisen/welcome-next-reisen--half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-next-reisen--half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "45c00985b23272be0d243e0442cc027e8be239cbdc6ac59266c0b4176783dfbb"
+                        }
+                    ]
+                },
+                "closed": {
+                    "master": "reisen/welcome-next-reisen--closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/welcome-next-reisen--closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "eb59c88da933493cfc36694f80610dc68dcac85327439a056ad30425b2571a1f"
                         }
                     ]
                 }
             },
             "motion": {
-                "master": "reisen/welcome-next-reisen--breath.json",
+                "master": "reisen/welcome-next-reisen--motion.json",
                 "output": "public/img/sillybunny/welcome-next-reisen--breath.json",
-                "sha256": "09ca7cbf7acc8fc05a525c54773148caea2b43aea8f10c509641820ae18e9148"
+                "cell": 2.588235294117647,
+                "sha256": "f5446856ee4d97eaa95a2b595bbb23c583347b8236b86a94bb3d561d4a33f1f8"
             }
         },
         "gs-reisen": {
             "type": "still",
             "key": "home",
             "master": "reisen/gs-reisen.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                189,
-                372
+                177,
+                396
             ],
             "rings": {
                 "rim": 2,
@@ -295,7 +378,7 @@
                 {
                     "path": "public/img/sillybunny/gs-reisen@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "690de07694dea20481d1507b10375c62beeb8b8609247b2a4acbda1066c60f72"
+                    "sha256": "3f12976d8c022ae35e1e3c9da518eae0f8ff2ba885c2e329dce29678f1a039a7"
                 }
             ]
         },
@@ -303,14 +386,14 @@
             "type": "still",
             "key": "home",
             "master": "reisen/gs-reisen-done.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                213,
-                425
+                211,
+                404
             ],
             "rings": {
                 "rim": 2,
@@ -320,7 +403,7 @@
                 {
                     "path": "public/img/sillybunny/gs-reisen-done@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "f46353b279b13158d438b619a9b7378ff7e7ec10cae2bd0b960c4c203bcb40b2"
+                    "sha256": "19ef8619f50d89b5287b78cf4f8bfeeba7128db39088181aeb3656d87ecc747c"
                 }
             ]
         },
@@ -328,13 +411,13 @@
             "type": "still",
             "key": "home",
             "master": "reisen/help-reisen.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                196,
+                190,
                 402
             ],
             "rings": {
@@ -345,7 +428,7 @@
                 {
                     "path": "public/img/sillybunny/help-reisen@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "c251248ee756cf815453cbff41286f47c41300e7aca7f55e97c5e25ac636210a"
+                    "sha256": "4c86000a27be5d031452d10c0d55cd0c7ee8d1f5f303f2717ac9a3bcc262bc24"
                 }
             ]
         },
@@ -353,14 +436,14 @@
             "type": "still",
             "key": "home",
             "master": "tewi/extras-tewi.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                172,
-                317
+                150,
+                307
             ],
             "rings": {
                 "rim": 2,
@@ -370,7 +453,7 @@
                 {
                     "path": "public/img/sillybunny/extras-tewi@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "60d8b62794d9c3adee4bea84c30970e2dca9d1c500e8a5aabc1a8bce5fee9408"
+                    "sha256": "85a303fd99496110bcdd3a262f13b10cd48e3801e1e5371f97a2d68156205b66"
                 }
             ]
         },
@@ -378,14 +461,14 @@
             "type": "still",
             "key": "home",
             "master": "tewi/shortcuts-tewi.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                143,
-                315
+                131,
+                307
             ],
             "rings": {
                 "rim": 2,
@@ -395,7 +478,7 @@
                 {
                     "path": "public/img/sillybunny/shortcuts-tewi@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "51f408745251754b7a09bd13ec6ea74fcc32b83dfc4fa2500763961d03bb3ffd"
+                    "sha256": "9624d494d6e5c59616dc68317d912bed2e0dd4e85b709e03e6a82a2d4563fa40"
                 }
             ]
         },
@@ -403,14 +486,14 @@
             "type": "still",
             "key": "home",
             "master": "reisen/about-reisen.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                183,
-                368
+                180,
+                401
             ],
             "rings": {
                 "rim": 2,
@@ -420,7 +503,7 @@
                 {
                     "path": "public/img/sillybunny/about-reisen@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "d0d7016144017a06318577594e10ad1ad4821e3181f2651698c3d30b1c645c4b"
+                    "sha256": "a2393e8570fea71636ad73c402dabf7d60ea3a23662d4b53e99baa67db004ca8"
                 }
             ]
         },
@@ -428,14 +511,14 @@
             "type": "still",
             "key": "home",
             "master": "tewi/about-tewi.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                145,
-                305
+                122,
+                306
             ],
             "rings": {
                 "rim": 2,
@@ -445,7 +528,7 @@
                 {
                     "path": "public/img/sillybunny/about-tewi@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "5a10b6f818f528261a453408ef33c6263d0bced629c547bc6fc911cd0992780f"
+                    "sha256": "df218921223c36a3f7dfe72d0a919fe51bb3219b164780b3f1b134efafd26064"
                 }
             ]
         },
@@ -453,14 +536,14 @@
             "type": "still",
             "key": "home",
             "master": "reisen/troubleshooting-reisen.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                197,
-                366
+                188,
+                398
             ],
             "rings": {
                 "rim": 2,
@@ -470,7 +553,7 @@
                 {
                     "path": "public/img/sillybunny/troubleshooting-reisen@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "1e63d9e5739ee7252157867b4c67b6e6a1817e6847c02b91369df4de7bb93bd8"
+                    "sha256": "c4c85d5179f206e100b3fbf130c9ddb26e0a50396d093b711dfc86e40c2eefb4"
                 }
             ]
         },
@@ -478,14 +561,14 @@
             "type": "still",
             "key": "home",
             "master": "tewi/empty-tewi.png",
-            "ratio": "1",
+            "ratio": "5/3",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                159,
-                318
+                155,
+                308
             ],
             "rings": {
                 "rim": 2,
@@ -495,7 +578,7 @@
                 {
                     "path": "public/img/sillybunny/empty-tewi@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "e9127247dde8dfd326daba483a3a683d81f2af2a1d1baabc32e79b839e399c3c"
+                    "sha256": "08f13d1de43e17a8d7fd94d5bf260bdc1fe7cb5910e2cf73b916626538107f58"
                 }
             ]
         },
@@ -503,20 +586,20 @@
             "type": "scene",
             "key": "home",
             "master": "hero-duo/hero-duo.png",
-            "ratio": "1",
+            "ratio": "7/4",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                384,
-                368
+                363,
+                381
             ],
             "outputs": [
                 {
                     "path": "public/img/sillybunny/hero-duo@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "92353568aad952d181da7de6197dd17ae071ef252a35432b59c5a97231d3e99f"
+                    "sha256": "7c0d274251e65b84b338a9652530f4f53fc3f6bc647778299e899864ad439142"
                 }
             ],
             "backdrop": {
@@ -525,7 +608,7 @@
                     {
                         "path": "public/img/sillybunny/hero-duo--backdrop@native.webp",
                         "encoding": "webp-lossless",
-                        "sha256": "8c6f7df5bbfde9588f126e799334daa03580e67cf6497a830cd1eaf1e386544b"
+                        "sha256": "09c69801eb31d6918f83726835ab76cc94933076be5a33ff1ba7d633fcbff1f9"
                     }
                 ]
             },
@@ -533,9 +616,9 @@
                 "reisen": {
                     "box": [
                         2,
-                        4,
-                        201,
-                        362
+                        2,
+                        193,
+                        376
                     ],
                     "pictures": {
                         "breath-c": {
@@ -544,7 +627,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "0752d79e948ea976f4fc0097f4f6b869789cb46edabbfb3daf2ae52247b545c8"
+                                    "sha256": "ed36da8b7353d75929eba819c75afea7bdee0934774de43406957250c3601110"
                                 }
                             ]
                         },
@@ -554,7 +637,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-c-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "6b12e40d5345ff9e0e8dfda9270a3df9de929e61ac56b730cc0a2e2ff61fd878"
+                                    "sha256": "b8906ef31e088e9242ca399d29802830f9c420e0e7b7eff28db1f9b578ac2d30"
                                 }
                             ]
                         },
@@ -564,7 +647,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-c-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "459720834450934a4dbf02dc6a77f201d39a7dd086a762282f3abb62d1a9bcf5"
+                                    "sha256": "31ed6987fb646f729d909496b06c2575caa6630fd2ea9e2f5fb38f866c83b74b"
                                 }
                             ]
                         },
@@ -574,7 +657,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "45e2705c6f32a5b3c5ff50fbcc9e343c7b6475001e6dc36006fb7e974160ba6b"
+                                    "sha256": "c2c265444238b6a8f66ed32d012f9e6aa747db08fd38ea391f79a39e4748c952"
                                 }
                             ]
                         },
@@ -584,7 +667,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-b-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "56a1171704de232c6d26766a3a4a8a6d48feee3981296ec81d793f23cbbcfc2e"
+                                    "sha256": "a0bbf572cb19bdd6f62a116f627db294e4c713afbb50ae72b6e0053628eba060"
                                 }
                             ]
                         },
@@ -594,7 +677,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--reisen--breath-b-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "0c00f43c5d6942db08549b54817996d21b7da06f87ce4d989b335defd8e34f35"
+                                    "sha256": "75fe4febf003ba5ce7c153e7572d271dd61e3e5fd6404098b889d323a4dd5a05"
                                 }
                             ]
                         }
@@ -602,10 +685,10 @@
                 },
                 "tewi": {
                     "box": [
-                        192,
-                        69,
-                        138,
-                        297
+                        213,
+                        90,
+                        140,
+                        289
                     ],
                     "pictures": {
                         "breath-c": {
@@ -614,7 +697,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "89d6893fd5016321b00835d8be6bd5215a9cbdc4a2c08134909f552dbc5df81e"
+                                    "sha256": "f9544e73ea131baa552182878711afea5d36274c089c79d623a394836beca78d"
                                 }
                             ]
                         },
@@ -624,7 +707,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-c-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "4d00f1a0e1e3a8e2a9425de8a170137f11826196b9d9a970b44972c499a82954"
+                                    "sha256": "4910c851b21b80be3c14df2af91c0299c0bd77b934703fe5856ddba5dff629ed"
                                 }
                             ]
                         },
@@ -634,7 +717,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-c-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "bd8c361b50fd40a9784effad6a1dd181299e4c19782220ad11a1342fd34cd84e"
+                                    "sha256": "1e0cbf79a46ebe65bf6e18e362eebcb77735c742b234124bb2fde0e773479fc4"
                                 }
                             ]
                         },
@@ -644,7 +727,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "f83f0f8f41ea048b8570ab6b21aecd954f1f6ee162853e827c6f55a79c313a07"
+                                    "sha256": "139795f8498d56cf47b3fb80c0779ba340e07e9e71b112a674d5bbb5e830eb40"
                                 }
                             ]
                         },
@@ -654,7 +737,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-b-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "42b1ac02531b376165e94045d617c2235a79002b07939bc713c70504d1bd6db7"
+                                    "sha256": "09a03fd0869af2dc894c21bb843acbd464bf43903664f94a00fc014156ad3cdb"
                                 }
                             ]
                         },
@@ -664,7 +747,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo--tewi--breath-b-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "6c654b6d3c5c8e4d9dd60fc8b13a07f182f2ccd8d3ac89d8fd9ba859ff971c81"
+                                    "sha256": "c63333cc412967eda10741938126fdbb3c87df4b4fad06ce9083f5b8dc189464"
                                 }
                             ]
                         }
@@ -675,29 +758,30 @@
                 "pose": "breath-c"
             },
             "motion": {
-                "master": "hero-duo/hero-duo--breath.json",
+                "master": "hero-duo/hero-duo--motion.json",
                 "output": "public/img/sillybunny/hero-duo--breath.json",
-                "sha256": "272044b388b12cfad22ed31f74a81e340a069e1d8fab9107f8165a6425ab821b"
+                "cell": 2.723404255319149,
+                "sha256": "7e52872d38d6cc5269cd92c92cc689bdbb1c29acda7bf64eac7b62557b11f073"
             }
         },
         "hero-duo-night": {
             "type": "scene",
             "key": "home",
             "master": "hero-duo-night/hero-duo-night.png",
-            "ratio": "1",
+            "ratio": "7/4",
             "frame": {
                 "mode": "subject",
                 "margin": 2
             },
             "grid": [
-                361,
-                362
+                342,
+                384
             ],
             "outputs": [
                 {
                     "path": "public/img/sillybunny/hero-duo-night@native.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "3624050561dddbccf7cdbcbd26ba56e3c0feb5f62b010e2e8e0fa73b538e9b4f"
+                    "sha256": "0e9c19f20b7effda45a8771b8520c38d0202e8744af85698343492b2bce663b6"
                 }
             ],
             "backdrop": {
@@ -706,7 +790,7 @@
                     {
                         "path": "public/img/sillybunny/hero-duo-night--backdrop@native.webp",
                         "encoding": "webp-lossless",
-                        "sha256": "f35423d4008a9822539bbad73bcd6cd37753c36be403fd36422d9762a471fade"
+                        "sha256": "deff039eb3b09ba7eab7239b40af619ac07adcdf194eb6469fb1dcfa7b0fd181"
                     }
                 ]
             },
@@ -715,8 +799,8 @@
                     "box": [
                         2,
                         2,
-                        203,
-                        358
+                        160,
+                        380
                     ],
                     "pictures": {
                         "breath-c": {
@@ -725,7 +809,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "86a6da2d0c8a129760734cae58419f72d7b76ee484babb74d51d09f8df0d1549"
+                                    "sha256": "38c541e87312841e46acabfd150de8ded827cb122b5cf14503407d812000d89d"
                                 }
                             ]
                         },
@@ -735,7 +819,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-c-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "27a34c9208d9b3580a843e6a30b157f9841d7376445ca0ec8cf0a2810b69b543"
+                                    "sha256": "cae256c4031e69d5ac8e93192959d3da0036ff076d49cbfa4404de546c433e29"
                                 }
                             ]
                         },
@@ -745,7 +829,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-c-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "01cd76fbf23dd6ecd20b2c32246363c60a0fdffd8d3e7ed322d09d7b7db43e49"
+                                    "sha256": "ad6d5c8f355d50014afc17f166ff3da5cc08a250e31e99e726604a117b4b97e0"
                                 }
                             ]
                         },
@@ -755,7 +839,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "0ee45cf061d8ee954cc3a7927dd3112b74c7abcd063a1a6625bc9b73468cdb1e"
+                                    "sha256": "bb1e03792c5b128e338ab93f5e25b057659d5619bdf4a36d8b3dae7e3f83eb9b"
                                 }
                             ]
                         },
@@ -765,7 +849,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-b-half@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "5109728a9b97a522ec7d71c70a28fee8f2ee3612978e9fbacef31cfd0d2eb42c"
+                                    "sha256": "5ee30ff125006d12f385ceb12f51980044f7acbccdf4b1ea174586637281172d"
                                 }
                             ]
                         },
@@ -775,7 +859,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--reisen--breath-b-closed@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "2e9f2660d7db972d21a84cfedb4ec96e73db9a4519c0bcff736d7f8cee2d1b3b"
+                                    "sha256": "8cd9de321a7be8d1812795b818a9508e7a95670c47f9e78d756510b5a499fae7"
                                 }
                             ]
                         }
@@ -783,10 +867,10 @@
                 },
                 "tewi": {
                     "box": [
-                        183,
-                        61,
-                        136,
-                        299
+                        167,
+                        85,
+                        130,
+                        297
                     ],
                     "pictures": {
                         "breath-c": {
@@ -795,7 +879,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--tewi--breath-c@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "d910d418d4528bf6211fd7c21ed924173cdd9306339ec5a4150582e71be11883"
+                                    "sha256": "729ff6b5cdca806939251d727bb6d19e6a869882dbf8db74f7491866ad681c40"
                                 }
                             ]
                         },
@@ -805,7 +889,7 @@
                                 {
                                     "path": "public/img/sillybunny/hero-duo-night--tewi--breath-b@native.webp",
                                     "encoding": "webp-lossless",
-                                    "sha256": "3d69536ecdd93c487852d612d6255be4bcbc7335650c1b93b8ef9cb4f8bd3d46"
+                                    "sha256": "a172fbb76363260f577ada6428aafb898506da8167e413181c83aeeaf9ed4a28"
                                 }
                             ]
                         }
@@ -816,20 +900,21 @@
                 "pose": "breath-c"
             },
             "motion": {
-                "master": "hero-duo-night/hero-duo-night--breath.json",
+                "master": "hero-duo-night/hero-duo-night--motion.json",
                 "output": "public/img/sillybunny/hero-duo-night--breath.json",
-                "sha256": "eb5ee2b5a0a4bac32c06bed399849203ad7eea07833f595416bff01e8e811a8f"
+                "cell": 2.752688172043011,
+                "sha256": "f485cfec43b498b5f2a5146cdf4f9daceb701f229d2c6d3583f601ab122840b0"
             }
         },
         "splash-reisen": {
             "type": "still",
             "key": "splash",
-            "ratio": "1",
+            "ratio": "9/5",
             "frame": {
                 "mode": "canvas"
             },
             "grid": [
-                281,
+                297,
                 371
             ],
             "rings": {
@@ -837,23 +922,13 @@
                 "band": 2
             },
             "frames": {
-                "raised": {
-                    "master": "reisen/splash-reisen--raised.png",
-                    "outputs": [
-                        {
-                            "path": "public/img/sillybunny/splash-reisen--raised@native.webp",
-                            "encoding": "webp-lossless",
-                            "sha256": "b71b16f64cd5a4e237e10e5034182f8b56a56431cc05b7dbb354c573645f6a21"
-                        }
-                    ]
-                },
                 "idle": {
                     "master": "reisen/splash-reisen--idle.png",
                     "outputs": [
                         {
                             "path": "public/img/sillybunny/splash-reisen--idle@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "5f5a415b1ecd85b023d66c50e507424fecc7660719cad08bbe09f2f87e4a35b8"
+                            "sha256": "2f607900e126182460e48d6270950bc21934da3d2447f14030ca4a17669114f0"
                         }
                     ]
                 },
@@ -863,7 +938,17 @@
                         {
                             "path": "public/img/sillybunny/splash-reisen--rise@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "b06e4f3c4370ea05b4c795f0314b1270b865320dec007b4e09929455fb1532cd"
+                            "sha256": "1bbbb0a5844456836fe2d35e7c1c3a3939f92ab9ea4c743d0803ace03e77c930"
+                        }
+                    ]
+                },
+                "raised": {
+                    "master": "reisen/splash-reisen--raised.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-reisen--raised@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "29ab81cdba58ca3b1bfe7fa4a93e8e9657b7bcfea99b2104127e499fee88187b"
                         }
                     ]
                 },
@@ -873,7 +958,7 @@
                         {
                             "path": "public/img/sillybunny/splash-reisen--inhale@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "5fbd50a36f07ccba2e42f62960ed8c3b17dff32298659fddd5dadfcf5e14abec"
+                            "sha256": "890eeebe681c5541ea1e3fcffdaa6b377f98eb30c33687264c48db2734bdbc9e"
                         }
                     ]
                 },
@@ -883,7 +968,7 @@
                         {
                             "path": "public/img/sillybunny/splash-reisen--call@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "cff5f0a31d26cc252471c3da6cdfa2c1c9d0f383dffe61d8a8b768d16ec05043"
+                            "sha256": "fc995d5bb7efcbe3d6f59c10ab811121edee5c6075053b75fd9809b1c955d40d"
                         }
                     ]
                 },
@@ -893,7 +978,7 @@
                         {
                             "path": "public/img/sillybunny/splash-reisen--hold@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "8d7f267a883439baefb47967793bb1daa1f73aaff0a195358c8953dfbfdd0d0f"
+                            "sha256": "a424d6ed5cca017f098328f8608572b766517771b31cca2340f7189c5d7744f5"
                         }
                     ]
                 },
@@ -903,7 +988,47 @@
                         {
                             "path": "public/img/sillybunny/splash-reisen--lower@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "1fce0c4718e1ac401530b44f70089c8cad0392f9d2ad9aea907d4a52247b7105"
+                            "sha256": "7370699a20c3212444aa1a82813d4bd6b1b27e31f990fe77c9c45b090d424130"
+                        }
+                    ]
+                },
+                "idle-half": {
+                    "master": "reisen/splash-reisen--idle-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-reisen--idle-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "2bfba5db3c1798122e9f67d224d80170b72107ff3a0fefe6e9acdf24eb92d07e"
+                        }
+                    ]
+                },
+                "idle-closed": {
+                    "master": "reisen/splash-reisen--idle-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-reisen--idle-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "7bcddf3804476463f8dc12d99cfb9e9bf249268459d3554aaec1bb18e0b288ca"
+                        }
+                    ]
+                },
+                "lower-half": {
+                    "master": "reisen/splash-reisen--lower-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-reisen--lower-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "5e864ff475e0346b7b789b9111b05e59f50655f840c59e0816195a20a748e0ce"
+                        }
+                    ]
+                },
+                "lower-closed": {
+                    "master": "reisen/splash-reisen--lower-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-reisen--lower-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "474f043aff2260517a0ec6f0eb2903bab09e173e3db2f3550faefb0536e3d45f"
                         }
                     ]
                 }
@@ -913,25 +1038,27 @@
                     "path": "public/img/sillybunny/splash-reisen@native.webp",
                     "encoding": "webp-lossless",
                     "from": "idle",
-                    "sha256": "5f5a415b1ecd85b023d66c50e507424fecc7660719cad08bbe09f2f87e4a35b8"
+                    "sha256": "2f607900e126182460e48d6270950bc21934da3d2447f14030ca4a17669114f0"
                 }
             ],
             "motion": {
-                "master": "reisen/splash-reisen--anim.json",
+                "master": "reisen/splash-reisen--motion.json",
                 "output": "public/img/sillybunny/splash-reisen--anim.json",
-                "sha256": "e793d8a4159321a669fad5ea493b51aae17776d9e80298704222082ec022bb6b"
+                "layer": "reisen",
+                "cell": 2.7558823529411764,
+                "sha256": "992bd80330c43556347917dc669e1719e548a8399150d8c8adcc9a88fcc0a0a8"
             }
         },
         "splash-tewi": {
             "type": "still",
             "key": "splash",
-            "ratio": "1",
+            "ratio": "9/5",
             "frame": {
                 "mode": "canvas"
             },
             "grid": [
-                237,
-                317
+                230,
+                287
             ],
             "rings": {
                 "rim": 2,
@@ -944,7 +1071,7 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--raised@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "6e27e04763a0a6f36470e689f284f725165327c0adf469ef56a5cbc003f93d9e"
+                            "sha256": "c85ffc52ba28e9efae1711540168d5023f3167a219f017bb69a7395dc687f14f"
                         }
                     ]
                 },
@@ -954,7 +1081,7 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--windup@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "b73193ee577ccc940927e10fc0a127939b6833f4cf3ea3d0bf801aee0871af17"
+                            "sha256": "29c3ab2ca0c0dffcab3fbf71ca81fec56fe9618e79d7351b3f7c6aefa9d85f1f"
                         }
                     ]
                 },
@@ -964,7 +1091,7 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--swing@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "36cfce83360974c50c897f75eb8a5609df9f04b07c902184d430aef1ffd89590"
+                            "sha256": "79ed2c8b620be2f1975b5124844661c6e51c0ebc9a3df91957e1eee2a8fc4569"
                         }
                     ]
                 },
@@ -974,7 +1101,17 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--mid@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "5842bad9cf58ae579a562dec68679c82dbd679f74f8350300b8fb23127c4515a"
+                            "sha256": "065e1aa0d7245969624a69e2eb99c48a56e3be3818ba9b601c62d142c4124b12"
+                        }
+                    ]
+                },
+                "down": {
+                    "master": "tewi/splash-tewi--down.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-tewi--down@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "a597d2bf107095be320cbe97212d7a94765fbe178c6d7315f7c1ca6bbae6b511"
                         }
                     ]
                 },
@@ -984,7 +1121,7 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--strike@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "fd3fb2f39ed404af4620f7ee78389397f8e383f77eaf8751dbc61ea91afda3ee"
+                            "sha256": "b898a1666bdd1d8da8a588492645e3dbb8c8ba216cfa2fd65484c25a2fedc749"
                         }
                     ]
                 },
@@ -994,7 +1131,7 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--rebound@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "8ea48a1efdb0eefabdbe6a49a748ffcd57d574ebfb3ccfb554a74555725ab8e1"
+                            "sha256": "7b59a189673d61e10f9de7b720ab281bc78e2f7fa0c232e940531d974023f36b"
                         }
                     ]
                 },
@@ -1004,7 +1141,47 @@
                         {
                             "path": "public/img/sillybunny/splash-tewi--hoist@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "0d50c33130da5f0225bc9c87b2665bf30de8b40889e553ea4f3e5dc237c7b99b"
+                            "sha256": "f5b85c4d8691962097ba7b97ab72bf8153141a9af5143634cc6dab77dce319f8"
+                        }
+                    ]
+                },
+                "raised-half": {
+                    "master": "tewi/splash-tewi--raised-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-tewi--raised-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "07a9ab1e58ab2836e76b322b3d78f80d13179504489d7cc2941dc42310b67927"
+                        }
+                    ]
+                },
+                "raised-closed": {
+                    "master": "tewi/splash-tewi--raised-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-tewi--raised-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "e16a2d424c2a86f78b9a5536bc2bb4660ef369f22926069657cb064ac541f776"
+                        }
+                    ]
+                },
+                "hoist-half": {
+                    "master": "tewi/splash-tewi--hoist-half.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-tewi--hoist-half@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "8966903cb74ec82d71f080bd70868f5423dcefa75b8a10961a284cf9347b5bf3"
+                        }
+                    ]
+                },
+                "hoist-closed": {
+                    "master": "tewi/splash-tewi--hoist-closed.png",
+                    "outputs": [
+                        {
+                            "path": "public/img/sillybunny/splash-tewi--hoist-closed@native.webp",
+                            "encoding": "webp-lossless",
+                            "sha256": "b73387c0e20e42a87b362e58fff89520d56b656bee60b82238ff0297cb33420a"
                         }
                     ]
                 }
@@ -1014,27 +1191,32 @@
                     "path": "public/img/sillybunny/splash-tewi@native.webp",
                     "encoding": "webp-lossless",
                     "from": "raised",
-                    "sha256": "6e27e04763a0a6f36470e689f284f725165327c0adf469ef56a5cbc003f93d9e"
+                    "sha256": "c85ffc52ba28e9efae1711540168d5023f3167a219f017bb69a7395dc687f14f"
                 }
             ],
             "motion": {
-                "master": "tewi/splash-tewi--anim.json",
+                "master": "tewi/splash-tewi--motion.json",
                 "output": "public/img/sillybunny/splash-tewi--anim.json",
-                "sha256": "8123ffefd3441054349c67e8f4268a2c2a28e2cbd981585dae65e44c69cd7672"
+                "layer": "tewi",
+                "cell": 3.1731448763250882,
+                "sha256": "af767ec83ac5f1b32ca4eef58bafc1d1eb1bd7a70a687c690c1816d8fc2038be"
             }
         },
         "splash-both": {
             "type": "still",
             "key": "splash",
-            "ratio": "1",
+            "ratio": "9/5",
             "frame": {
                 "mode": "canvas"
             },
             "grid": [
-                295,
-                362
+                306,
+                371
             ],
-            "rings": null,
+            "rings": {
+                "rim": 2,
+                "band": 2
+            },
             "frames": {
                 "write-a": {
                     "master": "splash-both/splash-both--write-a.png",
@@ -1042,7 +1224,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--write-a@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "06f53f2829580294b6901995e7c00470acf10e399d4f1c2ce2a1a3b3695fdf8d"
+                            "sha256": "4a33010987a685e5fb01ccef94fc4f3556a3d4e6e7e09740bf778965a45482c2"
                         }
                     ]
                 },
@@ -1052,7 +1234,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--write-b@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "53d412223154c26899d2f056b95166722989151974c867bfb3dfea08fd6ef1a8"
+                            "sha256": "0e7983bd086f71771844995067a1ed3b452b789bd45feb69b189c691cb67bc7f"
                         }
                     ]
                 },
@@ -1062,7 +1244,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--write-c@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "a9ab00ee32627db483ebdccbccec20c72d281b588cffa28702180423d85fdc60"
+                            "sha256": "120b62ddc431cf6fa54f7a23f05ba959dbe8dcd3d4f6b427c977122bf8ceb1d0"
                         }
                     ]
                 },
@@ -1072,7 +1254,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--lean-a@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "4b0760698a5fc4dc60fefcae33ba077af5d80e56505ea0ae6697fbb1d0f18d49"
+                            "sha256": "da43b87477380c3eafafcb523e43707fa1de482cf7b09bbde137db82b7d247a3"
                         }
                     ]
                 },
@@ -1082,7 +1264,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--lean-b@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "26d0197f8e04a31fc0f3c00c636b51ae7476db060af3ee36c9ea6338807b1721"
+                            "sha256": "85ef831e888c2dcddb6fc35dd944ddfbbfe667f99a6556b4e17a66763481c73f"
                         }
                     ]
                 },
@@ -1092,7 +1274,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--sigh@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "a2f0cddd0bec7d8ba9eeddb52d2e54a9a4f9933a4d80c99858af04df007fb5bd"
+                            "sha256": "28a03b41a4df00627c6674cb5996d2c90672e93636caab962761e731c96ca0d7"
                         }
                     ]
                 },
@@ -1102,7 +1284,7 @@
                         {
                             "path": "public/img/sillybunny/splash-both--resume@native.webp",
                             "encoding": "webp-lossless",
-                            "sha256": "1ee30aa408a14fb90419f84517d00a14d93b98f42745309cafb3e87ca7a8417c"
+                            "sha256": "d5bfed0e5fe9d073f43366e620163fe0329f7d106b0962cb4e8cda94069c4007"
                         }
                     ]
                 }
@@ -1112,13 +1294,15 @@
                     "path": "public/img/sillybunny/splash-both@native.webp",
                     "encoding": "webp-lossless",
                     "from": "write-a",
-                    "sha256": "06f53f2829580294b6901995e7c00470acf10e399d4f1c2ce2a1a3b3695fdf8d"
+                    "sha256": "4a33010987a685e5fb01ccef94fc4f3556a3d4e6e7e09740bf778965a45482c2"
                 }
             ],
             "motion": {
-                "master": "splash-both/splash-both--anim.json",
+                "master": "splash-both/splash-both--motion.json",
                 "output": "public/img/sillybunny/splash-both--anim.json",
-                "sha256": "e8eab33b48b5efcc58493cbb6a768465d32f4cfeb891cc79746aa50e5a3f021f"
+                "layer": "scene",
+                "cell": 2.767,
+                "sha256": "555c7e96cf041d146aa2870c5fe368f28febd1374fbe3427d530d90a80970987"
             }
         },
         "greeting-reisen": {
@@ -1135,13 +1319,13 @@
                 {
                     "path": "public/img/sillybunny/greeting-reisen.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "7d724ba8014a5090ec52f014826b271b056eaec15851a2d90e104fba127f5250"
+                    "sha256": "15b888997cd843c364256fd602af08782df2b3e5601a7ae7f894488eb9bf820a"
                 },
                 {
                     "path": "public/img/sillybunny/greeting-reisen@2x.webp",
                     "encoding": "webp-lossless",
                     "scale": 2,
-                    "sha256": "f4ca2907656fcb2adabdad80adeef18a814d171cf2e61a11c7aa1a632ce0cfae"
+                    "sha256": "db15acb475f6d74964f66989b74c9db19327f4d79432d9a9c463aa086cb65887"
                 }
             ]
         },
@@ -1159,275 +1343,709 @@
                 {
                     "path": "public/img/sillybunny/greeting-tewi.webp",
                     "encoding": "webp-lossless",
-                    "sha256": "ddd5ed54eea2ae57303b493326f65e5bb5e7b00e9625a318e3094d34e06b1979"
+                    "sha256": "4c0feba6bd355814a29343eae8328b43939c0461abd046f264626108c57b348a"
                 },
                 {
                     "path": "public/img/sillybunny/greeting-tewi@2x.webp",
                     "encoding": "webp-lossless",
                     "scale": 2,
-                    "sha256": "086d6e0c05148ddd4e5e691514e7a52a43b8221dff4b73605cf80a3107a1d360"
+                    "sha256": "d5ecca7c8cfb9343084eb3b3bac981c82b970737e664bcea1109730a8ed898a2"
                 }
             ]
         },
         "card-reisen": {
-            "type": "pinned",
+            "type": "card",
             "key": null,
-            "reason": "Built by build-card.mjs, which scales smooth card art with Lanczos onto a gradient, so it cannot be derived again. A card entry takes over once there is a native master of the card's waist-up sprite, cut at the waist by its bottom edge with no ring along the cut. The entry's crop of that master, a grid that a whole scale takes to 768x1152 (such as 192x288 at 4 or 256x384 at 3), is laid over the gradient, and the card keeps the text of this file.",
+            "master": "reisen/card-reisen.png",
+            "crop": [
+                23,
+                -3,
+                192,
+                288
+            ],
+            "grid": [
+                192,
+                288
+            ],
+            "gradient": {
+                "top": "#f5e9ff",
+                "bottom": "#d9c2f0"
+            },
+            "text": "default/content/default_AssistantReisen.png",
+            "world": "SillyBunny Lexicon",
             "outputs": [
                 {
                     "path": "default/content/default_AssistantReisen.png",
-                    "sha256": "382400cadde2bb992607e716b096b9e019398d41be82c43bcfa4e44fc935d42d"
+                    "encoding": "png-card",
+                    "scale": 4,
+                    "sha256": "74e8804ad0a9117ce03a44d829e5450aa0e4ac36d920985cdb1d090d15a0d2fc"
                 }
             ]
         },
         "card-tewi": {
-            "type": "pinned",
+            "type": "card",
             "key": null,
-            "reason": "Built by build-card.mjs, which scales smooth card art with Lanczos onto a gradient, so it cannot be derived again. A card entry takes over once there is a native master of the card's waist-up sprite, cut at the waist by its bottom edge with no ring along the cut. The entry's crop of that master, a grid that a whole scale takes to 768x1152 (such as 192x288 at 4 or 256x384 at 3), is laid over the gradient, and the card keeps the text of this file.",
+            "master": "tewi/card-tewi.png",
+            "crop": [
+                2,
+                -27,
+                256,
+                384
+            ],
+            "grid": [
+                256,
+                384
+            ],
+            "gradient": {
+                "top": "#f5e9ff",
+                "bottom": "#d9c2f0"
+            },
+            "text": "default/content/default_AssistantTewi.png",
+            "world": "SillyBunny Lexicon",
             "outputs": [
                 {
                     "path": "default/content/default_AssistantTewi.png",
-                    "sha256": "837a3ee886c11bfd730df6ae80b324b5f7ec10ee177f6ae5d9d2ad3020a37091"
+                    "encoding": "png-card",
+                    "scale": 3,
+                    "sha256": "bdf880f6efc453bb9a1eebfc4e38dd20422ece606381ffbe1b2be9897f1328cc"
                 }
             ]
         },
         "expressions-reisen": {
-            "type": "pinned",
+            "type": "pack",
             "key": null,
-            "reason": "Built by expression-build.mjs from pose and head-patch pictures that are not in this repository, and stored as lossy WebP, which cannot be derived again.",
-            "outputs": [
-                {
-                    "path": "default/content/Assistant Reisen/admiration.webp",
-                    "sha256": "e426d87e10bff1c457ca5cf8c946114a3d8c08455dba17ef94ec1272b4cd76d5"
+            "grid": [
+                256,
+                384
+            ],
+            "frames": {
+                "admiration": {
+                    "master": "reisen/expressions/admiration.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/admiration.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "58c711013f06f72e808b424a0032c7c3434ce1d966dd0b5dc384d6dcd986e9d8"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/amusement.webp",
-                    "sha256": "0317c1e4ffb742927e45842505ce1a721e5f2665e49e3057bed8f143d595d7e7"
+                "amusement": {
+                    "master": "reisen/expressions/amusement.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/amusement.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "f6299766e9eb3d469f11a13d0e89980cddbcef2239c75f5df353f7c180638900"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/anger.webp",
-                    "sha256": "634ecec01c2049820ff2c44c47393b7ceaa2834c289d15643470093f937cfe04"
+                "anger": {
+                    "master": "reisen/expressions/anger.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/anger.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "01464a5685c577c32085d36bc8984bf73e92654b4a60ace6420d1338ca601cd7"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/annoyance.webp",
-                    "sha256": "4fa34f287ca332adc079d7a028e909b06041d775de36b37e06595de8d87b43bb"
+                "annoyance": {
+                    "master": "reisen/expressions/annoyance.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/annoyance.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "b4f367e2653269e339e491d1accc7af0f306004ff411ca5c53cdd67057fea672"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/approval.webp",
-                    "sha256": "346f76d4e927a1a4c83919459b287c86868f5c2130c0bdb9847e1f63d21f0a2b"
+                "approval": {
+                    "master": "reisen/expressions/approval.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/approval.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "c3d49f5afcf9e19db2f1a52945b3777f6ab5d2c44cd647dcfa21f5325d8bcca0"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/caring.webp",
-                    "sha256": "cd6e4716c60e4c2bacaade4958a685869e9b1c30bd8619bd20175aab5b566064"
+                "caring": {
+                    "master": "reisen/expressions/caring.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/caring.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "7ec9e79de3a13a92ac3f6cf5e035dfc57b5816bd1e434a89f0f4484657a65791"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/confusion.webp",
-                    "sha256": "28d0a5da53ecfad595668d5a0a34abb133e4843e9e5d77ca6ab41bd6ec326948"
+                "confusion": {
+                    "master": "reisen/expressions/confusion.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/confusion.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "4f9c92835b5955e3431fbb1d843ece737603fdd1f58826155f3cf0ecbec920bb"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/curiosity.webp",
-                    "sha256": "b099566b68d25b08a5ab8a7ea0d8acfec75ff7c541436357441d8cdb9bc2b527"
+                "curiosity": {
+                    "master": "reisen/expressions/curiosity.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/curiosity.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "33bfe7a68aed677be5695a4b22febc5dc686f33a9aac3ecf4ba589517a188926"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/desire.webp",
-                    "sha256": "342e3d8cc5d356bb98da7858d1112fa41ff1de9da73946f808d40d666e4178b7"
+                "desire": {
+                    "master": "reisen/expressions/desire.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/desire.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "11a49f1110aca549f810d3fae5e454b05d39bd7214db71d9ad09079aeae146fe"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/disappointment.webp",
-                    "sha256": "196de02608e9679f13954d0fda93ec74ce82368ba569e3da407e4f8c5afd95bd"
+                "disappointment": {
+                    "master": "reisen/expressions/disappointment.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/disappointment.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "c74eb0cea55b88023246129a287c77ac9eb62d6b0b39ed4b8eaa7d1e8e993abc"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/disapproval.webp",
-                    "sha256": "df7afe203afde73a8925a03b45e0dcbb29ca79fbf028a3bcd15d21b78c027886"
+                "disapproval": {
+                    "master": "reisen/expressions/disapproval.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/disapproval.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "d655a18057a26c89fe8e8408799fd93269668b5159f4dca93c94fb339f093799"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/disgust.webp",
-                    "sha256": "042e71743e91ef0ada76642d2024d8a6beb9fd31756ef3abaf2e9ce64fa24671"
+                "disgust": {
+                    "master": "reisen/expressions/disgust.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/disgust.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "bd1b934079e9a89edb3d750af6a65eb1b0a5a322f7d652cb8793b7d6c7d818c4"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/embarrassment.webp",
-                    "sha256": "84c699d3d5798f18ea22b1f1b2e45b091468db0757b1d7d77cb533b94f8d8466"
+                "embarrassment": {
+                    "master": "reisen/expressions/embarrassment.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/embarrassment.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "46aab47f004eac5f1c35678fe6b7dca7f60e77f9e704ac08413864a65829b548"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/excitement.webp",
-                    "sha256": "aaaa40b7ec5f87510e64dc63813dbee76eb9e977ebd8b63de83a244db08ccb81"
+                "excitement": {
+                    "master": "reisen/expressions/excitement.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/excitement.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "3f88596e1d034090d4636f46f8e67c3b49bc2b87c9abd3c418d42bbd70688dfe"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/fear.webp",
-                    "sha256": "529a26137d8f0fc9afe8f45909c25fe32bebb2f214bcf135984dac6a2e3e18a9"
+                "fear": {
+                    "master": "reisen/expressions/fear.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/fear.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "d66fd9dd293274f17b92369d40bc37db2f0fe5331ab4d57eb292ee3adb84685c"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/gratitude.webp",
-                    "sha256": "74fcadd6b5e710c53dd4e02d1c3c20bf0bb959abbcf712fe3d700d49115498bc"
+                "gratitude": {
+                    "master": "reisen/expressions/gratitude.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/gratitude.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "095fe11c1fe0c644fc1aa128eda4d69158928132298795768985fba1762d8b3b"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/grief.webp",
-                    "sha256": "a65f362d0bd1bc0114b6fb797c486e1f634e3dc972422b7fdec5a10be8e3c5e5"
+                "grief": {
+                    "master": "reisen/expressions/grief.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/grief.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "0cdd4c219e28ac5b08e262e83d40c56a7ee95c700583db95d16591fcfab36c44"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/joy.webp",
-                    "sha256": "f49904cc02ad2bdfaee8345bcc1955d0bdeeb6c1bbfb57fba94a09f84e39d767"
+                "joy": {
+                    "master": "reisen/expressions/joy.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/joy.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "e61eb530e34af8605af8a4a07b2c9023b4283e0763f8bd62600c95365aefe8ad"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/love.webp",
-                    "sha256": "db002bf16fb20b8b9c3da81a4728c8c9068b9f13bbde0247db35b0e39bb763df"
+                "love": {
+                    "master": "reisen/expressions/love.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/love.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "2e98b774117a1c1f541d91b78eea8120fa6c2fea946ecebb888b8351f105c0fe"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/nervousness.webp",
-                    "sha256": "5ade20d72222fff292e4dfe8044c03c8a00f78e77d855aa364eec659ded35bc3"
+                "nervousness": {
+                    "master": "reisen/expressions/nervousness.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/nervousness.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "6eb9905a01e927aa8a72ada79c46bfd7e62e396943056efafc4027a157c69335"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/neutral.webp",
-                    "sha256": "60489835452841168f21ff201d5c48ff871f39392e93f31a9887023175b7fee5"
+                "neutral": {
+                    "master": "reisen/expressions/neutral.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/neutral.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "52e5809fd78d4d387f07903541956c5858a7185fa12e96b068f4101f1cf5ea1b"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/optimism.webp",
-                    "sha256": "49238c02f723ad5f8dfcfee152c5c2a2c7553c47feed572aff9a2009b27ef0c7"
+                "optimism": {
+                    "master": "reisen/expressions/optimism.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/optimism.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "530cfaff09192c9b158ac23c7b03b90e27b909edcc39ef03dc71491b782bc922"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/pride.webp",
-                    "sha256": "7977e975397aa0553cf1e460156254b742e99c837d63d382c9ba9c04d51ee598"
+                "pride": {
+                    "master": "reisen/expressions/pride.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/pride.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "141a834a4c57851a93b259fa8bb097c687c025d91d2e351f5039fe32da324afd"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/realization.webp",
-                    "sha256": "9f0998c7b1cf5aad165842ee73aefb24d7568a39d394d2c7f6d2ec6e69e245eb"
+                "realization": {
+                    "master": "reisen/expressions/realization.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/realization.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "b022b1b342df38570e9e4a75bbb744dfc923e2ed3420571693014448a354e143"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/relief.webp",
-                    "sha256": "9994c0d94a965b9802f7e6d701759b669340feca923c60123021546f90283486"
+                "relief": {
+                    "master": "reisen/expressions/relief.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/relief.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "79662c624672e07778153c7a835e24825bcb637219d26f29b234448088c4a4d8"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/remorse.webp",
-                    "sha256": "802c12803dcc09a847b96cebc0fbd4190b62e8d3b0405237c51951bf7924cab6"
+                "remorse": {
+                    "master": "reisen/expressions/remorse.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/remorse.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "1d9e0d21afcaa18527530e7df360c2412ea63fe295702a015ae665148ea6a5a2"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/sadness.webp",
-                    "sha256": "6d1892d75de093eb327e7f40f5d3db5874d9812d63cbb7fa90aa470f5f355e44"
+                "sadness": {
+                    "master": "reisen/expressions/sadness.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/sadness.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "56e470973bcc8579b72e17de84616708aef2645121a580faa5118376e28c3fb3"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Reisen/surprise.webp",
-                    "sha256": "6e659b9f7d06dbcb7ca9286a42a4f3046c7e3fd672ffd7d971747e6ed3414622"
+                "surprise": {
+                    "master": "reisen/expressions/surprise.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Reisen/surprise.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "6bcec10850753b6e920afeb066091245f78ebf553783850e0a86d92ad67ed572"
+                        }
+                    ]
                 }
-            ]
+            }
         },
         "expressions-tewi": {
-            "type": "pinned",
+            "type": "pack",
             "key": null,
-            "reason": "Built by expression-build.mjs from pose and head-patch pictures that are not in this repository, and stored as lossy WebP, which cannot be derived again.",
-            "outputs": [
-                {
-                    "path": "default/content/Assistant Tewi/admiration.webp",
-                    "sha256": "36365ba200d2cf64fbb1666c73aa23b7c0b10faf962b085ebf1754ebe1a63c2f"
+            "grid": [
+                256,
+                384
+            ],
+            "frames": {
+                "admiration": {
+                    "master": "tewi/expressions/admiration.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/admiration.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "58c396907eaec79d0b9650d72125f48ffc9b3d61a7e9119d2d4e834dc13ef1bb"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/amusement.webp",
-                    "sha256": "aa7c41e1423c7216d918143a071d5df90326dc9c1b32f5a296547116a46245c3"
+                "amusement": {
+                    "master": "tewi/expressions/amusement.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/amusement.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "ee7c9ee942bea1992b2d5edf2f3d46678f192517cfb5ce80813978af7efeb45c"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/anger.webp",
-                    "sha256": "ab50e0be64031f986bf95176c49d4d5aa08aa09822940f4783566d194d1378a4"
+                "anger": {
+                    "master": "tewi/expressions/anger.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/anger.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "edc744b8a10f36a255c6bc89894972dfbb799904d5e90b06f271198d0f8580fb"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/annoyance.webp",
-                    "sha256": "989229356def36e088042668c0e8ba418327c0072ffea029008b404ab5aa0e27"
+                "annoyance": {
+                    "master": "tewi/expressions/annoyance.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/annoyance.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "036e32829a8bf4e896d3bb386908986b273530141bf3d1aac5e4cb89983a48bd"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/approval.webp",
-                    "sha256": "cd30ec1cf7b9aa25f39721be5dd68b6e9bbdbd2fa2e2f33a76b5e2e67a964b68"
+                "approval": {
+                    "master": "tewi/expressions/approval.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/approval.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "d98f2a1a7f096b45c8504c8925774b17a62cf4b0bdfe95e8f9b90069ceff7463"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/caring.webp",
-                    "sha256": "88db48d99b457644e0043b2c4fe2b4136f23dcbb5dd8513e1fe4e3a80bb5d921"
+                "caring": {
+                    "master": "tewi/expressions/caring.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/caring.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "45a87dd1c1cbe5b7c20062ec8a10335f18ac1a2ec157b6cbaa57baa8f9fcab16"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/confusion.webp",
-                    "sha256": "9fc3752ef8266f4c1d4f7dda5fc7467e63176dfa6051ad63415c1e52bad0a370"
+                "confusion": {
+                    "master": "tewi/expressions/confusion.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/confusion.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "ef6288e29679d0ea31cb9fc11c9175f9baeabe15af9c0d64774167dc5f72e291"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/curiosity.webp",
-                    "sha256": "5dadff5ab824eb6f7a8be3dd15cb815f24948d8068265bd8364c0f1a6677a88b"
+                "curiosity": {
+                    "master": "tewi/expressions/curiosity.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/curiosity.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "d9589e588e66d44b55cbceda1e2b0760d545a6aabeed413d7a8a29ed60ead609"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/desire.webp",
-                    "sha256": "e712cbb5b39c1c8ab8b27a4fe4a4df2d20bbfe39ca4b494bea1ed3cc1380ffc3"
+                "desire": {
+                    "master": "tewi/expressions/desire.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/desire.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "975e4b1b1ef3b207c099c1bac1f9c9d58ef3db92bed72bc77bd28b65d8b99f52"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/disappointment.webp",
-                    "sha256": "d2f0d28284092499e3f6a892e5a54b8ca9b46273dcf2a640fcf6882514d6cddf"
+                "disappointment": {
+                    "master": "tewi/expressions/disappointment.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/disappointment.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "2b5ff2b9edf1aa5f3b7a9101576913b0728aac36925918f208563ffee1163f35"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/disapproval.webp",
-                    "sha256": "b32c4ab3ab0ad29279b7f7dd3e8ad9c04f5816c96b95b4f7b1c92dba28ccea12"
+                "disapproval": {
+                    "master": "tewi/expressions/disapproval.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/disapproval.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "cf4cd92f0e49ebdf0b9d82520c1a8008aa52ce908720d34aed1ba3af7ba801c2"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/disgust.webp",
-                    "sha256": "5e10a19a8e484b0463e650f37a09b6e433f4bd97033b132488b59acd1fe89722"
+                "disgust": {
+                    "master": "tewi/expressions/disgust.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/disgust.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "9aeaf6e7900d5f84c6d1467e3addf730882c46db4acbfc59f740d37c3c80eb79"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/embarrassment.webp",
-                    "sha256": "c81836d6bdb4ce7709574a80f2adfbc76c4c372a1538f5ff3e26e4a3d08cc2fb"
+                "embarrassment": {
+                    "master": "tewi/expressions/embarrassment.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/embarrassment.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "c7c5976e49c11ccd0aefc001056954eac5adc8c63728623f26912021b2f844b5"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/excitement.webp",
-                    "sha256": "66541d38e1d47bcfd41dbbaecf008429f2fcc334cac79958a071680e3a25e7b0"
+                "excitement": {
+                    "master": "tewi/expressions/excitement.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/excitement.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "032ea6a16c567dd601b4fb4371874e1a6c94dacfb2ae731a2e470903306607f0"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/fear.webp",
-                    "sha256": "5c5858cc9597db58577e6885b1528847d9114cbc0f04f68255f425acf31ad5e0"
+                "fear": {
+                    "master": "tewi/expressions/fear.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/fear.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "1f0de7530fcfbf2f38ef3f42dd5bc39033aa50a50e9b90ed2770baa5d2514e4e"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/gratitude.webp",
-                    "sha256": "74e8eedc30b93d9e2fe2327f50a1ebd1f864739c653c10cc3ae05a990b2e34bc"
+                "gratitude": {
+                    "master": "tewi/expressions/gratitude.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/gratitude.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "0ecf27662c3727c6f146016321d0a323b4621e8f39acf5409ccd68b79c28420a"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/grief.webp",
-                    "sha256": "d25fe12afc5a8fb7f4009b064e7162238fb60463be18593d18753d8e23bfae5f"
+                "grief": {
+                    "master": "tewi/expressions/grief.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/grief.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "a5be8627d2d931c8c48cc98847e0d8b217f32866888d2ceecbbe627ff09b6bd8"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/joy.webp",
-                    "sha256": "fbe5f65bcaa2133a6d116253df3ab0b0a0070dcd51654ecb3b9b0aa5582e9a31"
+                "joy": {
+                    "master": "tewi/expressions/joy.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/joy.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "65452bb84a236c4ee6b83896230406481166b689a8908e60fbf8c595f17617b3"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/love.webp",
-                    "sha256": "27637fe1aa97f612028907db7b0fc1f1587ca0d6d9cb0ccec7a199ca6cf2d93f"
+                "love": {
+                    "master": "tewi/expressions/love.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/love.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "9f552d7913b68df462c0ce823bb0987f1a6136d3f984bc578e7ff72062c5e737"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/nervousness.webp",
-                    "sha256": "5c0b71e6fa0a96f8eab372a55cfc00a42ce8fa9a7b175fe859d96d0463c5c005"
+                "nervousness": {
+                    "master": "tewi/expressions/nervousness.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/nervousness.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "eeddbeefe34aa695dad54bd6033f445fb012b4cdd1ef6513d8f68667fc314b0c"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/neutral.webp",
-                    "sha256": "fbf06fe9465a0bad6b132df488615603bbd64c8a675d9c0101071959b9e5790a"
+                "neutral": {
+                    "master": "tewi/expressions/neutral.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/neutral.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "4de8bbbf2f50a21185dafa08faa56201ae3568ee12c97c5bbc79d56cf9ffd0b4"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/optimism.webp",
-                    "sha256": "a422cd55dc70be9ff8742b0632ae14caad4222e32e377ac3b0d67b4c7e6c8cf0"
+                "optimism": {
+                    "master": "tewi/expressions/optimism.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/optimism.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "c249870c547e089aa03543678ab5c64aa67925ac32cce735e64f54cbc49a8545"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/pride.webp",
-                    "sha256": "f10e8cfe7a1868035e26fbc409d168638381f1330050a2682f92c60f54b8551f"
+                "pride": {
+                    "master": "tewi/expressions/pride.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/pride.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "57294fdc1780cca5f9663071ea170af396e3aaa7fd32d6268804fc6f9ce6c53d"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/realization.webp",
-                    "sha256": "bad32ce81173a6d136c318e4316d3a3de413fc70001142660fa73cec53031773"
+                "realization": {
+                    "master": "tewi/expressions/realization.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/realization.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "78755f9388ef66f4487cfaf7613a844ceed607296c7a7614e195b550697c8cae"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/relief.webp",
-                    "sha256": "313a97e1281488cda48b3124b27a4599c5905680067e4f37dbc301442b807e9b"
+                "relief": {
+                    "master": "tewi/expressions/relief.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/relief.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "1011d4ea8c05b9d6e6a560311d8a087cf1cabb66ccac49df90b01119fcdf5b18"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/remorse.webp",
-                    "sha256": "18151b02204fd4c6315c6c05f2998c3f6a33f7c7c2db005061fe2264f8968dae"
+                "remorse": {
+                    "master": "tewi/expressions/remorse.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/remorse.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "3171b12b2ceafd1ce0ab92eb1b19bc9f1b168fd33e99cd3c5955a07ca9327c75"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/sadness.webp",
-                    "sha256": "91c0d5cc6cefd03bc39579633ff2479a0d41d0a9e9b8f97ae50d3cea2eb57d53"
+                "sadness": {
+                    "master": "tewi/expressions/sadness.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/sadness.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "1e279f50052b1a0b32b558409b5fd09ef2f018a498147c7380c1ec452169cb8f"
+                        }
+                    ]
                 },
-                {
-                    "path": "default/content/Assistant Tewi/surprise.webp",
-                    "sha256": "e8d204806227bfb0fcde3945c2de65a26db2c5fd8744d3d3b84e27afabef1894"
+                "surprise": {
+                    "master": "tewi/expressions/surprise.png",
+                    "outputs": [
+                        {
+                            "path": "default/content/Assistant Tewi/surprise.webp",
+                            "encoding": "webp-lossless",
+                            "scale": 3,
+                            "sha256": "e55517e20d87f2c4c3128330a781eb827f38f7d32fd3f291978f1bd0bdfd6027"
+                        }
+                    ]
                 }
-            ]
+            }
         },
         "icon-16": {
             "type": "icon",
@@ -1750,6 +2368,102 @@
                 {
                     "path": "public/img/sillybunny/logo.svg",
                     "sha256": "f05d898d244f54b179a49a37e18741ad25392762dacfc30082e42ecc3d5c669c"
+                }
+            ]
+        },
+        "login-banner-day": {
+            "type": "still",
+            "key": "home",
+            "master": "login/login-banner-day.png",
+            "ratio": "2",
+            "frame": {
+                "mode": "canvas"
+            },
+            "grid": [
+                352,
+                212
+            ],
+            "rings": {
+                "rim": 2,
+                "band": 2
+            },
+            "outputs": [
+                {
+                    "path": "public/img/sillybunny/login-banner-day@native.webp",
+                    "encoding": "webp-lossless",
+                    "sha256": "782e4ff6fc17728944524b42aae4fc3f1a687463c5b3c27d39bdcaf2795424f3"
+                }
+            ]
+        },
+        "login-banner-night": {
+            "type": "still",
+            "key": "home",
+            "master": "login/login-banner-night.png",
+            "ratio": "2",
+            "frame": {
+                "mode": "canvas"
+            },
+            "grid": [
+                352,
+                212
+            ],
+            "rings": {
+                "rim": 2,
+                "band": 2
+            },
+            "outputs": [
+                {
+                    "path": "public/img/sillybunny/login-banner-night@native.webp",
+                    "encoding": "webp-lossless",
+                    "sha256": "c079a9b69464d17b5e1289d0cad0f521c4e9deb5b03531f9d89b7252d23ebd56"
+                }
+            ]
+        },
+        "login-column-day": {
+            "type": "still",
+            "key": "home",
+            "master": "login/login-column-day.png",
+            "ratio": "2",
+            "frame": {
+                "mode": "canvas"
+            },
+            "grid": [
+                272,
+                384
+            ],
+            "rings": {
+                "rim": 2,
+                "band": 2
+            },
+            "outputs": [
+                {
+                    "path": "public/img/sillybunny/login-column-day@native.webp",
+                    "encoding": "webp-lossless",
+                    "sha256": "ee36935a52967c56772916dcda1f2dca7a47c18e9c6ca8f602e7a4f71acd258f"
+                }
+            ]
+        },
+        "login-column-night": {
+            "type": "still",
+            "key": "home",
+            "master": "login/login-column-night.png",
+            "ratio": "2",
+            "frame": {
+                "mode": "canvas"
+            },
+            "grid": [
+                272,
+                384
+            ],
+            "rings": {
+                "rim": 2,
+                "band": 2
+            },
+            "outputs": [
+                {
+                    "path": "public/img/sillybunny/login-column-night@native.webp",
+                    "encoding": "webp-lossless",
+                    "sha256": "e7e91cd50fdb8b92542ff4efd1b2e4c92f651a855d7fde7c487afbbf39876e36"
                 }
             ]
         }

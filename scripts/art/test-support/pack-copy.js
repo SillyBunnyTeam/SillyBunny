@@ -5,7 +5,7 @@ import { MASTER_ROOT, readManifest } from '../lib/manifest.js';
 import { sha256 } from '../lib/raster.js';
 import { sampleRecord } from './manifests.js';
 import { REPO_ROOT, paint } from './pictures.js';
-import { copyOfArt, writeFixtureManifest } from './repos.js';
+import { copyOfArt, pinBack, writeFixtureManifest } from './repos.js';
 
 export const REISEN_PACK_FOLDER = 'default/content/Assistant Reisen';
 export const PACK_STEP = 4;
@@ -40,7 +40,9 @@ export async function copyWithPack(t) {
         cpSync(join(REPO_ROOT, 'default/content', file), join(root, 'default/content', file));
     }
     const { manifest } = readManifest(root);
-    const pinned = manifest.assets['expressions-reisen'].outputs;
+    // The shipped pack of the checkout lists each sprite under `frames`; a pin lists its files under `outputs`.
+    const shipped = manifest.assets['expressions-reisen'];
+    const pinned = shipped.type === 'pack' ? Object.values(shipped.frames).flatMap(({ outputs }) => outputs) : shipped.outputs;
     const names = pinned.map(({ path }) => posix.basename(path, '.webp'));
     const frames = {};
     for (const [at, name] of names.entries()) {
@@ -52,6 +54,8 @@ export async function copyWithPack(t) {
         frames[name] = { master, outputs: [{ path: pinned[at].path, encoding: 'webp-lossless', scale: PACK_STEP, sha256: pinned[at].sha256 }] };
     }
     manifest.assets['expressions-reisen'] = { type: 'pack', key: null, grid: PACK_GRID, frames };
+    // The copy has one derived entry of each kind that it tests: the other pack and the cards stay pinned, as the checkout held them.
+    pinBack(root, manifest, ['expressions-tewi', 'card-reisen', 'card-tewi']);
     writeFixtureManifest(root, manifest);
     return { root, names };
 }

@@ -1,0 +1,54 @@
+{
+    "format": 1,
+    "kind": "motion-frames",
+    "recipe": "welcome-persona-tewi",
+    "frames": {
+        "half": {
+            "file": "welcome-persona-tewi--half.png",
+            "eyes": "half"
+        },
+        "closed": {
+            "file": "welcome-persona-tewi--closed.png",
+            "eyes": "closed"
+        }
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 3600,
+            "max": 5400
+        }
+    },
+    "breath": {
+        "still": "welcome-persona-tewi",
+        "rhythm": {
+            "cycleSeconds": 3.5,
+            "breathsPerCycle": 2
+        },
+        "poses": [
+            "c",
+            "b"
+        ],
+        "waist": 279,
+        "images": {
+            "b": {
+                "base": "welcome-persona-tewi--breath-b.png",
+                "half": "welcome-persona-tewi--breath-b-half.png",
+                "closed": "welcome-persona-tewi--breath-b-closed.png"
+            }
+        }
+    }
+}

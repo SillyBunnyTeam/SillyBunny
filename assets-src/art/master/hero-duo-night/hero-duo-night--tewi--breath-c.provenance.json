@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "hero-duo-night--tewi--breath-c.png",
-    "sha256": "30db01fc2b0c24fe51e7d161eee6b7f3b656150c88235b27ae051a56452d242d",
+    "sha256": "2e4631eb3b5b17589cfc2f0455c2aea7749f1ead2f6c44114ddfb3a9b07e3dce",
     "characters": [
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-02",
+    "made": "2026-11-30",
     "models": [
         {
             "provider": "openai",
@@ -17,15 +17,46 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-01"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "import",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "transplant-composite",
         "breath-frames"
     ],
     "handEdits": false,
-    "record": "sha256:c12dd861cf1596fd118d5d36862cd727dd22f4e8ed3ebeb942d28becda45368a"
+    "record": "sha256:b5b26a5517c08b27a1d6ca5b58032c547048bd28da1b23110439e6d26010eab7",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

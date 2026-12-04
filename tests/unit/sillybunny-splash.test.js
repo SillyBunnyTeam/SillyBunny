@@ -90,7 +90,7 @@ describe('splash variant', () => {
 });
 
 /** The size of each picture in art pixels, as the art is derived. The table of the script has to say the same. */
-const SIZE_TABLE = { reisen: [281, 371], tewi: [237, 317], both: [295, 362] };
+const SIZE_TABLE = { reisen: [297, 371], tewi: [230, 287], both: [306, 371] };
 const TALLEST = Math.max(...Object.values(SIZE_TABLE).map(([, height]) => height));
 
 /** The viewport and screen scale that a splash is drawn on. */
