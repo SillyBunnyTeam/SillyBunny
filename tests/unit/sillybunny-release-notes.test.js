@@ -214,8 +214,53 @@ describe('parseReleaseNotes refusals', () => {
         ['__strong__', 'underscore strong'],
         ['a &amp; b', 'HTML entity'],
         ['trailing backslash\\', 'hard line break by backslash'],
+        ['text\n--', 'two-dash setext underline'],
+        ['text\n-----', 'long dash underline'],
+        ['text\n- - -', 'spaced rule'],
+        ['text\n==', 'two-equals setext underline'],
+        ['text\n=', 'one-equals setext underline'],
+        ['text\n-', 'one-dash setext underline'],
+        ['text\n--   ', 'dash underline with trailing spaces'],
+        ['a ~~gone~~ b', 'strikethrough'],
+        ['a ~~ b', 'unpaired double tilde'],
+        ['**a ~~b~~**', 'strikethrough inside bold'],
+        ['[a ~~b~~](https://example.com)', 'strikethrough inside a link'],
+        ['- a ~~b~~', 'strikethrough in a list item'],
+        ['### Foo ###', 'heading with closing hashes'],
+        ['### Foo #', 'heading with one closing hash'],
+        ['### #', 'heading of only a hash'],
+        ['-   parent\n  - child', 'list marker with three spaces'],
+        ['-  two spaces', 'list marker with two spaces'],
+        ['-\ttabbed marker', 'list marker followed by a tab'],
+        ['- a\n  -   child', 'nested list marker with three spaces'],
+        ['[x](https://example.com/a\\b)', 'backslash in a link address'],
+        ['[x](https://example.com/a\\)', 'backslash before the closing parenthesis'],
     ])('refuses %j (%s)', markdown => {
         expect(errorOf(markdown)).toBeInstanceOf(ReleaseNotesError);
+    });
+
+    test.each([
+        ['text\n--', /heading/i],
+        ['text\n=', /heading/i],
+        ['a ~~b~~', /~~/],
+        ['### Foo ###', /closing/i],
+        ['-   parent', /one space/i],
+        ['[x](https://example.com/a\\b)', /backslash/i],
+    ])('explains the refusal of %j', (markdown, message) => {
+        expect(errorOf(markdown).message).toMatch(message);
+    });
+
+    test('keeps a tilde that an escape or a code span protects', () => {
+        expect(parseReleaseNotes('x \\~\\~y')[0].inlines).toEqual([text('x ~~y')]);
+        expect(parseReleaseNotes('`~~y~~`')[0].inlines).toEqual([code('~~y~~')]);
+        expect(parseReleaseNotes('about ~20')[0].inlines).toEqual([text('about ~20')]);
+    });
+
+    test('allows a heading that ends in a hash without a space and a list marker with one space', () => {
+        expect(parseReleaseNotes('### C#')[0].inlines).toEqual([text('C#')]);
+        expect(parseReleaseNotes('### Fixes for PR #1018')[0].inlines).toEqual([text('Fixes for PR #1018')]);
+        expect(parseReleaseNotes('### Foo \\#')[0].inlines).toEqual([text('Foo #')]);
+        expect(parseReleaseNotes('- one space')[0].items).toHaveLength(1);
     });
 
     test('is an Error subclass with a numeric line', () => {

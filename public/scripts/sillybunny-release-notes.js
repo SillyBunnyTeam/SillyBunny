@@ -131,6 +131,10 @@ function parseInlines(source, lineAt) {
                 fail('Underscore emphasis is not supported. Use * for emphasis, **bold** for strong, or write \\_.', lineAt(pos));
             }
 
+            if (char === '~' && source[pos + 1] === '~') {
+                fail('~~ makes strikethrough on GitHub and Discord but not on the page. Write \\~ for a literal tilde.', lineAt(pos));
+            }
+
             if (char === '!' && source[pos + 1] === '[') {
                 fail('Images are not allowed.', lineAt(pos));
             }
@@ -165,6 +169,7 @@ function parseInlines(source, lineAt) {
                 for (let index = closeBracket + 1; index < end; index++) {
                     const addressChar = source[index];
                     if (WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', lineAt(index));
+                    if (addressChar === '\\') fail('A link address cannot contain a backslash. GitHub reads it as an escape and the page does not.', lineAt(index));
                     if (addressChar === '(') {
                         parenDepth++;
                     } else if (addressChar === ')' && --parenDepth === 0) {
@@ -207,7 +212,8 @@ function refuseUnsupportedBlock(trimmed, line) {
     if (trimmed.startsWith('|')) fail('Tables are not allowed.', line);
     if (trimmed.startsWith('>')) fail('Block quotes are not allowed.', line);
     if (/^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(trimmed)) fail('Horizontal rules are not allowed.', line);
-    if (/^=+$/.test(trimmed)) fail('Underlined headings are not allowed. Use ### for headings.', line);
+    // On GitHub a line of only - or = makes the line above it a heading, so no count of either is allowed.
+    if (/^[-=]+$/.test(trimmed)) fail('A line of only - or = turns the line above it into a heading on GitHub. Use ### for headings, and write text on this line or remove it.', line);
     if (/^\d{1,9}[.)](?:\s|$)/.test(trimmed)) fail('Numbered lists are not allowed. Use - for list items.', line);
     if (/^[*+](?:\s|$)/.test(trimmed)) fail('Only - list items are allowed.', line);
     if (/^!\[/.test(trimmed)) fail('Images are not allowed.', line);
@@ -265,6 +271,7 @@ export function parseReleaseNotes(markdown) {
         const heading = /^###(?:\s+(.*))?$/.exec(trimmed);
         if (heading && indent === '') {
             if (!heading[1]) fail('A heading needs text.', line);
+            if (/(?:^|[ \t])#+$/.test(heading[1])) fail('A heading cannot end in closing # characters, which GitHub drops. Remove them, or write \\# for a literal hash.', line);
             flushParagraph();
             list = null;
             lastParent = null;
@@ -272,10 +279,13 @@ export function parseReleaseNotes(markdown) {
             continue;
         }
 
-        const bullet = /^-(?:\s+(.*))?$/.exec(trimmed);
+        const bullet = /^-(?:(\s+)(.*))?$/.exec(trimmed);
         if (bullet && (indent === '' || indent === '  ')) {
-            if (!bullet[1]) fail('A list item needs text.', line);
-            const item = { inlines: parseInlines(bullet[1], () => line), children: [] };
+            if (!bullet[2]) fail('A list item needs text.', line);
+            // CommonMark measures a nested item from the text after the marker, so extra spaces would turn
+            // a nested item into a sibling on GitHub.
+            if (bullet[1] !== ' ') fail('A list marker takes exactly one space after the -. Remove the extra spaces.', line);
+            const item = { inlines: parseInlines(bullet[2], () => line), children: [] };
             if (indent === '') {
                 flushParagraph();
                 if (!list) {
