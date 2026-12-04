@@ -34,7 +34,7 @@ Commands:
   check                     Fail when the module is stale or the newest section is outside the subset.
   check --release --base-ref <ref>
                             Also fail on a version that differs from package.json, an empty or placeholder
-                            section, or notes equal to the module at <ref>.
+                            section, or notes equal to the newest notes of ${CHANGELOG_FILE} at <ref>.
 
 Options:
   --root <dir>              Repository root. Defaults to the repository of this script.
@@ -171,33 +171,40 @@ function renderSection(section) {
 }
 
 /**
- * Reads the notes of the generated module as committed at a git ref.
+ * Reads the newest section of the changelog as committed at a git ref. Nothing read from git is run or imported.
  * @param {string} root
  * @param {string} ref
- * @returns {Promise<{ notes: string|null }>} `notes` is null when the module is missing or unusable at the ref.
+ * @returns {{ body: string|null }} `body` is null when the changelog does not exist at the ref.
+ * @throws {CommandError} When the ref is unknown, or the changelog exists at the ref but cannot be read or holds no section.
  */
-async function readNotesAtRef(root, ref) {
+function readNewestBodyAtRef(root, ref) {
+    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const reason = error => String(error.stderr || error.message).trim().split('\n')[0];
+
     try {
-        execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root, stdio: 'ignore' });
+        git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
     } catch {
         throw new CommandError(`Base ref ${ref} does not resolve to a commit in ${root}. Fetch it before the check.`);
     }
 
-    let source;
+    let entry;
     try {
-        source = execFileSync('git', ['show', `${ref}:${MODULE_FILE}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-        return { notes: null };
+        entry = git(['ls-tree', ref, '--', CHANGELOG_FILE]).trim();
+    } catch (error) {
+        throw new CommandError(`${CHANGELOG_FILE} cannot be read at ${ref}: ${reason(error)}`);
     }
+    if (entry === '') return { body: null };
+    if (!/^\d+ blob /.test(entry)) throw new CommandError(`${CHANGELOG_FILE} at ${ref} is not a file, so it cannot be compared with the new notes.`);
 
-    // The module comes from the base branch, which is as trusted as the checkout that runs this script.
+    let changelog;
     try {
-        const loaded = await import(`data:text/javascript;base64,${Buffer.from(source, 'utf8').toString('base64')}`);
-        const notes = loaded.WHATS_NEW?.notes;
-        return { notes: typeof notes === 'string' ? notes : null };
-    } catch {
-        return { notes: null };
+        changelog = git(['show', `${ref}:${CHANGELOG_FILE}`]);
+    } catch (error) {
+        throw new CommandError(`${CHANGELOG_FILE} cannot be read at ${ref}: ${reason(error)}`);
     }
+    const [newest] = splitChangelog(changelog);
+    if (!newest) throw new CommandError(`${CHANGELOG_FILE} at ${ref} has no "## vX.Y.Z" section, so the new notes cannot be compared with it.`);
+    return { body: newest.body };
 }
 
 function runExtract(root, versionOption) {
@@ -210,7 +217,8 @@ function runExtract(root, versionOption) {
 
 function runScaffold(root, versionOption) {
     const version = requireVersion(versionOption);
-    const { changelog, sections } = readChangelog(root);
+    const changelog = readRequired(root, CHANGELOG_FILE);
+    const sections = splitChangelog(changelog);
     if (sections.some(candidate => candidate.version === version)) {
         process.stdout.write(`${CHANGELOG_FILE} already has a section for v${version}. Nothing to do.\n`);
         return;
@@ -223,8 +231,11 @@ function runScaffold(root, versionOption) {
     const template = readRequired(root, TEMPLATE_FILE).replace(/\r\n?/g, '\n').trim();
     if (template === '') throw new CommandError(`${TEMPLATE_FILE} is empty.`);
 
-    const head = lines.slice(0, headingIndex + 1).join('\n');
-    const rest = lines.slice(headingIndex + 1).join('\n').replace(/^\n+/, '');
+    // The section goes directly above the first section, so an intro under the heading stays above it and does not
+    // become part of the new notes. A file without a section takes it after the heading.
+    const insertAt = sections.length > 0 ? sections[0].line - 1 : headingIndex + 1;
+    const head = lines.slice(0, insertAt).join('\n').replace(/\n+$/, '');
+    const rest = lines.slice(insertAt).join('\n').replace(/^\n+/, '');
     const result = `${head}\n\n## v${version}\n\n${template}\n\n${rest}`.replace(/\n+$/, '\n');
     fs.writeFileSync(path.join(root, CHANGELOG_FILE), result);
     process.stdout.write(`${CHANGELOG_FILE}: added a section for v${version} from ${TEMPLATE_FILE}.\n`);
@@ -253,7 +264,7 @@ function runSync(root) {
     process.stdout.write(`${MODULE_FILE}: updated (v${newest.version}).\n`);
 }
 
-async function runCheck(root, { release, baseRef }) {
+function runCheck(root, { release, baseRef }) {
     const { newest } = readChangelog(root);
     const failures = [];
 
@@ -290,16 +301,14 @@ async function runCheck(root, { release, baseRef }) {
             failures.push(`${CHANGELOG_FILE}: the section for v${newest.version} still holds placeholder copy (TODO(copy) or lorum ipsum). Write the release notes.`);
         }
 
-        let base;
         try {
-            base = await readNotesAtRef(root, baseRef);
+            const base = readNewestBodyAtRef(root, baseRef);
+            if (base.body !== null && base.body === newest.body) {
+                failures.push(`${CHANGELOG_FILE}: the notes of v${newest.version} are the same as the newest notes in ${CHANGELOG_FILE} at ${baseRef}. Write the notes for this release, then run \`${SYNC_COMMAND}\`.`);
+            }
         } catch (error) {
             if (!(error instanceof CommandError)) throw error;
             failures.push(error.message);
-            base = { notes: null };
-        }
-        if (base.notes !== null && base.notes === newest.body) {
-            failures.push(`${CHANGELOG_FILE}: the notes of v${newest.version} are the same as the notes in ${MODULE_FILE} at ${baseRef}. Write the notes for this release, then run \`${SYNC_COMMAND}\`.`);
         }
     }
 
@@ -350,7 +359,7 @@ export async function main(argv) {
             case 'check':
                 if (options.release !== (options.baseRef !== null)) throw new UsageError('--release and --base-ref must be given together.');
                 if (options.baseRef !== null && options.baseRef.startsWith('-')) throw new UsageError(`--base-ref must be a git ref, got ${options.baseRef}.`);
-                await runCheck(options.root, options);
+                runCheck(options.root, options);
                 break;
         }
         return EXIT_OK;

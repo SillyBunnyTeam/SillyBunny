@@ -40,8 +40,12 @@ afterAll(() => {
     for (const root of tempRoots) fs.rmSync(root, { recursive: true, force: true });
 });
 
+// The developer's global and system git config (hooks, signing, templates) must not reach the fixtures. The
+// environment goes to every git call here and to the spawned script, which runs git itself.
+const ISOLATED_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+
 function git(root, ...args) {
-    return execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+    return execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...args], { cwd: root, encoding: 'utf8', env: ISOLATED_ENV });
 }
 
 function write(root, file, content) {
@@ -74,7 +78,7 @@ function makeRepo({ changelog = CHANGELOG, version = '1.2.3', sync = true } = {}
 }
 
 function cli(root, ...args) {
-    const result = spawnSync(process.execPath, [scriptPath, '--root', root, ...args], { encoding: 'utf8', timeout: 30000 });
+    const result = spawnSync(process.execPath, [scriptPath, '--root', root, ...args], { encoding: 'utf8', timeout: 30000, env: ISOLATED_ENV });
     return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -113,11 +117,28 @@ describe('release-notes extract', () => {
 });
 
 describe('release-notes scaffold', () => {
-    test('inserts the new section and the template directly after the "# Changelog" heading', () => {
+    test('inserts the new section and the template directly before the first section when the heading is followed by one', () => {
         const root = makeRepo({ sync: false });
         const result = cli(root, 'scaffold', '--version', '2.0.0');
         expect(result.code).toBe(0);
         expect(read(root, CHANGELOG_PATH)).toBe(`# Changelog\n\n## v2.0.0\n\n${TEMPLATE}\n${CHANGELOG.split('\n').slice(2).join('\n')}`);
+    });
+
+    test('keeps an intro between the heading and the first section above the new section', () => {
+        const intro = 'This file lists the releases.\n\nSee the site for older ones.\n';
+        const changelog = CHANGELOG.replace('# Changelog\n\n', `# Changelog\n\n${intro}\n`);
+        const root = makeRepo({ changelog, sync: false });
+        expect(cli(root, 'scaffold', '--version', '2.0.0').code).toBe(0);
+        const result = read(root, CHANGELOG_PATH);
+        expect(result.startsWith(`# Changelog\n\n${intro}\n## v2.0.0\n\n${TEMPLATE}\n## v1.2.3: A title\n`)).toBe(true);
+        expect(cli(root, 'extract', '--version', '2.0.0').stdout).toBe(`${TEMPLATE.trim()}\n`);
+        expect(cli(root, 'extract', '--version', '2.0.0').stdout).not.toContain('releases');
+    });
+
+    test('inserts after the "# Changelog" heading when the file has no section yet', () => {
+        const root = makeRepo({ changelog: '# Changelog\n', sync: false });
+        expect(cli(root, 'scaffold', '--version', '2.0.0').code).toBe(0);
+        expect(read(root, CHANGELOG_PATH)).toBe(`# Changelog\n\n## v2.0.0\n\n${TEMPLATE}`);
     });
 
     test('does nothing and exits 0 when the section exists, so it can run twice', () => {
@@ -297,7 +318,7 @@ describe('release-notes check --release', () => {
         expect(result.stderr).toMatch(/placeholder/i);
     });
 
-    test('fails when the notes equal the notes of the module at the base ref', () => {
+    test('fails when the notes equal the notes of the changelog at the base ref', () => {
         const root = makeRepo();
         write(root, 'package.json', JSON.stringify({ name: 'fixture', version: '1.3.0' }) + '\n');
         write(root, CHANGELOG_PATH, CHANGELOG.replace('## v1.2.3: A title', '## v1.3.0: Other title'));
@@ -306,17 +327,78 @@ describe('release-notes check --release', () => {
         expect(result.code).toBe(1);
         expect(result.stderr).toMatch(/same as|equal/i);
         expect(result.stderr).toContain('HEAD');
+        expect(result.stderr).toContain(CHANGELOG_PATH);
     });
 
-    test('counts a module that is missing at the base ref as different', () => {
-        const root = makeRepo({ sync: false });
+    test('is not fooled by a changelog that differs from the base only in an older section', () => {
+        const root = makeRepo();
+        write(root, 'package.json', JSON.stringify({ name: 'fixture', version: '1.3.0' }) + '\n');
+        write(root, CHANGELOG_PATH, CHANGELOG.replace('## v1.2.3: A title', '## v1.3.0: Other title').replace('- Old text.', '- Old text, edited.'));
+        cli(root, 'sync');
+        const result = releaseCheck(root);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toMatch(/same as|equal/i);
+    });
+
+    test('passes when only the newest notes differ from the base', () => {
+        const root = makeRepo();
+        write(root, CHANGELOG_PATH, CHANGELOG.replace('- one', '- one, rewritten'));
         cli(root, 'sync');
         const result = releaseCheck(root);
         expect(result.stderr).toBe('');
         expect(result.code).toBe(0);
     });
 
-    test('reads the module at an older ref, not the working tree', () => {
+    test('counts a changelog that is missing at the base ref as different', () => {
+        // The `release` branch before v2.0.0 keeps changelog.md in the root and has no docs/CHANGELOG.md.
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-test-'));
+        tempRoots.push(root);
+        git(root, 'init', '-q');
+        write(root, 'package.json', JSON.stringify({ name: 'fixture', version: '1.2.3' }) + '\n');
+        write(root, 'changelog.md', '# Changelog\n');
+        git(root, 'add', '.');
+        git(root, 'commit', '-q', '-m', 'base');
+        write(root, CHANGELOG_PATH, CHANGELOG);
+        cli(root, 'sync');
+        const result = releaseCheck(root);
+        expect(result.stderr).toBe('');
+        expect(result.code).toBe(0);
+    });
+
+    test('fails when the changelog at the base ref exists but has no version section', () => {
+        const root = makeRepo({ changelog: '# Changelog\n\nNo sections yet.\n', sync: false });
+        write(root, CHANGELOG_PATH, CHANGELOG);
+        cli(root, 'sync');
+        const result = releaseCheck(root);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toContain(CHANGELOG_PATH);
+        expect(result.stderr).toContain('HEAD');
+        expect(result.stderr).toMatch(/no "## vX\.Y\.Z" section/);
+    });
+
+    test('fails when git cannot read the changelog at the base ref', () => {
+        const root = makeNextRelease();
+        const blob = git(root, 'rev-parse', `HEAD:${CHANGELOG_PATH}`).trim();
+        fs.rmSync(path.join(root, '.git', 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+        const result = releaseCheck(root);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toContain(`${CHANGELOG_PATH} cannot be read at HEAD`);
+    });
+
+    test('does not import or run anything that git holds at the base ref', () => {
+        const root = makeNextRelease();
+        const marker = path.join(root, 'ran.txt');
+        const module = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(marker)}, 'ran'); export const WHATS_NEW = { notes: 'x' };\n`;
+        write(root, MODULE_PATH, module);
+        git(root, 'add', '.');
+        git(root, 'commit', '-q', '-m', 'hostile module');
+        cli(root, 'sync');
+        releaseCheck(root, 'HEAD~1');
+        releaseCheck(root, 'HEAD');
+        expect(fs.existsSync(marker)).toBe(false);
+    });
+
+    test('reads the changelog at an older ref, not the working tree', () => {
         const root = makeNextRelease();
         git(root, 'add', '.');
         git(root, 'commit', '-q', '-m', 'release');
@@ -374,7 +456,7 @@ describe('release-notes usage', () => {
     });
 
     test('prints usage on --help and exits 0', () => {
-        const result = spawnSync(process.execPath, [scriptPath, '--help'], { encoding: 'utf8' });
+        const result = spawnSync(process.execPath, [scriptPath, '--help'], { encoding: 'utf8', env: ISOLATED_ENV });
         expect(result.status).toBe(0);
         expect(result.stdout).toContain('extract');
     });
@@ -415,7 +497,7 @@ describe('generated module and lint', () => {
 
 describe('the repository itself', () => {
     test('the committed generated module equals what sync writes from the committed changelog', () => {
-        const result = spawnSync(process.execPath, [scriptPath, 'check'], { cwd: repoRoot, encoding: 'utf8', timeout: 30000 });
+        const result = spawnSync(process.execPath, [scriptPath, 'check'], { cwd: repoRoot, encoding: 'utf8', timeout: 30000, env: ISOLATED_ENV });
         expect(result.stderr).toBe('');
         expect(result.status).toBe(0);
     });
