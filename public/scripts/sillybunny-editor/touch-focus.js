@@ -2,6 +2,8 @@
  * Shared touch focus policy: on coarse-pointer devices (phones, tablets, Android WebView),
  * programmatic focus on a text entry opens the on-screen keyboard and resizes the viewport.
  * Keep text input manual on touch devices while preserving keyboard-first focus on fine pointers.
+ * Navigation (opening a page, tab, panel, editor or picker) never focuses a text entry on touch;
+ * a tap that asks to type (a Search button, a one-field prompt) uses `focusForTyping`.
  */
 
 export const COARSE_POINTER_QUERY = '(pointer: coarse)';
@@ -103,6 +105,62 @@ export function focusAutoTarget(preferred, { fallback = null, preventScroll = tr
 }
 
 /**
+ * Whether the current task runs inside a user gesture that may open the on-screen keyboard.
+ * Without `navigator.userActivation` (Safari before 16.4, Firefox before 120, WebViews before Chromium 72)
+ * the answer is true: the only callers are tap handlers of controls that mean "type here", and a refusal
+ * would make the user tap the field a second time on every browser that lacks the API.
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ * @returns {boolean}
+ */
+function hasActiveUserActivation(win = globalThis.window) {
+    const activation = win?.navigator?.userActivation;
+    return activation ? activation.isActive === true : true;
+}
+
+/**
+ * Focuses a text entry because the user asked to type, for example by tapping a Search button or by opening a
+ * prompt that holds one field. A fine pointer always focuses. A touch device focuses only inside a user
+ * activation, so a timer or a promise that fires long after the tap does not open the keyboard.
+ *
+ * iOS opens the keyboard only for a `focus()` that runs synchronously inside the gesture's event handler. On a
+ * touch device the caller must call this in the tap handler itself, not after `requestAnimationFrame`, a timeout
+ * or an `await`; a later call still focuses the field, but the user then has to tap it to get the keyboard.
+ * @param {HTMLElement|null|undefined} element
+ * @param {{ preventScroll?: boolean, win?: Window|typeof globalThis }} [options]
+ * @returns {boolean} Whether the element was focused.
+ */
+export function focusForTyping(element, { preventScroll = true, win = globalThis.window } = {}) {
+    if (!element || typeof element.focus !== 'function') return false;
+    if (avoidsAutoTextFocus(win) && !hasActiveUserActivation(win)) return false;
+    element.focus({ preventScroll });
+    return true;
+}
+
+function isShownWithin(node, root) {
+    for (let current = node; current && current !== root; current = current.parentElement) {
+        if (current.hidden || current.style?.display === 'none') return false;
+    }
+    return true;
+}
+
+/**
+ * Focuses `input` for typing on a touch device when it is the only visible text entry in `root`, which is
+ * how a prompt such as Rename or Save As looks. A fine pointer returns false because the dialog's own default
+ * focus has already run there. Call it synchronously from the code that opens the dialog.
+ * @param {HTMLElement|null|undefined} root
+ * @param {HTMLElement|null|undefined} input
+ * @param {{ preventScroll?: boolean, win?: Window|typeof globalThis }} [options]
+ * @returns {boolean} Whether the input was focused.
+ */
+export function focusOnlyTextEntry(root, input, { preventScroll = true, win = globalThis.window } = {}) {
+    if (!root || !input || !avoidsAutoTextFocus(win)) return false;
+    const entries = [...root.querySelectorAll('input, textarea, [contenteditable]')]
+        .filter(node => isTextEntryElement(node) && isShownWithin(node, root));
+    if (entries.length !== 1 || entries[0] !== input) return false;
+    return focusForTyping(input, { preventScroll, win });
+}
+
+/**
  * Removes `autofocus` from text entries inside `root` on touch devices so native modal opening
  * never opens the soft keyboard before JavaScript sets focus.
  * @param {Element|null|undefined} root
@@ -124,9 +182,7 @@ function isUsableModalFallback(node, dialog) {
     if (!node || !dialog.contains(node) || isTextEntryElement(node)) return false;
     if (node === dialog) return true;
     if (node.hasAttribute?.('disabled') || node.getAttribute?.('aria-hidden') === 'true') return false;
-    for (let current = node; current && current !== dialog; current = current.parentElement) {
-        if (current.hidden || current.style?.display === 'none') return false;
-    }
+    if (!isShownWithin(node, dialog)) return false;
     const tag = String(node.tagName || '').toUpperCase();
     const nativelyFocusable = tag === 'BUTTON' || tag === 'SELECT' || tag === 'SUMMARY'
         || (tag === 'A' && node.hasAttribute('href'))

@@ -39,7 +39,7 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -2312,7 +2312,13 @@ function primeUniversalSearchEntityMetadata() {
 }
 
 function focusUniversalSearchInput(input) {
-    if (!(input instanceof HTMLInputElement) || avoidsAutoTextFocus()) {
+    if (!(input instanceof HTMLInputElement)) {
+        return;
+    }
+
+    // A tap on Search asks to type. iOS opens the keyboard only for a focus inside the tap handler, so touch gets no frame repeat.
+    if (avoidsAutoTextFocus()) {
+        if (focusForTyping(input)) input.select();
         return;
     }
 
@@ -5185,11 +5191,17 @@ function syncBottomChatBarSearchState({ focusInput = false } = {}) {
         setButtonPressed(button, isOpen);
     }
 
-    if (focusInput && isOpen && !avoidsAutoTextFocus() && bottomChatBarState.searchInput instanceof HTMLInputElement) {
-        window.requestAnimationFrame(() => {
-            bottomChatBarState.searchInput.focus({ preventScroll: true });
-            bottomChatBarState.searchInput.select();
-        });
+    if (focusInput && isOpen && bottomChatBarState.searchInput instanceof HTMLInputElement) {
+        const chatSearchInput = bottomChatBarState.searchInput;
+        if (avoidsAutoTextFocus()) {
+            // iOS opens the keyboard only for a focus inside the tap handler.
+            if (focusForTyping(chatSearchInput)) chatSearchInput.select();
+        } else {
+            window.requestAnimationFrame(() => {
+                chatSearchInput.focus({ preventScroll: true });
+                chatSearchInput.select();
+            });
+        }
     }
 }
 
@@ -11994,9 +12006,14 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
         void loadSettingsSearchModule().catch(() => {});
     }
 
-    if (isOpen && focusInput && !avoidsAutoTextFocus() && searchInput instanceof HTMLElement) {
-        // Defer slightly so the max-height transition has started before focus shifts.
-        setTimeout(() => searchInput.focus(), 50);
+    if (isOpen && focusInput && searchInput instanceof HTMLElement) {
+        if (avoidsAutoTextFocus()) {
+            // iOS opens the keyboard only for a focus inside the tap handler.
+            focusForTyping(searchInput);
+        } else {
+            // Defer slightly so the max-height transition has started before focus shifts.
+            setTimeout(() => searchInput.focus(), 50);
+        }
     } else if (!isOpen && searchInput instanceof HTMLInputElement) {
         searchInput.value = '';
         void filterSettingsSidebarTabs('');

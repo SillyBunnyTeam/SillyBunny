@@ -6,7 +6,7 @@ import { clamp, removeFromArray, runAfterAnimation, uuidv4 } from './utils.js';
 // SillyBunny: frames popups in the shared Alert/Dialog/Window tiers (docs/upstream-touch-ledger.md).
 import { framePopup } from './sillybunny-editor/popup-frame.js';
 // SillyBunny: avoid auto-focusing text entries on touch devices so dialogs do not open the virtual keyboard.
-import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus, showModalWithoutTextAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusOnlyTextEntry, shouldSkipAutoFocus, showModalWithoutTextAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { getNotificationPosition, placeToastContainers } from './sillybunny-toast-motion.js'; // SillyBunny: toasts have a container of their own
 
 /** @readonly */
@@ -750,6 +750,8 @@ export class Popup {
         showModalWithoutTextAutoFocus(this.dlg, { fallback: this.cancelButton ?? this.okButton ?? this.dlg });
         // SillyBunny: tier and layout are applied before the first paint; promotion needs layout. `opened()` also runs `onOpening`.
         this.sbFrame?.opened();
+        // SillyBunny: a prompt whose only field is its input asks the user to type, so on touch the input takes the focus here, synchronously for iOS, after the adapters have placed it.
+        if (this.type === POPUP_TYPE.INPUT) focusOnlyTextEntry(this.dlg, this.mainInput);
 
         // We need to fix the toastr to be present inside this dialog
         fixToastrForDialogs();

@@ -1,7 +1,7 @@
 import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
-import { isIOSWebKitPlatform } from '../mobile-send-button.js';
+import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
@@ -925,6 +925,11 @@ export function bindConversationChromeControls(sheld) {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             void submitConversationInput();
+        });
+        form.addEventListener('mousedown', (event) => {
+            if (event.target instanceof Element && event.target.closest(`#${CHROME_IDS.send}`)) {
+                keepTextareaFocusOnPress(event, document.getElementById(CHROME_IDS.input), { isTouchDevice: avoidsAutoTextFocus });
+            }
         });
     }
 

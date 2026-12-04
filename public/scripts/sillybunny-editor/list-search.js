@@ -1,6 +1,6 @@
 import { play, stopMotion, animateOut, MOTION_SLOW, prefersReducedMotion } from '../sillybunny-motion.js';
 import { t } from '../i18n.js';
-import { avoidsAutoTextFocus, focusAutoTarget } from './touch-focus.js';
+import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-focus.js';
 
 /**
  * GNOME search bar for List→Editor sidebars: a revealable field under the list header,
@@ -94,9 +94,15 @@ export function createListSearch({
         trigger?.setAttribute('aria-expanded', String(!field.hidden));
     }
 
-    function open({ focus = true, animate = true } = {}) {
+    // `typing` marks a call that a tap or key press makes to ask for a search. Any other call would open the touch keyboard without a request, so it never focuses there.
+    function focusField(typing) {
+        if (typing) focusForTyping(input);
+        else if (!avoidsAutoTextFocus()) input.focus({ preventScroll: true });
+    }
+
+    function open({ focus = true, animate = true, typing = false } = {}) {
         if (!field.hidden) {
-            if (focus && !avoidsAutoTextFocus()) input.focus({ preventScroll: true });
+            if (focus) focusField(typing);
             return;
         }
         stopMotion(field);
@@ -113,7 +119,7 @@ export function createListSearch({
                 onEnd: () => field.dataset.state = 'open',
             });
         }
-        if (focus && !avoidsAutoTextFocus()) input.focus({ preventScroll: true });
+        if (focus) focusField(typing);
     }
 
     function close({ focus = true, animate = true } = {}) {
@@ -137,7 +143,7 @@ export function createListSearch({
     }
 
     function toggle(show = field.hidden) {
-        if (show) open(); else close();
+        if (show) open({ typing: true }); else close();
     }
 
     function clear() {
@@ -199,7 +205,7 @@ export function createListSearch({
             if (target !== input && (target instanceof HTMLTextAreaElement || target?.isContentEditable)) return;
             event.preventDefault();
             event.stopPropagation();
-            open();
+            open({ typing: true });
             input.select();
             return;
         }
@@ -208,7 +214,7 @@ export function createListSearch({
         if (!target || target.matches('input, textarea, select, [contenteditable], button, a[href]')) return;
         if (typeToSearchSelector && !target.matches(typeToSearchSelector) && target.closest(typeToSearchSelector) === null) return;
         event.preventDefault();
-        open();
+        open({ typing: true });
         input.value += event.key;
         schedule();
     };

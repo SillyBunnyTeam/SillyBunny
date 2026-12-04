@@ -121,7 +121,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         await expect(personaName).not.toBeFocused();
         expect(await isTextFocused(page)).toBe(false);
 
-        // Returning to sidebar and opening Settings Search does not auto-focus the search box.
+        // Returning to the sidebar and tapping Settings Search asks to type, so the search box takes the focus.
         await clearFocusLog(page);
         await page.locator('#sb-settings-back').tap();
         const searchToggle = page.locator('#sb-settings-search-toggle');
@@ -129,9 +129,6 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         await searchToggle.tap();
         const searchInput = page.locator('#sb-settings-search-input');
         await expect(searchInput).toBeVisible();
-        await expect(searchInput).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
-        await searchInput.tap();
         await expect(searchInput).toBeFocused();
     });
 
@@ -177,12 +174,14 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         await convoInput.tap();
         await expect(convoInput).toBeFocused();
 
-        // Popup.show.input must not fire even a synchronous focusin on its textarea during showModal().
+        // A prompt that no tap opens must not fire even a synchronous focusin on its textarea during showModal().
+        // page.evaluate() and Playwright's polling grant a user activation for a few seconds, so a timer opens it after that.
         await clearFocusLog(page);
         await page.evaluate(async () => {
             const { Popup } = await import('/scripts/popup.js');
-            window.__sbTestPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft');
+            setTimeout(() => { window.__sbTestPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft'); }, 6000);
         });
+        await page.waitForTimeout(7000);
         const popupInput = page.locator('dialog.popup[open] .popup-input');
         await expect(popupInput).toBeVisible();
         await expect(popupInput).not.toBeFocused();

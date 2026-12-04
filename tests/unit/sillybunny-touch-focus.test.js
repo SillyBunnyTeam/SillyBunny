@@ -6,6 +6,8 @@ import {
     avoidsAutoTextFocus,
     blurActiveTextEntry,
     focusAutoTarget,
+    focusForTyping,
+    focusOnlyTextEntry,
     isTextEntryElement,
     resolveAutoFocusTarget,
     shouldSkipAutoFocus,
@@ -208,5 +210,125 @@ describe('blurActiveTextEntry', () => {
         input.focus();
         expect(blurActiveTextEntry(document, { onlyWithin: scope })).toBe(true);
         expect(document.activeElement).not.toBe(input);
+    });
+});
+
+function withActivation(win, userActivation) {
+    win.navigator.userActivation = userActivation;
+    return win;
+}
+
+describe('focusForTyping', () => {
+    test('focuses at once on a fine pointer, with or without user activation', () => {
+        const input = document.createElement('input');
+        document.body.append(input);
+
+        expect(focusForTyping(input, { win: withActivation(fakeWindow(), { isActive: false }) })).toBe(true);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test('focuses on a touch device while the user activation is active', () => {
+        const input = document.createElement('input');
+        document.body.append(input);
+
+        const focused = focusForTyping(input, { win: withActivation(fakeWindow({ coarse: true }), { isActive: true }) });
+
+        expect(focused).toBe(true);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test('does not focus on a touch device when the user activation has expired', () => {
+        const input = document.createElement('input');
+        document.body.append(input);
+
+        const focused = focusForTyping(input, { win: withActivation(fakeWindow({ coarse: true }), { isActive: false }) });
+
+        expect(focused).toBe(false);
+        expect(document.activeElement).not.toBe(input);
+    });
+
+    test('treats a touch device without the user activation API as an explicit request, because callers run in a tap handler', () => {
+        const input = document.createElement('input');
+        document.body.append(input);
+
+        expect(focusForTyping(input, { win: fakeWindow({ coarse: true }) })).toBe(true);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test('passes preventScroll and tolerates a missing element', () => {
+        const input = document.createElement('input');
+        const focus = jest.spyOn(input, 'focus');
+
+        focusForTyping(input, { win: fakeWindow() });
+        focusForTyping(input, { win: fakeWindow(), preventScroll: false });
+
+        expect(focus).toHaveBeenNthCalledWith(1, { preventScroll: true });
+        expect(focus).toHaveBeenNthCalledWith(2, { preventScroll: false });
+        expect(focusForTyping(null, { win: fakeWindow() })).toBe(false);
+    });
+});
+
+describe('focusOnlyTextEntry', () => {
+    const touchWin = () => withActivation(fakeWindow({ coarse: true }), { isActive: true });
+
+    function dialogWith(...children) {
+        const dialog = document.createElement('dialog');
+        dialog.append(...children);
+        document.body.append(dialog);
+        return dialog;
+    }
+
+    test('focuses the input of a prompt that has no other text entry', () => {
+        const input = document.createElement('textarea');
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        const dialog = dialogWith(input, check);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: touchWin() })).toBe(true);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test('does nothing when the dialog has a second text entry', () => {
+        const input = document.createElement('textarea');
+        const other = document.createElement('input');
+        const dialog = dialogWith(input, other);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: touchWin() })).toBe(false);
+        expect(document.activeElement).not.toBe(input);
+    });
+
+    test('ignores text entries that are hidden', () => {
+        const input = document.createElement('textarea');
+        const hiddenWrap = document.createElement('div');
+        hiddenWrap.style.display = 'none';
+        const hiddenInput = document.createElement('input');
+        hiddenWrap.append(hiddenInput);
+        const dialog = dialogWith(input, hiddenWrap);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: touchWin() })).toBe(true);
+    });
+
+    test('leaves a fine pointer to the default focus of the dialog', () => {
+        const input = document.createElement('textarea');
+        const dialog = dialogWith(input);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: fakeWindow() })).toBe(false);
+        expect(document.activeElement).not.toBe(input);
+    });
+
+    test('does nothing when the only text entry is not the given input', () => {
+        const input = document.createElement('textarea');
+        input.style.display = 'none';
+        const other = document.createElement('input');
+        const dialog = dialogWith(input, other);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: touchWin() })).toBe(false);
+    });
+
+    test('does nothing on a touch device without user activation', () => {
+        const input = document.createElement('textarea');
+        const dialog = dialogWith(input);
+
+        expect(focusOnlyTextEntry(dialog, input, { win: withActivation(fakeWindow({ coarse: true }), { isActive: false }) })).toBe(false);
     });
 });

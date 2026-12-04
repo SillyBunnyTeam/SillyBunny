@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -347,6 +347,7 @@ import { addShowdownPatch } from './scripts/util/showdown-patch.js';
 import { applyBrowserFixes } from './scripts/browser-fixes.js';
 import { batchSortableHandleClasses } from './scripts/sortable-handle-classes.js';
 import { adoptUpstreamSortables } from './scripts/sillybunny-editor/reorder-menu.js'; // SillyBunny: keyboard moves for upstream sortable lists
+import { initKeyboardHints } from './scripts/sillybunny-keyboard-hints.js'; // SillyBunny: plain phone keyboard for key, URL and code fields that upstream markup leaves to autocorrect
 import { initServerHistory } from './scripts/server-history.js';
 import { initSettingsSearch } from './scripts/setting-search.js';
 import { initBulkEdit } from './scripts/bulk-edit.js';
@@ -373,7 +374,7 @@ import { addChatBackupsBrowser } from './scripts/chat-backups.js';
 import { onboardingExperimentalMacroEngine } from './scripts/macros/engine/MacroDiagnostics.js';
 import { compressRequest, setRequestCompressionConfig } from './scripts/request-compression.js';
 import { canJumpToSwipeForMessage, canOpenSwipePickerForMessage, initSwipePicker } from './scripts/swipe-picker.js';
-import { bindIOSFastTapSendButton, isIOSWebKitPlatform } from './scripts/mobile-send-button.js';
+import { bindIOSFastTapSendButton, isIOSWebKitPlatform, keepTextareaFocusOnPress } from './scripts/mobile-send-button.js';
 import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/sillybunny-delete-confirm.js';
 // SillyBunny: a temporary chat is never written; the narrow write seams in this file ask this flag. The module has no imports, so it adds no cycle.
 import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
@@ -1472,6 +1473,8 @@ async function firstLoadInit() {
         batchSortableHandleClasses();
         // SillyBunny: lists that upstream code makes sortable get Alt+Arrow moves; a list is reached only if this runs before its sortable is created.
         adoptUpstreamSortables();
+        // SillyBunny: key, URL and code fields get no autocapitalize, autocorrect or spellcheck when they take the focus.
+        initKeyboardHints();
         addShowdownPatch(showdown);
         addDOMPurifyHooks();
         // SillyBunny: card script detection - see #94.
@@ -18792,10 +18795,8 @@ function initCharacterSearch() {
         searchForm.toggle(newVisibility);
         searchButton.toggleClass('active', newVisibility);
         accountStorage.setItem(storageKey, String(newVisibility));
-        // SillyBunny: avoid opening the touch keyboard when toggling the character search row.
-        if (newVisibility && !avoidsAutoTextFocus()) {
-            searchInput.trigger('focus');
-        }
+        // SillyBunny: a tap on Search asks to type, so the field takes the focus on touch too; this call must stay synchronous for iOS.
+        if (newVisibility) focusForTyping(searchInput[0]);
     });
 
     eventSource.on(event_types.APP_READY, () => {
@@ -18913,6 +18914,8 @@ jQuery(async function () {
         }
         await userInputGenerateMutex.update();
     }, { isIOS: isIOSFocusSensitiveBrowser });
+    // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: avoidsAutoTextFocus }));
 
     //menu buttons setup
 
