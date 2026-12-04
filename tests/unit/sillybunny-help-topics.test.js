@@ -5,6 +5,7 @@ jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
 const { filterHelpSections, findHelpTopic, getFeaturedTopics, getHelpSections, validateHelpSections } = await import('../../public/scripts/sillybunny-help/topics.js');
+const { HELP_MAX_UNGROUPED_TOPICS, HELP_MIN_GROUP_TOPICS, findGroupingProblems } = await import('../../public/scripts/sillybunny-help/help-model.js');
 const copy = await import('../../public/scripts/sillybunny-help/help-copy.generated.js');
 
 /** Section id, title, topics as [id, title, type, target]. */
@@ -124,8 +125,7 @@ const GROUPS = {
     troubleshooting: [
         ['Connection and Sending', ['fix-a-connection-problem', 'a-message-does-not-send']],
         ['Replies', ['replies-are-empty-or-cut-off', 'the-context-is-too-long', 'replies-repeat', 'the-model-ignores-the-character', 'replies-are-slow']],
-        ['The Program', ['the-page-does-not-load-on-iphone-or-ipad', 'an-update-fails', 'an-extension-breaks-the-interface']],
-        ['More Help', ['get-more-help']],
+        ['The Program', ['the-page-does-not-load-on-iphone-or-ipad', 'an-update-fails', 'an-extension-breaks-the-interface', 'get-more-help']],
     ],
 };
 
@@ -172,7 +172,20 @@ describe('Help model', () => {
         expect(allTopics()).toHaveLength(78);
     });
 
-    test('gives only Conversations and Troubleshooting group headings, in model order', () => {
+    test('gives group headings to the sections of more than seven topics only', () => {
+        const sections = getHelpSections();
+
+        expect(sections.filter(entry => entry.topics.length > HELP_MAX_UNGROUPED_TOPICS).map(entry => entry.id)).toEqual(['conversations', 'troubleshooting']);
+        expect(sections.filter(entry => entry.groups).map(entry => entry.id)).toEqual(['conversations', 'troubleshooting']);
+    });
+
+    test('puts at least two topics in every group', () => {
+        for (const entry of getHelpSections().filter(candidate => candidate.groups)) {
+            expect(entry.groups.filter(group => group.topics.length < HELP_MIN_GROUP_TOPICS).map(group => group.title)).toEqual([]);
+        }
+    });
+
+    test('lists the group headings of Conversations and Troubleshooting in model order', () => {
         const shape = Object.fromEntries(getHelpSections().filter(entry => entry.groups).map(entry => [entry.id, entry.groups.map(group => [group.title, group.topics.map(item => item.id)])]));
 
         expect(shape).toEqual(GROUPS);
@@ -332,23 +345,82 @@ describe('Help model validation', () => {
     });
 
     describe('group lists', () => {
-        const grouped = groups => section('first', [topic('alpha'), topic('beta')], { groups });
-        const group = (title, ...topics) => ({ title, topics });
+        const topics = Array.from({ length: 8 }, (_, index) => topic(`topic-${index}`));
+        const pairs = () => Array.from({ length: 4 }, (_, index) => ({ title: `Group ${index}`, topics: topics.slice(index * 2, index * 2 + 2) }));
+        const grouped = groups => section('first', topics, { groups });
 
         test('accepts a list that names each topic of its section once', () => {
-            expect(() => validateHelpSections([grouped([group('One', topic('alpha')), group('Two', topic('beta'))])], [])).not.toThrow();
+            expect(() => validateHelpSections([grouped(pairs())], [])).not.toThrow();
         });
 
         test('refuses a topic that no group names', () => {
-            expect(() => validateHelpSections([grouped([group('One', topic('alpha'))])], [])).toThrow(/beta.*no group/);
+            const groups = pairs().slice(0, 3);
+            groups[2].topics = [...groups[2].topics, topics[6]];
+
+            expect(() => validateHelpSections([grouped(groups)], [])).toThrow(/topic-7.*no group/);
         });
 
         test('refuses a topic that two groups name', () => {
-            expect(() => validateHelpSections([grouped([group('One', topic('alpha'), topic('beta')), group('Two', topic('beta'))])], [])).toThrow(/beta.*more than one group/);
+            const groups = pairs();
+            groups[1].topics = [...groups[1].topics, topics[0]];
+
+            expect(() => validateHelpSections([grouped(groups)], [])).toThrow(/topic-0.*more than one group/);
         });
 
         test('refuses a group that names a topic of another section', () => {
-            expect(() => validateHelpSections([grouped([group('One', topic('alpha'), topic('beta'), topic('gamma'))])], [])).toThrow(/gamma.*not a topic of that section/);
+            const groups = pairs();
+            groups[3].topics = [...groups[3].topics, topic('gamma')];
+
+            expect(() => validateHelpSections([grouped(groups)], [])).toThrow(/gamma.*not a topic of that section/);
+        });
+    });
+
+    describe('when a section has group headings', () => {
+        const topics = count => Array.from({ length: count }, (_, index) => topic(`topic-${index}`));
+        const pairs = list => Array.from({ length: list.length / 2 }, (_, index) => ({ title: `Group ${index}`, topics: list.slice(index * 2, index * 2 + 2) }));
+
+        test('refuses a section of more than seven topics without groups, and says what to do', () => {
+            expect(() => validateHelpSections([section('big', topics(8))], [])).toThrow(/"big" has 8 topics, so it needs group headings \(more than 7\)/);
+        });
+
+        test('accepts a section of seven topics in one list', () => {
+            expect(() => validateHelpSections([section('edge', topics(7))], [])).not.toThrow();
+        });
+
+        test('accepts a section of eight topics in groups of two or more', () => {
+            const list = topics(8);
+
+            expect(() => validateHelpSections([section('big', list, { groups: pairs(list) })], [])).not.toThrow();
+        });
+
+        test('refuses groups in a section of seven topics or fewer', () => {
+            const list = topics(6);
+
+            expect(() => validateHelpSections([section('small', list, { groups: pairs(list) })], [])).toThrow(/"small" has 6 topics, so it shows one list with no group headings \(7 or fewer\)/);
+        });
+
+        test('refuses a group of one topic', () => {
+            const list = topics(9);
+            const groups = [...pairs(list.slice(0, 8)), { title: 'Lonely', topics: list.slice(8) }];
+
+            expect(() => validateHelpSections([section('big', list, { groups })], [])).toThrow(/group "Lonely" of the section "big" has one topic. A group holds at least 2/);
+        });
+
+        test('refuses a topic in no group and a topic in two groups in a section of eight', () => {
+            const list = topics(8);
+            const missing = pairs(list).map((group, index) => (index === 3 ? { ...group, topics: group.topics.slice(0, 1) } : group));
+            const twice = pairs(list).map((group, index) => (index === 0 ? { ...group, topics: [...group.topics, list[7]] } : group));
+
+            expect(() => validateHelpSections([section('big', list, { groups: missing })], [])).toThrow(/topic-7.*no group of the section "big"/);
+            expect(() => validateHelpSections([section('big', list, { groups: twice })], [])).toThrow(/topic-7.*more than one group/);
+        });
+
+        test('finds the same problems with the model\'s own shape of ids', () => {
+            const ids = Array.from({ length: 8 }, (_, index) => `t${index}`);
+
+            expect(findGroupingProblems('x', ids, null)).toEqual(['The section "x" has 8 topics, so it needs group headings (more than 7).']);
+            expect(findGroupingProblems('x', ids, [{ name: 'a', topics: ids.slice(0, 4) }, { name: 'b', topics: ids.slice(4) }])).toEqual([]);
+            expect(findGroupingProblems('x', ids.slice(0, 7), null)).toEqual([]);
         });
     });
 

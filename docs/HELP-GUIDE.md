@@ -146,4 +146,8 @@ This part is for developers.
 4. Run `npm run help:sync`.
 5. Add the topic id to `extensions.sb_topic` of an entry in the SillyBunny Lexicon (`docs/lexicon.md`).
 
+A section of seven topics or fewer shows one list. Do not give it groups. A section of more than seven topics shows group headings.
+
+When a section gets its eighth topic, add `groups` to its entry in `help-model.js`. Add the title of each group to `topics.js`. Make the groups by subject or by kind. Put at least two topics in each group. Put each topic in one group only. `npm run help:check` finds a section that breaks this rule.
+
 `npm run help:check` and the unit tests find a step that you did not do.

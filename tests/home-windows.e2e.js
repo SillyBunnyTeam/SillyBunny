@@ -1066,13 +1066,15 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expectNoUnmarkedPlaceholder(host);
             });
 
-            test('the Troubleshooting section shows its four group headings', async ({ page }) => {
+            test('the Troubleshooting section shows its three group headings', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
 
                 await showSection(host, 'Troubleshooting');
                 const troubleshooting = helpView(host);
-                await expect(troubleshooting.getByRole('group')).toHaveCount(4);
-                await expect(troubleshooting.getByRole('group', { name: 'More Help', exact: true }).locator('.ds-row-label')).toHaveText(['Get More Help']);
+                await expect(troubleshooting.getByRole('group')).toHaveCount(3);
+                await expect(troubleshooting.getByRole('group', { name: 'The Program', exact: true }).locator('.ds-row-label')).toHaveText([
+                    'SillyBunny Could Not Finish Loading', 'An Update Fails', 'An Extension Breaks the Interface', 'Get More Help',
+                ]);
                 await expect(troubleshooting.getByRole('group', { name: 'Replies', exact: true }).locator('.ds-row-label')).toHaveText([
                     'Replies Are Empty or Cut Off', 'The Context Is Too Long', 'Replies Repeat', 'The Model Ignores the Character', 'Replies Are Slow',
                 ]);
@@ -1402,7 +1404,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(helpView(host).getByRole('group', { name: 'Featured Topics' }).locator('.ds-row-label')).toHaveText(FEATURED_TITLES);
 
                 await showSectionFromIndex(host, 'Troubleshooting');
-                await expect(helpView(host).getByRole('group', { name: 'More Help', exact: true }).locator('.ds-row-label')).toHaveText(['Get More Help', 'Fix a Slow Reply']);
+                await expect(helpView(host).getByRole('group', { name: 'The Program', exact: true }).locator('.ds-row-label')).toHaveText([
+                    'SillyBunny Could Not Finish Loading', 'An Update Fails', 'An Extension Breaks the Interface', 'Get More Help', 'Fix a Slow Reply',
+                ]);
 
                 await rowByLabel(helpView(host), 'Fix a Slow Reply').click();
                 await expect(helpTitle(host)).toHaveText('Fix a Slow Reply');

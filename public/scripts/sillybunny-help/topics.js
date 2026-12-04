@@ -1,6 +1,6 @@
 import { t } from '../i18n.js';
 import { HELP_TOPIC_DESCRIPTIONS, HELP_SECTION_DESCRIPTIONS } from './help-copy.generated.js';
-import { HELP_FEATURED_TOPICS, HELP_MODEL } from './help-model.js';
+import { HELP_FEATURED_TOPICS, HELP_MODEL, findGroupingProblems } from './help-model.js';
 import { isHelpTarget } from './help-targets.js';
 
 /**
@@ -64,7 +64,6 @@ const GROUP_TITLES = () => ({
     'connection-and-sending': t`Connection and Sending`,
     'replies': t`Replies`,
     'the-program': t`The Program`,
-    'more-help': t`More Help`,
 });
 
 const TOPIC_TITLES = () => ({
@@ -263,33 +262,20 @@ export function getFeaturedTopics(sections, featuredIds = HELP_FEATURED_TOPICS) 
 }
 
 /**
- * The problems of a group list: a topic that no group names or that more than one names, a name that is not a topic
- * of the section.
+ * The problems of a section's grouping, from the one rule in `help-model.js`.
  * @param {HelpSection} entry
  * @returns {string[]}
  */
 function findGroupProblems(entry) {
-    if (!entry.groups) {
-        return [];
-    }
-    const sectionIds = new Set(entry.topics.map(candidate => candidate.id));
-    const counts = new Map();
-    for (const group of entry.groups) {
-        for (const candidate of group.topics) {
-            counts.set(candidate.id, (counts.get(candidate.id) ?? 0) + 1);
-        }
-    }
-    return [
-        ...entry.topics.filter(candidate => !counts.has(candidate.id)).map(candidate => `The topic "${candidate.id}" is in no group of the section "${entry.id}".`),
-        ...[...counts].filter(([, count]) => count > 1).map(([id]) => `The topic "${id}" is in more than one group of the section "${entry.id}".`),
-        ...[...counts.keys()].filter(id => !sectionIds.has(id)).map(id => `A group of the section "${entry.id}" names "${id}", which is not a topic of that section.`),
-    ];
+    const groups = entry.groups?.map(group => ({ name: group.title, topics: group.topics.map(candidate => candidate.id) })) ?? null;
+    return findGroupingProblems(entry.id, entry.topics.map(candidate => candidate.id), groups);
 }
 
 /**
  * Throws when the model would break a page: an id that two entries share, a section without a topic, a topic without
- * a title, a See Also id that names no other topic, a group list that does not name each topic of its section once,
- * a target that is no place Help can open, or a featured id that is no topic. A window refuses such a model, because
+ * a title, a See Also id that names no other topic, a section whose group headings break the rule of `help-model.js`
+ * (more than seven topics need groups, seven or fewer have none, a group holds two or more, and every topic is in one
+ * group), a target that is no place Help can open, or a featured id that is no topic. A window refuses such a model, because
  * a page would otherwise drop the link or open the wrong entry without a word.
  * @param {HelpSection[]} sections
  * @param {readonly string[]} [featuredIds]

@@ -449,6 +449,54 @@ describe('help-sync: the generated files', () => {
         expect(files.has('public/scripts/sillybunny-help/help-copy.generated.js')).toBe(false);
     });
 
+    describe('the rule for group headings', () => {
+        const many = count => Array.from({ length: count }, (_, index) => ({ id: `t${index}`, type: 'reference', seeAlso: [], target: null }));
+        const problemsOf = section => {
+            const withSources = new Map(section.topics.map(item => [item.id, source('Written.')]));
+            const text = `## ${section.id}\n\nA line.\n`;
+            return buildHelpFiles({ model: [section], sources: withSources, sectionsSource: text }).problems.map(problem => problem.message);
+        };
+        const pairs = list => Array.from({ length: list.length / 2 }, (_, index) => ({ key: `g${index}`, topics: list.slice(index * 2, index * 2 + 2).map(item => item.id) }));
+
+        test('finds a section of more than seven topics without groups', () => {
+            expect(problemsOf({ id: 'big', groups: null, topics: many(8) })).toEqual(['The section "big" has 8 topics, so it needs group headings (more than 7).']);
+        });
+
+        test('accepts seven topics in one list and eight topics in groups of two', () => {
+            expect(problemsOf({ id: 'edge', groups: null, topics: many(7) })).toEqual([]);
+            const eight = many(8);
+            expect(problemsOf({ id: 'big', groups: pairs(eight), topics: eight })).toEqual([]);
+        });
+
+        test('finds groups in a section of seven topics or fewer', () => {
+            const six = many(6);
+            expect(problemsOf({ id: 'small', groups: pairs(six), topics: six })).toEqual(['The section "small" has 6 topics, so it shows one list with no group headings (7 or fewer). Remove its groups.']);
+        });
+
+        test('finds a group of one topic', () => {
+            const nine = many(9);
+            const groups = [...pairs(nine.slice(0, 8)), { key: 'lonely', topics: ['t8'] }];
+            expect(problemsOf({ id: 'big', groups, topics: nine })).toEqual(['The group "lonely" of the section "big" has one topic. A group holds at least 2.']);
+        });
+
+        test('finds a topic in no group and a topic in two groups', () => {
+            const eight = many(8);
+            const groups = pairs(eight);
+            groups[3].topics = ['t6'];
+            groups[1].topics.push('t0');
+            expect(problemsOf({ id: 'big', groups, topics: eight })).toEqual([
+                'The group "g3" of the section "big" has one topic. A group holds at least 2.',
+                'The topic "t7" is in no group of the section "big".',
+                'The topic "t0" is in more than one group of the section "big".',
+            ]);
+        });
+
+        test('names the model file, so a problem is easy to find', () => {
+            const { problems } = buildHelpFiles({ model: [{ id: 'big', groups: null, topics: many(8) }], sources: new Map(many(8).map(item => [item.id, source('Written.')])), sectionsSource: '## big\n\nA line.\n' });
+            expect(problems.map(problem => problem.file)).toEqual(['public/scripts/sillybunny-help/help-model.js']);
+        });
+    });
+
     describe('checkHelp', () => {
         const disk = () => {
             const { files } = buildHelpFiles({ model, sources: sources(), sectionsSource });

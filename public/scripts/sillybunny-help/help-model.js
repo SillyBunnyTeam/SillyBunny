@@ -24,11 +24,55 @@
  * @typedef {object} HelpModelSection
  * @property {string} id Stable kebab-case id.
  * @property {string} icon Font Awesome icon name without the fa- prefix.
- * @property {HelpModelGroup[] | null} groups Group headings of the section page, or null for one untitled list.
+ * @property {HelpModelGroup[] | null} groups Group headings of the section page, or null for one untitled list. A section has them when it has more than `HELP_MAX_UNGROUPED_TOPICS` topics.
  * @property {HelpModelTopic[]} topics In reading order. With groups, every topic is in exactly one group.
  */
 
 export const HELP_TOPIC_TYPES = Object.freeze(['task', 'concept', 'problem', 'reference']);
+
+/** A section with more topics than this shows group headings. A section with this many or fewer shows one list. */
+export const HELP_MAX_UNGROUPED_TOPICS = 7;
+
+/** The fewest topics a group holds. */
+export const HELP_MIN_GROUP_TOPICS = 2;
+
+/**
+ * The one rule for when a section has group headings. `topics.js` (the window) and `scripts/help-sync.js` (`help:check`)
+ * both call it, so the model, the check and the window cannot disagree. It reads no model itself, because each caller
+ * holds the section in its own shape.
+ * @param {string} sectionId
+ * @param {string[]} topicIds The ids of the topics of the section.
+ * @param {{ name: string, topics: string[] }[] | null} groups The groups of the section, with each group's name and topic ids, or null for one untitled list.
+ * @returns {string[]} The problems of the grouping of this section, each a sentence that says what to do. Empty when the grouping is valid.
+ */
+export function findGroupingProblems(sectionId, topicIds, groups) {
+    if (!groups) {
+        return topicIds.length > HELP_MAX_UNGROUPED_TOPICS
+            ? [`The section "${sectionId}" has ${topicIds.length} topics, so it needs group headings (more than ${HELP_MAX_UNGROUPED_TOPICS}).`]
+            : [];
+    }
+    const problems = [];
+    if (topicIds.length <= HELP_MAX_UNGROUPED_TOPICS) {
+        problems.push(`The section "${sectionId}" has ${topicIds.length} topics, so it shows one list with no group headings (${HELP_MAX_UNGROUPED_TOPICS} or fewer). Remove its groups.`);
+    }
+    const counts = new Map();
+    for (const group of groups) {
+        if (group.topics.length < HELP_MIN_GROUP_TOPICS) {
+            const size = group.topics.length === 1 ? 'one topic' : `${group.topics.length} topics`;
+            problems.push(`The group "${group.name}" of the section "${sectionId}" has ${size}. A group holds at least ${HELP_MIN_GROUP_TOPICS}.`);
+        }
+        for (const id of group.topics) {
+            counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+    }
+    const inSection = new Set(topicIds);
+    return [
+        ...problems,
+        ...topicIds.filter(id => !counts.has(id)).map(id => `The topic "${id}" is in no group of the section "${sectionId}".`),
+        ...[...counts].filter(([, count]) => count > 1).map(([id]) => `The topic "${id}" is in more than one group of the section "${sectionId}".`),
+        ...[...counts.keys()].filter(id => !inSection.has(id)).map(id => `A group of the section "${sectionId}" names "${id}", which is not a topic of that section.`),
+    ];
+}
 
 /** The front page's Featured Topics, in the order of the Getting Started steps, which open the same topics. */
 export const HELP_FEATURED_TOPICS = Object.freeze(['connect-to-a-model', 'choose-a-preset', 'add-a-character', 'start-a-chat']);
@@ -200,8 +244,7 @@ export const HELP_MODEL = [
         groups: [
             { key: 'connection-and-sending', topics: ['fix-a-connection-problem', 'a-message-does-not-send'] },
             { key: 'replies', topics: ['replies-are-empty-or-cut-off', 'the-context-is-too-long', 'replies-repeat', 'the-model-ignores-the-character', 'replies-are-slow'] },
-            { key: 'the-program', topics: ['the-page-does-not-load-on-iphone-or-ipad', 'an-update-fails', 'an-extension-breaks-the-interface'] },
-            { key: 'more-help', topics: ['get-more-help'] },
+            { key: 'the-program', topics: ['the-page-does-not-load-on-iphone-or-ipad', 'an-update-fails', 'an-extension-breaks-the-interface', 'get-more-help'] },
         ],
         topics: [
             topic('fix-a-connection-problem', 'problem', ['connect-to-a-model']),

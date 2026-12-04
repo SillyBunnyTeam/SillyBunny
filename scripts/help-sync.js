@@ -18,13 +18,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import MarkdownIt from 'markdown-it';
 import { parse as parseYaml } from 'yaml';
 
-import { HELP_MODEL } from '../public/scripts/sillybunny-help/help-model.js';
+import { HELP_MODEL, findGroupingProblems } from '../public/scripts/sillybunny-help/help-model.js';
 
 const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PLACEHOLDER = 'TODO(copy)';
 export const SOURCE_DIRECTORY = 'docs/help';
 export const SECTIONS_FILE = 'SECTIONS.md';
+export const MODEL_FILE = 'public/scripts/sillybunny-help/help-model.js';
 export const TEMPLATE_DIRECTORY = 'public/scripts/templates/help';
 export const COPY_MODULE_FILE = 'public/scripts/sillybunny-help/help-copy.generated.js';
 
@@ -749,6 +750,12 @@ export function buildHelpFiles({ model, sources, sectionsSource }) {
     const topicIds = new Set(topics.map(topic => topic.id));
     const topicDescriptions = [];
 
+    for (const section of model) {
+        const groups = section.groups?.map(group => ({ name: group.key, topics: group.topics })) ?? null;
+        for (const message of findGroupingProblems(section.id, section.topics.map(topic => topic.id), groups)) {
+            problems.push({ file: MODEL_FILE, line: 1, message });
+        }
+    }
     for (const topic of topics) {
         const file = `${SOURCE_DIRECTORY}/${topic.id}.md`;
         if (!sources.has(topic.id)) {
