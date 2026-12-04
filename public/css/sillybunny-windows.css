@@ -234,7 +234,7 @@
 /* libadwaita's `bullet` tag: 24px of margin and 6px above each item. */
 .sbAboutDialog .sbReleaseNotes ul {
     margin: 0;
-    padding-inline-start: 24px;
+    padding-inline-start: var(--spacing-xl);
 }
 
 .sbAboutDialog .sbReleaseNotes li + li,
@@ -242,18 +242,13 @@
     margin-block-start: var(--spacing-xs);
 }
 
-/* Inline code takes the Mono role, at the strength of the text around it. */
+/* Inline code takes the Mono role, at the strength of the text around it. Its chip comes from the global `code`
+   rule in sillybunny-theme.css, which keeps the ink on a surface in every theme. Links need no rule here, because
+   the global link rule matches these class-less anchors. */
 .sbAboutDialog .sbReleaseNotes code {
-    border-radius: var(--sb-radius-inner);
-    background: var(--sb-flat-selected-bg);
     color: inherit;
     font-family: var(--monoFontFamily);
     font-size: calc(var(--mainFontSize) * 0.84);
-}
-
-.sbAboutDialog .sbReleaseNotes a {
-    color: var(--sb-accent);
-    text-decoration: underline;
 }
 
 .sbDebugInfo {
