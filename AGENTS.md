@@ -18,6 +18,7 @@ Read the docs below in full before you start; they change more often than this f
 | Editing an upstream-origin file | `docs/upstream-touch-ledger.md` | |
 | Build, cache or generated-asset changes | `docs/frontend-build.md` | |
 | Adding, changing or removing a user-facing feature, setting or Help topic | `docs/lexicon.md` | How to keep the SillyBunny Lexicon, the assistants' shared lorebook, in step with the program. |
+| Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` | How Help topics are written, checked with the help:* commands, and added. |
 | Release, RC, hotfix, tagging or CI workflow work | `CONTRIBUTING.md` § Release process | |
 
 ## Hard rules
