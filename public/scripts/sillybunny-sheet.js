@@ -5,6 +5,7 @@
 
 import { MOTION_FAST, SPRING_SHEET, animateIn, animateOut, stopMotion } from './sillybunny-motion.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { haptic } from './sillybunny-haptics.js';
 
 const FOCUSABLE_SELECTOR = 'button, select, input, textarea, [href], [tabindex]:not([tabindex="-1"])';
 
@@ -70,7 +71,7 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         sheet.hidden = false;
         backdrop.hidden = false;
         document.dispatchEvent(new Event('sb-host-back-state-dirty'));
-        window.SillyBunnyShell?.triggerHaptic?.('tap');
+        haptic('tap');
         // AdwBottomSheet: rises from the bottom edge over a fading scrim.
         animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
         animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });

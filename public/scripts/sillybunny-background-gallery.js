@@ -7,6 +7,7 @@
  * This module loads with the Appearance page, so the startup resource count does not grow.
  */
 import { t } from './i18n.js';
+import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
@@ -819,7 +820,7 @@ function bindTouchAndKeyboard() {
             suppressClickUntil = performance.now() + TOUCH_GRACE_MS;
             const trigger = pending.cell.querySelector('.sb-bg-cell-menu') ?? pending.cell;
             openBackgroundMenu(trigger, pending.cell.getAttribute('bgfile'));
-            if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
+            haptic('longPress');
         }, LONG_PRESS_MS);
         window.addEventListener('pointermove', onMove, true);
         window.addEventListener('pointerup', endPress, true);

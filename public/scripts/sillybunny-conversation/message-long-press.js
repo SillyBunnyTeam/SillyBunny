@@ -8,11 +8,12 @@
  * and in `contextmenu` here, so the press does one thing.
  */
 
+import { haptic } from '../sillybunny-haptics.js';
+
 export const LONG_PRESS_MS = 450;
 export const LONG_PRESS_SLOP_PX = 10;
 /** The click that ends a long press follows the release, and must not act on whatever the sheet that opened lies over. */
 export const CLICK_SWALLOW_MS = 350;
-const VIBRATION_MS = 10;
 
 const MESSAGE_SELECTOR = '.sb-conversation-message[data-message-id]:not(.is-editing)';
 const OWN_PRESS_SELECTOR = 'a[href], button, input, textarea, select, summary, audio, video, [contenteditable], [role="button"], [data-sb-own-long-press]';
@@ -64,9 +65,7 @@ export function bindMessageLongPress({ onLongPress }) {
             return;
         }
         opened = true;
-        if (!window.SillyBunnyShell?.triggerHaptic?.('longPress')) {
-            navigator.vibrate?.(VIBRATION_MS);
-        }
+        haptic('longPress');
         onLongPress(current.item, { x: current.x, y: current.y });
     }
 

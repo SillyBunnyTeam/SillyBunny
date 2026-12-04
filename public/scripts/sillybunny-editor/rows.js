@@ -1,6 +1,7 @@
 /** Shared boxed-list row factories. Labels arrive translated; adopted controls retain their identity. */
 
 import { play, stopMotion, MOTION_FAST, MOTION_SLOW } from '../sillybunny-motion.js';
+import { haptic } from '../sillybunny-haptics.js';
 
 let nextRowId = 0;
 const reservedIds = new Map();
@@ -234,7 +235,7 @@ function checkboxRow(variant, { label, subtitle, field, checked, disabled, onCha
     const notify = () => onChange?.(control.checked);
     const handleChange = () => {
         if (variant === 'ds-row-switch') {
-            window.SillyBunnyShell?.triggerHaptic?.('tap');
+            haptic('tap');
         }
         notify();
     };
