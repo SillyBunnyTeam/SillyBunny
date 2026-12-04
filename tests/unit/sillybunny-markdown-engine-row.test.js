@@ -160,13 +160,14 @@ describe('the Markdown Engine row in Customize > Messages', () => {
         expect(rows[engine].querySelector('.ds-row-label').textContent).toBe('Markdown Engine');
     });
 
-    test('settings search finds the row by its title and by the names of its two engines, and skips the placeholder copy', () => {
+    test('settings search finds the row by its title and by the names of its two engines and finds its subtitle', () => {
         const { messages } = splitAuthoredSettings();
         const row = messages.querySelector('#markdown_engine').closest('.ds-toggle-row');
         const text = getRowSearchText(row);
         expect(text).toContain('markdown engine');
         expect(text).toContain('markdown-it');
         expect(text).toContain('showdown');
+        expect(text).toContain('reloads the chat');
         expect(text).not.toContain('todo(copy)');
         for (const query of ['markdown engine', 'showdown']) {
             const { groups } = analyzeSearchRoots([messages], tokenizeQuery(query), { isAvailable: () => true });
