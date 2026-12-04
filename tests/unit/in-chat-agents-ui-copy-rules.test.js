@@ -42,8 +42,19 @@ async function sources() {
     return uiFiles().map(file => ({ file: file.pathname, source: readFileSync(file, 'utf8') }));
 }
 
+// A dialog body or an error line is a sentence and keeps its period; a label, a caption or a status text does not.
+const SENTENCE_COPY = new Set([
+    'Deleting an agent turns it off everywhere and cannot be undone.',
+    'The agent returns to its bundled version and keeps its connection profile and model.',
+    'The agent could not be saved.',
+    'The agent was saved, but the list could not be refreshed.',
+    'Delete this agent? This cannot be undone.',
+    'Delete ${} agents? This cannot be undone.',
+    'The agents turned on from this group stay on.',
+]);
+
 function forbiddenCopy(text) {
-    return text.includes('...') || /\.\s*$/.test(text) || /\b(?:e\.g\.|i\.e\.)/i.test(text);
+    return text.includes('...') || (/\.\s*$/.test(text) && !SENTENCE_COPY.has(text)) || /\b(?:e\.g\.|i\.e\.)/i.test(text);
 }
 
 function fragmentedTranslations(source) {
@@ -89,7 +100,7 @@ describe('new Agents ui/ modules follow Q32', () => {
 
     test('translated labels and captions have no trailing period or Latin abbreviations', async () => {
         const violations = (await sources()).flatMap(({ file, source }) => translatedStrings(source)
-            .filter(({ text }) => /\.\s*$/.test(text) || /\b(?:e\.g\.|i\.e\.)/i.test(text)).map(({ text }) => ({ file, text })));
+            .filter(({ text }) => forbiddenCopy(text)).map(({ text }) => ({ file, text })));
         expect(violations).toEqual([]);
     });
 
