@@ -616,7 +616,7 @@ function getInstallCommand({ directory, commandExists, bunRuntime, env = process
     const bunLockPath = path.join(directory, 'bun.lock');
     const packageLockPath = path.join(directory, 'package-lock.json');
 
-    // SillyBunny: Android APK runs dedicated Pure Bun or dedicated Node (APK-10b):
+    // SillyBunny: Android APK runs dedicated Pure Bun or dedicated Node:
     // Bun keeps .npmrc-equivalent guards (--ignore-scripts, 7-day release age) + copyfile backend.
     if (env?.SILLYBUNNY_ANDROID_APP === '1') {
         if (bunRuntime && fs.existsSync(bunLockPath) && commandExists('bun')) {

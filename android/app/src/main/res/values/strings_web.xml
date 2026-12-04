@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- WebView screen (plan §4.5). -->
+    <!-- WebView screen. -->
     <string name="web_dialog_ok">Continue</string>
     <string name="web_dialog_cancel">Cancel</string>
     <string name="web_dialog_leave_title">Leave this page?</string>

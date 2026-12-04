@@ -1,5 +1,5 @@
 /*
- * Native shell bridge for the SillyBunny Android app's WebView (APK-3 / APK-4).
+ * Native shell bridge for the SillyBunny Android app's WebView.
  *
  * Added as an origin-pinned document-start script alongside the `sillybunnyHost` WebMessageListener
  * only for the app's exact origin, so it runs before any page script and never loads on external

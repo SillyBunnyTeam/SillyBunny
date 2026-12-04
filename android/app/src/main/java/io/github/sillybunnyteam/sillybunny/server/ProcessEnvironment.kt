@@ -4,7 +4,7 @@ import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.File
 
 /**
- * The complete environment for `start.sh` and the setup scripts (plan §2.5).
+ * The complete environment for `start.sh` and the setup scripts.
  *
  * It starts from an empty map plus the inherited Android framework roots, so no inherited preload,
  * shell startup file, Bun, npm or Git policy override reaches the scripts. [toString] prints keys
@@ -29,7 +29,7 @@ internal class ProcessEnvironment(
         /** V8 bytecode compile cache outside the git-tracked checkout directory. */
         fun compileCacheDir(paths: RuntimePaths): File = File(paths.cacheDir, "v8")
 
-        /** Passed on from the app process when present; API 36+ also has the ART and i18n roots (S2.5). */
+        /** Passed on from the app process when present; API 36+ also has the ART and i18n roots. */
         val FRAMEWORK_ROOTS = listOf(
             "ANDROID_ROOT",
             "ANDROID_DATA",
@@ -89,7 +89,7 @@ internal class ProcessEnvironment(
             environment["SILLYBUNNY_ANDROID_APP_VERSION_CODE"] = versionCode.toString()
             environment["SILLYBUNNY_ANDROID_STATUS_DIR"] = paths.statusDir.absolutePath
             if (bunActive) {
-                // Dedicated Pure Bun mode (APK-10b): install and execute SillyBunny with Bun
+                // Dedicated Pure Bun mode: install and execute SillyBunny with Bun
                 // (--smol for mobile RAM budgets, isolated temp/cache dirs inside app cache).
                 environment["SILLYBUNNY_USE_BUN"] = "1"
                 environment["SILLYBUNNY_BUN_SMOL"] = "1"

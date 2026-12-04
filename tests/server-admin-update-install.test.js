@@ -229,7 +229,7 @@ describe('self-update dependency install', () => {
         expect(install).toEqual({ command: NPM_INSTALL_COMMAND, stdout: 'npm ok', stderr: '' });
     });
 
-    test('Android APK Pure Bun mode runs hardened bun install when running under Bun (APK-10b)', async () => {
+    test('Android APK Pure Bun mode runs hardened bun install when running under Bun', async () => {
         const directory = createProject({ bunLock: true, packageLock: true });
         const calls = [];
         const expectedArgs = [
@@ -262,7 +262,7 @@ describe('self-update dependency install', () => {
         });
     });
 
-    test('Android APK dedicated Node mode keeps npm ci even when bun is installed (APK-10b)', async () => {
+    test('Android APK dedicated Node mode keeps npm ci even when bun is installed', async () => {
         const directory = createProject({ bunLock: true, packageLock: true });
         const calls = [];
 

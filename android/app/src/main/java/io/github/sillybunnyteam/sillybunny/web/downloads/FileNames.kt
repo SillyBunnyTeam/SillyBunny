@@ -10,7 +10,7 @@ import java.nio.charset.CodingErrorAction
 import java.text.Normalizer
 
 /**
- * File names and MIME types for saved downloads (plan §4.5). Requested names come from pages,
+ * File names and MIME types for saved downloads. Requested names come from pages,
  * servers and URLs, so they are untrusted: [sanitize] keeps one safe display name and
  * [saveMime] picks the `ACTION_CREATE_DOCUMENT` type that keeps that name's extension.
  */

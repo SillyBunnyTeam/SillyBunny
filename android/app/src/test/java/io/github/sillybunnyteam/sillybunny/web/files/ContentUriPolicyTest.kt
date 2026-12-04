@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Which picker results the page or a save may use (plan §4.5). */
+/** Which picker results the page or a save may use. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 37])
 class ContentUriPolicyTest {

@@ -1,6 +1,6 @@
 name: Android Smoke
 
-# The automated Android smoke (plan §7.1), shared by bootstrap-smoke.yml (pull requests that touch
+# The automated Android smoke, shared by bootstrap-smoke.yml (pull requests that touch
 # Android-relevant files), nightly.yml and release.yml. It builds an x86_64 test APK of the caller's commit with the
 # fixture URL overrides, boots the emulator matrix and runs tests/android-smoke/run-smoke.js on each emulator.
 # Until android-runtime.yml first publishes the Node binaries, android/runtime.lock leaves their digests null and
@@ -157,7 +157,7 @@ jobs:
           url: https://github.com/oras-project/oras/releases/download/v1.3.5/oras_1.3.5_linux_amd64.tar.gz
           checksum: f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
 
-      # Track p45b's order: fetch-termux.sh, fetch-node.py by digest, build-npm.py, then build-sources.sh, which
+      # Staging order: fetch-termux.sh, fetch-node.py by digest, build-npm.py, then build-sources.sh, which
       # leaves the pinned Node source tarball in the download cache for the notices Gradle generates.
       - name: Stage the Termux runtime
         run: bash android/runtime/fetch-termux.sh

@@ -2,7 +2,7 @@ package io.github.sillybunnyteam.sillybunny.server
 
 /**
  * One app-started server run: the guest-loopback port passed as `start.sh -- --port <port>` and the
- * `SILLYBUNNY_LAUNCH_TOKEN` value (32 random bytes as lowercase hex), plan §2.5 and §3.3.
+ * `SILLYBUNNY_LAUNCH_TOKEN` value (32 random bytes as lowercase hex).
  */
 class LaunchSession(val port: Int, val token: String) {
     init {

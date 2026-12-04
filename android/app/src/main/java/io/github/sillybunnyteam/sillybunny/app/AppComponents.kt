@@ -42,7 +42,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * What every launch of this process shares (plan §2.4): the server host, the one [RepairController] and the
+ * What every launch of this process shares: the server host, the one [RepairController] and the
  * [LeftoverFolders], which use one [RepairStore] so that Leftovers never deletes the folder an unfinished Repair
  * migrates from. Everything here keeps the application context only, because activities come and go.
  *
@@ -181,7 +181,7 @@ internal class AppComponents(
     }
 }
 
-/** Whether this install already asked for `POST_NOTIFICATIONS`; the app asks at most once (plan §4.3 step 1). */
+/** Whether this install already asked for `POST_NOTIFICATIONS`; the app asks at most once. */
 internal class LaunchPreferences(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 

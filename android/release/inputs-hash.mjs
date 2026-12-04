@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// inputsHash of the Android APK (plan §6.1): one SHA-256 over everything a commit feeds into the APK.
+// inputsHash of the Android APK: one SHA-256 over everything a commit feeds into the APK.
 //
 // Usage:
 //   node android/release/inputs-hash.mjs --default-ref <staging|release> [--commit <rev>] [--repo <dir>] [--list]

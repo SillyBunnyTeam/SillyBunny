@@ -166,7 +166,7 @@ function runBridgeScript({ isSubframe = false } = {}) {
     };
 }
 
-describe('Android WebView document-start shell-bridge.js (APK-3 / APK-4)', () => {
+describe('Android WebView document-start shell-bridge.js', () => {
 
     test('deletes global bridge handle, exposes frozen symbol API, posts ready/bye, and dedups backState', () => {
         const { sandbox, posted, windowListeners } = runBridgeScript();
@@ -521,7 +521,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
     });
 });
 
-describe('APK-4 host IME insets across ViewportCoordinator and Toast placement', () => {
+describe('Host IME insets across ViewportCoordinator and Toast placement', () => {
     afterEach(() => {
         resetDefaultViewportCoordinator();
     });
@@ -609,7 +609,7 @@ describe('APK-4 host IME insets across ViewportCoordinator and Toast placement',
     });
 });
 
-describe('APK-9 themeBar color/luminance sync and haptic bridge', () => {
+describe('ThemeBar color/luminance sync and haptic bridge', () => {
     test('parseCssColorToRgb parses hex, rgb, rgba and skips transparent or invalid values', () => {
         expect(parseCssColorToRgb('#1E1E1E')).toEqual({ r: 30, g: 30, b: 30, hex: '#1e1e1e' });
         expect(parseCssColorToRgb('#fff')).toEqual({ r: 255, g: 255, b: 255, hex: '#ffffff' });
@@ -649,7 +649,7 @@ describe('APK-9 themeBar color/luminance sync and haptic bridge', () => {
     });
 });
 
-describe('APK-11 Android ACTION_SEND share target bridge', () => {
+describe('Android ACTION_SEND share target bridge', () => {
     test('shell-bridge.js buffers share payloads before onShare, validates MIME, and still caps non-share control messages', () => {
         const { sandbox, sendFromNative } = runBridgeScript();
         const api = sandbox[ANDROID_HOST_SYMBOL];

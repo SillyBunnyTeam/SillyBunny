@@ -1,11 +1,11 @@
 /**
- * The fourteen end-user steps of the Android smoke (plan §7.1), as the entry point (`run-smoke.js run`)
+ * The fourteen end-user steps of the Android smoke, as the entry point (`run-smoke.js run`)
  * drives them on one emulator: native screens and system dialogs through the UiAutomator smoke tests
  * (`android/app/src/androidTest/.../smoke/SmokeUiTest.kt`), the web UI through Playwright over CDP, the
  * server through `adb forward` with a handoff code from the debug-only hook
  * (`android/app/src/debug/.../smoke/SmokeHookProvider.kt`), and the app's files through `run-as`.
  *
- * Fixtures run on the host (track p61) and reach the guest through `adb reverse`: the test APK is built
+ * Fixtures run on the host and reach the guest through `adb reverse`: the test APK is built
  * once with fixed guest ports (`GUEST_PORTS`, smoke-config.js), and each run maps them to the fixtures' random host
  * ports. Every step leaves the app running for the next one, or says why it cannot.
  */
@@ -573,7 +573,7 @@ async function relaunch(ctx, signal) {
 
 /* ---------- data safety (step 14) ---------- */
 
-/** Seeds p61's data fixture into the checkout's data/ and records the baseline. */
+/** Seeds the data fixture into the checkout's data/ and records the baseline. */
 export async function seedData(ctx, signal) {
     const files = dataFixtureFiles();
     const local = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-smoke-seed-'));
@@ -932,7 +932,7 @@ async function pluginProbe(ctx, signal) {
 }
 
 async function stepServerPlugin(ctx, signal) {
-    // apply-release takes only https/ssh URLs without a port (p61 §6.1), so the plugin is cloned into
+    // apply-release takes only https/ssh URLs without a port, so the plugin is cloned into
     // plugins/ with its origin on the fixture remote, and the startup update pulls the published commit.
     const repo = ctx.fixtures.repoInfo('plugin');
     const work = fs.mkdtempSync(path.join(ctx.fixtures.info.scratch, 'tmp', 'plugin-'));
@@ -1206,7 +1206,7 @@ export function smokeSteps({ idleWaitMinutes }) {
 }
 
 /**
- * Fixture facts the steps need, from p61's `startFixtures` info.
+ * Fixture facts the steps need, from the `startFixtures` info.
  * @param {object} info Launcher info.
  * @returns {{info: object, urls: object, remotePath: () => string, remoteHeads: () => Record<string, string>, repoInfo: (name: string) => object}}
  */

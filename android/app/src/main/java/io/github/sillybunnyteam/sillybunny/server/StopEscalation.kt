@@ -29,7 +29,7 @@ internal object Signals {
 internal enum class StopStep {
     ALREADY_GONE,
 
-    /** The supervisor's graceful IPC shutdown path ended the whole group (plan §2.3). */
+    /** The supervisor's graceful IPC shutdown path ended the whole group. */
     SUPERVISOR_TERM,
     GROUP_TERM,
     GROUP_KILL,
@@ -62,7 +62,7 @@ internal data class StopConfig(
 )
 
 /**
- * Plan §4.4: SIGTERM to the supervisor, a bounded wait, SIGTERM to the process group, a bounded wait,
+ * SIGTERM to the supervisor, a bounded wait, SIGTERM to the process group, a bounded wait,
  * then SIGKILL to the group. Each step ends as soon as the whole group is gone. The supervisor's wait also
  * ends once the group itself is empty: members that left it get the group signals next, without waiting
  * out the supervisor's grace period.

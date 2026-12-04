@@ -72,7 +72,7 @@ class WebTransfersNewDocumentDeviceTest {
         val view = host.webView()
         var cut = 0
         repeat(ROUNDS) { round ->
-            val name = "p56b-new-export-$round-${System.currentTimeMillis()}.bin"
+            val name = "sb-transfer-new-export-$round-${System.currentTimeMillis()}.bin"
             val saved = host.count(R.string.web_transfer_saved)
             val failed = host.count(R.string.web_transfer_failed)
             HostWeb.text(view, "window.fx.helper(${64 shl 20}, ${40 + round}, ${js(name)}, 'application/octet-stream')", 120_000)
@@ -102,7 +102,7 @@ class WebTransfersNewDocumentDeviceTest {
         val view = host.webView()
         val transfers = host.transfers()
         repeat(ROUNDS) { round ->
-            val disposition = "attachment; filename=\"p56b-new-http-$round-${System.currentTimeMillis()}.bin\""
+            val disposition = "attachment; filename=\"sb-transfer-new-http-$round-${System.currentTimeMillis()}.bin\""
             // About 16 MB in 64 KiB pieces 100 ms apart: the body arrives for some 25 s.
             HostWeb.fx(view, "navigate('/bytes?n=16000000&seed=${50 + round}&delay=100&disposition=' + encodeURIComponent(${js(disposition)}))")
             val document = saveAndAwaitOpen(host, round)
@@ -123,7 +123,7 @@ class WebTransfersNewDocumentDeviceTest {
         val host = launch()
         val view = host.webView()
         repeat(ROUNDS) { round ->
-            val disposition = "attachment; filename=\"p56b-new-cut-$round-${System.currentTimeMillis()}.bin\""
+            val disposition = "attachment; filename=\"sb-transfer-new-cut-$round-${System.currentTimeMillis()}.bin\""
             val failed = host.count(R.string.web_transfer_failed)
             // The connection breaks after about 8 MB of 16 MB, some 12 s in, well after the pick.
             HostWeb.fx(

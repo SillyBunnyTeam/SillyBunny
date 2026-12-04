@@ -7,12 +7,15 @@ import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
 
 /**
- * The installed WebView provider's version (plan §4.5). The provider's `PackageInfo.versionName` is a
+ * The installed WebView provider's version. The provider's `PackageInfo.versionName` is a
  * nullable, package-defined string, so only a plain leading major number counts; anything else stays
  * unknown, and unknown never shows the warning. Not the user agent, `versionCode` or a fixed package.
  */
 internal object WebViewVersion {
-    /** Proposed minimum provider major version; plan §4.5 starting proposal, UNVERIFIED. */
+    /**
+     * Below this provider major version the app warns. Chromium 111 shipped in the month of Safari 16.4, the oldest
+     * browser that the frontend supports.
+     */
     const val MINIMUM_MAJOR = 111
 
     private val major = Regex("[0-9]{1,6}")

@@ -24,7 +24,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Leftover folders on the device filesystem (plan §4.6): listing, the separate delete screen, the confirmation
+ * Leftover folders on the device filesystem: listing, the separate delete screen, the confirmation
  * naming the folder, and a deletion that never follows a link out of the folder. Run it on a dedicated
  * installation: it asserts that no checkout and no moved-aside folder exist, and removes what it creates.
  */

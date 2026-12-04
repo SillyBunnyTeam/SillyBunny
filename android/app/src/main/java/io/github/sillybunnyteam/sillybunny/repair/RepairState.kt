@@ -2,7 +2,7 @@ package io.github.sillybunnyteam.sillybunny.repair
 
 import java.io.File
 
-/** The visible steps of a Repair attempt (plan §4.7). */
+/** The visible steps of a Repair attempt. */
 enum class RepairStep {
     CHECKING,
     STOPPING_SERVER,

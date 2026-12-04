@@ -53,7 +53,7 @@ class AndroidBatteryExemption(context: Context) : BatteryExemption {
  */
 object BatteryExemptionIntents {
     // BatteryLife is a Play policy check. The APK is sideloaded, not on Play, and the exemption stays optional
-    // and never forced (plan §4.2, §4.3 step 1).
+    // and never forced.
     @SuppressLint("BatteryLife")
     fun request(packageName: String): Intent =
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))

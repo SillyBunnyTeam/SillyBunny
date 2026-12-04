@@ -1,4 +1,4 @@
-// Shared helpers for the Android release scripts in this directory (plan §5.4, §6.1).
+// Shared helpers for the Android release scripts in this directory.
 // Library module without a CLI. Node and Bun built-ins only; no dependencies.
 
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ export class UsageError extends ReleaseToolError {
     }
 }
 
-/** `defaultRef` of the build for a channel: prereleases track staging, stable releases track release (§6.2). */
+/** `defaultRef` of the build for a channel: prereleases track staging, stable releases track release. */
 export function defaultRefFor(prerelease) {
     return prerelease ? 'staging' : 'release';
 }
@@ -41,7 +41,7 @@ export function isPlainObject(value) {
 /** The runtime.lock pins that inputsHash can cover only once they are set (the Node and npm payloads). */
 export const RUNTIME_PINS = Object.freeze(['node', 'npm']);
 
-/** The ABIs of the release APKs (§5.4); update-manifest.mjs takes exactly these. */
+/** The ABIs of the release APKs; update-manifest.mjs takes exactly these. */
 export const RELEASE_ABIS = Object.freeze(['arm64-v8a']);
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -49,7 +49,7 @@ const OCI_DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 /**
  * The node and npm pins of a parsed android/runtime.lock: { node, npm }, each the pin's "version" string,
- * or null while the lock pins it as null. Task 4.1 replaces the nulls with objects that carry "version".
+ * or null while the lock pins it as null. Pinning replaces the nulls with objects that carry "version".
  */
 export function runtimeLockPins(lock) {
     if (!isPlainObject(lock) || lock.schema !== 1) {

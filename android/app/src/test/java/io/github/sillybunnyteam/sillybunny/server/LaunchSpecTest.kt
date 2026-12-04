@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** The production launch that every device test replaces with `/system/bin/sh` stand-ins (plan §2.3, §2.5). */
+/** The production launch that every device test replaces with `/system/bin/sh` stand-ins. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class LaunchSpecTest {

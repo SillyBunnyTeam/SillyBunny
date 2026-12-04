@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Every Repair step and its failure paths (plan §4.7) on real directories, against a fake server host and a
+ * Every Repair step and its failure paths on real directories, against a fake server host and a
  * fake provider. The controller runs unconfined, so each call returns once Repair waits for the reinstall,
  * and finishing the fake job completes the rest on the test thread.
  */

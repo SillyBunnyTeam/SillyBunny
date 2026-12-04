@@ -1,5 +1,5 @@
 /**
- * Android smoke fixtures launcher (task 6.1).
+ * Android smoke fixtures launcher.
  *
  * Starts any subset of the fixture services on random free loopback ports in 20000-49151 (inside the
  * 20000-60999 fixture range, never 4444), prints exactly one JSON line with every URL, port and scratch

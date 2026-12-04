@@ -1,6 +1,6 @@
 name: Android Debug APK
 
-# Manual cloud debug APK builder (APK-8): builds an installable arm64-v8a (or arm64-v8a + x86_64)
+# Manual cloud debug APK builder: builds an installable arm64-v8a (or arm64-v8a + x86_64)
 # debug APK on GitHub Actions with zero local Android SDK/WSL setup and uploads it as a workflow
 # artifact. Debug APKs use the ephemeral debug keystore and NEVER touch release signing secrets.
 
@@ -31,7 +31,7 @@ on:
         required: false
         default: true
       with_bun:
-        description: Also bundle the optional dedicated Android Bun runtime (APK-10b) alongside Node.js
+        description: Also bundle the optional dedicated Android Bun runtime alongside Node.js
         type: boolean
         required: false
         default: false

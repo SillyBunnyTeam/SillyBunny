@@ -26,7 +26,7 @@ internal class LaunchSpec(
 internal class LaunchUnavailableException(what: String) : IOException(what)
 
 /**
- * Builds the server launch (plan §2.3). Production always uses [PRODUCTION]; device tests replace it
+ * Builds the server launch. Production always uses [PRODUCTION]; device tests replace it
  * through `ServerDependencies`, never through an intent.
  */
 internal fun interface LaunchSpecFactory {

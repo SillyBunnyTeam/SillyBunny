@@ -11,7 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /**
- * Makes `filesDir/runtime` match the installed APK (plan §2.2, §2.4 step 1).
+ * Makes `filesDir/runtime` match the installed APK.
  *
  * `filesDir/runtime` is a relative symlink to one finished generation directory, `runtime-<32 hex>`. A
  * refresh builds a new generation beside it, writes `installed-runtime.json` last, then renames a new link
@@ -77,7 +77,7 @@ internal class RuntimeLayoutInstaller(
         }
     }
 
-    /** HOME, status, logs and TMPDIR (plan §2.2, §2.5) exist before anything is spawned. */
+    /** HOME, status, logs and TMPDIR exist before anything is spawned. */
     private fun createDataDirectories() {
         listOf(paths.filesDir, paths.homeDir, paths.statusDir, paths.logsDir, paths.cacheDir, paths.tmpDir).forEach {
             if (!it.isDirectory && !it.mkdirs() && !it.isDirectory) throw RuntimeLayoutException(Reason.STORAGE)

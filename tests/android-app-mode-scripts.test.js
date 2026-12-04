@@ -240,7 +240,7 @@ describePosix('Android app launcher without prerequisite installation', () => {
         expect(result.stdout).toBe('Dependencies are up to date.\nEntering SillyBunny...\n');
         expect(result.stderr).toBe('');
         const calls = readFileSync(callsFile, 'utf8');
-        // Dedicated mode (APK-10b): Node checks node-production and Pure Bun checks bun-production.
+        // Dedicated mode: Node checks node-production and Pure Bun checks bun-production.
         expect(calls).toContain(`${runtime}: ${workDir}/scripts/dependency-state.js check ${runtime}-production\n`);
         expect(calls).toContain(`${runtime}: ${workDir}/src/server-init.js\n`);
         expect(calls).toContain(`${runtime}: ${runtime === 'node' ? '--no-warnings ' : ''}server.js --port 54321\n`);

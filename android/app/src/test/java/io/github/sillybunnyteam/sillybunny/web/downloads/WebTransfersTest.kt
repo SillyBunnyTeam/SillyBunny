@@ -302,7 +302,7 @@ private class ScriptedConnection(
     }
 }
 
-/** The transfer engine against a fake WebView platform, storage and network (plan §4.5). */
+/** The transfer engine against a fake WebView platform, storage and network. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class WebTransfersTest {

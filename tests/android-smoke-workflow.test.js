@@ -20,7 +20,7 @@ const ON_FAILURE = 'failure() || cancelled()';
 const DEFAULT_REF_ANNOTATION = '::error title=Invalid default-ref input::The default-ref input must be staging or release.';
 const RESULT_ANNOTATION = '::error title=Android smoke failed::A plan, build or smoke job did not succeed. The step log lists each job result.';
 const INVALID_LOCK_ANNOTATION = '::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed or pins Node for only some ABIs. The step log names the code and detail.';
-// Plan §7.1's list, plus the smoke's own workflow and harness, and the tests package files the harness loads.
+// The files the smoke depends on, plus its own workflow and harness, and the tests package files the harness loads.
 const ANDROID_FILES = [
     'android/*',
     'start.sh',
@@ -369,7 +369,7 @@ describe('android-smoke.yml jobs', () => {
         expect([broken.code, broken.outputs]).toEqual([1, 'run=false\nreason=runtime-lock-invalid\n']);
     });
 
-    test('builds the test APKs from the runtime inputs in track p45b order', () => {
+    test('builds the test APKs from the runtime inputs in order', () => {
         const order = [
             'bash android/runtime/fetch-termux.sh',
             'python3 -B android/runtime/fetch-node.py',
@@ -603,7 +603,7 @@ describe('bootstrap-smoke.yml Android jobs', () => {
         expect(bootstrapJobs.windows.needs).toBeUndefined();
     });
 
-    test('detects changes with a script step over the plan §7.1 file list', () => {
+    test('detects changes with a script step over the file list of the smoke', () => {
         const changes = bootstrapJobs['android-changes'];
         expect(changes).toMatchObject({
             'runs-on': 'ubuntu-24.04',

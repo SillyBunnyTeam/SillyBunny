@@ -311,7 +311,7 @@ object LibraryNotices {
     }
 }
 
-/** Writes the variant's android-libraries.json and license texts (plan §5.3, task 4.5). */
+/** Writes the variant's android-libraries.json and license texts. */
 @CacheableTask
 abstract class GenerateSillyBunnyLibraryNotices : DefaultTask() {
     /** `group:module:version` of every Maven module whose artifacts the variant ships, sorted. */
@@ -523,7 +523,7 @@ abstract class VerifySillyBunnyLibraryNotices : DefaultTask() {
 }
 
 /**
- * Generates and verifies Android third-party library notices for every AGP variant (plan §2.1, §4.6, §5.3).
+ * Generates and verifies Android third-party library notices for every AGP variant.
  *
  * Replaces the legacy `apply(from = file("notices.gradle.kts"))` script with typed AGP Variant API wiring
  * and Configuration-Cache-compatible POM resolution.

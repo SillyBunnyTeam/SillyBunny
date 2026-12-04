@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The release build's check of the staged Node and npm payloads (plan §6.2; tracks p4x and p45b).
+// The release build's check of the staged Node and npm payloads.
 //
 // Usage:
 //   node android/release/check-staged-runtime.mjs [--runtime-lock <file>] [--node-out <dir>] [--npm-out <dir>]

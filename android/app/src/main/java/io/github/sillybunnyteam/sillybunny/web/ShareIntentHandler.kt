@@ -18,7 +18,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
-/** Validated payload extracted from an external Android `ACTION_SEND` intent (APK-11). */
+/** Validated payload extracted from an external Android `ACTION_SEND` intent. */
 internal sealed class PendingSharePayload {
     data class Text(val text: String) : PendingSharePayload()
 
@@ -30,7 +30,7 @@ internal sealed class PendingSharePayload {
 }
 
 /**
- * Security-hardened validator for incoming `ACTION_SEND` share intents (APK-11).
+ * Security-hardened validator for incoming `ACTION_SEND` share intents.
  *
  * Only accepts:
  * - `text/plain` (`EXTRA_TEXT`, trimmed, non-blank, <= 64 KiB UTF-8)

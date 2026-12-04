@@ -11,7 +11,7 @@ import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** The PIDs of one run (plan §2.3): session shell, command (`bash start.sh`), supervisor and server. */
+/** The PIDs of one run: session shell, command (`bash start.sh`), supervisor and server. */
 internal data class ProcessIds(
     val processGroup: Int,
     val shell: Int,
@@ -34,7 +34,7 @@ internal interface ServerProcess : StopTarget {
     fun ids(): ProcessIds
 
     /**
-     * The process serving HTTP for this run right now: the supervisor's server child (plan §2.3), identified
+     * The process serving HTTP for this run right now: the supervisor's server child, identified
      * by PID and start time. Null when none can be found. The supervisor replaces its child after exit 75 or
      * 76, so a listener announcement is valid only while the same child runs ([stillRunning]).
      */
@@ -165,7 +165,7 @@ internal object Procfs : ProcReader {
 
 /**
  * A command in its own session and process group, started through the app-owned `setsid` shell
- * handshake proven in S2.5 (adapted from its `ProcessRunner`; no `run-as`).
+ * handshake (no `run-as`).
  *
  * `setsid /system/bin/sh -c <wrapper>` writes its PID and waits. The app checks that PID is a same-UID
  * session and group leader outside the app's own group, then opens a gate; the shell starts the command,
@@ -498,7 +498,7 @@ internal class SessionProcess private constructor(
         ): SessionProcess = SessionProcess(process, leader, command?.pid ?: leader.pid, command, files, supervisorMarker, procfs)
 
         /**
-         * The session shell, adapted from S2.5: `$1` PID file, `$2` gate, `$3` exit file, `$4` command PID file,
+         * The session shell: `$1` PID file, `$2` gate, `$3` exit file, `$4` command PID file,
          * `$5` exit acknowledgement, awaited for at most 10 s so that a dead app never keeps the shell around.
          */
         private val WRAPPER = listOf(
@@ -536,7 +536,7 @@ internal class SessionProcess private constructor(
                 files.ack.absolutePath,
             ) + spec.argv
             val builder = ProcessBuilder(argv).directory(spec.workingDir).redirectErrorStream(true)
-            // An allowlisted environment: nothing from the app process leaks in except §2.5's framework roots.
+            // An allowlisted environment: nothing from the app process leaks in except the Android framework roots.
             builder.environment().clear()
             builder.environment().putAll(spec.environment)
             val process = try {

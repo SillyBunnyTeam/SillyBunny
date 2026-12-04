@@ -12,7 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
- * What Settings needs from the APK updater (plan §4.6, §5.5). Settings only toggles the automatic
+ * What Settings needs from the APK updater. Settings only toggles the automatic
  * check and asks for a manual one; the updater's own dialog presents and installs anything it finds.
  * Implementations must back [state] and [enabled] with Compose snapshot state so the screen observes them.
  */
@@ -39,7 +39,7 @@ class AppUpdaterControls(private val updater: AppUpdater) : UpdateControls {
     override fun checkNow() = updater.checkNow()
 }
 
-/** Counts the moved-aside `SillyBunny.broken-*` folders (plan §4.7). Blocking; Settings calls it off the main thread. */
+/** Counts the moved-aside `SillyBunny.broken-*` folders. Blocking; Settings calls it off the main thread. */
 fun interface LeftoverFolderCounter {
     fun count(): Int
 }
@@ -51,8 +51,8 @@ fun interface DataRootCheck {
 }
 
 /**
- * Entry points other tracks own: Open in browser (task 5.6) and the Repair and Leftover folders screens
- * (task 5.9). Settings only calls them. A null callback hides its entry.
+ * Entry points that other parts of the app own: Open in browser and the Repair and Leftover folders screens.
+ * Settings only calls them. A null callback hides its entry.
  */
 class SettingsCallbacks(
     /** Called with the running server's session, for example `{ openInBrowser(activity, it) }`. */
@@ -80,7 +80,7 @@ class SettingsDependencies(
     companion object {
         /**
          * The production wiring for [activity]. Pass `UpdateActivityHook.updater` so the dialog shares its
-         * state. [leftoverFolders] defaults to counting `BrokenCheckouts.list`; task 5.9 may pass its own.
+         * state. [leftoverFolders] defaults to counting `BrokenCheckouts.list`; a caller may pass its own.
          *
          * Create it once per host, for example `remember { SettingsDependencies.forActivity(...) }`: Settings
          * keys its loads on these objects, so a new instance on every recomposition re-reads the battery state,

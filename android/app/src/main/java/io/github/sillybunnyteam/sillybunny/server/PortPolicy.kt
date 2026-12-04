@@ -21,7 +21,7 @@ internal interface PortStore {
 }
 
 /**
- * Chooses the server's guest-loopback port (plan §2.5, §4.5).
+ * Chooses the server's guest-loopback port.
  *
  * The WebView origin includes the port, and drafts, LocalForage caches and IndexedDB stay reachable
  * only while it is stable. So the first start picks a free port in [RANGE] and persists it, and every

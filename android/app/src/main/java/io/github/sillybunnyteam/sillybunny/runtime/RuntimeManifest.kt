@@ -21,7 +21,7 @@ data class NpmArchiveRecord(
 )
 
 /**
- * The build-generated `assets/runtime-manifest.json` (plan §2.1): versions, plus SHA-256 and size of every
+ * The build-generated `assets/runtime-manifest.json`: versions, plus SHA-256 and size of every
  * bundled native per ABI and of every runtime asset. Its own SHA-256 identifies the payload a layout was
  * built from.
  */
@@ -41,7 +41,7 @@ class RuntimeManifest private constructor(
         records.all { (name, record) -> File(nativeLibraryDir, name).let { it.isFile && it.length() == record.size } }
     }?.key
 
-    /** True when this runtime manifest includes the optional Android Bun binary (APK-10b). */
+    /** True when this runtime manifest includes the optional Android Bun binary. */
     val hasBun: Boolean
         get() = "bun" in versions
 

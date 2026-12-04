@@ -24,11 +24,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The first-run flow of plan §4.3 as one state machine: Welcome, preflight, runtime layout, install, then
+ * The first-run flow as one state machine: Welcome, preflight, runtime layout, install, then
  * success or the error screen. Every Android dependency comes from [dependencies]; blocking work runs on
  * its IO dispatcher. Call every method on [scope]'s thread (the main thread in production).
  *
- * Lifecycle rules (plan §4.3, R2 §2): `ServerHost.runSetup` is called only while the activity is started,
+ * Lifecycle rules: `ServerHost.runSetup` is called only while the activity is started,
  * rechecked after every asynchronous step, and otherwise waits for the next start. The install itself runs
  * in the server host's foreground service, so it survives backgrounding; this controller only observes it.
  *

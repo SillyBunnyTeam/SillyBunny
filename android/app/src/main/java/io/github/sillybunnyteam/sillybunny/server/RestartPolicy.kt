@@ -15,7 +15,7 @@ internal enum class RunIntent {
     FAILED,
 }
 
-/** Plan §4.4: at most [maxRestarts] automatic restarts within [windowMillis], with doubling backoff. */
+/** At most [maxRestarts] automatic restarts within [windowMillis], with doubling backoff. */
 internal data class RestartConfig(
     val maxRestarts: Int = 3,
     val windowMillis: Long = 5 * 60_000L,
@@ -52,7 +52,7 @@ internal sealed interface PolicyDecision {
 }
 
 /**
- * The bounded restart policy as a pure state machine (plan §4.4, R2 §2). [clock] must keep running
+ * The bounded restart policy as a pure state machine. [clock] must keep running
  * across process death, so production uses `SystemClock.elapsedRealtime`; times from before a reboot
  * (later than now) are dropped. Exit 75 never reaches this policy: `start.sh`'s own loop handles it.
  */

@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** SAF intents for chooser requests and the checks on their results (plan §4.5). MIME lookups use the API 37 platform table. */
+/** SAF intents for chooser requests and the checks on their results. MIME lookups use the API 37 platform table. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class PickerRequestsTest {

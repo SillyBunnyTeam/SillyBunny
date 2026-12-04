@@ -1,5 +1,5 @@
 /*
- * Page export capture for the SillyBunny Android app's WebView (plan §4.5).
+ * Page export capture for the SillyBunny Android app's WebView.
  *
  * The app adds this as a document-start script, together with the `sillybunnyTransfers` message
  * bridge, only for its exact origin, so it runs before any page script. It keeps the Blob behind

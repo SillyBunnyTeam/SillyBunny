@@ -1,4 +1,4 @@
-// The app's android-update.json acceptance rules, mirrored for release tooling (plan §5.4, §5.5).
+// The app's android-update.json acceptance rules, mirrored for release tooling.
 // Library module without a CLI; update-manifest.mjs --validate exposes it.
 //
 // Sources mirrored (android/app/src/main/java/io/github/sillybunnyteam/sillybunny/update/):

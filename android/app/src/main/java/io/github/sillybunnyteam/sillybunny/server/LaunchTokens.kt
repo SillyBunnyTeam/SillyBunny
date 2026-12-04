@@ -3,7 +3,7 @@ package io.github.sillybunnyteam.sillybunny.server
 import java.security.SecureRandom
 
 /**
- * Launch tokens (plan §3.3): 32 `SecureRandom` bytes as lowercase hex, new for every server process the
+ * Launch tokens: 32 `SecureRandom` bytes as lowercase hex, new for every server process the
  * app starts. Callers keep the value out of logs, exceptions, notifications and intents.
  */
 internal object LaunchTokens {

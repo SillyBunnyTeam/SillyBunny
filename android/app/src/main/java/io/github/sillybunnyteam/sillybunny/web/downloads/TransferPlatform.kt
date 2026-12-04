@@ -204,7 +204,7 @@ internal class ContentTransferStorage(private val context: Context) : TransferSt
         return stream ?: throw FileNotFoundException("destination")
     }
 
-    // Mode "w" need not truncate (plan §4.8), which would leave the end of a longer replaced document
+    // Mode "w" need not truncate, which would leave the end of a longer replaced document
     // behind, so a local file is truncated here. Through a pipe the provider decides what "w" replaces.
     private fun openTruncated(uri: Uri): OutputStream? = resolver.openOutputStream(uri, "w")?.also { stream ->
         try {

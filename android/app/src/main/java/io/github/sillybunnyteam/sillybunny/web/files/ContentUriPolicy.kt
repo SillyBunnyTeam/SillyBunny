@@ -8,7 +8,7 @@ import android.os.Build
 import android.os.Process
 
 /**
- * Checks SAF results before the page or a save uses them (plan §4.5).
+ * Checks SAF results before the page or a save uses them.
  *
  * Picker results are untrusted. When a result carries URI grants, the system verifies that the
  * picker may grant them, except for URIs this app can already open by itself: its own providers

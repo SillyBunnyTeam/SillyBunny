@@ -76,7 +76,7 @@ import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
 import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 
 /**
- * The first-run flow's entry point (plan §4.3). It reports the activity's started state to [controller], runs
+ * The first-run flow's entry point. It reports the activity's started state to [controller], runs
  * the notification, battery and local-network requests, and handles system back: back closes the log view, and
  * otherwise leaves the app without cancelling a running install. On API 33+, Continue first requests
  * `POST_NOTIFICATIONS` when it was never asked, then continues whatever the answer. Only the local-network item's

@@ -12,7 +12,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
 
 /**
- * Plan §2.4 step 1: makes `filesDir/runtime` match the installed APK before anything runs from it.
+ * Makes `filesDir/runtime` match the installed APK before anything runs from it.
  *
  * Call [ensure] on every launch, off the main thread, before starting the server, the first-run install or
  * Repair, and use only a [RuntimeLayoutResult.Ready] layout. It is idempotent: when `installed-runtime.json`
@@ -22,7 +22,7 @@ import java.nio.file.attribute.PosixFilePermission
 object RuntimeLayout {
     /**
      * How npm's files are made durable before the swap. Measured against per-file fsync on the API 29
-     * and API 37 emulators (P5.2 report).
+     * and API 37 emulators.
      */
     val npmSyncMode = NpmSyncMode.BATCHED
 

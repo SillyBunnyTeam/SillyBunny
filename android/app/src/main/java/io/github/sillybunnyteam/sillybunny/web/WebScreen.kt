@@ -62,7 +62,7 @@ import io.github.sillybunnyteam.sillybunny.web.downloads.rememberWebDownloads
 import io.github.sillybunnyteam.sillybunny.web.files.rememberWebFileChooser
 
 /**
- * The app's WebView screen (plan §4.5): shows the SillyBunny UI of [session] full screen.
+ * The app's WebView screen: shows the SillyBunny UI of [session] full screen.
  *
  * - Pages load from [address]'s per-install web origin `http://<label>.localhost:<port>`, never from
  *   [LaunchSession.origin]. `origin + "/"` loads only after the launch cookie was set for that origin and

@@ -1,5 +1,5 @@
 /**
- * The step runner of the Android smoke (plan §7.1 steps 1-14).
+ * The step runner of the Android smoke.
  *
  * Every step runs on its own: it gets its own deadline and timing, a failure or timeout fails only that
  * step, and a step whose prerequisite did not pass is reported as not run with the reason. After every
@@ -9,7 +9,7 @@
  */
 
 /**
- * The fourteen end-user steps of plan §7.1, in run order. `needs` lists the steps that must pass first.
+ * The fourteen end-user steps of the smoke, in run order. `needs` lists the steps that must pass first.
  * `timeoutMinutes` is the default deadline; step 11 adds its idle wait.
  */
 export const STEPS = Object.freeze([

@@ -637,7 +637,7 @@ class WebShellDeviceTest {
     }
 
     /**
-     * Containment per request kind and host name (plan §4.5). The other loopback listener is reached as `127.0.0.1`,
+     * Containment per request kind and host name. The other loopback listener is reached as `127.0.0.1`,
      * `localhost`, `other.localhost` and as the app's own label host on that other port:
      * - requests the shell sees (`d-`), main-frame redirects (`m-`) and first hops to another local origin (`x-`)
      *   never arrive;
@@ -760,7 +760,7 @@ class WebShellDeviceTest {
 
         // Redeemed here at the server's native address with the same path and query: Android's resolver does not
         // resolve the label. The repository's middleware accepts the Kotlin code once, then refuses its replay. It
-        // answers with a page that moves the browser to / by meta refresh (plan §3.3), not with a redirect.
+        // answers with a page that moves the browser to / by meta refresh, not with a redirect.
         val redeem = "${fixture.origin}${BrowserHandoff.PATH}?c=$code"
         val redeemed = Web.get(redeem)
         assertEquals(200, redeemed.status)
@@ -1014,7 +1014,7 @@ class WebShellDeviceTest {
     }
 
     /**
-     * The OpenRouter sign-in (integration item 7) against the fixture's stand-in provider, which the shell treats as
+     * The OpenRouter sign-in against the fixture's stand-in provider, which the shell treats as
      * the OpenRouter origin. The frontend's start loads the provider in the app WebView; the provider's own pages stay
      * there and its other links go to the browser; its return to the app's callback is a cross-site navigation, which
      * would not carry the `SameSite=Strict` launch cookie, so the shell cancels it and loads where the server's

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs the release APKs (plan §6.3) in release.yml's signing job, the only job that receives the signing secrets.
+# Signs the release APKs in release.yml's signing job, the only job that receives the signing secrets.
 #
 # Usage: android/release/sign-release-apks.sh <unsigned-dir> <out-dir>
 #   unsigned-dir  holds SillyBunny-android-<abi>-unsigned.apk for arm64-v8a (build-release-apks.sh)
@@ -12,7 +12,7 @@
 # Exit 0 when signed, 1 when a check fails, 2 on a usage error. A failure prints a message line and one
 # JSON line {"code": ..., ...} on stderr.
 #
-# The §6.3 checks:
+# The checks:
 #   - the keystore is decoded into the ignored android/.gradle/signing/release.keystore and deleted on exit, also on
 #     failure; the passwords reach apksigner only as env: references, never as arguments
 #   - each unsigned APK is the release package, not debuggable, with native code for exactly its ABI

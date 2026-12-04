@@ -9,7 +9,7 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * App-owned HTTP(S) GET for a download (plan §4.5). Redirects are followed by hand, each hop checked
+ * App-owned HTTP(S) GET for a download. Redirects are followed by hand, each hop checked
  * by [DownloadPolicy], so WebView cookies reach only the exact app origin and never follow a
  * redirect to another origin or port. Only GET is ever sent: a POST download is never replayed.
  * Each hop connects to [DownloadHop.connectTo] (the server's native address for the app's web origin),

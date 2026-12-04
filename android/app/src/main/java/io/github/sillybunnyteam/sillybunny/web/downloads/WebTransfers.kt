@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The app's [WebDownloads] (plan §4.5): page exports and HTTP downloads are written to a document the
+ * The app's [WebDownloads]: page exports and HTTP downloads are written to a document the
  * user creates with `ACTION_CREATE_DOCUMENT`; nothing is saved anywhere else.
  *
  * - **Page exports.** When the WebView provider supports both `DOCUMENT_START_SCRIPT` and

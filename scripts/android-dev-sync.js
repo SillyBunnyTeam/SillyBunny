@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Instant On-Device USB Web Dev Loop for SillyBunny Android Debug APKs (APK-10).
+ * Instant On-Device USB Web Dev Loop for SillyBunny Android Debug APKs.
  *
  * Syncs local frontend (`public/`) and server (`src/`, `server.js`, `default/`) edits directly into
  * a USB-connected debug APK (`io.github.sillybunnyteam.sillybunny.debug`) in ~1 second without

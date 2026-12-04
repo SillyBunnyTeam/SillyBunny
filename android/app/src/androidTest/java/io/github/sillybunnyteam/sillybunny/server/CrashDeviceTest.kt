@@ -37,8 +37,8 @@ import java.io.File
 import java.util.regex.Pattern
 
 /**
- * Real-runtime checks of the crash records (plan Appendix A, Round 5, Q17) and of the setup notification's Cancel
- * (Q21). A host script runs one method per `am instrument` call with `-e crashE2E true`; without that argument every
+ * Real-runtime checks of the crash records and of the setup notification's Cancel.
+ * A host script runs one method per `am instrument` call with `-e crashE2E true`; without that argument every
  * method skips, so a plain androidTest run changes nothing.
  *
  * [aKilledServerLeavesARecordThatShareLogsIncludes] needs a finished first run. It writes the PID to crash to

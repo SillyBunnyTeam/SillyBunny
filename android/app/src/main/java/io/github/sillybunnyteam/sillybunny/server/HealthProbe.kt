@@ -11,7 +11,7 @@ internal fun interface HealthCheck {
 }
 
 /**
- * `GET http://127.0.0.1:<port>/__sillybunny/health` with `Cookie: sillybunny_launch=<token>` (plan §3.3).
+ * `GET http://127.0.0.1:<port>/__sillybunny/health` with `Cookie: sillybunny_launch=<token>`.
  * The launch-token gate answers 204 only with the right cookie. No proxy, no redirects, no cache, and
  * errors never carry the request headers. The cookie is the token itself, so [ServerManager] probes only a
  * listener the server announced ([ListenerAnnouncement]).

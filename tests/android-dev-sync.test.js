@@ -8,7 +8,7 @@ import {
     REMOTE_CHECKOUT_REL,
 } from '../scripts/android-dev-sync.js';
 
-describe('Android USB web dev sync helper (APK-10)', () => {
+describe('Android USB web dev sync helper', () => {
     test('normalizeSyncPath allows frontend/server paths and blocks traversal or protected data paths', () => {
         expect(normalizeSyncPath('public/css/sillybunny-theme.css')).toBe('public/css/sillybunny-theme.css');
         expect(normalizeSyncPath('public\\scripts\\sillybunny-android-bridge.js')).toBe('public/scripts/sillybunny-android-bridge.js');

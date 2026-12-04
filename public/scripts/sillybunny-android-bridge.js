@@ -1,5 +1,5 @@
 /**
- * Android WebView native shell integration (APK-3 Back gesture & APK-4 host IME hook).
+ * Android WebView native shell integration.
  *
  * Exposes `window.SillyBunnyShell` (`hasBackTarget`, `handleBackGesture`, `syncBackState`)
  * backed by the exact single-surface dismissal order of SillyBunny's desktop Escape and mobile
@@ -487,7 +487,7 @@ export function parseCssColorToRgb(raw) {
 
 /**
  * Resolves the active SillyBunny theme's surface color and dark/light luminance for Android
- * edge-to-edge system bars (APK-9).
+ * edge-to-edge system bars.
  * @param {Document|null} [doc=document]
  * @returns {{ dark: boolean, color: string } | null}
  */
@@ -591,7 +591,7 @@ async function defaultImportSharedFile(file) {
 }
 
 /**
- * Handles a validated Android `ACTION_SEND` payload after explicit user confirmation (APK-11).
+ * Handles a validated Android `ACTION_SEND` payload after explicit user confirmation.
  * Never silently imports files or overwrites composer state without user approval.
  * @param {object} payload
  * @param {object} [options]

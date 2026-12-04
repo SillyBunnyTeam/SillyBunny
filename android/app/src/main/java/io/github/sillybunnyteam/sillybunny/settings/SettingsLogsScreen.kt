@@ -48,7 +48,7 @@ const val LOG_REFRESH_MILLIS = 1_000L
 const val MAX_LOG_VIEW_LINES = 2_000
 
 /**
- * The in-app log view (plan §4.4, §4.6): `recentLogLines()` oldest first, so the newest line is at the
+ * The in-app log view: `recentLogLines()` oldest first, so the newest line is at the
  * bottom, in selectable monospace text. It refreshes while the screen is started and follows new lines
  * until the user scrolls away from the bottom.
  */

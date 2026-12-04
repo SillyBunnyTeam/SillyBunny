@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * The Repair screen (plan §4.7): confirmation, progress, result, and the rule that system back never cancels a
+ * The Repair screen: confirmation, progress, result, and the rule that system back never cancels a
  * running Repair. Nodes are found by test tag only, never by text.
  */
 // API 37 is not here: the Espresso 3.5.0 that Compose UI tests bring fails on it (InputManager.getInstance).

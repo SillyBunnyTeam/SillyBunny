@@ -32,7 +32,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Repair (plan §4.7), the recovery path that never deletes anything: stop the server, quiesce the
+ * Repair, the recovery path that never deletes anything: stop the server, quiesce the
  * DocumentsProvider, move the checkout aside with [BrokenCheckouts.moveAside], then reinstall with
  * `install.sh --migrate-from <moved folder> --allow-git-source` through [ServerHost.runSetup].
  *
@@ -144,7 +144,7 @@ class RepairController internal constructor(
 
     /**
      * Finds an unfinished Repair after process death or activity re-creation. Call it early in every launch,
-     * before choosing between first run and starting the server (plan §2.4 step 3). It blocks briefly, so
+     * before choosing between first run and starting the server. It blocks briefly, so
      * call it off the main thread, or use [resume]. Returns true when the Repair screen must be shown
      * instead: a reinstall is still running, or a moved-aside folder holds the data and needs a retry.
      * Without an unfinished Repair it also reopens a provider that a failed maintenance end left closed.
@@ -605,7 +605,7 @@ class RepairController internal constructor(
         }
     }
 
-    /** The install.sh refusals that would otherwise only surface after the rename (plan §4.7 step 3). */
+    /** The install.sh refusals that would otherwise only surface after the rename. */
     private fun sourceProblem(source: File): RepairRefusal? {
         if (!CheckoutChecks.isSillyBunny(source)) return RepairRefusal.NOT_SILLYBUNNY
         val root = try {
@@ -627,7 +627,7 @@ class RepairController internal constructor(
     }
 
     /**
-     * The exact `install.sh` arguments (plan §4.7 step 3). `--repo` is the same URL as the first run's, so debug
+     * The exact `install.sh` arguments. `--repo` is the same URL as the first run's, so debug
      * builds reinstall from the fixture remote that `-PdebugRepoUrl` names.
      */
     internal fun setupArgs(source: File, ref: String): List<String> = listOf(
@@ -644,7 +644,7 @@ class RepairController internal constructor(
         "--allow-git-source",
     )
 
-    /** The branch the source tracked, else [defaultRef] (plan §4.7 step 3). */
+    /** The branch the source tracked, else [defaultRef]. */
     private fun trackedRef(source: File): String = safeRef(UpdateChannel.trackedBranch(source, defaultRef))
 
     /** The record's branch, else the one its source tracked; null while the source is not a directory. */

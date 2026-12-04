@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for android/runtime/fetch-bun.py (APK-10b)."""
+"""Unit tests for android/runtime/fetch-bun.py."""
 import hashlib
 import importlib.util
 import json

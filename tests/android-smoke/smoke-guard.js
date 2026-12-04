@@ -1,5 +1,5 @@
 /**
- * The Android smoke's runtime-lock guard (plan §7.1, task 6.2).
+ * The Android smoke's runtime-lock guard.
  *
  * The smoke APK carries the Node binaries that `android/runtime.lock` pins by GHCR digest. Until the Node
  * workflow (`android-runtime.yml`) first publishes, every digest is `null`, so there is nothing to test: the

@@ -3,7 +3,7 @@ package io.github.sillybunnyteam.sillybunny.web
 import android.net.Uri
 import java.net.URLEncoder
 
-/** What the WebView screen does with a navigation that its page started (plan §4.5). */
+/** What the WebView screen does with a navigation that its page started. */
 internal enum class WebRoute {
     /** Let the WebView load it: the exact app origin, or content inside a subframe. */
     InApp,
@@ -16,7 +16,7 @@ internal enum class WebRoute {
 }
 
 /**
- * The exact origin of the app's pages, `http://<host>:<port>` (plan §4.5). [toString] leaves [host] out:
+ * The exact origin of the app's pages, `http://<host>:<port>`. [toString] leaves [host] out:
  * it is the per-install label of [WebAddress].
  */
 internal class AppOrigin(host: String, val port: Int) {
@@ -46,7 +46,7 @@ internal class AppOrigin(host: String, val port: Int) {
  *   other than CORS `fetch` and XHR.
  * - Other `http(s)` pages open in another app; other schemes follow a short allowlist, and `intent:`
  *   URLs are never parsed into intents.
- * - The OpenRouter sign-in (plan §4.5, integration item 7) is the one external page that loads in-app,
+ * - The OpenRouter sign-in is the one external page that loads in-app,
  *   by [isOpenRouterStart] and [openRouterReturn]; the shell applies those rules before [route].
  */
 internal object WebNavigationPolicy {

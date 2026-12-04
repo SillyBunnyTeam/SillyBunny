@@ -374,7 +374,7 @@ class UpdateRepositoryTest {
 
     @Test
     fun officialLatestDownloadsFromTheReleaseThatServedTheManifest() {
-        // Plan §6.1 re-attaches an unchanged APK and manifest to a newer release, so releaseTag can name an
+        // A release can re-attach an unchanged APK and manifest to a newer release, so releaseTag can name an
         // older release that maintainers may later delete. GitHub's latest/download redirect names the host.
         val https = CannedHttps()
         val hosting = "https://github.com/SillyBunnyTeam/SillyBunny/releases/download/v2.0.1/android-update.json"

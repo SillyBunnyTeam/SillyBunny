@@ -6,7 +6,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Node's C++-side error output, including uncaught-exception reports and fatal errors, goes to the
- * logcat tag `nodejs`, not to the captured stderr (plan §4.4, S2.1). The manager reads these entries
+ * logcat tag `nodejs`, not to the captured stderr. The manager reads these entries
  * after an unexpected exit, so the log and the error screen show why the server died.
  */
 internal fun interface NativeLog {

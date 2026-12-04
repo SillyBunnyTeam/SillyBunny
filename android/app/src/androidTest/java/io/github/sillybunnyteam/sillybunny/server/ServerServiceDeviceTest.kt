@@ -46,7 +46,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 
 /**
- * Task 5.4 on a device: the real foreground service, setsid handshake, process group, health gate, restart
+ * The server service on a device: the real foreground service, setsid handshake, process group, health gate, restart
  * policy, stop escalation and setup jobs, with `/system/bin/sh` stand-ins for `start.sh` and the server
  * ([ServerDeviceFixture]). Every start comes from a visible activity. Timings go to logcat as `P54Timing`.
  */
@@ -105,7 +105,7 @@ class ServerServiceDeviceTest {
             Procfs.argv(ids.command),
         )
 
-        // Exactly the plan 2.5 environment with Node's report options: nothing inherited beyond the framework roots.
+        // Exactly the [ProcessEnvironment] environment with Node's report options: nothing inherited beyond the framework roots.
         val environment = fixture.environmentOf(ids.command)
         val expected = ProcessEnvironment.build(
             fixture.paths,
@@ -579,7 +579,7 @@ class ServerServiceDeviceTest {
         // The background child it left behind went with its group.
         assertTrue(members.none { stillAlive(it) })
 
-        // Full output in setup.log; the job ran with the plan 2.5 environment and no launch token.
+        // Full output in setup.log; the job ran with the setup environment and no launch token.
         val log = fixture.setupLogText()
         assertTrue(log.contains("setup step 1\n"))
         assertTrue(log.contains("setup done\n"))

@@ -161,7 +161,7 @@ internal class FirstRunDeviceFixture(context: Context, name: String) {
 
     /**
      * The flow's dependencies. The probes and the layout step are fakes: the emulator's network may not be
-     * validated, and the real layout belongs to task 5.5. [realPermissions] keeps the real notification and
+     * validated, and `AppDeviceTest` covers the real layout. [realPermissions] keeps the real notification and
      * battery adapters; otherwise notifications need no request, so Continue never opens the system dialog.
      */
     fun dependencies(realPermissions: Boolean = false): FirstRunDependencies {
@@ -271,8 +271,8 @@ internal class FirstRunDeviceFixture(context: Context, name: String) {
 }
 
 /**
- * Hosts [FirstRunScreen] in the debug `ComponentActivity` from `ui-test-manifest`, the way task 5.5's activity
- * will: every new activity instance asks [FirstRun.controller] for its controller and sets the content, so a
+ * Hosts [FirstRunScreen] in the debug `ComponentActivity` from `ui-test-manifest`, the way `MainActivity`
+ * does: every new activity instance asks [FirstRun.controller] for its controller and sets the content, so a
  * recreation gets the same controller back and a new activity gets a new one.
  */
 internal class FirstRunScreenHost(private val dependencies: FirstRunDependencies) :

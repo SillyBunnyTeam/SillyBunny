@@ -32,7 +32,7 @@ import kotlin.coroutines.cancellation.CancellationException
 enum class LogShareResult { SHARED, NO_LOGS, FAILED }
 
 /**
- * Shares the server logs through the Android share sheet (plan §4.4, §4.6). Settings, first run and
+ * Shares the server logs through the Android share sheet. Settings, first run and
  * the server error screen all use it; [LogShareDialog] adds the required confirmation in front of it.
  *
  * A snapshot is one point-in-time file in `cacheDir/shared/logs/` named

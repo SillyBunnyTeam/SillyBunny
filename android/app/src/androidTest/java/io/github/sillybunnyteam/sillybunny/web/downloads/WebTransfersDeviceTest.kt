@@ -27,7 +27,7 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 
 /**
- * Page exports and HTTP downloads end to end (plan §4.5, S2.7b patterns) in the app's real WebView shell
+ * Page exports and HTTP downloads end to end in the app's real WebView shell
  * ([TransferHost] hosts [io.github.sillybunnyteam.sillybunny.web.WebScreen]) against the host fixture
  * server, on the app's per-install web origin. Destinations are MediaStore items handed back through
  * [HostRegistry]. Tests that need the page script skip on a WebView without the bridge; the rest also
@@ -562,7 +562,7 @@ class WebTransfersDeviceTest {
     fun realDocumentsUiRoundTrip() {
         val host = launch(realPicker = true)
         val view = host.webView()
-        val name = "p56b-real-${System.currentTimeMillis()}.txt"
+        val name = "sb-transfer-real-${System.currentTimeMillis()}.txt"
         val body = "real picker ${System.nanoTime()}"
         val device = HostWeb.device
         // With the bridge the page script streams this data: URL export; without it the app decodes it.

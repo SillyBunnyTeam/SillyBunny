@@ -6,7 +6,7 @@ import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import java.io.File
 
-/** The first-run `install.sh` job (plan §4.3 step 4). Passes `--use-bun` or `--use-node` per selected runtime. */
+/** The first-run `install.sh` job. Passes `--use-bun` or `--use-node` per selected runtime. */
 object FirstRunInstall {
     /**
      * `install.sh --no-start --dir <checkoutDir> --ref <ref> <--use-node|--use-bun> --repo <BuildConfig.REPO_URL>`.
@@ -41,10 +41,10 @@ object FirstRunInstall {
 }
 
 /**
- * Free space required before installing (plan §4.3 step 2): the measured peak plus a margin.
+ * Free space required before installing: the measured peak plus a margin.
  *
- * [MEASURED_PEAK_KIB] is the largest `du -sk` of the app's data directory in task 2.6 (plan §4.3, measured
- * 2026-10-23): sampled every 2 s through the whole first run, the first start's `npm ci` and the first page
+ * [MEASURED_PEAK_KIB] is the largest `du -sk` of the app's data directory, measured on
+ * 2026-10-23: sampled every 2 s through the whole first run, the first start's `npm ci` and the first page
  * load, on x86_64 emulators with API 37 and API 29, cloning `feat/android-apk`. Usage only grew, so the peak is
  * the installed size: the checkout with `node_modules` and `.git`, the npm cache in `home/`, `runtime/`, the
  * logs and the WebView data. The extracted natives are not part of it, because the APK installer writes them
@@ -66,11 +66,11 @@ object FirstRunStorage {
 }
 
 /**
- * The download estimate shown on a metered or cellular network (plan §4.3 step 2).
+ * The download estimate shown on a metered or cellular network.
  *
- * Measured in task 2.6 (plan §4.3, 2026-10-23) with per-UID netstats on x86_64 emulators while the first run
+ * Measured on 2026-10-23 with per-UID netstats on x86_64 emulators while the first run
  * cloned `feat/android-apk` and the first start ran `npm ci`: the clone received 80,588,344 to 80,664,362 bytes
- * and `npm ci` 98,455,121 to 98,681,097 bytes, 179.1 to 179.3 MB together. S2.5's standalone `npm ci` with audit
+ * and `npm ci` 98,455,121 to 98,681,097 bytes, 179.1 to 179.3 MB together. A standalone `npm ci` with audit
  * traffic received up to 108,185,048 bytes. These are emulator observations, not a mobile guarantee. The values
  * below are rounded, and the maximums include the audit traffic.
  */

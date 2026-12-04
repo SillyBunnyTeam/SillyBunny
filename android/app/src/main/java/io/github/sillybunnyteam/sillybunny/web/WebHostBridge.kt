@@ -11,13 +11,13 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONException
 import org.json.JSONObject
 
-/** System bar appearance and opaque backdrop color requested by the active SillyBunny web theme (APK-9). */
+/** System bar appearance and opaque backdrop color requested by the active SillyBunny web theme. */
 internal data class HostThemeBar(
     val isDark: Boolean,
     val backgroundArgb: Int,
 )
 
-/** Subtle, allowlisted haptic cues forwarded from the web UI to Android's HapticFeedbackConstants (APK-9). */
+/** Subtle, allowlisted haptic cues forwarded from the web UI to Android's HapticFeedbackConstants. */
 internal enum class HostHapticKind {
     TAP,
     CONFIRM,
@@ -109,7 +109,7 @@ internal object AndroidWebHostBridgePlatform : WebHostBridgePlatform {
 
 /**
  * Origin-pinned, zero-`addJavascriptInterface` host bridge between [WebShell] and SillyBunny's
- * top-level web document (APK-3 Back gesture dismissal and APK-4 host IME keyboard insets).
+ * top-level web document (Back gesture dismissal and host IME keyboard insets).
  *
  * Security invariants:
  * - Installed only for the exact app origin (`setOf(app.url)`).
@@ -178,7 +178,7 @@ internal class WebHostBridge(
         deliverImeInsetIfReady(force = false)
     }
 
-    /** Delivers a validated Android share payload strictly to the active app-origin document (APK-11). */
+    /** Delivers a validated Android share payload strictly to the active app-origin document. */
     fun sendShare(payload: PendingSharePayload): Boolean {
         val reply = replyProxy ?: return false
         if (!ready) return false

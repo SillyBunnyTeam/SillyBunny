@@ -489,7 +489,7 @@ export async function hashFile(file) {
 }
 
 /**
- * Formats 32 digest bytes as colon-separated uppercase hex, the style of the §5.4 example.
+ * Formats 32 digest bytes as colon-separated uppercase hex, the style of `signingCertSha256` in android-update.json.
  * @param {string} hex 64 hex characters.
  * @returns {string} Fingerprint.
  */

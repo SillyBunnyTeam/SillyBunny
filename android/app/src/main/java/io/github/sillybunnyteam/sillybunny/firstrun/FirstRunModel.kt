@@ -3,7 +3,7 @@ package io.github.sillybunnyteam.sillybunny.firstrun
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
 import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 
-/** The notification-permission row on the Welcome screen (plan §4.3 step 1). A denial never blocks anything. */
+/** The notification-permission row on the Welcome screen. A denial never blocks anything. */
 enum class NotificationStatus {
     /** Below API 33 notifications need no runtime permission. */
     NOT_REQUIRED,
@@ -90,7 +90,7 @@ sealed interface FirstRunStage {
     /** A metered or cellular network: the user may continue after seeing the download estimate. */
     data class MeteredWarning(val cellular: Boolean) : FirstRunStage
 
-    /** Laying out the runtime (plan §2.4 step 1). */
+    /** Laying out the runtime. */
     data object Preparing : FirstRunStage
 
     /** Ready to install, waiting for the activity to be started again before any foreground-service start. */
@@ -125,7 +125,7 @@ data class FirstRunUiState(
     val battery: BatteryStatus = BatteryStatus.NOT_EXEMPT,
     /** The optional Welcome item; it never blocks or delays Continue. */
     val localNetwork: LocalNetworkStatus = LocalNetworkStatus.NOT_REQUIRED,
-    /** Shown on Welcome only when this APK bundles both Node.js and Bun (APK-10b). */
+    /** Shown on Welcome only when this APK bundles both Node.js and Bun. */
     val runtimeSelectionAvailable: Boolean = false,
     val selectedRuntime: RuntimeEngine = RuntimeEngine.BUN,
     val visible: Boolean = false,

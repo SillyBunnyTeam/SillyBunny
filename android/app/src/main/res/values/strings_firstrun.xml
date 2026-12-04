@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- First-run flow (plan §4.3). -->
+    <!-- First-run flow. -->
     <string name="firstrun_loading">Getting ready</string>
     <string name="firstrun_welcome_title">Set up SillyBunny</string>
     <string name="firstrun_welcome_body">Welcome to SillyBunny! This wizard will help you download SillyBunny and its packages directly from GitHub and npm, and will auto-start a local server for you.\n\nPlease review the following permissions:</string>

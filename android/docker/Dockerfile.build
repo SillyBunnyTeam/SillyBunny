@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Reproducible Linux x86_64 builder image for SillyBunny Android APKs (APK-8).
+# Reproducible Linux x86_64 builder image for SillyBunny Android APKs.
 #
 # Pins JDK 21, Python 3 + pyelftools, patchelf, zstd, oras v1.3.5, Android SDK cmdline-tools,
 # platforms;android-37.0, build-tools;37.0.0, and ndk;30.0.16248370 (matching android/app/build.gradle.kts).

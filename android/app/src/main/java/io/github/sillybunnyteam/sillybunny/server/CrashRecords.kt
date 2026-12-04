@@ -14,7 +14,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Crash records of unexpected server exits (plan Appendix A, Round 5, Q17), one text file per exit.
+ * Crash records of unexpected server exits, one text file per exit.
  *
  * Both directories sit in `filesDir/crash`, outside the checkout: the DocumentsProvider only reaches the
  * checkout's `data/` and `config.yaml`, and the FileProvider only `cacheDir/shared/`. Node writes its fatal-error

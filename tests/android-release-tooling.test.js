@@ -531,7 +531,7 @@ function decide({ previous = [], ...rest } = {}) {
     return decideRelease({ prerelease: false, inputsHash: HASH_B, versionCode: 2, versionName: '1.2.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, previous, ...rest });
 }
 
-describe('release decision (§6.1)', () => {
+describe('release decision', () => {
     test('builds the first release when there is no previous release', () => {
         const stable = decide();
         expect(stable).toMatchObject({ action: 'build', previous: null, prerelease: false, defaultRef: 'release', versionCode: 2, highestPreviousVersionCode: null });
@@ -660,7 +660,7 @@ describe('release decision (§6.1)', () => {
 
     test('refuses an unpinned node or npm in android/runtime.lock unless allowed, and then only builds', () => {
         const unpinned = { schema: 1, node: null, npm: null };
-        // Task 4.1 leaves a binary's digest, SHA-256 and size null until android-runtime.yml first publishes it.
+        // runtime.lock leaves a binary's digest, SHA-256 and size null until android-runtime.yml first publishes it.
         const unpublished = withNodeBinary('arm64-v8a', { digest: null, sha256: null, size: null });
         expect(() => decide({ runtimeLock: unpinned })).toThrow('android/runtime.lock does not pin node and npm yet, so inputsHash cannot show that the bundled node and npm payloads are unchanged; pin them, or pass --allow-unpinned-runtime to allow a build (never a re-attach)');
         expect(() => decide({ runtimeLock: { ...PINNED_LOCK, npm: null } })).toThrow(/^android\/runtime\.lock does not pin npm yet/);
@@ -1200,7 +1200,7 @@ function lockFixture(overrides = {}) {
     };
 }
 
-describe('android-update.json generation (§5.4)', () => {
+describe('android-update.json generation', () => {
     test('builds the schema v1 manifest the app accepts on arm64-v8a', () => {
         const { manifest, text } = buildManifest(FIELDS);
         expect(Object.keys(manifest)).toEqual(['schema', 'versionCode', 'versionName', 'prerelease', 'releaseTag', 'defaultRef', 'minSdk',
@@ -1257,7 +1257,7 @@ describe('android-update.json generation (§5.4)', () => {
         expect(runtimeVersionsFromLock(pinned)).toEqual(RUNTIME);
         expect(runtimeVersionsFromLock(pinned, { nodeVersion: '24.22.0' })).toEqual(RUNTIME);
         // The real lock: explicit versions only for the pins it still leaves null, so this keeps passing
-        // once task 4.1 pins node and npm, whatever versions it pins.
+        // once the lock pins node and npm, whatever versions it pins.
         const committed = JSON.parse(readFileSync(path.join(repoRoot, 'android', 'runtime.lock'), 'utf8'));
         const versions = runtimeVersionsFromLock(committed, {
             nodeVersion: committed.node === null ? '24.22.0' : undefined,

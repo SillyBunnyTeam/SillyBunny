@@ -1,5 +1,5 @@
 /**
- * Attaches Playwright to the app's WebView over the Chrome DevTools Protocol (plan §7.1 "Driving the app"):
+ * Attaches Playwright to the app's WebView over the Chrome DevTools Protocol:
  * `adb forward tcp:<free port> localabstract:webview_devtools_remote_<pid>`, then
  * `chromium.connectOverCDP`. Debug builds enable WebView debugging (WebShellPlatform), so the socket exists
  * while the app process has a WebView. The host port is a random free port in the fixture range. A WebView

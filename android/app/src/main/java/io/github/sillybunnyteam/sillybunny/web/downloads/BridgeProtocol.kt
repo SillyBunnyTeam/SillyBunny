@@ -4,7 +4,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.Base64
 
-/** Bounds for exports (plan §4.5). Sizes are bytes unless named otherwise. */
+/** Bounds for exports. Sizes are bytes unless named otherwise. */
 internal class TransferLimits(
     /** Largest single export through the bridge or HTTP. */
     val maxTransferBytes: Long = 4L shl 30,

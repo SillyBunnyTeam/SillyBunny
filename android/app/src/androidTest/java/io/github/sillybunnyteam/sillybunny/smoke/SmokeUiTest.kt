@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The native screens and system dialogs of the Android smoke (plan §7.1). `tests/android-smoke/run-smoke.js`
+ * The native screens and system dialogs of the Android smoke. `tests/android-smoke/run-smoke.js`
  * runs one method at a time with `am instrument -e class <this>#<method> -e smokeRun true` and its `-e`
  * arguments; the host checks the results (files, server state, versionCode) itself.
  *

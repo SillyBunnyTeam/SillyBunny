@@ -28,7 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The SAF file chooser end to end (plan §4.5) in a real WebView: `<input type=file>` and File System
+ * The SAF file chooser end to end in a real WebView: `<input type=file>` and File System
  * Access calls on `chooser.html` reach [SafFileChooser], whose launches are answered through
  * [HostRegistry] with MediaStore items standing in for picked documents.
  */

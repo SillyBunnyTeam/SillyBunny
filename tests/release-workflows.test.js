@@ -38,7 +38,7 @@ describe('release pipeline workflows', () => {
         expect(source).toContain('Release candidate $TAG must be tagged on staging or release.');
         expect(source).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/release');
         // The approval gate sits on publishing (docker-publish.yml), not on drafting. The one exception is the
-        // Android signing job's environment (plan §6.3, §9.9), which the Android tests below pin to that job.
+        // Android signing job's environment, which the Android tests below pin to that job.
         expect(source.match(/^\s*environment:.*$/gm)).toEqual(['    environment: android-signing']);
     });
 
@@ -283,7 +283,7 @@ describe('release pipeline workflows', () => {
     });
 
     test('every third-party action in the new workflows is pinned to a full commit SHA', () => {
-        // The one local reference: release.yml's job-level call of the shared Android smoke (plan §6.2, §9.9).
+        // The one local reference: release.yml's job-level call of the shared Android smoke.
         for (const [name, local] of [
             ['release.yml', [ANDROID_SMOKE]],
             ['prepare-release.yml', []],
@@ -322,7 +322,7 @@ const needsOf = job => [job.needs ?? []].flat();
 const stepNamed = (job, name) => job.steps.find(step => step.name === name);
 const stepIndex = (job, name) => job.steps.findIndex(step => step.name === name);
 
-describe('Android APK release jobs (plan §6.1-§6.3)', () => {
+describe('Android APK release jobs', () => {
     test('the job graph decides, builds or re-attaches, runs the smoke, signs, then drafts', () => {
         expect(Object.keys(jobs)).toEqual(['decide', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach', 'draft-release']);
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, needsOf(job)]))).toEqual({

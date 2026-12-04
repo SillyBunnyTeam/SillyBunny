@@ -23,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The real-runtime run of plan §7.1's user steps: the first run against a git fixture remote, a relaunch, Stop and
+ * The real-runtime run of the Android smoke's user steps: the first run against a git fixture remote, a relaunch, Stop and
  * Start, a killed server and Repair, plus the native bar and keyboard layout on the window size the host sets.
  * A host script runs one method per `am instrument` call with `-e appE2E true`, in this order, and checks a seeded
  * `data/` fixture between the calls; `am instrument` force-stops the app before each call, so every method starts

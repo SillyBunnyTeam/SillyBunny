@@ -89,8 +89,7 @@ internal data class ServerDependencies(
             val controlDir = File(stable.cacheDir, "server-process")
             val maxOldSpaceSizeMb = recommendedHeapLimitMb(app)
             return ServerDependencies(
-                // A START_STICKY recreation can launch without MainActivity, so this ensures the layout too
-                // (plan §2.4 step 1).
+                // A START_STICKY recreation can launch without MainActivity, so this ensures the layout too.
                 paths = {
                     when (val layout = RuntimeLayout.ensure(app)) {
                         is RuntimeLayoutResult.Ready -> layout.paths
@@ -137,7 +136,7 @@ internal data class ServerDependencies(
 }
 
 /**
- * The single process-wide [ServerHost] (task 5.4). It owns the server's process group (`start.sh` under
+ * The single process-wide [ServerHost]. It owns the server's process group (`start.sh` under
  * an app-owned `setsid` session), its logs, health probe, bounded restart policy and stop, and the one
  * setup job, all kept alive by [ServerService].
  *
@@ -234,7 +233,7 @@ class ServerManager internal constructor(
         get() = synchronized(lock) { visibleActivities > 0 }
 
     /**
-     * Runs one bundled-Bash script with the §2.5 environment (no launch token) in its own process group.
+     * Runs one bundled-Bash script with the [ProcessEnvironment] environment (no launch token) in its own process group.
      * [runSetup] uses it under the foreground service; it blocks, so never call it on the main thread.
      */
     val scriptRunner: ScriptRunner = BashScriptRunner(
@@ -335,7 +334,7 @@ class ServerManager internal constructor(
     override fun logFiles(): List<File> = (setupLog.files() + serverLog.files()).sortedBy { it.lastModified() }
 
     /**
-     * Stops everything before an APK install (plan §5.5): cancels a setup job, then stops the server
+     * Stops everything before an APK install: cancels a setup job, then stops the server
      * (as a user stop, so nothing restarts it), and blocks until both are gone or [UPDATE_STOP_MILLIS]
      * passes. Never throws into the updater. A server it stops is restored by [resumeAfterAbandonedUpdate].
      */
@@ -774,7 +773,7 @@ class ServerManager internal constructor(
         endServerMode()
     }
 
-    /** Plan §4.4 escalation; returns true once the whole group is gone. */
+    /** The stop escalation; returns true once the whole group is gone. */
     private fun stopRun(target: ServerRun): Boolean {
         target.stopRequested = true
         publish(ServerState.Stopping)

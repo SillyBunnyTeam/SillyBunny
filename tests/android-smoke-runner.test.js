@@ -315,7 +315,7 @@ function fakeDevice() {
 }
 
 describe('smoke-runner: steps and selection', () => {
-    test('lists the fourteen plan §7.1 steps in order, each needing only earlier steps', () => {
+    test('lists the fourteen smoke steps in order, each needing only earlier steps', () => {
         expect(STEPS.map(step => step.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
         expect(new Set(STEPS.map(step => step.key)).size).toBe(14);
         for (const step of STEPS) {

@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 
-/** The battery-optimisation exemption shortcut (plan §4.3, §4.6; R2 §2). */
+/** The battery-optimisation exemption shortcut. */
 interface BatteryOptimizations {
     /** Whether this app is exempt. Settings reads it again on every resume, off the main thread. */
     fun isExempt(): Boolean
@@ -35,7 +35,7 @@ class SystemBatteryOptimizations(context: Context) : BatteryOptimizations {
 
     companion object {
         // The manifest declares REQUEST_IGNORE_BATTERY_OPTIMIZATIONS on purpose: the APK is distributed
-        // outside Google Play, so Play's acceptable-use policy for this request does not apply (plan §4.2).
+        // outside Google Play, so Play's acceptable-use policy for this request does not apply.
         @SuppressLint("BatteryLife")
         fun requestIntent(packageName: String): Intent =
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))

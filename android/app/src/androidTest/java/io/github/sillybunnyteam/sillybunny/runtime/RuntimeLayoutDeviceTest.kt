@@ -123,7 +123,7 @@ class RuntimeLayoutDeviceTest {
         val inherited = environment.filterKeys { it in FRAMEWORK_ROOTS }
         environment.clear()
         environment.putAll(inherited)
-        // The §2.5 essentials for running the bundled tools.
+        // The process environment essentials for running the bundled tools.
         environment.putAll(
             mapOf(
                 "PATH" to "${paths.binDir}:/system/bin",

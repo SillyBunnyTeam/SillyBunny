@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const installerSource = fs.readFileSync(path.join(repoRoot, 'scripts', 'bootstrap', 'install.sh'), 'utf8');
 
-describe('Android Wave 3: install.sh clone flags, baseline profile, and R8 rules', () => {
+describe('Android APK build: install.sh clone flags, baseline profile, and R8 rules', () => {
     test('install.sh Android clone excludes tags across Git versions while keeping remote branches for branch switching', () => {
         expect(installerSource).toContain(
             'git -c advice.detachedHead=false clone --single-branch --no-tags --depth 1 --filter=blob:none --no-checkout --branch "$ref" -- "$repo" "$install_dir"',

@@ -6,7 +6,7 @@ import io.github.sillybunnyteam.sillybunny.runtime.StrictJson.text
 import org.json.JSONException
 import org.json.JSONObject
 
-/** The installed APK a runtime layout must match (plan §2.4 step 1). */
+/** The installed APK a runtime layout must match. */
 data class ApkFingerprint(
     val versionCode: Long,
     val lastUpdateTime: Long,

@@ -23,7 +23,7 @@ import java.nio.file.Paths
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** A moved-aside `SillyBunny.broken-<timestamp>` folder (plan §4.6). */
+/** A moved-aside `SillyBunny.broken-<timestamp>` folder. */
 data class LeftoverFolder(
     val name: String,
     val file: File,
@@ -77,7 +77,7 @@ data class LeftoverState(
 )
 
 /**
- * Lists, measures and deletes moved-aside folders (plan §4.6). It never deletes anything on its own: only
+ * Lists, measures and deletes moved-aside folders. It never deletes anything on its own: only
  * [delete], called after the user confirmed one named folder on the separate screen, removes anything.
  * Pass the same [RepairStore] file as the [RepairController], so the folder an unfinished Repair migrates
  * from is never deleted.

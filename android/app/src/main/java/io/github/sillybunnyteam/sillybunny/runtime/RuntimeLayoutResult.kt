@@ -2,7 +2,7 @@ package io.github.sillybunnyteam.sillybunny.runtime
 
 /** The outcome of [RuntimeLayout.ensure]. */
 sealed interface RuntimeLayoutResult {
-    /** `filesDir/runtime` matches the installed APK, so [paths] are ready for the §2.5 environment. */
+    /** `filesDir/runtime` matches the installed APK, so [paths] are ready for [io.github.sillybunnyteam.sillybunny.server.ProcessEnvironment]. */
     data class Ready(
         val paths: RuntimePaths,
         val installed: InstalledRuntime,

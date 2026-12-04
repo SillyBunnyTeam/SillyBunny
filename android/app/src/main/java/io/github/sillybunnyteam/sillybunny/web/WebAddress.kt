@@ -6,7 +6,7 @@ import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import java.security.SecureRandom
 
 /**
- * The app's per-install web origin `http://<label>.localhost:<port>` (plan §3.3, §4.5).
+ * The app's per-install web origin `http://<label>.localhost:<port>`.
  *
  * - The WebView and the browser load the app from this origin, not from the server's native address
  *   [LaunchSession.origin] (`http://127.0.0.1:<port>`). The launch cookie is set without a `Domain`

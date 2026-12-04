@@ -445,8 +445,8 @@ internal object Web {
     /** Logs [message] with every label redacted. */
     fun note(message: String) {
         val redacted = WebAddress.redact(message)
-        Log.i("p56a", redacted)
-        println("p56a: $redacted")
+        Log.i("sbWebDevice", redacted)
+        println("sbWebDevice: $redacted")
     }
 
     /** One tap and one retry. */

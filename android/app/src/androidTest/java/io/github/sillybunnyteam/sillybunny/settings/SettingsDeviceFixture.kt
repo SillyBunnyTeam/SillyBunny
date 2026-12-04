@@ -101,7 +101,7 @@ class DeviceUpdateControls : UpdateControls {
 
 /**
  * Hosts [SettingsScreen] in the debug `ComponentActivity` from `ui-test-manifest`, inside a MaterialTheme, the way
- * task 5.5's activity will. Every new activity instance gets the content again, so a recreation keeps working.
+ * [MainActivity] does. Every new activity instance gets the content again, so a recreation keeps working.
  */
 internal class SettingsScreenHost(
     private val dependencies: (ComponentActivity) -> SettingsDependencies,

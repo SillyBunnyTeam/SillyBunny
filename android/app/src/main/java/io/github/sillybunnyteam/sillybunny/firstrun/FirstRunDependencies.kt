@@ -12,7 +12,7 @@ import java.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
-/** The result of laying out the runtime (plan §2.2, §2.4 step 1). */
+/** The result of laying out the runtime. */
 sealed interface RuntimeLayoutOutcome {
     data object Ready : RuntimeLayoutOutcome
 
@@ -69,8 +69,8 @@ fun interface SetupLogReader {
  * local `val` first and capture that.
  *
  * @param context any context; only its application context is kept, for `ServerHost.runSetup`.
- * @param installScript the laid-out `install.sh` (task 5.5 adds the asset and its path).
- * @param layout the runtime layout step, adapted from `RuntimeLayout.ensure(context)` by task 5.5.
+ * @param installScript the laid-out `install.sh`.
+ * @param layout the runtime layout step, adapted from `RuntimeLayout.ensure(context)`.
  * @param defaultRef the `--ref` value, `BuildConfig.DEFAULT_REF` in production.
  */
 class FirstRunDependencies(

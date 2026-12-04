@@ -123,7 +123,7 @@ async function bootAppWithAndroidHost(page, baseURL) {
     await openQuietChatForSmoke(page);
 }
 
-test.describe('Android APK WebView host bridge (APK-3 Back gesture + APK-4 IME insets)', () => {
+test.describe('Android APK WebView host bridge', () => {
     test('hides sillybunnyHost global, reports ready, and steps Back cleanly across stacked mobile surfaces', async ({ page, baseURL }) => {
         await bootAppWithAndroidHost(page, baseURL);
 
@@ -247,7 +247,7 @@ test.describe('Android APK WebView host bridge (APK-3 Back gesture + APK-4 IME i
         expect(result.overflowX).toBeLessThanOrEqual(1);
     });
 
-    test('syncs light and dark theme surface colors to Android system bars and forwards haptics (APK-9)', async ({ page, baseURL }) => {
+    test('syncs light and dark theme surface colors to Android system bars and forwards haptics', async ({ page, baseURL }) => {
         await bootAppWithAndroidHost(page, baseURL);
 
         await page.evaluate(() => {

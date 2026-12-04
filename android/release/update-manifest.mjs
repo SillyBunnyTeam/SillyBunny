@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// android-update.json for the Android APK release assets (plan §5.4, §5.5): generate it, or validate one.
+// android-update.json for the Android APK release assets: generate it, or validate one.
 //
 // Generate:
 //   node android/release/update-manifest.mjs --prerelease <true|false> --release-tag <tag>
@@ -98,7 +98,7 @@ export { RELEASE_ABIS };
 export const RELEASE_PACKAGE = 'io.github.sillybunnyteam.sillybunny';
 const VERIFY_MODES = ['auto', 'require', 'skip'];
 
-/** The stable release asset name of an ABI's APK (§5.4). */
+/** The stable release asset name of an ABI's APK. */
 export function releaseAssetName(abi) {
     return `SillyBunny-android-${abi}.apk`;
 }
@@ -139,7 +139,7 @@ export function runtimeVersionsFromLock(lock, { nodeVersion, npmVersion } = {}) 
         return pin;
     };
     if (lock.bun !== null && lock.bun !== undefined) {
-        throw new ReleaseToolError('android/runtime.lock pins bun, but APKs do not bundle Bun (plan §9.10) and runtime.bun must stay null');
+        throw new ReleaseToolError('android/runtime.lock pins bun, but APKs do not bundle Bun and runtime.bun must stay null');
     }
     return {
         node: pinnedVersion('node', nodeVersion),
@@ -204,7 +204,7 @@ export function buildManifest({
         manifestAssets[abi] = { name: releaseAssetName(abi), sha256, size };
     }
     if (!isPlainObject(runtime) || runtime.bun !== null) {
-        throw new ReleaseToolError('runtime.bun must be null: APKs do not bundle Bun (plan §9.10)');
+        throw new ReleaseToolError('runtime.bun must be null: APKs do not bundle Bun');
     }
     const manifest = {
         schema: 1,
@@ -255,7 +255,7 @@ export async function measureApk(abi, file) {
 
 /**
  * Checks APK files against a manifest normalized by manifest-rules.mjs: exactly one file for every ABI
- * the manifest lists, each with the listed size and SHA-256. This is how a re-attach (§6.1) confirms
+ * the manifest lists, each with the listed size and SHA-256. This is how a re-attach confirms
  * that the previous release's downloaded assets are byte for byte the ones its manifest describes.
  * Returns the checked ABIs.
  */
@@ -644,7 +644,7 @@ export function verifyApksWithTools({ apks, manifest, tools, mode = 'auto', run 
             if ((signerCount !== null && signerCount !== 1) || digests.length !== 1) {
                 // Key rotation (v3.1) reports one signer with two certificates; count certificates then.
                 const count = digests.length === 1 ? signerCount : digests.length;
-                throw new ReleaseToolError(`the ${abi} APK has ${count} signers; the updater supports exactly one (plan §5.5)`);
+                throw new ReleaseToolError(`the ${abi} APK has ${count} signers; the updater supports exactly one`);
             }
             if (digests[0] !== expectedSigner) {
                 throw new ReleaseToolError(`the ${abi} APK is signed by certificate ${digests[0]}, not the expected ${expectedSigner}`);

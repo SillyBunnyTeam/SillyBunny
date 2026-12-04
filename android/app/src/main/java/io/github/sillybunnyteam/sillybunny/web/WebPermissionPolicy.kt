@@ -5,9 +5,9 @@ import android.net.Uri
 import android.webkit.PermissionRequest
 
 /**
- * Web permission decisions (plan §4.5): grant only resources in [allowedResources], only when the
+ * Web permission decisions: grant only resources in [allowedResources], only when the
  * exact app origin asks, and only once the matching Android permission is held. Everything else is
- * denied. The shipped frontend uses no camera, microphone, MIDI or protected media (S2.7b), so the
+ * denied. The shipped frontend uses no camera, microphone, MIDI or protected media, so the
  * default allowlist is empty.
  */
 internal class WebPermissionPolicy(val allowedResources: Set<String> = emptySet()) {

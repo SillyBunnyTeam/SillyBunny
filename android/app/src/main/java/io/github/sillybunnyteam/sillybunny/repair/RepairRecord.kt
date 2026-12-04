@@ -22,7 +22,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
-/** The step an unfinished Repair reached. Each is persisted before that step's side effect (plan §4.7). */
+/** The step an unfinished Repair reached. Each is persisted before that step's side effect. */
 enum class RepairPhase {
     /** Stopping the server; nothing has moved yet. */
     STOPPING,

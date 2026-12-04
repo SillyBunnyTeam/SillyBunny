@@ -37,7 +37,7 @@ import io.github.sillybunnyteam.sillybunny.web.openInBrowser
 import kotlinx.coroutines.launch
 
 /**
- * The only activity: the startup sequence of plan §2.4 runs in [LaunchCoordinator], and every server start
+ * The only activity: the startup sequence runs in [LaunchCoordinator], and every server start
  * runs from here while this activity is started, because Android refuses foreground-service starts from the
  * background.
  */
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
         components.server.start(this)
     }
 
-    /** Plan §4.3 step 1: once per install, before the first server start or setup, on API 33+ only. */
+    /** Asks for notifications once per install, before the first server start or setup, on API 33+ only. */
     private fun askForNotificationsOnce() {
         val permission = AndroidNotificationPermission.requestPermission() ?: return
         if (preferences.notificationsAsked) return

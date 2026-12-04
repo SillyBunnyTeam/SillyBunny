@@ -205,7 +205,8 @@ class UpdateRepository(
 
     /**
      * [hostingUrl] is the first redirect target of the manifest request. For the official latest URL GitHub
-     * redirects to the release that holds the manifest, which plan §6.1 can make newer than [UpdateManifest.releaseTag].
+     * redirects to the release that holds the manifest, which a release that re-attaches unchanged APKs can make
+     * newer than [UpdateManifest.releaseTag].
      */
     internal fun stableDownloadUrl(manifest: UpdateManifest, hostingUrl: String? = null): String? {
         if (!http.isAllowedUrl(manifestUrl) || !UpdateManifestParser.isSafeAssetName(manifest.asset.name)) return null

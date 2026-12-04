@@ -80,7 +80,7 @@ fun RepairTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * The Repair entry screen (plan §4.7): confirmation, progress, then the result. Settings, the first-run
+ * The Repair entry screen: confirmation, progress, then the result. Settings, the first-run
  * error screen and the server error screen open it. [onViewLogs] and [onShareLogs] open the shared log
  * view and share sheet; [onClose] leaves the screen. System back never cancels a running Repair.
  */
@@ -189,7 +189,7 @@ private fun Confirmation(onConfirm: () -> Unit, onClose: () -> Unit) {
     Title(R.string.repair_confirm_title, RepairTags.CONFIRM)
     Text(stringResource(R.string.repair_confirm_body))
     Text(stringResource(R.string.repair_confirm_nothing_deleted), style = MaterialTheme.typography.bodyLarge)
-    // Maintenance revokes every document ID and grant, so file managers must be granted access again (§4.8).
+    // Maintenance revokes every document ID and grant, so file managers must be granted access again.
     Text(
         text = stringResource(R.string.repair_confirm_file_access),
         modifier = Modifier.testTag(RepairTags.CONFIRM_FILE_ACCESS),

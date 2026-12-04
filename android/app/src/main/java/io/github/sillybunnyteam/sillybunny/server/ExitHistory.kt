@@ -5,7 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 
-/** Exit-history checks for sticky recreation; `ApplicationExitInfo` exists from API 30 only (R2 §2). */
+/** Exit-history checks for sticky recreation; `ApplicationExitInfo` exists from API 30 only. */
 internal object ExitHistory {
     /**
      * True when this package's most recent process exit was `REASON_USER_REQUESTED`: force stop, Task

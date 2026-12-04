@@ -40,7 +40,7 @@ import java.nio.file.LinkOption
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Repair on a device (plan §4.7), driven through its screen: the real app paths, the real DocumentsProvider
+ * Repair on a device, driven through its screen: the real app paths, the real DocumentsProvider
  * through [DocumentsProviderMaintenance], and a server host whose reinstall is a real `/system/bin/sh` script
  * standing in for `install.sh`. Run it on a dedicated installation: it asserts that no checkout and no
  * moved-aside folder exist, creates its own and removes them afterwards.
@@ -362,7 +362,7 @@ class RepairDeviceTest {
     }
 
     /**
-     * Plan §4.7 "External writers" with the real provider: a descriptor delivered before Repair never writes
+     * External writers with the real provider: a descriptor delivered before Repair never writes
      * again, neither into the moved-aside folder nor into the new checkout, and no document ID from before
      * Repair resolves afterwards. Writes go through AppFuse to the provider's proxy callback, as a file
      * manager's would.

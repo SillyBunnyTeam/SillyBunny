@@ -413,7 +413,7 @@ private fun ServerFrame(
 }
 
 /**
- * The native control (plan §4.5): a bar above the web content, so it never covers the web UI. It takes the top
+ * The native control: a bar above the web content, so it never covers the web UI. It takes the top
  * and side insets; the content below it takes the rest, the keyboard included.
  */
 @Composable
@@ -491,7 +491,7 @@ private fun WebHost(
     }
 }
 
-/** The port changed since the previous run, so the page's client-side storage starts empty (plan §4.5). */
+/** The port changed since the previous run, so the page's client-side storage starts empty. */
 @Composable
 private fun OriginChangedDialog(onDismiss: () -> Unit) {
     AlertDialog(

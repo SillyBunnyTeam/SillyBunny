@@ -8,7 +8,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Untrusted file names and MIME types for saved downloads (plan §4.5). */
+/** Untrusted file names and MIME types for saved downloads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class FileNamesTest {

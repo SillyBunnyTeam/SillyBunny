@@ -1,6 +1,6 @@
 name: Android Node Runtime
 
-# Builds Node for the Android APK with android/runtime/build-node.sh (plan §5.2), publishes each ABI to
+# Builds Node for the Android APK with android/runtime/build-node.sh, publishes each ABI to
 # GHCR with oras plus a build-provenance attestation, then opens a PR that pins the published digests in
 # android/runtime.lock (android/runtime/update-node-digests.py). Pull requests never trigger it: only staging pushes
 # that touch the runtime pins or this pipeline, and manual runs. Publishing happens only from staging, and only the
@@ -86,7 +86,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
-    # S2.1 estimates 2-4 h per ABI on 4 vCPUs; GitHub-hosted jobs stop at 6 h.
+    # A build takes an estimated 2-4 h per ABI on 4 vCPUs; GitHub-hosted jobs stop at 6 h.
     timeout-minutes: 330
     permissions:
       contents: read
@@ -108,7 +108,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends build-essential python3 make git curl unzip patch xz-utils gpgv
 
       # Fetches the pinned Node tarball (checked against the signed SHASUMS256.txt) and the pinned NDK zip, applies
-      # the patch series, configures with S2.1's recipe, builds in a fresh tree, strips and audits libnode.so.
+      # the patch series, configures for Android, builds in a fresh tree, strips and audits libnode.so.
       - name: Build libnode.so
         env:
           ABI: ${{ matrix.abi }}

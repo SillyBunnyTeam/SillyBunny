@@ -11,7 +11,7 @@ internal enum class PickerKind { OPEN, OPEN_MULTIPLE, FOLDER, SAVE }
 /** One SAF request for a chooser call, and whether its result must also grant write access. */
 internal class PickerRequest(val intent: Intent, val kind: PickerKind, val requireWrite: Boolean)
 
-/** Builds the SAF intent for a `FileChooserParams` request (plan §4.5). */
+/** Builds the SAF intent for a `FileChooserParams` request. */
 internal object PickerRequests {
     // WebChromeClient.FileChooserParams values. MODE_OPEN_FOLDER and the permission modes are new in
     // API 37, so they are mirrored here and honored only when the device runs API 37 or later.
@@ -65,7 +65,7 @@ internal object PickerRequests {
     }
 }
 
-/** Turns a picker result into the URIs the page may receive (plan §4.5). */
+/** Turns a picker result into the URIs the page may receive. */
 internal object PickerResults {
     /** `data` first, then every `ClipData` item, without duplicates. */
     fun uris(data: Intent?): List<Uri> {

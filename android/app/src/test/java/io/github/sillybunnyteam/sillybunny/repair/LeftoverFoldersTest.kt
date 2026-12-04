@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Listing, measuring and deleting moved-aside folders (plan §4.6) on real directories with real symlinks.
+ * Listing, measuring and deleting moved-aside folders on real directories with real symlinks.
  * Tests run as root, so unreadable and undeletable entries are injected through [NoFollowTree]'s fault hook.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

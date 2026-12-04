@@ -14,8 +14,8 @@ fun interface RuntimeVersionsSource {
 }
 
 /**
- * Reads `versions` from the build-generated `assets/runtime-manifest.json` (plan §2.1). The APK runs Node
- * only (plan §9.10); a missing or unexpected manifest just shows no versions.
+ * Reads `versions` from the build-generated `assets/runtime-manifest.json`. The APK runs Node
+ * only; a missing or unexpected manifest just shows no versions.
  */
 class AssetRuntimeVersions(private val assets: AssetManager) : RuntimeVersionsSource {
     override fun read(): List<RuntimeVersion> = try {

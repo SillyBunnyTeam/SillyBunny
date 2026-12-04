@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 internal class ScriptLaunch(val interpreter: List<String>, val environment: ProcessEnvironment)
 
 /**
- * [ScriptRunner] for `bash --noprofile --norc <script> <args>` with the §2.5 environment and no launch
+ * [ScriptRunner] for `bash --noprofile --norc <script> <args>` with the [ProcessEnvironment] environment and no launch
  * token, in its own session and process group through the same handshake as the server.
  *
  * Lines reach `onLine` on the thread that called [run]. A cancel sends SIGTERM to the whole group and

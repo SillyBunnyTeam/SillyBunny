@@ -28,12 +28,12 @@ import kotlinx.coroutines.withContext
 internal enum class Overlay { SETTINGS, REPAIR, LEFTOVERS, LOGS }
 
 /**
- * Plan §2.4 on every launch, kept across configuration changes: lays out the runtime off the main thread, resumes an
+ * The startup sequence on every launch, kept across configuration changes: lays out the runtime off the main thread, resumes an
  * unfinished Repair, reads the checkout, then routes with [LaunchDecision]. Call it on the main thread only.
  *
  * It starts nothing itself. A server start becomes [startRequest], which the started activity takes with
  * [takeStartRequest], so no start is attempted from the background. The launch asks for one start when its first
- * decided route is a stopped server, a user stop and the stop before an APK install included (plan §5.6). A server
+ * decided route is a stopped server, a user stop and the stop before an APK install included. A server
  * that gave up keeps its error screen instead, because only an explicit Restart runs it again. A first run asks for
  * its start once the install is handed over ([onFirstRunInstalled]); an unfinished Repair found on launch starts
  * the server itself when it succeeds.

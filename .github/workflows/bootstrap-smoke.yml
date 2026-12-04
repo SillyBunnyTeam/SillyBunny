@@ -750,7 +750,7 @@ jobs:
           $headAfter = git -C $installDir rev-parse HEAD
           if ($headAfter -ne $headBefore) { throw "Rerunning the installer moved HEAD from $headBefore to $headAfter." }
 
-  # The Android smoke (plan §7.1) runs only when a pull request changes a file it depends on. The trigger
+  # The Android smoke runs only when a pull request changes a file it depends on. The trigger
   # paths list above covers both the bootstrap smoke and these Android-relevant files; this script narrows
   # down whether the Android emulator leg itself needs to run.
   android-changes:

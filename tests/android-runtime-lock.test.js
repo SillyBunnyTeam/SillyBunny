@@ -115,7 +115,7 @@ describe('Android runtime lock', () => {
         expect(patchSet.directory).toBe('android/runtime/patches/node');
         const series = readFileSync(new URL('series', NODE_PATCHES), 'utf8').split('\n').filter(line => line !== '' && !line.startsWith('#'));
         expect(patchSet.series).toEqual(series);
-        // GNU `sha256sum --text` output for the series files, hashed again (S2.1 §6).
+        // GNU `sha256sum --text` output for the series files, hashed again.
         const listing = series.map(name => `${sha256(readFileSync(new URL(name, NODE_PATCHES)))}  ${name}\n`).join('');
         expect(patchSet.sha256).toBe(sha256(listing));
     });

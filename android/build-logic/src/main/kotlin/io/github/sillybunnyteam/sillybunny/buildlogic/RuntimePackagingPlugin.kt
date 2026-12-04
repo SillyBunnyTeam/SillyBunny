@@ -144,7 +144,7 @@ abstract class SillyBunnyRuntimeTask : DefaultTask() {
     }
 }
 
-/** Builds the npm/npx trampoline for one ABI with the pinned NDK (plan §4.9). */
+/** Builds the npm/npx trampoline for one ABI with the pinned NDK. */
 @CacheableTask
 abstract class BuildSillyBunnyTrampoline : DefaultTask() {
     @get:InputFile
@@ -189,7 +189,7 @@ abstract class BuildSillyBunnyTrampoline : DefaultTask() {
         val toolchain = File(ndk, "toolchains/llvm/prebuilt/$host")
         val out = output.get().asFile
         out.parentFile.mkdirs()
-        // Same flags as the S2.5 build: PIE, 16 KB LOAD alignment, full RELRO, stripped.
+        // PIE, 16 KB LOAD alignment, full RELRO, stripped.
         execOperations.exec { spec ->
             spec.commandLine(
                 File(toolchain, "bin/clang$suffix").path,
@@ -207,7 +207,7 @@ abstract class BuildSillyBunnyTrampoline : DefaultTask() {
 }
 
 /**
- * Runs android/runtime/notices.py (p45b): the Termux license files, the pinned Node source tarball (its LICENSE,
+ * Runs android/runtime/notices.py: the Termux license files, the pinned Node source tarball (its LICENSE,
  * src/node_version.h and deps/npm, checked against android/runtime/sources.lock), the committed npm license texts
  * and the variant's Android library list give THIRD_PARTY_NOTICES and its index THIRD_PARTY_NOTICES.json.
  */
@@ -241,7 +241,7 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val nodePatches: DirectoryProperty
 
-    /** Optional bun.json from staged bun-out (APK-10b); triggers Bun + WebKit/JSC attribution in THIRD_PARTY_NOTICES. */
+    /** Optional bun.json from staged bun-out; triggers Bun + WebKit/JSC attribution in THIRD_PARTY_NOTICES. */
     @get:Optional
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -315,11 +315,11 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val noticesDirectory: DirectoryProperty
 
-    /** p45b: what a debuggable build lacks for the notices when [noticesDirectory] is unset, for its warning. */
+    /** What a debuggable build lacks for the notices when [noticesDirectory] is unset, for its warning. */
     @get:Input
     abstract val noticesMissing: ListProperty<String>
 
-    /** p45b: true when the build requires the runtime, so pinned payloads must name their source tarball. */
+    /** True when the build requires the runtime, so pinned payloads must name their source tarball. */
     @get:Input
     abstract val attributionRequired: Property<Boolean>
 
@@ -332,7 +332,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:Internal
     abstract val npmDirectory: DirectoryProperty
 
-    /** Optional Bun staging directory (APK-10b: bun.json + <abi>/libbun.so); unset on Node-only builds. */
+    /** Optional Bun staging directory (bun.json + <abi>/libbun.so); unset on Node-only builds. */
     @get:Internal
     abstract val bunDirectory: DirectoryProperty
 
@@ -344,7 +344,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val runtimeLock: RegularFileProperty
 
-    /** scripts/bootstrap/install.sh: first run and Repair run it before any checkout exists (plan §4.3, §4.7). */
+    /** scripts/bootstrap/install.sh: first run and Repair run it before any checkout exists. */
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val installScript: RegularFileProperty
@@ -385,7 +385,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
         val nodeVersion = node.string("version", "node.json")
         val nodeAbis = node.child("abis", "node.json")
         val nodeSource = node.child("source", "node.json")
-        // p45b: read npm.json before the per-ABI checks, so the pin problems are reported with theirs.
+        // Read npm.json before the per-ABI checks, so the pin problems are reported with theirs.
         val npmJsonFile = File(npmDir, "npm.json")
         val npm = parseObject(npmJsonFile)
         checkPins(lock, node, npm, abis.get(), attributionRequired.get(), problems)
@@ -510,7 +510,7 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
         val script = installScript.get().asFile
         script.copyTo(File(assets, INSTALL_SCRIPT))
         assetRecords[INSTALL_SCRIPT] = sha256(script)
-        // p45b: the notices come only from generate<Variant>SillyBunnyNotices, never from out/, which fetch-termux.sh
+        // The notices come only from generate<Variant>SillyBunnyNotices, never from out/, which fetch-termux.sh
         // replaces and which holds Termux's notices alone.
         val notices = noticesDirectory.orNull?.asFile
         if (notices == null) {
@@ -900,7 +900,7 @@ abstract class VerifySillyBunnyRuntime : SillyBunnyRuntimeTask() {
 
 /**
  * Packages and verifies the bundled SillyBunny runtime payload (Termux natives, Node, npm, trampoline,
- * install.sh, and third-party notices) for each AGP variant (plan §2.1, §4.1, §4.6, §4.9, §5.3).
+ * install.sh, and third-party notices) for each AGP variant.
  *
  * Replaces the legacy `apply(from = file("runtime-packaging.gradle.kts"))` script with typed AGP Variant API
  * wiring, Configuration Cache support, and cacheable tasks.
@@ -1020,7 +1020,7 @@ class RuntimePackagingPlugin : Plugin<Project> {
 
             variant.buildConfigFields?.put(
                 "HAS_RUNTIME",
-                BuildConfigField("boolean", packaged.toString(), "Whether this APK carries the bundled runtime payload (plan 2.1)."),
+                BuildConfigField("boolean", packaged.toString(), "Whether this APK carries the bundled runtime payload."),
             )
             if (!packaged) {
                 project.logger.warn("SillyBunny runtime inputs are missing; $name builds without the bundled runtime (BuildConfig.HAS_RUNTIME=false).")

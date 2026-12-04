@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 
 /**
- * Bounded `data:` URL decoding for downloads (plan §4.5), following the WHATWG data: URL processor:
+ * Bounded `data:` URL decoding for downloads, following the WHATWG data: URL processor:
  * the body is percent-decoded and, with `;base64`, then forgiving-base64 decoded. A URL longer than
  * [decode]'s character limit or a body larger than its byte limit is refused.
  */

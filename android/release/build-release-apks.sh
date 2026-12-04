@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The APK release build recipe (plan §6.1, §6.2). release.yml's build job runs it with only the channel and an
+# The APK release build recipe. release.yml's build job runs it with only the channel and an
 # output directory, so every option that changes the APK bytes lives in this file, under android/, where
 # inputsHash (inputs-hash.mjs) covers it. Release builds vary only -PdefaultRef.
 #

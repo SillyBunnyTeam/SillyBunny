@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Attaches android-update.json to the draft release release.yml has just created, after the APKs it lists
-// (plan §5.4, §6.1, §6.2).
+// Attaches android-update.json to the draft release release.yml has just created, after the APKs it lists.
 //
 // Usage:
 //   node android/release/attach-update-manifest.mjs --repository <owner/repo> --release-url <url>
@@ -17,7 +16,7 @@
 //   Prints a JSON summary. Exit 0 once attached; 1 when a check fails and 2 on a usage error, each with a
 //   message and a JSON object {"code": ..., ...} on stderr.
 //
-// A published release must hold every APK its android-update.json lists (plan §6.1): installed apps download
+// A published release must hold every APK its android-update.json lists: installed apps download
 // stable APKs from the release that served the manifest. So, before the manifest goes up:
 //   - the release is a draft, with the manifest's prerelease flag, and has no android-update.json yet;
 //   - the manifest passes the app's rules (manifest-rules.mjs);

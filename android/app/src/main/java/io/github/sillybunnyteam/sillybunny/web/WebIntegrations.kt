@@ -7,7 +7,7 @@ import android.webkit.WebView
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 
 /**
- * File choosing for the WebView screen (plan §4.5). The shell's `onShowFileChooser` calls [show];
+ * File choosing for the WebView screen. The shell's `onShowFileChooser` calls [show];
  * an implementation that returns true completes [callback] exactly once.
  */
 interface WebFileChooser {
@@ -22,7 +22,7 @@ interface WebFileChooser {
 }
 
 /**
- * Downloads and exports for the WebView screen (plan §4.5). The shell calls [attach] once per
+ * Downloads and exports for the WebView screen. The shell calls [attach] once per
  * WebView before its first load, offers `blob:`/`data:` and download-like navigations to
  * [handleNavigation] before its own link routing, and calls [detach] before destroying the WebView.
  */

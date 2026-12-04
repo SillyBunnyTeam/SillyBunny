@@ -31,7 +31,7 @@ enum class SettingsDestination { MAIN, LOGS, LICENSES }
 private const val BACK_GESTURE_SCALE = 0.1f
 
 /**
- * Native Settings (plan §4.6) with its logs and licenses sub-screens. System back, including a
+ * Native Settings with its logs and licenses sub-screens. System back, including a
  * predictive-back gesture, returns from a sub-screen first; on the main screen it calls [onNavigateUp],
  * like the top bar's up arrow. Host it inside the app's MaterialTheme, edge to edge.
  */

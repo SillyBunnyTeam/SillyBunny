@@ -32,8 +32,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Repair against the real DocumentsProvider through [DocumentsProviderMaintenance] (plan §4.7 "External writers",
- * §4.8): a writable descriptor delivered before Repair never writes again, neither into the moved-aside folder nor
+ * Repair against the real DocumentsProvider through [DocumentsProviderMaintenance]: a writable descriptor delivered before Repair never writes again, neither into the moved-aside folder nor
  * into the new checkout, and every document ID from before Repair stops resolving. Uses the provider suite's
  * POSIX and proxy-descriptor shadows, and the file-observer shadow that returns each inotify instance it opens.
  */

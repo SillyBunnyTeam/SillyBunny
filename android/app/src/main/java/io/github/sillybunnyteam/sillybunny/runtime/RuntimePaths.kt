@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * Every on-device path from plan §2.2 and §2.5. All paths derive from the Context, never from a
+ * Every on-device path that the app and its process environment use. All paths derive from the Context, never from a
  * hardcoded `/data/data`, so work profiles, secondary users and Private Space keep working.
  * `nativeLibraryDir` changes on every reinstall, so build a fresh instance per launch.
  */
@@ -47,10 +47,10 @@ class RuntimePaths(
     val npm = File(nativeLibraryDir, "libnpm.so")
     val npx = File(nativeLibraryDir, "libnpx.so")
 
-    /** True when this APK bundles the optional Android Bun runtime (`libbun.so`, APK-10b). */
+    /** True when this APK bundles the optional Android Bun runtime (`libbun.so`). */
     val hasBun: Boolean
         get() = bun.isFile
 
-    /** A checkout that Repair moved aside (plan §4.7); deleted only by explicit user action. */
+    /** A checkout that Repair moved aside; deleted only by explicit user action. */
     fun brokenCheckout(timestamp: String): File = File(filesDir, "SillyBunny.broken-$timestamp")
 }

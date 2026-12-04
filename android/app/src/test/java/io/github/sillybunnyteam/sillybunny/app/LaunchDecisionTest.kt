@@ -6,7 +6,7 @@ import io.github.sillybunnyteam.sillybunny.server.ServerState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Plan §2.4 as a table: layout result × checkout state × server state (and the setup job) → screen. */
+/** The startup decision as a table: layout result × checkout state × server state (and the setup job) → screen. */
 class LaunchDecisionTest {
     private val session = LaunchSession(41_234, "ab".repeat(32))
     private val failed = ServerState.Failed(listOf("last line"), canRestart = true)

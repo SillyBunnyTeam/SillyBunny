@@ -33,7 +33,7 @@ internal data class WebOrigin(val scheme: String, val host: String, val port: In
 internal class DownloadHop(val url: URI, val sendCookies: Boolean, val leftApp: Boolean, val connectTo: URI = url)
 
 /**
- * Cookie and redirect rules for app-owned HTTP downloads (plan §3.3, §4.5). Cookies are not
+ * Cookie and redirect rules for app-owned HTTP downloads. Cookies are not
  * port-isolated, so the app's cookies (including `sillybunny_launch`) go only to the exact app
  * origin, and only while every earlier hop had that origin too. A chain that leaves the app origin
  * never gets cookies again, never returns to the app origin and never reaches loopback or private

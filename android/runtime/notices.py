@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""THIRD_PARTY_NOTICES and its JSON index for the APK (plan §2.1, §4.6, §5.3; task 4.5).
+"""THIRD_PARTY_NOTICES and its JSON index for the APK.
 
 Inputs: android/runtime.lock and android/runtime/sources.lock; the Termux license files in out/licenses/<package>/
 (written by fetch-termux.sh); the Node source, as --node-tarball (the pinned tarball, checked against

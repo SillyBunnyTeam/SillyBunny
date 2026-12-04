@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Node runtime pins, pinned-input fetchers and the libnode.so ELF audit (plan §5.1-§5.2, tasks 4.1-4.2).
+"""Node runtime pins, pinned-input fetchers and the libnode.so ELF audit.
 
 The CLI stages Node for the APK build in the format android/app/runtime-packaging.gradle.kts verifies:
 <output>/<abi>/libnode.so plus <output>/node.json, which is
@@ -22,7 +22,7 @@ node-out: only node.json and <abi>/libnode.so. Anything else there, the working 
 ancestors is refused (unsafe-output).
 
 build-node.sh uses two more modes: --build-inputs ABI [--with-ndk] fetches and checks the pinned source tarball
-(and NDK zip) and prints them as shell assignments, and --check-config ABI=SOURCE --ndk DIR is S2.1's configure
+(and NDK zip) and prints them as shell assignments, and --check-config ABI=SOURCE --ndk DIR is the configure
 gate. build-npm.py and update-node-digests.py import this file for the shared lock rules.
 Standard library only; downloads go through sources.py's pinned cache.
 """
@@ -63,10 +63,10 @@ NDK_URL = re.compile(r'https://dl\.google\.com/android/repository/android-ndk-r[
 NDK_REVISION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+\Z')
 PATCH_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]*\.patch\Z')
 ICU_MODES = {'full-icu'}
-# npm honours `.npmrc` min-release-age from 11.10.0 (plan §5.1).
+# npm honours `.npmrc` min-release-age from 11.10.0.
 MIN_NPM = (11, 10, 0)
 
-# e_machine, ELF class and Bionic linker (S2.1 audit.py), and the configure target (S2.1 §4) for each ABI.
+# e_machine, ELF class and Bionic linker, and the configure target for each ABI.
 ABIS = {
     'arm64-v8a': {'machine': 183, 'machineName': 'EM_AARCH64', 'bits': 64, 'interpreter': '/system/bin/linker64',
                   'cpu': 'arm64', 'hostArch': 'x64', 'triple': 'aarch64-linux-android'},
@@ -85,7 +85,7 @@ DF_1_PIE = 0x08000000
 SHT_SYMTAB = 2
 EF_ARM_EABI_MASK, EF_ARM_EABI_VER5, EF_ARM_ABI_FLOAT_HARD = 0xFF000000, 0x05000000, 0x400
 # What an output directory may hold before it is replaced: each name maps to FILE (a regular file) or to the layout
-# of a subdirectory. node-out holds node.json and <abi>/libnode.so (p523 staging contract), nothing else.
+# of a subdirectory. node-out holds node.json and <abi>/libnode.so, nothing else.
 FILE = 'file'
 NODE_OUT_LAYOUT = {'node.json': FILE, **{abi: {'libnode.so': FILE} for abi in ABIS}}
 
@@ -146,7 +146,7 @@ def is_count(value):
 
 
 def parse_series(text):
-    """Patch names in apply order. Lines starting with # and empty lines are comments (S2.1 §6)."""
+    """Patch names in apply order. Lines starting with # and empty lines are comments."""
     names = []
     for line in text.split('\n'):
         if line == '' or line.startswith('#'):
@@ -160,7 +160,7 @@ def parse_series(text):
 
 
 def patch_set_sha256(directory, names):
-    """SHA-256 of what GNU `sha256sum --text` prints for the series patches, in order (S2.1 §6)."""
+    """SHA-256 of what GNU `sha256sum --text` prints for the series patches, in order."""
     lines = ''.join(f'{file_record(Path(directory) / name)[0]}  {name}\n' for name in names)
     return hashlib.sha256(lines.encode('utf-8')).hexdigest()
 
@@ -362,7 +362,7 @@ def build_inputs(pins, abi, cache=CACHE, offline=False, with_ndk=False):
 
 
 def check_config(abi, source, ndk, api):
-    """S2.1 verify-config.py: configure targeted Android <abi> with a separate host toolset, full ICU,
+    """Configure targeted Android <abi> with a separate host toolset, full ICU,
     WebAssembly, no embedded snapshot, and the generated Makefile uses this NDK's API-level drivers."""
     expected_abi = ABIS[abi]
     lines = (Path(source) / 'config.gypi').read_text(encoding='utf-8').splitlines()
@@ -428,7 +428,7 @@ def _notes(reader, segment):
 
 
 def audit_elf(path, abi, api=29):
-    """S2.1's audit.py and relro-check.py rules for one stripped libnode.so; raises NodeError on any failure."""
+    """The ELF audit and RELRO rules for one stripped libnode.so; raises NodeError on any failure."""
     if abi not in ABIS:
         fail('unknown-abi', abi=abi)
     expected = ABIS[abi]
@@ -594,7 +594,7 @@ def replace_directory(staging, output, layout):
 
 
 def write_node_out(output, version, files, source):
-    """Writes <output>/<abi>/libnode.so and node.json (p523 staging contract) from already checked files."""
+    """Writes <output>/<abi>/libnode.so and node.json from already checked files."""
     output = check_output(output, NODE_OUT_LAYOUT)
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f'.{output.name}-new-', dir=output.parent))

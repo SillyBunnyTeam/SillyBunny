@@ -91,7 +91,7 @@ class WebTransfersReplaceDeviceTest {
     fun replacingWritesTheWholeExportToTheSameDocument() {
         val host = bridgedHost()
         val view = host.webView()
-        val name = "p56b-replace-${System.currentTimeMillis()}.json"
+        val name = "sb-transfer-replace-${System.currentTimeMillis()}.json"
         val existing = saveNew(host, "helper(3000, 51, ${js(name)}, 'application/json')")
         assertEquals(patternSha256(3000, 51), Media.sha256(existing))
         // Shorter than what the document holds, so nothing of the old content may be left.
@@ -109,7 +109,7 @@ class WebTransfersReplaceDeviceTest {
     fun aSaveOverADocumentAfterThePageLeftKeepsIt() {
         val host = bridgedHost()
         val view = host.webView()
-        val name = "p56b-late-${System.currentTimeMillis()}.json"
+        val name = "sb-transfer-late-${System.currentTimeMillis()}.json"
         val existing = saveNew(host, "helper(1000, 61, ${js(name)}, 'application/json')")
         val before = checkNotNull(Media.sha256(existing))
         HostWeb.fx(view, "helper(1000, 62, ${js(name)}, 'application/json')")
@@ -136,10 +136,10 @@ class WebTransfersReplaceDeviceTest {
         val view = host.webView()
         val body = "earlier ${System.nanoTime()}"
         // Named from the anchor with the bridge; download.txt, or a numbered variant, without it.
-        val existing = saveNew(host, "dataBase64(${js(body)}, ${js("p56b-gone-${System.currentTimeMillis()}.txt")})")
+        val existing = saveNew(host, "dataBase64(${js(body)}, ${js("sb-transfer-gone-${System.currentTimeMillis()}.txt")})")
         assertEquals(body, Media.read(existing)?.toString(Charsets.UTF_8))
         val before = checkNotNull(Media.sha256(existing))
-        HostWeb.fx(view, "dataBase64(${js("later ${System.nanoTime()}")}, 'p56b-gone-later.txt')")
+        HostWeb.fx(view, "dataBase64(${js("later ${System.nanoTime()}")}, 'sb-transfer-gone-later.txt')")
         checkNotNull(RealPicker.saveButton()) { "picker not shown: ${RealPicker.screen()}" }
         val transfers = host.transfers()
         onMain { transfers.detach(view) }
@@ -159,7 +159,7 @@ class WebTransfersReplaceDeviceTest {
     fun aDownloadCancelledWhileItArrivesKeepsTheDocument() {
         val host = launch()
         val view = host.webView()
-        val name = "p56b-http-${System.currentTimeMillis()}.json"
+        val name = "sb-transfer-http-${System.currentTimeMillis()}.json"
         val disposition = Uri.encode("attachment; filename=\"$name\"")
         fun download(query: String) = "navigate(${js("/bytes?$query&type=application%2Fjson&disposition=$disposition")})"
         val existing = saveNew(host, download("n=3000&seed=71"))
@@ -193,7 +193,7 @@ class WebTransfersReplaceDeviceTest {
     fun anExportCancelledWhileItStreamsKeepsTheDocument() {
         val host = bridgedHost()
         val view = host.webView()
-        val name = "p56b-stream-${System.currentTimeMillis()}.json"
+        val name = "sb-transfer-stream-${System.currentTimeMillis()}.json"
         val existing = saveNew(host, "helper(3000, 81, ${js(name)}, 'application/json')")
         val before = checkNotNull(Media.sha256(existing))
         val size = 32 shl 20

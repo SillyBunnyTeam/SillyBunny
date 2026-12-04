@@ -27,7 +27,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 
 /**
- * The leftover-folder list and its separate, confirmed deletion screen (plan §4.6). Nodes are found by test tag
+ * The leftover-folder list and its separate, confirmed deletion screen. Nodes are found by test tag
  * only; the one text check is the folder name the confirmation must show, which is data, not copy.
  */
 // API 37 is not here: the Espresso 3.5.0 that Compose UI tests bring fails on it (InputManager.getInstance).

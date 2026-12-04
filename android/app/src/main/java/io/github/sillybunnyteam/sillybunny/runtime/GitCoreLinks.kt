@@ -1,7 +1,7 @@
 package io.github.sillybunnyteam.sillybunny.runtime
 
 /**
- * `assets/runtime/git-core-links.txt` (P4-T §6): one `<basename><TAB><native filename>` line per Git helper,
+ * `assets/runtime/git-core-links.txt`: one `<basename><TAB><native filename>` line per Git helper,
  * each line ending in LF. Every helper becomes a `libexec/git-core/<basename>` symlink to the native.
  */
 object GitCoreLinks {

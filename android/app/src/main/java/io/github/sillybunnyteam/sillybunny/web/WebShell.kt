@@ -51,7 +51,7 @@ import java.util.Locale
 import java.util.WeakHashMap
 
 /**
- * Owns the app WebView for [WebScreen] (plan §4.5). All members are main-thread only unless noted.
+ * Owns the app WebView for [WebScreen]. All members are main-thread only unless noted.
  *
  * Lifetime: the shell is retained by an activity-scoped `ViewModel` ([WebShellHolder]), so activity
  * recreation for a configuration change keeps the same WebView, page, history, open dialog, fullscreen
@@ -72,7 +72,7 @@ import java.util.WeakHashMap
  * The [WebDownloads] attached to a WebView serves it for its whole life; the latest [WebFileChooser]
  * passed to [bind] serves new chooser requests.
  *
- * OpenRouter sign-in (integration item 7): the frontend's navigation to [openRouter]`/auth` with the app's
+ * OpenRouter sign-in: the frontend's navigation to [openRouter]`/auth` with the app's
  * own `callback_url` loads in this WebView, and so do the provider's own navigations while its page is
  * shown; everything else external still goes to `ACTION_VIEW`. The provider's redirect back to
  * `/callback/openrouter` is a cross-site navigation, which does not carry the `SameSite=Strict` launch
@@ -111,7 +111,7 @@ internal class WebShell(
     var hostBridgeReady by mutableStateOf(false)
         private set
 
-    /** Dynamic system-bar appearance and backdrop color synced from the active SillyBunny theme (APK-9). */
+    /** Dynamic system-bar appearance and backdrop color synced from the active SillyBunny theme. */
     var hostThemeBar by mutableStateOf<HostThemeBar?>(null)
         private set
 
@@ -263,12 +263,12 @@ internal class WebShell(
         return true
     }
 
-    /** Forwards native host IME overlap in CSS px to the active SillyBunny document (APK-4). */
+    /** Forwards native host IME overlap in CSS px to the active SillyBunny document. */
     fun updateHostImeInset(cssPx: Int) {
         hostBridge.updateImeInset(cssPx)
     }
 
-    /** Delivers a validated Android `ACTION_SEND` payload strictly to the active app-origin document (APK-11). */
+    /** Delivers a validated Android `ACTION_SEND` payload strictly to the active app-origin document. */
     fun deliverShare(payload: PendingSharePayload): Boolean {
         if (!hostBridgeReady || inExternalSignIn) return false
         return hostBridge.sendShare(payload)
@@ -317,7 +317,7 @@ internal class WebShell(
     }
 
     /**
-     * Opens the current session in the browser (plan §3.3); false without a session or a browser. The browser then
+     * Opens the current session in the browser; false without a session or a browser. The browser then
      * holds the launch token as a cookie; see [io.github.sillybunnyteam.sillybunny.web.openInBrowser].
      */
     fun openInBrowser(context: Context): Boolean {
@@ -485,7 +485,7 @@ internal class WebShell(
     }
 
     /**
-     * The OpenRouter exception (integration item 7) for a top-level navigation that [page] started; null
+     * The OpenRouter exception for a top-level navigation that [page] started; null
      * when it does not apply. Only the exact [openRouter] origin loads in-app, and only once the app origin
      * started the sign-in or while the provider's page is shown. The redirect back to the app's callback is
      * replaced by an app-initiated load, which carries the launch cookie.
@@ -530,7 +530,7 @@ internal class WebShell(
     }
 
     /**
-     * `window.open` and `target=_blank` (plan §4.5): a hidden, script-less WebView receives the new
+     * `window.open` and `target=_blank`: a hidden, script-less WebView receives the new
      * window only to learn its URL, which is then routed like a main-frame navigation of the opener. Every
      * request it would make is answered locally, so nothing, and no cookie, leaves through it.
      */
@@ -903,9 +903,9 @@ internal class WebShell(
         @SuppressLint("SetJavaScriptEnabled") // The frontend is a JavaScript app; only its exact origin loads.
         private fun configureSettings(view: WebView, appContext: Context) {
             view.setBackgroundColor(ContextCompat.getColor(appContext, R.color.libadwaita_view))
-            // Keep foreground rendering at full priority while still allowing reclaim when backgrounded (APK-5).
+            // Keep foreground rendering at full priority while still allowing reclaim when backgrounded.
             view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-            // Ensure Android password managers (Bitwarden/1Password/Google) traverse WebView login & API key fields (APK-9).
+            // Ensure Android password managers (Bitwarden/1Password/Google) traverse WebView login & API key fields.
             view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
             view.settings.apply {
                 javaScriptEnabled = true

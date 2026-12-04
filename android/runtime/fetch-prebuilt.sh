@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the pinned Android APK runtime payload in one command (APK-8).
+# Stage the pinned Android APK runtime payload in one command.
 #
 # Pulls Termux natives/assets, prebuilt Node (from GHCR by android/runtime.lock digest, or from
 # --local-node builds), and builds npm.zip from the pinned Node source tarball (caching the tarball
@@ -30,7 +30,7 @@ Options:
                              cannot be combined with --abi).
   --mirror-only              Read Termux debs and sources only from the GHCR mirror.
   --with-sources [FILE]      Also build the corresponding-sources archive before npm.zip.
-  --with-bun [VERSION]       Also stage optional Android Bun runtime (APK-10b; default: 1.4.5).
+  --with-bun [VERSION]       Also stage optional Android Bun runtime (default: 1.4.5).
   -h, --help                 Show this help message and exit.
 EOF
 }
@@ -166,7 +166,7 @@ else
     python3 -I -B "$SCRIPT_DIR/build-npm.py"
 fi
 
-# Step 4 (optional): Stage Android Bun runtime into android/runtime/bun-out (APK-10b).
+# Step 4 (optional): Stage Android Bun runtime into android/runtime/bun-out.
 if [ "$WITH_BUN" -eq 1 ]; then
     printf '== [opt] Staging optional Bun %s Android runtime\n' "$BUN_VERSION" >&2
     bun_args=(--fetch-release "$BUN_VERSION")

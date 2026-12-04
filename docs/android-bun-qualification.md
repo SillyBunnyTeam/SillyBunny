@@ -1,4 +1,4 @@
-# Android Optional Bun Runtime Qualification Report (`APK-10b`)
+# Android Optional Bun Runtime Qualification Report
 
 **Date:** 2026-12-01  
 **Candidate Release:** `oven-sh/bun` `bun-v1.4.5` (published `2026-11-19T08:47:28Z`)  
@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Phase 1 Qualification Gate Results
+## 1. Qualification Gate Results
 
-Both Android `SIGSYS` seccomp blockers from the earlier `bun-v1.4.3` spike (`oven-sh/bun#30766` `close_range` and `oven-sh/bun#39060` `openat2`/`fchmodat2`) are closed/completed, and `bun-v1.4.5` ships official first-party Android archives with SHA-256 checksums in `SHASUMS256.txt`.
+Both Android `SIGSYS` seccomp blockers from earlier tests of `bun-v1.4.3` (`oven-sh/bun#30766` `close_range` and `oven-sh/bun#39060` `openat2`/`fchmodat2`) are closed/completed, and `bun-v1.4.5` ships official first-party Android archives with SHA-256 checksums in `SHASUMS256.txt`.
 
 ### 1.1 Verified Artifacts & Binary ELF Audit
 

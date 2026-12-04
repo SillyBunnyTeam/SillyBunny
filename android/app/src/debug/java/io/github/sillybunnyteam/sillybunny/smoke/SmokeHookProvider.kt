@@ -17,7 +17,7 @@ import java.security.SecureRandom
 import org.json.JSONObject
 
 /**
- * The debug-only hook of the Android smoke (plan §7.1, `tests/android-smoke/adb.js` `Adb#hook`):
+ * The debug-only hook of the Android smoke (`tests/android-smoke/adb.js` `Adb#hook`):
  *
  * - `content call --uri content://<applicationId>.smoke --method state` gives the server state, and the
  *   port while it runs;

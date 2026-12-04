@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Release decision for the Android APK (plan §6.1): re-attach the previous release's APKs or build new ones.
+// Release decision for the Android APK: re-attach the previous release's APKs or build new ones.
 //
 // Usage:
 //   node android/release/release-decision.mjs --prerelease <true|false>
@@ -47,7 +47,7 @@
 //     update-manifest.mjs --validate android-update.json --prerelease <flag> --inputs-hash <inputsHash>
 //       --apk <abi>=<file> (for every asset)
 //   and attach them to the new release unchanged, under the same names.
-//   Exit 0 with a decision, 1 when a §6.1 rule fails (message on stderr), 2 on a usage error.
+//   Exit 0 with a decision, 1 when a rule fails (message on stderr), 2 on a usage error.
 //
 // Check the signing certificate of this release's APKs or of the android-update.json about to be attached:
 //   node android/release/release-decision.mjs --check-signing-cert <sha256> --expected-signing-cert <sha256>
@@ -59,7 +59,7 @@
 //   Exit 0 when the certificates match or nothing is expected; 1 when they differ, with the line
 //   {"code":"signing-cert-mismatch","expected":"<hex>","actual":"<hex>"} on stderr; 2 on a usage error.
 //
-// Rules (§6.1):
+// Rules:
 //   - versionName must pass the app's android-update.json rule (1 to 128 characters, not blank, no control
 //     characters), so a name the manifest cannot carry fails before the APK build.
 //   - android/runtime.lock must pin the node and npm payloads, because inputsHash covers them only through
@@ -268,7 +268,7 @@ function describeText(value) {
 }
 
 /**
- * The §6.1 decision for one release. Throws a ReleaseToolError when a rule fails.
+ * The decision for one release. Throws a ReleaseToolError when a rule fails.
  * `runtimeLock` is the parsed android/runtime.lock of the commit; `previous` is the list
  * normalizePreviousReleases accepts.
  */

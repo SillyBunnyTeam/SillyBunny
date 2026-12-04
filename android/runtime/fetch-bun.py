@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional Bun runtime fetcher, ELF auditor, and stager for the SillyBunny Android APK (APK-10b).
+"""Optional Bun runtime fetcher, ELF auditor, and stager for the SillyBunny Android APK.
 
 Stages official first-party Android Bun binaries (bun-v1.4.5+ `bun-linux-aarch64-android.zip` and
 `bun-linux-x64-android.zip`) in the format `RuntimePackagingPlugin` verifies:
@@ -437,7 +437,7 @@ def abi_value(value):
 
 
 def main(arguments=None):
-    parser = argparse.ArgumentParser(description='Audit and stage optional Android Bun runtime binaries (APK-10b).')
+    parser = argparse.ArgumentParser(description='Audit and stage optional Android Bun runtime binaries.')
     parser.add_argument('--output', type=Path, default=BUN_OUT, help='Output directory (default: android/runtime/bun-out).')
     parser.add_argument('--version', default=DEFAULT_VERSION, help=f'Bun semver for --local (default: {DEFAULT_VERSION}).')
     parser.add_argument('--abi', action='append', choices=sorted(ABIS), help='ABI to fetch with --fetch-release (repeatable).')

@@ -19,7 +19,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Browser handoff codes (plan §3.3), the Kotlin side of `src/middleware/launchToken.js`:
+ * Browser handoff codes, the Kotlin side of `src/middleware/launchToken.js`:
  * unpadded base64url of `nonce || expiry || mac`, 56 bytes or 75 characters, where `nonce` is 16 random
  * bytes, `expiry` is unsigned 64-bit big-endian Unix milliseconds and `mac` is HMAC-SHA256 keyed with the
  * UTF-8 launch token over `ASCII("handoff") || nonce || expiry`. The token itself never enters a URL.
@@ -61,11 +61,11 @@ object BrowserHandoff {
 }
 
 /**
- * Opens the app's UI in the user's browser through a fresh handoff code (plan §3.3, §4.5), on the app's
+ * Opens the app's UI in the user's browser through a fresh handoff code, on the app's
  * per-install web origin `http://<label>.localhost:<port>` ([WebAddress]). Returns false when no browser
  * could be started. Settings and the WebView screen's fallbacks call this.
  *
- * What the browser gets, measured with Chrome 145 on API 37 (integration track p56int):
+ * What the browser gets, measured with Chrome 145 on API 37:
  * - The `ACTION_VIEW` URL carries the label and a single-use code, never the token. Whoever handles the
  *   intent (the default browser, or the browser the user picks, see [startBrowserIntent]) can redeem the
  *   code once, within [BrowserHandoff.LIFETIME_MILLIS], and so obtain the token.

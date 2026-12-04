@@ -2,7 +2,7 @@ name: 🏷️ Draft Release
 
 # Pushing a vX.Y.Z or vX.Y.Z-rc.N tag creates a draft GitHub release with generated notes.
 # Maintainers write the notes and publish; nothing here publishes on its own.
-# The Android APKs (plan §6.1-§6.3): decide re-attaches the previous release's APKs or builds new ones, the
+# The Android APKs: decide re-attaches the previous release's APKs or builds new ones, the
 # shared Android smoke must pass, a new build is signed in the android-signing environment (the only job that
 # receives the signing secrets), and the draft gets the APKs before android-update.json, which goes up only once
 # every APK it lists is attached with its size and SHA-256.
@@ -80,7 +80,7 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Plan §6.1: re-attach the previous same-channel release's APKs when inputsHash matches it, otherwise build
+      # Re-attach the previous same-channel release's APKs when inputsHash matches it, otherwise build
       # with a versionCode above every earlier release's. While android/runtime.lock leaves the Node binaries
       # unpinned nothing can be built: skip the APKs when no earlier release has android-update.json, and fail
       # before anything is drafted otherwise.
@@ -275,7 +275,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Plan §7.1: the smoke tests an x86_64 test build of this commit and must pass before anything is signed or
+  # The smoke tests an x86_64 test build of this commit and must pass before anything is signed or
   # re-attached. It reports `skipped` only while the Node binaries are unpinned, which never signs anything.
   android-smoke:
     needs: decide
@@ -286,7 +286,7 @@ jobs:
     with:
       default-ref: ${{ needs.decide.outputs.default-ref }}
 
-  # Plan §6.3. The only job in the android-signing environment and the only one that receives the signing secrets.
+  # The only job in the android-signing environment and the only one that receives the signing secrets.
   android-sign:
     name: Sign the Android APKs
     needs:
@@ -393,7 +393,7 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  # Plan §6.1: unchanged inputs re-attach the previous release's signed APKs and android-update.json byte for
+  # Unchanged inputs re-attach the previous release's signed APKs and android-update.json byte for
   # byte. The manifest keeps its releaseTag, so the earlier release must keep its APK assets.
   android-reattach:
     name: Re-attach the previous Android APKs
@@ -636,7 +636,7 @@ jobs:
           if [ -d scripts/bootstrap ]; then
             find scripts/bootstrap -maxdepth 1 -type f \( -name '*.sh' -o -name '*.ps1' -o -name '*.cmd' \) -exec cp {} "$out/" \;
           fi
-          # The Android APKs and android-update.json, and the sources archive of new binaries (plan §5.3), so
+          # The Android APKs and android-update.json, and the sources archive of new binaries, so
           # SHA256SUMS and the attestation cover them too.
           shopt -s nullglob
           for file in "$RUNNER_TEMP/android-release"/* "$RUNNER_TEMP/android-sources"/*; do

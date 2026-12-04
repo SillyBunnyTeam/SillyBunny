@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launch and server screens (plan §2.4, §4.4, §4.5). -->
+    <!-- Launch and server screens. -->
     <string name="app_loading">Getting ready</string>
     <string name="app_runtime_error">Couldn\'t prepare the bundled runtime.</string>
     <string name="app_runtime_retry">Try again</string>

@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 const repoRoot = path.resolve(process.cwd(), '..');
 const readRepoFile = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8');
 
-describe('Android debug build tooling (APK-8)', () => {
+describe('Android debug build tooling', () => {
     test('android-debug-apk.yml is manual-only, SHA-pinned, least-privilege, and never touches signing secrets', () => {
         const source = readRepoFile('.github', 'workflows', 'android-debug-apk.yml');
         const workflow = parse(source);
@@ -53,7 +53,7 @@ describe('Android debug build tooling (APK-8)', () => {
         expect(dockerfile).toContain('sha256sum -c -');
     });
 
-    test('fetch-prebuilt.sh documents and enforces the p45b staging order and ABI allowlist', () => {
+    test('fetch-prebuilt.sh documents and enforces the staging order and ABI allowlist', () => {
         const script = readRepoFile('android', 'runtime', 'fetch-prebuilt.sh');
 
         expect(script).toContain('set -euo pipefail');

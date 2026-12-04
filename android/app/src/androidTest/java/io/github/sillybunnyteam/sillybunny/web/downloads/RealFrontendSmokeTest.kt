@@ -146,11 +146,11 @@ class RealFrontendSmokeTest {
             HostWeb.eval(
                 view,
                 "document.querySelectorAll('.popup-button-close, .popup-button-cancel').forEach((b) => b.click());" +
-                    " const b = document.createElement('button'); b.id = 'p56int-import'; b.textContent = 'import';" +
+                    " const b = document.createElement('button'); b.id = 'sb-int-import'; b.textContent = 'import';" +
                     " b.style.cssText = 'position:fixed;left:10%;top:40%;width:80%;height:120px;z-index:2147483647';" +
                     " b.onclick = () => \$('#character_import_button').trigger('click'); document.body.appendChild(b); 1",
             )
-            HostWeb.tap(view, "p56int-import")
+            HostWeb.tap(view, "sb-int-import")
             val listed = checkNotNull(HostWeb.device.wait(Until.findObject(By.text(name)), PICKER_MILLIS)) {
                 "$name not listed: ${RealPicker.screen()}"
             }
@@ -173,7 +173,7 @@ class RealFrontendSmokeTest {
             val page = HostWeb.text(view, "location.pathname").orEmpty()
             val bridge = HostWeb.text(view, "typeof sillybunnyTransfers + '/' + typeof globalThis[Symbol.for('sillybunny.transfers')]")
             check(bridge == "undefined/undefined") { "the provider's page has the bridge or the page script: $bridge" }
-            val callback = "${launched.fixture.webOrigin}/callback/openrouter?code=p56int-smoke"
+            val callback = "${launched.fixture.webOrigin}/callback/openrouter?code=sb-int-smoke"
             HostWeb.eval(view, "location.href = ${JSONObject.quote(callback)}; 1")
             HostWeb.waitFor("the app again", FRONTEND_MILLIS) { url().startsWith(launched.fixture.webOrigin) && frontendReady(view) }
             // The frontend's checkOpenRouterAuth saw source=openrouter and cleared the query; it logs its own outcome.

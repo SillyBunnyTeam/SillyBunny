@@ -46,7 +46,7 @@ import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 
 /**
- * The moved-aside folders (plan §4.6): each with its name, date and size. Deleting happens only on the
+ * The moved-aside folders: each with its name, date and size. Deleting happens only on the
  * separate screen for one folder, after a confirmation naming it; nothing is ever deleted automatically.
  */
 @Composable

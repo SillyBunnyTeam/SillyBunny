@@ -225,7 +225,7 @@ fun deleteTree(path: Path) {
 }
 
 /**
- * Hosts [content] in the debug `ComponentActivity` from `ui-test-manifest`, the way task 5.5's activity will, and
+ * Hosts [content] in the debug `ComponentActivity` from `ui-test-manifest`, the way `MainActivity` does, and
  * tracks whether it is started, which is the visibility Repair checks before `runSetup` and before starting the
  * server. Every new activity instance gets the content again.
  */

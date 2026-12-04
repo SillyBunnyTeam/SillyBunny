@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Cookie and redirect rules for app-owned downloads (plan §3.3, §4.5). */
+/** Cookie and redirect rules for app-owned downloads. */
 class DownloadPolicyTest {
     private val app = WebOrigin("http", "127.0.0.1", 41234)
     private val policy = DownloadPolicy(app)

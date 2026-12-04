@@ -472,7 +472,7 @@ prepare_package_install() {
         fi
     else
         if is_android_app; then
-            # SillyBunny: Pure Bun on Android (APK-10b) enforces .npmrc-equivalent supply-chain guards
+            # SillyBunny: Pure Bun on Android enforces .npmrc-equivalent supply-chain guards
             # (no lifecycle scripts, 7-day release age) and copyfile backend for Android storage.
             install_args=(install --frozen-lockfile --ignore-scripts --minimum-release-age=604800 --backend=copyfile --no-progress --no-summary)
         else

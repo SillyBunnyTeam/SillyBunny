@@ -46,7 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Open-source licenses (plan §5.3): every component of `THIRD_PARTY_NOTICES.json` with its name, version
+ * Open-source licenses: every component of `THIRD_PARTY_NOTICES.json` with its name, version
  * and license, each expandable to its notice text, plus the full `THIRD_PARTY_NOTICES` text. A missing,
  * malformed or unknown-schema pair shows an empty state, as in debug builds without runtime inputs.
  */

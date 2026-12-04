@@ -122,7 +122,7 @@ internal class LineTail(private val capacity: Int) {
 
 /**
  * Splits a process's merged output into lines. Every occurrence of [secret] is replaced before lines are
- * split, also across read boundaries (adapted from S2.5's `StreamCapture`), so no line holds the launch
+ * split, also across read boundaries, so no line holds the launch
  * token, not even one cut by a read boundary or by the end of the output. Only a trailing partial match
  * of [secret] waits for the next read, so a complete line is never held back. `\n`, `\r\n` and a lone
  * `\r` end a line; longer lines are cut at [maxLineBytes].

@@ -1,5 +1,5 @@
 /**
- * The Android smoke entry point (plan §7.1, tasks 6.2-6.4). CI (`.github/workflows/android-smoke.yml`) and a
+ * The Android smoke entry point. CI (`.github/workflows/android-smoke.yml`) and a
  * developer run the same commands. Each command prints one JSON line on stdout; progress goes to stderr.
  *
  *   guard       [--runtime-lock FILE] [--github-output FILE] [--step-summary FILE]
@@ -19,7 +19,7 @@
  *               [--default-ref staging|release] [--idle-wait-minutes 10] [--out DIR] [--scratch DIR]
  *               [--source DIR] [--ref REV] [--package ID] [--summary FILE] [--open-settings-tag T]
  *               [--failed-restart-tag T] [--failed-share-tag T]
- *               Starts p61's fixtures in a new or empty --scratch folder (default: a new temporary one), maps
+ *               Starts the fixtures in a new or empty --scratch folder (default: a new temporary one), maps
  *               them into the guest with adb reverse, runs the steps, checks the seeded data/ and the crash log
  *               after every step, collects logs and removes every port rule it added.
  *   steps       The step table.
@@ -340,7 +340,7 @@ async function uiReady(adb, dismissed) {
     return { ok: Object.values(checks).every(Boolean), ...checks };
 }
 
-/** DNS has servers and resolves a public name (S2.1 §6: lookups fail for 30-60 s after boot on API 37). */
+/** DNS has servers and resolves a public name (lookups fail for 30-60 s after boot on API 37). */
 async function dnsReady(adb, host) {
     const connectivity = await adb.shellText(['dumpsys', 'connectivity'], { check: false, timeoutMs: 30_000 });
     const dns = parseDnsAddresses(connectivity);

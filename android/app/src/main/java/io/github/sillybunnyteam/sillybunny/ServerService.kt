@@ -12,7 +12,7 @@ import io.github.sillybunnyteam.sillybunny.server.ServerNotifications
 import io.github.sillybunnyteam.sillybunny.server.ServiceMode
 
 /**
- * The foreground service that keeps the server's process group, or one setup job, alive (task 5.4).
+ * The foreground service that keeps the server's process group, or one setup job, alive.
  *
  * All state lives in [ServerManager]; this class only promotes, leaves the foreground and forwards start
  * commands. It is not exported: only this app's explicit intents, including its own notification's

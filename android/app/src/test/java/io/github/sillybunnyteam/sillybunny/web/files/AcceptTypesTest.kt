@@ -3,7 +3,7 @@ package io.github.sillybunnyteam.sillybunny.web.files
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** `<input accept>` to SAF MIME filter mapping (plan §4.5). */
+/** `<input accept>` to SAF MIME filter mapping. */
 class AcceptTypesTest {
     private val any = MimeFilter("*/*", emptyList())
 

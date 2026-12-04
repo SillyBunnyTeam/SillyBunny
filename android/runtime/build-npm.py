@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""npm for the APK: deps/npm of the verified Node source tarball as one deterministic ZIP (plan §2.1, §5.1).
+"""npm for the APK: deps/npm of the verified Node source tarball as one deterministic ZIP.
 
     build-npm.py [--output DIR] [--cache DIR] [--offline] [--provenance npm-provenance.json]
 
@@ -10,7 +10,7 @@ format android/app/runtime-packaging.gradle.kts verifies:
 The ZIP holds file entries only, sorted by path segments, DEFLATE level 9, 1980-01-01 timestamps, Unix modes
 0644/0755 and only paths the app accepts: plain segments of [A-Za-z0-9._@+~-], never `.`, `..`, absolute,
 duplicate or link entries. The same inputs give the same bytes with the same Python and zlib.
---provenance checks the version, file count and content size against S2.5's npm-provenance.json.
+--provenance checks the version, file count and content size against an npm-provenance.json.
 --output is replaced as a whole, so it must be absent, empty or a previous npm-out holding only npm.zip and
 npm.json; anything else there, the working directory or one of its ancestors is refused (unsafe-output).
 Standard library only; the tarball comes from sources.py's pinned cache.
@@ -122,7 +122,7 @@ def check_metadata(entries, version):
 
 
 def ordered(entries):
-    # Path-segment order, the order S2.5's payload used.
+    # Path-segment order.
     return sorted(entries, key=lambda path: path.split('/'))
 
 
@@ -159,7 +159,7 @@ def check_zip(data, entries):
 
 
 def check_provenance(provenance, summary):
-    """S2.5 cross-check: same npm version, file count and content size as its verified payload."""
+    """Cross-check: same npm version, file count and content size as its verified payload."""
     try:
         expected = {'version': provenance['version'], 'files': provenance['archive']['fileCount'],
                     'contentBytes': provenance['archive']['uncompressedFileBytes']}

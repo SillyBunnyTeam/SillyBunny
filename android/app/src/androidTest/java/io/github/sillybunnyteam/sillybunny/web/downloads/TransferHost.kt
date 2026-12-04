@@ -425,7 +425,7 @@ internal class TransferHost(
     override fun onActivityDestroyed(activity: Activity) = Unit
 
     companion object {
-        const val TAG = "p56b"
+        const val TAG = "sbTransfers"
 
         fun noticeName(id: Int): String = when (id) {
             R.string.web_transfer_saved -> "saved"
@@ -518,7 +518,7 @@ internal object HostWeb {
     fun note(message: String) {
         val redacted = WebAddress.redact(message)
         Log.i(TransferHost.TAG, redacted)
-        println("p56b: $redacted")
+        println("sbTransfers: $redacted")
     }
 }
 
@@ -588,7 +588,7 @@ internal object Media {
     private val created = CopyOnWriteArrayList<Uri>()
     private val serial = AtomicInteger()
 
-    fun create(name: String, mime: String, bytes: ByteArray? = null, folder: String = Environment.DIRECTORY_DOWNLOADS + "/p56b"): Uri {
+    fun create(name: String, mime: String, bytes: ByteArray? = null, folder: String = Environment.DIRECTORY_DOWNLOADS + "/sb-transfer"): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -602,7 +602,7 @@ internal object Media {
 
     /** A fresh empty document to answer a `CREATE_DOCUMENT` launch with, as a picker creates one. */
     fun destination(tag: String): Uri =
-        create("p56b-$tag-${serial.incrementAndGet()}-${SystemClock.uptimeMillis()}.bin", "application/octet-stream", ByteArray(0))
+        create("sb-transfer-$tag-${serial.incrementAndGet()}-${SystemClock.uptimeMillis()}.bin", "application/octet-stream", ByteArray(0))
 
     fun read(uri: Uri): ByteArray? = try {
         context.contentResolver.openInputStream(uri)?.use { input ->

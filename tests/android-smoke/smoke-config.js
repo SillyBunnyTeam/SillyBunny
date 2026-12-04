@@ -1,5 +1,5 @@
 /**
- * Constants and pure helpers of the Android smoke (plan §7.1). This module needs nothing beyond Node itself,
+ * Constants and pure helpers of the Android smoke. This module needs nothing beyond Node itself,
  * so CI can run `run-smoke.js guard`, `gradle-args` and `apk-check` before the tests package is installed.
  */
 import fs from 'node:fs';

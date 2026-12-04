@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Node for one Android ABI as libnode.so (plan §2.1, §5.2, task 4.2) with S2.1's recipe (S2.1 §3, §4, §6).
+# Builds Node for one Android ABI as libnode.so.
 #
 #   android/runtime/build-node.sh <abi> [output-dir]
 #
@@ -13,7 +13,7 @@
 # SHA-1 and SHA-256 checked), or NODE_NDK_DIR when its source.properties revision equals the pin.
 #
 # Environment:
-#   NODE_BUILD_JOBS=4          make jobs (S2.1 peaked at 6.5 GiB with 6)
+#   NODE_BUILD_JOBS=4          make jobs (a build peaked at 6.5 GiB with 6)
 #   NODE_BUILD_DIR=DIR         unpacked NDK and source tree (default android/runtime/cache/node-build)
 #   NODE_CACHE_DIR=DIR         download cache shared with sources.py (default android/runtime/cache/sources)
 #   NODE_NDK_DIR=DIR           an unpacked NDK to use instead of the pinned zip
@@ -46,7 +46,7 @@ fail() {
 
 (( $# >= 1 && $# <= 2 )) || fail usage
 abi=$1
-# S2.1 §4: android-configure architecture, V8 CPU name and NDK target triple per ABI.
+# The android-configure architecture, V8 CPU name and NDK target triple per ABI.
 case "$abi" in
     arm64-v8a) arch=arm64 cpu=arm64 triple=aarch64-linux-android ;;
     x86_64) arch=x86_64 cpu=x64 triple=x86_64-linux-android ;;
@@ -127,7 +127,7 @@ for name in "${NODE_PATCHES[@]}"; do
 done
 
 step=configure
-# S2.1 §4: API-level NDK drivers, explicit 16 KB pages and a static C++ runtime for every ABI.
+# API-level NDK drivers, explicit 16 KB pages and a static C++ runtime for every ABI.
 export PATH="$toolchain:$PATH"
 export CC="$toolchain/$triple$NODE_API-clang"
 export CXX="$toolchain/$triple$NODE_API-clang++"
@@ -143,7 +143,7 @@ export CARGO=/dev/null/cargo RUSTC=/dev/null/rustc
 cd -- "$source"
 rm -f config.gypi config.mk config.status icu_config.gypi
 ./android-configure "$ndk" "$NODE_API" "$arch" 2>&1 | tee "$work/configure.log"
-# The wrapper ignores configure's exit status: require its success marker, fresh outputs and S2.1's assertions.
+# The wrapper ignores configure's exit status: require its success marker, fresh outputs and the configuration checks.
 grep -q 'INFO: configure completed successfully' "$work/configure.log" || fail configure-failed
 [[ -f config.gypi && -f out/Makefile ]] || fail configure-output
 python3 -B "$here/fetch-node.py" --check-config "$abi=$source" --ndk "$ndk" > "$work/config.json"

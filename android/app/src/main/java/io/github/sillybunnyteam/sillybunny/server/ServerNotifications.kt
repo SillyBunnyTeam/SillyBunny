@@ -16,7 +16,7 @@ import io.github.sillybunnyteam.sillybunny.ServerService
 internal enum class ServiceMode { SERVER, SETUP }
 
 /**
- * The foreground service's own channel and ongoing notification (plan §4.4). Every PendingIntent is
+ * The foreground service's own channel and ongoing notification. Every PendingIntent is
  * immutable and carries no extras, so nothing about the session reaches SystemUI.
  */
 internal object ServerNotifications {

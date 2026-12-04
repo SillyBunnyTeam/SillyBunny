@@ -4,7 +4,7 @@ package io.github.sillybunnyteam.sillybunny.web.files
 internal data class MimeFilter(val type: String, val extraMimeTypes: List<String>)
 
 /**
- * Maps `<input accept>` tokens to a SAF MIME filter (plan §4.5).
+ * Maps `<input accept>` tokens to a SAF MIME filter.
  *
  * Only a list made entirely of MIME types filters the picker. A file extension (`.json`), the
  * literal `*.json`, `application/octet-stream`, a wildcard or a malformed token allows every file

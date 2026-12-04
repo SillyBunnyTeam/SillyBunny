@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pins published Node builds in android/runtime.lock (plan §5.2, task 4.2).
+"""Pins published Node builds in android/runtime.lock.
 
     update-node-digests.py --plan
         Checks the Node entry against the patch directory and prints the build plan:

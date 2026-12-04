@@ -26,7 +26,7 @@ import io.github.sillybunnyteam.sillybunny.web.WebDownloads
 import io.github.sillybunnyteam.sillybunny.web.files.retained
 
 /**
- * The app's downloads and page exports for a WebView shown in this composition (plan §4.5). Pass it
+ * The app's downloads and page exports for a WebView shown in this composition. Pass it
  * to the WebView screen, which calls [WebDownloads.attach] before the first load, offers navigations
  * to [WebDownloads.handleNavigation] and calls [WebDownloads.detach] before destroying the WebView.
  * Everything is saved to a document the user creates with `ACTION_CREATE_DOCUMENT`. [address] must be

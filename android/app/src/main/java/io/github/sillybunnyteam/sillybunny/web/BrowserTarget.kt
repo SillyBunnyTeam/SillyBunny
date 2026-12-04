@@ -3,7 +3,7 @@ package io.github.sillybunnyteam.sillybunny.web
 import android.content.ComponentName
 
 /**
- * Who may receive a browser handoff URL (plan §3.3). The URL names a `*.localhost` origin and carries a
+ * Who may receive a browser handoff URL. The URL names a `*.localhost` origin and carries a
  * single-use code, so an app that only declares a `*.localhost` filter must never be offered it. A real
  * browser also handles a generic `https` link, so only apps in both lists count.
  */

@@ -5,7 +5,7 @@ import android.os.CancellationSignal
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
-/** What the first-run, WebView, Settings and Repair layers see of the server (plan §4.4). */
+/** What the first-run, WebView, Settings and Repair layers see of the server. */
 sealed interface ServerState {
     /** Not running. [userStopped] is true after an explicit Stop, so nothing restarts it on its own. */
     data class Stopped(val userStopped: Boolean) : ServerState
@@ -25,7 +25,7 @@ sealed interface ServerState {
     data class Failed(val lastLines: List<String>, val canRestart: Boolean) : ServerState
 }
 
-/** A long Bash job that must survive backgrounding: the first-run install or Repair (plan §4.3, §4.7). */
+/** A long Bash job that must survive backgrounding: the first-run install or Repair. */
 class SetupJob(val script: File, val args: List<String>, val workingDir: File)
 
 /** Progress of the one setup job the foreground service may run while the server is stopped. */
@@ -47,7 +47,7 @@ sealed interface SetupState {
     ) : SetupState
 }
 
-/** The single process-wide owner of the server process group (task 5.4). */
+/** The single process-wide owner of the server process group. */
 interface ServerHost {
     val state: StateFlow<ServerState>
 
@@ -85,7 +85,7 @@ interface ServerHost {
     fun logFiles(): List<File>
 }
 
-/** Runs one bundled-Bash script (`install.sh`, Repair) with the §2.5 environment in its own process group. */
+/** Runs one bundled-Bash script (`install.sh`, Repair) with the [ProcessEnvironment] environment in its own process group. */
 interface ScriptRunner {
     /**
      * Runs `bash --noprofile --norc <script> <args>` in [workingDir], streaming merged stdout/stderr

@@ -23,7 +23,7 @@ import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.web.WebFileChooser
 
 /**
- * The app's SAF file chooser for a WebView shown in this composition (plan §4.5). Pass it to the
+ * The app's SAF file chooser for a WebView shown in this composition. Pass it to the
  * WebView screen, whose `onShowFileChooser` calls [WebFileChooser.show].
  *
  * - Open and multiple-open use `ACTION_OPEN_DOCUMENT` with `CATEGORY_OPENABLE`, a MIME filter from

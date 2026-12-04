@@ -18,7 +18,7 @@ import java.util.zip.Inflater
 
 /** How [NpmArchive.extractTo] makes the extracted files safe to publish before the layout swap. */
 enum class NpmSyncMode {
-    /** fsync every file as soon as it is written, then every new directory (the S2.5 baseline). */
+    /** fsync every file as soon as it is written, then every new directory. */
     EACH_FILE,
 
     /** Write every file first, then fsync all new files and directories from a small thread pool. */
@@ -32,7 +32,7 @@ enum class NpmSyncMode {
 }
 
 /**
- * The bundled npm ZIP (plan §2.2 `lib/node_modules/npm/`), parsed from its central directory with the
+ * The bundled npm ZIP (`lib/node_modules/npm/`), parsed from its central directory with the
  * rules the build applies: plain relative paths only, no duplicates, no links or special files, stored or
  * deflated entries only, no ZIP64 and bounded totals. Extraction checks every entry's size and CRC-32.
  */

@@ -4,7 +4,7 @@ import io.github.sillybunnyteam.sillybunny.firstrun.CheckoutStatus
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 
-/** The screen under any overlay (plan §2.4). */
+/** The screen under any overlay. */
 internal sealed interface AppRoute {
     /** Laying out the runtime, looking for an unfinished Repair or reading the checkout. */
     data object Loading : AppRoute
@@ -57,7 +57,7 @@ internal data class LaunchInputs(
 
 internal object LaunchDecision {
     /**
-     * Plan §2.4 as one function: nothing runs before the layout is ready, an open or running Repair comes
+     * The startup decision as one function: nothing runs before the layout is ready, an open or running Repair comes
      * first, then the first-run flow while no finished checkout exists and the server is idle, else the server.
      */
     fun route(inputs: LaunchInputs): AppRoute = with(inputs) {

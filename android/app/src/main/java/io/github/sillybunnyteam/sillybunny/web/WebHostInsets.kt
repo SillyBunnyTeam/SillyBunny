@@ -9,7 +9,7 @@ import androidx.core.view.WindowInsetsCompat
 import kotlin.math.roundToInt
 
 /**
- * Native IME keyboard inset observation for [WebScreen] (APK-4 Option A).
+ * Native IME keyboard inset observation for [WebScreen].
  *
  * On Android 11+ (API 30+), keeps the WebView surface at a constant size
  * (`systemBars ∪ displayCutout`) while SillyBunny is active so Blink never relayouts the DOM per

@@ -18,7 +18,7 @@ fun interface NoticesSource {
     fun open(name: String): InputStream?
 }
 
-/** The notices track p523 packages into the APK's assets (plan §5.3); debug builds may have none. */
+/** The notices that the build packages into the APK's assets; debug builds may have none. */
 class AssetNoticesSource(private val assets: AssetManager) : NoticesSource {
     override fun open(name: String): InputStream? = try {
         assets.open(name)

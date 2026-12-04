@@ -1,7 +1,7 @@
 /**
  * A small adb client for the Android smoke, plus the parsers for what the device prints. The parsers are
  * pure and covered by Jest; the client only spawns `adb -s <serial> ...` with deadlines and abort signals.
- * Port rules (plan §7.1, P6.1): fixtures reach the guest through `adb reverse`, the host reaches the app's
+ * Port rules: fixtures reach the guest through `adb reverse`, the host reaches the app's
  * server and the WebView through `adb forward`, and port 4444 is never forwarded or reversed.
  */
 import { spawn } from 'node:child_process';

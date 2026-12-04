@@ -11,7 +11,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Moves a checkout aside instead of deleting it (plan §4.3 step 6, §4.7 step 2), and finds the folders
+ * Moves a checkout aside instead of deleting it, and finds the folders
  * that leaves behind. First run and Repair both use it, so their folders share one naming scheme.
  */
 object BrokenCheckouts {
