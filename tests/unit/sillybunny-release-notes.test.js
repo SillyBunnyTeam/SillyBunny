@@ -235,6 +235,14 @@ describe('parseReleaseNotes refusals', () => {
         ['- a\n  -   child', 'nested list marker with three spaces'],
         ['[x](https://example.com/a\\b)', 'backslash in a link address'],
         ['[x](https://example.com/a\\)', 'backslash before the closing parenthesis'],
+        ['- - x', 'list item that starts with a list marker'],
+        ['- a\n  - - x', 'nested list item that starts with a list marker'],
+        ['- ### x', 'list item that starts with a heading'],
+        ['- # x', 'list item that starts with a level 1 heading'],
+        ['- > x', 'list item that starts with a block quote'],
+        ['- 1. x', 'list item that starts with a numbered list'],
+        ['- * x', 'list item that starts with a * marker'],
+        ['- ```', 'list item that starts with a code fence'],
     ])('refuses %j (%s)', markdown => {
         expect(errorOf(markdown)).toBeInstanceOf(ReleaseNotesError);
     });
@@ -246,6 +254,7 @@ describe('parseReleaseNotes refusals', () => {
         ['### Foo ###', /closing/i],
         ['-   parent', /one space/i],
         ['[x](https://example.com/a\\b)', /backslash/i],
+        ['- - x', /nested list or a heading/i],
     ])('explains the refusal of %j', (markdown, message) => {
         expect(errorOf(markdown).message).toMatch(message);
     });
@@ -261,6 +270,12 @@ describe('parseReleaseNotes refusals', () => {
         expect(parseReleaseNotes('### Fixes for PR #1018')[0].inlines).toEqual([text('Fixes for PR #1018')]);
         expect(parseReleaseNotes('### Foo \\#')[0].inlines).toEqual([text('Foo #')]);
         expect(parseReleaseNotes('- one space')[0].items).toHaveLength(1);
+    });
+
+    test('allows list item text that only looks like a marker without its space, or escapes it', () => {
+        expect(parseReleaseNotes('- #1018 is fixed')[0].items[0].inlines).toEqual([text('#1018 is fixed')]);
+        expect(parseReleaseNotes('- -x flag')[0].items[0].inlines).toEqual([text('-x flag')]);
+        expect(parseReleaseNotes('- \\- x')[0].items[0].inlines).toEqual([text('- x')]);
     });
 
     test('is an Error subclass with a numeric line', () => {

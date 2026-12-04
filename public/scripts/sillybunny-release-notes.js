@@ -285,6 +285,10 @@ export function parseReleaseNotes(markdown) {
             // CommonMark measures a nested item from the text after the marker, so extra spaces would turn
             // a nested item into a sibling on GitHub.
             if (bullet[1] !== ' ') fail('A list marker takes exactly one space after the -. Remove the extra spaces.', line);
+            // GitHub reads the text of a list item as blocks of its own, so a marker at its start nests a list,
+            // a heading or a quote inside the item, where the page shows plain text.
+            refuseUnsupportedBlock(bullet[2], line);
+            if (/^(?:-|#+)(?:\s|$)/.test(bullet[2])) fail('A list item cannot start with - or #, which GitHub reads as a nested list or a heading. Write \\- or \\# for the character.', line);
             const item = { inlines: parseInlines(bullet[2], () => line), children: [] };
             if (indent === '') {
                 flushParagraph();
