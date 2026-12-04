@@ -53,6 +53,16 @@ describe('the release notes page', () => {
         expect(host.querySelector('p').textContent).toBe('A bold and slanted word with code.');
     });
 
+    test('renders a new line inside a paragraph as a br, so a bold lead line stays above its text', () => {
+        const host = render('**Highlights: Chat Archives**\nChat Archives is a feature that is new.');
+
+        expect(host.children).toHaveLength(1);
+        const paragraph = host.querySelector('p');
+        expect([...paragraph.childNodes].map(node => node.nodeName)).toEqual(['STRONG', 'BR', '#text']);
+        expect(paragraph.querySelector('strong').textContent).toBe('Highlights: Chat Archives');
+        expect(paragraph.lastChild.textContent).toBe('Chat Archives is a feature that is new.');
+    });
+
     test('nests inline marks, such as code inside bold', () => {
         const host = render('**Use `npm ci` here**');
 

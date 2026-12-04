@@ -199,6 +199,7 @@ const INLINE_TAGS = { strong: 'strong', emphasis: 'em' };
 function renderInlines(inlines) {
     return inlines.map((inline) => {
         if (inline.type === 'text') return document.createTextNode(inline.text);
+        if (inline.type === 'break') return document.createElement('br');
         if (inline.type === 'code') {
             const code = document.createElement('code');
             code.textContent = inline.text;

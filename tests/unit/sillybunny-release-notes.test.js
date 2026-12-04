@@ -12,6 +12,7 @@ const strong = (...children) => ({ type: 'strong', children });
 const emphasis = (...children) => ({ type: 'emphasis', children });
 const code = value => ({ type: 'code', text: value });
 const link = (href, ...children) => ({ type: 'link', href, children });
+const lineBreak = { type: 'break' };
 
 /** @returns {ReleaseNotesError} */
 function errorOf(markdown) {
@@ -29,10 +30,22 @@ describe('parseReleaseNotes blocks', () => {
         expect(parseReleaseNotes('\n  \n\n')).toEqual([]);
     });
 
-    test('parses a paragraph, joining its lines with a single space', () => {
+    test('parses a paragraph, joining its lines with a line break as GitHub and Discord show it', () => {
         expect(parseReleaseNotes('First line\nsecond line   \nthird')).toEqual([
-            { type: 'paragraph', inlines: [text('First line second line third')] },
+            { type: 'paragraph', inlines: [text('First line'), lineBreak, text('second line'), lineBreak, text('third')] },
         ]);
+    });
+
+    test('keeps a bold lead line apart from the text under it (the v1.8.0 pattern)', () => {
+        expect(parseReleaseNotes('**Highlights: Chat Archives**\nChat Archives is a feature that is *new*.')).toEqual([
+            { type: 'paragraph', inlines: [strong(text('Highlights: Chat Archives')), lineBreak, text('Chat Archives is a feature that is '), emphasis(text('new')), text('.')] },
+        ]);
+    });
+
+    test('does not let an inline mark span a line break', () => {
+        expect(errorOf('**open\nclose**').line).toBe(1);
+        expect(errorOf('ok\n*open\nclose*').line).toBe(2);
+        expect(errorOf('ok\n[open\nclose](https://example.com)').line).toBe(2);
     });
 
     test('separates paragraphs at blank lines', () => {

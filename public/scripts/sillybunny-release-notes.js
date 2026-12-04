@@ -218,7 +218,8 @@ function refuseUnsupportedBlock(trimmed, line) {
 
 /**
  * @param {string} markdown
- * @returns {object[]} Blocks: `heading`, `paragraph` and `list`.
+ * @returns {object[]} Blocks: `heading`, `paragraph` and `list`. Each block holds inline nodes of the types `text`,
+ * `code`, `strong`, `emphasis`, `link` and `break`. A `break` is the new line between two lines of one paragraph.
  * @throws {ReleaseNotesError} For any text outside the subset.
  */
 export function parseReleaseNotes(markdown) {
@@ -228,20 +229,16 @@ export function parseReleaseNotes(markdown) {
     let list = null;
     let lastParent = null;
 
+    // GitHub release bodies and Discord both show a new line inside a paragraph as a line break, so each line is
+    // parsed alone: a mark cannot span two lines, and a `break` node stands between them.
     const flushParagraph = () => {
         if (paragraph.length === 0) return;
-        const starts = [];
-        let offset = 0;
+        const inlines = [];
         for (const entry of paragraph) {
-            starts.push(offset);
-            offset += entry.text.length + 1;
+            if (inlines.length > 0) inlines.push({ type: 'break' });
+            inlines.push(...parseInlines(entry.text, () => entry.line));
         }
-        const lineAt = position => {
-            let index = starts.length - 1;
-            while (index > 0 && starts[index] > position) index--;
-            return paragraph[index].line;
-        };
-        blocks.push({ type: 'paragraph', inlines: parseInlines(paragraph.map(entry => entry.text).join(' '), lineAt) });
+        blocks.push({ type: 'paragraph', inlines });
         paragraph = [];
     };
 
