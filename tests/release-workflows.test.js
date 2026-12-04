@@ -325,7 +325,7 @@ describe('release pipeline workflows', () => {
         });
     });
 
-    test('release-checks.yml adds the What\'s New check as a job that fails only a release/v* branch', () => {
+    test('release-checks.yml adds the What\'s New check as a job that checks release/v* and hotfix/* branches only', () => {
         const workflow = parse(readWorkflow('release-checks.yml'));
         const jobIds = Object.keys(workflow.jobs);
         expect(jobIds.indexOf('check-whats-new')).toBe(jobIds.indexOf('check-copy-placeholders') + 1);
@@ -348,10 +348,13 @@ describe('release pipeline workflows', () => {
         }
 
         const run = step.run;
-        const releaseArm = run.indexOf('release/v*)');
+        const checkedArm = 'release/v* | hotfix/*)';
+        const releaseArm = run.indexOf(checkedArm);
         const checkCall = run.indexOf('node scripts/release-notes.js check --release --base-ref FETCH_HEAD');
-        const otherArm = run.indexOf('*)', releaseArm + 'release/v*)'.length);
+        const otherArm = run.indexOf('*)', releaseArm + checkedArm.length);
         expect(releaseArm).toBeGreaterThan(-1);
+        // Rollbacks and actions/* PRs carry no new release notes, so they take the arm that exits 0.
+        expect(run).not.toMatch(/rollback|actions\//);
         expect(checkCall).toBeGreaterThan(releaseArm);
         expect(otherArm).toBeGreaterThan(checkCall);
         expect(run.match(/release-notes\.js/g)).toHaveLength(1);
@@ -385,8 +388,8 @@ describe('release pipeline workflows', () => {
             }
         }
 
-        test('fetches the base commit and runs the release check on a release/v* branch', () => {
-            const { result, calls } = runCheckStep('release/v2.0.0');
+        test.each(['release/v2.0.0', 'hotfix/x'])('fetches the base commit and runs the release check on %s', (headRef) => {
+            const { result, calls } = runCheckStep(headRef);
             expect(result.status).toBe(0);
             expect(calls).toEqual([
                 `git fetch --no-tags --depth=1 origin ${'b'.repeat(40)}`,
@@ -394,13 +397,13 @@ describe('release pipeline workflows', () => {
             ]);
         });
 
-        test('fails the job with the exit code of the release check', () => {
-            const { result, calls } = runCheckStep('release/v2.0.0', 1);
+        test.each(['release/v2.0.0', 'hotfix/x'])('fails the job on %s with the exit code of the release check', (headRef) => {
+            const { result, calls } = runCheckStep(headRef, 1);
             expect(result.status).toBe(1);
             expect(calls).toHaveLength(2);
         });
 
-        test.each(['hotfix/x', 'actions/x', 'rollback/v1.2.3', 'feature/release/v2.0.0', 'staging'])('reports success without a check on %s', (headRef) => {
+        test.each(['rollback/v1.2.3', 'actions/x', 'feature/release/v2.0.0', 'feature/hotfix/x', 'staging'])('reports success without a check on %s', (headRef) => {
             const { result, calls } = runCheckStep(headRef, 1);
             expect(result.status).toBe(0);
             expect(calls).toEqual([]);

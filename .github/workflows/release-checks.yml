@@ -127,7 +127,9 @@ jobs:
         with:
           node-version: 24
 
-      # This job is a required check, so it must report success for branches that carry no release notes.
+      # A release/v* branch writes the notes of its version, and a hotfix/* branch bumps the patch version and writes
+      # the notes of that one, so both are checked. The job is a required check on `release`, which also takes
+      # rollback/v* and actions/* PRs; those carry no new release notes, so they report success without a check.
       # Both values reach the shell through env so that a branch name cannot inject commands.
       - name: Check the release notes
         env:
@@ -136,11 +138,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$HEAD_REF" in
-            release/v*)
+            release/v* | hotfix/*)
               git fetch --no-tags --depth=1 origin "$BASE_SHA"
               node scripts/release-notes.js check --release --base-ref FETCH_HEAD
               ;;
             *)
-              echo "Branch $HEAD_REF is not a release/v* branch, so it has no release notes to check."
+              echo "Branch $HEAD_REF is not a release/v* or hotfix/* branch, so it has no release notes to check."
               ;;
           esac
