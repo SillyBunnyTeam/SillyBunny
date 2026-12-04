@@ -436,6 +436,9 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
             token: 'window-tools-data-maid-token',
         }]);
         await expect(category).toHaveCount(0);
+        await expect(manager.locator('.dataMaidPlaceholder')).toHaveText('No items found to clean up. Come back later!');
+        await expect(list).toBeHidden();
+        await expect(scan).toBeFocused();
         await captureWindowToolsSurface(page, viewport, 'data-maid-parent-restored');
         await manager.locator('.sb-dialog__close').click();
         await expect.poll(() => state.dataMaidFinalizes.length).toBe(1);

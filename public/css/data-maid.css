@@ -66,6 +66,8 @@
     text-align: start;
 }
 
+/* SillyBunny: the totals are a subtitle line of the category row. The count and size change as files are deleted, so they
+   take tabular figures, and the margin replaces the space that followed each icon. */
 .dataMaidCategoryInfo {
     font-variant-numeric: tabular-nums;
 }

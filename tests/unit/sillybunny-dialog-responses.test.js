@@ -108,7 +108,7 @@ describe('responses of SillyBunny-authored dialogs', () => {
         expect(showCalls[0].okButton.classList.contains('is-destructive')).toBe(true);
     });
 
-    test('Data Maid confirms both single and bulk delete with "Delete", keeps Cancel focused, and requires no removed header slot', async () => {
+    test('Data Maid confirms both single and bulk delete with "Delete" and keeps Cancel focused', async () => {
         jest.resetModules();
         const confirmCalls = [];
         const POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
