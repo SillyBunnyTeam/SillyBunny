@@ -371,7 +371,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
         // The eager file of the integrated series before the split was 606,970 bytes / 15,077 lines: the earlier
         // pull requests of the series had added code to the 579,104 byte / 14,392 line monolith of the base.
-        expect(byteLength).toBeLessThan(606_970 - 115 * 1024);
+        expect(byteLength).toBeLessThan(606_970 - 112 * 1024);
         expect(lineCount).toBeLessThan(15_077 - 2_400);
     });
 

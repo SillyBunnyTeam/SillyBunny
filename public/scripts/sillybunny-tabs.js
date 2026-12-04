@@ -819,6 +819,8 @@ const SB_STORAGE_KEYS = Object.freeze({
     mobileButtonScale: 'sb-mobile-button-scale',
     settingsDrawerAutoClose: 'sb-settings-drawer-auto-close',
     compactMode: 'sb-compact-mode',
+    // Pull to Reload: on unless the stored value is `false`.
+    pullToReload: 'sb-pull-to-reload',
     // Legacy single-key form of `desktopTopbarIconsOnly`; kept as a read-only seed so a bar
     // configured before the split keeps its look.
     topbarIconsOnly: 'sb-topbar-icons-only',
@@ -1585,6 +1587,7 @@ const sbState = {
     paperTextureEnabled: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.paperTextureEnabled), false),
     paperTextureOpacity: normalizePaperTextureOpacity(safeGetItem(SB_STORAGE_KEYS.paperTextureOpacity)),
     compactMode: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), false),
+    pullToReload: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.pullToReload), true),
     contentClamp: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), true),
     topbarIconsOnly: {
         desktop: readTopbarIconsOnlySetting(SB_STORAGE_KEYS.desktopTopbarIconsOnly),
@@ -2155,6 +2158,27 @@ function setCompactMode(enabled, { persist = true } = {}) {
 
     queueComposerControlPlacement();
     invalidateBottomChatBarFitCache();
+    updateThemePickerUi();
+}
+
+let pullToReloadRequested = false;
+
+// The gesture is its own module. A touch device loads it while the switch is on, so a desktop start makes no request for
+// it, and the module reads `data-sb-pull-to-reload` at each touch, so a change of the switch needs no call into it.
+function setPullToReload(enabled, { persist = true } = {}) {
+    sbState.pullToReload = Boolean(enabled);
+    document.documentElement.dataset.sbPullToReload = String(sbState.pullToReload);
+    if (persist) {
+        safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbState.pullToReload));
+    }
+    if (sbState.pullToReload && !pullToReloadRequested && avoidsAutoTextFocus()) {
+        pullToReloadRequested = true;
+        const load = () => import('./sillybunny-pull-to-reload.js').then(({ initPullToReload }) => initPullToReload()).catch(error => {
+            pullToReloadRequested = false;
+            console.warn('SillyBunny: Pull to Reload could not start.', error);
+        });
+        (window.requestIdleCallback?.bind(window) ?? (callback => window.setTimeout(callback, 1000)))(load, { timeout: 3000 });
+    }
     updateThemePickerUi();
 }
 
@@ -8119,6 +8143,18 @@ function createCompactModeRow() {
     });
 }
 
+// One switch for the one stored value, `sb-pull-to-reload`, in the Mobile group that the phone layout shows.
+function createPullToReloadRow() {
+    return createInterfaceSwitchRow({
+        id: 'sb-pull-to-reload-input',
+        label: t`Pull to Reload`,
+        subtitle: t`Enables pull from top to reload functionality on mobile devices.`,
+        field: 'pull-to-reload',
+        dataAttribute: 'data-sb-pull-to-reload-input',
+        onChange: checked => setPullToReload(checked),
+    });
+}
+
 // One switch for the one stored value: `sb-bottom-chat-bar-visible` is read and written by `setBottomChatBarVisible` on every
 // device. The id keeps its `desktop` segment because specs and the settings inventory name it.
 function createBottomChatBarRow() {
@@ -8428,7 +8464,7 @@ function injectThemePicker() {
         createCharactersPinRow(),
         createContentClampRow(),
     ]);
-    const mobileBody = createInterfaceGroupBody('sb-mobile-settings-outlet', [mobileButtonSliderGroup]);
+    const mobileBody = createInterfaceGroupBody('sb-mobile-settings-outlet', [mobileButtonSliderGroup, createPullToReloadRow()]);
     const bottomBarBody = createInterfaceGroupBody('sb-bottom-bar-settings', [
         bottomBarSliderGroup,
         createBottomChatBarRow(),
@@ -8520,6 +8556,10 @@ function updateThemePickerUi() {
         }
 
         input.checked = sbState.compactMode;
+    }
+
+    for (const input of document.querySelectorAll('[data-sb-pull-to-reload-input]')) {
+        input.checked = sbState.pullToReload;
     }
 
     for (const input of document.querySelectorAll('[data-sb-bottom-bar-visible-input]')) {
@@ -11184,6 +11224,7 @@ function initAll() {
     setPaperTextureEnabled(sbState.paperTextureEnabled, { persist: false });
     setPaperTextureOpacity(sbState.paperTextureOpacity, { persist: false });
     setCompactMode(sbState.compactMode, { persist: false });
+    setPullToReload(sbState.pullToReload, { persist: false });
     setContentClamp(sbState.contentClamp, { persist: false });
     setBottomBarScale(sbState.bottomBarScale, { persist: false });
     setDesktopButtonScale(sbState.desktopButtonScale, { persist: false });

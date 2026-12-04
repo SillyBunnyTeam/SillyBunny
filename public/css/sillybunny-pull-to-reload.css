@@ -1,0 +1,126 @@
+/* The Pull to Reload indicator (public/scripts/sillybunny-pull-to-reload.js). The script writes `transform` and `opacity`
+   on the disc and `transform` on the arc, once per frame while a finger pulls. Nothing else here changes during a pull. */
+
+/* The clip box starts at the bottom edge of the top bar, so the disc slides out from under the bar. It sits above the
+   Settings page and below every modal layer, and a pull never starts while a modal layer is open. */
+.sb-pull-indicator {
+    --sb-pull-disc-size: 40px;
+    --sb-pull-arc-size: 24px;
+    --sb-pull-turn: 1.2s;
+    position: fixed;
+    top: var(--sb-pull-top, 0px);
+    left: 0;
+    right: 0;
+    height: 120px;
+    z-index: calc(var(--sb-z-overlay, 2000) + 1);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: clip;
+    contain: layout paint;
+    pointer-events: none;
+}
+
+.sb-pull-indicator[data-state='idle'] {
+    visibility: hidden;
+    transition: visibility 0s linear var(--sb-duration-fast);
+}
+
+/* libadwaita's round floating surface: the popover layer with a 1px border and the control shadow. */
+.sb-pull-indicator__disc {
+    box-sizing: border-box;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--sb-pull-disc-size);
+    height: var(--sb-pull-disc-size);
+    margin-block-start: 6px;
+    border: 1px solid var(--sb-shell-border);
+    border-radius: var(--sb-radius-pill);
+    background-color: var(--sb-layer-popover);
+    box-shadow: var(--sb-shadow-control);
+    opacity: 0;
+    transform: translate3d(0, -48px, 0);
+}
+
+.sb-pull-indicator[data-state='idle'] .sb-pull-indicator__disc {
+    transition: transform var(--sb-duration-fast) var(--sb-ease-out-cubic), opacity var(--sb-duration-fast) linear;
+}
+
+/* The shared spinner's form: a track at 15% and an arc, with a stroke of one eighth of the size. The script turns the arc
+   with a 3D rotation and moves the disc with a 3D translation, which give each its own compositor layer without a
+   `will-change` declaration, because the CSS budget limits those. */
+.sb-pull-indicator__arc {
+    box-sizing: border-box;
+    width: var(--sb-pull-arc-size);
+    height: var(--sb-pull-arc-size);
+    border: calc(var(--sb-pull-arc-size) / 8) solid color-mix(in srgb, var(--sb-accent) 15%, transparent);
+    border-top-color: var(--sb-accent);
+    border-radius: var(--sb-radius-pill);
+}
+
+/* Past the threshold the ring closes and the disc takes the Accent tint, a state that does not depend on movement. */
+.sb-pull-indicator[data-state='ready'] .sb-pull-indicator__disc {
+    border-color: color-mix(in srgb, var(--sb-accent) 50%, var(--sb-shell-border));
+    background-color: color-mix(in srgb, var(--sb-accent) 16%, var(--sb-layer-popover));
+}
+
+.sb-pull-indicator[data-state='ready'] .sb-pull-indicator__arc {
+    border-color: var(--sb-accent);
+}
+
+.sb-pull-indicator[data-state='reloading'] .sb-pull-indicator__disc {
+    border-color: color-mix(in srgb, var(--sb-accent) 50%, var(--sb-shell-border));
+    background-color: color-mix(in srgb, var(--sb-accent) 16%, var(--sb-layer-popover));
+}
+
+.sb-pull-indicator[data-state='reloading'] .sb-pull-indicator__arc {
+    animation: sb-pull-indicator-turn var(--sb-pull-turn) linear infinite;
+}
+
+@keyframes sb-pull-indicator-turn {
+    from {
+        transform: rotate(0turn);
+    }
+
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+/* Reduced motion: the arc stays still, and the state change is the colour and the disc's tint. */
+@media (prefers-reduced-motion: reduce) {
+    .sb-pull-indicator[data-state='reloading'] .sb-pull-indicator__arc {
+        animation: none;
+    }
+
+    .sb-pull-indicator[data-state='idle'] .sb-pull-indicator__disc,
+    .sb-pull-indicator[data-state='idle'] {
+        transition: none;
+    }
+}
+
+body.reduced-motion .sb-pull-indicator[data-state='reloading'] .sb-pull-indicator__arc {
+    animation: none;
+}
+
+body.reduced-motion .sb-pull-indicator[data-state='idle'] .sb-pull-indicator__disc,
+body.reduced-motion .sb-pull-indicator[data-state='idle'] {
+    transition: none;
+}
+
+@media (forced-colors: active) {
+    .sb-pull-indicator__disc {
+        border-color: CanvasText;
+        background-color: Canvas;
+    }
+
+    .sb-pull-indicator__arc {
+        border-color: GrayText;
+        border-top-color: Highlight;
+    }
+
+    .sb-pull-indicator[data-state='ready'] .sb-pull-indicator__arc {
+        border-color: Highlight;
+    }
+}
