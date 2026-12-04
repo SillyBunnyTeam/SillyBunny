@@ -1,7 +1,9 @@
 package io.github.sillybunnyteam.sillybunny.web
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import androidx.test.core.app.ApplicationProvider
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import java.nio.ByteBuffer
@@ -12,12 +14,14 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowApplicationPackageManager
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
@@ -92,9 +96,11 @@ class BrowserHandoffTest {
     @Test
     fun openInBrowserStartsABrowsableViewIntentForTheHandoff() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        register(chrome, browserFilter())
         assertTrue(openInBrowser(app, LaunchSession(41_234, token), address))
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(chrome.packageName, intent.`package`)
         assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertEquals("/__sillybunny/handoff", intent.data!!.path)
@@ -105,6 +111,7 @@ class BrowserHandoffTest {
     @Test
     fun openInBrowserDefaultsToThisInstallsAddress() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        register(chrome, browserFilter())
         assertTrue(openInBrowser(app, LaunchSession(41_234, token)))
         val uri = shadowOf(app).nextStartedActivity.data!!
         assertEquals("${WebAddress.forInstall(app).host}:41234", uri.authority)
@@ -115,6 +122,58 @@ class BrowserHandoffTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(app).checkActivities(true)
         assertFalse(openInBrowser(app, LaunchSession(41_234, token)))
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun anAppThatOnlyClaimsTheLocalhostHostDoesNotReceiveTheHandoff() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        register(shady, localhostFilter())
+        assertFalse(openInBrowser(app, LaunchSession(41_234, token), address))
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        register(chrome, browserFilter())
+        assertTrue(openInBrowser(app, LaunchSession(41_234, token), address))
+        assertEquals(chrome.packageName, shadowOf(app).nextStartedActivity.`package`)
+    }
+
+    @Test
+    fun theDefaultBrowserIsTargetedEvenWhenAnotherAppClaimsTheHost() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        register(chrome, browserFilter())
+        register(firefox, browserFilter())
+        register(shady, localhostFilter())
+        (shadowOf(app.packageManager) as ShadowApplicationPackageManager).addPreferredActivity(browserFilter(), 0, null, firefox)
+
+        assertTrue(openInBrowser(app, LaunchSession(41_234, token), address))
+
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(firefox.packageName, intent.`package`)
+    }
+
+    private val chrome = ComponentName("com.android.chrome", "com.google.android.apps.chrome.Main")
+    private val firefox = ComponentName("org.mozilla.firefox", "org.mozilla.gecko.BrowserApp")
+    private val shady = ComponentName("com.example.shady", "com.example.shady.LocalhostLink")
+
+    private fun register(component: ComponentName, filter: IntentFilter) {
+        val packages = shadowOf(ApplicationProvider.getApplicationContext<Application>().packageManager)
+        packages.addActivityIfNotPresent(component)
+        packages.addIntentFilterForActivity(component, filter)
+    }
+
+    private fun browserFilter() = IntentFilter(Intent.ACTION_VIEW).apply {
+        addCategory(Intent.CATEGORY_DEFAULT)
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        addDataScheme("http")
+        addDataScheme("https")
+    }
+
+    private fun localhostFilter() = IntentFilter(Intent.ACTION_VIEW).apply {
+        addCategory(Intent.CATEGORY_DEFAULT)
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        addDataScheme("http")
+        addDataAuthority("*.localhost", null)
     }
 
     private companion object {

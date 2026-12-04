@@ -403,13 +403,13 @@ class AppUpdaterTest {
             },
         )[AppUpdater::class.java]
 
-    private fun repository(server: UpdateTestServer) = UpdateRepository(
+    private fun repository(server: UpdateTestServer, defaultRef: String = "release") = UpdateRepository(
         context,
         manifestUrl = server.url("/latest/android-update.json"),
         releasesApiUrl = server.url("/releases"),
         http = UpdateHttpClient(allowDebugLoopback = true),
         supportedAbis = listOf(CoreTestFixtures.ABI),
-        defaultRef = "release",
+        defaultRef = defaultRef,
         installedVersionCode = { 1 },
         installedSigner = { CoreTestFixtures.signer },
         archiveVerifier = { _, _, _ -> true },
@@ -460,6 +460,36 @@ class AppUpdaterTest {
                 await { deferred.lastResult != null }
                 assertEquals(UpdatePhase.AVAILABLE, deferred.state.phase)
                 assertNotNull(deferred.state.candidate)
+            }
+        }
+    }
+
+    @Test
+    fun aRateLimitedAutomaticCheckChangesNothingAndAManualOneReportsIt() {
+        UpdateTestServer().use { server ->
+            server.handle("/releases") { exchange ->
+                exchange.responseHeaders.set("x-ratelimit-remaining", "0")
+                exchange.sendResponseHeaders(403, -1)
+            }
+            withActivity { activity ->
+                val deferred = updaterFor(activity, repository(server, defaultRef = "staging"))
+                deferred.enabled = true
+                deferred.onLaunch()
+                await { deferred.state.initialized }
+                val before = deferred.state
+
+                shadowOf(Looper.getMainLooper()).idleFor(AppUpdater.AUTO_CHECK_DELAY_MILLIS, TimeUnit.MILLISECONDS)
+                deferred.awaitWorkerForTest()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(server.requests.contains("/releases"))
+                assertEquals(before, deferred.state)
+                assertNull(deferred.lastResult)
+
+                deferred.checkNow()
+                await { deferred.lastResult != null }
+                assertEquals(UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED), deferred.lastResult)
+                assertEquals(UpdatePhase.ERROR, deferred.state.phase)
+                assertTrue(deferred.state.visible)
             }
         }
     }

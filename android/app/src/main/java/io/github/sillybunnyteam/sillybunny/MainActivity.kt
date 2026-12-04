@@ -1,6 +1,5 @@
 package io.github.sillybunnyteam.sillybunny
 
-import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
@@ -30,6 +29,7 @@ import io.github.sillybunnyteam.sillybunny.settings.LeftoverFolderCounter
 import io.github.sillybunnyteam.sillybunny.settings.SettingsDependencies
 import io.github.sillybunnyteam.sillybunny.update.AppUpdater
 import io.github.sillybunnyteam.sillybunny.update.UpdateActivityHook
+import io.github.sillybunnyteam.sillybunny.web.MemoryPressure
 import io.github.sillybunnyteam.sillybunny.web.ShareIntentHandler
 import io.github.sillybunnyteam.sillybunny.web.WebShell
 import io.github.sillybunnyteam.sillybunny.web.openInBrowser
@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         WebShell.onTrimMemory(this, level)
-        if (::components.isInitialized && shouldTrimServerMemory(level)) {
+        if (::components.isInitialized && MemoryPressure.shouldTrimServer(level)) {
             (components.server as? ServerManager)?.requestTrimMemory()
         }
     }
@@ -179,13 +179,5 @@ class MainActivity : ComponentActivity() {
 
     private fun openSessionInBrowser(session: LaunchSession) {
         if (!openInBrowser(this, session)) Toast.makeText(this, R.string.web_no_browser, Toast.LENGTH_SHORT).show()
-    }
-
-    internal companion object {
-        @Suppress("DEPRECATION") // Older TRIM_MEMORY_* levels are still delivered on API 29-33.
-        internal fun shouldTrimServerMemory(level: Int): Boolean =
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
     }
 }

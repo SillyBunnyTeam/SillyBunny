@@ -36,7 +36,12 @@ internal class RuntimeLayoutInstaller(
 
     fun ensure(): RuntimeLayoutResult = ensureWithManifest().result
 
-    fun ensureWithManifest(): EnsureOutcome {
+    /**
+     * With [fresh], a layout that still matches the APK is rebuilt anyway. `installed-runtime.json` sits in
+     * the same writable tree as the files it vouches for, so a matching record does not prove that the
+     * git templates, the CA bundle or npm are still the APK's own.
+     */
+    fun ensureWithManifest(fresh: Boolean = false): EnsureOutcome {
         val started = System.nanoTime()
         return try {
             createDataDirectories()
@@ -51,7 +56,11 @@ internal class RuntimeLayoutInstaller(
             val current = currentGeneration()
             val installed = current?.let(::readInstalled)
             removeLeftovers(keep = current)
-            val reasons = installed?.refreshReasons(fingerprint) ?: setOf(RefreshReason.MISSING)
+            val reasons = when {
+                installed == null -> setOf(RefreshReason.MISSING)
+                fresh -> installed.refreshReasons(fingerprint) + RefreshReason.FRESH_REQUESTED
+                else -> installed.refreshReasons(fingerprint)
+            }
             val ready = if (installed != null && reasons.isEmpty()) {
                 RuntimeLayoutResult.Ready(paths, installed, reasons, elapsedMillis(started))
             } else {

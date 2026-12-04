@@ -448,7 +448,7 @@ private fun UpdatePhase.label(): Int = when (this) {
 }
 
 private fun UpdateCheckFailure.label(): Int = when (this) {
-    UpdateCheckFailure.NETWORK -> R.string.settings_update_result_network
+    UpdateCheckFailure.NETWORK, UpdateCheckFailure.RATE_LIMITED -> R.string.settings_update_result_network
     UpdateCheckFailure.INVALID_MANIFEST -> R.string.settings_update_result_invalid_manifest
     UpdateCheckFailure.SIGNER_MISMATCH -> R.string.settings_update_result_signer_mismatch
     UpdateCheckFailure.INVALID_PACKAGE -> R.string.settings_update_result_invalid_package

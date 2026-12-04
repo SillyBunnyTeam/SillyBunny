@@ -26,6 +26,9 @@ enum class RefreshReason {
 
     /** `runtime-manifest.json` differs: the bundled payload changed. */
     MANIFEST,
+
+    /** The caller asked for a rebuild from the APK's assets, whatever the record says. */
+    FRESH_REQUESTED,
 }
 
 /**

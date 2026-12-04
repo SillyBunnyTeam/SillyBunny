@@ -12,6 +12,16 @@
          Welcome item and the Settings row ask for it, and only when tapped. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Android 11+ filters what an app sees of other packages. The browser handoff asks which apps handle a
+         generic https link, so that it starts only a browser. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -14,6 +14,9 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 
+/** The server refused the request because of a rate limit, so trying again later can work. */
+internal class UpdateRateLimitedException : IOException()
+
 class UpdateHttpClient internal constructor(
     private val allowDebugLoopback: Boolean,
     private val connectTimeoutMillis: Int,
@@ -156,7 +159,9 @@ class UpdateHttpClient internal constructor(
                     current = next
                     continue
                 }
-                if (status != HttpURLConnection.HTTP_OK) throw IOException()
+                if (status != HttpURLConnection.HTTP_OK) {
+                    throw if (isRateLimited(status, connection)) UpdateRateLimitedException() else IOException()
+                }
                 val encoding = connection.getHeaderField("Content-Encoding")
                 if (encoding != null && !encoding.equals("identity", ignoreCase = true)) throw IOException()
                 return read(connection)
@@ -182,6 +187,17 @@ class UpdateHttpClient internal constructor(
             !(allowDebugLoopback && uri.scheme == "http" && uri.host == "127.0.0.1")
         ) throw IOException()
         return uri.toURL()
+    }
+
+    /**
+     * GitHub answers an exhausted limit with 403 and `x-ratelimit-remaining: 0`, or with 403 or 429 and
+     * `retry-after` for its secondary limits. A 403 without those headers is a real refusal.
+     */
+    private fun isRateLimited(status: Int, connection: HttpURLConnection): Boolean = when (status) {
+        429 -> true
+        403 -> connection.getHeaderField("x-ratelimit-remaining")?.trim() == "0" ||
+            connection.getHeaderField("retry-after") != null
+        else -> false
     }
 
     private fun contentLength(connection: HttpURLConnection): Long? {

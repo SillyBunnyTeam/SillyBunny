@@ -45,13 +45,16 @@ object RuntimeLayout {
         val manifest: RuntimeManifest,
     )
 
-    fun ensure(context: Context): RuntimeLayoutResult = ensureInternal(context, verifyInstallScript = false)
+    fun ensure(context: Context): RuntimeLayoutResult = ensureInternal(context, verifyInstallScript = false, fresh = false)
 
     /**
-     * Ensures the runtime layout and verifies `install.sh` permissions and SHA-256 against the APK's manifest.
-     * Called lazily before FirstRun / Repair run `install.sh` so normal server cold starts skip re-hashing it.
+     * Rebuilds the layout from the APK's assets even when the recorded fingerprint matches, then verifies
+     * `install.sh` permissions and SHA-256 against the manifest. First run and Repair call this right before
+     * their setup script, so a git template, certificate or npm file that code in the app's own storage
+     * changed earlier cannot run in the script's fresh clone. A normal launch keeps [ensure], which reuses
+     * a matching layout and skips hashing `install.sh`.
      */
-    fun ensureInstallScript(context: Context): RuntimeLayoutResult = ensureInternal(context, verifyInstallScript = true)
+    fun ensureFresh(context: Context): RuntimeLayoutResult = ensureInternal(context, verifyInstallScript = true, fresh = true)
 
     /** Drops the process-wide memoized layout (called on repair/reset or tests). */
     fun invalidateCache() {
@@ -60,17 +63,18 @@ object RuntimeLayout {
         }
     }
 
-    private fun ensureInternal(context: Context, verifyInstallScript: Boolean): RuntimeLayoutResult {
+    private fun ensureInternal(context: Context, verifyInstallScript: Boolean, fresh: Boolean): RuntimeLayoutResult {
         check(Looper.myLooper() != Looper.getMainLooper())
         if (!BuildConfig.HAS_RUNTIME) return RuntimeLayoutResult.Unavailable
         val app = context.applicationContext
-        return ensureWithSource(RuntimePaths(app), AndroidRuntimeSource(app), verifyInstallScript)
+        return ensureWithSource(RuntimePaths(app), AndroidRuntimeSource(app), verifyInstallScript, fresh)
     }
 
     internal fun ensureWithSource(
         paths: RuntimePaths,
         source: RuntimeSource,
         verifyInstallScript: Boolean = false,
+        fresh: Boolean = false,
     ): RuntimeLayoutResult {
         val started = System.nanoTime()
         val key = CacheKey(
@@ -80,7 +84,7 @@ object RuntimeLayout {
             filesDir = paths.filesDir.path,
             cacheDir = paths.cacheDir.path,
         )
-        if (!verifyInstallScript) {
+        if (!verifyInstallScript && !fresh) {
             val fastHit = cached
             if (fastHit != null && isCacheValid(fastHit, key, paths)) {
                 return fastHit.result.copy(
@@ -92,7 +96,7 @@ object RuntimeLayout {
         }
         return synchronized(lock) {
             val hit = cached
-            if (hit != null && isCacheValid(hit, key, paths)) {
+            if (!fresh && hit != null && isCacheValid(hit, key, paths)) {
                 if (!verifyInstallScript) {
                     return@synchronized hit.result.copy(
                         paths = paths,
@@ -107,7 +111,7 @@ object RuntimeLayout {
                 cached = null
                 return@synchronized verified
             }
-            val outcome = RuntimeLayoutInstaller(paths, source, npmSyncMode).ensureWithManifest()
+            val outcome = RuntimeLayoutInstaller(paths, source, npmSyncMode).ensureWithManifest(fresh)
             when (val result = outcome.result) {
                 is RuntimeLayoutResult.Ready -> {
                     val manifest = outcome.manifest

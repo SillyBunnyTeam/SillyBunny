@@ -648,6 +648,7 @@ class WebShellTest {
         shell.bind(session, address, chooser, downloads)
         assertTrue(shell.openInBrowser(context))
         val handoff = platform.opened.last()
+        assertEquals(handoff, platform.handoffs.single())
         assertEquals("$origin/__sillybunny/handoff", "${handoff.scheme}://${handoff.authority}${handoff.path}")
         assertFalse(handoff.toString().contains(token))
         shell.dismissVersionWarning()

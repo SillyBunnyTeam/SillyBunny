@@ -332,14 +332,7 @@ class MainActivityTest {
 
     @Test
     @Suppress("DEPRECATION")
-    fun trimMemoryThresholdCoversUiHiddenRunningLowAndBackgroundWithoutOverTrimmingModerate() {
-        assertFalse(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
-        assertTrue(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
-        assertTrue(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
-        assertTrue(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
-        assertTrue(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
-        assertTrue(MainActivity.shouldTrimServerMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
-
+    fun onTrimMemoryForwardsCleanlyToAnActiveActivity() {
         showWeb()
         // Calling onTrimMemory on an active MainActivity forwards cleanly without crashing or replacing the WebView.
         checkNotNull(scenario).onActivity {

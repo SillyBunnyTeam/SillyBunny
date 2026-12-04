@@ -58,6 +58,7 @@ class ProcessEnvironmentTest {
             "GIT_EXEC_PATH" to "$runtime/libexec/git-core",
             "GIT_TEMPLATE_DIR" to "$runtime/share/git-core/templates",
             "GIT_CONFIG_NOSYSTEM" to "1",
+            "GIT_CONFIG_GLOBAL" to "/dev/null",
             "GIT_ATTR_NOSYSTEM" to "1",
             "GIT_SSL_CAINFO" to certificates,
             "SSL_CERT_FILE" to certificates,
@@ -101,6 +102,17 @@ class ProcessEnvironmentTest {
     }
 
     @Test
+    fun noUserLevelGitConfigFromWritableStorageIsReadAndAnInheritedPathIsReplaced() {
+        val setup = ProcessEnvironment.build(paths, frameworkRoots + hostile, 4021, autoUpdate = true, launchToken = null)
+        val server = ProcessEnvironment.build(paths, frameworkRoots + hostile, 4021, autoUpdate = true, launchToken = token)
+
+        for (environment in listOf(setup, server)) {
+            assertEquals("/dev/null", environment["GIT_CONFIG_GLOBAL"])
+            assertEquals("1", environment["GIT_CONFIG_NOSYSTEM"])
+        }
+    }
+
+    @Test
     fun autoUpdateOffIsAnExplicitZeroBecauseStartShDefaultsToOn() {
         val on = ProcessEnvironment.build(paths, emptyMap(), 1, autoUpdate = true, launchToken = null)
         val off = ProcessEnvironment.build(paths, emptyMap(), 1, autoUpdate = false, launchToken = null)
@@ -115,7 +127,7 @@ class ProcessEnvironmentTest {
         val environment = ProcessEnvironment.build(paths, frameworkRoots + hostile, 4021, autoUpdate = false, launchToken = token)
 
         for (key in ProcessEnvironment.NEVER_INHERITED) assertFalse(key, environment.containsKey(key))
-        for (key in listOf("BUN_INSTALL", "SILLYBUNNY_USE_BUN", "SILLYBUNNY_BUN_SMOL", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL")) {
+        for (key in listOf("BUN_INSTALL", "SILLYBUNNY_USE_BUN", "SILLYBUNNY_BUN_SMOL", "NODE_OPTIONS")) {
             assertFalse(key, environment.containsKey(key))
         }
         // Exactly the bundled bin directory and /system/bin: no inherited entry, so no bun executable.

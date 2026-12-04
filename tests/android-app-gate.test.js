@@ -427,6 +427,7 @@ describe('Android app git environment', () => {
                 'GIT_EXEC_PATH',
                 'GIT_TEMPLATE_DIR',
                 'GIT_CONFIG_NOSYSTEM',
+                'GIT_CONFIG_GLOBAL',
                 'GIT_ATTR_NOSYSTEM',
                 'GIT_SSL_CAINFO',
                 'GIT_AUTHOR_NAME',

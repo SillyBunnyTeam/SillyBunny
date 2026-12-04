@@ -37,7 +37,7 @@ class InstalledRuntimeTest {
         )
         assertEquals(setOf(RefreshReason.MANIFEST), installed.refreshReasons(fingerprint.copy(manifestSha256 = "3".repeat(64))))
         assertEquals(
-            RefreshReason.entries.toSet() - RefreshReason.MISSING,
+            RefreshReason.entries.toSet() - RefreshReason.MISSING - RefreshReason.FRESH_REQUESTED,
             installed.refreshReasons(ApkFingerprint(1, 2, "/other", "4".repeat(64))),
         )
     }

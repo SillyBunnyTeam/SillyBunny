@@ -72,7 +72,8 @@ internal data class ServerDependencies(
     val nativeLog: NativeLog = LogcatNativeLog(),
     val crashDir: File = File(logsDir.parentFile ?: logsDir, CrashRecords.DIRECTORY),
     val nodeMaxOldSpaceSizeMb: () -> Int? = { null },
-    val ensureInstallScript: () -> Unit = {},
+    /** The paths a setup script runs with; production rebuilds the runtime layout first (see [RuntimeLayout.ensureFresh]). */
+    val setupPaths: () -> RuntimePaths = paths,
     val trimMemory: (Int, String) -> Boolean = ServerManager::sendTrimMemoryRequest,
     val useBun: () -> Boolean = { false },
 ) {
@@ -105,9 +106,10 @@ internal data class ServerDependencies(
                 lastExitUserRequested = { ExitHistory.lastExitUserRequested(app) },
                 crashDir = CrashRecords.directory(app),
                 nodeMaxOldSpaceSizeMb = { maxOldSpaceSizeMb },
-                ensureInstallScript = {
-                    if (RuntimeLayout.ensureInstallScript(app) !is RuntimeLayoutResult.Ready) {
-                        throw LaunchUnavailableException("install-script")
+                setupPaths = {
+                    when (val layout = RuntimeLayout.ensureFresh(app)) {
+                        is RuntimeLayoutResult.Ready -> layout.paths
+                        else -> throw LaunchUnavailableException("runtime-layout")
                     }
                 },
             )
@@ -239,8 +241,7 @@ class ServerManager internal constructor(
         TrackingLauncher(dependencies.launcher, liveScripts),
         dependencies.scriptStop,
     ) {
-        val paths = dependencies.paths()
-        dependencies.ensureInstallScript()
+        val paths = dependencies.setupPaths()
         prepareDirectories(paths)
         removeStaleGitLock(paths, ::setupMarker)
         ScriptLaunch(

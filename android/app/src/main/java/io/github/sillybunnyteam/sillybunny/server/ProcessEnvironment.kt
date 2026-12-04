@@ -71,6 +71,10 @@ internal class ProcessEnvironment(
             environment["GIT_EXEC_PATH"] = paths.gitExecPath.absolutePath
             environment["GIT_TEMPLATE_DIR"] = paths.gitTemplateDir.absolutePath
             environment["GIT_CONFIG_NOSYSTEM"] = "1"
+            // HOME is writable by everything that runs in the app. A user-level config there (core.fsmonitor,
+            // core.hooksPath, url.<x>.insteadOf) would run or redirect git, also inside the fresh clone of a
+            // setup script. The app sets its git identity through GIT_* variables, so it needs no such file.
+            environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
             environment["GIT_ATTR_NOSYSTEM"] = "1"
             environment["GIT_SSL_CAINFO"] = certificates
             environment["SSL_CERT_FILE"] = certificates

@@ -49,6 +49,28 @@ class UpdateHttpClientTest {
     }
 
     @Test
+    fun onlyAnExhaustedLimitOrATooManyRequestsAnswerIsRateLimited() {
+        fun answer(path: String, status: Int, vararg headers: Pair<String, String>) = server.handle(path) { exchange ->
+            headers.forEach { (name, value) -> exchange.responseHeaders.set(name, value) }
+            exchange.sendResponseHeaders(status, -1)
+        }
+        answer("/exhausted", 403, "X-RateLimit-Remaining" to "0")
+        answer("/retry", 403, "Retry-After" to "30")
+        answer("/too-many", 429)
+        answer("/left", 403, "X-RateLimit-Remaining" to "12")
+        answer("/forbidden", 403)
+        answer("/missing", 404, "X-RateLimit-Remaining" to "0")
+
+        for (path in listOf("/exhausted", "/retry", "/too-many")) {
+            assertThrows(path, UpdateRateLimitedException::class.java) { client.fetchJson(server.url(path)) }
+        }
+        for (path in listOf("/left", "/forbidden", "/missing")) {
+            val failure = assertThrows(path, IOException::class.java) { client.fetchJson(server.url(path)) }
+            assertFalse(path, failure is UpdateRateLimitedException)
+        }
+    }
+
+    @Test
     fun releasePolicyRejectsAllHttpAndDebugAllowsOnlyExactLoopback() {
         val release = UpdateHttpClient(allowDebugLoopback = false)
         server.json("/data", "{}")

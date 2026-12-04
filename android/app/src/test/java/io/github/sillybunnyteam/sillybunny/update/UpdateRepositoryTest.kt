@@ -330,6 +330,30 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun aRateLimitedReleaseListIsReportedAsRateLimitedAndAPlainRefusalAsNetwork() {
+        server.handle("/releases") { exchange ->
+            exchange.responseHeaders.set("x-ratelimit-remaining", "0")
+            exchange.sendResponseHeaders(403, -1)
+        }
+        assertFailure(UpdateCheckFailure.RATE_LIMITED, repository(defaultRef = "staging").check())
+
+        server.handle("/releases") { exchange -> exchange.sendResponseHeaders(403, -1) }
+        assertFailure(UpdateCheckFailure.NETWORK, repository(defaultRef = "staging").check())
+
+        server.handle("/releases") { exchange -> exchange.sendResponseHeaders(429, -1) }
+        assertFailure(UpdateCheckFailure.RATE_LIMITED, repository(defaultRef = "staging").check())
+    }
+
+    @Test
+    fun aRateLimitedStableManifestIsReportedAsRateLimited() {
+        server.handle("/latest/android-update.json") { exchange ->
+            exchange.responseHeaders.set("Retry-After", "60")
+            exchange.sendResponseHeaders(403, -1)
+        }
+        assertFailure(UpdateCheckFailure.RATE_LIMITED, repository().check())
+    }
+
+    @Test
     fun prereleaseNetworkFailureAboveTheInstalledVersionIsNotReportedAsUpToDate() {
         val releases = JSONArray()
         addRelease(releases, "/rc3", null)

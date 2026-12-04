@@ -182,6 +182,74 @@ class RuntimeLayoutInstallerTest {
     }
 
     @Test
+    fun aFreshRebuildReplacesAMatchingLayout() {
+        ready(payload.installer().ensure())
+        val first = Files.readSymbolicLink(runtime).toString()
+
+        val result = ready(payload.installer().ensureWithManifest(fresh = true).result)
+
+        assertEquals(setOf(RefreshReason.FRESH_REQUESTED), result.refreshReasons)
+        val second = Files.readSymbolicLink(runtime).toString()
+        assertNotEquals(first, second)
+        // The old generation is removed only after the new one is live.
+        assertEquals(listOf(second), generations())
+        assertTrue(ready(payload.installer().ensure()).refreshReasons.isEmpty())
+        assertEquals(second, Files.readSymbolicLink(runtime).toString())
+    }
+
+    @Test
+    fun filesPlantedInTheOldGenerationDoNotReachAFreshOne() {
+        ready(payload.installer().ensure())
+        val paths = payload.paths
+        val hook = File(paths.gitTemplateDir, "hooks/post-checkout").apply {
+            parentFile!!.mkdirs()
+            writeText("#!/bin/sh\necho planted\n")
+        }
+        paths.caBundle.writeText("planted certificate\n")
+        File(paths.gitTemplateDir, "config").writeText("[core]\n\thooksPath = /sdcard/hooks\n")
+        paths.npmCli.writeText("planted npm\n")
+        File(paths.npmPackageDir, "lib/extra.js").writeText("planted\n")
+        assertTrue(hook.isFile)
+
+        ready(payload.installer().ensureWithManifest(fresh = true).result)
+
+        assertFalse(File(paths.gitTemplateDir, "hooks/post-checkout").exists())
+        assertFalse(File(paths.gitTemplateDir, "config").exists())
+        assertFalse(File(paths.npmPackageDir, "lib/extra.js").exists())
+        assertEquals("-----BEGIN CERTIFICATE-----\n", paths.caBundle.readText())
+        assertEquals("require('../lib/cli.js')(process)\n", paths.npmCli.readText())
+        assertEquals("#!/bin/sh\n", File(paths.gitTemplateDir, "hooks/pre-commit.sample").readText())
+    }
+
+    @Test
+    fun aFreshRebuildKeepsTheOldLayoutUntilTheNewOneIsLive() {
+        ready(payload.installer().ensure())
+        val first = Files.readSymbolicLink(runtime).toString()
+        RuntimeLayoutInstaller.Step.entries.forEach { step ->
+            assertThrows(step.name, Interrupted::class.java) {
+                payload.installer { if (it == step) throw Interrupted() }.ensureWithManifest(fresh = true)
+            }
+            assertEquals(first, Files.readSymbolicLink(runtime).toString())
+            assertTrue(File(payload.filesDir, "$first/installed-runtime.json").isFile)
+        }
+
+        val result = ready(payload.installer().ensureWithManifest(fresh = true).result)
+        val published = Files.readSymbolicLink(runtime).toString()
+        assertEquals(setOf(RefreshReason.FRESH_REQUESTED), result.refreshReasons)
+        assertNotEquals(first, published)
+        assertEquals(listOf(published), generations())
+        assertEquals(0, payload.filesDir.list()!!.count { it.startsWith("runtime.link-") })
+    }
+
+    @Test
+    fun aFreshRebuildCombinesWithOtherReasons() {
+        ready(payload.installer().ensure())
+        payload.versionCode++
+        val result = ready(payload.installer().ensureWithManifest(fresh = true).result)
+        assertEquals(setOf(RefreshReason.VERSION_CODE, RefreshReason.FRESH_REQUESTED), result.refreshReasons)
+    }
+
+    @Test
     fun failedSwapKeepsThePreviousLayout() {
         ready(payload.installer().ensure())
         val first = Files.readSymbolicLink(runtime).toString()

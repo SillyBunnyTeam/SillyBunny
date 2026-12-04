@@ -168,7 +168,11 @@ class WebShellPrewarmTest {
         assertEquals(1, view.resumes)
         assertEquals(0, view.pauseTimersCalls)
 
+        // Leaving the app is not pressure: the next foreground keeps its decoded images and assets.
         WebShell.onTrimMemory(owner, ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals(emptyList<Boolean>(), view.clearCacheIncludeDisk)
+
+        WebShell.onTrimMemory(owner, ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertEquals(listOf(false), view.clearCacheIncludeDisk)
     }
 

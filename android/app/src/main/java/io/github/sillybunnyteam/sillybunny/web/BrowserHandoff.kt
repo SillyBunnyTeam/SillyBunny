@@ -4,8 +4,11 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.net.toUri
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import java.nio.ByteBuffer
@@ -63,8 +66,8 @@ object BrowserHandoff {
  *
  * What the browser gets, measured with Chrome 145 on API 37 (integration track p56int):
  * - The `ACTION_VIEW` URL carries the label and a single-use code, never the token. Whoever handles the
- *   intent (the default browser, or the app the user picks) can redeem the code once, within
- *   [BrowserHandoff.LIFETIME_MILLIS], and so obtain the token.
+ *   intent (the default browser, or the browser the user picks, see [startBrowserIntent]) can redeem the
+ *   code once, within [BrowserHandoff.LIFETIME_MILLIS], and so obtain the token.
  * - The server answers the code with a page that moves to `/` itself and sets the launch token as the
  *   host-only session cookie `sillybunny_launch` for `<label>.localhost`. The browser sends it to that host
  *   on every port, and to no other host: not to `127.0.0.1`, `localhost` or other `*.localhost` names. A
@@ -73,11 +76,46 @@ object BrowserHandoff {
  *   server run. The app's navigation controls do not reach the browser.
  */
 fun openInBrowser(context: Context, session: LaunchSession, address: WebAddress = WebAddress.forInstall(context)): Boolean =
-    startViewIntent(context, BrowserHandoff.uri(session, address))
+    startBrowserIntent(context, BrowserHandoff.uri(session, address))
 
 /** Starts `ACTION_VIEW` for [uri] as a browsable link; false when nothing can handle it. */
-internal fun startViewIntent(context: Context, uri: Uri): Boolean {
-    val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+internal fun startViewIntent(context: Context, uri: Uri): Boolean = startActivityQuietly(context, viewIntent(uri))
+
+/**
+ * Starts `ACTION_VIEW` for the handoff [uri] in a browser only, never in an app that merely declares a
+ * filter for its `*.localhost` host. On Android 10 and 11 such an app can appear in the system resolver, and
+ * the user's pick would give it the single-use code. A browser is an app that also handles a neutral `https`
+ * link; the user's default browser gets the intent directly. False when no browser can take it.
+ */
+internal fun startBrowserIntent(context: Context, uri: Uri): Boolean {
+    val packages = context.packageManager
+    val neutral = viewIntent(NEUTRAL_WEB_URI.toUri())
+    val intent = viewIntent(uri)
+    val target = BrowserTarget.choose(
+        defaultHandler = packages.defaultHandler(neutral),
+        webHandlers = packages.handlers(neutral),
+        uriHandlers = packages.handlers(intent),
+    )
+    return when (target) {
+        BrowserTarget.None -> false
+        is BrowserTarget.Browser -> startActivityQuietly(context, intent.setPackage(target.packageName))
+        is BrowserTarget.AnyBrowser -> {
+            val chosen = if (target.excluded.isEmpty()) {
+                intent
+            } else {
+                Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, target.excluded.toTypedArray())
+            }
+            startActivityQuietly(context, chosen)
+        }
+    }
+}
+
+/** Never sent anywhere: it only asks the system which apps handle web links. */
+private const val NEUTRAL_WEB_URI = "https://example.com/"
+
+private fun viewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+
+private fun startActivityQuietly(context: Context, intent: Intent): Boolean {
     val activity = context.findActivity()
     if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return try {
@@ -88,6 +126,26 @@ internal fun startViewIntent(context: Context, uri: Uri): Boolean {
     } catch (_: SecurityException) {
         false
     }
+}
+
+private fun PackageManager.defaultHandler(intent: Intent): ComponentName? {
+    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    return resolved?.activityInfo?.let { ComponentName(it.packageName, it.name) }
+}
+
+private fun PackageManager.handlers(intent: Intent): List<ComponentName> {
+    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    return resolved.mapNotNull { info -> info.activityInfo?.let { ComponentName(it.packageName, it.name) } }
 }
 
 internal fun Context.findActivity(): Activity? {

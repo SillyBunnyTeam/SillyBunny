@@ -38,6 +38,9 @@ internal interface WebShellPlatform {
 
     /** Opens [uri] in another app; false when nothing handled it. */
     fun openExternal(context: Context, uri: Uri): Boolean
+
+    /** Opens the handoff [uri], which carries a single-use code, in a browser only; false when none could. */
+    fun openHandoff(context: Context, uri: Uri): Boolean = openExternal(context, uri)
 }
 
 internal object AndroidWebShellPlatform : WebShellPlatform {
@@ -103,6 +106,8 @@ internal object AndroidWebShellPlatform : WebShellPlatform {
     override fun currentWebViewPackage(context: Context): PackageInfo? = WebViewVersion.currentPackage(context)
 
     override fun openExternal(context: Context, uri: Uri): Boolean = startViewIntent(context, uri)
+
+    override fun openHandoff(context: Context, uri: Uri): Boolean = startBrowserIntent(context, uri)
 }
 
 /** An empty 403 that stands in for a request the shell must not send. */

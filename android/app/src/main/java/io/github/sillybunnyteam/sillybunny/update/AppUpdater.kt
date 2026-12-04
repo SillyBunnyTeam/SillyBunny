@@ -308,6 +308,10 @@ class AppUpdater internal constructor(
             val result = repository.check()
             post {
                 busy = false
+                // Nothing to report: the limit lifts by itself, and the next foreground checks again.
+                if (automatic && !manualCheckRequested && result == UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED)) {
+                    return@post
+                }
                 val candidate = (result as? UpdateCheckResult.Available)?.candidate
                 val keepPreviousPresentation = retainedPhase != null && !manualCheckRequested
                 val phase = when {

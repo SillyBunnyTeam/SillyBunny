@@ -34,6 +34,7 @@ internal class FakeWebShellPlatform(private val log: EventLog) : WebShellPlatfor
     val views = mutableListOf<RecordingWebView>()
     val cookies = mutableListOf<CookieCall>()
     val opened = mutableListOf<Uri>()
+    val handoffs = mutableListOf<Uri>()
     var configureCalls = 0
     var blockRequest: ((Uri) -> Boolean)? = null
     var packageInfo: PackageInfo? = null
@@ -60,6 +61,11 @@ internal class FakeWebShellPlatform(private val log: EventLog) : WebShellPlatfor
         log += "open $uri"
         opened += uri
         return true
+    }
+
+    override fun openHandoff(context: Context, uri: Uri): Boolean {
+        handoffs += uri
+        return openExternal(context, uri)
     }
 }
 

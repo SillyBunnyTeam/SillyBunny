@@ -239,7 +239,7 @@ internal class WebShell(
     /** Drops in-memory decoded resource caches under pressure without evicting disk storage or active pages. */
     @MainThread
     fun onTrimMemory(level: Int) {
-        if (shouldTrimActiveCaches(level)) {
+        if (MemoryPressure.shouldClearWebCache(level)) {
             webView?.clearCache(false)
         }
     }
@@ -323,7 +323,7 @@ internal class WebShell(
     fun openInBrowser(context: Context): Boolean {
         val current = session ?: return false
         val web = address ?: return false
-        return platform.openExternal(context, BrowserHandoff.uri(current, web))
+        return platform.openHandoff(context, BrowserHandoff.uri(current, web))
     }
 
     /** Opens the store page of the current WebView provider; false when none could be opened. */
@@ -899,10 +899,6 @@ internal class WebShell(
         @Suppress("DEPRECATION")
         private fun shouldDiscardPrewarmed(level: Int): Boolean =
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-
-        @Suppress("DEPRECATION")
-        private fun shouldTrimActiveCaches(level: Int): Boolean =
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
 
         @SuppressLint("SetJavaScriptEnabled") // The frontend is a JavaScript app; only its exact origin loads.
         private fun configureSettings(view: WebView, appContext: Context) {

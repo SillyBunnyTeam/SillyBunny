@@ -16,7 +16,15 @@ import java.security.MessageDigest
 
 data class UpdateCandidate(val manifest: UpdateManifest, val downloadUrl: String)
 
-enum class UpdateCheckFailure { NETWORK, INVALID_MANIFEST, SIGNER_MISMATCH, INVALID_PACKAGE }
+enum class UpdateCheckFailure {
+    NETWORK,
+
+    /** The release list is rate limited; the automatic check stays quiet and the next one tries again. */
+    RATE_LIMITED,
+    INVALID_MANIFEST,
+    SIGNER_MISMATCH,
+    INVALID_PACKAGE,
+}
 
 sealed interface UpdateCheckResult {
     data class Available(val candidate: UpdateCandidate) : UpdateCheckResult
@@ -96,6 +104,8 @@ class UpdateRepository(
         var firstRedirect: String? = null
         val json = try {
             http.fetchJson(manifestUrl, onRedirect = { target -> if (firstRedirect == null) firstRedirect = target })
+        } catch (_: UpdateRateLimitedException) {
+            return failed(UpdateCheckFailure.RATE_LIMITED)
         } catch (_: Exception) {
             return failed(UpdateCheckFailure.NETWORK)
         }
@@ -112,6 +122,8 @@ class UpdateRepository(
     private fun checkReleases(version: Long, signer: ByteArray): UpdateCheckResult {
         val json = try {
             http.fetchJson(releasesApiUrl)
+        } catch (_: UpdateRateLimitedException) {
+            return failed(UpdateCheckFailure.RATE_LIMITED)
         } catch (_: Exception) {
             return failed(UpdateCheckFailure.NETWORK)
         }

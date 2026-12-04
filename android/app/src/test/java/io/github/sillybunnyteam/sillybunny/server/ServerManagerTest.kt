@@ -36,6 +36,7 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(RobolectricTestRunner::class)
@@ -113,6 +114,7 @@ class ServerManagerTest {
             if (healthy) HealthProbe.HEALTHY else HealthProbe.UNREACHABLE
         },
         trimMemory: (Int, String) -> Boolean = ServerManager::sendTrimMemoryRequest,
+        setupPaths: () -> RuntimePaths = { paths },
     ): ServerManager {
         val dependencies = ServerDependencies(
             paths = { paths },
@@ -144,6 +146,7 @@ class ServerManagerTest {
                 nativeLines
             },
             trimMemory = trimMemory,
+            setupPaths = setupPaths,
         )
         return ServerManager(context, dependencies).also {
             ServerManager.replaceForTest(it)
@@ -1036,6 +1039,40 @@ class ServerManagerTest {
 
         assertFalse(lock.exists())
         assertTrue(manager.recentLogLines().contains("${ServerManager.MARKER} stale-git-lock removed"))
+    }
+
+    @Test
+    fun aSetupJobRunsOnFreshPathsAndAServerStartDoesNotAskForThem() {
+        val requests = AtomicInteger()
+        val fresh = RuntimePaths(paths.filesDir, paths.cacheDir, File(temporary.root, "lib-fresh"))
+        build(setupPaths = { requests.incrementAndGet(); fresh })
+        configureScript = { it.exit(0) }
+
+        assertTrue(manager.runSetup(context, job()))
+        val script = await("script") { scripts.firstOrNull() }
+        await("finished") { manager.setup.value as? SetupState.Finished }
+
+        assertEquals(1, requests.get())
+        assertEquals(fresh.nativeLibraryDir.path, script.spec.environment["LD_LIBRARY_PATH"])
+        assertEquals("/dev/null", script.spec.environment["GIT_CONFIG_GLOBAL"])
+
+        manager.start(context)
+        val running = awaitRunning(1)
+        assertEquals(paths.nativeLibraryDir.path, servers.single().spec.environment["LD_LIBRARY_PATH"])
+        assertEquals(1, requests.get())
+        assertTrue(running.session.port > 0)
+    }
+
+    @Test
+    fun aSetupJobDoesNotStartWhenTheFreshLayoutCannotBeBuilt() {
+        build(setupPaths = { throw LaunchUnavailableException("runtime-layout") })
+        configureScript = { it.exit(0) }
+
+        assertTrue(manager.runSetup(context, job()))
+
+        val finished = await("finished") { manager.setup.value as? SetupState.Finished }
+        assertEquals(ServerManager.SETUP_START_FAILED, finished.exitCode)
+        assertTrue(scripts.isEmpty())
     }
 
     @Test
