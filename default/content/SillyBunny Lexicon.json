@@ -82,7 +82,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -130,7 +131,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -176,7 +178,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys",
+                    "choose-a-model"
                 ]
             }
         },
@@ -223,7 +227,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys",
+                    "manage-api-keys"
                 ]
             }
         },
@@ -268,7 +274,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "how-presets-work"
+                ]
+            }
         },
         "6": {
             "uid": 6,
@@ -310,7 +321,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "how-presets-work",
+                    "edit-the-prompt"
+                ]
+            }
         },
         "7": {
             "uid": 7,
@@ -357,7 +374,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "how-presets-work"
                 ]
             }
         },
@@ -406,7 +424,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-a-character"
+                    "add-a-character",
+                    "edit-a-character"
                 ]
             }
         },
@@ -448,7 +467,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "set-up-a-persona"
+                ]
+            }
         },
         "10": {
             "uid": 10,
@@ -494,7 +518,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-world-info"
+                    "add-world-info",
+                    "how-world-info-works",
+                    "link-a-lorebook"
                 ]
             }
         },
@@ -578,7 +604,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-context-is-too-long"
+                ]
+            }
         },
         "13": {
             "uid": 13,
@@ -617,7 +648,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "14": {
             "uid": 14,
@@ -664,7 +700,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "15": {
             "uid": 15,
@@ -703,7 +744,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-a-local-model"
+                ]
+            }
         },
         "16": {
             "uid": 16,
@@ -919,7 +965,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "models-providers-and-api-keys",
+                    "use-a-local-model"
+                ]
+            }
         },
         "21": {
             "uid": 21,
@@ -961,7 +1013,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -1011,7 +1064,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-prompt-caching"
+                ]
+            }
         },
         "23": {
             "uid": 23,
@@ -1054,7 +1112,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-empty-or-cut-off"
+                ]
+            }
         },
         "24": {
             "uid": 24,
@@ -1098,7 +1161,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "set-formatting-templates"
+                ]
+            }
         },
         "25": {
             "uid": 25,
@@ -1240,7 +1308,8 @@
                 "sb_topic": [
                     "find-your-way-around",
                     "find-a-setting",
-                    "switch-chat-mode"
+                    "switch-chat-mode",
+                    "use-sillybunny-on-a-phone"
                 ]
             }
         },
@@ -1297,7 +1366,9 @@
             "extensions": {
                 "sb_topic": [
                     "connect-to-a-model",
-                    "fix-a-connection-problem"
+                    "fix-a-connection-problem",
+                    "choose-a-model",
+                    "save-a-connection-profile"
                 ]
             }
         },
@@ -1346,7 +1417,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "30": {
             "uid": 30,
@@ -1395,7 +1471,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "how-presets-work",
+                    "use-prompt-caching"
                 ]
             }
         },
@@ -1446,7 +1524,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "edit-the-prompt"
                 ]
             }
         },
@@ -1491,7 +1570,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-formatting"
+                ]
+            }
         },
         "33": {
             "uid": 33,
@@ -1594,7 +1678,9 @@
                     "find-a-setting",
                     "install-an-extension",
                     "import-from-sillytavern",
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "arrange-the-interface",
+                    "slash-commands-stscript-and-macros"
                 ]
             }
         },
@@ -1692,7 +1778,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "use-sillybunny-on-a-phone",
+                    "arrange-the-interface"
                 ]
             }
         },
@@ -1753,7 +1841,8 @@
                 "sb_topic": [
                     "add-a-character",
                     "import-from-sillytavern",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "edit-a-character"
                 ]
             }
         },
@@ -1808,7 +1897,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-a-character"
+                    "add-a-character",
+                    "set-up-a-persona"
                 ]
             }
         },
@@ -1863,7 +1953,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-world-info"
+                    "add-world-info",
+                    "how-world-info-works"
                 ]
             }
         },
@@ -1921,7 +2012,8 @@
                     "connect-to-a-model",
                     "choose-a-preset",
                     "add-a-character",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "ask-an-assistant"
                 ]
             }
         },
@@ -1981,7 +2073,9 @@
             "extensions": {
                 "sb_topic": [
                     "find-your-way-around",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "keyboard-shortcuts",
+                    "get-more-help"
                 ]
             }
         },
@@ -2031,7 +2125,8 @@
             "extensions": {
                 "sb_topic": [
                     "switch-chat-mode",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "how-chat-modes-differ"
                 ]
             }
         },
@@ -2084,7 +2179,8 @@
                     "switch-chat-mode",
                     "start-a-chat",
                     "add-world-info",
-                    "start-a-conversation"
+                    "start-a-conversation",
+                    "how-chat-modes-differ"
                 ]
             }
         },
@@ -2185,7 +2281,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2231,7 +2328,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2328,7 +2426,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2373,7 +2472,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2477,7 +2577,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "branch-a-chat"
                 ]
             }
         },
@@ -2526,7 +2627,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "use-a-temporary-chat"
                 ]
             }
         },
@@ -2581,7 +2683,8 @@
             "extensions": {
                 "sb_topic": [
                     "start-a-chat",
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "manage-your-chats"
                 ]
             }
         },
@@ -2646,7 +2749,8 @@
                     "add-a-character",
                     "start-a-chat",
                     "start-a-group",
-                    "use-conversation-details"
+                    "use-conversation-details",
+                    "chat-with-a-group"
                 ]
             }
         },
@@ -2699,7 +2803,9 @@
                 "sb_topic": [
                     "turn-on-an-agent",
                     "connect-to-a-model",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "how-agents-work",
+                    "create-or-edit-an-agent"
                 ]
             }
         },
@@ -2751,7 +2857,10 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "turn-on-an-agent"
+                    "turn-on-an-agent",
+                    "create-or-edit-an-agent",
+                    "use-agent-groups",
+                    "use-pathfinder"
                 ]
             }
         },
@@ -2803,7 +2912,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "turn-on-an-agent"
+                    "turn-on-an-agent",
+                    "how-agents-work",
+                    "use-companions"
                 ]
             }
         },
@@ -2855,7 +2966,10 @@
             "extensions": {
                 "sb_topic": [
                     "install-an-extension",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "update-or-remove-an-extension",
+                    "built-in-extensions",
+                    "an-extension-breaks-the-interface"
                 ]
             }
         },
@@ -2905,7 +3019,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "install-an-extension"
+                    "install-an-extension",
+                    "get-bundled-extras",
+                    "built-in-extensions"
                 ]
             }
         },
@@ -2953,7 +3069,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "built-in-extensions"
+                ]
+            }
         },
         "61": {
             "uid": 61,
@@ -3001,7 +3122,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "built-in-extensions"
+                ]
+            }
         },
         "62": {
             "uid": 62,
@@ -3104,7 +3230,11 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "find-a-setting"
+                    "find-a-setting",
+                    "change-the-theme",
+                    "change-the-chat-style",
+                    "use-custom-fonts",
+                    "add-custom-css"
                 ]
             }
         },
@@ -3154,7 +3284,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "back-up-and-restore-your-data"
+                ]
+            }
         },
         "65": {
             "uid": 65,
@@ -3253,7 +3388,14 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "manage-api-keys",
+                    "where-your-data-is-kept",
+                    "use-accounts"
+                ]
+            }
         },
         "67": {
             "uid": 67,
@@ -3306,7 +3448,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "update-sillybunny",
+                    "an-update-fails"
+                ]
+            }
         },
         "68": {
             "uid": 68,
@@ -3355,7 +3503,8 @@
             "extensions": {
                 "sb_topic": [
                     "connect-to-a-model",
-                    "fix-a-connection-problem"
+                    "fix-a-connection-problem",
+                    "a-message-does-not-send"
                 ]
             }
         },
@@ -3464,7 +3613,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-context-is-too-long"
+                ]
+            }
         },
         "71": {
             "uid": 71,
@@ -3514,7 +3668,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-empty-or-cut-off"
+                ]
+            }
         },
         "72": {
             "uid": 72,
@@ -3561,7 +3720,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "replies-repeat"
                 ]
             }
         },
@@ -3610,7 +3770,8 @@
             "extensions": {
                 "sb_topic": [
                     "add-a-character",
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "the-model-ignores-the-character"
                 ]
             }
         },
@@ -3658,7 +3819,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-slow"
+                ]
+            }
         },
         "75": {
             "uid": 75,
@@ -3706,7 +3872,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-page-does-not-load-on-iphone-or-ipad",
+                    "get-more-help"
+                ]
+            }
         },
         "76": {
             "uid": 76,
@@ -3816,7 +3988,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "ask-an-assistant"
                 ]
             }
         },
@@ -3965,7 +4138,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "change-the-background"
+                ]
             }
         },
         "81": {
@@ -4014,7 +4189,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "sort-characters-with-tags-and-folders"
+                ]
             }
         },
         "82": {
@@ -4066,7 +4243,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "sort-characters-with-tags-and-folders"
+                ]
             }
         },
         "83": {
@@ -4121,7 +4300,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "arrange-the-interface"
+                ]
             }
         },
         "84": {
