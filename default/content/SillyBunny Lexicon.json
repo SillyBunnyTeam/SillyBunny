@@ -4679,6 +4679,103 @@
                     "find-your-way-around"
                 ]
             }
+        },
+        "95": {
+            "uid": 95,
+            "key": [
+                "pull to reload",
+                "pull to refresh",
+                "pull down to reload",
+                "pull down to refresh",
+                "swipe down to reload",
+                "swipe down to refresh",
+                "reload gesture",
+                "refresh gesture",
+                "page reloaded by itself",
+                "accidental reload"
+            ],
+            "keysecondary": [],
+            "comment": "A95 Pull to Reload",
+            "content": "On a phone or tablet, pulling down at the top of a page reloads SillyBunny: on Home, a Backend or Customize page, or the Characters page, while that page is scrolled to its top. Pull until the circle that follows the finger closes (a short vibration marks it), then let go; letting go earlier cancels. It never starts in a Roleplay chat or a Conversation timeline, on the top bar, at the very top edge of the screen, over an open dialog, menu or search, or while a text field has focus, a reply is being generated, a message is being edited, the message box holds unsent text, or an editor has unsaved changes. Customize ▸ Interface ▸ Mobile ▸ \"Pull to Reload\" turns it off; it is on by default, is saved per device, and the Mobile group shows at phone widths. It works the same in the Android app and in a phone browser, and computers with a mouse do not have it.",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 983,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 95,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": false,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "find-your-way-around"
+                ]
+            }
+        },
+        "96": {
+            "uid": 96,
+            "key": [
+                "title bar",
+                "titlebar",
+                "android title bar",
+                "app title bar",
+                "hide the title bar",
+                "show title bar",
+                "android app bar",
+                "open in browser button",
+                "app settings button"
+            ],
+            "keysecondary": [],
+            "comment": "A96 The Android app title bar",
+            "content": "In the Android app, a title bar above SillyBunny shows the app name, Open in browser and the gear that opens the app's own Settings. It is shown by default. Settings ▸ Device ▸ \"Show title bar\" turns it off, and SillyBunny then fills the screen below the status bar. While it is off, a quick swipe down that starts just below the status bar slides the bar in over the page for about 4 seconds; a touch on the page hides it again. A swipe that starts on the status bar opens Android's notification shade instead. While TalkBack, Switch Access, Voice Access or another service that controls the device is on, the bar stays shown whatever the setting. The bar takes the colours of SillyBunny's own top bar from the current theme.",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 790,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 96,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": false,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": []
+            }
         }
     }
 }
