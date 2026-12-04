@@ -2,6 +2,8 @@ import { getRequestHeaders } from '../script.js';
 import { VIDEO_EXTENSIONS } from './constants.js';
 import { t } from './i18n.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { createBanner, loadBannerStyles } from './sillybunny-editor/banner.js'; // SillyBunny: the warning banner
+import { adoptExpanderRow } from './sillybunny-editor/rows.js'; // SillyBunny: categories are expander rows
 import { createSpinner } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import { renderTemplateAsync } from './templates.js';
 import { humanFileSize, timestampToMoment } from './utils.js';
@@ -20,6 +22,8 @@ export class DataMaidDialog {
         this.token = null;
         this.container = null;
         this.isScanning = false;
+        this.startButton = null;
+        this.banner = null;
 
         this.DATA_MAID_CATEGORIES = {
             files: {
@@ -106,8 +110,29 @@ export class DataMaidDialog {
         this.container.classList.add('dataMaidDialogContainer');
         this.container.innerHTML = template;
 
-        const startButton = this.container.querySelector('.dataMaidStartButton');
-        startButton.addEventListener('click', () => this.handleScanClick());
+        // SillyBunny: the header holds the sources of the banner title and of Scan; frameHeader() places both in the Window frame.
+        const header = this.container.querySelector('.dataMaidDialogHeader');
+        const warning = [...header.querySelectorAll('.dataMaidHeaderInfo > [data-i18n]')].map(node => node.textContent.trim()).join(' ');
+        this.banner = createBanner({ title: warning });
+        this.banner.element.classList.add('dataMaidHeaderInfo');
+        this.startButton = header.querySelector('.dataMaidStartButton');
+        this.startButton.addEventListener('click', () => this.handleScanClick());
+        header.remove();
+    }
+
+    /**
+     * SillyBunny: puts Scan in the header bar before Close, and the banner under the header bar, outside the scrolling body.
+     * @param {Popup} popup
+     * @private
+     */
+    frameHeader(popup) {
+        const header = popup.dlg.querySelector(':scope > .sb-dialog__header');
+        if (!(header instanceof HTMLElement)) return;
+        const headerEnd = document.createElement('div');
+        headerEnd.className = 'sb-dialog__header-end';
+        headerEnd.append(this.startButton, popup.closeButton);
+        header.append(headerEnd);
+        header.after(this.banner.element);
     }
 
     /**
@@ -120,11 +145,14 @@ export class DataMaidDialog {
             return;
         }
 
+        // SillyBunny: Scan is insensitive while it runs. Disabling a focused button drops its focus, so it takes the focus back when nothing else took it.
+        const hadFocus = document.activeElement === this.startButton;
         try {
             const resultsList = this.container.querySelector('.dataMaidResultsList');
             resultsList.innerHTML = '';
             this.showSpinner();
             this.isScanning = true;
+            this.startButton.disabled = true;
 
             const report = await this.getReport();
 
@@ -137,6 +165,11 @@ export class DataMaidDialog {
             console.error('Error generating Data Maid report:', error);
         } finally {
             this.isScanning = false;
+            this.startButton.disabled = false;
+            const focused = document.activeElement;
+            if (hadFocus && (!focused || focused === document.body || focused === this.startButton.closest('dialog'))) {
+                this.startButton.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -219,8 +252,11 @@ export class DataMaidDialog {
         };
 
         const template = await renderTemplateAsync('dataMaidCategory', viewModel);
-        const categoryElement = document.createElement('div');
-        categoryElement.innerHTML = template;
+        // SillyBunny: the category row is a direct child of the boxed list, so the list draws its separators and corners.
+        const holder = document.createElement('template');
+        holder.innerHTML = template;
+        const categoryElement = holder.content.firstElementChild;
+        adoptExpanderRow(categoryElement);
         categoryElement.querySelectorAll('.dataMaidItemView').forEach(button => {
             button.addEventListener('click', async () => {
                 const item = button.closest('.dataMaidItem');
@@ -239,14 +275,6 @@ export class DataMaidDialog {
                     await this.download(items, hash);
                 }
             });
-        });
-        // SillyBunny: synchronize aria-expanded when the upstream drawer handler toggles this category.
-        categoryElement.querySelector('.dataMaidCategory')?.addEventListener('inline-drawer-toggle', () => {
-            const drawer = categoryElement.querySelector('.dataMaidCategory');
-            const icon = drawer?.querySelector('.inline-drawer-icon');
-            const expanded = icon?.classList.contains('up') ?? true;
-            const toggle = drawer?.querySelector('.dataMaidToggleCategory');
-            toggle?.setAttribute('aria-expanded', String(expanded));
         });
         categoryElement.querySelectorAll('.dataMaidDeleteAll').forEach(button => {
             button.addEventListener('click', async (event) => {
@@ -409,11 +437,15 @@ export class DataMaidDialog {
         await this.setupDialogUI();
         // SillyBunny: present the cleanup report in the shared Window frame.
         const title = document.getElementById('data_maid_button')?.textContent.trim();
+        // SillyBunny: a boxed list without a heading names itself (DESIGN.md, Boxed Lists and Rows).
+        if (title) this.container.querySelector('.dataMaidResultsList').setAttribute('aria-label', title);
+        await loadBannerStyles();
         await callGenericPopup(this.container, POPUP_TYPE.TEXT, '', {
             wide: true,
             large: true,
             tier: 'window',
             title,
+            onOpening: popup => this.frameHeader(popup),
         });
 
         if (this.token) {

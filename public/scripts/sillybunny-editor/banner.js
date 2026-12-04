@@ -29,6 +29,15 @@ function naturalWidth(node, overrides) {
     return width;
 }
 
+/**
+ * Requests the banner sheet. A surface that opens with a banner awaits it first, so the banner is styled in the first
+ * frame; a failed load resolves too.
+ * @returns {Promise<void>}
+ */
+export async function loadBannerStyles() {
+    await Promise.resolve(globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id })).catch(() => {});
+}
+
 function afterNextFrame(callback) {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback);
     else setTimeout(callback, 16);
@@ -63,8 +72,7 @@ export function createBanner({ title, actionLabel, onActivate, buttonStyle = 'de
     let measuredWidth = -1;
     let destroyed = false;
 
-    const loadStyles = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
-    const styled = loadStyles ? Promise.resolve(loadStyles(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id })).catch(() => {}) : null;
+    const styled = globalThis.SillyBunnyAssets?.loadStylesheetAsync ? loadBannerStyles() : null;
 
     function isShown() {
         return !element.hidden && element.isConnected;

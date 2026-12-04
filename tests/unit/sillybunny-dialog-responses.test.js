@@ -141,10 +141,15 @@ describe('responses of SillyBunny-authored dialogs', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/templates.js'), () => ({
             renderTemplateAsync: jest.fn(async () => `
-                <div class="dataMaidCategory">
-                    <button class="dataMaidDeleteAll" type="button">Delete All</button>
-                    <div class="dataMaidItem" data-hash="abc123">
-                        <button class="dataMaidItemDelete" type="button">Delete</button>
+                <div class="dataMaidCategory ds-row-expander">
+                    <div class="dataMaidCategoryHeader ds-row ds-row-expander__header">
+                        <button class="dataMaidToggleCategory ds-row-expander__toggle" type="button">Images</button>
+                        <button class="dataMaidDeleteAll" type="button">Delete All</button>
+                    </div>
+                    <div class="dataMaidCategoryContent ds-row-expander-content">
+                        <div class="dataMaidItem" data-hash="abc123">
+                            <button class="dataMaidItemDelete" type="button">Delete</button>
+                        </div>
                     </div>
                 </div>
             `),
