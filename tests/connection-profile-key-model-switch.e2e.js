@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
+import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 // End-to-end coverage for switching between duplicate connection profiles with distinct API keys and models:
@@ -20,7 +23,12 @@ function waitForProfileLoaded(page, name) {
 }
 
 async function setupHarness(page, { statusDelayMs = 150, failLinkApiStatus = false } = {}) {
+    // Other specs share the server. Without these stubs, the profiles, the keys and the reduced motion that
+    // `prefers-reduced-motion: reduce` turns on are saved there, and the specs that read them later fail.
+    await protectMaintainerServer(page);
     const activeSecretByKey = new Map();
+    /** @type {Map<string, { id: string, value: string, label: string, active: boolean }[]>} */
+    const secrets = new Map();
     const generateBodies = [];
     const keysHolder = { keys: null };
 
@@ -75,19 +83,28 @@ async function setupHarness(page, { statusDelayMs = 150, failLinkApiStatus = fal
         });
     });
 
+    // The keys live in this page, with the server's rules: a new key becomes the active one, and a rotation
+    // activates the key it names.
     await page.route('**/api/secrets/write', async route => {
-        const body = route.request().postDataJSON();
-        const resp = await route.fetch();
-        const json = await resp.json();
-        activeSecretByKey.set(body.key, json.id);
-        await route.fulfill({ response: resp, json });
+        const { key, label } = route.request().postDataJSON();
+        const id = randomUUID();
+        const others = (secrets.get(key) ?? []).map(secret => ({ ...secret, active: false }));
+        secrets.set(key, [...others, { id, value: '**********', label, active: true }]);
+        activeSecretByKey.set(key, id);
+        await route.fulfill({ json: { id } });
     });
 
     await page.route('**/api/secrets/rotate', async route => {
-        const body = route.request().postDataJSON();
-        const resp = await route.fetch();
-        activeSecretByKey.set(body.key, body.id);
-        await route.fulfill({ response: resp });
+        const { key, id } = route.request().postDataJSON();
+        secrets.set(key, (secrets.get(key) ?? []).map(secret => ({ ...secret, active: secret.id === id })));
+        activeSecretByKey.set(key, id);
+        await route.fulfill({ status: 204 });
+    });
+
+    await page.route('**/api/secrets/read', async route => {
+        const state = await fetchJsonOrSkip(route);
+        if (!state) return;
+        await route.fulfill({ json: { ...state, ...Object.fromEntries(secrets) } });
     });
 
     await page.route('**/api/settings/get', async route => {
