@@ -742,8 +742,6 @@ function createSettingsCategory(entry, contract = false) {
             description.dataset.i18n = entry.descriptionKey ?? entry.description;
             description.textContent = entry.description;
             heading.appendChild(description);
-        } else if (contract) {
-            category.dataset.sbDescription = 'none';
         }
 
         category.setAttribute('aria-label', entry.title);
