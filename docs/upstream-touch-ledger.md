@@ -1984,6 +1984,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-11-19, UI polish sweep (task 14.10c). |
 | Owner | `TODO(copy)` |
 
+### `public/scripts/power-user.js` and `public/index.html` - Custom CSS save state and its two confirm dialogs
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` (`updateThemeCssSaveState()` sets the class, `aria-disabled`, `title`, `aria-label` and visible label of `#custom_css_save_state`; the `callGenericPopup` calls of `resolveGeneratedCustomCss()` and `confirmThemeCssReplace()`; `escapeHtml` joins the `utils.js` import); `public/index.html` (the save button `#custom_css_save_state`, whose static `title` and `aria-label` hold the unsaved name). |
+| Area | Customize, Appearance, Custom CSS: the button that shows whether the CSS matches the current theme and saves it, the question that the AI wand asks when the CSS changed during generation, and the question that a theme switch asks when the CSS is in no theme. |
+| Divergence reason | Upstream (`release` read on 2026-12-04 from raw.githubusercontent.com; this checkout has no `upstream` remote) applies `custom_css` and has no save state, no AI wand dialog and no switch question, and its Custom CSS block holds only the textarea and an expand icon. SillyBunny stores Custom CSS in themes (commit `7f3813ee9`, 2026-10-21), so a theme switch can drop CSS that no theme stores. The dialogs ask first and the button says whether a save is needed. |
+| Target seam | `public/scripts/sillybunny-theme-css.js` (`isThemeCssDirty`, `shouldConfirmCssReplace`, `appendCustomCss`, `getGeneratedCustomCss`); `public/scripts/sillybunny-appearance.js` (moves the button beside the field's Expand button); `public/css/sillybunny-theme.css` (dims the button while the CSS is saved, and hides its visible label below the narrow breakpoint). |
+| Adapter shape | The title and accessible name follow the state ("Save Custom CSS to Theme" with unsaved changes, "Custom CSS Saved" without), and the visible label is "Save" or "Saved", so the visible word is part of the name. Both dialogs pass one translated string to `callGenericPopup` with Append (OK, default), "Keep Current CSS" and a red "Replace" for the wand, and "Save and Switch" (OK, default), "Cancel" and a red "Switch Without Saving" for the switch. The switch question puts the theme name between typographic quotes inside one `t` string, and escapes the name first because the popup shows a string as HTML. Result codes, classes and the default response are unchanged. Each hunk has a `SillyBunny:` marker. |
+| Protecting tests | `tests/theme-custom-css-import.test.js` (the button's markup, its name and label in both states, both dialogs' texts, buttons and default response, and the escaped theme name); `tests/sillybunny-theme-css.test.js`; `tests/custom-css-window.e2e.js`. |
+| Validation | 2026-12-04: the button read in a running app in both states (unsaved: "Save Custom CSS to Theme" and "Save"; saved: "Custom CSS Saved" and "Saved"); root and tests lint; the full unit run; `custom-css-window.e2e.js` (`e2e-related` lists no spec, because every name it reaches is shared). |
+| Rollback path | Take the text of the four dialog strings and the five button strings back out: pass the previous strings to `callGenericPopup`, drop `title` and `aria-label` from `updateThemeCssSaveState()` and restore the static attributes in `public/index.html`, and remove `escapeHtml` from the `utils.js` import. No stored key changes. |
+| Last reviewed | 2026-12-04, label batch 4 of the v2.0 placeholder replacement. |
+| Owner | Feature maintainer. |
+
 ### `public/scripts/power-user.js` - bundled theme text repair
 | Field | Value |
 | --- | --- |
