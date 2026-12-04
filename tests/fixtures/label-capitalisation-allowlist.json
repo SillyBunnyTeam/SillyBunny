@@ -39,5 +39,11 @@
         "text": "The recent chats could not be loaded.",
         "role": "caption",
         "reason": "A status page description that the maintainer approved with a final period, like the other descriptions of status pages. The rule alone would give one sentence no period."
+    },
+    {
+        "file": "public/scripts/sillybunny-help/help-views.js",
+        "text": "The topic could not be loaded.",
+        "role": "caption",
+        "reason": "A status page description that the maintainer approved with a final period (decision Q49), like the description on Home's Chats Not Loaded page. The rule alone would give one sentence no period."
     }
 ]

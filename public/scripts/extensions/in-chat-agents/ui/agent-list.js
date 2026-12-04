@@ -371,7 +371,8 @@ export function mountAgentsPanel(column) {
         if (action === 'delete') {
             const count = adapter.getEntries().filter(entry => entry.kind === 'agent' && keys.includes(entry.key)).length;
             const text = count === 1 ? t`Delete this agent? This cannot be undone.` : t`Delete ${count} agents? This cannot be undone.`;
-            if (!count || !await confirmDestructiveAction({ text, confirmLabel: t`Delete ${count} Saved Agents` })) return;
+            const confirmLabel = count === 1 ? t`Delete Saved Agent` : t`Delete ${count} Saved Agents`;
+            if (!count || !await confirmDestructiveAction({ text, confirmLabel })) return;
         }
         bulkBusy = true;
         updateSelectionActions();

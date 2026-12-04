@@ -78,7 +78,6 @@ const TOPIC_TITLES = () => ({
 
     'connect-to-a-model': t`Connect to a Model`,
     'models-providers-and-api-keys': t`Models, Providers and API Keys`,
-    'choose-a-model': t`Choose a Model`,
     'manage-api-keys': t`Manage API Keys`,
     'use-a-local-model': t`Use a Local Model`,
     'save-a-connection-profile': t`Save a Connection Profile`,
@@ -104,7 +103,6 @@ const TOPIC_TITLES = () => ({
     'open-a-character-profile': t`Open a Character Profile`,
     'change-conversation-preferences': t`Change Conversation Preferences`,
     'let-characters-message-first': t`Let Characters Message First`,
-    'get-replies-after-closing-the-page': t`Replies While the Page Is Closed`,
     'let-characters-react': t`Let Characters React`,
     'insert-an-emoji': t`Insert an Emoji`,
     'react-to-a-message': t`React to a Message`,

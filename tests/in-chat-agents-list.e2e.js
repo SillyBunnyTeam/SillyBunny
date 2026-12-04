@@ -750,7 +750,7 @@ test('Delete names the saved count and prunes deleted selection', async ({ page,
     await selectMode(page, root);
     await root.locator('[data-sb-list-key="agent:qa-bravo"]').click();
     await root.getByRole('button', { name: 'Delete…', exact: true }).click();
-    await expect(page.locator('dialog[open] .popup-button-ok')).toHaveText('Delete 1 Saved Agents');
+    await expect(page.locator('dialog[open] .popup-button-ok')).toHaveText('Delete Saved Agent');
     await expect(page.locator('dialog[open]')).toContainText('Delete this agent? This cannot be undone.');
     await page.locator('dialog[open] .popup-button-ok').click();
     await expect(root.locator('[data-sb-list-key="agent:qa-bravo"]')).toHaveCount(0);

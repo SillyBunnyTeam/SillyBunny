@@ -51,13 +51,13 @@ const CONVERSATION_GROUPS = [
     ['Starting', [['start-a-conversation', 'Start a Conversation'], ['start-a-group', 'Start a Conversation Group']]],
     ['The List', [['manage-the-conversation-list', 'Manage the Conversation List'], ['use-conversation-folders', 'Use Conversation Folders'], ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation']]],
     ['Details and Profiles', [['use-conversation-details', 'Use the Details Window'], ['open-a-character-profile', 'Open a Character Profile'], ['change-conversation-preferences', 'Change Conversation Preferences']]],
-    ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['get-replies-after-closing-the-page', 'Replies While the Page Is Closed'], ['let-characters-react', 'Let Characters React']]],
+    ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['let-characters-react', 'Let Characters React']]],
     ['Messages', [['insert-an-emoji', 'Insert an Emoji'], ['react-to-a-message', 'React to a Message'], ['select-and-delete-messages', 'Select and Delete Messages']]],
 ];
 const CONVERSATION_TOPIC_IDS = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([id]) => id));
 const CONVERSATION_TOPIC_TITLES = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([, title]) => title));
-const MODELS_TOPIC_IDS = ['connect-to-a-model', 'models-providers-and-api-keys', 'choose-a-model', 'manage-api-keys', 'use-a-local-model', 'save-a-connection-profile'];
-const MODELS_TOPIC_TITLES = ['Connect to a Model', 'Models, Providers and API Keys', 'Choose a Model', 'Manage API Keys', 'Use a Local Model', 'Save a Connection Profile'];
+const MODELS_TOPIC_IDS = ['connect-to-a-model', 'models-providers-and-api-keys', 'manage-api-keys', 'use-a-local-model', 'save-a-connection-profile'];
+const MODELS_TOPIC_TITLES = ['Connect to a Model', 'Models, Providers and API Keys', 'Manage API Keys', 'Use a Local Model', 'Save a Connection Profile'];
 const FEATURED_IDS = ['connect-to-a-model', 'choose-a-preset', 'add-a-character', 'start-a-chat'];
 const FEATURED_TITLES = ['Connect to a Model', 'Choose a Preset', 'Add a Character', 'Start a Chat'];
 const STEP_TITLES = ['Connect a Model', 'Set Up a Preset', 'Get a Character Card', 'Start Chatting'];
@@ -1048,7 +1048,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expectNoUnmarkedPlaceholder(host);
             });
 
-            test('the Conversations section shows five titled groups with its fourteen topics in model order, each with its placeholder description', async ({ page }) => {
+            test('the Conversations section shows five titled groups with its thirteen topics in model order, each with its placeholder description', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
 
                 await showSection(host, 'Conversations');
@@ -1371,6 +1371,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
             });
 
             test('a topic that is added to a section shows up everywhere without other changes', async ({ page }) => {
+                await page.route('**/scripts/templates/help/fix-a-slow-reply.html', route => route.fulfill({ contentType: 'text/html', body: '<p data-from-template="slow">Body of the added topic</p>' }));
                 await page.evaluate(async () => {
                     const { getHelpSections } = await import('/scripts/sillybunny-help/topics.js');
                     const { openHelpWindow } = await import('/scripts/sillybunny-help/help-window.js');
@@ -1385,6 +1386,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                             description: { text: 'TODO(copy)', written: false },
                             descriptionSlot: 'HELP-TOPIC-fix-a-slow-reply-DESC',
                             bodySlot: 'HELP-TOPIC-fix-a-slow-reply',
+                            template: 'help/fix-a-slow-reply',
                             seeAlso: ['fix-a-connection-problem'],
                         };
                         troubleshooting.topics.push(added);
@@ -1404,19 +1406,25 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                 await rowByLabel(helpView(host), 'Fix a Slow Reply').click();
                 await expect(helpTitle(host)).toHaveText('Fix a Slow Reply');
-                await expectSlots(helpView(host), ['HELP-TOPIC-fix-a-slow-reply']);
+                await expect(helpView(host).locator('[data-from-template="slow"]')).toHaveText('Body of the added topic');
                 await expect(helpView(host).getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['A Connection Error Appears']);
             });
 
             const OUTLINES = {
                 index: sheet ? ['H2 Overview', 'H3 Featured Topics', 'H3 All Sections'] : ['H2 Help', 'H3 Featured Topics', 'H3 All Sections'],
                 section: sheet ? ['H2 Models and Connections'] : ['H2 Help', 'H3 Models and Connections'],
-                topic: sheet ? ['H2 Connect to a Model', 'H3 More Information', 'H3 See Also'] : ['H2 Help', 'H3 Connect to a Model', 'H4 More Information', 'H4 See Also'],
+                topic: bodyHeadings => (sheet
+                    ? ['H2 Connect to a Model', ...bodyHeadings.map(text => `H3 ${text}`), 'H3 More Information', 'H3 See Also']
+                    : ['H2 Help', 'H3 Connect to a Model', ...bodyHeadings.map(text => `H4 ${text}`), 'H4 More Information', 'H4 See Also']),
             };
-            // The headings inside a topic body come from its Markdown source, which `npm run help:check` reads, so the outline leaves them out.
             const readOutline = host => host.locator('h2, h3, h4, h5, h6').evaluateAll(nodes => nodes
-                .filter(node => node.checkVisibility() && !node.matches('.sbHelpPage > h4'))
+                .filter(node => node.checkVisibility())
                 .map(node => `${node.tagName} ${node.textContent.trim()}`));
+            // The generated body writes its headings as h4. The page turns them into h3 when it has no heading of its own, so the outline needs no gap.
+            const readBodyHeadings = page => page.evaluate(async () => {
+                const markup = await (await fetch('/scripts/templates/help/connect-to-a-model.html')).text();
+                return [...new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('h4')].map(node => node.textContent.trim());
+            });
 
             test('the headings nest under the title of the window without skipping a level', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
@@ -1427,7 +1435,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect.poll(() => readOutline(host)).toEqual(OUTLINES.section);
 
                 await rowByLabel(helpView(host), 'Connect to a Model').click();
-                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic);
+                const bodyHeadings = await readBodyHeadings(page);
+                expect(bodyHeadings.length).toBeGreaterThan(0);
+                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic(bodyHeadings));
             });
 
             test('every page is a region named after its title, so a page that takes focus is announced', async ({ page }) => {

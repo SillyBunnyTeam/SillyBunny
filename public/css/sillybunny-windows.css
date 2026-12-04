@@ -528,8 +528,8 @@ kbd.sbKeys > kbd,
 }
 
 /* A sub-heading is a group heading (the Title role). The page gap sits above and below it, so a negative margin draws it
-   toward the text that it names. */
-.sbHelpPage[data-sb-help-view='topic'] > h4 {
+   toward the text that it names. It is an `h3` on a page that has no title heading of its own, and an `h4` under the title. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(h3, h4):not(.sbHelpPageTitle) {
     margin: var(--spacing-xs) 0 calc(-1 * var(--spacing-xs));
     font-size: var(--sb-type-title);
     font-weight: 700;

@@ -626,22 +626,35 @@ for (const { name, options } of VIEWPORTS) {
                 expect(await page.evaluate(() => window.__topicPageEvents)).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: true }]);
             });
 
-            test('a template that does not load leaves the placeholder of the topic, and the failure is logged', async ({ page }) => {
+            test('a template that does not load shows Topic Not Loaded, the failure is logged, and Try Again shows the body once the template loads', async ({ page }) => {
                 const errors = [];
                 page.on('console', (message) => {
                     if (message.type() === 'error') errors.push(message.text());
                 });
-                await page.route('**/scripts/templates/help/connect-to-a-model.html', route => route.abort());
+                let reachable = false;
+                await page.route('**/scripts/templates/help/connect-to-a-model.html', route => (reachable ? route.continue() : route.abort()));
                 await watchTopicPages(page);
 
                 await openConnectTopic(page);
 
-                const body = topicBody(page, 'connect-to-a-model');
-                await expect(body).toHaveText('TODO(copy)');
-                await expect(body).toHaveAttribute('data-sb-copy-placeholder', 'true');
+                const status = page.locator(`${HELP} ${TOPIC_PAGE} .sb-status-page`);
+                await expect(status.locator('.sb-status-page__title')).toHaveText('Topic Not Loaded');
+                await expect(status.locator('.sb-status-page__description')).toHaveText('The topic could not be loaded.');
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveCount(0);
                 await settle(page);
                 expect(errors.some(text => text.includes('"connect-to-a-model"') && text.includes('help/connect-to-a-model'))).toBe(true);
-                expect(await page.evaluate(() => window.__topicPageEvents)).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: true }]);
+
+                await status.getByRole('button', { name: 'Try Again' }).click();
+                await expect(status.locator('.sb-status-page__title')).toHaveText('Topic Not Loaded');
+                await expect(status.getByRole('button', { name: 'Try Again' })).toBeFocused();
+
+                reachable = true;
+                await status.getByRole('button', { name: 'Try Again' }).click();
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('TODO(copy)');
+                await expect(page.locator(`${HELP} .sb-status-page`)).toHaveCount(0);
+                await expect(page.locator(`${HELP} ${TOPIC_PAGE} .sbHelpOpenPage button`)).toBeVisible();
+                const pageEvents = await page.evaluate(() => window.__topicPageEvents);
+                expect(pageEvents.filter(event => event.event === 'page')).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: false }]);
             });
 
             test('two quick clicks on two topics show the body of the second, even when the first template answers last', async ({ page }) => {
@@ -680,7 +693,7 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(80);
+                expect(results).toHaveLength(78);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
                     expect(text, id).toContain(`data-sb-copy-slot="HELP-TOPIC-${id}"`);

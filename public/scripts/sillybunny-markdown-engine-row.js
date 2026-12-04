@@ -48,7 +48,6 @@ export function presentMarkdownEngineRow(root) {
     const subtitle = toggle.row.querySelector('.ds-row-subtitle');
     if (subtitle instanceof HTMLElement && note instanceof HTMLElement) {
         moveCaption(subtitle, note);
-        if (note.dataset.sbCopyPlaceholder) subtitle.dataset.sbCopyPlaceholder = note.dataset.sbCopyPlaceholder;
     }
 
     const follow = () => toggle.setValue(select.value);
