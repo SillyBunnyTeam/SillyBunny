@@ -1,0 +1,348 @@
+// Pure parser for the release notes subset. It has no DOM, no Node API and no import, because the
+// Node.js release script and the browser page must apply the same rules to the same text.
+
+/** Thrown for any text outside the subset. `line` is 1-based within the text that was parsed. */
+export class ReleaseNotesError extends Error {
+    /**
+     * @param {string} message
+     * @param {number} line
+     */
+    constructor(message, line) {
+        super(message);
+        this.name = 'ReleaseNotesError';
+        this.line = line;
+    }
+}
+
+const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
+const ALPHANUMERIC = /[A-Za-z0-9]/;
+const WHITESPACE = /\s/;
+const CHARACTER_REFERENCE = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
+const HTML_START = /^<[A-Za-z/!?]/;
+const CHANGELOG_SECTION_HEADING = /^## v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?::[ \t]*(.*))?$/;
+
+/**
+ * @param {string} message
+ * @param {number} line
+ * @returns {never}
+ */
+function fail(message, line) {
+    throw new ReleaseNotesError(message, line);
+}
+
+/**
+ * @param {string} source The inline text of one block.
+ * @param {(offset: number) => number} lineAt Maps an offset in `source` to its line in the parsed text.
+ * @returns {object[]} Inline nodes.
+ */
+function parseInlines(source, lineAt) {
+    /**
+     * Parses `source[start, end)` until `terminator` closes it, or until `end` when there is none.
+     * @param {number} start
+     * @param {number} end
+     * @param {string|null} terminator
+     * @param {boolean} inLink
+     * @returns {{ nodes: object[], pos: number }}
+     */
+    function parseRange(start, end, terminator, inLink) {
+        const nodes = [];
+        let buffer = '';
+        let pos = start;
+
+        const flush = () => {
+            if (buffer) {
+                nodes.push({ type: 'text', text: buffer });
+                buffer = '';
+            }
+        };
+
+        while (pos < end) {
+            const char = source[pos];
+
+            if (terminator && source.startsWith(terminator, pos) && pos > start && !WHITESPACE.test(source[pos - 1])) {
+                flush();
+                return { nodes, pos: pos + terminator.length };
+            }
+
+            if (char === '\\') {
+                const next = source[pos + 1];
+                if (pos + 1 < end && ASCII_PUNCTUATION.test(next)) {
+                    buffer += next;
+                    pos += 2;
+                } else {
+                    buffer += char;
+                    pos += 1;
+                }
+                continue;
+            }
+
+            if (char === '`') {
+                let runEnd = pos;
+                while (runEnd < end && source[runEnd] === '`') runEnd++;
+                const runLength = runEnd - pos;
+                let search = runEnd;
+                let closeAt = -1;
+                while (search < end) {
+                    if (source[search] !== '`') {
+                        search++;
+                        continue;
+                    }
+                    let closeEnd = search;
+                    while (closeEnd < end && source[closeEnd] === '`') closeEnd++;
+                    if (closeEnd - search === runLength) {
+                        closeAt = search;
+                        break;
+                    }
+                    search = closeEnd;
+                }
+                if (closeAt < 0) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', lineAt(pos));
+                let content = source.slice(runEnd, closeAt);
+                if (content.length > 2 && content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') {
+                    content = content.slice(1, -1);
+                }
+                flush();
+                nodes.push({ type: 'code', text: content });
+                pos = closeAt + runLength;
+                continue;
+            }
+
+            if (char === '*') {
+                let runEnd = pos;
+                while (runEnd < end && source[runEnd] === '*') runEnd++;
+                const runLength = runEnd - pos;
+                const markerLength = runLength >= 2 ? 2 : 1;
+                const after = source[pos + markerLength];
+                if (pos + markerLength >= end || WHITESPACE.test(after)) {
+                    buffer += source.slice(pos, runEnd);
+                    pos = runEnd;
+                    continue;
+                }
+                const marker = '*'.repeat(markerLength);
+                const inner = parseRange(pos + markerLength, end, marker, inLink);
+                if (inner.pos < 0) fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, lineAt(pos));
+                if (inner.nodes.length === 0) fail(`Empty ${marker} markup.`, lineAt(pos));
+                flush();
+                nodes.push({ type: markerLength === 2 ? 'strong' : 'emphasis', children: inner.nodes });
+                pos = inner.pos;
+                continue;
+            }
+
+            if (char === '_' && !(pos > start && ALPHANUMERIC.test(source[pos - 1])) && pos + 1 < end && !WHITESPACE.test(source[pos + 1])) {
+                fail('Underscore emphasis is not supported. Use * for emphasis, **bold** for strong, or write \\_.', lineAt(pos));
+            }
+
+            if (char === '!' && source[pos + 1] === '[') {
+                fail('Images are not allowed.', lineAt(pos));
+            }
+
+            if (char === '<' && HTML_START.test(source.slice(pos, pos + 2))) {
+                fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', lineAt(pos));
+            }
+
+            if (char === '&' && CHARACTER_REFERENCE.test(source.slice(pos))) {
+                fail('Character references such as &amp; are not allowed. Write the character itself.', lineAt(pos));
+            }
+
+            if (char === '[') {
+                if (inLink) fail('Links cannot contain links.', lineAt(pos));
+                let depth = 0;
+                let closeBracket = -1;
+                for (let index = pos; index < end; index++) {
+                    if (source[index] === '\\') {
+                        index++;
+                    } else if (source[index] === '[') {
+                        depth++;
+                    } else if (source[index] === ']' && --depth === 0) {
+                        closeBracket = index;
+                        break;
+                    }
+                }
+                if (closeBracket < 0) fail('Unclosed [. Close the link or write \\[ for a literal bracket.', lineAt(pos));
+                if (source[closeBracket + 1] !== '(') fail('Brackets that do not start a link are not allowed. Write \\[ for a literal bracket.', lineAt(pos));
+
+                let parenDepth = 0;
+                let closeParen = -1;
+                for (let index = closeBracket + 1; index < end; index++) {
+                    const addressChar = source[index];
+                    if (WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', lineAt(index));
+                    if (addressChar === '(') {
+                        parenDepth++;
+                    } else if (addressChar === ')' && --parenDepth === 0) {
+                        closeParen = index;
+                        break;
+                    }
+                }
+                if (closeParen < 0) fail('Unclosed link address. Close it with ).', lineAt(closeBracket));
+
+                const href = source.slice(closeBracket + 2, closeParen);
+                if (!href.startsWith('https://') || href.length === 'https://'.length) {
+                    fail('Only https: links are allowed.', lineAt(closeBracket));
+                }
+                const children = parseRange(pos + 1, closeBracket, null, true).nodes;
+                if (children.length === 0) fail('A link needs text.', lineAt(pos));
+                flush();
+                nodes.push({ type: 'link', href, children });
+                pos = closeParen + 1;
+                continue;
+            }
+
+            buffer += char;
+            pos += 1;
+        }
+
+        if (terminator) return { nodes, pos: -1 };
+        flush();
+        return { nodes, pos };
+    }
+
+    return parseRange(0, source.length, null, false).nodes;
+}
+
+/**
+ * @param {string} trimmed A line without its indentation.
+ * @param {number} line
+ */
+function refuseUnsupportedBlock(trimmed, line) {
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) fail('Code fences are not allowed.', line);
+    if (trimmed.startsWith('|')) fail('Tables are not allowed.', line);
+    if (trimmed.startsWith('>')) fail('Block quotes are not allowed.', line);
+    if (/^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(trimmed)) fail('Horizontal rules are not allowed.', line);
+    if (/^=+$/.test(trimmed)) fail('Underlined headings are not allowed. Use ### for headings.', line);
+    if (/^\d{1,9}[.)](?:\s|$)/.test(trimmed)) fail('Numbered lists are not allowed. Use - for list items.', line);
+    if (/^[*+](?:\s|$)/.test(trimmed)) fail('Only - list items are allowed.', line);
+    if (/^!\[/.test(trimmed)) fail('Images are not allowed.', line);
+    if (/^<[A-Za-z/!?]/.test(trimmed)) fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', line);
+    const heading = /^(#+)(?:\s|$)/.exec(trimmed);
+    if (heading && heading[1].length !== 3) fail(`Only ### headings are allowed, not a level ${heading[1].length} heading.`, line);
+}
+
+/**
+ * @param {string} markdown
+ * @returns {object[]} Blocks: `heading`, `paragraph` and `list`.
+ * @throws {ReleaseNotesError} For any text outside the subset.
+ */
+export function parseReleaseNotes(markdown) {
+    const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let paragraph = [];
+    let list = null;
+    let lastParent = null;
+
+    const flushParagraph = () => {
+        if (paragraph.length === 0) return;
+        const starts = [];
+        let offset = 0;
+        for (const entry of paragraph) {
+            starts.push(offset);
+            offset += entry.text.length + 1;
+        }
+        const lineAt = position => {
+            let index = starts.length - 1;
+            while (index > 0 && starts[index] > position) index--;
+            return paragraph[index].line;
+        };
+        blocks.push({ type: 'paragraph', inlines: parseInlines(paragraph.map(entry => entry.text).join(' '), lineAt) });
+        paragraph = [];
+    };
+
+    for (let index = 0; index < lines.length; index++) {
+        const line = index + 1;
+        const content = lines[index].trimEnd();
+
+        if (content === '') {
+            flushParagraph();
+            list = null;
+            lastParent = null;
+            continue;
+        }
+
+        const trimmed = content.trimStart();
+        refuseUnsupportedBlock(trimmed, line);
+
+        const trailingBackslashes = /\\*$/.exec(content)[0].length;
+        if (trailingBackslashes % 2 === 1) fail('A backslash at the end of a line makes a line break, which is not allowed.', line);
+
+        const indent = content.slice(0, content.length - trimmed.length);
+        if (indent.includes('\t')) fail('Tab indentation is not allowed.', line);
+
+        const heading = /^###(?:\s+(.*))?$/.exec(trimmed);
+        if (heading && indent === '') {
+            if (!heading[1]) fail('A heading needs text.', line);
+            flushParagraph();
+            list = null;
+            lastParent = null;
+            blocks.push({ type: 'heading', inlines: parseInlines(heading[1], () => line) });
+            continue;
+        }
+
+        const bullet = /^-(?:\s+(.*))?$/.exec(trimmed);
+        if (bullet && (indent === '' || indent === '  ')) {
+            if (!bullet[1]) fail('A list item needs text.', line);
+            const item = { inlines: parseInlines(bullet[1], () => line), children: [] };
+            if (indent === '') {
+                flushParagraph();
+                if (!list) {
+                    list = { type: 'list', items: [] };
+                    blocks.push(list);
+                }
+                list.items.push(item);
+                lastParent = item;
+            } else {
+                if (!lastParent) fail('A nested list item needs a list item directly above it.', line);
+                lastParent.children.push(item);
+            }
+            continue;
+        }
+
+        if (bullet && indent.length > 2) fail('List nesting deeper than one level is not allowed.', line);
+        if (indent !== '') fail('Indented text is not allowed. Nested list items use exactly two spaces.', line);
+        if (list) fail('Text directly after a list item is not allowed. Add a blank line, or start a new list item.', line);
+
+        paragraph.push({ text: trimmed, line });
+    }
+
+    flushParagraph();
+    return blocks;
+}
+
+/**
+ * @param {string} markdown The text of the changelog.
+ * @returns {{ version: string, title: string, body: string, line: number, bodyLine: number }[]}
+ * The sections in file order. `version` has no leading `v`. `line` is the heading line and `bodyLine` the
+ * first line of `body`, both 1-based in `markdown`.
+ */
+export function splitChangelog(markdown) {
+    const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n');
+    const sections = [];
+    let current = null;
+
+    const finish = () => {
+        if (!current) return;
+        let first = 0;
+        let last = current.lines.length;
+        while (first < last && current.lines[first].trim() === '') first++;
+        while (last > first && current.lines[last - 1].trim() === '') last--;
+        sections.push({
+            version: current.version,
+            title: current.title,
+            body: current.lines.slice(first, last).join('\n'),
+            line: current.line,
+            bodyLine: current.line + 1 + first,
+        });
+        current = null;
+    };
+
+    for (let index = 0; index < lines.length; index++) {
+        if (!lines[index].startsWith('## ')) {
+            if (current) current.lines.push(lines[index]);
+            continue;
+        }
+        finish();
+        const match = CHANGELOG_SECTION_HEADING.exec(lines[index].trimEnd());
+        if (match) {
+            current = { version: match[1], title: (match[2] ?? '').trim(), line: index + 1, lines: [] };
+        }
+    }
+    finish();
+    return sections;
+}
