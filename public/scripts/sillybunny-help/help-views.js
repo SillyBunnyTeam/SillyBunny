@@ -1,9 +1,10 @@
 import { t } from '../i18n.js';
 import { createArtIntro } from '../sillybunny-home/art-intro.js';
-import { COPY_PLACEHOLDER, markCopyPlaceholder, markRowSubtitle } from '../sillybunny-home/copy.js';
+import { markCopyPlaceholder, markRowSubtitle } from '../sillybunny-home/copy.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { renderTemplateAsync } from '../templates.js';
+import { getTargetPageName } from './help-targets.js';
 import { findHelpTopic, getFeaturedTopics } from './topics.js';
 
 let titleCount = 0;
@@ -24,6 +25,7 @@ let titleCount = 0;
  * @property {import('./topics.js').HelpSection[]} sections
  * @property {boolean} heading Whether the page names itself. A pushed page already shows its title in its header.
  * @property {(target: HelpView, relation: HelpRelation) => void} navigate
+ * @property {(topic: import('./topics.js').HelpTopic) => void} openPage Closes Help and opens the place that the topic's open-page button names.
  * @property {TopicBodies} bodies The bodies that `loadViewBody` has loaded.
  */
 
@@ -122,10 +124,33 @@ function createPage({ kind, id = '', title, heading }) {
     return root;
 }
 
-/** A boxed row with a title and a one-line description, and an arrow at the end. */
-function createLinkRow({ label, slot, field, prefix, onActivate }) {
-    const row = createRow({ label, subtitle: COPY_PLACEHOLDER, field, prefix, activatable: true, onActivate });
-    markRowSubtitle(row, slot);
+/**
+ * Shows a description in an element: the written text as plain text, and an unwritten one with the placeholder marker
+ * and its slot, so every missing text can be found.
+ * @param {HTMLElement} element
+ * @param {import('./topics.js').HelpDescription} description
+ * @param {string} slot
+ * @returns {HTMLElement}
+ */
+function showDescription(element, description, slot) {
+    if (description.written) {
+        element.textContent = description.text;
+        return element;
+    }
+    return markCopyPlaceholder(element, slot);
+}
+
+/**
+ * A boxed row with a title and a one-line description, and an arrow at the end. The description of a row is
+ * always there, so the row always has a subtitle to show it in.
+ * @param {object} options
+ * @param {import('./topics.js').HelpDescription} options.description
+ */
+export function createLinkRow({ label, description, slot, field, prefix, onActivate }) {
+    const row = createRow({ label, subtitle: description.text, field, prefix, activatable: true, onActivate });
+    if (!description.written) {
+        markRowSubtitle(row, slot);
+    }
     return row;
 }
 
@@ -146,6 +171,7 @@ function createIndexView({ sections, navigate }) {
     if (featured.length > 0) {
         const rows = featured.map(({ section, topic }) => createLinkRow({
             label: topic.title,
+            description: topic.description,
             slot: topic.descriptionSlot,
             field: `help-featured-${topic.id}`,
             onActivate: () => navigate(topicView(section, topic), 'down'),
@@ -155,6 +181,7 @@ function createIndexView({ sections, navigate }) {
 
     const rows = sections.map(section => createLinkRow({
         label: section.title,
+        description: section.description,
         slot: section.descriptionSlot,
         field: `help-index-section-${section.id}`,
         prefix: createRowIcon(section.icon),
@@ -166,14 +193,23 @@ function createIndexView({ sections, navigate }) {
 
 function createSectionView(section, { heading, navigate }) {
     const root = createPage({ kind: 'section', id: section.id, title: section.title, heading });
-    root.append(markCopyPlaceholder(document.createElement('p'), section.descriptionSlot));
-    const rows = section.topics.map(topic => createLinkRow({
+    root.append(showDescription(document.createElement('p'), section.description, section.descriptionSlot));
+    const createTopicRows = topics => topics.map(topic => createLinkRow({
         label: topic.title,
+        description: topic.description,
         slot: topic.descriptionSlot,
         field: `help-section-topic-${topic.id}`,
         onActivate: () => navigate(topicView(section, topic), 'down'),
     }));
-    root.append(createGroup({ label: section.title, field: `help-section-topics-${section.id}`, rows, headingLevel: 3 }));
+    // A group heading is a label inside the page and not a level of the tree, so the groups share the page's one list level.
+    const groups = section.groups ?? [{ title: '', topics: section.topics }];
+    root.append(...groups.map((group, index) => createGroup({
+        title: group.title,
+        label: section.title,
+        field: group.title ? `help-section-group-${section.id}-${index}` : `help-section-topics-${section.id}`,
+        rows: createTopicRows(group.topics),
+        headingLevel: 3,
+    })));
     return root;
 }
 
@@ -231,34 +267,66 @@ export function loadViewBody(view, bodies) {
 }
 
 /**
+ * The button that opens the place a topic is about. The wrapper keeps the button its own width, because the page lays
+ * its children out as a column that stretches them.
+ * @param {import('./topics.js').HelpTopic} topic
+ * @param {(topic: import('./topics.js').HelpTopic) => void} openPage
+ * @returns {HTMLElement}
+ */
+function createOpenPageButton(topic, openPage) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'sbHelpOpenPage';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sbHomeFlatButton';
+    const name = getTargetPageName(topic.target);
+    button.textContent = t`Open ${name}`;
+    button.addEventListener('click', () => openPage(topic));
+    wrapper.append(button);
+    return wrapper;
+}
+
+/**
  * The body of a topic: its template when it has loaded, and the placeholder otherwise. The template stays in the
- * page as direct children of the topic page, which is where the page styles its text.
+ * page as direct children of the topic page, which is where the page styles its text. A topic with a target gets its
+ * open-page button after the first paragraph.
  * @param {import('./topics.js').HelpTopic} topic
  * @param {TopicBodies} bodies
- * @returns {Node}
+ * @param {(topic: import('./topics.js').HelpTopic) => void} openPage
+ * @returns {Node[]}
  */
-function createTopicBody(topic, bodies) {
+function createTopicBody(topic, bodies, openPage) {
     const markup = bodies.get(topic.id);
+    let nodes = [];
     if (markup) {
         const body = document.createElement('template');
         body.innerHTML = markup;
         if (body.content.childElementCount > 0) {
-            return body.content;
+            nodes = [...body.content.childNodes];
         }
     }
-    return markCopyPlaceholder(document.createElement('p'), topic.bodySlot);
+    if (nodes.length === 0) {
+        nodes = [markCopyPlaceholder(document.createElement('p'), topic.bodySlot)];
+    }
+    if (topic.target) {
+        // Every body starts with its one paragraph that has no heading, so the first element is that paragraph.
+        const first = nodes.find(node => node instanceof HTMLElement);
+        nodes.splice(nodes.indexOf(first) + 1, 0, createOpenPageButton(topic, openPage));
+    }
+    return nodes;
 }
 
-function createTopicView(section, topic, { sections, heading, navigate, bodies }) {
+function createTopicView(section, topic, { sections, heading, navigate, openPage, bodies }) {
     const root = createPage({ kind: 'topic', id: topic.id, title: topic.title, heading });
     // The trail sits above the title.
     root.prepend(createTrail(section, navigate));
     // Groups sit one level under a page heading, and directly under the window title when the page has none.
     const headingLevel = heading ? 4 : 3;
-    root.append(createTopicBody(topic, bodies));
+    root.append(...createTopicBody(topic, bodies, openPage));
 
     const parent = createLinkRow({
         label: section.title,
+        description: section.description,
         slot: section.descriptionSlot,
         field: `help-more-${section.id}`,
         prefix: createRowIcon(section.icon),
@@ -270,6 +338,7 @@ function createTopicView(section, topic, { sections, heading, navigate, bodies }
     if (related.length > 0) {
         const rows = related.map(({ section: other, topic: relatedTopic }) => createLinkRow({
             label: relatedTopic.title,
+            description: relatedTopic.description,
             slot: relatedTopic.descriptionSlot,
             field: `help-see-also-${relatedTopic.id}`,
             onActivate: () => navigate(topicView(other, relatedTopic), 'side'),

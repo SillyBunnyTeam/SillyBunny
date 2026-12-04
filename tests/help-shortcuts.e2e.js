@@ -659,7 +659,7 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(topicBody(page, 'connect-to-a-model')).toHaveCount(1);
 
                 await clickTopic(page, 'Choose a Preset');
-                await clickTopic(page, 'Fix a Connection Problem');
+                await clickTopic(page, 'A Connection Error Appears');
                 await expect(page.locator(`${HELP} [data-from-template="second"]`)).toHaveText('Body of the second');
                 releaseFirst();
                 await settle(page);
@@ -680,7 +680,7 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(26);
+                expect(results).toHaveLength(80);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
                     expect(text, id).toContain(`data-sb-copy-slot="HELP-TOPIC-${id}"`);
