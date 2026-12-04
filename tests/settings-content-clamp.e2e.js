@@ -196,25 +196,24 @@ test.describe('One side inset on every settings page', () => {
     });
 });
 
-test.describe('One top space on every settings page', () => {
-    // The space under the bar is the settings page's at every window width and height, so it does not step at 1440px or follow the height.
+test.describe('One space around a list or editor frame', () => {
+    // The space above a frame is the space below it at every window width and height, so it does not step at 1440px or follow the height.
     for (const height of [900, 700]) {
-        test(`a list or editor frame starts where a preference page starts its content, at 1436px and 1444px, ${height}px high`, async ({ page }) => {
+        test(`a list or editor frame has the same space above it as below it, at 1436px and 1444px, ${height}px high`, async ({ page }) => {
             await boot(page, { width: 1436, height });
             // A page loads its own style sheet on the first visit, and a page that is read before that has no padding yet.
             await readWidePages(page);
             const problems = [];
-            const tops = {};
+            const spaces = {};
             for (const width of [1436, 1444]) {
                 await page.setViewportSize({ width, height });
-                const preference = (await readPreferencePage(page, PREFERENCE_PAGES[0])).top;
                 const frames = await readWidePages(page);
-                tops[width] = Object.fromEntries(Object.entries(frames).map(([name, read]) => [name, read.top]));
-                problems.push(...Object.entries(tops[width]).filter(([, top]) => Math.abs(top - preference) > 0.5)
-                    .map(([name, top]) => `${width}px: ${name} starts at ${top}px, the Interface page starts at ${preference}px`));
+                spaces[width] = Object.fromEntries(Object.entries(frames).map(([name, read]) => [name, read.above]));
+                problems.push(...Object.entries(frames).filter(([, read]) => Math.abs(read.above - read.below) > 0.5)
+                    .map(([name, read]) => `${width}px: ${name} has ${read.above}px above it and ${read.below}px below it`));
             }
-            problems.push(...Object.entries(tops[1436]).filter(([name, top]) => Math.abs(top - tops[1444][name]) > 0.5)
-                .map(([name, top]) => `${name}: ${top}px at 1436px, ${tops[1444][name]}px at 1444px`));
+            problems.push(...Object.entries(spaces[1436]).filter(([name, above]) => Math.abs(above - spaces[1444][name]) > 0.5)
+                .map(([name, above]) => `${name}: ${above}px above it at 1436px, ${spaces[1444][name]}px at 1444px`));
             expect(problems).toEqual([]);
         });
     }

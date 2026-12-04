@@ -114,10 +114,14 @@ export function readFrame(page, { frame, container }) {
         const outer = containerNode.getBoundingClientRect();
         const clientLeft = outer.left + containerNode.clientLeft;
         const host = document.getElementById('sb-settings-shell-host').getBoundingClientRect();
+        const bar = document.getElementById('sb-settings-content-header').getBoundingClientRect();
+        const settingsPage = document.getElementById('sb-settings-page').getBoundingClientRect();
         return {
             width: box.width,
             centre: (box.left + box.right) / 2 - (host.left + host.right) / 2,
-            top: box.top,
+            // The space between the content bar and the frame, and between the frame and the bottom edge of the page.
+            above: box.top - bar.bottom,
+            below: settingsPage.bottom - box.bottom,
             before: box.left - clientLeft,
             after: clientLeft + containerNode.clientWidth - box.right,
             container: containerNode.clientWidth,

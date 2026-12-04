@@ -3,9 +3,10 @@
     display: none !important;
 }
 
-/* Neutralise the legacy embedded drawer's auto-height/mobile document scrolling. */
+/* Neutralise the legacy embedded drawer's auto-height/mobile document scrolling. The frame has the same space above it as
+   below it. */
 #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(.sb-wi-editor-mounted) {
-    padding-block: var(--sb-settings-inset-top) 9px;
+    padding-block: 9px;
     overflow: hidden !important;
     scrollbar-gutter: auto;
 }
