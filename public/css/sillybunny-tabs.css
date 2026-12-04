@@ -3939,11 +3939,17 @@ body.reduced-motion .sb-search-entry {
 
 /* ── Settings page: compact mode ────────────────────────────────────────── */
 
+/* A bar shortens to its compact minimum and no further: a description that wraps on a phone makes the content bar taller,
+   so a fixed height would push the title out through the top of the pane. */
 :root[data-sb-compact-mode='true'] #sb-settings-sidebar-header,
 :root[data-sb-compact-mode='true'] #sb-settings-content-header {
     min-height: 52px;
-    height: 52px;
+    height: auto;
     padding: 0 6px;
+}
+
+:root[data-sb-compact-mode='true'] #sb-settings-content-header {
+    padding-block: 3px;
 }
 
 :root[data-sb-compact-mode='true'] #sb-settings-tab-list {
