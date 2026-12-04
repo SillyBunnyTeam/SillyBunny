@@ -229,7 +229,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
         while (node && !(node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
         return node ?? topic;
     })();
-    const keyLook = (key) => style(key, 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontFamily', 'fontSize');
+    const keyLook = (key) => style(key, 'borderTopLeftRadius', 'backgroundColor', 'boxShadow', 'color', 'fontFamily', 'minWidth', 'paddingLeft', 'paddingRight');
 
     // The look of a key in Keyboard Shortcuts, taken from a real one.
     const outer = document.createElement('kbd');
@@ -242,7 +242,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
     outer.remove();
 
     const key = first('p kbd') ?? topic.querySelector('p kbd');
-    const keyInNote = topic.querySelector(':scope > .sbHelpNote kbd');
+    const keyBoxes = Object.fromEntries(['.sbHelpNote', 'ol.sbHelpSteps', '.sbHelpTable'].map(box => [box, topic.querySelector(`:scope > ${box} kbd`)]));
     const wideRight = scroller.getBoundingClientRect().right;
     const tables = [...topic.querySelectorAll(':scope > .sbHelpTable')];
     const blocks = [...topic.querySelectorAll(':scope > :is(p, h4, ul, ol, .sbHelpNote)')];
@@ -257,6 +257,10 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
             warning: probe('color:var(--sb-color-warning)').color,
             noteFill: probe('background-color:color-mix(in srgb, var(--sb-accent) 10%, transparent)').background,
             cardFill: probe('background-color:var(--sb-card-fill)').background,
+            keycapRadius: probe('border-radius:var(--sb-radius-inner)').radius,
+            keycapFill: probe('background-color:var(--sb-raised-bg)').background,
+            keycapEdgeColour: probe('color:var(--sb-keycap-edge)').color,
+            keycapPadding: probe('padding-left:var(--spacing-xs)').paddingLeft,
             titleSize: probe('font-size:var(--sb-type-title)').size,
             medium: probe('padding-top:var(--spacing-md);padding-left:var(--spacing-lg)'),
             bodyInk: getComputedStyle(first('p')).color,
@@ -269,7 +273,17 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
             marker: getComputedStyle(first('ol.sbHelpSteps > li'), '::marker').fontVariantNumeric,
         },
         heading: style(first('h4'), 'fontWeight', 'fontSize', 'lineHeight'),
-        keys: { shortcutKey, key: keyLook(key), keyDisplay: getComputedStyle(key).display, keyWrap: getComputedStyle(key).whiteSpace, keyInNote: keyInNote && getComputedStyle(keyInNote).backgroundColor },
+        keys: {
+            shortcutKey,
+            key: keyLook(key),
+            keyHeight: key.getBoundingClientRect().height,
+            keyFontSize: getComputedStyle(key).fontSize,
+            textFontSize: getComputedStyle(key.parentElement).fontSize,
+            lineHeight: parseFloat(getComputedStyle(key.parentElement).lineHeight),
+            keyDisplay: getComputedStyle(key).display,
+            keyWrap: getComputedStyle(key).whiteSpace,
+            keyInBox: Object.fromEntries(Object.entries(keyBoxes).map(([box, element]) => [box, element && style(element, 'backgroundColor', 'boxShadow')])),
+        },
         lists: {
             plain: style(first('ul'), 'listStyleType', 'paddingInlineStart'),
             nested: style(first('ul > li > ul'), 'listStyleType'),
@@ -348,11 +362,25 @@ for (const cell of BODY_CELLS) {
             expect(body.heading.fontWeight).toBe('700');
             expect(body.heading.fontSize).toBe(tokens.titleSize);
 
-            // A key has the look of a keycap of Keyboard Shortcuts, in the line of text, and loses its fill inside a box.
+            // A key is the keycap of Keyboard Shortcuts, which is libadwaita's: the raised fill, the Inner radius, 6px at the
+            // sides, 20px at least and a lower edge of 2px. In a line of text it only lowers its block padding, so it does not
+            // raise the line, and inside a box it loses its fill and keeps a ring.
             expect(body.keys.key).toEqual(body.keys.shortcutKey);
+            expect(body.keys.keyFontSize, 'a key is as large as its text').toBe(body.keys.textFontSize);
+            expect(body.keys.shortcutKey.borderTopLeftRadius).toBe(tokens.keycapRadius);
+            expect(body.keys.shortcutKey.backgroundColor).toBe(tokens.keycapFill);
+            expect(body.keys.shortcutKey.paddingLeft).toBe(tokens.keycapPadding);
+            expect(body.keys.shortcutKey.paddingRight).toBe(tokens.keycapPadding);
+            expect(body.keys.shortcutKey.minWidth).toBe('20px');
+            expect(body.keys.shortcutKey.boxShadow).toBe(`${tokens.keycapEdgeColour} 0px -2px 0px 0px inset`);
             expect(body.keys.keyDisplay).toBe('inline-block');
             expect(body.keys.keyWrap).toBe('nowrap');
-            expect(body.keys.keyInNote).toBe('rgba(0, 0, 0, 0)');
+            expect(body.keys.keyHeight, 'a key does not raise its line').toBeLessThanOrEqual(body.keys.lineHeight + 0.5);
+            for (const [box, look] of Object.entries(body.keys.keyInBox)) {
+                expect(look, `the fixture holds a key in ${box}`).toBeTruthy();
+                expect(look.backgroundColor, `a key in ${box} has no fill`).toBe('rgba(0, 0, 0, 0)');
+                expect(look.boxShadow, `a key in ${box} keeps a ring and the lower edge`).toContain('inset');
+            }
 
             // The trail keeps its own list style, which the body rules must not reach.
             expect(body.trail).toEqual({ listStyleType: 'none', display: 'flex' });

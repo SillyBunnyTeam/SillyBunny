@@ -39,7 +39,7 @@ export const FIXTURE_TOPIC_HTML = `<p>This paragraph names a path, <strong>Backe
 </ol>
 <div class="sbHelpTable"><table>
 <thead><tr><th>Name</th><th>Meaning</th></tr></thead>
-<tbody><tr><td><code>temperature</code></td><td>How random a reply is.</td></tr><tr><td><code>top_p</code></td><td>How many likely words a reply may use.</td></tr></tbody>
+<tbody><tr><td><code>temperature</code></td><td>How random a reply is.</td></tr><tr><td><code>top_p</code></td><td>How many likely words a reply may use.</td></tr><tr><td><kbd>F1</kbd></td><td>Opens Help.</td></tr></tbody>
 </table></div>
 <div class="sbHelpTable"><table>
 <thead>${tableCells('th', WIDE_HEAD)}</thead>

@@ -218,7 +218,7 @@
 kbd.sbKeys {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--spacing-xs);
     padding: 0;
     border: 0;
     background: none;
@@ -227,18 +227,65 @@ kbd.sbKeys {
     font-family: var(--mainFontFamily);
 }
 
+/* The lower edge of a keycap is the shade ink at a fixed strength, as the card shade of libadwaita, whatever the alpha of
+   the theme's shadow colour. */
+:root {
+    --sb-keycap-edge: color-mix(in srgb, var(--SmartThemeShadowColor) 36%, transparent);
+}
+
+:root[data-sb-surface-tone='light'] {
+    --sb-keycap-edge: color-mix(in srgb, var(--SmartThemeShadowColor) 7%, transparent);
+}
+
+@supports (color: rgb(from black r g b / 1)) {
+    :root {
+        --sb-keycap-edge: rgb(from var(--SmartThemeShadowColor) r g b / 36%);
+    }
+
+    :root[data-sb-surface-tone='light'] {
+        --sb-keycap-edge: rgb(from var(--SmartThemeShadowColor) r g b / 7%);
+    }
+}
+
+/* The lower edge of a keycap. A key with no fill (in a note, a card or a table) adds a ring inside its box, where the fill
+   gave it an edge. Under high contrast a key with a fill adds the ring outside its box. */
+:root {
+    --sb-shadow-keycap: inset 0 -2px var(--sb-keycap-edge);
+    --sb-shadow-keycap-boxed: inset 0 0 0 1px var(--sb-shell-border), inset 0 -2px var(--sb-keycap-edge);
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --sb-shadow-keycap: inset 0 -2px var(--sb-keycap-edge), 0 0 0 1px var(--sb-shell-border);
+    }
+}
+
+/* One keycap for every place that names a key: Keyboard Shortcuts and the line of a Help topic. It is the `.keycap` of
+   libadwaita's `AdwShortcutsDialog`. A GTK `min-width` counts the content box (a libadwaita button is 24px plus its
+   padding, 34px), so the 20px minimum makes a key 32px wide at least. A place that sets a key in running text lowers
+   `--sb-keycap-padding-block`, so the key does not raise its line. */
 kbd.sbKeys > kbd,
 .sbHelpPage[data-sb-help-view='topic'] kbd {
-    min-width: 1.6em;
-    padding: 4px 8px;
-    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
-    border-radius: var(--sb-radius-control);
+    box-sizing: content-box;
+    min-width: 20px;
+    padding: var(--sb-keycap-padding-block, 6px) var(--spacing-xs);
+    border: 0;
+    border-radius: var(--sb-radius-inner);
     background: var(--sb-raised-bg);
-    box-shadow: none;
+    box-shadow: var(--sb-shadow-keycap);
     color: var(--SmartThemeBodyColor);
-    font-family: var(--monoFontFamily);
-    font-size: calc(var(--mainFontSize) * 0.84);
+    font: inherit;
+    line-height: 1.35;
     text-align: center;
+}
+
+@media (forced-colors: active) {
+    /* Forced colours remove the fill and the shadow, so the outline is the only edge that a key has. */
+    kbd.sbKeys > kbd,
+    .sbHelpPage[data-sb-help-view='topic'] kbd {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
 }
 
 /* A row label breaks at spaces only. When its longest word cannot share the line with the keys, buttons or chips of the
@@ -570,20 +617,20 @@ kbd.sbKeys > kbd,
     margin-block-start: var(--spacing-xs);
 }
 
-/* A key reads inside a line of text: it takes the look of a keycap of Keyboard Shortcuts, at the height of the line. */
+/* A key reads inside a line of text, so its block padding fits the line height of the page. */
 .sbHelpPage[data-sb-help-view='topic'] kbd {
+    --sb-keycap-padding-block: 0.08em;
     display: inline-block;
-    padding: 0.05em 0.5em;
     margin-inline: 0.1em;
-    line-height: 1.35;
     vertical-align: baseline;
     white-space: nowrap;
 }
 
-/* In a note, a card or a table the key keeps its edge and loses its fill: the fill is the body ink at 10%, and over a tint
-   it lowers the contrast of the key's text under 4.5:1 in several bundled themes. */
+/* In a note, a card or a table the key loses its fill: the fill is the body ink at 10%, and over a tint it lowers the
+   contrast of the key's text under 4.5:1 in several bundled themes. */
 .sbHelpPage[data-sb-help-view='topic'] > :is(.sbHelpNote, ol.sbHelpSteps, .sbHelpTable) kbd {
     background: transparent;
+    box-shadow: var(--sb-shadow-keycap-boxed);
 }
 
 /* Typed text is the inline code chip of the app. In a paragraph or a list it wraps anywhere, so a long address or key

@@ -290,6 +290,48 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(note).not.toHaveAttribute('data-sb-copy-placeholder', /.*/);
             });
 
+            sizeFreeTest('a key of Keyboard Shortcuts is libadwaita\'s keycap, with a lower edge that is lighter on the light tone', async ({ page }) => {
+                await page.keyboard.press('Control+?');
+                const window = page.locator(SHORTCUTS);
+                await expect(window).toBeVisible({ timeout: 15_000 });
+
+                const read = () => window.locator('kbd.sbKeys > kbd', { hasText: /^\?$/ }).evaluate((key) => {
+                    const style = getComputedStyle(key);
+                    const row = key.closest('.ds-row').getBoundingClientRect();
+                    const probe = document.createElement('div');
+                    probe.style.cssText = 'position:absolute;visibility:hidden;border-radius:var(--sb-radius-inner);background-color:var(--sb-raised-bg);padding-left:var(--spacing-xs)';
+                    key.closest('dialog').append(probe);
+                    const expected = getComputedStyle(probe);
+                    const look = {
+                        radius: [style.borderTopLeftRadius, expected.borderTopLeftRadius],
+                        fill: [style.backgroundColor, expected.backgroundColor],
+                        padding: [[style.paddingLeft, style.paddingRight], [expected.paddingLeft, expected.paddingLeft]],
+                        minWidth: style.minWidth,
+                        width: key.getBoundingClientRect().width,
+                        edge: style.boxShadow,
+                        keyHeight: key.getBoundingClientRect().height,
+                        rowHeight: row.height,
+                    };
+                    probe.remove();
+                    return look;
+                });
+
+                const dark = await read();
+                expect(dark.radius[0]).toBe(dark.radius[1]);
+                expect(dark.fill[0]).toBe(dark.fill[1]);
+                expect(dark.padding[0]).toEqual(dark.padding[1]);
+                expect(dark.minWidth).toBe('20px');
+                expect(dark.width, 'a short key is its minimum width and its padding, as in libadwaita').toBeCloseTo(32, 0);
+                expect(dark.edge).toMatch(/ 0px -2px 0px 0px inset$/);
+                expect(dark.keyHeight, 'a key fits inside its row').toBeLessThan(dark.rowHeight);
+                const alpha = edge => Number(/ \/ ([\d.]+)\)/.exec(edge)?.[1] ?? 1);
+                await page.evaluate(() => { document.documentElement.dataset.sbSurfaceTone = 'light'; });
+                const light = await read();
+                expect(light.edge).toMatch(/ 0px -2px 0px 0px inset$/);
+                expect(alpha(dark.edge)).toBeCloseTo(0.36, 2);
+                expect(alpha(light.edge)).toBeCloseTo(0.07, 2);
+            });
+
             sizeFreeTest('Keyboard Shortcuts has a search that filters the rows by label and by key, hides a group with no row, and shows a status page when nothing matches', async ({ page }) => {
                 await page.keyboard.press('Control+?');
                 const window = page.locator(SHORTCUTS);
