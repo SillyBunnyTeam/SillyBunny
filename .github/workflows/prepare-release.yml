@@ -113,8 +113,8 @@ jobs:
           {
             echo "Release checklist for v$VERSION (previous stable: ${PREVIOUS_TAG:-none})."
             echo
-            echo "- [ ] TODO(copy)"
-            echo "- [ ] TODO(copy)"
+            echo "- [ ] Write the release notes for v$VERSION in \`docs/CHANGELOG.md\`"
+            echo "- [ ] Run \`npm run release-notes:sync\` to update What's New"
             echo "- [ ] Record the SillyTavern base release in the changelog"
             echo "- [ ] Required checks green, including Release E2E"
             echo "- [ ] Merge with **Create a merge commit**"

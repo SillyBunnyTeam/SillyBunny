@@ -446,12 +446,12 @@ describe('release pipeline workflows', () => {
         expect(source).not.toContain('Latest Release');
     });
 
-    test('prepare-release leaves the first two checklist lines to the maintainer and keeps the other four', () => {
+    test('prepare-release checklist starts with the release notes steps and keeps the other four', () => {
         const open = parse(readWorkflow('prepare-release.yml')).jobs['prepare-release'].steps.find(step => step.name === 'Open release PR');
         const checklist = open.run.split('\n').filter(line => line.includes('echo "- [ ]')).map(line => line.trim());
         expect(checklist).toEqual([
-            'echo "- [ ] TODO(copy)"',
-            'echo "- [ ] TODO(copy)"',
+            'echo "- [ ] Write the release notes for v$VERSION in \\`docs/CHANGELOG.md\\`"',
+            'echo "- [ ] Run \\`npm run release-notes:sync\\` to update What\'s New"',
             'echo "- [ ] Record the SillyTavern base release in the changelog"',
             'echo "- [ ] Required checks green, including Release E2E"',
             'echo "- [ ] Merge with **Create a merge commit**"',
