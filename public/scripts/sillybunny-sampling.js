@@ -215,7 +215,7 @@ function prepareGrammar(block, root) {
 
     const tip = readTooltip(heading.querySelector('.fa-circle-info'));
     // Kobold's heading carries no tooltip; it takes the description Text Completions gives the same setting.
-    const source = tip.text ? null : root?.querySelector('[data-sb-sampling-control="#grammar_block_ooba"] .ds-row-subtitle:not([data-sb-copy-placeholder])');
+    const source = tip.text ? null : root?.querySelector('[data-sb-sampling-control="#grammar_block_ooba"] .ds-row-subtitle');
     const { row } = createField(textarea, {
         title: readRowTitle(name),
         titleKey: readLabelI18nKey(name),
