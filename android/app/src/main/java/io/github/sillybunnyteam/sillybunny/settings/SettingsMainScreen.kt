@@ -158,6 +158,7 @@ internal fun SettingsMainScreen(
             )
 
             SettingsSectionHeader(stringResource(R.string.settings_section_device))
+            TitleBarEntry(dependencies.appSettings)
             SettingsEntry(
                 headline = stringResource(R.string.settings_battery),
                 tag = SettingsTags.BATTERY,
@@ -369,6 +370,21 @@ private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeV
             trailing = { Switch(checked = useBun, onCheckedChange = null) },
         )
     }
+}
+
+@Composable
+private fun TitleBarEntry(settings: AppSettings) {
+    var show by remember(settings) { mutableStateOf(settings.showTitleBar) }
+    SettingsEntry(
+        headline = stringResource(R.string.settings_show_title_bar),
+        tag = SettingsTags.SHOW_TITLE_BAR,
+        supporting = stringResource(R.string.settings_show_title_bar_summary),
+        modifier = Modifier.toggleable(value = show, role = Role.Switch) { enabled ->
+            show = enabled
+            settings.showTitleBar = enabled
+        },
+        trailing = { Switch(checked = show, onCheckedChange = null) },
+    )
 }
 
 @Composable

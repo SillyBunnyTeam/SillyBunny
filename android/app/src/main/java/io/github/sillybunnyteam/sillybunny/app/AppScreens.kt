@@ -40,7 +40,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -417,11 +419,11 @@ private fun ServerFrame(
  * and side insets; the content below it takes the rest, the keyboard included.
  */
 @Composable
-private fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?) {
+internal fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
     val headerBg = colorResource(R.color.libadwaita_headerbar)
     val headerShade = colorResource(R.color.libadwaita_headerbar_shade)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(headerBg)
             .drawBehind {
@@ -463,7 +465,11 @@ private fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?) {
     }
 }
 
-/** The web route; web fullscreen (video, for example) hides the bar, so the page gets the whole window. */
+/**
+ * The web route. The bar is docked above the page, or, when the user hid it, slides over the page for a moment after
+ * a swipe down from the top. Web fullscreen (video, for example) hides it either way, so the page gets the whole
+ * window.
+ */
 @Composable
 private fun WebHost(
     session: LaunchSession,
@@ -484,10 +490,41 @@ private fun WebHost(
         }
     }
     val fullscreen = shell.fullscreen != null
-    Column(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
-        if (!fullscreen) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = { onOpenInBrowser(session) })
-        val content = Modifier.weight(1f).fillMaxWidth()
-        components.webContent(session, if (fullscreen) content else content.consumeWindowInsets(BAR_INSETS))
+    val docked = rememberTitleBarDocked() && !fullscreen
+    val hideable = !docked && !fullscreen
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(fullscreen, docked) { revealed = false }
+    val openInBrowser = { onOpenInBrowser(session) }
+    Box(Modifier.fillMaxSize().testTag(AppTags.WEB)) {
+        Column(Modifier.fillMaxSize()) {
+            if (docked) AppBar(onOpenSettings = onOpenSettings, onOpenInBrowser = openInBrowser)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .topEdgeSwipe(enabled = hideable, onTouchDown = { revealed = false }, onSwipe = { revealed = true }),
+            ) {
+                // The bar's top inset is the web view's own when no bar is docked.
+                components.webContent(session, if (docked) Modifier.consumeWindowInsets(BAR_INSETS) else Modifier)
+            }
+        }
+        TemporaryTitleBar(
+            visible = revealed && hideable,
+            onHide = { revealed = false },
+            modifier = Modifier.align(Alignment.TopStart),
+        ) { barModifier ->
+            AppBar(
+                onOpenSettings = {
+                    onOpenSettings()
+                    revealed = false
+                },
+                onOpenInBrowser = {
+                    openInBrowser()
+                    revealed = false
+                },
+                modifier = barModifier,
+            )
+        }
     }
 }
 

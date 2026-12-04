@@ -1,0 +1,376 @@
+package io.github.sillybunnyteam.sillybunny.app
+
+import android.content.Context
+import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.webkit.WebView
+import android.webkit.WebChromeClient
+import android.os.Looper
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import io.github.sillybunnyteam.sillybunny.MainActivity
+import io.github.sillybunnyteam.sillybunny.R
+import io.github.sillybunnyteam.sillybunny.app.AppFixture.Companion.SESSION
+import io.github.sillybunnyteam.sillybunny.server.ServerState
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.SettingsTags
+import io.github.sillybunnyteam.sillybunny.update.UpdateStore
+import io.github.sillybunnyteam.sillybunny.web.EventLog
+import io.github.sillybunnyteam.sillybunny.web.FakeWebShellPlatform
+import io.github.sillybunnyteam.sillybunny.web.RecordingChooser
+import io.github.sillybunnyteam.sillybunny.web.RecordingDownloads
+import io.github.sillybunnyteam.sillybunny.web.WebAddress
+import io.github.sillybunnyteam.sillybunny.web.WebScreenContent
+import io.github.sillybunnyteam.sillybunny.web.WebScreenTags
+import io.github.sillybunnyteam.sillybunny.web.WebShell
+import io.github.sillybunnyteam.sillybunny.web.WebShellHolder
+import io.github.sillybunnyteam.sillybunny.web.retainedWebShell
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+/**
+ * The title bar that the user can hide (Settings > Device): with it hidden the web content takes the window below
+ * the status bar, and a swipe down from the top shows the bar over the page for a moment. The clock is the
+ * Compose test clock, so the 4 second timeout runs in virtual time.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class HiddenTitleBarTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val log = EventLog()
+    private val platform = FakeWebShellPlatform(log)
+    private lateinit var fixture: AppFixture
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Before
+    fun setUp() {
+        UpdateStore(context).enabled = false
+        AppSettings(context).showTitleBar = true
+        fixture = AppFixture(temporary.newFolder("app"))
+        fixture.webContent = { session, modifier ->
+            val view = LocalView.current
+            val shell = remember(view) {
+                retainedWebShell(checkNotNull(view.findViewTreeViewModelStoreOwner()), view.context)
+            }
+            WebScreenContent(shell, session, WebAddress(LABEL), RecordingChooser(log), RecordingDownloads(log), modifier)
+        }
+        AppComponents.replaceForTest(fixture.components)
+    }
+
+    @After
+    fun tearDown() {
+        scenario?.close()
+        AppComponents.replaceForTest(null)
+        AppSettings(context).showTitleBar = true
+        shadowOf(context.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(false)
+    }
+
+    /** The web route over a [STATUS_BAR_PX] high status bar, with the page loaded. */
+    private fun showWeb(titleBar: Boolean) {
+        AppSettings(context).showTitleBar = titleBar
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Starting(attempt = 1)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        checkNotNull(scenario).onActivity { activity ->
+            val factory = WebShellHolder.factory { WebShell(activity.applicationContext, platform) }
+            ViewModelProvider(activity, factory)[WebShellHolder.KEY, WebShellHolder::class.java].shell()
+        }
+        fixture.host.state.value = ServerState.Running(SESSION, originChanged = false)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+        platform.cookies.last().done(true)
+        compose.waitForIdle()
+        setStatusBar(STATUS_BAR_PX)
+    }
+
+    private fun setStatusBar(heightPx: Int) {
+        checkNotNull(scenario).onActivity { activity ->
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, heightPx, 0, 0))
+                .build()
+                .toWindowInsets()!!
+            activity.window.decorView.dispatchApplyWindowInsets(insets)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bars() = compose.onAllNodes(hasTestTag(AppTags.BAR)).fetchSemanticsNodes()
+
+    private fun barShown() = bars().isNotEmpty()
+
+    private fun contentBounds() = compose.onNodeWithTag(WebScreenTags.CONTENT).fetchSemanticsNode().boundsInRoot
+
+    /** From here the clock moves only when the test says so, so that the timeout is exact. */
+    private fun manualClock() {
+        compose.mainClock.autoAdvance = false
+    }
+
+    /** With the clock stopped, the test must also apply the state that the touch handlers wrote. */
+    private fun advance(millis: Long) {
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(millis)
+    }
+
+    private fun swipeDownFromTheTop(startY: Float = STATUS_BAR_PX + 6f, travel: Float = 60f) {
+        compose.onNodeWithTag(AppTags.WEB).performTouchInput {
+            down(Offset(width / 2f, startY))
+            moveBy(Offset(0f, travel / 2), delayMillis = 60)
+            moveBy(Offset(0f, travel / 2), delayMillis = 60)
+            up()
+        }
+        advance(400)
+    }
+
+    private fun reveal() {
+        swipeDownFromTheTop()
+        assertTrue("the swipe shows the bar", barShown())
+    }
+
+    @Test
+    fun withTheBarOnItIsDockedAboveTheContentAsBefore() {
+        showWeb(titleBar = true)
+        val bar = compose.onNodeWithTag(AppTags.BAR).fetchSemanticsNode().boundsInRoot
+        assertEquals(0f, bar.top, 0.5f)
+        assertEquals(bar.bottom, contentBounds().top, 0.5f)
+        assertTrue("the bar holds the status bar inset", bar.height > STATUS_BAR_PX)
+    }
+
+    @Test
+    fun withTheBarOffThereIsNoBarAndTheContentKeepsTheStatusBarInset() {
+        showWeb(titleBar = false)
+        assertTrue(!barShown())
+        val content = contentBounds()
+        assertEquals("the content starts below the status bar", STATUS_BAR_PX.toFloat(), content.top, 0.5f)
+        val window = compose.onNodeWithTag(AppTags.WEB).fetchSemanticsNode().boundsInRoot
+        assertEquals(window.bottom, content.bottom, 0.5f)
+    }
+
+    @Test
+    fun theSwitchTakesEffectWithoutARestart() {
+        showWeb(titleBar = true)
+        assertTrue(barShown())
+        AppSettings(context).showTitleBar = false
+        compose.waitForIdle()
+        assertTrue(!barShown())
+        assertEquals(STATUS_BAR_PX.toFloat(), contentBounds().top, 0.5f)
+        AppSettings(context).showTitleBar = true
+        compose.waitForIdle()
+        assertTrue(barShown())
+    }
+
+    @Test
+    fun aSwipeDownFromTheTopStripShowsTheBarOverTheContentWithoutMovingIt() {
+        showWeb(titleBar = false)
+        manualClock()
+        val before = contentBounds()
+        reveal()
+        assertEquals("the page is not resized or moved", before, contentBounds())
+        val bar = compose.onNodeWithTag(AppTags.BAR).fetchSemanticsNode().boundsInRoot
+        assertEquals("the bar covers the top of the page", 0f, bar.top, 0.5f)
+        assertTrue(bar.bottom > before.top)
+    }
+
+    @Test
+    fun theRevealedBarHasTheContentActionsAndLabelsOfTheDockedBar() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.onNodeWithTag(AppTags.BAR_LOGO).assertIsDisplayed()
+        compose.onNodeWithTag(AppTags.OPEN_IN_BROWSER).assertIsDisplayed()
+        compose.onNodeWithTag(AppTags.OPEN_SETTINGS).assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.app_open_in_browser)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(R.string.app_open_settings)).assertExists()
+    }
+
+    @Test
+    fun noSwipeFromTheStatusBarOrFromBelowTheStripShowsTheBar() {
+        showWeb(titleBar = false)
+        manualClock()
+        swipeDownFromTheTop(startY = STATUS_BAR_PX - 10f)
+        assertTrue("a drag from the status bar is the notification shade's", !barShown())
+        swipeDownFromTheTop(startY = STATUS_BAR_PX + 80f)
+        assertTrue("a drag from below the strip scrolls the page", !barShown())
+        swipeDownFromTheTop(travel = 20f)
+        assertTrue("a short drag is not the gesture", !barShown())
+    }
+
+    @Test
+    fun aTapInTheStripShowsNothing() {
+        showWeb(titleBar = false)
+        manualClock()
+        compose.onNodeWithTag(AppTags.WEB).performTouchInput { click(Offset(width / 2f, STATUS_BAR_PX + 6f)) }
+        advance(400)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun theBarHidesFourSecondsAfterItsLastTouch() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        advance(3_500)
+        assertTrue("still shown before the timeout", barShown())
+        advance(1_000)
+        assertTrue("hidden after it", !barShown())
+    }
+
+    @Test
+    fun aTouchOnTheBarStartsTheFourSecondsAgain() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        advance(3_000)
+        compose.onNodeWithTag(AppTags.BAR).performTouchInput { click(Offset(width / 2f, height - 4f)) }
+        advance(3_000)
+        assertTrue("six seconds after the reveal, but three after the touch", barShown())
+        advance(2_000)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun theBarDoesNotHideWhileItIsPressed() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.onNodeWithTag(AppTags.BAR).performTouchInput { down(Offset(width / 2f, height - 4f)) }
+        advance(10_000)
+        assertTrue("a finger on the bar keeps it", barShown())
+        compose.onNodeWithTag(AppTags.BAR).performTouchInput { up() }
+        advance(3_500)
+        assertTrue(barShown())
+        advance(1_000)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun theNextTouchOnTheContentBelowHidesTheBar() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.onNodeWithTag(WebScreenTags.CONTENT).performTouchInput { click(Offset(width / 2f, height / 2f)) }
+        advance(400)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun openInBrowserRunsAndThenHidesTheBar() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.onNodeWithTag(AppTags.OPEN_IN_BROWSER).performClick()
+        advance(400)
+        assertEquals(
+            "the action ran: with no browser the app says so",
+            context.getString(R.string.web_no_browser),
+            ShadowToast.getTextOfLatestToast(),
+        )
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun settingsOpensFromTheRevealedBar() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.onNodeWithTag(AppTags.OPEN_SETTINGS).performClick()
+        advance(400)
+        compose.onNodeWithTag(SettingsTags.MAIN).assertExists()
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun theBarIsHiddenAgainAfterARecreation() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        compose.mainClock.autoAdvance = true
+        checkNotNull(scenario).recreate()
+        compose.waitForIdle()
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun webFullscreenKeepsTheBarAwayInBothModesAndTheGestureDoesNothing() {
+        showWeb(titleBar = true)
+        enterFullscreen()
+        assertTrue("fullscreen hides the docked bar", !barShown())
+
+        AppSettings(context).showTitleBar = false
+        compose.waitForIdle()
+        manualClock()
+        swipeDownFromTheTop(startY = 6f)
+        assertTrue("the gesture does nothing in fullscreen", !barShown())
+    }
+
+    @Test
+    fun aBarRevealedBeforeFullscreenDoesNotReturnAfterIt() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        enterFullscreen()
+        advance(400)
+        assertTrue(!barShown())
+        checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
+        advance(400)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun touchExplorationKeepsTheBarDockedWhateverTheSettingIs() {
+        val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        showWeb(titleBar = false)
+        assertTrue(!barShown())
+        accessibility.setTouchExplorationEnabled(true)
+        compose.waitForIdle()
+        assertTrue("with TalkBack on the bar is docked", barShown())
+        accessibility.setTouchExplorationEnabled(false)
+        compose.waitForIdle()
+        assertTrue(!barShown())
+    }
+
+    private val WebView.chrome get() = shadowOf(this).webChromeClient
+
+    private fun enterFullscreen() {
+        checkNotNull(scenario).onActivity {
+            platform.views.single().chrome.onShowCustomView(View(context), WebChromeClient.CustomViewCallback { })
+        }
+        compose.waitForIdle()
+    }
+
+    private companion object {
+        const val LABEL = "sb-abcdefghijklmnopqrstuvwxyz"
+        const val STATUS_BAR_PX = 72
+    }
+}

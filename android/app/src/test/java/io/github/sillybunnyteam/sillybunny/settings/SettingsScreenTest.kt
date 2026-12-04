@@ -26,6 +26,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
@@ -210,6 +211,30 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun theTitleBarSwitchIsOnByDefaultInTheDeviceSectionAndPersists() {
+        var generation by mutableIntStateOf(0)
+        val dependencies = fakeDependencies(context)
+        compose.setContent {
+            MaterialTheme { key(generation) { SettingsScreen(dependencies, SettingsCallbacks(), onNavigateUp = {}) } }
+        }
+
+        val device = compose.onNodeWithText("Device").fetchSemanticsNode().boundsInRoot.top
+        val logs = compose.onNodeWithText("Logs").fetchSemanticsNode().boundsInRoot.top
+        val row = node(SettingsTags.SHOW_TITLE_BAR).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the switch is under Device and above Logs", row in device..logs)
+        compose.onNodeWithText("Show title bar").assertExists()
+        compose.onNodeWithText(
+            "Enables the persistent Android titlebar. Swipe down from the top to show the titlebar when disabled.",
+        ).assertExists()
+
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsOn().performClick().assertIsOff()
+        assertFalse(AppSettings(context).showTitleBar)
+        generation++
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsOff().performClick().assertIsOn()
+        assertTrue(AppSettings(context).showTitleBar)
+    }
+
+    @Test
     fun appUpdatesSwitchAndCheckNowGoThroughTheUpdater() {
         val updates = FakeUpdateControls()
         show(fakeDependencies(context, updates = updates))
@@ -334,6 +359,7 @@ class SettingsScreenTest {
             SettingsTags.APP_UPDATES,
             SettingsTags.CHECK_NOW,
             SettingsTags.RUNTIME,
+            SettingsTags.SHOW_TITLE_BAR,
             SettingsTags.BATTERY,
             SettingsTags.VIEW_LOGS,
             SettingsTags.SHARE_LOGS,
