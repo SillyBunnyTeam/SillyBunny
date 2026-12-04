@@ -211,10 +211,16 @@
 }
 
 /* The version and the headings of the notes are group headings, so they take the Title role (libadwaita's `.heading`,
-   and the `heading` tag of its release notes). A heading sits 6px above what it heads, so the gap is cut by the
-   difference. */
+   and the `heading` tag of its release notes) and the plain look of `.ds-pref-group-heading`. Themes style a bare
+   `h3` with a bar, a rule or a colour, and a group heading in a window keeps none of them. A heading sits 6px above
+   what it heads, so the gap is cut by the difference. */
 .sbAboutDialog .sbReleaseNotes :is(h3, h4) {
     margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
     font-size: var(--sb-type-title);
     font-weight: 700;
     line-height: 1.18;
