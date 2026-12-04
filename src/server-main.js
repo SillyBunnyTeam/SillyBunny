@@ -140,6 +140,8 @@ app.use(helmet({
 const launchTokenMiddleware = createLaunchTokenMiddleware();
 if (launchTokenMiddleware) {
     app.use(launchTokenMiddleware);
+    // SillyBunny: the gate holds its own copy. Git, npm and plugin child processes inherit process.env and have no use for the token.
+    delete process.env.SILLYBUNNY_LAUNCH_TOKEN;
 }
 app.use(getResponseCompressionMiddleware());
 app.use(responseTime());

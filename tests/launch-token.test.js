@@ -104,6 +104,15 @@ describe('launch-token activation', () => {
         expectForbidden(await request(baseUrl, '/', { cookie: 'sillybunny_launch=changed-token' }));
     });
 
+    test('the gate keeps working after the server removes the variable from its environment', async () => {
+        process.env.SILLYBUNNY_LAUNCH_TOKEN = token;
+        const baseUrl = await serve();
+        delete process.env.SILLYBUNNY_LAUNCH_TOKEN;
+
+        expect((await request(baseUrl, '/', { cookie: `sillybunny_launch=${token}` })).status).toBe(200);
+        expectForbidden(await request(baseUrl, '/'));
+    });
+
     test('an explicit empty token leaves the entire app unchanged', async () => {
         process.env.SILLYBUNNY_LAUNCH_TOKEN = token;
         const baseUrl = await serve({ token: '' });

@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../src/server-main.js', import.meta.url)
 describe('launch-token server wiring', () => {
     test('mounts only the enabled gate immediately after helmet and before other request middleware', () => {
         expect(source).toMatch(/import createLaunchTokenMiddleware, \{ LAUNCH_COOKIE_NAME \} from '\.\/middleware\/launchToken\.js';/);
-        expect(source).toMatch(/app\.use\(helmet\(\{[\s\S]*?\}\)\);\s*\/\/[^\n]*\nconst launchTokenMiddleware = createLaunchTokenMiddleware\(\);\s*if \(launchTokenMiddleware\) \{\s*app\.use\(launchTokenMiddleware\);\s*\}\s*app\.use\(getResponseCompressionMiddleware\(\)\);/);
+        expect(source).toMatch(/app\.use\(helmet\(\{[\s\S]*?\}\)\);\s*\/\/[^\n]*\nconst launchTokenMiddleware = createLaunchTokenMiddleware\(\);\s*if \(launchTokenMiddleware\) \{\s*app\.use\(launchTokenMiddleware\);\s*\/\/[^\n]*\n\s*delete process\.env\.SILLYBUNNY_LAUNCH_TOKEN;\s*\}\s*app\.use\(getResponseCompressionMiddleware\(\)\);/);
         const mount = source.indexOf('app.use(launchTokenMiddleware);');
         for (const following of [
             'app.use(responseTime());',
