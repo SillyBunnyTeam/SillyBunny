@@ -247,7 +247,7 @@ kbd.sbKeys {
     }
 }
 
-/* The lower edge of a keycap. A key with no fill (in a note, a card or a table) adds a ring inside its box, where the fill
+/* The lower edge of a keycap. A key with no fill (in a note or a table) adds a ring inside its box, where the fill
    gave it an edge. Under high contrast a key with a fill adds the ring outside its box. */
 :root {
     --sb-shadow-keycap: inset 0 -2px var(--sb-keycap-edge);
@@ -577,17 +577,15 @@ kbd.sbKeys > kbd,
     margin-block-start: var(--spacing-xs);
 }
 
-/* Steps are a card with a stripe at the start, as the steps of a GNOME Help task page. The numbers line up in a column,
-   so they take tabular figures. */
+/* Steps are an outline with a stripe at the start, drawn as the steps of a GNOME Help task page: no fill and no shadow, so
+   the page shows through. The numbers line up in a column, so they take tabular figures. */
 .sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
     box-sizing: border-box;
     margin: 0;
     padding: var(--spacing-md) var(--spacing-lg) var(--spacing-md) calc(var(--spacing-lg) + 1.6em);
-    border: 0;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
     border-inline-start: 3px solid var(--sb-color-warning);
-    border-radius: var(--sb-radius-card);
-    background: var(--sb-card-fill);
-    box-shadow: var(--sb-shadow-card);
+    border-radius: var(--sb-radius-inner);
     list-style: decimal;
 }
 
@@ -599,14 +597,19 @@ kbd.sbKeys > kbd,
     margin-block-start: var(--spacing-md);
 }
 
-/* A note is a tinted box with a stripe at the start. The ink stays the body colour, because a lighter ink on the tint is
-   under 4.5:1 in some bundled themes, and the bold label in its first line names it, so the colour is not the only cue. */
+/* A note is a tinted box with a stripe at the start, as the note of a GNOME Help page: the accent at 10% on the dark tone
+   and 6% on the light tone. The ink stays the body colour, because a lighter ink on the tint is under 4.5:1 in some
+   bundled themes, and the bold label in its first line names it, so the colour is not the only cue. */
 .sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote {
     box-sizing: border-box;
     padding: var(--spacing-md) var(--spacing-lg);
     border-inline-start: 3px solid var(--sb-accent);
-    border-radius: var(--sb-radius-card);
+    border-radius: var(--sb-radius-inner);
     background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+}
+
+:root[data-sb-surface-tone='light'] .sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote {
+    background: color-mix(in srgb, var(--sb-accent) 6%, transparent);
 }
 
 .sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote > p {
@@ -626,9 +629,9 @@ kbd.sbKeys > kbd,
     white-space: nowrap;
 }
 
-/* In a note, a card or a table the key loses its fill: the fill is the body ink at 10%, and over a tint it lowers the
-   contrast of the key's text under 4.5:1 in several bundled themes. */
-.sbHelpPage[data-sb-help-view='topic'] > :is(.sbHelpNote, ol.sbHelpSteps, .sbHelpTable) kbd {
+/* In a note or a table the key loses its fill: the fill is the body ink at 10%, and over a tint it lowers the contrast of
+   the key's text under 4.5:1 in several bundled themes. The steps have no fill of their own, so a key keeps its fill there. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(.sbHelpNote, .sbHelpTable) kbd {
     background: transparent;
     box-shadow: var(--sb-shadow-keycap-boxed);
 }
@@ -690,6 +693,14 @@ kbd.sbKeys > kbd,
 
 .sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable thead th {
     border-block-end: 2px solid var(--sb-shell-border);
+}
+
+@media (prefers-contrast: more) {
+    /* The outline of the steps is their only edge, and at 6% it is under the 3:1 of a non-text edge. */
+    .sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
+        border-color: var(--sb-shell-border);
+        border-inline-start-color: var(--sb-color-warning);
+    }
 }
 
 @media (forced-colors: active) {

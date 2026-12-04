@@ -207,6 +207,7 @@ const BODY_CELLS = SIZES.flatMap(size => [
     { size, name: 'normal density', variant: { viewport: size.id, density: 'normal' } },
     { size, name: 'compact density', variant: { viewport: size.id, density: 'compact' } },
     { size, name: '200% text', variant: { viewport: size.id, density: 'normal', textScale: 2 } },
+    { size, name: 'the light tone', variant: { viewport: size.id, density: 'normal', theme: 'libadwaita-light' } },
 ]);
 
 /** Reads what the assertions need from the shown topic page, in one round trip so the page cannot change between reads. */
@@ -243,6 +244,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
 
     const key = first('p kbd') ?? topic.querySelector('p kbd');
     const keyBoxes = Object.fromEntries(['.sbHelpNote', 'ol.sbHelpSteps', '.sbHelpTable'].map(box => [box, topic.querySelector(`:scope > ${box} kbd`)]));
+    const light = document.documentElement.dataset.sbSurfaceTone === 'light';
     const wideRight = scroller.getBoundingClientRect().right;
     const tables = [...topic.querySelectorAll(':scope > .sbHelpTable')];
     const blocks = [...topic.querySelectorAll(':scope > :is(p, h4, ul, ol, .sbHelpNote)')];
@@ -253,9 +255,11 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
     return {
         tokens: {
             cardRadius: probe('border-radius:var(--sb-radius-card)').radius,
+            innerRadius: probe('border-radius:var(--sb-radius-inner)').radius,
             accent: probe('color:var(--sb-accent)').color,
             warning: probe('color:var(--sb-color-warning)').color,
-            noteFill: probe('background-color:color-mix(in srgb, var(--sb-accent) 10%, transparent)').background,
+            noteFill: probe(`background-color:color-mix(in srgb, var(--sb-accent) ${light ? 6 : 10}%, transparent)`).background,
+            subtleBorder: probe('background-color:color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent)').background,
             cardFill: probe('background-color:var(--sb-card-fill)').background,
             keycapRadius: probe('border-radius:var(--sb-radius-inner)').radius,
             keycapFill: probe('background-color:var(--sb-raised-bg)').background,
@@ -269,7 +273,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
             ...style(first('.sbHelpNote'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'paddingTop', 'paddingLeft'),
         },
         steps: first('ol.sbHelpSteps') && {
-            ...style(first('ol.sbHelpSteps'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopLeftRadius', 'backgroundColor', 'listStyleType', 'boxShadow'),
+            ...style(first('ol.sbHelpSteps'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderBottomWidth', 'borderTopLeftRadius', 'backgroundColor', 'listStyleType', 'boxShadow'),
             marker: getComputedStyle(first('ol.sbHelpSteps > li'), '::marker').fontVariantNumeric,
         },
         heading: style(first('h4'), 'fontWeight', 'fontSize', 'lineHeight'),
@@ -339,22 +343,26 @@ for (const cell of BODY_CELLS) {
             }
             expect(wide.scrollWidth, 'a table that is wider than the page scrolls in its box').toBeGreaterThan(wide.clientWidth + 1);
 
-            // A note is a tinted box with a stripe, in the body ink.
+            // A note is a tinted box with a stripe, in the body ink: the accent at 10% on the dark tone and 6% on the light
+            // tone, at the Inner radius, as the note of GNOME Help.
             expect(body.note.borderInlineStartWidth).toBe('3px');
             expect(body.note.borderInlineStartColor).toBe(tokens.accent);
             expect(body.note.backgroundColor).toBe(tokens.noteFill);
-            expect(body.note.borderTopLeftRadius).toBe(tokens.cardRadius);
+            expect(body.note.borderTopLeftRadius).toBe(tokens.innerRadius);
             expect(body.note.color).toBe(tokens.bodyInk);
             expect(body.note.paddingTop).toBe(tokens.medium.paddingTop);
             expect(body.note.paddingLeft).toBe(tokens.medium.paddingLeft);
 
-            // Steps are a card with a stripe and numbers in tabular figures; a nested list changes its marker.
+            // Steps are an outline with no fill and no shadow, a stripe at the start and numbers in tabular figures, as the
+            // steps of GNOME Help; a nested list changes its marker.
             expect(body.steps.borderInlineStartWidth).toBe('3px');
             expect(body.steps.borderInlineStartColor).toBe(tokens.warning);
-            expect(body.steps.backgroundColor).toBe(tokens.cardFill);
-            expect(body.steps.borderTopLeftRadius).toBe(tokens.cardRadius);
+            expect([body.steps.borderTopWidth, body.steps.borderTopStyle, body.steps.borderBottomWidth]).toEqual(['1px', 'solid', '1px']);
+            expect(body.steps.borderTopColor).toBe(tokens.subtleBorder);
+            expect(body.steps.backgroundColor, 'the steps have no fill').toBe('rgba(0, 0, 0, 0)');
+            expect(body.steps.borderTopLeftRadius).toBe(tokens.innerRadius);
             expect(body.steps.listStyleType).toBe('decimal');
-            expect(body.steps.boxShadow).not.toBe('none');
+            expect(body.steps.boxShadow, 'the steps have no shadow').toBe('none');
             expect(body.steps.marker).toContain('tabular-nums');
             expect(body.lists.plain.listStyleType).toBe('disc');
             expect(body.lists.nested.listStyleType).toBe('circle');
@@ -366,7 +374,7 @@ for (const cell of BODY_CELLS) {
 
             // A key is the keycap of Keyboard Shortcuts, which is libadwaita's: the raised fill, the Inner radius, 6px at the
             // sides, 20px at least and a lower edge of 2px. In a line of text it only lowers its block padding, so it does not
-            // raise the line, and inside a box it loses its fill and keeps a ring.
+            // raise the line. Inside a note or a table it loses its fill and keeps a ring; the steps have no fill, so a key keeps its own there.
             expect(body.keys.key).toEqual(body.keys.shortcutKey);
             expect(body.keys.keyFontSize, 'a key is as large as its text').toBe(body.keys.textFontSize);
             expect(body.keys.shortcutKey.borderTopLeftRadius).toBe(tokens.keycapRadius);
@@ -378,7 +386,10 @@ for (const cell of BODY_CELLS) {
             expect(body.keys.keyDisplay).toBe('inline-block');
             expect(body.keys.keyWrap).toBe('nowrap');
             expect(body.keys.keyHeight, 'a key does not raise its line').toBeLessThanOrEqual(body.keys.lineHeight + 0.5);
-            for (const [box, look] of Object.entries(body.keys.keyInBox)) {
+            const { 'ol.sbHelpSteps': inSteps, ...inTintedBoxes } = body.keys.keyInBox;
+            expect(inSteps, 'the fixture holds a key in the steps').toBeTruthy();
+            expect(inSteps.backgroundColor, 'a key in the steps keeps its fill').toBe(tokens.keycapFill);
+            for (const [box, look] of Object.entries(inTintedBoxes)) {
                 expect(look, `the fixture holds a key in ${box}`).toBeTruthy();
                 expect(look.backgroundColor, `a key in ${box} has no fill`).toBe('rgba(0, 0, 0, 0)');
                 expect(look.boxShadow, `a key in ${box} keeps a ring and the lower edge`).toContain('inset');

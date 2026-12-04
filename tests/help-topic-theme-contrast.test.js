@@ -2,13 +2,13 @@ import { describe, expect, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { colourOf, contrastRatio, createScope, declaredValue, displayed, paint, parseStylesheet, toHex } from './helpers/css-colour.js';
-import { APP_SHEETS, TEXT_CONTRAST, rootScopeOf } from './helpers/toast-theme-colours.js';
+import { APP_SHEETS, TEXT_CONTRAST, rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
 
 /*
  * The inks and surfaces of a Help topic body in every bundled theme, read from the rules that paint them. A topic body
- * puts the body ink on a note, on a card of steps or a table and on a key, and puts a link on each of them. The note, the
- * cards and the keycap draw a tint over the window, so a theme whose window is close to its ink could lose the contrast
- * that the ink has on the window itself.
+ * puts the body ink on a note, on the steps or a table and on a key, and puts a link on each of them. The note, the table
+ * and the keycap draw a tint over the window, so a theme whose window is close to its ink could lose the contrast that
+ * the ink has on the window itself. The steps have no fill, so they stand on the window.
  */
 
 const themesDirectory = new URL('../default/content/themes/', import.meta.url);
@@ -20,11 +20,11 @@ const SHEETS = [...APP_SHEETS, WINDOWS_SHEET];
 
 const TOPIC = '.sbHelpPage[data-sb-help-view=\'topic\']';
 const NOTE = `${TOPIC} > .sbHelpNote`;
-const STEPS = `${TOPIC} > ol.sbHelpSteps`;
+const NOTE_LIGHT = `:root[data-sb-surface-tone='light'] ${NOTE}`;
 const TABLE = `${TOPIC} > .sbHelpTable`;
 const KEY = `${TOPIC} kbd`;
 const KEY_LOOK = 'kbd.sbKeys > kbd';
-const KEY_IN_BOX = `${TOPIC} > :is(.sbHelpNote, ol.sbHelpSteps, .sbHelpTable) kbd`;
+const KEY_IN_BOX = `${TOPIC} > :is(.sbHelpNote, .sbHelpTable) kbd`;
 const LINK = 'a[href]:not([class], [role], [href^=\'#\'], [href^=\'javascript:\'])';
 
 const declared = (selector, property) => declaredValue(SHEETS, { selector, property });
@@ -45,10 +45,9 @@ function pairsOf(theme) {
     };
     const fillOf = (selector, property, under) => paint(colourOf(declared(selector, property), scope), under);
 
-    const note = fillOf(NOTE, 'background', window);
-    const steps = fillOf(STEPS, 'background', window);
+    const note = fillOf(toneOf(theme) === 'light' ? NOTE_LIGHT : NOTE, 'background', window);
     const table = fillOf(TABLE, 'background', window);
-    const surfaces = [['the window', window], ['a note', note], ['a card of steps', steps], ['a table', table]];
+    const surfaces = [['the window', window], ['a note', note], ['the steps', window], ['a table', table]];
 
     const bodyInk = colourOf(declared(KEY_LOOK, 'color'), scope);
     const linkInk = colourOf(declared(LINK, 'color'), scope);
@@ -57,7 +56,8 @@ function pairsOf(theme) {
         add(`text on ${name}`, bodyInk, surface);
         add(`link on ${name}`, linkInk, surface);
         add(`visited link on ${name}`, visitedInk, surface);
-        const key = fillOf(name === 'the window' ? KEY_LOOK : KEY_IN_BOX, 'background', surface);
+        const filled = name === 'a note' || name === 'a table';
+        const key = fillOf(filled ? KEY_IN_BOX : KEY_LOOK, 'background', surface);
         add(`key text on ${name}`, bodyInk, key);
     }
     return pairs;
@@ -71,10 +71,10 @@ function pairsOf(theme) {
  */
 const KNOWN_FAILURES = [
     {
-        pair: ['link on a note', 'visited link on a note', 'link on a card of steps', 'visited link on a card of steps', 'link on a table', 'visited link on a table'],
+        pair: ['link on a note', 'visited link on a note', 'link on a table', 'visited link on a table'],
         reason: [
             'The link is `--sb-accent`, the quote colour mixed 38% toward the body colour. The theme\'s own link on its window is 4.5:1 or a little',
-            'more, and the tint of a note (the accent at 10%) or of a card (the body colour at 8%, the card fill of libadwaita) lowers it to 4.24',
+            'more, and the tint of a note (the accent at 10%) or of a table card (the body colour at 8%, the card fill of libadwaita) lowers it to 4.24',
             'to 4.49:1. A link that holds 4.5:1 there needs a colour that the theme does not give it.',
         ].join(' '),
         themes: ['Solarized Dark'],
@@ -93,7 +93,7 @@ describe('Help topic body contrast in the bundled themes', () => {
         expect(declared(KEY, 'display')).toBe('inline-block');
         const ids = pairsOf(themes[0]).map(pair => pair.id);
         expect(ids).toEqual(expect.arrayContaining([
-            'text on a note', 'text on a card of steps', 'text on a table',
+            'text on a note', 'text on the steps', 'text on a table',
             'key text on the window', 'key text on a note', 'link on a note',
         ]));
     });
