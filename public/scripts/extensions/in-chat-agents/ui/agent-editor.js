@@ -21,6 +21,7 @@ import { confirmEditorLeave } from '../../../sillybunny-editor/navigation.js';
 import { confirmDestructiveAction } from '../../../sillybunny-delete-confirm.js';
 import { openActionMenu } from '../../../sillybunny-action-menu.js';
 import { createAgentEditorController } from './agent-editor-controller.js';
+import { agentDestructiveActionCopy, agentSaveErrorCopy } from './agent-copy.js';
 import { createAgentEditorState, getAgentEditorVisibility } from './agent-editor-model.js';
 import { createAgentEditorDialogs } from './agent-editor-dialogs.js';
 import { createSegmentedControl, setSegmentedControlValue } from '../../../sillybunny-segmented-control.js';
@@ -111,8 +112,7 @@ export function mountAgentDetail({
         preparePopup,
     });
     const body = element('div', 'sb-persona-entry-body');
-    const saveError = element('div', 'ica-agent-field-error', t`lorum ipsum`);
-    saveError.dataset.sbCopyPlaceholder = 'true';
+    const saveError = element('div', 'ica-agent-field-error');
     saveError.hidden = true;
     saveError.setAttribute('role', 'alert');
     body.append(saveError);
@@ -603,18 +603,10 @@ export function mountAgentDetail({
                         {
                             items: [
                                 {
-                                    label: t`Delete…`,
+                                    label: t`Delete`,
                                     danger: true,
                                     icon: 'fa-solid fa-trash',
-                                    onSelect: () => {
-                                        void run(async () => {
-                                            if (await confirmDestructiveAction({
-                                                text: t`lorum ipsum`,
-                                                confirmLabel: t`Delete`,
-                                                copyPlaceholder: true,
-                                            })) update('regexScripts', fields().regexScripts.filter(item => item.id !== script.id));
-                                        });
-                                    },
+                                    onSelect: () => update('regexScripts', fields().regexScripts.filter(item => item.id !== script.id)),
                                 },
                             ],
                         },
@@ -691,7 +683,11 @@ export function mountAgentDetail({
         renderRegex(state.fields.regexScripts);
         if (title.value !== state.fields.name) title.value = state.fields.name;
         if (showingPreview) preview.textContent = state.fields.prompt;
-        saveError.hidden = !state.errors.some(error => error.field === 'save');
+        const saveFailure = state.errors.find(error => error.field === 'save');
+        saveError.hidden = !saveFailure;
+        if (saveFailure) {
+            saveError.textContent = agentSaveErrorCopy(saveFailure.code);
+        }
         chrome.render({
             ...state,
             title: state.fields.name || t`New Agent`,
@@ -710,11 +706,7 @@ export function mountAgentDetail({
             const saved = adapter.getEntries().find(item => item.key === controller.getState().key);
             if (!saved) return;
             const destructive = ['delete', 'restore-default'].includes(actionName);
-            if (destructive && !await confirmDestructiveAction({
-                text: t`lorum ipsum`,
-                confirmLabel: actionName === 'delete' ? t`Delete` : t`Restore Default`,
-                copyPlaceholder: true,
-            })) return;
+            if (destructive && !await confirmDestructiveAction(agentDestructiveActionCopy(actionName))) return;
             await adapter.perform(saved, actionName);
             if (destructive) {
                 controller.discard();

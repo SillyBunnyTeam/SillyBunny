@@ -84,11 +84,23 @@ describe('Patch Agents Execution control', () => {
         expect(appendChange).not.toHaveBeenCalled();
     });
 
-    test('its description is placeholder copy that the placeholder rule can find', () => {
+    test('both execution rows show their own title as the subtitle and the tooltip, with no copy marker', () => {
         const { page } = mountSettings();
-        const subtitle = rowOf(page, 'patchAgentsExecutionMode').querySelector('.ds-row-subtitle');
+        const patch = rowOf(page, 'patchAgentsExecutionMode');
+        const append = rowOf(page, 'appendAgentsExecutionMode');
+        const patchCopy = 'Run patch-mode agents in parallel (faster, may hit rate limits) or sequentially (slower, avoids rate limits)';
+        const appendCopy = 'Run append-mode agents in parallel (faster, may hit rate limits) or sequentially (slower, avoids rate limits)';
 
-        expect(subtitle.textContent).toBe('TODO(copy)');
-        expect(subtitle.dataset.sbCopyPlaceholder).toBe('true');
+        expect(patch.querySelector('.ds-row-subtitle').textContent).toBe(patchCopy);
+        expect(patch.title).toBe(patchCopy);
+        expect(append.querySelector('.ds-row-subtitle').textContent).toBe(appendCopy);
+        expect(append.title).toBe(appendCopy);
+        expect(page.root.querySelector('[data-sb-copy-placeholder]')).toBeNull();
+    });
+
+    test('the five groups of the page carry no description', () => {
+        const { page } = mountSettings();
+
+        expect(page.root.querySelectorAll('.ds-pref-group-subtitle')).toHaveLength(0);
     });
 });
