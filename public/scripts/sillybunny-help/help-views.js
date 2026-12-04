@@ -1,6 +1,5 @@
 import { t } from '../i18n.js';
 import { createArtIntro } from '../sillybunny-home/art-intro.js';
-import { markCopyPlaceholder, markRowSubtitle } from '../sillybunny-home/copy.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { renderTemplateAsync } from '../templates.js';
@@ -125,19 +124,20 @@ function createPage({ kind, id = '', title, heading }) {
 }
 
 /**
- * Shows a description in an element: the written text as plain text, and an unwritten one with the placeholder marker
- * and its slot, so every missing text can be found.
+ * Shows the text of a generated entry in an element and, when the entry is not written yet, tags the element with its
+ * slot, so every missing text can be found. The generated module holds the placeholder text for an unwritten entry.
  * @param {HTMLElement} element
  * @param {import('./topics.js').HelpDescription} description
  * @param {string} slot
  * @returns {HTMLElement}
  */
 function showDescription(element, description, slot) {
-    if (description.written) {
-        element.textContent = description.text;
-        return element;
+    element.textContent = description.text;
+    if (!description.written) {
+        element.dataset.sbCopyPlaceholder = 'true';
+        element.dataset.sbCopySlot = slot;
     }
-    return markCopyPlaceholder(element, slot);
+    return element;
 }
 
 /**
@@ -148,9 +148,11 @@ function showDescription(element, description, slot) {
  */
 export function createLinkRow({ label, description, slot, field, prefix, onActivate }) {
     const row = createRow({ label, subtitle: description.text, field, prefix, activatable: true, onActivate });
-    if (!description.written) {
-        markRowSubtitle(row, slot);
+    const subtitle = row.row.querySelector('.ds-row-subtitle');
+    if (!(subtitle instanceof HTMLElement)) {
+        throw new Error(`The row for slot ${slot} has no subtitle to show its description in.`);
     }
+    showDescription(subtitle, description, slot);
     return row;
 }
 
@@ -242,9 +244,29 @@ function createTrail(section, navigate) {
 
 /**
  * The loaded body markup of topics, by topic id. A topic whose template failed to load is stored as null, so a
- * failure is reported once per window and the topic keeps its placeholder.
+ * failure is reported once per window and the topic page shows Topic Not Loaded.
  * @typedef {Map<string, string | null>} TopicBodies
  */
+
+/**
+ * Loads the template of a topic. A topic with no template, or one that is loaded already, returns null: there is
+ * nothing to wait for.
+ * @param {import('./topics.js').HelpTopic} topic
+ * @param {TopicBodies} bodies Filled by this call.
+ * @returns {Promise<void> | null}
+ */
+function loadTopicBody(topic, bodies) {
+    if (!topic.template || bodies.has(topic.id)) {
+        return null;
+    }
+    const { id, template } = topic;
+    return renderTemplateAsync(template).then((markup) => {
+        if (typeof markup !== 'string') {
+            console.error(`The Help topic "${id}" could not load its template "${template}"; its page shows Topic Not Loaded.`);
+        }
+        bodies.set(id, typeof markup === 'string' ? markup : null);
+    });
+}
 
 /**
  * Loads the template of a topic page before the page is built, so the page has its body in place when it first
@@ -254,16 +276,7 @@ function createTrail(section, navigate) {
  * @returns {Promise<void> | null}
  */
 export function loadViewBody(view, bodies) {
-    if (view.kind !== 'topic' || !view.topic.template || bodies.has(view.topic.id)) {
-        return null;
-    }
-    const { id, template } = view.topic;
-    return renderTemplateAsync(template).then((markup) => {
-        if (typeof markup !== 'string') {
-            console.error(`The Help topic "${id}" could not load its template "${template}"; its page keeps the placeholder.`);
-        }
-        bodies.set(id, typeof markup === 'string' ? markup : null);
-    });
+    return view.kind === 'topic' ? loadTopicBody(view.topic, bodies) : null;
 }
 
 /**
@@ -305,16 +318,63 @@ function retagBodyHeading(node) {
 }
 
 /**
- * The body of a topic: its template when it has loaded, and the placeholder otherwise. The template stays in the
- * page as direct children of the topic page, which is where the page styles its text. A topic with a target gets its
- * open-page button after the first paragraph.
+ * What a topic page shows in place of its body when the template did not load. Try Again loads the template once
+ * more and puts the body where this page was, so the page around it keeps its place, its scroll and its focus target.
  * @param {import('./topics.js').HelpTopic} topic
- * @param {TopicBodies} bodies
- * @param {(topic: import('./topics.js').HelpTopic) => void} openPage
- * @param {boolean} heading Whether the page shows its title as a heading.
+ * @param {TopicBodyContext} context
+ * @returns {HTMLElement}
+ */
+function createBodyFailedPage(topic, context) {
+    let retrying = false;
+    const { element } = createStatusPage({
+        state: 'error',
+        title: t`Topic Not Loaded`,
+        description: t`The topic could not be loaded.`,
+        actions: [{ label: t`Try Again`, primary: true, onActivate: () => void retry() }],
+        compact: true,
+    });
+
+    async function retry() {
+        if (retrying) {
+            return;
+        }
+        retrying = true;
+        // A failed body is stored as null, which `loadViewBody` treats as loaded, so it has to go first.
+        context.bodies.delete(topic.id);
+        try {
+            await loadTopicBody(topic, context.bodies);
+        } finally {
+            retrying = false;
+        }
+        if (!element.isConnected) {
+            return;
+        }
+        const page = element.closest('.sbHelpPage');
+        const nodes = createTopicBody(topic, context);
+        element.replaceWith(...nodes);
+        // The button that had the focus is gone, so the focus moves to the new status page's button or to the page.
+        const again = nodes[0] instanceof HTMLElement ? nodes[0].querySelector('button') : null;
+        (again ?? page)?.focus({ preventScroll: true });
+    }
+    return element;
+}
+
+/**
+ * @typedef {object} TopicBodyContext
+ * @property {TopicBodies} bodies
+ * @property {(topic: import('./topics.js').HelpTopic) => void} openPage
+ * @property {boolean} heading Whether the page shows its title as a heading.
+ */
+
+/**
+ * The body of a topic: its template when it has loaded, and the Topic Not Loaded page otherwise. The template stays in
+ * the page as direct children of the topic page, which is where the page styles its text. A topic with a target gets
+ * its open-page button after the first paragraph.
+ * @param {import('./topics.js').HelpTopic} topic
+ * @param {TopicBodyContext} context
  * @returns {Node[]}
  */
-function createTopicBody(topic, bodies, openPage, heading) {
+function createTopicBody(topic, { bodies, openPage, heading }) {
     const markup = bodies.get(topic.id);
     let nodes = [];
     if (markup) {
@@ -325,7 +385,7 @@ function createTopicBody(topic, bodies, openPage, heading) {
         }
     }
     if (nodes.length === 0) {
-        nodes = [markCopyPlaceholder(document.createElement('p'), topic.bodySlot)];
+        return [createBodyFailedPage(topic, { bodies, openPage, heading })];
     }
     if (topic.target) {
         // Every body starts with its one paragraph that has no heading, so the first element is that paragraph.
@@ -341,7 +401,7 @@ function createTopicView(section, topic, { sections, heading, navigate, openPage
     root.prepend(createTrail(section, navigate));
     // Groups sit one level under a page heading, and directly under the window title when the page has none.
     const headingLevel = heading ? 4 : 3;
-    root.append(...createTopicBody(topic, bodies, openPage, heading));
+    root.append(...createTopicBody(topic, { bodies, openPage, heading }));
 
     const parent = createLinkRow({
         label: section.title,

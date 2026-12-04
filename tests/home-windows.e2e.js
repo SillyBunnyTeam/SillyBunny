@@ -1371,6 +1371,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
             });
 
             test('a topic that is added to a section shows up everywhere without other changes', async ({ page }) => {
+                await page.route('**/scripts/templates/help/fix-a-slow-reply.html', route => route.fulfill({ contentType: 'text/html', body: '<p data-from-template="slow">Body of the added topic</p>' }));
                 await page.evaluate(async () => {
                     const { getHelpSections } = await import('/scripts/sillybunny-help/topics.js');
                     const { openHelpWindow } = await import('/scripts/sillybunny-help/help-window.js');
@@ -1385,6 +1386,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                             description: { text: 'TODO(copy)', written: false },
                             descriptionSlot: 'HELP-TOPIC-fix-a-slow-reply-DESC',
                             bodySlot: 'HELP-TOPIC-fix-a-slow-reply',
+                            template: 'help/fix-a-slow-reply',
                             seeAlso: ['fix-a-connection-problem'],
                         };
                         troubleshooting.topics.push(added);
@@ -1404,7 +1406,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                 await rowByLabel(helpView(host), 'Fix a Slow Reply').click();
                 await expect(helpTitle(host)).toHaveText('Fix a Slow Reply');
-                await expectSlots(helpView(host), ['HELP-TOPIC-fix-a-slow-reply']);
+                await expect(helpView(host).locator('[data-from-template="slow"]')).toHaveText('Body of the added topic');
                 await expect(helpView(host).getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['A Connection Error Appears']);
             });
 
