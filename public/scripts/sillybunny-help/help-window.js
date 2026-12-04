@@ -55,7 +55,7 @@ const countTopics = sections => sections.reduce((sum, section) => sum + section.
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openHelpWindow({ getSections = getHelpSections, topicId = null } = {}) {
-    // Taken before the first await, so an opening that fails still uses up the return and a second one does not return.
+    // Taken before the first await, so every opening uses the return up, also an opening that fails.
     const returnTopicId = takeHelpReturn();
     await ensureWindowStyles();
     const sections = getSections();

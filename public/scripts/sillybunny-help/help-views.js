@@ -279,7 +279,6 @@ function createOpenPageButton(topic, openPage) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sbHomeFlatButton';
-    button.dataset.sbHelpOpenPage = topic.target;
     const name = getTargetPageName(topic.target);
     button.textContent = t`Open ${name}`;
     button.addEventListener('click', () => openPage(topic));
