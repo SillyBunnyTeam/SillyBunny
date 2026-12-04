@@ -427,4 +427,16 @@ describe('the repository itself', () => {
         expect(cli(root, 'sync').code).toBe(0);
         expect(cli(root, 'check').code).toBe(0);
     });
+
+    test('a scaffolded section fails the release check until its placeholders are replaced', () => {
+        const root = makeRepo({ sync: false });
+        write(root, TEMPLATE_PATH, fs.readFileSync(path.join(repoRoot, TEMPLATE_PATH), 'utf8'));
+        cli(root, 'scaffold', '--version', '1.3.0');
+        cli(root, 'sync');
+        git(root, 'add', '.');
+        git(root, 'commit', '-q', '-m', 'scaffolded');
+        const result = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(result.code).toBe(1);
+        expect(result.stderr).toMatch(/placeholder/i);
+    });
 });
