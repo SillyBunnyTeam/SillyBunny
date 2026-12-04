@@ -289,7 +289,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
             nested: style(first('ul > li > ul'), 'listStyleType'),
             nestedSteps: style(first('ol.sbHelpSteps > li > ol'), 'listStyleType'),
         },
-        tables: tables.map(box => ({ ...style(box, 'overflowX', 'borderTopLeftRadius', 'backgroundColor'), scrollWidth: box.scrollWidth, clientWidth: box.clientWidth, right: box.getBoundingClientRect().right, height: box.getBoundingClientRect().height })),
+        tables: tables.map(box => ({ ...style(box, 'overflowX', 'borderTopLeftRadius', 'backgroundColor'), tabIndex: box.tabIndex, role: box.getAttribute('role'), label: box.getAttribute('aria-label'), scrollWidth: box.scrollWidth, clientWidth: box.clientWidth, right: box.getBoundingClientRect().right, height: box.getBoundingClientRect().height })),
         wideRight,
         blocks: blocks.map(block => ({ tag: block.tagName, scrollWidth: block.scrollWidth, clientWidth: block.clientWidth, right: block.getBoundingClientRect().right })),
         ancestors,
@@ -326,6 +326,8 @@ for (const cell of BODY_CELLS) {
             const [short, wide] = body.tables;
             for (const box of body.tables) {
                 expect(box.overflowX).toBe('auto');
+                // Safari does not focus a scroll container, so the box asks for focus and names itself as a region.
+                expect([box.tabIndex, box.role, box.label]).toEqual([0, 'region', 'Table']);
                 expect(box.right, 'the box of a table stays inside the page').toBeLessThanOrEqual(body.wideRight + 1);
                 expect(box.borderTopLeftRadius).toBe(tokens.cardRadius);
                 expect(box.backgroundColor, 'the box of a table is a card').toBe(tokens.cardFill);
@@ -385,6 +387,40 @@ for (const cell of BODY_CELLS) {
             // The trail keeps its own list style, which the body rules must not reach.
             expect(body.trail).toEqual({ listStyleType: 'none', display: 'flex' });
             expect(body.placeholder).toBe(true);
+        });
+
+        test('a table that scrolls is reached with Tab, scrolls with the arrow keys and shows a focus ring', async ({ page, baseURL }) => {
+            await bootSurfaceApp(page, baseURL, { variant: cell.variant });
+            await openFixtureTopic(page);
+            const tables = page.locator(`${TOPIC} .sbHelpTable`);
+            await expect(tables).toHaveCount(2);
+            await expect(page.getByRole('region', { name: 'Table' })).toHaveCount(2);
+            const wide = tables.nth(1);
+            await expect(wide).toBeVisible();
+
+            await page.locator(`${TOPIC} a[href^="https://example.com"]`).focus();
+            // The link in the first paragraph comes before both tables, which are the only other stops of the topic.
+            await expect(tables.first()).not.toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(tables.first(), 'Tab reaches the box of the short table').toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(wide, 'Tab reaches the box of the wide table').toBeFocused();
+
+            const ring = await wide.evaluate((box) => {
+                const probe = document.createElement('div');
+                probe.style.cssText = 'box-shadow:var(--sb-focus-ring-inset)';
+                box.append(probe);
+                const expected = getComputedStyle(probe).boxShadow;
+                probe.remove();
+                return { shown: getComputedStyle(box).boxShadow, expected, outline: getComputedStyle(box).outlineStyle, focusVisible: box.matches(':focus-visible') };
+            });
+            expect(ring.focusVisible, 'the keyboard focus is a focus-visible one').toBe(true);
+            expect(ring.shown, 'the box draws the focus ring of the app').toContain(ring.expected);
+            expect(ring.outline, 'a transparent outline stands for the ring under forced colours').toBe('solid');
+
+            expect(await wide.evaluate(box => box.scrollLeft)).toBe(0);
+            await page.keyboard.press('ArrowRight');
+            await expect.poll(() => wide.evaluate(box => box.scrollLeft), 'an arrow key scrolls the box').toBeGreaterThan(0);
         });
     });
 }

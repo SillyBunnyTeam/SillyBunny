@@ -657,6 +657,13 @@ kbd.sbKeys > kbd,
     box-shadow: var(--sb-shadow-card);
 }
 
+/* Safari does not focus a scroll container, so the generated box has `tabindex="0"`. The ring sits inside the box, because
+   its card shadow already marks the edge outside it. The transparent outline is the ring under forced colours. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sb-shadow-card), var(--sb-focus-ring-inset);
+}
+
 .sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable > table {
     inline-size: 100%;
     border-collapse: collapse;

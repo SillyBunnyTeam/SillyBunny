@@ -37,11 +37,11 @@ export const FIXTURE_TOPIC_HTML = `<p>This paragraph names a path, <strong>Backe
 <ul><li>First nested item.</li></ul>
 </li>
 </ol>
-<div class="sbHelpTable"><table>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>Name</th><th>Meaning</th></tr></thead>
 <tbody><tr><td><code>temperature</code></td><td>How random a reply is.</td></tr><tr><td><code>top_p</code></td><td>How many likely words a reply may use.</td></tr><tr><td><kbd>F1</kbd></td><td>Opens Help.</td></tr></tbody>
 </table></div>
-<div class="sbHelpTable"><table>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead>${tableCells('th', WIDE_HEAD)}</thead>
 <tbody>${WIDE_ROWS.map(row => tableCells('td', row)).join('')}</tbody>
 </table></div>

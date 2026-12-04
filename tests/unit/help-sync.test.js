@@ -95,7 +95,7 @@ describe('help-sync: the allowed Markdown', () => {
     test('writes a table in a box of its own', () => {
         expect(html('Intro.\n\n## Table\n\n| Key | Action |\n|---|---|\n| <kbd>F1</kbd> | Open **Help** |\n| `a` | Two |')).toEqual([
             '<p>Intro.</p>', '<h4>Table</h4>',
-            '<div class="sbHelpTable"><table>',
+            '<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>',
             '<thead><tr><th>Key</th><th>Action</th></tr></thead>',
             '<tbody>',
             '<tr><td><kbd>F1</kbd></td><td>Open <strong>Help</strong></td></tr>',

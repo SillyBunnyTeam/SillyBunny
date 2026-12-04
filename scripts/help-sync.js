@@ -501,7 +501,7 @@ function renderBlock(block, { steps }) {
         }
         case 'table': {
             const cells = (tag, row) => `<tr>${row.map(cell => `<${tag}>${renderInlines(cell)}</${tag}>`).join('')}</tr>`;
-            const lines = ['<div class="sbHelpTable"><table>', `<thead>${cells('th', block.head)}</thead>`];
+            const lines = ['<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>', `<thead>${cells('th', block.head)}</thead>`];
             if (block.rows.length > 0) {
                 lines.push('<tbody>', ...block.rows.map(row => cells('td', row)), '</tbody>');
             }

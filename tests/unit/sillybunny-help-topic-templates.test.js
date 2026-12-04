@@ -115,7 +115,7 @@ describe('Help topic templates', () => {
         expect(normalise(purify.sanitize(markup))).toBe(normalise(markup));
         expect(markup).toContain('<div class="sbHelpNote" role="note">');
         expect(markup).toContain('<ol class="sbHelpSteps">');
-        expect(markup).toContain('<div class="sbHelpTable"><table>');
+        expect(markup).toContain('<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>');
         expect(markup).toContain('<a href="https://example.com/a">link</a>');
 
         const unwritten = renderTopic(readTopicSource({ id: 'sample', type: 'task', text: '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## Steps\n\n1. TODO(copy)\n' }).document, 'sample');
