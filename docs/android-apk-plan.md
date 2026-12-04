@@ -1,7 +1,7 @@
 ---
 status: in-progress
 phase: 9
-updated: 2026-10-25
+updated: 2026-12-04
 ---
 
 # Implementation Plan: SillyBunny Android APK (first-party install method)
@@ -78,7 +78,7 @@ APK (applicationId io.github.sillybunnyteam.sillybunny, label "SillyBunny")
     └── runtime-manifest.json (versions + sha256 of bundled binaries)
 ```
 
-ABIs: **arm64-v8a** (primary, Node only), **armeabi-v7a** (fallback, Node only), **x86_64** (Node-only CI emulator tests, never published). No `libbun.so` ships while Bun is deferred (§9.10).
+ABIs: **arm64-v8a** (the only published APK, Node only) and **x86_64** (Node-only CI emulator tests, never published). armeabi-v7a was dropped on 2026-12-01 (`763c311bd`). No `libbun.so` ships while Bun is deferred (§9.10).
 
 ### 2.2 On-device layout (all under `Context.filesDir`; never hardcode `/data/data/...`, so work profiles, secondary users and Private Space work)
 
@@ -91,7 +91,7 @@ filesDir/
 │   ├── share/git-core/templates/, etc/certs/cert.pem
 │   ├── openssl-modules/  empty directory; optional providers/engines are not bundled
 │   └── installed-runtime.json  (which APK versionCode laid this out; re-run setup when it changes)
-├── home/               HOME (npm cache, .gitconfig)
+├── home/               HOME (npm cache; git reads no .gitconfig here, §2.5)
 ├── status/             files written by scripts for the app to read (e.g. update-blocked.json)
 ├── logs/               rotated server logs
 ├── SillyBunny/         THE git checkout (data/ and config.yaml live inside it, gitignored, same as every other install)
@@ -124,7 +124,7 @@ filesDir/
 | `SILLYBUNNY_ANDROID_APP_VERSION_CODE` | installed APK versionCode (for the min-app-version gate) |
 | `SILLYBUNNY_ANDROID_STATUS_DIR` | `filesDir/status` |
 | `SILLYBUNNY_LAUNCHER` | already exported as `1` by `start.sh:330`; host updates request exit 77→75 and the launcher loop relaunches the supervisor (`src/endpoints/server-admin.js:392-416`) |
-| `SILLYBUNNY_LAUNCH_TOKEN` | 32 random bytes (hex), regenerated each time the app starts the server (§3.3) |
+| `SILLYBUNNY_LAUNCH_TOKEN` | 32 random bytes (hex), regenerated each time the app starts the server (§3.3); the server deletes it from its own `process.env` once the gate holds it, so its child processes do not inherit it |
 | `SILLYBUNNY_AUTO_UPDATE` | from the native setting (default on) |
 | `SILLYBUNNY_USE_NODE=1` | Node only for APKs; leave `SILLYBUNNY_USE_BUN` and `SILLYBUNNY_BUN_SMOL` unset (§9.10) |
 | `SILLYBUNNY_SKIP_BROWSER_AUTO_LAUNCH=1`, `SILLYTAVERN_BROWSERLAUNCH_ENABLED=false` | no browser launch from the server (config-to-env mapping: `src/util.js:36-42, 92-113`) |
@@ -135,13 +135,14 @@ filesDir/
 | `LD_LIBRARY_PATH` | `nativeLibraryDir` |
 | `GIT_EXEC_PATH`, `GIT_TEMPLATE_DIR` | `filesDir/runtime/libexec/git-core`, `filesDir/runtime/share/git-core/templates` |
 | `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1` | isolate compiled-in Termux system config and attributes |
+| `GIT_CONFIG_GLOBAL=/dev/null` | git reads no user-level config from the writable `HOME` (`core.hooksPath`, `core.fsmonitor`, `url.<x>.insteadOf`); set for the server and for setup scripts |
 | `GIT_SSL_CAINFO`, `SSL_CERT_FILE`, `CURL_CA_BUNDLE` | `filesDir/runtime/etc/certs/cert.pem` |
 | `OPENSSL_CONF`, `OPENSSL_MODULES` | `/dev/null`, `filesDir/runtime/openssl-modules` (empty; no optional providers/engines) |
 | `LD_PRELOAD`, `BASH_ENV`, `ENV` | unset before spawning; no inherited Termux preload or shell startup file |
 | `GIT_AUTHOR_NAME/EMAIL`, `GIT_COMMITTER_NAME/EMAIL` | fixed neutral local identity `SillyBunny` / `sillybunny@localhost.invalid` (S2.5) so `git stash` works (`autoStashBeforePull`, `src/endpoints/server-admin.js:1062-1078`) |
 | `SILLYBUNNY_ANDROID_NPM_CLI`, `SILLYBUNNY_ANDROID_NPX_CLI` | paths used by the npm/npx trampolines |
 
-Pass the server port as `start.sh -- --port <P>` (an argument, not an environment variable). Start from an empty environment except the inherited Android framework roots (`ANDROID_ROOT`, `ANDROID_DATA`, `ANDROID_TZDATA_ROOT`, plus `ANDROID_ART_ROOT` and `ANDROID_I18N_ROOT` on API 36+), which S2.5 kept on every API. Invoke bundled Bash with `--noprofile --norc` for both launchers. Preserve deliberate app-owned Git configuration/identity; P4-T's hook/global-config/automatic-maintenance disabling was test isolation, not the production contract (P4-T, §6).
+Pass the server port as `start.sh -- --port <P>` (an argument, not an environment variable). Start from an empty environment except the inherited Android framework roots (`ANDROID_ROOT`, `ANDROID_DATA`, `ANDROID_TZDATA_ROOT`, plus `ANDROID_ART_ROOT` and `ANDROID_I18N_ROOT` on API 36+), which S2.5 kept on every API. Invoke bundled Bash with `--noprofile --norc` for both launchers. Preserve the app-owned Git identity. The app owns no global Git configuration, so `GIT_CONFIG_GLOBAL=/dev/null` is part of the production contract; P4-T's hook and automatic-maintenance disabling was test isolation, not the production contract (P4-T, §6).
 
 ---
 
@@ -255,7 +256,7 @@ Spec:
 - **npm found by name:** `npm` is looked up by name in `start.sh`, `src/endpoints/server-admin.js:552-631` (`npm ci --omit=dev`) and `src/server-plugin-manager.js:688-711, 713-864` (`npm ci --omit=dev --ignore-scripts`). The trampoline covers all of these. The in-app updater's `getInstallCommand` chooses `bun install` whenever `bun` is on `PATH`, even under Node, so keep Bun off the APK's PATH (§2.5); other installs are unchanged.
 - **Platform checks:** the server already handles `process.platform === 'android'` (`src/server-main.js:637`, `src/endpoints/characters.js:43`) because Termux's Node reports `android`. Upstream Node built for Android reports `android` too.
 - **Data location:** `data/` and `config.yaml` stay in the checkout (gitignored, `.gitignore:24, 54`).
-- **git environment:** simple-git 4 (#935) removes every inherited `GIT_*` variable that its `allowEnvironment` option does not name, and the app gives git its paths, CA bundle and identity only through `GIT_*` variables. In app mode, every simple-git call in `src/` passes `getAndroidAppGitOptions()` (`src/android-app-gate.js`), which names the nine variables that `ProcessEnvironment.kt` sets. Unlike the rest of this list, this needed a base change (ledger: simple-git environment in the Android app).
+- **git environment:** simple-git 4 (#935) removes every inherited `GIT_*` variable that its `allowEnvironment` option does not name, and the app gives git its paths, CA bundle and identity only through `GIT_*` variables. In app mode, every simple-git call in `src/` passes `getAndroidAppGitOptions()` (`src/android-app-gate.js`), which names the ten variables that `ProcessEnvironment.kt` sets. Unlike the rest of this list, this needed a base change (ledger: simple-git environment in the Android app).
 
 ---
 
@@ -272,9 +273,9 @@ Spec:
 - **IDs:** `applicationId io.github.sillybunnyteam.sillybunny`. Debug and test builds use the suffix `.debug` and a test signing key.
 - **Packaging:**
   - `packaging.jniLibs.useLegacyPackaging = true`, deliberately compressing/extracting binaries to `nativeLibraryDir`; minSdk 29's default would keep them uncompressed. Set the Gradle option, not a competing manifest `extractNativeLibs`; no obsolete `android.bundle.enableUncompressedNativeLibs=false` workaround (R2, §1).
-  - Per-ABI APK splits: `arm64-v8a`, `armeabi-v7a` and (CI only) `x86_64`.
+  - Per-ABI APK splits: `arm64-v8a` and (CI only) `x86_64`.
 - **16 KB pages:** check ZIP offsets with `zipalign -c -P 16 -v 4`, separately from every bundled executable/dependency ELF using NDK `llvm-readelf -lW`. Compressed ZIP entries passing proves no ELF compatibility. Require 16 KB `PT_LOAD` alignment/congruence, valid RELRO layout and page-size-independent code; `zipalign` cannot repair incompatible ELFs, which need relinking. For RELRO sharing a LOAD with following writable data, require `(p_vaddr+p_memsz)%0x4000 == 0`; isolated-LOAD rules differ and RELRO `p_align=1` alone is not failure (R2, §1; https://developer.android.com/guide/practices/page-sizes).
-  - NDK r28+ defaults arm64/x86_64 to 16 KB alignment; verify all prebuilts and native add-ons too. P4-T's ARM32 payload deliberately remains 4 KB-aligned; this is not satisfaction of an all-ELF 16 KB gate (§10). Test actual `PAGE_SIZE=16384` and 4 KB environments; x86_64 tests/Android 16 compatibility mode do not replace physical arm64 validation (R2, §2; P4-T, §§5–6).
+  - NDK r28+ defaults arm64/x86_64 to 16 KB alignment; verify all prebuilts and native add-ons too. Test actual `PAGE_SIZE=16384` and 4 KB environments; x86_64 tests/Android 16 compatibility mode do not replace physical arm64 validation (R2, §2; P4-T, §§5–6).
 - **Version:** `versionCode` / `versionName` come from `android/app-version.properties`. Humans bump them in PRs; CI enforces the rules in §6.2.
 - **BuildConfig:**
   - `DEFAULT_REF`: `staging` for prerelease builds, `release` for stable (set by CI, §6.2)
@@ -431,12 +432,12 @@ Schema 1 and its portable test are committed in `55243cab1`: three ABIs, authent
 ### 5.2 Node runtime build workflow (new, e.g. `.github/workflows/android-runtime.yml`)
 
 - **Triggers:** `workflow_dispatch`, plus changes to the Node pin or patch files.
-- **Build:** upstream Node (pin **v26.13.0**, built without the `Temporal` global) with `./android-configure <NDK> <API> <arch>` (https://github.com/nodejs/node/blob/main/BUILDING.md#android) for arm64, armv7 and x86_64, 16 KB aligned. Node 24.x entered Maintenance LTS on 2026-10-20; 26.x becomes Active LTS on 2026-10-28. The first release ships Node 26, moved to the newest 26.x before its build (§9). Expect hours; **this cost is CI-only, never per user**.
+- **Build:** upstream Node (pin **v26.13.0**, built without the `Temporal` global) with `./android-configure <NDK> <API> <arch>` (https://github.com/nodejs/node/blob/main/BUILDING.md#android) for arm64 and x86_64, 16 KB aligned. Node 24.x entered Maintenance LTS on 2026-10-20; 26.x becomes Active LTS on 2026-10-28. The first release ships Node 26, moved to the newest 26.x before its build (§9). Expect hours; **this cost is CI-only, never per user**.
 - **Patches:** keep any needed Android patches in `android/runtime/patches/node/`. ST-android (AGPL-3.0, Node submodule + minimal patches) is the reference.
 - **Publishing:** push to **GHCR** as an OCI artifact (e.g. `ghcr.io/sillybunnyteam/sillybunny-android-runtime:node-<ver>-<patchhash>-<abi>`, via `oras`), with build-provenance attestation. Then open a PR updating the digests in `runtime.lock`.
 - **Termux packages:** `android/runtime/fetch-termux.sh` + `package-termux.py` verify pinned SHA256, extract/patch the Git/Bash/HTTPS ELF closure and emit runtime assets, licenses and per-ABI `runtime-files.json`. Lock refresh authenticates InRelease/index/deb metadata with the pinned Termux key; ordinary builds use the lock, not a fresh index. Clean/offline byte-identical builds pass; toybox gap-fillers await task 2.5 (P4-T, §§3–5).
 - **Input mirror (2026-10-24):** every input a release build downloads by SHA-256 pin (the Termux debs, the `sources.lock` URL pins, the build-system listings and their files) is copied into the Node runtime's GHCR package as one OCI artifact per pinned set, tagged `inputs-<12 hex>` from the sorted root digests (`android/runtime/runtime-mirror.py`; `runtime.lock`'s `mirror` object names the package). Builds read each pin by digest with an anonymous token, mirror first and then the origin; release builds pass `--mirror-only`. Never delete `inputs-*` versions: old pins can be built only from them, and the GPL debs keep their corresponding source in the same manifest (§5.3).
-- **Verified (P4.x):** `android-runtime.yml` runs only in `SillyBunnyTeam/SillyBunny`, on `staging` pushes that touch the Node pins, the patches, `build-node.sh` or the workflow, and on manual runs. A push builds only while a digest is `null`: three `build-node.sh` jobs (up to 330 minutes each), then `oras` pushes to GHCR, an attestation per ABI and the digest PR (`update-node-digests.py`). A recipe-only change after pinning needs a manual run with `publish: true`. `fetch-node.py` stages `node-out/` from GHCR by digest (or `--local` for a development build), and `build-npm.py` stages `npm-out/`. **Not run yet:** the first run needs jobs allowed packages, id-token and attestations write; the GHCR package made public after the first publish (fetch-node.py pulls anonymously); and attestations need a public repository or GHEC. The digest PR is opened with reisen-bot's installation token (`ST_BOT_CLIENT_ID`, `ST_BOT_PRIVATE_KEY`), which carries the contents and pull-requests write, so its `pull_request` checks run. Expect the first build on the first `staging` push after this branch merges. Byte-identical rebuilds need the same `NODE_BUILD_DIR`, because `libnode.so` embeds its build directory.
+- **Verified (P4.x):** `android-runtime.yml` runs only in `SillyBunnyTeam/SillyBunny`, on `staging` pushes that touch the Node pins, the patches, `build-node.sh` or the workflow, and on manual runs. A push builds only while a digest is `null`: two `build-node.sh` jobs (up to 330 minutes each), then `oras` pushes to GHCR, an attestation per ABI and the digest PR (`update-node-digests.py`). A recipe-only change after pinning needs a manual run with `publish: true`. `fetch-node.py` stages `node-out/` from GHCR by digest (or `--local` for a development build), and `build-npm.py` stages `npm-out/`. **Not run yet:** the first run needs jobs allowed packages, id-token and attestations write; the GHCR package made public after the first publish (fetch-node.py pulls anonymously); and attestations need a public repository or GHEC. The digest PR is opened with reisen-bot's installation token (`ST_BOT_CLIENT_ID`, `ST_BOT_PRIVATE_KEY`), which carries the contents and pull-requests write, so its `pull_request` checks run. Expect the first build on the first `staging` push after this branch merges. Byte-identical rebuilds need the same `NODE_BUILD_DIR`, because `libnode.so` embeds its build directory.
 - **Input mirror job (2026-10-24):** the push paths also cover `sources.py` and `runtime-mirror.py`, which choose the pins that the tag hashes. `plan` asks `runtime-mirror.py --plan` whether the set's tag exists; when it does not, the `mirror` job (staging pushes and manual runs with `publish: true`; `packages: write`, no attestation, no PR) stages the set, pushes it with `oras` and checks it anonymously with `--check`, which fails while the package is private. Release `decide` runs `--check` before building. The workflow-level concurrency group makes a mirror run wait behind a running Node build (up to about 6 h), and a newer push cancels a pending run; a release tagged in between fails closed in `decide`. A waiting run publishes when it starts, and re-running a cancelled run recovers without a Node build; a manual run with `publish: true` also works, but it rebuilds and republishes Node.
 
 ### 5.3 GPL / license compliance
@@ -472,8 +473,7 @@ The Node-only release does not redistribute Bun or require Bun-specific source/n
   "signingCertSha256": "AA:BB:...",
   "inputsHash": "<inputs-hash.mjs v2 hash of the §6.1 inputs>",
   "assets": {
-    "arm64-v8a":   { "name": "SillyBunny-android-arm64-v8a.apk",   "sha256": "...", "size": 0 },
-    "armeabi-v7a": { "name": "SillyBunny-android-armeabi-v7a.apk", "sha256": "...", "size": 0 }
+    "arm64-v8a": { "name": "SillyBunny-android-arm64-v8a.apk", "sha256": "...", "size": 0 }
   },
   "runtime": { "node": "x.y.z", "bun": null, "git": "x.y.z", "bash": "x.y", "npm": "x.y.z" }
 }
@@ -532,7 +532,7 @@ Restructure the single draft job (it currently has a 15-minute timeout) into sep
    - Re-attach the previous APKs, or build:
      - pull the runtime from GHCR by the digest in `runtime.lock`
      - fetch the Termux packages
-     - build `assembleRelease` per ABI (arm64-v8a, armeabi-v7a)
+     - build `assembleRelease` for arm64-v8a
    - Run the Android smoke (§7.1) on the x86_64 test build of the same commit.
    - Sign in the **`android-signing` environment**.
    - Produce the `android-update.json`.
@@ -610,7 +610,6 @@ Restructure the single draft job (it currently has a 15-minute timeout) into sep
 - **Device matrix:**
   - ≥ 3 real arm64 devices from different makers, **including one with an aggressive battery manager (Samsung or Xiaomi)**
   - Android 10 and the latest Android
-  - one armeabi-v7a device (best effort)
 - **On each device:** run every step from §7.1 by hand. Also cover:
   - **installing as a newcomer from the GitHub release page**, including the "install unknown apps" permission and, once it applies, Google's advanced flow for unregistered apps
   - 30 minutes of background survival
@@ -625,7 +624,7 @@ Restructure the single draft job (it currently has a 15-minute timeout) into sep
 AGENTS.md forbids LLM-written user-facing prose. The implementing agent must use `TODO(copy)` placeholders and give the maintainers this list of **what to cover**:
 
 - **README.md** (and, via the maintainers' own process, the translated `.github/readme-*.md`; never hand-edit `.github/readme.md`, which is generated by `scripts/sync-readme-mirror.sh`):
-  - **The APK as the recommended Android 10+ path**, with the stable download links from §5.4 and which ABI to pick.
+  - **The APK as the recommended Android 10+ path**, with the stable download link from §5.4 and that it needs a 64-bit (arm64-v8a) device.
   - **First-install steps:** allowing "install unknown apps", the developer-verification advanced flow when applicable (direct GitHub sideloads are outside the current store phase; wider rollout announced for 2027 and beyond, exact dates unspecified), notifications, the battery-optimisation prompt, and the first-run download size and storage needs (R2, §3).
   - **Data:** where it lives, backups (SillyBunny's backup download, file-manager access to `data/`), Repair, and what uninstalling does (the keep-data prompt).
   - **Node-only APK for now:** Bun packaging is deferred; non-APK Bun support is unchanged. Explain the failed qualification and future revisit gates (§9.10).
@@ -672,7 +671,7 @@ AGENTS.md forbids LLM-written user-facing prose. The implementing agent must use
 
    This directly affects "seamless for newcomers". **Re-decide before the 2027 global rollout.** The options:
    - full distribution: $25 + ID for one maintainer, or an organization account with a D-U-N-S number
-   - open-source registration still requires a verified developer identity, not anonymous unlimited distribution; free limited distribution caps at 20 authorized devices. The platform-re-signed ownership challenge uses the console-provided snippet in `assets/adi-registration.properties` only when applicable, not a generic file created in advance for this self-signed GitHub APK (https://developer.android.com/developer-verification/guides/open-source-app-registration)
+   - open-source registration still requires a verified developer identity, not anonymous unlimited distribution; free limited distribution caps at 50 specific devices (FAQ, updated 2026-11-30). The platform-re-signed ownership challenge uses the console-provided snippet in `assets/adi-registration.properties` only when applicable, not a generic file created in advance for this self-signed GitHub APK (https://developer.android.com/developer-verification/guides/open-source-app-registration)
    - staying unregistered
 
    While unregistered, Termux must stay visible in the docs.
@@ -689,7 +688,7 @@ AGENTS.md forbids LLM-written user-facing prose. The implementing agent must use
 10. **Confirmed deviation (2026-10-21): ship Node only for now; defer the Bun bundle.** Maintainers agreed, relayed by the user on 2026-10-21; task 2.8's Bun escalation is resolved and task 4.4 is **DEFERRED**, not complete. This supersedes Round 1 Q13 / Round 2 Q11 for APKs only; repository non-APK Bun support and Node/Bun server parity stay unchanged. Revisit only after 16 KB JavaScriptCore start-up, unchanged `.npmrc min-release-age=7` and source policies, and real arm64 tests pass. S2.4, §§4/6 retains the evidence and recommends a reproducible patched Termux-based build with explicit copyfile installs rather than assuming an official prebuilt is qualified.
 11. **Outbound LAN backends:** the no-LAN-listener decision stays unchanged, but target-37 LAN backend use needs a permission/denial UX policy (§4.2); same-profile loopback does not require that permission (R2, §2). **Decided 2026-10-24:** the local-network permission is optional and never forced. On Android 17 and later, the Welcome screen offers it next to the battery exemption and Settings has the same row; denial keeps everything else working, and once Android stops showing the dialog, the row opens the app's system settings page (Round 5, Q6).
 12. **Custom `dataRoot` and the file provider:** the DocumentsProvider always maps the checkout's `data/`. Following a custom, possibly absolute, `dataRoot` from `config.yaml` would need its containment redone; `DataDocumentsProvider.dataRootElsewhere(context)` reports whether it resolves outside `data/` (true, false, or null when unknown or during maintenance) so the app can say so. **Decided 2026-10-24:** the provider keeps exposing only `data/`, and a one-line notice in the Files app (the provider root's summary) and in Settings says so when a custom `dataRoot` is set (Round 5, Q7).
-13. **Documentation placeholders [DECIDED 2026-10-24]:** README.md, SECURITY.md and CONTRIBUTING.md carry `TODO(copy)` sections, each with §8's skeleton in a comment. Writing them is mandatory for the maintainers, after this branch. The in-app and workflow `TODO(copy)` texts (task 8.1's list): this PR wrote the workflow, script and runtime-pipeline texts and 126 of the 289 string resources (leaving 163 `TODO(copy)` entries in `strings_*.xml` plus 1 in `RuntimeLayoutException.kt`, 2 in `server-admin.js`, 1 in `launchToken.js`, and 7 doc lines across `README.md`, `.github/readme.md`, `CONTRIBUTING.md`, and `SECURITY.md`); the rest are written by the maintainers before merge (Round 5, Q9 and Q10).
+13. **Documentation placeholders [DECIDED 2026-10-24]:** README.md, SECURITY.md and CONTRIBUTING.md carry `TODO(copy)` sections, each with §8's skeleton in a comment. Writing them is mandatory for the maintainers, after this branch. The in-app and workflow `TODO(copy)` texts (task 8.1's list): this PR wrote the workflow, script and runtime-pipeline texts and 126 of the 289 string resources (leaving 163 `TODO(copy)` entries in `strings_*.xml` plus 1 in `RuntimeLayoutException.kt`, 2 in `server-admin.js`, 1 in `launchToken.js`, and 7 doc lines across `README.md`, `.github/readme.md`, `CONTRIBUTING.md`, and `SECURITY.md`); the rest are written by the maintainers before merge (Round 5, Q9 and Q10). On 2026-12-04 none of these placeholders remained in `android/`, the Android gate and launch-token files, `server-admin.js`, `README.md`, `.github/readme.md`, `CONTRIBUTING.md` or `SECURITY.md`.
 14. **After the merge [DECIDED 2026-10-24]:** TheLonelyDevil opens the `actions/*` pull request into `release` (so that nightly runs the Android smoke) and makes the org's `sillybunny-android-runtime` GHCR package public after its first publish (Round 5, Q25).
 
 ## 10. Known risks and unknowns (verify early, in Phase 2)
@@ -1072,6 +1071,8 @@ The research was done in a prior OpenCode session whose transcripts aren't share
 
 ## Appendix C: Post-plan implementation updates (Waves 1–3 and pre-merge audit)
 
+- **armeabi-v7a dropped (2026-12-01, `763c311bd`):** the build, `runtime.lock`, the runtime pipeline and the release tooling cover arm64-v8a and the CI-only x86_64. 32-bit-only devices keep Termux (README).
+- **Staging merge and pre-merge review (2026-12-04):** the merge of staging `421ae67ba` added staging's `build-assets` job (`contents: read`) to `release.yml` between `decide` and `draft-release`, and its `release-tarballs` artifact is kept 30 days, like the unsigned APKs; `release-checks.yml` checks the stable Android decision on PRs into `release`. The review's fixes: setup scripts run on a freshly built runtime generation, `GIT_CONFIG_GLOBAL=/dev/null` (§2.5), the launch token leaves the server's environment, the browser handoff starts only browsers, no cache clear on `TRIM_MEMORY_UI_HIDDEN` (a server trim after 60 s hidden instead), quiet rate-limited update checks, and web fixes shared with mobile browsers (Back closes the top layer, one visible-viewport rectangle, keyboard frames on a cheap path, intent focus, Send keeps the keyboard). Details and tests: LESSONS.md.
 - **Wave 1–3 Android performance & hardening (2026-11-24 to 2026-11-29):**
   - **Direct static asset interception (`StaticAssetInterceptor`):** serves static `/frontend-assets/*`, `/scripts/*`, `/css/*`, `/img/*`, `/lib/*`, `/assets/*`, `/webfonts/*`, `/favicon.ico`, and `/manifest.json` directly from the checkout when safe, enforcing path-segment dotfile rejection, symlink containment, `Sec-Fetch-Site` / `Referer` same-origin checks, and SHA-256 content-hash verification on hashed `/frontend-assets/*` filenames (falling back to Express on hash mismatch).
   - **Shallow/sparse Android clone (`scripts/bootstrap/install.sh`):** clones with `--single-branch --no-tags --depth 1 --filter=blob:none --no-checkout` and `--no-cone` sparse checkout (pre-fetching `HEAD:android/min-app-version` into `.git/objects` while keeping `android/` out of the working tree), restoring remote branch tracking (`remote set-branches origin '*'`) for branch switching.
