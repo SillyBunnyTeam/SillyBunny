@@ -192,7 +192,7 @@ describe('bindHeaderLayout stacking', () => {
         unbind();
     });
 
-    test('measures popup Cancel and OK buttons on separate tracks instead of summing .popup-controls children', () => {
+    test('leaves the bottom bar of a popup out of the side tracks', () => {
         const header = document.createElement('header');
         header.className = 'sb-dialog__header';
         header.innerHTML = `
@@ -220,6 +220,52 @@ describe('bindHeaderLayout stacking', () => {
 
         const unbind = bindHeaderLayout(header);
 
+        expect(header.hasAttribute('data-header-centering-loose')).toBe(true);
+        unbind();
+    });
+
+    test('counts the Back of a pushed popup page on the start track and its chain Close on the end track', () => {
+        const header = document.createElement('header');
+        header.className = 'sb-dialog__header';
+        header.innerHTML = `
+            <div class="sb-dialog__titles"><h3 class="sb-dialog__title">Page</h3></div>
+            <div class="sb-dialog__header-end"><button class="sb-dialog__action">Action</button></div>
+            <div class="popup-button-close sb-dialog__back"></div>
+            <button class="sb-dialog__close sb-dialog__chain-close"></button>`;
+        document.body.append(header);
+        const measure = (node, property, value) => Object.defineProperty(node, property, { configurable: true, get: () => value });
+        measure(header, 'clientWidth', 390);
+        measure(header.querySelector('.sb-dialog__header-end'), 'offsetWidth', 120);
+        measure(header.querySelector('.sb-dialog__back'), 'offsetWidth', 40);
+        measure(header.querySelector('.sb-dialog__chain-close'), 'offsetWidth', 40);
+        // 378px to share: centred, the title has 378 - 2 * 120 = 138px; off centre, 378 - 40 - 120 = 218px.
+        // A 230px title fits neither, so it stays centred.
+        measure(header.querySelector('.sb-dialog__title'), 'scrollWidth', 230);
+
+        const unbind = bindHeaderLayout(header);
+
+        expect(header.hasAttribute('data-header-centering-loose')).toBe(false);
+        unbind();
+    });
+
+    test('gives the sides their own widths in a popup header without a title when two equal tracks would overflow it', () => {
+        const header = document.createElement('header');
+        header.className = 'sb-dialog__header';
+        header.innerHTML = `
+            <div class="sb-dialog__titles"></div>
+            <div class="popup-controls">
+                <div class="popup-button-ok">Install just for me</div>
+                <div class="popup-button-cancel">Cancel</div>
+            </div>`;
+        document.body.append(header);
+        const measure = (node, property, value) => Object.defineProperty(node, property, { configurable: true, get: () => value });
+        measure(header, 'clientWidth', 390);
+        measure(header.querySelector('.popup-button-ok'), 'offsetWidth', 254);
+        measure(header.querySelector('.popup-button-cancel'), 'offsetWidth', 100);
+
+        const unbind = bindHeaderLayout(header);
+
+        expect(header.style.getPropertyValue('--sb-dialog-header-side')).toBe('254px');
         expect(header.hasAttribute('data-header-centering-loose')).toBe(true);
         unbind();
     });
