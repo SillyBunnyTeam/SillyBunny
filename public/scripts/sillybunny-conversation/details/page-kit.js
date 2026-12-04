@@ -25,13 +25,6 @@ export function icon(name) {
     return glyph;
 }
 
-/** A paragraph that stands where the maintainer's copy goes. It is reported by `scripts/check-copy-placeholders.js`. */
-export function copyPlaceholder(tag = 'p', className = '') {
-    const node = el(tag, className, 'TODO(copy)');
-    node.dataset.sbCopyPlaceholder = 'true';
-    return node;
-}
-
 /** The body of a page: a column the width of a libadwaita preferences page, that the window's body scrolls. */
 export function createPage(extraClass = '') {
     const page = el('div', `sb-details-page ${extraClass}`.trim());

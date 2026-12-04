@@ -67,9 +67,6 @@ export function openFolderNamePopover({ trigger, bounds = null, title, submitLab
     const showError = (message) => {
         error.textContent = message;
         error.hidden = false;
-        // A message that is not written yet says so in markup, as the other placeholders do.
-        if (message === PLACEHOLDER_COPY) error.setAttribute('data-sb-copy-placeholder', 'true');
-        else error.removeAttribute('data-sb-copy-placeholder');
     };
     const finish = (result) => {
         if (result === false) return;
