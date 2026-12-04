@@ -85,7 +85,7 @@ export function buildPreferences({ nav }) {
     });
 
     const lorebooks = createSwitchRow({
-        label: 'Use Character Lorebooks',
+        label: 'Use Lorebooks',
         subtitle: 'Add lorebook entries that match the chat to the prompt',
         field: 'lorebooks-enabled',
         checked: settings.lorebooks_enabled,
