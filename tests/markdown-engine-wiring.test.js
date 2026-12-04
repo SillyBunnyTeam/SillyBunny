@@ -137,12 +137,12 @@ describe('markdown engine wiring', () => {
         expect(selectors.indexOf('#auto_fix_generated_markdown')).toBeGreaterThanOrEqual(0);
     });
 
-    test('the settings markup has a labelled engine select after Auto-fix Markdown, with markdown-it first and a marked subtitle placeholder', () => {
+    test('the settings markup has a labelled engine select after Auto-fix Markdown, with markdown-it first and its subtitle', () => {
         const row = [
             '                                <div>',
             '                                    <label for="markdown_engine">',
             '                                        <small data-i18n="Markdown Engine">Markdown Engine</small>',
-            '                                        <small class="ds-row-subtitle" data-sb-copy-placeholder="true">TODO(copy)</small>',
+            '                                        <small class="ds-row-subtitle" data-i18n="Changes how Markdown in messages is formatted and reloads the chat">Changes how Markdown in messages is formatted and reloads the chat</small>',
             '                                    </label>',
             '                                    <select id="markdown_engine">',
             '                                        <option value="markdown-it">markdown-it</option>',
