@@ -6,7 +6,7 @@ import { getConnectionProfiles, getUserPersonaStatus, getUserStatus, setUserPers
 import { readModeSettings, writeModeKey } from '../access.js';
 import { getPageTitle } from '../details-logic.js';
 import { applyEmojiFont } from '../../emoji/emoji-font.js';
-import { copyPlaceholder, createGroup, createPage, el } from '../page-kit.js';
+import { createGroup, createPage, el } from '../page-kit.js';
 
 const STATUS_CHOICES = Object.freeze([
     { value: 'online', label: 'Online' },
@@ -84,13 +84,17 @@ export function buildPreferences({ nav }) {
         },
     });
 
-    // What the switch does is for the maintainer to say.
-    const lorebooks = createSwitchRow({ label: 'Use Character Lorebooks', field: 'lorebooks-enabled', checked: settings.lorebooks_enabled, onChange: value => writeModeKey('lorebooks_enabled', value) });
-    lorebooks.row.querySelector('.ds-row-text')?.append(copyPlaceholder('small', 'ds-row-subtitle'));
+    const lorebooks = createSwitchRow({
+        label: 'Use Lorebooks',
+        subtitle: 'Add lorebook entries that match the chat to the prompt',
+        field: 'lorebooks-enabled',
+        checked: settings.lorebooks_enabled,
+        onChange: value => writeModeKey('lorebooks_enabled', value),
+    });
 
-    // What the switch does is for the maintainer to say.
     const deviceEmoji = createSwitchRow({
         label: 'Use Device Emoji',
+        subtitle: 'Show emoji in the device’s own font, not the bundled one',
         field: 'use-device-emoji',
         checked: settings.use_device_emoji,
         onChange: (value) => {
@@ -98,7 +102,6 @@ export function buildPreferences({ nav }) {
             applyEmojiFont({ useDeviceEmoji: value });
         },
     });
-    deviceEmoji.row.querySelector('.ds-row-text')?.append(copyPlaceholder('small', 'ds-row-subtitle'));
 
     clamp.append(
         createGroup({

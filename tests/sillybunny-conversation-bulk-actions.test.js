@@ -96,6 +96,7 @@ describe('bulk actions: app actions', () => {
 
         const deleted = await deleteChats('group-1', ['c1', 'c2', 'c3']);
         expect(deleted).toBe(true);
+        expect(confirmConversationAction).toHaveBeenCalledWith(expect.objectContaining({ text: 'Deleting chats cannot be undone.' }));
         expect(conversationData.deleteChat.mock.calls.map(([arg]) => arg)).toEqual([
             { conversationId: 'group-1', chatId: 'c1' },
             { conversationId: 'group-1', chatId: 'c2' },
@@ -149,6 +150,7 @@ describe('bulk actions: app actions', () => {
         });
 
         expect(await removeAttachmentsFromChat('conv-1', ['m1:media:0'], 'item')).toBe(true);
+        expect(confirmConversationAction).toHaveBeenCalledWith(expect.objectContaining({ text: 'Messages keep their text and any other attachments.' }));
         expect(conversationData.commitChat).not.toHaveBeenCalled();
         expect(deleteMessagesInChat).not.toHaveBeenCalled();
         expect(scheduleTimelineRender).not.toHaveBeenCalled();

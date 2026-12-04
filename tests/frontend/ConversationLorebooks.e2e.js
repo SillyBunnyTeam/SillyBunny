@@ -75,7 +75,7 @@ test.describe('Conversation lorebooks', () => {
 
             // The switch is mode-wide, so it is in Preferences, which the Main Menu of the list opens.
             await page.evaluate(async () => (await import('./scripts/sillybunny-conversation/chrome.js')).openConversationPreferences());
-            const lorebookSwitch = page.getByRole('switch', { name: 'Use Character Lorebooks' });
+            const lorebookSwitch = page.getByRole('switch', { name: 'Use Lorebooks' });
             await expect(lorebookSwitch).toBeChecked();
             await lorebookSwitch.uncheck();
             await page.keyboard.press('Escape');

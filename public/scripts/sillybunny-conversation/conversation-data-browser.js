@@ -82,12 +82,11 @@ function showDataEvent(event) {
         return;
     }
     if (event.type === 'status' && event.status.state === 'failed') {
-        // TODO(copy): the body of this alert is a placeholder.
-        toastr.error('TODO(copy)', 'Conversations are not available', { ...TOAST_OPTIONS, preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
+        toastr.error('Loading is tried again automatically.', 'Conversations are not available', { ...TOAST_OPTIONS, preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
     } else if (event.type === 'error') {
-        toastr.error('TODO(copy)', 'A conversation change was not saved', { ...TOAST_OPTIONS, preventDuplicates: true });
+        toastr.error('Try the change again.', 'A conversation change was not saved', { ...TOAST_OPTIONS, preventDuplicates: true });
     } else if (event.type === 'conflict' && (event.lostEdits > 0 || event.lostDeletes > 0)) {
-        toastr.warning('TODO(copy)', 'The chat changed elsewhere', { ...TOAST_OPTIONS, preventDuplicates: true });
+        toastr.warning('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...TOAST_OPTIONS, preventDuplicates: true });
     }
 }
 
