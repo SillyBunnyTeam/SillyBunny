@@ -11,8 +11,16 @@ export const VIEWPORT_DELTA_THRESHOLD_PX = 1;
 export const VIEWPORT_CSS_DELTA_THRESHOLD_PX = VIEWPORT_DELTA_THRESHOLD_PX;
 export const HOST_KEYBOARD_INSET_EVENT = 'sb:host-keyboard-inset';
 
+export const KEYBOARD_OPEN_MIN_HEIGHT_PX = 80;
+export const KEYBOARD_OPEN_PAN_EPSILON_PX = 2;
+
 const PASSIVE_EVENT_OPTIONS = Object.freeze({ passive: true });
+const FOCUS_EVENT_OPTIONS = Object.freeze({ passive: true, capture: true });
 const MAX_HOST_KEYBOARD_INSET_PX = 4096;
+const KEYBOARD_INSET_PROPERTY = '--sb-keyboard-inset';
+const PINCH_ZOOM_SCALE_EPSILON = 0.01;
+const ANDROID_HOST_API = Symbol.for('sillybunny.androidHost');
+const TEXT_ENTRY_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number']);
 
 let hostKeyboardInsetPx = 0;
 
@@ -97,6 +105,73 @@ export function readViewportSnapshot({
 }
 
 /**
+ * The part of the layout viewport that the keyboard does not cover, read fresh from the same source as
+ * `readViewportSnapshot()`. In a browser the numbers are those of `visualViewport`; in the Android app, whose
+ * WebView never resizes for the keyboard, the host inset shortens `height` instead. `keyboardInset` is the height
+ * below `bottom`, which also includes the area under a pinch-zoomed visual viewport, so a caller that must tell a
+ * keyboard from a zoom checks `scale` or focus as well.
+ *
+ * @param {Parameters<typeof readViewportSnapshot>[0]} [options]
+ * @returns {{
+ *   left: number, top: number, width: number, height: number, right: number, bottom: number,
+ *   layoutWidth: number, layoutHeight: number, scale: number, keyboardInset: number,
+ * }}
+ */
+export function getVisibleViewportRect(options = {}) {
+    const snapshot = readViewportSnapshot(options);
+    const left = Math.max(0, snapshot.offsetLeft);
+    const top = Math.max(0, snapshot.offsetTop);
+    const width = Math.max(0, snapshot.width);
+    const height = Math.max(0, snapshot.height);
+
+    return {
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        layoutWidth: snapshot.layoutWidth,
+        layoutHeight: snapshot.layoutHeight,
+        scale: snapshot.scale,
+        keyboardInset: snapshot.keyboardInset,
+    };
+}
+
+/**
+ * Whether the visible rectangle is much shorter than the layout viewport, or panned down, which is what an
+ * on-screen keyboard does. Shorter than `KEYBOARD_OPEN_MIN_HEIGHT_PX` is a browser bar, not a keyboard.
+ *
+ * @param {{ layoutHeight: number, height: number, top: number }} [rect]
+ * @returns {boolean}
+ */
+export function isKeyboardOpen(rect = getVisibleViewportRect()) {
+    return Math.max(0, rect.layoutHeight - rect.height) > KEYBOARD_OPEN_MIN_HEIGHT_PX
+        || rect.top > KEYBOARD_OPEN_PAN_EPSILON_PX;
+}
+
+/**
+ * Whether `element` is a control that raises a text keyboard.
+ * @param {Element|null|undefined} element
+ * @returns {boolean}
+ */
+export function isTextEntryElement(element) {
+    if (!element || typeof element.tagName !== 'string') {
+        return false;
+    }
+    if (element.isContentEditable) {
+        return true;
+    }
+    if (element.disabled || element.readOnly) {
+        return false;
+    }
+    if (element.tagName === 'TEXTAREA') {
+        return true;
+    }
+    return element.tagName === 'INPUT' && TEXT_ENTRY_INPUT_TYPES.has(String(element.type ?? '').toLowerCase());
+}
+
+/**
  * Creates a standalone ViewportCoordinator instance.
  *
  * @param {object} [options]
@@ -164,6 +239,7 @@ export function createViewportCoordinator({
     let lastCommittedOffsetTop = null;
     let lastCommittedLayoutWidth = null;
     let lastCommittedLayoutHeight = null;
+    let publishedBrowserInset = false;
 
     const computeGeometryDeltas = (snapshot) => {
         const heightChanged = lastCommittedHeight === null || Math.abs(snapshot.height - lastCommittedHeight) >= threshold;
@@ -186,6 +262,45 @@ export function createViewportCoordinator({
             layoutHeightChanged,
             anyChanged: heightChanged || keyboardInsetChanged || offsetTopChanged || layoutWidthChanged || layoutHeightChanged,
         };
+    };
+
+    /**
+     * Mirrors the keyboard that a browser reports through `visualViewport` onto `--sb-keyboard-inset`, so sheets
+     * that are fixed to the bottom of the layout viewport rise above it. The Android host writes the same property
+     * itself (`setHostKeyboardInset`), so the host stays the only source whenever it is present.
+     * Only a focused text control counts: a pinch-zoom shrinks `visualViewport` as well and must not lift a sheet.
+     */
+    const publishBrowserKeyboardInset = (snapshot, focusedElement = doc?.activeElement) => {
+        const root = doc?.documentElement ?? null;
+        if (!root?.style || hostKeyboardInsetPx > 0 || (win && Reflect.has(Object(win), ANDROID_HOST_API))) {
+            return;
+        }
+
+        const isKeyboard = isTextEntryElement(focusedElement)
+            && Math.abs(snapshot.scale - 1) <= PINCH_ZOOM_SCALE_EPSILON
+            && isKeyboardOpen({
+                layoutHeight: snapshot.layoutHeight,
+                height: snapshot.height,
+                top: Math.max(0, snapshot.offsetTop),
+            });
+        const inset = isKeyboard ? Math.round(snapshot.keyboardInset) : 0;
+        const value = `${inset}px`;
+        const current = root.style.getPropertyValue(KEYBOARD_INSET_PROPERTY) || '0px';
+        if (current === value) {
+            return;
+        }
+
+        root.style.setProperty(KEYBOARD_INSET_PROPERTY, value);
+        publishedBrowserInset = inset > 0;
+    };
+
+    const handleFocusChange = (event) => {
+        const focused = event.type === 'focusout' ? event.relatedTarget : event.target;
+        publishBrowserKeyboardInset(readViewportSnapshot({
+            win,
+            doc,
+            visualViewport: attachedVisualViewport ?? resolveVisualViewport(),
+        }), focused);
     };
 
     const notifySubscribers = (snapshot, meta) => {
@@ -242,6 +357,7 @@ export function createViewportCoordinator({
             visualViewport: attachedVisualViewport ?? resolveVisualViewport(),
         });
         lastSnapshot = snapshot;
+        publishBrowserKeyboardInset(snapshot);
 
         // Track >= 1px geometry deltas without writing unused root CSS properties.
         const deltas = computeGeometryDeltas(snapshot);
@@ -301,6 +417,11 @@ export function createViewportCoordinator({
             attachedAny = true;
         }
 
+        if (isEventTargetLike(doc)) {
+            doc.addEventListener('focusin', handleFocusChange, FOCUS_EVENT_OPTIONS);
+            doc.addEventListener('focusout', handleFocusChange, FOCUS_EVENT_OPTIONS);
+        }
+
         attached = attachedAny;
         return attached;
     };
@@ -328,6 +449,16 @@ export function createViewportCoordinator({
         if (isEventTargetLike(win)) {
             win.removeEventListener('resize', handleWindowResize, PASSIVE_EVENT_OPTIONS);
             win.removeEventListener('orientationchange', handleOrientationChange, PASSIVE_EVENT_OPTIONS);
+        }
+
+        if (isEventTargetLike(doc)) {
+            doc.removeEventListener('focusin', handleFocusChange, FOCUS_EVENT_OPTIONS);
+            doc.removeEventListener('focusout', handleFocusChange, FOCUS_EVENT_OPTIONS);
+        }
+
+        if (publishedBrowserInset) {
+            publishedBrowserInset = false;
+            doc?.documentElement?.style?.removeProperty(KEYBOARD_INSET_PROPERTY);
         }
 
         attachedVisualViewport = null;
@@ -439,8 +570,8 @@ export function setHostKeyboardInset(insetPx, { doc = globalThis.document ?? nul
     const root = doc?.documentElement ?? null;
     if (root?.style) {
         const value = `${clamped}px`;
-        if (root.style.getPropertyValue('--sb-keyboard-inset') !== value) {
-            root.style.setProperty('--sb-keyboard-inset', value);
+        if (root.style.getPropertyValue(KEYBOARD_INSET_PROPERTY) !== value) {
+            root.style.setProperty(KEYBOARD_INSET_PROPERTY, value);
         }
     }
     if (clamped === hostKeyboardInsetPx) {

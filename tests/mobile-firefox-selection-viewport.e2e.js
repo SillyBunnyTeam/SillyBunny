@@ -106,16 +106,17 @@ async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
         };
     }, firefoxAndroidUA);
 
-    const [tabs, lifecycle, sendButton, breakpoints, coordinator, browserFixes] = await Promise.all([
+    const [tabs, lifecycle, viewportBounds, sendButton, breakpoints, coordinator, browserFixes] = await Promise.all([
         'scripts/sillybunny-tabs.js',
         'scripts/mobile-shell-lifecycle/index.js',
+        'scripts/mobile-shell-lifecycle/viewport-bounds.js',
         'scripts/mobile-send-button.js',
         'scripts/sillybunny-editor/breakpoints.js',
         'scripts/viewport-coordinator.js',
         'scripts/browser-fixes.js',
     ].map(file => fs.readFile(new URL(file, publicRoot), 'utf8')));
 
-    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribe\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
+    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribeWithKeyboardPath\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
     if (!bindings) throw new Error('Missing production viewport/focus bindings');
 
     await page.addScriptTag({
@@ -124,6 +125,8 @@ async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
             'function isMobile() { return window.innerWidth <= 768 || (window.innerHeight <= 450 && navigator.maxTouchPoints > 0); }',
             stripModuleSyntax(coordinator),
             stripModuleSyntax(lifecycle),
+            stripModuleSyntax(viewportBounds),
+            'const resolveViewportBoundsFromSnapshot = resolveViewportBounds;',
             extractDeclaration(breakpoints, 'LAYOUT_MOBILE_QUERY'),
             extractDeclaration(sendButton, 'IOS_STABLE_COMPOSER_VIEWPORT_MAJOR'),
             extractFunction(sendButton, 'isIOSWebKitPlatform'),
@@ -131,16 +134,16 @@ async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
             stripModuleSyntax(browserFixes),
             ...[
                 'SB_MOBILE_MEDIA_QUERY', 'MOBILE_COMPOSER_KEYBOARD_PAN_EPSILON_PX', 'MOBILE_COMPOSER_KEYBOARD_PRESHIFT_WINDOW_MS',
-                'MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX', 'sbLastIOSKeyboardHeight', 'sbComposerKeyboardPreShiftDeadline',
+                'sbLastIOSKeyboardHeight', 'sbComposerKeyboardPreShiftDeadline', 'sbShellTopbarOffsetCache',
                 'sbComposerKeyboardSettleTimer', 'sbMobileViewportStateFrameId', 'sbMobileFocusedInputScrollTimer',
             ].map(name => extractDeclaration(tabs, name)),
             ...[
-                'isMobileViewport', 'isTouchOnlyDesktopViewport', 'readFiniteViewportNumber', 'getLayoutViewportSize', 'getVisualViewportSize',
+                'isMobileViewport', 'isTouchOnlyDesktopViewport',
                 'isEditableElement', 'isMobileShellPanelEditableElement', 'isChatComposerEditableElement',
-                'shouldUseStableIOSPanelViewport', 'isVisualViewportKeyboardOpen', 'getComposerKeyboardInset',
+                'shouldUseStableIOSPanelViewport', 'getComposerKeyboardInset',
                 'handleComposerKeyboardFocusIn', 'handleMobileKeyboardFocusOut', 'syncIOSKeyboardBottomInset',
-                'resolveViewportBoundsFromSnapshot', 'getShellViewportSize', 'syncShellViewportBounds', 'getResolvedShellTopbarOffset',
-                'syncMobileViewportState', 'queueMobileViewportStateSync',
+                'getShellViewportSize', 'getShellTopbarOffset', 'syncShellViewportBounds', 'getResolvedShellTopbarOffset',
+                'runMobileViewportSyncPlan', 'syncMobileViewportState', 'syncMobileViewportKeyboardState', 'queueMobileViewportStateSync',
                 'getMobileFocusedInputScroller', 'syncMobileFocusedInputScroll', 'scheduleMobileFocusedInputScroll',
             ].map(name => extractFunction(tabs, name)),
             ...['syncDesktopShellSizing', 'applyTopbarOffset',

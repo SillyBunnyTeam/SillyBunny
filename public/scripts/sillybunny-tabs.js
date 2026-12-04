@@ -9,6 +9,12 @@ import {
     normalizeMobileShellText as normalizeText,
 } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, readViewportSnapshot } from './viewport-coordinator.js';
+import {
+    isVisualViewportKeyboardOpen,
+    readFiniteViewportNumber,
+    resolveViewportBounds as resolveViewportBoundsFromSnapshot,
+} from './mobile-shell-lifecycle/viewport-bounds.js';
 import { initializeMobileBottomBar, syncMobileBottomBar } from './sillybunny-mobile-bottom-bar.js';
 import { HOME_STATE_CHANGED_EVENT, initHomeState, isHomeActive } from './sillybunny-home-state.js';
 import { CHAT_MODE_CHANGED_EVENT, getLastChatMode, initChatModeMemory, recordChatMode } from './sillybunny-chat-mode-memory.js';
@@ -1589,6 +1595,7 @@ const sbState = {
     topbarFit: {
         frame: 0,
         observer: null,
+        sizeObserver: null,
     },
     topbarExtensions: {
         syncFrame: 0,
@@ -2534,46 +2541,6 @@ function isTouchOnlyDesktopViewport() {
     return isTouchMac || (navigator.maxTouchPoints > 0 && !hasHover && !hasFinePointer);
 }
 
-function readFiniteViewportNumber(value, fallback = 0) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : fallback;
-}
-
-function getLayoutViewportSize() {
-    const doc = document.documentElement;
-    const fallbackWidth = window.innerWidth || doc?.clientWidth || 0;
-    const fallbackHeight = window.innerHeight || doc?.clientHeight || 0;
-
-    const width = Math.max(0, Math.round(readFiniteViewportNumber(fallbackWidth, 0)));
-    const height = Math.max(0, Math.round(readFiniteViewportNumber(fallbackHeight, 0)));
-
-    return {
-        width,
-        height,
-        left: 0,
-        top: 0,
-        right: width,
-        bottom: height,
-    };
-}
-
-function getVisualViewportSize(fallbackViewport = getLayoutViewportSize()) {
-    const visualViewport = window.visualViewport;
-    const fallbackWidth = fallbackViewport.width;
-    const fallbackHeight = fallbackViewport.height;
-    const width = Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.width, fallbackWidth)));
-    const height = Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.height, fallbackHeight)));
-
-    return {
-        width,
-        height,
-        left: Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetLeft, 0))),
-        top: Math.min(Math.max(0, fallbackHeight - height), Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetTop, 0)))),
-        right: width,
-        bottom: height,
-    };
-}
-
 function isEditableElement(element) {
     return element instanceof HTMLElement
         && (['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) || element.isContentEditable);
@@ -2612,16 +2579,10 @@ function shouldUseStableIOSPanelViewport(layoutViewport, visualViewportSize) {
 
 const MOBILE_COMPOSER_KEYBOARD_PAN_EPSILON_PX = 8;
 const MOBILE_COMPOSER_KEYBOARD_PRESHIFT_WINDOW_MS = 700;
-const MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX = 80;
 
 let sbLastIOSKeyboardHeight = 0;
 let sbComposerKeyboardPreShiftDeadline = 0;
 let sbComposerKeyboardSettleTimer = 0;
-
-function isVisualViewportKeyboardOpen(layoutViewport = getLayoutViewportSize(), visualViewportSize = getVisualViewportSize(layoutViewport)) {
-    const keyboardHeight = Math.max(0, layoutViewport.height - visualViewportSize.height);
-    return keyboardHeight > MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX || visualViewportSize.top > 2;
-}
 
 /**
  * SillyBunny: old iOS versions can force-scroll the document to reveal the
@@ -2634,7 +2595,7 @@ function getComposerKeyboardInset(layoutViewport, visualViewportSize) {
     }
 
     const keyboardHeight = Math.max(0, layoutViewport.height - visualViewportSize.height);
-    if (keyboardHeight > MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX) {
+    if (keyboardHeight > KEYBOARD_OPEN_MIN_HEIGHT_PX) {
         sbLastIOSKeyboardHeight = keyboardHeight;
     }
 
@@ -2677,43 +2638,6 @@ function handleMobileKeyboardFocusOut() {
     }
 
     queueMobileViewportStateSync();
-}
-
-function resolveViewportBoundsFromSnapshot(snapshot = null) {
-    if (
-        snapshot
-        && typeof snapshot === 'object'
-        && Number.isFinite(snapshot.layoutWidth)
-        && Number.isFinite(snapshot.layoutHeight)
-        && Number.isFinite(snapshot.width)
-        && Number.isFinite(snapshot.height)
-    ) {
-        const layoutWidth = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.layoutWidth, window.innerWidth)));
-        const layoutHeight = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.layoutHeight, window.innerHeight)));
-        const layoutViewport = {
-            width: layoutWidth,
-            height: layoutHeight,
-            left: 0,
-            top: 0,
-            right: layoutWidth,
-            bottom: layoutHeight,
-        };
-        const visualWidth = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.width, layoutWidth)));
-        const visualHeight = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.height, layoutHeight)));
-        const visualViewportSize = {
-            width: visualWidth,
-            height: visualHeight,
-            left: Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetLeft, 0))),
-            top: Math.min(Math.max(0, layoutHeight - visualHeight), Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetTop, 0)))),
-            right: visualWidth,
-            bottom: visualHeight,
-        };
-        return { layoutViewport, visualViewportSize };
-    }
-
-    const layoutViewport = getLayoutViewportSize();
-    const visualViewportSize = getVisualViewportSize(layoutViewport);
-    return { layoutViewport, visualViewportSize };
 }
 
 function syncIOSKeyboardBottomInset(snapshot = null) {
@@ -2763,11 +2687,23 @@ function getShellViewportSize(snapshot = null) {
     return visualViewportSize;
 }
 
-function syncShellViewportBounds(snapshot = null) {
+let sbShellTopbarOffsetCache = null;
+
+// SillyBunny: a keyboard frame reuses the last offset. Measuring reads computed style and rects right after the
+// previous frame wrote the shell variables, which forces a layout. observeTopbarSize() clears the cache on a size change.
+function getShellTopbarOffset({ reuseCached = false } = {}) {
+    if (!reuseCached || sbShellTopbarOffsetCache === null) {
+        sbShellTopbarOffsetCache = Math.max(0, Math.round(getResolvedShellTopbarOffset()));
+    }
+
+    return sbShellTopbarOffsetCache;
+}
+
+function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } = {}) {
     const root = document.documentElement;
     const { layoutViewport, visualViewportSize } = resolveViewportBoundsFromSnapshot(snapshot);
     const viewportSize = getShellViewportSize(snapshot);
-    const topOffset = Math.max(0, Math.round(getResolvedShellTopbarOffset()));
+    const topOffset = getShellTopbarOffset({ reuseCached: reuseTopbarOffset });
     const setRootViewportProperty = (property, value) => {
         if (root.style.getPropertyValue(property) !== value) {
             root.style.setProperty(property, value);
@@ -2814,8 +2750,7 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
 
     // visualViewport tracks the keyboard: top grows and height shrinks as the
     // keyboard rises, so (top + height) is the bottom of the visible area.
-    const layoutViewport = getLayoutViewportSize();
-    const viewportSize = getVisualViewportSize(layoutViewport);
+    const { layoutViewport, visualViewportSize: viewportSize } = resolveViewportBoundsFromSnapshot();
 
     if (!isVisualViewportKeyboardOpen(layoutViewport, viewportSize)) {
         return;
@@ -2924,8 +2859,7 @@ function syncMobilePopupKeyboardShift() {
         return;
     }
 
-    const layoutViewport = getLayoutViewportSize();
-    const viewportSize = getVisualViewportSize(layoutViewport);
+    const { layoutViewport, visualViewportSize: viewportSize } = resolveViewportBoundsFromSnapshot();
 
     if (!isVisualViewportKeyboardOpen(layoutViewport, viewportSize)) {
         clearMobilePopupKeyboardShift(dialog);
@@ -3837,11 +3771,25 @@ function updateTopBarBrand() {
     const isActiveChat = hasActiveTopBarChat(context);
 
     bindTopBarTitle(title);
-    title.textContent = label;
-    title.title = label;
-    title.setAttribute('aria-label', `${label}. Tap to return to the chat.`);
+
+    // SillyBunny: this runs on every full viewport sync, and a rewrite of the same text would queue a fit each time.
+    const ariaLabel = `${label}. Tap to return to the chat.`;
+    const brandState = isActiveChat ? 'chat' : 'idle';
+    const changed = title.textContent !== label
+        || title.title !== label
+        || title.getAttribute('aria-label') !== ariaLabel
+        || title.classList.contains('is-chat') !== isActiveChat
+        || brand.dataset.brandState !== brandState;
+
+    if (!changed) {
+        return;
+    }
+
+    if (title.textContent !== label) title.textContent = label;
+    if (title.title !== label) title.title = label;
+    if (title.getAttribute('aria-label') !== ariaLabel) title.setAttribute('aria-label', ariaLabel);
     title.classList.toggle('is-chat', isActiveChat);
-    brand.dataset.brandState = isActiveChat ? 'chat' : 'idle';
+    if (brand.dataset.brandState !== brandState) brand.dataset.brandState = brandState;
     queueTopbarFit();
 }
 
@@ -4135,6 +4083,21 @@ function observeTopbarFit() {
     for (const target of [inner, ...inner.querySelectorAll(':scope > .sb-topbar-group > *')]) {
         sbState.topbarFit.observer.observe(target);
     }
+}
+
+// SillyBunny: a size change of the bar clears the offset that keyboard frames reuse (getShellTopbarOffset).
+function observeTopbarSize() {
+    const topBar = document.getElementById('top-bar');
+
+    if (!(topBar instanceof HTMLElement) || typeof ResizeObserver !== 'function') {
+        return;
+    }
+
+    sbState.topbarFit.sizeObserver?.disconnect();
+    sbState.topbarFit.sizeObserver ??= new ResizeObserver(() => {
+        sbShellTopbarOffsetCache = null;
+    });
+    sbState.topbarFit.sizeObserver.observe(topBar);
 }
 
 function getTopbarOverflowLabel() {
@@ -7240,6 +7203,7 @@ function buildTopBar() {
     scheduleCharacterToggleGhostSync();
     fitTopbar();
     observeTopbarFit();
+    observeTopbarSize();
 }
 
 function hideHostToggles() {
@@ -9832,16 +9796,10 @@ function applyDefaultDrawerStates() {
     ensureInlineDrawerPersistenceObserver();
 }
 
-function syncMobileViewportState(snapshot = null) {
-    if (sbMobileViewportStateFrameId && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(sbMobileViewportStateFrameId);
-        sbMobileViewportStateFrameId = 0;
-    }
-
+function runMobileViewportSyncPlan(syncPlan, snapshot, { reuseTopbarOffset = false } = {}) {
     const viewportSyncStep = sbMobileShellLifecycle.viewportSync.step;
-    const syncPlan = sbMobileShellLifecycle.viewportSync.resolveSyncPlan();
     const stepHandlers = {
-        [viewportSyncStep.SYNC_SHELL_VIEWPORT_BOUNDS]: () => syncShellViewportBounds(snapshot),
+        [viewportSyncStep.SYNC_SHELL_VIEWPORT_BOUNDS]: () => syncShellViewportBounds(snapshot, { reuseTopbarOffset }),
         [viewportSyncStep.APPLY_TOPBAR_OFFSET]: () => applyTopbarOffset(),
         [viewportSyncStep.SYNC_CHATBAR_VISIBILITY_STATE]: () => syncChatbarVisibilityState(),
         [viewportSyncStep.UPDATE_TOP_BAR_BRAND]: () => updateTopBarBrand(),
@@ -9862,6 +9820,20 @@ function syncMobileViewportState(snapshot = null) {
     // bottom inset to move focused bottom fields above the keyboard without
     // locking the document and exposing a blank Safari background.
     syncIOSKeyboardBottomInset(snapshot);
+}
+
+function syncMobileViewportState(snapshot = null) {
+    if (sbMobileViewportStateFrameId && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(sbMobileViewportStateFrameId);
+        sbMobileViewportStateFrameId = 0;
+    }
+
+    // SillyBunny: a sync that no frame triggered (a tab switch) must still see the Android host's keyboard.
+    runMobileViewportSyncPlan(sbMobileShellLifecycle.viewportSync.resolveSyncPlan(), snapshot ?? readViewportSnapshot());
+}
+
+function syncMobileViewportKeyboardState(snapshot) {
+    runMobileViewportSyncPlan(sbMobileShellLifecycle.viewportSync.resolveKeyboardSyncPlan(), snapshot, { reuseTopbarOffset: true });
 }
 
 let sbMobileViewportStateFrameId = 0;
@@ -11245,13 +11217,17 @@ function initAll() {
 
     // SillyBunny: coalesce window resize/orientationchange and visualViewport resize/scroll
     // (including iOS offsetTop pans without resize) through ViewportCoordinator in one frame.
-    sbMobileShellLifecycle.viewportSync.subscribe((snapshot, meta) => {
-        syncMobileViewportState(snapshot);
-
-        if (meta?.sources?.has('visualViewport')) {
-            scheduleMobileFocusedInputScroll();
-            scheduleMobilePopupKeyboardSync();
-        }
+    // A keyboard animation sends one frame each, so those frames update only the shell bounds
+    // and the full plan runs once when they stop.
+    sbMobileShellLifecycle.viewportSync.subscribeWithKeyboardPath({
+        syncFull: snapshot => syncMobileViewportState(snapshot),
+        syncKeyboard: snapshot => syncMobileViewportKeyboardState(snapshot),
+        onFrame: (snapshot, meta) => {
+            if (meta?.sources?.has('visualViewport')) {
+                scheduleMobileFocusedInputScroll();
+                scheduleMobilePopupKeyboardSync();
+            }
+        },
     });
 
     // SillyBunny: keep focused inputs in mobile settings drawers above the

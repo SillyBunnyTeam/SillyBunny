@@ -496,6 +496,10 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             const dialogStub = new vm.SyntheticModule(['openDialog'], function () {
                 this.setExport('openDialog', jest.fn());
             }, { context });
+            const viewportStub = new vm.SyntheticModule(['getVisibleViewportRect', 'subscribeViewport'], function () {
+                this.setExport('getVisibleViewportRect', () => ({ left: 0, top: 0, right: winStub.innerWidth, bottom: winStub.innerHeight }));
+                this.setExport('subscribeViewport', jest.fn());
+            }, { context });
 
             await module.link((specifier) => {
                 if (specifier === './sillybunny-motion.js') return motionStub;
@@ -503,6 +507,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 if (specifier === './sillybunny-editor/breakpoints.js') return bpStub;
                 if (specifier === './sillybunny-editor/overlay-host.js') return overlayStub;
                 if (specifier === './sillybunny-editor/dialog.js') return dialogStub;
+                if (specifier === './viewport-coordinator.js') return viewportStub;
                 throw new Error(`Unexpected import: ${specifier}`);
             });
             await module.evaluate();

@@ -322,8 +322,8 @@ describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
         // The one direct listener pins the root inside the rotation event; the coordinator's frame applies the fix and releases it.
         expect(browserFixesSource.split('window.addEventListener(\'orientationchange\'').length - 1).toBe(1);
 
-        expect(tabsSource).toContain('sbMobileShellLifecycle.viewportSync.subscribe((snapshot, meta) => {');
-        expect(tabsSource).toContain('syncMobileViewportState(snapshot);');
+        expect(tabsSource).toContain('sbMobileShellLifecycle.viewportSync.subscribeWithKeyboardPath({');
+        expect(tabsSource).toContain('syncFull: snapshot => syncMobileViewportState(snapshot),');
         expect(tabsSource).not.toContain('window.visualViewport?.addEventListener(');
 
         expect(powerUserSource).toContain('subscribeMovingUIViewport(');
