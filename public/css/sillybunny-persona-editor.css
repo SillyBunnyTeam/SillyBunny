@@ -17,7 +17,7 @@
 
 /* Match World Info's embedded-drawer reset and Prompt Editor gutters. */
 #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(.sb-persona-editor-mounted) {
-    padding-block: var(--sb-settings-inset-top) 9px;
+    padding-block: 9px;
     overflow: hidden !important;
     scrollbar-gutter: auto;
 }

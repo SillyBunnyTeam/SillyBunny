@@ -11,7 +11,12 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     overflow: hidden !important;
 }
 
-/* Above the phone layout the padding is the settings page's, the same on every page. */
+/* The frame has the same space above it as below it, where it ends 9px above the bottom edge of the page. */
+#sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
+    padding-block-start: 9px;
+}
+
+/* Above the phone layout the side padding is the settings page's, the same on every page. */
 @media (max-width: 768px) {
     #sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
         padding-block-start: 14px;
