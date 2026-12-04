@@ -13,7 +13,8 @@ const WINDOW_OPENERS = Object.freeze({
 
 /**
  * The name of each place as the app shows it: a tab by its label in the sidebar of Backend or Customize, a window by
- * its title. Functions, so the names follow the language that is active when a page opens.
+ * its title. Backend's Editor tab is named Prompt Editor, because Characters has an Editor tab too. Functions, so the
+ * names follow the language that is active when a page opens.
  */
 const PAGE_NAMES = Object.freeze({
     connections: () => t`Connections`,
@@ -22,7 +23,7 @@ const PAGE_NAMES = Object.freeze({
     personas: () => t`Persona`,
     groups: () => t`Groups`,
     sampling: () => t`Sampling`,
-    'prompt-editor': () => t`Editor`,
+    'prompt-editor': () => t`Prompt Editor`,
     formatting: () => t`Formatting`,
     'world-info': () => t`World Info`,
     agents: () => t`Agents`,

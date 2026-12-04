@@ -32,7 +32,7 @@ describe('Help targets', () => {
             customize: 'Customize',
             groups: 'Groups',
             sampling: 'Sampling',
-            'prompt-editor': 'Editor',
+            'prompt-editor': 'Prompt Editor',
             formatting: 'Formatting',
             'world-info': 'World Info',
             agents: 'Agents',
