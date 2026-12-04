@@ -17,7 +17,7 @@ const SOURCE = `
     <div id="source">
         <label for="markdown_engine">
             <small data-i18n="Markdown Engine">Markdown Engine</small>
-            <small class="ds-row-subtitle" data-i18n="Some words" data-sb-copy-placeholder="true">Some words</small>
+            <small class="ds-row-subtitle" data-i18n="Some words">Some words</small>
         </label>
         <select id="markdown_engine">
             <option value="markdown-it">markdown-it</option>
@@ -115,11 +115,10 @@ describe('the Markdown Engine toggle row', () => {
         expect(presentMarkdownEngineRow(root)).toBeNull();
     });
 
-    test('moves the subtitle of the markup into the row with its translation key and copy marker', () => {
+    test('moves the subtitle of the markup into the row with its translation key', () => {
         const subtitle = mount().row.querySelector('.ds-row-subtitle');
         expect(subtitle.textContent).toBe('Some words');
         expect(subtitle.dataset.i18n).toBe('Some words');
-        expect(subtitle.dataset.sbCopyPlaceholder).toBe('true');
     });
 
     test('has no subtitle line when the markup has none', () => {

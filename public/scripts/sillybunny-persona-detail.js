@@ -227,7 +227,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         },
     });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
-    // HUMAN: replace — Use this persona (also used by the detail action menu).
     const useLabel = t`Use This Persona`;
     const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
@@ -265,7 +264,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     notesSection.section.dataset.sbSection = 'notes';
     body.append(notesSection.section);
 
-    // HUMAN: replace — chat lock requires the persona in use.
     const chatLock = createSwitchRow({ label: t`Persona Is Locked to the Current Chat`, subtitle: t`Prevents persona changes in this chat`, field: 'chatLock', onChange: enabled => { void runImmediate(() => setPersonaChatLock(currentId, enabled)); } });
     const characterConnection = createSwitchRow({ label: t`Persona Is Locked to the Current Character`, field: 'characterConnection', onChange: enabled => { void runImmediate(() => setPersonaCharacterConnection(currentId, enabled)); } });
     const connectionList = element('div', 'sb-persona-connections');
