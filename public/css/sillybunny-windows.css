@@ -227,7 +227,8 @@ kbd.sbKeys {
     font-family: var(--mainFontFamily);
 }
 
-kbd.sbKeys > kbd {
+kbd.sbKeys > kbd,
+.sbHelpPage[data-sb-help-view='topic'] kbd {
     min-width: 1.6em;
     padding: 4px 8px;
     border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
@@ -465,6 +466,187 @@ kbd.sbKeys > kbd {
     .sbHelpNavRow[aria-current='page'] {
         outline: 2px solid Highlight;
         outline-offset: -2px;
+    }
+}
+
+/* ── Help topic body ────────────────────────────────────────────────────── */
+
+/* A topic body is generated markup that sits as direct children of the topic page, next to the trail and the groups
+   that the window builds. Each rule names a child with `>`, because the trail is an `ol` and the groups hold headings,
+   and a rule on every `ol` or `h4` would restyle them. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(p, ol, ul, .sbHelpNote) {
+    max-inline-size: 75ch;
+    line-height: 1.55;
+    overflow-wrap: break-word;
+}
+
+/* A sub-heading is a group heading (the Title role). The page gap sits above and below it, so a negative margin draws it
+   toward the text that it names. */
+.sbHelpPage[data-sb-help-view='topic'] > h4 {
+    margin: var(--spacing-xs) 0 calc(-1 * var(--spacing-xs));
+    font-size: var(--sb-type-title);
+    font-weight: 700;
+    line-height: 1.18;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul):not(.sbHelpSteps) {
+    margin: 0;
+    padding-inline-start: 1.6em;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ul {
+    list-style: disc;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol:not(.sbHelpSteps) {
+    list-style: decimal;
+}
+
+/* One nested level: its marker changes so that the level reads, and the list sits close under its item. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > :is(ol, ul) {
+    margin: var(--spacing-xs) 0 0;
+    padding-inline-start: 1.6em;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ul li > ul {
+    list-style: circle;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > ol {
+    list-style: lower-alpha;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li + li {
+    margin-block-start: var(--spacing-xs);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > p {
+    margin: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > p + p {
+    margin-block-start: var(--spacing-xs);
+}
+
+/* Steps are a card with a stripe at the start, as the steps of a GNOME Help task page. The numbers line up in a column,
+   so they take tabular figures. */
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
+    box-sizing: border-box;
+    margin: 0;
+    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-md) calc(var(--spacing-lg) + 1.6em);
+    border: 0;
+    border-inline-start: 3px solid var(--sb-color-warning);
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    box-shadow: var(--sb-shadow-card);
+    list-style: decimal;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps > li::marker {
+    font-variant-numeric: tabular-nums;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps > li + li {
+    margin-block-start: var(--spacing-md);
+}
+
+/* A note is a tinted box with a stripe at the start. The ink stays the body colour, because a lighter ink on the tint is
+   under 4.5:1 in some bundled themes, and the bold label in its first line names it, so the colour is not the only cue. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote {
+    box-sizing: border-box;
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-inline-start: 3px solid var(--sb-accent);
+    border-radius: var(--sb-radius-card);
+    background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote > p {
+    margin: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote > p + p {
+    margin-block-start: var(--spacing-xs);
+}
+
+/* A key reads inside a line of text: it takes the look of a keycap of Keyboard Shortcuts, at the height of the line. */
+.sbHelpPage[data-sb-help-view='topic'] kbd {
+    display: inline-block;
+    padding: 0.05em 0.5em;
+    margin-inline: 0.1em;
+    line-height: 1.35;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+/* In a note, a card or a table the key keeps its edge and loses its fill: the fill is the body ink at 10%, and over a tint
+   it lowers the contrast of the key's text under 4.5:1 in several bundled themes. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(.sbHelpNote, ol.sbHelpSteps, .sbHelpTable) kbd {
+    background: transparent;
+}
+
+/* Typed text is the inline code chip of the app. In a paragraph or a list it wraps anywhere, so a long address or key
+   cannot widen the page. In a table it does not, because a table that can break any word squeezes its columns to a letter
+   before its box would scroll. */
+.sbHelpPage[data-sb-help-view='topic'] :is(p, li, td, th) code {
+    font-size: calc(var(--mainFontSize) * 0.84);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(p, ol, ul, .sbHelpNote) :is(code, a) {
+    overflow-wrap: anywhere;
+}
+
+/* The box scrolls and the table keeps the width its columns need, so a wide table never widens the page. A scroll
+   container has no minimum height in a flex column, so without `flex: none` it shrinks to nothing when the page scrolls. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable {
+    box-sizing: border-box;
+    flex: none;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    box-shadow: var(--sb-shadow-card);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable > table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    line-height: 1.55;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable :is(th, td) {
+    padding: var(--spacing-xs) var(--spacing-md);
+    border-block-start: 1px solid var(--sb-shell-border);
+    /* The dialog body breaks a word anywhere, which would give every column the width of a letter and leave nothing to scroll. */
+    overflow-wrap: normal;
+    text-align: start;
+    vertical-align: top;
+    word-break: normal;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable th {
+    font-weight: 700;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable tr:first-child > :is(th, td) {
+    border-block-start: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable thead th {
+    border-block-end: 2px solid var(--sb-shell-border);
+}
+
+@media (forced-colors: active) {
+    /* Forced colours remove fills and shadows, so the edge of each box is a border. */
+    .sbHelpPage[data-sb-help-view='topic'] > :is(ol.sbHelpSteps, .sbHelpNote, .sbHelpTable) {
+        border: 1px solid CanvasText;
+        border-inline-start-width: 3px;
+    }
+
+    .sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable :is(th, td) {
+        border-color: CanvasText;
     }
 }
 

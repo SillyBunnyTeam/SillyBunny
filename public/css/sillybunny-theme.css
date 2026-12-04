@@ -5920,14 +5920,16 @@ dialog.popup.sb-dialog.sb-icon-picker {
 }
 
 /* The height of a dialog decides where its art stands on the device pixel grid, and the art is only even at the heights
-   its rows gave it (44px minimum, 52px with a subtitle, 16px inset, 12px gap). */
-.sb-dialog:has(.sbArtFigure) {
+   its rows gave it (44px minimum, 52px with a subtitle, 16px inset, 12px gap). Help is not in this rule. The art is on one page
+   of Help only, so with the rule the rows of Overview and the sidebar beside them would differ in size from every other
+   Help page, and would not follow the density setting. */
+.sb-dialog:not(.sbHelpDialog):has(.sbArtFigure) {
     --sb-density-row-min-height: max(var(--sb-density-floor), calc(44px - 4px * var(--sb-density-t)));
     --sb-density-row-padding-inline: 16px;
     --sb-density-row-gap: 12px;
 }
 
-.sb-dialog:has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
+.sb-dialog:not(.sbHelpDialog):has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
     min-height: calc(var(--sb-density-row-min-height) + 8px);
 }
 
