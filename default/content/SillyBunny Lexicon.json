@@ -4628,6 +4628,57 @@
                     "turn-on-an-agent"
                 ]
             }
+        },
+        "94": {
+            "uid": 94,
+            "key": [
+                "back button",
+                "back gesture",
+                "swipe back",
+                "android back",
+                "system back",
+                "press back",
+                "back closes",
+                "back leaves the app",
+                "back exits the app",
+                "back on a phone",
+                "back in the browser"
+            ],
+            "keysecondary": [],
+            "comment": "A94 Back on phones and tablets",
+            "content": "On a phone or tablet, Back (the Android Back gesture or button, or the browser's Back) closes the top open layer, one per press: a menu or picker, a dialog, a floating window such as a zoomed avatar or the Gallery, Search, a side panel, a page of Backend, Customize or Characters (one step back at a time), the chat search bar, or a message that is being edited. A message edit with unsaved changes asks \"Discard Unsaved Changes?\" first, unless \"Auto-save Message Edits\" is on, which saves it. When nothing is open, Back works as usual: it leaves the Android app, or the page in a browser. Back works the same in the Android app and in a phone or tablet browser, including one that opens SillyBunny on another computer. On a computer with a mouse, Escape closes the top layer and the browser's Back is unchanged.",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 984,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 94,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": false,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "find-your-way-around"
+                ]
+            }
         }
     }
 }
