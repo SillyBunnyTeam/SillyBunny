@@ -51,13 +51,13 @@ const CONVERSATION_GROUPS = [
     ['Starting', [['start-a-conversation', 'Start a Conversation'], ['start-a-group', 'Start a Conversation Group']]],
     ['The List', [['manage-the-conversation-list', 'Manage the Conversation List'], ['use-conversation-folders', 'Use Conversation Folders'], ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation']]],
     ['Details and Profiles', [['use-conversation-details', 'Use the Details Window'], ['open-a-character-profile', 'Open a Character Profile'], ['change-conversation-preferences', 'Change Conversation Preferences']]],
-    ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['get-replies-after-closing-the-page', 'Replies While the Page Is Closed'], ['let-characters-react', 'Let Characters React']]],
+    ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['let-characters-react', 'Let Characters React']]],
     ['Messages', [['insert-an-emoji', 'Insert an Emoji'], ['react-to-a-message', 'React to a Message'], ['select-and-delete-messages', 'Select and Delete Messages']]],
 ];
 const CONVERSATION_TOPIC_IDS = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([id]) => id));
 const CONVERSATION_TOPIC_TITLES = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([, title]) => title));
-const MODELS_TOPIC_IDS = ['connect-to-a-model', 'models-providers-and-api-keys', 'choose-a-model', 'manage-api-keys', 'use-a-local-model', 'save-a-connection-profile'];
-const MODELS_TOPIC_TITLES = ['Connect to a Model', 'Models, Providers and API Keys', 'Choose a Model', 'Manage API Keys', 'Use a Local Model', 'Save a Connection Profile'];
+const MODELS_TOPIC_IDS = ['connect-to-a-model', 'models-providers-and-api-keys', 'manage-api-keys', 'use-a-local-model', 'save-a-connection-profile'];
+const MODELS_TOPIC_TITLES = ['Connect to a Model', 'Models, Providers and API Keys', 'Manage API Keys', 'Use a Local Model', 'Save a Connection Profile'];
 const FEATURED_IDS = ['connect-to-a-model', 'choose-a-preset', 'add-a-character', 'start-a-chat'];
 const FEATURED_TITLES = ['Connect to a Model', 'Choose a Preset', 'Add a Character', 'Start a Chat'];
 const STEP_TITLES = ['Connect a Model', 'Set Up a Preset', 'Get a Character Card', 'Start Chatting'];
@@ -1048,7 +1048,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expectNoUnmarkedPlaceholder(host);
             });
 
-            test('the Conversations section shows five titled groups with its fourteen topics in model order, each with its placeholder description', async ({ page }) => {
+            test('the Conversations section shows five titled groups with its thirteen topics in model order, each with its placeholder description', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
 
                 await showSection(host, 'Conversations');

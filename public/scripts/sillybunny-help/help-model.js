@@ -65,7 +65,6 @@ export const HELP_MODEL = [
         topics: [
             topic('connect-to-a-model', 'task', ['choose-a-preset', 'fix-a-connection-problem'], { target: 'connections' }),
             topic('models-providers-and-api-keys', 'concept', ['connect-to-a-model', 'manage-api-keys', 'use-a-local-model']),
-            topic('choose-a-model', 'task', ['connect-to-a-model', 'save-a-connection-profile'], { target: 'connections' }),
             topic('manage-api-keys', 'task', ['models-providers-and-api-keys', 'where-your-data-is-kept'], { target: 'connections' }),
             topic('use-a-local-model', 'task', ['connect-to-a-model', 'models-providers-and-api-keys'], { target: 'connections' }),
             topic('save-a-connection-profile', 'task', ['connect-to-a-model', 'choose-a-preset'], { target: 'connections' }),
@@ -102,7 +101,7 @@ export const HELP_MODEL = [
             { key: 'starting', topics: ['start-a-conversation', 'start-a-group'] },
             { key: 'the-list', topics: ['manage-the-conversation-list', 'use-conversation-folders', 'delete-a-chat-or-conversation'] },
             { key: 'details-and-profiles', topics: ['use-conversation-details', 'open-a-character-profile', 'change-conversation-preferences'] },
-            { key: 'character-behaviour', topics: ['let-characters-message-first', 'get-replies-after-closing-the-page', 'let-characters-react'] },
+            { key: 'character-behaviour', topics: ['let-characters-message-first', 'let-characters-react'] },
             { key: 'messages', topics: ['insert-an-emoji', 'react-to-a-message', 'select-and-delete-messages'] },
         ],
         topics: [
@@ -115,7 +114,6 @@ export const HELP_MODEL = [
             topic('open-a-character-profile', 'task', ['let-characters-message-first', 'use-conversation-details']),
             topic('change-conversation-preferences', 'task', ['let-characters-message-first', 'insert-an-emoji']),
             topic('let-characters-message-first', 'task', ['open-a-character-profile', 'change-conversation-preferences']),
-            topic('get-replies-after-closing-the-page', 'concept', ['let-characters-message-first']),
             topic('let-characters-react', 'task', ['react-to-a-message', 'use-conversation-details']),
             topic('insert-an-emoji', 'task', ['react-to-a-message', 'change-conversation-preferences']),
             topic('react-to-a-message', 'task', ['insert-an-emoji', 'let-characters-react']),

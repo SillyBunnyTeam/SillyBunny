@@ -21,7 +21,6 @@ const TOPICS_BY_SECTION = [
     ['models-and-connections', 'Models and Connections', [
         ['connect-to-a-model', 'Connect to a Model', 'task', 'connections'],
         ['models-providers-and-api-keys', 'Models, Providers and API Keys', 'concept', null],
-        ['choose-a-model', 'Choose a Model', 'task', 'connections'],
         ['manage-api-keys', 'Manage API Keys', 'task', 'connections'],
         ['use-a-local-model', 'Use a Local Model', 'task', 'connections'],
         ['save-a-connection-profile', 'Save a Connection Profile', 'task', 'connections'],
@@ -50,7 +49,6 @@ const TOPICS_BY_SECTION = [
         ['open-a-character-profile', 'Open a Character Profile', 'task', null],
         ['change-conversation-preferences', 'Change Conversation Preferences', 'task', null],
         ['let-characters-message-first', 'Let Characters Message First', 'task', null],
-        ['get-replies-after-closing-the-page', 'Replies While the Page Is Closed', 'concept', null],
         ['let-characters-react', 'Let Characters React', 'task', null],
         ['insert-an-emoji', 'Insert an Emoji', 'task', null],
         ['react-to-a-message', 'React to a Message', 'task', null],
@@ -120,7 +118,7 @@ const GROUPS = {
         ['Starting', ['start-a-conversation', 'start-a-group']],
         ['The List', ['manage-the-conversation-list', 'use-conversation-folders', 'delete-a-chat-or-conversation']],
         ['Details and Profiles', ['use-conversation-details', 'open-a-character-profile', 'change-conversation-preferences']],
-        ['Character Behaviour', ['let-characters-message-first', 'get-replies-after-closing-the-page', 'let-characters-react']],
+        ['Character Behaviour', ['let-characters-message-first', 'let-characters-react']],
         ['Messages', ['insert-an-emoji', 'react-to-a-message', 'select-and-delete-messages']],
     ],
     troubleshooting: [
@@ -171,7 +169,7 @@ describe('Help model', () => {
         const shape = getHelpSections().map(entry => [entry.id, entry.title, entry.topics.map(item => [item.id, item.title, item.type, item.target])]);
 
         expect(shape).toEqual(TOPICS_BY_SECTION);
-        expect(allTopics()).toHaveLength(80);
+        expect(allTopics()).toHaveLength(78);
     });
 
     test('gives only Conversations and Troubleshooting group headings, in model order', () => {

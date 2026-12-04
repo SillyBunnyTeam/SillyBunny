@@ -680,7 +680,7 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(80);
+                expect(results).toHaveLength(78);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
                     expect(text, id).toContain(`data-sb-copy-slot="HELP-TOPIC-${id}"`);

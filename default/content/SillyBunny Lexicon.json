@@ -179,8 +179,7 @@
             "extensions": {
                 "sb_topic": [
                     "connect-to-a-model",
-                    "models-providers-and-api-keys",
-                    "choose-a-model"
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -1366,7 +1365,6 @@
                 "sb_topic": [
                     "connect-to-a-model",
                     "fix-a-connection-problem",
-                    "choose-a-model",
                     "save-a-connection-profile"
                 ]
             }
@@ -4555,7 +4553,7 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "get-replies-after-closing-the-page"
+                    "let-characters-message-first"
                 ]
             }
         },
