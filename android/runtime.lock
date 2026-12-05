@@ -25,29 +25,29 @@
             },
             {
                 "name": "ca-certificates",
-                "version": "1:2026.10.20-1",
+                "version": "1:2026.12.03",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.10.20-1_all.deb",
-                        "sha256": "ab8a7fe63293b455c02399ee125eb8a0041e430ccfdf89a5be8317522fdf9107"
+                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+                        "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540"
                     },
                     "x86_64": {
-                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.10.20-1_all.deb",
-                        "sha256": "ab8a7fe63293b455c02399ee125eb8a0041e430ccfdf89a5be8317522fdf9107"
+                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+                        "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540"
                     }
                 }
             },
             {
                 "name": "git",
-                "version": "2.56.0",
+                "version": "2.56.1-1",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/g/git/git_2.56.0_aarch64.deb",
-                        "sha256": "dcdd22c5fdf7bdb5b825a03a17441d43858ed8515fea57fbb37eb42e733ca82f"
+                        "filename": "pool/main/g/git/git_2.56.1-1_aarch64.deb",
+                        "sha256": "511a3bc1ea4798601cfe486a72fb92c05b02554a8934d8aac9f541563d3c4f56"
                     },
                     "x86_64": {
-                        "filename": "pool/main/g/git/git_2.56.0_x86_64.deb",
-                        "sha256": "9af296495286bffe22f8abda910c29fd09e561ddc668c2d45c94785b91cbb129"
+                        "filename": "pool/main/g/git/git_2.56.1-1_x86_64.deb",
+                        "sha256": "d2eb508418a0f8089cf5bfcd525950d242974aadc89d7c69258530a476c14456"
                     }
                 }
             },
@@ -81,57 +81,57 @@
             },
             {
                 "name": "libiconv",
-                "version": "1.19",
+                "version": "1.19.1",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/libi/libiconv/libiconv_1.19_aarch64.deb",
-                        "sha256": "fe9481b1dc101c6c3552943f25435109fd522aecc615ae49594f9fbee863bb37"
+                        "filename": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+                        "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1"
                     },
                     "x86_64": {
-                        "filename": "pool/main/libi/libiconv/libiconv_1.19_x86_64.deb",
-                        "sha256": "880e9f423b448316a4951ffca3ffcd626d79538042b60ce2c3a821b9650c594c"
+                        "filename": "pool/main/libi/libiconv/libiconv_1.19.1_x86_64.deb",
+                        "sha256": "3eb0c454676ad24d26c79601721b2eb3f9485c611ad0179fb86b17229344f46d"
                     }
                 }
             },
             {
                 "name": "libnghttp2",
-                "version": "1.70.0",
+                "version": "1.71.0",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.70.0_aarch64.deb",
-                        "sha256": "ab2e0a3408fe4934ffdf774bd5049a265db2e6db62dcb651baecbecfb81e3f0b"
+                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_aarch64.deb",
+                        "sha256": "ae33e7b21e0636be8686b9b13a20e31267f047f69cb26b4befd70c9a9bae221e"
                     },
                     "x86_64": {
-                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.70.0_x86_64.deb",
-                        "sha256": "7378c2e54518d0bd8cd349f6f89148a7feaef7e42196efcc0db237767319cdca"
+                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_x86_64.deb",
+                        "sha256": "9bc1791438de6380038835cbd10c9cede716212cc32e37eb54407cd24f6605d6"
                     }
                 }
             },
             {
                 "name": "libnghttp3",
-                "version": "1.18.0",
+                "version": "1.19.0",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.18.0_aarch64.deb",
-                        "sha256": "0be2ee96def3608afaf24eb0b4b55f3484a37c95ea21bb1d6d85c7d543467603"
+                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_aarch64.deb",
+                        "sha256": "8bb6fa31f9281cd48047ec9a571cadf153538f5b38f0203ad7a4e221344b14a6"
                     },
                     "x86_64": {
-                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.18.0_x86_64.deb",
-                        "sha256": "bd9dc28e1e7593837dae5bb6747ca95de1cfb8da78d86009cbeb18fc6464fc0e"
+                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_x86_64.deb",
+                        "sha256": "b3fa3f6117a8d2c1e5c6535f733282c077d39760b79bd08eac4ffba8da7bc0e6"
                     }
                 }
             },
             {
                 "name": "libngtcp2",
-                "version": "1.25.0",
+                "version": "1.26.0",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.25.0_aarch64.deb",
-                        "sha256": "f471bad7f4329b6b0b4aedf124e0a23a35f6ac99bfbae73304136f8bfd570fc3"
+                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_aarch64.deb",
+                        "sha256": "8225ecde58104ef5aa234fa54a1bea5051a8a9ef2937e5ba996b3e8dda68c8eb"
                     },
                     "x86_64": {
-                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.25.0_x86_64.deb",
-                        "sha256": "d8232b10e8ab9129f4a0c1a5c8fc4591f11c74d99e5fd4d24121abbea65af5b7"
+                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_x86_64.deb",
+                        "sha256": "9a4ba347834cf4593cd80df9c9ad4caaf0486946ac0e1a812d10f0d712b5eae2"
                     }
                 }
             },
@@ -221,15 +221,15 @@
             },
             {
                 "name": "zlib",
-                "version": "1.3.2",
+                "version": "1.4",
                 "debs": {
                     "arm64-v8a": {
-                        "filename": "pool/main/z/zlib/zlib_1.3.2_aarch64.deb",
-                        "sha256": "75e7d0af17fcc3b40004309fdc00a1ddb9ae08346dce5e269902c34ac3966ac9"
+                        "filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+                        "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e"
                     },
                     "x86_64": {
-                        "filename": "pool/main/z/zlib/zlib_1.3.2_x86_64.deb",
-                        "sha256": "c61b089dd30981452f5953b2bad4c4e7857062b2abd971f87fb0aec441bc02f4"
+                        "filename": "pool/main/z/zlib/zlib_1.4_x86_64.deb",
+                        "sha256": "55ab8f16e492d6ed03c2e2bf701af52cf54a313442dd7adedd3d6f3e3eba2e4f"
                     }
                 }
             }
