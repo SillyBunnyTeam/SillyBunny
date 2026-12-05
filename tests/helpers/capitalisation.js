@@ -152,7 +152,7 @@ const LONG_PHRASE_ROLES = new Set(['heading', 'tooltip', 'toast title']);
 const SENTENCE_LENGTH_ROW_TITLE_WORDS = 9;
 
 /**
- * The branch of a question heading (DESIGN.md line 372): "sentence" for a full question, "heading" for a verb and its object.
+ * The branch of a question heading (DESIGN.md, The Capitalisation Rule): "sentence" for a full question, "heading" for a verb and its object.
  * An interrogative or auxiliary first word, an article, possessive, demonstrative or subject pronoun anywhere, or six words
  * or more make a sentence.
  */
@@ -165,7 +165,7 @@ export function questionBranch(text) {
     return 'heading';
 }
 
-/** A full sentence (DESIGN.md line 372): a full question, or three words or more with a finite verb after the first word. */
+/** A full sentence (DESIGN.md, The Capitalisation Rule): a full question, or three words or more with a finite verb after the first word. */
 export function isFullSentence(text) {
     const flat = norm(text).replace(/\$\{\}/g, 'x').replace(/’/g, '\'');
     if (/[.!?]\s+\p{Lu}/u.test(flat)) return false;
