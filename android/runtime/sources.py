@@ -2289,7 +2289,7 @@ def refresh(runtime, runtime_path, cache, repository=None, history_tip=None, pre
     return lock
 
 
-USAGE = 'Usage: sources.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--cache DIR] [--output FILE] [--offline] [--require-node] [--require-bun-source] [--refresh-lock] [--dry-run] [--history-repo DIR] [--history-tip COMMIT] [--webkit-repo DIR] [--verify FILE] [--mirror-only]\n'
+USAGE = 'Usage: sources.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--cache DIR] [--output FILE] [--offline] [--require-node] [--refresh-lock] [--dry-run] [--history-repo DIR] [--history-tip COMMIT] [--webkit-repo DIR] [--verify FILE] [--mirror-only]\n'
 HELP = USAGE + '''
 Build, refresh or verify the sources archive for the Termux packages, Node and Bun in the APK.
 
@@ -2301,7 +2301,6 @@ Options:
   --output FILE         Write the sources archive to this file instead of android/runtime/out/SillyBunny-android-sources.tar.zst.
   --offline             Never download; use only files already in the cache. Not supported with --refresh-lock.
   --require-node        Fail unless sources.lock pins both Node and npm.
-  --require-bun-source  Accepted for existing command lines. Every run already fails when sources.lock pins Bun without the WebKit source, and a Node-only lock passes.
   --refresh-lock        Rewrite sources.lock from runtime.lock, the Termux package history and the Node and Bun releases, instead of building the archive.
   --dry-run             Compute the refreshed lock without writing sources.lock. Needs --refresh-lock.
   --history-repo DIR    Read the Termux history from this existing blobless clone of termux-packages instead of cloning one into the cache. Needs --refresh-lock.
@@ -2332,7 +2331,6 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'out' / 'SillyBunny-android-sources.tar.zst', help='Write the sources archive to this file instead of android/runtime/out/SillyBunny-android-sources.tar.zst.')
     parser.add_argument('--offline', action='store_true', help='Never download; use only files already in the cache. Not supported with --refresh-lock.')
     parser.add_argument('--require-node', action='store_true', help='Fail unless sources.lock pins both Node and npm.')
-    parser.add_argument('--require-bun-source', action='store_true', help='Accepted for existing command lines. Every run already fails when sources.lock pins Bun without the WebKit source, and a Node-only lock passes.')
     parser.add_argument('--refresh-lock', action='store_true', help='Rewrite sources.lock from runtime.lock, the Termux package history and the Node and Bun releases, instead of building the archive.')
     parser.add_argument('--dry-run', action='store_true', help='Compute the refreshed lock without writing sources.lock. Needs --refresh-lock.')
     parser.add_argument('--history-repo', type=Path, help='Read the Termux history from this existing blobless clone of termux-packages instead of cloning one into the cache. Needs --refresh-lock.')

@@ -18,9 +18,7 @@
 #   3. android/runtime/build-sources.sh --mirror-only --require-node: the sources archive. It also leaves the pinned
 #      Node source files and, when runtime.lock pins Bun, the pinned Bun archives in android/runtime/cache/sources,
 #      where build-npm.py and fetch-bun.py read them and the Gradle notices task reads the Node tarball.
-#      --require-bun-source makes a lock that pins Bun need the source of the libraries Bun links
-#      (WebKit/JavaScriptCore, LGPL-2.1) in the archive, so the build fails closed while that source is not pinned;
-#      it does nothing for a lock that pins null
+#      A lock that pins Bun must also pin the source of the WebKit that Bun links (LGPL-2.1), or this step fails
 #   4. android/runtime/build-npm.py --offline
 #   5. android/runtime/fetch-bun.py --from-lock --if-pinned --offline --abi arm64-v8a: stages the Bun that
 #      runtime.lock pins and nothing when it pins null. The Gradle build bundles the staged Bun of a pinned lock,
@@ -93,7 +91,7 @@ out=$(CDPATH='' cd -- "$out" && pwd)
 
 run_step fetch-termux bash "$runtime/fetch-termux.sh" --mirror-only
 run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a
-run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --require-bun-source --output "$out/SillyBunny-android-sources.tar.zst"
+run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"
 run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline
 run_step fetch-bun python3 -I -B "$runtime/fetch-bun.py" --from-lock --if-pinned --offline --abi arm64-v8a
 run_step check-staged-runtime node "$root/android/release/check-staged-runtime.mjs"

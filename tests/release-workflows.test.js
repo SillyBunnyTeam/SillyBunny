@@ -576,7 +576,7 @@ describe('Android release scripts', () => {
         const order = [
             'run_step fetch-termux bash "$runtime/fetch-termux.sh" --mirror-only\n',
             'run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a',
-            'run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --require-bun-source --output "$out/SillyBunny-android-sources.tar.zst"',
+            'run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"',
             'run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline\n',
             // fetch-bun.py reads the Bun archives that build-sources.sh cached, so it cannot run before that step.
             'run_step fetch-bun python3 -I -B "$runtime/fetch-bun.py" --from-lock --if-pinned --offline --abi arm64-v8a\n',
@@ -1512,7 +1512,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
         expect(built.log).toEqual([
             'fetch-termux.sh --mirror-only',
             'fetch-node.py --abi arm64-v8a',
-            `build-sources.sh --mirror-only --require-node --require-bun-source --output ${out}/SillyBunny-android-sources.tar.zst`,
+            `build-sources.sh --mirror-only --require-node --output ${out}/SillyBunny-android-sources.tar.zst`,
             'build-npm.py --offline',
             'fetch-bun.py --from-lock --if-pinned --offline --abi arm64-v8a',
             `node ${root}/android/release/check-staged-runtime.mjs`,

@@ -2924,7 +2924,7 @@ class BunBuildTests(BunFixture):
         self.assertEqual(captured['manifest']['bun'], {'status': 'not-bundled-yet'})
         self.assertFalse([name for name in captured['members'].files if name.startswith('bun/')])
 
-    def test_the_command_line_flag_passes_with_the_pin_and_the_rule_holds_without_the_flag(self):
+    def test_a_run_from_the_command_line_needs_the_webkit_pin_exactly_when_bun_is_pinned(self):
         def run(*flags):
             arguments = ['sources.py', '--runtime-lock', str(self.runtime_path), '--sources-lock', str(self.sources_path),
                          '--cache', str(self.directory), '--output', str(self.directory / 'cli.tar.zst'), '--offline',
@@ -2934,16 +2934,13 @@ class BunBuildTests(BunFixture):
                     mock.patch('sys.stdout', new_callable=io.StringIO):
                 sources.main()
 
-        run('--require-bun-source')
         run()
         self.lock['bun']['webkit'] = None
         self.save_locks()
-        for flags in (('--require-bun-source',), ()):
-            with self.subTest(flags=flags):
-                self.assert_source_error('bun-webkit-source-missing', run, *flags)
+        self.assert_source_error('bun-webkit-source-missing', run)
         self.runtime['bun'] = self.lock['bun'] = None
         self.save_locks()
-        run('--require-bun-source')
+        run()
 
     def test_archives_that_the_checksum_list_does_not_vouch_for_fail_the_build(self):
         listed = sha256(self.zips['arm64-v8a'])
