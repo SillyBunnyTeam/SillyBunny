@@ -1277,14 +1277,26 @@ async function addExtensionsButtonAndMenu() {
     });
 
     $(button).on('click', function () {
+        // SillyBunny: mobile sheet presentation animates `#extensionsMenu` on the compositor via sheet-gestures.js;
+        // avoid jQuery fadeIn's 13ms opacity timer, jQuery `.show()`'s getComputedStyle flush, and Popper's forced layout pass on mobile sheets.
+        const isMobileSheet = window.matchMedia('(max-width: 768px), (max-height: 360px)').matches;
         if (isDropdownVisible) {
-            dropdown.fadeOut(animation_duration);
+            if (isMobileSheet) {
+                dropdown.stop(true, true).css('display', 'none');
+            } else {
+                dropdown.fadeOut(animation_duration);
+                popper.update();
+            }
             isDropdownVisible = false;
         } else {
-            dropdown.fadeIn(animation_duration);
+            if (isMobileSheet) {
+                dropdown.stop(true, true).css({ display: 'flex', opacity: '' });
+            } else {
+                dropdown.fadeIn(animation_duration);
+                popper.update();
+            }
             isDropdownVisible = true;
         }
-        popper.update();
     });
 
     $('html').on('click', function (e) {
@@ -1292,7 +1304,11 @@ async function addExtensionsButtonAndMenu() {
         const clickTarget = $(e.target);
         const noCloseTargets = ['#sd_gen', '#extensionsMenuButton', '#roll_dice'];
         if (!noCloseTargets.some(id => clickTarget.closest(id).length > 0)) {
-            dropdown.fadeOut(animation_duration);
+            if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+                dropdown.stop(true, true).css('display', 'none');
+            } else {
+                dropdown.fadeOut(animation_duration);
+            }
             isDropdownVisible = false;
         }
     });

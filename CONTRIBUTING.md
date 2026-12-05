@@ -155,6 +155,16 @@ When upstream SillyTavern publishes a new release tag:
 
 Native Termux contributors should use `bash start-termux-node.sh` for Node.js + npm unless specifically testing Bun behaviour; use `bash start-termux-bun.sh` when checking Bun-specific behaviour.
 
+## Android app
+
+- **Build the APK locally:** Install JDK 21 along with the Android SDK and NDK versions listed in `android/app/build.gradle.kts`. The Gradle wrapper is already included in the repo, so run `./gradlew assembleDebug` from inside the `android/` folder.
+- **Run the smoke test locally:** Boot an x86_64 Android emulator, then run `node tests/android-smoke/run-smoke.js` (`preflight`, then `run` against the built test APKs). Full setup and flag details are in `AGENTS.md`.
+- **Keep versions and runtime pins in sync:**
+  - The APK tracks its own version in `android/app-version.properties`, separate from SillyBunny's main version. Bump `versionCode` whenever any APK input changes (tracked in `android/release/inputs-hash.mjs`), since Android won't downgrade to a lower `versionCode` and our release check requires a higher number for every new APK build.
+  - Never set `android/min-app-version` higher than the `versionCode` shipping in the same release, or the update check will block users even on the newest APK.
+  - Bundled Node.js and Termux packages are pinned in `android/runtime.lock`. After changing it on `staging`, the runtime workflow rebuilds the binaries and opens a pull request to update the checksums in `android/runtime.lock` and `android/runtime/sources.lock`.
+- **Source archives and GPL/LGPL rules:** Because the APK ships GPL and LGPL binaries (including `git` and `bash`), we have to provide the matching source code alongside them. Every release that builds new APKs attaches `SillyBunny-android-sources.tar.zst`, and the GHCR input mirror keeps copies of the pinned Termux packages together with their source files.
+
 ## Getting the code ready
 
 1. Register a GitHub account.

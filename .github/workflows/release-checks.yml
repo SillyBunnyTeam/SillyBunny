@@ -112,6 +112,40 @@ jobs:
       - name: Find TODO(copy) and lorum ipsum
         run: node scripts/check-copy-placeholders.js
 
+  check-android-version:
+    name: ✅ Check Android APK Version
+    # A rollback restores an earlier app-version.properties on purpose.
+    if: ${{ !startsWith(github.head_ref, 'rollback/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # release.yml makes this decision when the release tag is pushed, and a pushed tag is never moved, so a
+      # versionCode that was not bumped would cost that version number. This token cannot list draft releases,
+      # which the tag-time decision also counts, so that decision stays the authority.
+      - name: Decide the Android APKs as the release tag would
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if ! node android/release/release-decision.mjs --prerelease false --commit "$HEAD_SHA" \
+            --github-repository "$GITHUB_REPOSITORY" --github-api-url "$GITHUB_API_URL" --skip-unpinned-runtime; then
+            echo '::error title=Android release decision failed::A stable release tagged on this commit would fail before it is drafted. The step log names the rule, for example a versionCode in android/app-version.properties that must be bumped.'
+            exit 1
+          fi
+
   check-whats-new:
     name: ✅ Check What's New
     runs-on: ubuntu-latest

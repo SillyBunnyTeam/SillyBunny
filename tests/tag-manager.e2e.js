@@ -402,9 +402,20 @@ for (const width of [1440, 390]) {
             const picker = page.locator('.sb-color-picker-menu:visible');
             await expect(picker).toBeVisible();
             const managerWindow = page.locator('.sb-dialog-host:has(> #tag_view_list)');
-            const plane = await picker.locator('.sb-color-picker-plane').boundingBox();
+            // On phones the colour picker slides in as a pushed dialog page; wait for the box to settle before
+            // sampling coordinates so pointer presses land inside the controls rather than at mid-slide positions.
+            const settledBox = async locator => {
+                let previous = '';
+                await expect.poll(async () => {
+                    const current = JSON.stringify(await locator.boundingBox());
+                    const settled = current !== 'null' && current === previous;
+                    previous = current;
+                    return settled;
+                }).toBe(true);
+                return locator.boundingBox();
+            };
+            const plane = await settledBox(picker.locator('.sb-color-picker-plane'));
             const hex = picker.getByRole('textbox', { name: 'Hex', exact: true });
-            const field = await hex.boundingBox();
 
             await page.mouse.move(plane.x + plane.width / 2, plane.y + plane.height / 2);
             await page.mouse.down();
@@ -415,6 +426,7 @@ for (const width of [1440, 390]) {
             await expect(managerWindow).toBeVisible();
 
             await hex.fill('#22cc88');
+            const field = await settledBox(hex);
             await page.mouse.move(field.x + 6, field.y + field.height / 2);
             await page.mouse.down();
             await page.mouse.move(field.x + field.width - 2, field.y + field.height / 2, { steps: 4 });

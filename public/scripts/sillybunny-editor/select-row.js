@@ -180,7 +180,7 @@ function rememberPosition(nodes) {
  *     labels (a count, for a multiple select whose labels the row shows elsewhere).
  * @returns {object}
  */
-export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], create = null, summarize = null, followsHidden = false }) {
+export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], create = null, summarize = null, followsHidden = false, pageSize = 50 }) {
     if (!(select instanceof HTMLSelectElement)) throw new TypeError('Expected a select element.');
     const container = select.nextElementSibling?.matches('.select2-container') ? select.nextElementSibling : null;
     const previous = { tabIndex: select.getAttribute('tabindex'), ariaHidden: select.getAttribute('aria-hidden') };
@@ -277,10 +277,11 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
     };
     const open = () => {
         if (trigger.disabled) return;
+        const items = readItems(select, mapItem);
         picker = openPicker({
             trigger,
             title,
-            items: readItems(select, mapItem),
+            items,
             selected: select.multiple ? null : select.value,
             multiple: select.multiple,
             getItemState: item => (selectedValues(select).includes(item) ? 'selected' : null),
@@ -293,6 +294,7 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
             owner: row,
             footer,
             create,
+            pageSize: items.length > pageSize ? pageSize : Infinity,
         });
     };
 
@@ -310,7 +312,10 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
     });
     observer.observe(select, { childList: true, subtree: true, attributes: true, characterData: true });
 
-    trigger.addEventListener('click', open);
+    trigger.addEventListener('click', event => {
+        event.stopPropagation();
+        open();
+    });
     trigger.addEventListener('keydown', event => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
         event.preventDefault();
@@ -319,6 +324,7 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
     // HIG boxed lists: clicking the row background activates its control, so it toggles like the trigger.
     row.addEventListener('click', event => {
         if (event.defaultPrevented || (event.target instanceof Element && event.target.closest(OWN_CONTROL_SELECTOR))) return;
+        event.stopPropagation();
         open();
     });
     sync();

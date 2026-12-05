@@ -260,3 +260,21 @@ for (const viewport of MISC_VIEWPORTS) {
         });
     }
 }
+
+test('at 200% text on a phone, the long header actions of AI Custom CSS and the admin Install Extension stay inside the sheet', async ({ page }) => {
+    const viewport = MISC_VIEWPORTS[1];
+    await bootMiscDialogs(page, viewport, { admin: true, configureSettings: settings => { settings.power_user.font_scale = 2; } });
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fontScale').trim())).toBe('2');
+    for (const surface of ['css', 'install']) {
+        const popup = await openMiscDialog(page, surface);
+        await expect(popup).toHaveAttribute('data-presentation', 'sheet');
+        await expect(popup.locator('.popup-button-ok')).toBeVisible();
+        expect(await popup.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        // Two side tracks as wide as the long action would be wider than the phone, so the sides keep their own widths.
+        await expect(popup.locator('.sb-dialog__header')).toHaveAttribute('data-header-centering-loose');
+        await expect(popup.locator('.popup-button-ok')).toBeInViewport();
+        await expect(popup.locator('.popup-button-cancel')).toBeInViewport();
+        await popup.locator('.popup-button-cancel').click();
+        await expect(popup).toHaveCount(0);
+    }
+});

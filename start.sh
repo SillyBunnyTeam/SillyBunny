@@ -23,7 +23,19 @@ is_truthy() {
     esac
 }
 
+# SillyBunny: the Android app (android/) sets this. It bundles git, Node.js and
+# npm, so it skips the Termux, prerequisite and runtime detection paths.
+is_android_app() {
+    [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]
+}
+
 is_termux() {
+    # SillyBunny: the Android app ships its own tools and paths, so it never takes
+    # the Termux paths, even with a Termux variable set.
+    if is_android_app; then
+        return 1
+    fi
+
     [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == /data/data/com.termux/files/usr ]]
 }
 
@@ -70,6 +82,11 @@ prefer_node_runtime() {
         return 1
     fi
 
+    # SillyBunny: the APK bundles Node.js but not Bun.
+    if is_android_app; then
+        return 0
+    fi
+
     # Termux always prefers Node unless overridden
     if is_termux; then
         case "${SILLYBUNNY_TERMUX_RUNTIME:-auto}" in
@@ -80,10 +97,12 @@ prefer_node_runtime() {
 
     # macOS and ARM platforms: Bun has high idle CPU usage (oven-sh/bun#26415)
     # Auto-switch to Node.js if available
-    local arch
+    # SillyBunny: fall back to uname -s when prefer_node_runtime is sourced standalone in tests.
+    local os arch
+    os="${HOST_OS:-$(uname -s 2>/dev/null || echo Unknown)}"
     arch="$(uname -m 2>/dev/null || echo Unknown)"
 
-    case "$HOST_OS" in
+    case "$os" in
         Darwin)
             # macOS — Bun CPU bug confirmed on all Mac architectures. The
             # prerequisites step installs Node.js here when it is missing.
@@ -282,13 +301,20 @@ compute_boot_stamp() {
         fi
     fi
 
-    printf 'v1;%s;%s;%s;%s;%s%s\n' \
+    # SillyBunny: include APK versionCode in warm-boot stamp so APK runtime upgrades invalidate it.
+    local android_stamp=""
+    if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
+        android_stamp=";apk=${SILLYBUNNY_ANDROID_APP_VERSION_CODE:-}"
+    fi
+
+    printf 'v1;%s;%s;%s;%s;%s%s%s\n' \
         "$runtime_kind" \
         "$dependency_profile" \
         "${NODE_ENV:-}" \
         "$head_state" \
         "$stat_out" \
-        "$missing_files"
+        "$missing_files" \
+        "$android_stamp"
 }
 
 self_update_requested=0
@@ -365,8 +391,14 @@ run_prerequisite_check() {
     refresh_launcher_paths
 }
 
-if ! have_required_prerequisites; then
-    run_prerequisite_check
+if is_android_app; then
+    # SillyBunny: the APK ships every prerequisite, and the download tools the
+    # installer relies on may not exist on Android.
+    prerequisites_checked=1
+else
+    if ! have_required_prerequisites; then
+        run_prerequisite_check
+    fi
 fi
 
 if (( self_update_requested )); then
@@ -390,9 +422,15 @@ if is_termux; then
     mkdir -p "$TMPDIR"
 fi
 
+resolve_package_manager_kind() {
+    # SillyBunny: dedicated Pure Bun uses bun install and dedicated Node uses npm ci.
+    printf '%s\n' "${1:-$runtime_kind}"
+}
+
 resolve_runtime_commands() {
+    package_manager_kind="$(resolve_package_manager_kind "$runtime_kind")"
     RUNTIME_CMD="$(resolve_runtime_command "$runtime_kind")"
-    PACKAGE_MANAGER_CMD="$(resolve_package_manager_command "$runtime_kind")"
+    PACKAGE_MANAGER_CMD="$(resolve_package_manager_command "$package_manager_kind")"
 }
 
 resolve_runtime_commands
@@ -402,9 +440,9 @@ has_existing_dev_dependencies() {
 }
 
 export NODE_ENV=production
-dependency_profile="${runtime_kind}-production"
+dependency_profile="${package_manager_kind}-production"
 if has_existing_dev_dependencies; then
-    dependency_profile="${runtime_kind}-development"
+    dependency_profile="${package_manager_kind}-development"
 fi
 
 install_args=()
@@ -412,7 +450,7 @@ restore_package_lock_after_install=0
 restore_bun_lock_after_install=0
 
 prepare_package_install() {
-    if [[ "$runtime_kind" == node ]]; then
+    if [[ "$package_manager_kind" == node ]]; then
         if [[ -f package-lock.json ]]; then
             install_args=(ci --no-audit --no-fund)
         else
@@ -433,7 +471,13 @@ prepare_package_install() {
             restore_package_lock_after_install=1
         fi
     else
-        install_args=(install --frozen-lockfile --no-progress --no-summary)
+        if is_android_app; then
+            # SillyBunny: Pure Bun on Android enforces .npmrc-equivalent supply-chain guards
+            # (no lifecycle scripts, 7-day release age) and copyfile backend for Android storage.
+            install_args=(install --frozen-lockfile --ignore-scripts --minimum-release-age=604800 --backend=copyfile --no-progress --no-summary)
+        else
+            install_args=(install --frozen-lockfile --no-progress --no-summary)
+        fi
         if [[ "$dependency_profile" != *development ]]; then
             install_args+=(--production)
         fi
@@ -451,8 +495,19 @@ prepare_package_install() {
     fi
 }
 
+# SillyBunny: when switching from dedicated Node to dedicated Bun on Android, remove the previous
+# npm-managed node_modules tree so Bun builds a clean tree and never leaves a stale node-* marker behind.
+prepare_android_runtime_switch() {
+    is_android_app || return 0
+    [[ "$package_manager_kind" == bun ]] || return 0
+    local marker="$SCRIPT_DIR/node_modules/.sillybunny-dependencies.json"
+    if [[ -f "$marker" ]] && grep -q '"node-' "$marker" 2>/dev/null; then
+        rm -rf "$SCRIPT_DIR/node_modules" || true
+    fi
+}
+
 run_package_install() {
-    if [[ "$runtime_kind" != bun ]]; then
+    if [[ "$package_manager_kind" != bun ]]; then
         "$PACKAGE_MANAGER_CMD" "${install_args[@]}"
         return
     fi
@@ -471,6 +526,33 @@ run_package_install() {
 
     echo "Bun lockfile check failed; retrying without --frozen-lockfile so bun.lock can refresh."
     "$PACKAGE_MANAGER_CMD" "${fallback_args[@]}"
+}
+
+# SillyBunny: clear package-manager download caches after Android APK installs to keep app storage bounded.
+cleanup_android_npm_cache() {
+    is_android_app || return 0
+    if [[ "$package_manager_kind" == node ]]; then
+        if [[ -n "${HOME:-}" && -d "$HOME/.npm" ]]; then
+            rm -rf "$HOME/.npm" || true
+        fi
+        if [[ -n "${TMPDIR:-}" && -d "$TMPDIR/npm-cache" ]]; then
+            rm -rf "$TMPDIR/npm-cache" || true
+        fi
+    elif [[ "$package_manager_kind" == bun ]]; then
+        if [[ -n "${BUN_INSTALL_CACHE_DIR:-}" && -d "$BUN_INSTALL_CACHE_DIR" ]]; then
+            rm -rf "$BUN_INSTALL_CACHE_DIR" || true
+        fi
+        if [[ -n "${HOME:-}" && -d "$HOME/.bun/install/cache" ]]; then
+            rm -rf "$HOME/.bun/install/cache" || true
+        fi
+    fi
+}
+
+# SillyBunny: delegate Android node_modules pruning to the self-contained helper (preserves LICENSE*/NOTICE* and referenced entrypoints).
+prune_android_node_modules() {
+    is_android_app || return 0
+    [[ -d "$SCRIPT_DIR/node_modules" && -f "$SCRIPT_DIR/scripts/prune-android-node-modules.js" ]] || return 0
+    "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules" >/dev/null 2>&1 || true
 }
 
 boot_stamp_file="$SCRIPT_DIR/node_modules/.cache/.sillybunny-boot-stamp"
@@ -508,18 +590,22 @@ else
         prepare_package_install
 
         if [[ "$dependency_profile" == *development ]]; then
-            if [[ "$runtime_kind" == node ]]; then
+            if [[ "$package_manager_kind" == node ]]; then
                 echo "Installing packages via npm including development tooling (Node.js mode)..."
             else
                 echo "Installing Bun packages including development tooling..."
             fi
-        elif [[ "$runtime_kind" == node ]]; then
+        elif [[ "$package_manager_kind" == node ]]; then
             echo "Installing packages via npm (Node.js mode)..."
         else
             echo "Installing Bun packages..."
         fi
 
+        prepare_android_runtime_switch
         run_package_install
+        # SillyBunny: reclaim Android APK cache/artifact space immediately after package install.
+        cleanup_android_npm_cache
+        prune_android_node_modules
 
         if (( restore_package_lock_after_install )) && ! git diff --quiet -- package-lock.json; then
             echo "Restoring tracked package-lock.json after npm metadata rewrite..."
@@ -589,6 +675,8 @@ export SILLYBUNNY_LAUNCHER=1
 configure_compile_cache
 
 restart_exit_code=75
+# SillyBunny: exit 77 reloads the server/supervisor in place in Android APK mode.
+supervisor_reload_exit_code=77
 server_restart_count=0
 
 run_server() {
@@ -624,7 +712,8 @@ while true; do
         fi
     fi
 
-    if (( server_exit_code == restart_exit_code )); then
+    # SillyBunny: keep non-APK installs unchanged while allowing exit 77 reloads in APK mode.
+    if (( server_exit_code == restart_exit_code )) || { is_android_app && (( server_exit_code == supervisor_reload_exit_code )); }; then
         ((server_restart_count += 1))
         echo "Restarting SillyBunny..."
         continue

@@ -6962,6 +6962,7 @@
         {"identity":"#sb-desktop-content-clamp-input","identityKind":"id","kind":"switch","name":"Limit Content Width","group":"Desktop","where":"visible","storage":["sb-desktop-content-clamp"]},
         {"identity":"#sb-mobile-button-scale-input","kind":"range","where":"hidden"},
         {"identity":"data:data-sb-theme-slider-counter=sb-mobile-button-scale-input","kind":"number","where":"hidden"},
+        {"identity":"#sb-pull-to-reload-input","kind":"switch","where":"hidden"},
         {"identity":"#sb-bottom-bar-scale-input","identityKind":"id","kind":"range","name":"Bottom Bar Size","group":"Bottom Bar","where":"visible","min":"70","max":"150","step":"5","keyboard":true,"storage":["sb-bottom-bar-scale"]},
         {"identity":"data:data-sb-theme-slider-counter=sb-bottom-bar-scale-input","identityKind":"data","kind":"number","name":"Bottom Bar Size","group":"Bottom Bar","where":"visible","min":"70","max":"150","step":"5","storage":["sb-bottom-bar-scale"]},
         {"identity":"#sb-desktop-bottom-bar-visible-input","identityKind":"id","kind":"switch","name":"Show Bottom Chat Bar","group":"Bottom Bar","where":"visible","storage":["sb-bottom-chat-bar-visible"]},

@@ -25,6 +25,14 @@
     }
 }
 
+/* Mobile settings editors fill the pane edge to edge below the settings header without a card border. */
+@media (max-width: 768px) {
+    #sb-settings-page .sb-list-editor {
+        border: 0;
+        border-radius: 0;
+    }
+}
+
 :is(.sb-list-editor, .sb-list-editor *)[hidden] {
     display: none !important;
 }
@@ -1399,6 +1407,7 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 
 .sb-picker-sheet .sb-picker__list {
     max-block-size: 45dvh;
+    contain: layout style;
 }
 
 @media (pointer: coarse) {

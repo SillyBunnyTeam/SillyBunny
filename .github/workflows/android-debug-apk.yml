@@ -1,0 +1,189 @@
+name: Android Debug APK
+
+# Manual cloud debug APK builder: builds an installable arm64-v8a (or arm64-v8a + x86_64)
+# debug APK on GitHub Actions with zero local Android SDK/WSL setup and uploads it as a workflow
+# artifact. Debug APKs use the ephemeral debug keystore and NEVER touch release signing secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git branch, tag, or commit SHA to build (blank uses the branch this workflow ran on)
+        type: string
+        required: false
+        default: ''
+      default_ref:
+        description: Branch the built debug APK clones and auto-updates from (e.g. staging, release, or a feature branch)
+        type: string
+        required: false
+        default: staging
+      abi:
+        description: Target ABI splits to package
+        type: choice
+        required: false
+        default: arm64-v8a
+        options:
+          - arm64-v8a
+          - arm64-v8a+x86_64
+      require_runtime:
+        description: Require the full bundled Node/npm/Termux runtime from GHCR (fails if runtime.lock Node digests are unpinned)
+        type: boolean
+        required: false
+        default: true
+      with_bun:
+        description: Also bundle the optional dedicated Android Bun runtime alongside Node.js
+        type: boolean
+        required: false
+        default: false
+      bun_version:
+        description: Bun release version to stage when with_bun is enabled (e.g. 1.4.5)
+        type: string
+        required: false
+        default: '1.4.5'
+
+permissions: {}
+
+concurrency:
+  group: android-debug-apk-${{ github.ref }}-${{ inputs.default_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Debug APK (${{ inputs.abi }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Validate inputs
+        id: inputs
+        env:
+          DEFAULT_REF: ${{ inputs.default_ref }}
+          TARGET_ABI: ${{ inputs.abi }}
+          WITH_BUN: ${{ inputs.with_bun }}
+          BUN_VERSION: ${{ inputs.bun_version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEFAULT_REF" ] || [ "$DEFAULT_REF" = "HEAD" ] || [[ "$DEFAULT_REF" == -* ]] || [[ "$DEFAULT_REF" == *. ]] || [[ "$DEFAULT_REF" == *".."* ]] || [[ "$DEFAULT_REF" == *"@{"* ]]; then
+            echo '::error title=Invalid default_ref::default_ref must be a valid git branch name.'
+            exit 1
+          fi
+          if ! printf '%s' "$DEFAULT_REF" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+            echo '::error title=Invalid default_ref::default_ref contains unsupported characters.'
+            exit 1
+          fi
+          case "$TARGET_ABI" in
+            arm64-v8a)
+              echo 'include_x86_64=false' >> "$GITHUB_OUTPUT"
+              ;;
+            arm64-v8a+x86_64)
+              echo 'include_x86_64=true' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo '::error title=Invalid abi::abi must be arm64-v8a or arm64-v8a+x86_64.'
+              exit 1
+              ;;
+          esac
+          if [ "$WITH_BUN" = "true" ]; then
+            if ! printf '%s' "$BUN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo '::error title=Invalid bun_version::bun_version must be a semantic version such as 1.4.5.'
+              exit 1
+            fi
+            echo "bun_version=$BUN_VERSION" >> "$GITHUB_OUTPUT"
+            echo 'artifact_suffix=-bun' >> "$GITHUB_OUTPUT"
+          else
+            echo 'bun_version=' >> "$GITHUB_OUTPUT"
+            echo 'artifact_suffix=' >> "$GITHUB_OUTPUT"
+          fi
+          echo "default_ref=$DEFAULT_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Check runtime lock pins
+        id: pins
+        env:
+          REQUIRE_RUNTIME: ${{ inputs.require_runtime }}
+        run: |
+          set -euo pipefail
+          pinned=$(python3 -c '
+          import json
+          with open("android/runtime.lock", encoding="utf-8") as handle:
+              lock = json.load(handle)
+          bins = (lock.get("node") or {}).get("binaries") or {}
+          print("true" if bins and all(b.get("digest") and b.get("sha256") for b in bins.values()) else "false")
+          ')
+          echo "runtime_pinned=$pinned" >> "$GITHUB_OUTPUT"
+          if [ "$REQUIRE_RUNTIME" = "true" ] && [ "$pinned" != "true" ]; then
+            echo '::error title=Runtime pins missing::android/runtime.lock still has null Node binary digests. Publish the runtime via android-runtime.yml first, or re-run with require_runtime=false for a shell-only debug APK.'
+            exit 1
+          fi
+
+      - name: Install runtime staging tools
+        if: steps.pins.outputs.runtime_pinned == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends patchelf python3-pyelftools zstd
+
+      - name: Set up oras
+        if: steps.pins.outputs.runtime_pinned == 'true'
+        uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
+        with:
+          url: https://github.com/oras-project/oras/releases/download/v1.3.5/oras_1.3.5_linux_amd64.tar.gz
+          checksum: f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
+
+      - name: Stage prebuilt runtime from GHCR
+        if: steps.pins.outputs.runtime_pinned == 'true'
+        env:
+          INCLUDE_X86_64: ${{ steps.inputs.outputs.include_x86_64 }}
+          WITH_BUN: ${{ inputs.with_bun }}
+          BUN_VERSION: ${{ steps.inputs.outputs.bun_version }}
+        run: |
+          set -euo pipefail
+          args=(--abi arm64-v8a)
+          if [ "$INCLUDE_X86_64" = "true" ]; then
+            args+=(--abi x86_64)
+          fi
+          if [ "$WITH_BUN" = "true" ]; then
+            args+=(--with-bun "$BUN_VERSION")
+          fi
+          bash android/runtime/fetch-prebuilt.sh "${args[@]}"
+
+      - name: Set up JDK 21 and Android SDK packages
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' > "$RUNNER_TEMP/sdkmanager.log"
+
+      - name: Assemble debug APK
+        working-directory: android
+        env:
+          DEFAULT_REF: ${{ steps.inputs.outputs.default_ref }}
+          INCLUDE_X86_64: ${{ steps.inputs.outputs.include_x86_64 }}
+          REQUIRE_RUNTIME: ${{ inputs.require_runtime }}
+          RUNTIME_PINNED: ${{ steps.pins.outputs.runtime_pinned }}
+        run: |
+          set -euo pipefail
+          gradle_args=(--no-daemon --console=plain "-PdebugDefaultRef=$DEFAULT_REF")
+          if [ "$INCLUDE_X86_64" = "true" ]; then
+            gradle_args+=(-PincludeX86_64)
+          fi
+          if [ "$REQUIRE_RUNTIME" = "true" ] && [ "$RUNTIME_PINNED" = "true" ]; then
+            gradle_args+=(-PrequireRuntime)
+          fi
+          ./gradlew "${gradle_args[@]}" :app:assembleDebug
+          ls -lh app/build/outputs/apk/debug/*.apk
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sillybunny-debug-apk-${{ inputs.abi }}${{ steps.inputs.outputs.artifact_suffix }}-${{ github.run_id }}
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

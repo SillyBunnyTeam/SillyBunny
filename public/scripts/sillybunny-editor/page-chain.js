@@ -4,6 +4,8 @@
  * another, so the chain is tracked here instead of in the DOM.
  */
 
+import { shouldSkipAutoFocus } from './touch-focus.js';
+
 const COVERED_ATTRIBUTE = 'data-sb-covered';
 const COVERS_SHEET_ATTRIBUTE = 'data-covers-sheet';
 const COVERS_POPUP_ATTRIBUTE = 'data-covers-popup';
@@ -124,7 +126,7 @@ function isBehindModal(node) {
 
 /** Focuses `node` only when the browser accepts it, and never behind an open modal dialog. */
 function tryFocus(node) {
-    if (!(node instanceof HTMLElement) || !node.isConnected || node.closest('[inert], [hidden]') || isBehindModal(node)) return false;
+    if (!(node instanceof HTMLElement) || !node.isConnected || node.closest('[inert], [hidden]') || isBehindModal(node) || shouldSkipAutoFocus(node)) return false;
     node.focus({ preventScroll: true });
     return document.activeElement === node;
 }
@@ -173,6 +175,10 @@ function focusNearby(origin, skip) {
  */
 export function returnFocusTo(opener, { fallback = null, container = null } = {}) {
     const target = opener instanceof HTMLElement ? opener : null;
+    if (target && shouldSkipAutoFocus(target)) {
+        tryFocus(fallback);
+        return;
+    }
     if (target && tryFocus(target)) return;
     const fallBack = () => {
         if (!isFocusLost()) return;
@@ -201,9 +207,10 @@ export function returnFocusTo(opener, { fallback = null, container = null } = {}
  */
 export function restoreChainFocus(surface) {
     const remembered = levels.get(surface)?.lastFocus;
-    const target = remembered?.isConnected && surface.contains(remembered)
+    const target = remembered?.isConnected && surface.contains(remembered) && !shouldSkipAutoFocus(remembered)
         ? remembered
-        : [...surface.querySelectorAll(FOCUSABLE_SELECTOR)].find(node => node.getClientRects().length > 0) ?? surface;
+        : [...surface.querySelectorAll(FOCUSABLE_SELECTOR)].find(node => node.getClientRects().length > 0 && !shouldSkipAutoFocus(node)) ?? surface;
+    if (target === surface && !surface.hasAttribute('tabindex')) surface.tabIndex = -1;
     target.focus({ preventScroll: true });
 }
 

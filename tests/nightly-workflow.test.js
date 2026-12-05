@@ -91,7 +91,7 @@ describe('nightly workflow', () => {
         const direct = testing.filter(([, job]) => job.steps);
         const called = testing.filter(([, job]) => job.uses);
         expect(direct.length + called.length).toBe(testing.length);
-        expect(called.map(([name]) => name).sort()).toEqual(['e2e-chromium', 'e2e-chromium-coverage']);
+        expect(called.map(([name]) => name).sort()).toEqual(['android', 'e2e-chromium', 'e2e-chromium-coverage']);
 
         for (const [name, job] of direct) {
             const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
@@ -221,6 +221,13 @@ describe('nightly workflow', () => {
         expect(reportRun).toContain('gh issue list --label "$FAILURE_LABEL" --state open --limit 1');
         const stalenessRun = workflow.jobs.staleness.steps.find(step => step.run?.includes('releases/latest')).run;
         expect(stalenessRun).toContain('gh issue list --label "$REMINDER_LABEL" --state open --limit 1');
+    });
+
+    test('reports the Android smoke with the other blocking legs', () => {
+        const report = workflow.jobs.report;
+        expect(report.needs).toContain('android');
+        const reportRun = report.steps.find(step => step.run?.includes('statuses/')).run;
+        expect(reportRun).toContain('check_group android \'android / Result\'');
     });
 
     test('keeps launcher flags off the unit-test step in checks', () => {

@@ -3,6 +3,7 @@ import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { hostOverlayLayer, linkChildLayer } from './sillybunny-editor/overlay-host.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
+import { getVisibleViewportRect, subscribeViewport } from './viewport-coordinator.js';
 
 const PICKER_SELECTOR = 'toolcool-color-picker';
 /** Sent on the picker element when its menu has closed, whoever closed it. */
@@ -43,14 +44,8 @@ export function positionColorMenu(anchor, size, viewport) {
 }
 
 function viewportBounds() {
-    const viewport = window.visualViewport;
-    const left = viewport?.offsetLeft ?? 0;
-    const top = viewport?.offsetTop ?? 0;
-    return {
-        left, top,
-        right: left + (viewport?.width ?? window.innerWidth),
-        bottom: top + (viewport?.height ?? window.innerHeight),
-    };
+    const { left, top, right, bottom } = getVisibleViewportRect();
+    return { left, top, right, bottom };
 }
 
 function node(tag, className, text = '') {
@@ -301,7 +296,9 @@ function revealFocusedControl(state) {
 function syncPlacement() {
     if (!active) return;
     const state = active;
-    if (!state.picker.isConnected || !state.button.getClientRects().length
+    // A sheet or pushed-page dialog is not anchored to the trigger button, and pushing onto a sheet hides the
+    // underlying page (emptying the trigger's client rects), so only popover mode requires a laid-out button.
+    if (!state.picker.isConnected || (!state.dialog && !state.button.getClientRects().length)
         || Boolean(state.dialog) !== window.matchMedia(MENU_SHEET_QUERY).matches) {
         closeColorMenu();
         return;
@@ -561,8 +558,8 @@ export function initializeColorPickers() {
             if (active && !active.dialog && !active.menu.contains(event.target)) closeColorMenu({ restoreFocus: false });
         }, { capture: true, passive: true });
         window.addEventListener('resize', syncPlacement, { passive: true });
-        window.visualViewport?.addEventListener('resize', syncPlacement, { passive: true });
-        window.visualViewport?.addEventListener('scroll', syncPlacement, { passive: true });
+        // The coordinator also reports the Android host's keyboard, which never resizes `visualViewport` in the app.
+        subscribeViewport(() => syncPlacement(), { sources: ['visualViewport'] });
     });
     return initialization;
 }

@@ -7,6 +7,7 @@
 import { is_send_press } from '../../script.js';
 import { MAX_REPLY_TRIGGERS } from '../conversation-commit-plan.js';
 import { pageId } from '../resumable-generation.js';
+import { avoidsAutoTextFocus } from '../sillybunny-editor/touch-focus.js';
 import { handleAvailabilityAutoResponder } from './auto-engine.js';
 import {
     AUTO_WORKER_WAIT_POLL_MS,
@@ -66,6 +67,9 @@ import {
 const CONVERSATION_QUEUE_RETRY = 'retry';
 
 export function focusConversationInput() {
+    if (avoidsAutoTextFocus()) {
+        return;
+    }
     const input = document.getElementById(CHROME_IDS.input);
     if (input instanceof HTMLTextAreaElement && !input.disabled) {
         input.focus({ preventScroll: true });
