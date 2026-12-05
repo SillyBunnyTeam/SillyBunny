@@ -402,6 +402,7 @@ if [[ ( "$(basename "$0")" == bun && "$1" == install ) || ( "$(basename "$0")" =
     printf 'install sees old=%s kept=%s\n' "$old" "$kept" >> "$TEST_CALLS"
     mkdir -p "$PWD/node_modules/new-pkg"
     printf 'partial' > "$PWD/node_modules/new-pkg/partial.txt"
+    [[ "$TEST_TOUCH_LOCK" == 1 ]] && printf 'rewritten\n' >> "$PWD/bun.lock"
     if [[ "$TEST_OFFLINE" == 1 ]]; then
         echo "network unreachable" >&2
         exit "$(( TEST_INSTALL_STATUS ? TEST_INSTALL_STATUS : 7 ))"
@@ -455,7 +456,7 @@ describePosix('Android app runtime switch keeps the previous packages', () => {
         return dir;
     }
 
-    function launch(dir, { runtime, offline = false, status, app = true, stale = false }) {
+    function launch(dir, { runtime, offline = false, status, app = true, stale = false, touchLock = false }) {
         const calls = path.join(dir, 'calls');
         writeFileSync(calls, '');
         const env = {
@@ -469,6 +470,7 @@ describePosix('Android app runtime switch keeps the previous packages', () => {
         if (app) env.SILLYBUNNY_ANDROID_APP = '1';
         if (offline) env.TEST_OFFLINE = '1';
         if (stale) env.TEST_CHECK_FAILS = '1';
+        if (touchLock) env.TEST_TOUCH_LOCK = '1';
         if (status !== undefined) env.TEST_INSTALL_STATUS = String(status);
         const result = spawnSync('bash', [path.join(dir, 'start.sh'), '--skip-self-update', '--port', '54321'], {
             cwd: dir,
@@ -527,6 +529,20 @@ describePosix('Android app runtime switch keeps the previous packages', () => {
         expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
         expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(false);
         expect(markerText(dir)).toBe(marker('bun-production'));
+    });
+
+    test('a failed install also puts back the tracked lock file that it rewrote, so the old marker still matches', () => {
+        const dir = checkout('node-production');
+        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+        writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\ncalls\n.sillybunny-runtime-switch/\n');
+        expect(git(['init', '-q']).status).toBe(0);
+        expect(git(['add', '.gitignore', 'package.json', 'bun.lock', 'package-lock.json', 'start.sh']).status).toBe(0);
+        expect(git(['commit', '-q', '-m', 'files']).status).toBe(0);
+        const { result } = launch(dir, { runtime: 'bun', offline: true, touchLock: true });
+        expect(result.status).toBe(7);
+        expect(readFileSync(path.join(dir, 'bun.lock'), 'utf8')).toBe('{}\n');
+        expect(git(['status', '--porcelain', '--untracked-files=normal']).stdout).toBe('');
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
     });
 
     test('after a failed switch to Bun, Node.js starts the old install with no network and no installer call', () => {

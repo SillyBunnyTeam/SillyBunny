@@ -655,6 +655,13 @@ else
             if (( install_status != 0 )); then
                 echo "[SillyBunny] The install for the new runtime failed with exit code $install_status. Restoring the previous packages." >&2
                 restore_android_runtime_switch || echo "[SillyBunny] Could not restore the previous packages." >&2
+                # The marker of the previous packages hashes the lock files, so a lock file that the failed install rewrote must go back too.
+                if (( restore_package_lock_after_install )) && ! git diff --quiet -- package-lock.json; then
+                    git restore -- package-lock.json || true
+                fi
+                if (( restore_bun_lock_after_install )) && ! git diff --quiet -- bun.lock; then
+                    git restore -- bun.lock || true
+                fi
                 exit "$install_status"
             fi
         else
