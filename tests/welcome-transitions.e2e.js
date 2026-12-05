@@ -591,7 +591,7 @@ test.describe('Page transition shade', () => {
         });
     }
 
-    test('the shade is the theme\u2019s shadow colour', async ({ page }) => {
+    test('the shade keeps the neutral ink whatever the theme\u2019s shadow colour', async ({ page }) => {
         await openAbout(page);
         await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeShadowColor', 'rgba(80, 0, 0, 1)'));
 
@@ -603,9 +603,8 @@ test.describe('Page transition shade', () => {
         const [edge] = parseShadowColours(sliding.edge);
         for (const css of [edge.opaque, opaqueColour(sliding.dimColour)]) {
             const { r, g, b } = await paintedChannels(page, css);
-            expect(r, `the shade keeps the red of the theme colour: ${css}`).toBeGreaterThan(70);
-            expect(r).toBeLessThan(90);
-            expect(Math.max(g, b)).toBeLessThan(10);
+            expect(Math.max(r, g), `the shade keeps the neutral ink, not the red of the theme shadow colour: ${css}`).toBeLessThanOrEqual(3);
+            expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeLessThanOrEqual(10);
         }
     });
 });
