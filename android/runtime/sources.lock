@@ -48,7 +48,7 @@
         "source": "node",
         "version": "11.20.0"
     },
-    "runtimeLockSha256": "89cf2b9ac3d97f266ad3c5df3588dcc8c74d36a38caf2686bfb242e57a2ed631",
+    "runtimeLockSha256": "53a43ed55a75459304ff5381859e8cb34798015d3505fdd9eea6e47697d00a9a",
     "schema": 1,
     "termux": {
         "buildSystems": [
