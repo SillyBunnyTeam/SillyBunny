@@ -20,13 +20,16 @@
 !/plugins/package-lock.json
 
 # --- The Folders ---
+# SillyBunny: /assets-src, /docs and /screenshots hold art masters, project documents and README images, which the server never reads.
 /assets-src
 /backups
 /cache
 /colab
 /data
 /dist
+/docs
 /node_modules
+/screenshots
 /tests
 
 # --- Sensitive Info ---
