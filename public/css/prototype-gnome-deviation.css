@@ -72,7 +72,10 @@ html[data-sb-proto~='art-rows-boxed'] .sb-dialog:has(.sbArtFigure) .ds-row:has(.
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     color: #e5a50a;
     letter-spacing: 0.04em;
 }

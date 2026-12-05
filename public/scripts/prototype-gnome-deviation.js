@@ -63,11 +63,36 @@
         } catch { /* default: expanded */ }
         bar.dataset.collapsed = String(collapsed);
         head.addEventListener('click', () => {
+            if (head.dataset.justDragged) {
+                delete head.dataset.justDragged;
+                return;
+            }
             const next = bar.dataset.collapsed !== 'true';
             bar.dataset.collapsed = String(next);
             try {
                 sessionStorage.setItem(COLLAPSED_KEY, String(next));
             } catch { /* not kept */ }
+        });
+        // Dragging the head moves the bar off whatever it covers; a drag is not a click.
+        let drag = null;
+        head.addEventListener('pointerdown', (event) => {
+            const box = bar.getBoundingClientRect();
+            drag = { dx: event.clientX - box.left, dy: event.clientY - box.top, moved: false, x: event.clientX, y: event.clientY };
+            head.setPointerCapture(event.pointerId);
+        });
+        head.addEventListener('pointermove', (event) => {
+            if (!drag) return;
+            if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 6) drag.moved = true;
+            if (!drag.moved) return;
+            bar.style.insetInlineStart = 'auto';
+            bar.style.transform = 'none';
+            bar.style.left = `${Math.max(0, Math.min(innerWidth - 40, event.clientX - drag.dx))}px`;
+            bar.style.top = `${Math.max(0, Math.min(innerHeight - 24, event.clientY - drag.dy))}px`;
+        });
+        head.addEventListener('pointerup', () => {
+            const moved = drag?.moved;
+            drag = null;
+            if (moved) head.dataset.justDragged = 'true';
         });
         bar.append(head);
         VARIANTS.forEach((name, index) => {
