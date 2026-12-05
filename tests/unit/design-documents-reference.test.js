@@ -15,7 +15,7 @@ describe('the reference that the design documents record', () => {
     });
 
     test('DESIGN.json records the same reference as DESIGN.md', () => {
-        const json = JSON.parse(fs.readFileSync(path.join(repoRoot, 'DESIGN.json'), 'utf8'));
+        const json = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs', 'DESIGN.json'), 'utf8'));
 
         expect(parseRecordedReference(json.narrative.referenceVersion)).toEqual(parseRecordedReference(readReferenceLine(repoRoot)));
     });

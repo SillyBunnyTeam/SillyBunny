@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const design = fs.readFileSync(path.join(repoRoot, 'DESIGN.md'), 'utf8');
+const design = fs.readFileSync(path.join(repoRoot, 'docs', 'DESIGN.md'), 'utf8');
 const frontMatter = design.split('\n---')[0];
 
 /** The keys of each top-level group of the front matter, such as `rounded` and `colors`. */

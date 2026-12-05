@@ -501,7 +501,7 @@ function collectScope(surfacePattern = null, excludes = []) {
             }
             continue;
         }
-        if (file === 'LESSONS.md' || file === 'docs/upstream-touch-ledger.md') {
+        if (file === 'docs/LESSONS.md' || file === 'docs/UPSTREAM-TOUCH-LEDGER.md') {
             files.push({ file, text, role: 'doc' });
             continue;
         }
