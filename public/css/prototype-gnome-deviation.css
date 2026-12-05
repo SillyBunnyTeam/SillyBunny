@@ -1,0 +1,98 @@
+/* PROTOTYPE, THROWAWAY. Never merges. Plan: ~/.opencode/plan/PENDING/gnome-deviation-prototype/plan.md
+   Variants of two DESIGN.md deviations, switched by scripts/prototype-gnome-deviation.js, which sets
+   `data-sb-proto="body-1.4 art-rows-boxed"` (either, both or none) on <html>.
+
+   body-1.4:        the Body line height is 1.4 (libadwaita's `.body`) instead of 1.55.
+   art-rows-boxed:  rows in a dialog with pixel art take the Boxed List metrics instead of 44px, 16px and 12px. */
+
+/* ---- A. body-1.4 ---- */
+
+/* Every `var(--sb-line-body)` use follows this token: login.css (1), sillybunny-tabs.css (3), sillybunny-theme.css (6),
+   in-chat-agents/style.css (2). */
+html[data-sb-proto~='body-1.4'] {
+    --sb-line-body: 1.4;
+}
+
+/* The literals of 1.55 that are Body text: size is the Body size, or the rule is prose in a Body role. The literals that
+   are code or log output (`.sb-server-config-editor`, `.ica-transform-diff`, `.pf--retrieval-log-output`,
+   `.pf--diagnostics-output`) are not Body text and are left alone. */
+html[data-sb-proto~='body-1.4'] .sb-status-page__description,
+html[data-sb-proto~='body-1.4'] .sbHomeDescription,
+html[data-sb-proto~='body-1.4'] .sbHomeGreeting,
+html[data-sb-proto~='body-1.4'] .sbHomeEmptyDescription,
+html[data-sb-proto~='body-1.4'] .welcomeHeroBlurb,
+html[data-sb-proto~='body-1.4'] .welcomeGuideHeader p,
+html[data-sb-proto~='body-1.4'] .sbca-msg {
+    line-height: 1.4;
+}
+
+/* ---- B. art-rows-boxed ---- */
+
+/* `inherit` takes the value of the parent, which is the :root default (50px, 12px, 6px), so this is the rule of
+   sillybunny-theme.css (`.sb-dialog:has(.sbArtFigure)`) removed without copying the defaults. */
+html[data-sb-proto~='art-rows-boxed'] .sb-dialog:has(.sbArtFigure) {
+    --sb-density-row-min-height: inherit;
+    --sb-density-row-padding-inline: inherit;
+    --sb-density-row-gap: inherit;
+}
+
+/* The rule that follows it in sillybunny-theme.css added 8px to a subtitle row; without it `.ds-row` holds the token. */
+html[data-sb-proto~='art-rows-boxed'] .sb-dialog:has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
+    min-height: var(--sb-density-row-min-height);
+}
+
+/* ---- The bar ---- */
+
+#sbProtoBar {
+    position: fixed;
+    inset-inline-start: 6px;
+    top: 50%;
+    z-index: 2147483000;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 190px;
+    padding: 6px 8px;
+    border: 2px solid #e5a50a;
+    border-radius: 10px;
+    background: #1d1d20;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 60%);
+    color: #fff;
+    font: 600 11px/1.3 system-ui, sans-serif;
+    text-shadow: none;
+    transform: translateY(-50%);
+}
+
+#sbProtoBar * {
+    box-sizing: border-box;
+}
+
+#sbProtoBar .sbProtoHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    color: #e5a50a;
+    letter-spacing: 0.04em;
+}
+
+#sbProtoBar label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#sbProtoBar input {
+    margin: 0;
+}
+
+#sbProtoBar[data-collapsed='true'] {
+    padding: 2px 6px;
+}
+
+#sbProtoBar[data-collapsed='true'] label {
+    display: none;
+}
