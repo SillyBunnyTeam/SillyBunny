@@ -1716,7 +1716,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Protecting tests | `tests/android-app-mode-scripts.test.js`, `tests/sillybunny-launcher-smol.test.js`. |
 | Validation | `bash -n start.sh`, `npm run test:unit --prefix tests -- android-app-mode-scripts.test.js sillybunny-launcher-smol.test.js` (shell cases verified on WSL Linux POSIX host). |
 | Rollback path | Remove `is_android_app()` and its guards in `start.sh`: the early return in `is_termux()`, the Node.js default in `prefer_node_runtime()`, `prepare_android_runtime_switch()`, the Android Pure Bun install flags, the skip of `scripts/install-prerequisites.sh`, the warm boot stamp Android `versionCode` field, `prune_android_node_modules()`, post-install package cache cleanup, and exit-77 reload handling. The Android app then runs the full desktop startup path. No saved data changes. |
-| Last reviewed | 2026-12-01, PR SillyBunnyTeam/SillyBunny#918 (dedicated Pure Bun + Pure Node coexistence, Android cold-start, shared pruner delegation, and APK-gated reload). |
+| Last reviewed | 2026-12-05, branch `feat/android-release-bun` (comment in `prefer_node_runtime()` corrected, no behaviour change; before that 2026-12-01, PR SillyBunnyTeam/SillyBunny#918: dedicated Pure Bun + Pure Node coexistence, Android cold-start, shared pruner delegation, and APK-gated reload). |
 | Owner | Runtime and release integrator. |
 
 ### Repository policy, launchers, packaging, and build infrastructure
