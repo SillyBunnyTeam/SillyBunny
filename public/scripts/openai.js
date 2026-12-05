@@ -603,8 +603,10 @@ const default_settings = {
     top_a_openai: 0,
     repetition_penalty_openai: 1,
     stream_openai: false,
-    openai_max_context: max_4k,
-    openai_max_tokens: 300,
+    // SillyBunny: upstream defaults to 4095 and 300. A reasoning model's hidden thinking counts against the reply cap,
+    // so a cap of 300 can end a reply before any text.
+    openai_max_context: max_32k,
+    openai_max_tokens: 2048,
     ...chatCompletionDefaultPrompts,
     ...promptManagerDefaultPromptOrders,
     send_if_empty: '',
@@ -7796,6 +7798,8 @@ async function getStatusOpen() {
             return;
         }
         applyConfigurableContextLimit();
+        // SillyBunny: the cap is the context of the loaded model, which an unbound preset may then use.
+        contextCapState = getContextCapState();
     }
 
     updateFeatureSupportFlags();
@@ -8430,6 +8434,12 @@ function onSettingsPresetChange() {
                 setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
                 $('#openrouter_quantizations_chat').trigger('change');
                 updateNanoGptProviderControls();
+            } else if (contextCapState === getContextCapState()) {
+                // SillyBunny: an unbound preset keeps the selected model but writes its own context size, which can be
+                // larger than that model's cap. The slider maximum is that cap only when it was set for this source,
+                // model and unlock state: a source change empties the model list, and until the list loads,
+                // onModelChange() sets no cap, so the maximum still belongs to the previous source.
+                applyOpenAIContextMax($('#openai_max_context').attr('max'));
             }
 
             rebuildOpenAIModelSelect();
@@ -8785,6 +8795,13 @@ function getNanoGptMaxContext(model, isUnlocked) {
     return max_128k;
 }
 
+/** The source, model and context unlock state that the context slider maximum was last set for. */
+let contextCapState = '';
+
+function getContextCapState() {
+    return JSON.stringify([oai_settings.chat_completion_source, getChatCompletionModel() ?? '', isMaxContextUnlockedForSource()]);
+}
+
 function applyOpenAIContextMax(maxContext) {
     const normalizedMaxContext = Number(maxContext) || max_128k;
 
@@ -9104,7 +9121,9 @@ async function onModelChange() {
         $('#linkapi_model_id').val(value);
     }
 
-    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
+    // SillyBunny: the Interactions source uses the AI Studio models, so it takes their context caps. Without a cap, the
+    // slider keeps the maximum of the previous source or of the page.
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
         if (maxContextUnlocked) {
             $('#openai_max_context').attr('max', max_2mil);
         } else if (value.includes('gemini-2.5-flash-image')) {
@@ -9460,6 +9479,8 @@ async function onModelChange() {
     }
 
     $('#openai_max_context_counter').attr('max', Number($('#openai_max_context').attr('max')));
+    // SillyBunny: an unbound preset caps its context at this maximum only while the state matches.
+    contextCapState = getContextCapState();
 
     saveSettingsDebounced();
     updateFeatureSupportFlags();
