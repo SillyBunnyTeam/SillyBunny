@@ -1,15 +1,12 @@
 # SILLYBUNNY PRODUCT
 
-## What SillyBunny Is
+## What Is SillyBunny?
 
-TODO(copy)
-<!-- facts: readme-facts.md § A, § C; contributor-docs-facts.md § 7 (relation to SillyTavern; who SillyBunny is for) -->
+SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, with an improved desktop and mobile UI/UX experience, dedicated human interface guidelines based on GNOME and Libadwaita, improved performance from Bun and database optimisations, and various modern features that take advantage of agentic pipelines. It serves as an unofficial direct continuation of SillyTavern, and inherits upstream's features and modularity, alongside its vast extension ecosystem.
 
 ## Vision
 
-SillyBunny is a distraction-free environment built for roleplay and conversational AI interaction, based on a primary principle: **simple by default, powerful when needed.**
-
-The main content surrounding a character card and its interactions is the primary focus. Distractions are kept to a minimum so the user can focus purely on what's important - their roleplay and/or story. Powerful configuration and customisation are readily available to the end user; they simply stay out of the way in easy-to-navigate menus until the user specifically requests them.
+The main content surrounding a character card and its interactions is SillyBunny's primary focus. Distractions from this content are kept to a minimum so the user can focus purely on what's important - direct access to their roleplay and or story. Powerful configuration and customisation are readily available to the end user; they simply stay out of the way in easy-to-navigate menus unless the user explicitly requests them.
 
 TODO(copy)
 <!-- facts: contributor-docs-facts.md § 8 (Maintainer direction, Q23): the distraction-free environment is a priority, and the UI and UX serve it through the strictly defined layered shell; decision-log.md Q23 -->
@@ -18,26 +15,13 @@ TODO(copy)
 
 ## Project Goals
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 7 (Project goals, three copies; PRODUCT is the single home, decision-log.md Q6; PRODUCT has nothing on agents, performance or model size, § 8 "Not in PRODUCT at all"); merge the two blocks below -->
-
-<!-- MOVED FROM README.md (We've developed SillyBunny with a few primary goals in mind…) -->
 We've developed SillyBunny with a few primary goals in mind:
 
-1. **Simple by default; powerful when needed.** SillyBunny is designed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. We implement sane defaults following curated human interface guidelines (HIG) to keep your focus on the main chat window. Extra complexity and configuration are hidden from the default view. Our graphical shell best embodies this philosophy by staying out of your way until you need to access something.
+1. **Intuitive by default; powerful when needed.** SillyBunny is designed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. We implement sane defaults following curated human interface guidelines (HIG) inspired by the GNOME project to keep your focus on the main chat window. Extra complexity and configuration are hidden from the default view. Our graphical shell best embodies this philosophy by staying out of your way until you need to access something.
 2. **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose than upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed at that use case. We facilitate this with pre-bundled tutorials, presets, extensions, and character cards designed to get you started with LLM creative writing in fun ways.
-3. **Modernised features.** We aim to constantly implement new and interesting features that can take advantage of modern models and their strong, agentic capabilities. This includes full support for in-chat pre, sidecar, and post agents that complement the main generation via smaller tasks. We also implement extra chat modes for interacting with your character card. This is accompanied by prompt bug fixes and new model support.
-4. **Better performance.** SillyBunny uses Bun as its runtime, which generally offers better performance and faster startup times and is more optimised and power-efficient for modern devices than Node.js. Node.js is still supported for redundancy and compatibility.
-5. **Upstream compatibility.** We try to remain as backward-compatible with upstream SillyTavern as possible, utilising its solid backend work. This facilitates easy transitions and migrations from upstream. In addition, we aim to make all our new features compatible with models of all sizes, not just frontier, state-of-the-art models.
-
-<!-- MOVED FROM CONTRIBUTING.md (The following goals summarise…) -->
-The following goals summarise `PRODUCT.md` and `README.md`; `PRODUCT.md` is authoritative for SillyBunny's direction. `DESIGN.md` details the graphical user interface's direction.
-
-1) **Simple by default; powerful when needed.** Directly inspired by KDE Plasma's main driving philosophy and GNOME's Libadwaita HIG visuals, SillyBunny is aimed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. Sane defaults are implemented while all the extra complexity is hidden behind the shell. Our graphical shell best embodies this philosophy.
-2) **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose compared to upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed for that use case. We facilitate this with pre-bundled tutorials/add-ons/presets designed to get you started with LLM creative writing in fun ways.
-3) **Modernised features.** We aim to implement new features that can greatly take advantage of modern models and their strong, agentic capabilities while leveraging upstream SillyTavern's ecosystem. If it's an idea that helps people interact with models in creative and interesting ways, it can be considered.
-4) **Better performance & UX.** SillyBunny uses a Bun runtime to increase general performance and startup times, while optimising for lower power devices like smartphones. Node.js is supported as a compatibility fallback. The user experience is heavily centred on maintaining focus on the main chat window while tucking away settings until they're actually required. Mobile development gets equal attention to desktop development, so the program remains easy to use regardless of your platform of choice.
-5) **Compatibility**. We remain as closely backwards compatible with upstream SillyTavern as possible. This facilitates easy synchronising with upstream. We aim to not remove any pre-existing features, unless replacing with a direct alternative. The backend is already very solid, so primary work is done in the frontend space. In addition, we aim to make all our new features compatible with models of all sizes, not just the frontier, SOTA ones.
+3. **Modernised features.** We aim to constantly implement new and interesting features that can take advantage of modern models and a strong, agentic pipeline. The program is focused on new features that would otherwise be unfeasible to implement as an upstream extension, alongside extension-friendly features that would be better built into the default UX.
+4. **Better performance.** SillyBunny uses Bun as its runtime, which generally offers better performance and faster startup times and is more optimised and power-efficient for modern devices than Node.js. Additionally, SillyBunny has many performance and database optimisations that scale strongly with larger character libraries. Node.js is still supported for redundancy and compatibility.
+5. **Upstream compatibility.** We try to remain as backward-compatible with upstream SillyTavern as possible, utilising its solid backend work. This facilitates easy transitions and migrations from upstream. In addition, we aim to make all our new features as broadly compatible with models of all sizes, not just frontier, state-of-the-art models. Smaller local models are fully accounted for.
 
 ---
 
@@ -45,11 +29,11 @@ The following goals summarise `PRODUCT.md` and `README.md`; `PRODUCT.md` is auth
 
 SillyBunny embodies two distinct design philosophies:
 
-**Simple and Intuitive**: SillyBunny prioritizes simplicity and a focused experience, teaching a user muscle memory through consistent effort. This means anticipating user mistakes, having a consistent design flow that can be memorised, and eliminating unnecessary interruptions. There should be at most one suggested or destructive action per view, and progressive disclosure. This provides a welcoming and intuitive environment for the user while remaining distraction-free. A user should not need to rely on tutorials or easy mode toggles to navigate the shell and do their work.
+**Simple and Intuitive**: SillyBunny prioritizes simplicity and a focused experience, teaching a user muscle memory through consistent effort. This means anticipating user mistakes, having a consistent design flow that can be memorised, and eliminating unnecessary interruptions. There should be at most one suggested or destructive action per view, and progressive disclosure. This provides an intuitive environment for the user while remaining distraction-free. A user should not need to rely on tutorials or easy mode toggles to navigate the shell and do their work.
 
 **Powerful when called for** — If a user wishes to, they can delve into vast configuration that's just an easy click away. This allows for maximum flexibility and malleability for the power user, without removing established features. Configuration exists only if the user requests it. Upstream compatibility with the vast SillyTavern extension ecosystem allows a user further customisation and featuresets that are outside the main experience.
 
-Interface patterns follow the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/guidelines.html). DESIGN.md holds the detailed rules and records every place SillyBunny deviates from them.
+Interface patterns follow the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/guidelines.html). DESIGN.md holds more detailed rules and records every place SillyBunny deviates from them.
 
 ---
 
