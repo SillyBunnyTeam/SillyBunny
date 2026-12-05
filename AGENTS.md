@@ -11,17 +11,17 @@ Read the docs below in full before you start; they change more often than this f
 | Always | `docs/CONTRIBUTING.md` | Contributing workflow guidance, project priorities, and code styling, design, and etiquette. |
 | Always | `docs/PRODUCT.md` | The design direction and featureset for the program, both user-facing and used by agents for a primer on SillyBunny's philosophy. |
 | Any UI, CSS, markup or copy-placement change | `docs/DESIGN.md`, `docs/DESIGN.json` | The design direction for SillyBunny's user interface and user experience, and a companion reference for UI parameters. |
-| Dialogs, menus, sheets | `docs/DIALOGS.md` | TODO(copy) |
-| A feature's design rules | `docs/FEATURE-DESIGN-RULES.md` | TODO(copy) |
+| Adding or changing a dialog, menu or sheet | `docs/DIALOGS.md` | How to build dialogs, menus and sheets with the shared components. |
+| Changing a feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` | Design rules that apply to one feature, kept out of DESIGN.md. |
 | Server routes, file or path handling, updater or launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` | Security best practices for user safety. |
 | Fixing bugs in known hotspots, or any non-trivial change | `docs/LESSONS.md` | Dynamically edited. |
 | Install, launcher or update flows, or anything else README covers | `README.md` | Primary user-facing documentation for the project description, installation procedure, credits, and so on. |
-| Install, launcher or update detail | `docs/INSTALLATION.md` | TODO(copy) |
+| Install, launcher or update detail | `docs/INSTALLATION.md` | Technical reference for installing, launching, choosing a runtime and updating. |
 | Upstream SillyTavern sync | `docs/UPSTREAM-SYNC.md` | Documentation for sync behaviour. |
 | Editing an upstream-origin file | `docs/UPSTREAM-TOUCH-LEDGER.md` | |
 | Build, cache or generated-asset changes | `docs/FRONTEND-BUILD.md` | |
 | Adding, changing or removing a user-facing feature, setting or Help topic | `docs/LEXICON.md` | How to keep the SillyBunny Lexicon, the assistants' shared lorebook, in step with the program. |
-| Release, RC, hotfix, tagging or CI workflow work | `docs/RELEASE-PROCESS.md` | TODO(copy) |
+| Release, RC, hotfix, tagging or CI workflow work | `docs/RELEASE-PROCESS.md` | How releases, hotfixes, release candidates and rollbacks are prepared, checked and tagged, and where release notes are written. |
 
 ## Hard rules
 
@@ -93,5 +93,5 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 - When code needs text the user has not supplied, use the placeholder `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`. Report every location.
 - `lorum ipsum` marks older placeholders. Leave them for maintainers, never add new ones, and list any you find in your report.
 - Comments follow CONTRIBUTING § Code Rules. Never use comments as hidden documentation drafts.
-- Every root `*.md` file except `LESSONS.md`, plus `DESIGN.json` and `docs/**`, is human-written, including this file. Only make mechanical edits there (paths, command names, links, versions) when asked, unless a contributor explicitly authorises or supplies the wording.
+- Every root `*.md` file and everything in `docs/` is human-written, including this file, except `docs/LESSONS.md`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. Only make mechanical edits there (paths, command names, links, versions) when asked, unless a contributor explicitly authorises or supplies the wording.
 - Keep `docs/LESSONS.md` current. Add each new fix, guard or test to its area's section, and add a section for a new recurring bug class. Remove or correct entries the code no longer supports. Use the file's existing format, and record only facts you verified in code, tests or git history, citing files, tests, PRs or commits.
