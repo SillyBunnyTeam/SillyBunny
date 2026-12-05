@@ -296,9 +296,7 @@ def validate_locks(runtime, sources, runtime_sha256):
     for name in ('node', 'npm', 'bun'):
         if name not in runtime or runtime[name] is not None and not isinstance(runtime[name], dict):
             fail('runtime-section', field=name)
-    if runtime['bun'] is not None:
-        fail('unsupported-runtime', field='bun')
-    for name in ('node', 'npm'):
+    for name in ('node', 'npm', 'bun'):
         pin = runtime[name]
         if name not in sources:
             fail('sources-runtime-section', field=name)
@@ -764,9 +762,16 @@ def generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_ro
             components.extend(items)
         sections[name] = {'status': 'not-bundled' if pin is None else 'bundled',
                           'inputStatus': 'not-supplied' if source is None else 'provided'}
+    # A pinned Bun reaches a release APK, so the licenses of the binary it ships have to be on hand. A null pin keeps
+    # Bun optional: only a debug build that stages Bun carries its notice.
+    if require_node and runtime['bun'] is not None and bun_dir is None:
+        fail('runtime-license-input', field='bun')
     section_names = ALL_SECTIONS if bun_dir is not None else SECTIONS
     if bun_dir is not None:
-        components.append(bun_component(bun_dir, bun_licenses))
+        bun = bun_component(bun_dir, bun_licenses)
+        if runtime['bun'] is not None and runtime['bun']['version'] != bun['version']:
+            fail('runtime-version-mismatch', field='bun')
+        components.append(bun)
         sections['bun'] = {'status': 'bundled', 'inputStatus': 'provided'}
     libraries = [] if android_libraries is None else android_components(android_libraries)
     if require_node and not libraries:

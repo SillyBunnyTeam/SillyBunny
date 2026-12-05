@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -67,9 +68,9 @@ def gnu_recipe(name, version, source_sha256, patch_sha256):
 '''.replace('@NAME@', name)
 
 
-def tar_bytes(entries, mode='w', metadata=None):
+def tar_bytes(entries, mode='w', metadata=None, pax_headers=None):
     with io.BytesIO() as stream:
-        with tarfile.open(fileobj=stream, mode=mode, format=tarfile.PAX_FORMAT) as archive:
+        with tarfile.open(fileobj=stream, mode=mode, format=tarfile.PAX_FORMAT, pax_headers=pax_headers) as archive:
             for kind, name, contents in entries:
                 member = tarfile.TarInfo(name)
                 member.uid = member.gid = member.mtime = 0
@@ -229,7 +230,7 @@ class SourceFixture(ScratchTestCase):
                     **sources.snapshot_summary(self.snapshot_files),
                 }],
             },
-            'node': None, 'npm': None,
+            'node': None, 'npm': None, 'bun': None,
         }
         self.save_snapshot()
         self.sources_path.write_bytes(json_data(self.lock))
@@ -270,11 +271,12 @@ class SourceFixture(ScratchTestCase):
             sha256(self.runtime_path.read_bytes()),
         )
 
-    def build(self, name='sources.tar.zst', require_node=False):
+    def build(self, name='sources.tar.zst', require_node=False, require_bun_source=False):
         destination = self.directory / name
         with mock.patch.object(sources, 'ROOT', self.fixture_root):
             result = sources.build(self.lock, self.runtime, self.runtime_path, self.sources_path,
-                                   self.cache, destination, require_node=require_node)
+                                   self.cache, destination, require_node=require_node,
+                                   require_bun_source=require_bun_source)
         return destination, result
 
 
@@ -2492,6 +2494,371 @@ class DownloadPinsTests(NodeFixture):
         self.assertEqual(calls, [expected])
 
 
+def zip_bytes(entries):
+    with io.BytesIO() as stream:
+        with zipfile.ZipFile(stream, 'w') as archive:
+            for name, contents in entries:
+                archive.writestr(name, contents)
+        return stream.getvalue()
+
+
+class BunFixture(SourceFixture):
+    """A Bun pin in both locks, with every download of it in the cache and behind a fake origin."""
+
+    def setUp(self):
+        super().setUp()
+        self.commit, self.webkit = 'a' * 40, 'b' * 40
+        self.base = f'{sources.BUN_REPOSITORY}/releases/download/bun-v1.4.5/'
+        self.binaries = {abi: f'fixture {abi} bun binary\n'.encode('ascii') for abi in sources.BUN_ARCHIVES}
+        self.zips = {abi: zip_bytes([(spec['member'].split('/')[0] + '/', b''), (spec['member'], self.binaries[abi])])
+                     for abi, spec in sources.BUN_ARCHIVES.items()}
+        rows = {spec['asset']: sha256(self.zips[abi]) for abi, spec in sources.BUN_ARCHIVES.items()}
+        rows['bun-linux-aarch64-android-profile.zip'] = 'e' * 64
+        self.shasums = ''.join(f'{digest}  {name}\n' for name, digest in sorted(rows.items())).encode('ascii')
+        self.signature = b'fixture clearsigned checksum list'
+        self.source = self.tarball(self.commit, 'bun')
+        self.runtime['bun'] = {
+            'version': '1.4.5',
+            'source': {'repository': sources.BUN_REPOSITORY, 'tag': 'bun-v1.4.5', 'commit': self.commit,
+                       'webkit': {'repository': sources.BUN_WEBKIT_REPOSITORY, 'commit': self.webkit}},
+            'archives': {abi: {**spec, 'sha256': sha256(self.zips[abi]), 'size': len(self.zips[abi]),
+                               'binarySha256': sha256(self.binaries[abi]), 'binarySize': len(self.binaries[abi])}
+                         for abi, spec in sources.BUN_ARCHIVES.items()},
+        }
+        self.lock['bun'] = {
+            'version': '1.4.5',
+            'archives': {abi: self.pin(self.base + spec['asset'], spec['asset'], self.zips[abi])
+                         for abi, spec in sources.BUN_ARCHIVES.items()},
+            'shasums': self.pin(self.base + 'SHASUMS256.txt', 'SHASUMS256.txt', self.shasums),
+            'signature': self.pin(self.base + 'SHASUMS256.txt.asc', 'SHASUMS256.txt.asc', self.signature),
+            'source': self.pin(f'{sources.BUN_REPOSITORY}/archive/{self.commit}.tar.gz', f'bun-{self.commit}.tar.gz',
+                               self.source),
+            'webkit': None,
+        }
+        self.save_locks()
+        self.ls_remote = f'{self.commit}\trefs/tags/bun-v1.4.5\n'
+        self.commands.side_effect = self.command
+
+    def tarball(self, commit, name, header=None):
+        return tar_bytes([
+            ('file', f'{name}-{commit}/LICENSE.md', b'fixture license\n'),
+            ('symlink', f'{name}-{commit}/test/dangling', '../missing'),
+        ], mode='w:gz', pax_headers={'comment': header or commit})
+
+    def pin(self, url, filename, contents):
+        self.remote_contents[url] = contents
+        return {'url': url, 'sha256': self.cache.store(contents), 'filename': filename}
+
+    @property
+    def remote_contents(self):
+        if not hasattr(self, '_remote_contents'):
+            self._remote_contents = {}
+        return self._remote_contents
+
+    def command(self, arguments, **kwargs):
+        values = [str(item) for item in arguments]
+        if values[0] == 'curl':
+            self.assertIn(values[-1], self.remote_contents)
+            Path(values[values.index('--output') + 1]).write_bytes(self.remote_contents[values[-1]])
+            return subprocess.CompletedProcess(values, 0, stdout=b'', stderr=b'')
+        if values[0] == 'git':
+            self.assertEqual(values[values.index('ls-remote') + 1:],
+                             [sources.BUN_REPOSITORY + '.git', 'refs/tags/bun-v1.4.5', 'refs/tags/bun-v1.4.5^{}'])
+            return subprocess.CompletedProcess(values, 0, stdout=self.ls_remote, stderr='')
+        return no_external_commands(arguments, **kwargs)
+
+    def webkit_pin(self):
+        contents = self.tarball(self.webkit, 'WebKit')
+        return self.pin(f'{sources.BUN_WEBKIT_REPOSITORY}/archive/{self.webkit}.tar.gz', f'WebKit-{self.webkit}.tar.gz',
+                        contents)
+
+    def assemble(self, **kwargs):
+        """The members and manifest that build() hands to the archive writer. Writing needs zstd, which the checks
+        of the members do not."""
+        captured = {}
+
+        def write(members, destination, manifest, work):
+            members.check()
+            captured.update(members=members, manifest=manifest)
+            return {}
+
+        with mock.patch.object(sources.Members, 'write', autospec=True, side_effect=write):
+            self.build(**kwargs)
+        return captured
+
+
+class BunPinTests(BunFixture):
+    def test_a_valid_pin_in_both_locks_is_accepted(self):
+        self.assertIsNone(self.validate())
+
+    def test_a_null_pin_stays_valid_and_cannot_disagree_with_the_lock(self):
+        runtime, lock = copy.deepcopy(self.runtime), copy.deepcopy(self.lock)
+        runtime['bun'] = lock['bun'] = None
+        self.assertIsNone(self.validate(lock, runtime))
+        self.assert_source_error('runtime-section-mismatch', self.validate, lock, self.runtime)
+        self.assert_source_error('runtime-section-mismatch', self.validate, self.lock, runtime)
+        del lock['bun']
+        self.assert_source_error('missing-runtime-section', self.validate, lock, runtime)
+        lock = copy.deepcopy(self.lock)
+        lock['bun']['version'] = '1.4.6'
+        self.assert_source_error('runtime-section-mismatch', self.validate, lock)
+
+    def test_every_malformed_runtime_field_is_rejected(self):
+        arm = lambda runtime: runtime['bun']['archives']['arm64-v8a']
+        cases = {
+            'not an object': (lambda runtime: runtime.update(bun='1.4.5'), 'runtime-section'),
+            'extra field': (lambda runtime: runtime['bun'].update(extra=1), 'bun-pin-fields'),
+            'missing field': (lambda runtime: runtime['bun'].pop('archives'), 'bun-pin-fields'),
+            'version with a prefix': (lambda runtime: runtime['bun'].update(version='v1.4.5'), 'bun-version'),
+            'version without a patch': (lambda runtime: runtime['bun'].update(version='1.4'), 'bun-version'),
+            'version that is not text': (lambda runtime: runtime['bun'].update(version=145), 'bun-version'),
+            'other repository': (lambda runtime: runtime['bun']['source'].update(repository='https://example.invalid/bun'),
+                                 'bun-source-pin'),
+            'tag of another version': (lambda runtime: runtime['bun']['source'].update(tag='bun-v1.4.4'), 'bun-source-pin'),
+            'abbreviated commit': (lambda runtime: runtime['bun']['source'].update(commit='a7733435'), 'bun-source-pin'),
+            'uppercase commit': (lambda runtime: runtime['bun']['source'].update(commit='A' * 40), 'bun-source-pin'),
+            'extra source field': (lambda runtime: runtime['bun']['source'].update(extra=1), 'bun-source-pin'),
+            'webkit missing': (lambda runtime: runtime['bun']['source'].update(webkit=None), 'bun-webkit-pin'),
+            'webkit other repository': (lambda runtime: runtime['bun']['source']['webkit'].update(
+                repository='https://example.invalid/WebKit'), 'bun-webkit-pin'),
+            'webkit short commit': (lambda runtime: runtime['bun']['source']['webkit'].update(commit='b' * 39),
+                                    'bun-webkit-pin'),
+            'one ABI only': (lambda runtime: runtime['bun']['archives'].pop('x86_64'), 'bun-archive-abis'),
+            'unknown ABI': (lambda runtime: runtime['bun']['archives'].update(armeabi=arm(runtime)), 'bun-archive-abis'),
+            'archives not an object': (lambda runtime: runtime['bun'].update(archives=[]), 'bun-archive-abis'),
+            'archive extra field': (lambda runtime: arm(runtime).update(url='https://example.invalid'), 'bun-archive-pin'),
+            'archive missing field': (lambda runtime: arm(runtime).pop('size'), 'bun-archive-pin'),
+            'other asset': (lambda runtime: arm(runtime).update(asset='bun-linux-x64-android.zip'), 'bun-archive-pin'),
+            'other member': (lambda runtime: arm(runtime).update(member='bun'), 'bun-archive-pin'),
+            'short archive digest': (lambda runtime: arm(runtime).update(sha256='a' * 63), 'bun-archive-pin'),
+            'uppercase archive digest': (lambda runtime: arm(runtime).update(sha256='A' * 64), 'bun-archive-pin'),
+            'archive digest that is not text': (lambda runtime: arm(runtime).update(sha256=None), 'bun-archive-pin'),
+            'short binary digest': (lambda runtime: arm(runtime).update(binarySha256='a' * 63), 'bun-archive-pin'),
+            'zero archive size': (lambda runtime: arm(runtime).update(size=0), 'bun-archive-pin'),
+            'negative archive size': (lambda runtime: arm(runtime).update(size=-1), 'bun-archive-pin'),
+            'archive size as text': (lambda runtime: arm(runtime).update(size='10'), 'bun-archive-pin'),
+            'archive size as boolean': (lambda runtime: arm(runtime).update(size=True), 'bun-archive-pin'),
+            'zero binary size': (lambda runtime: arm(runtime).update(binarySize=0), 'bun-archive-pin'),
+            'oversized binary': (lambda runtime: arm(runtime).update(
+                binarySize=sources.BUN_MAX_BINARY_BYTES + 1), 'bun-archive-pin'),
+        }
+        for label, (change, code) in cases.items():
+            with self.subTest(change=label):
+                runtime = copy.deepcopy(self.runtime)
+                change(runtime)
+                self.assert_source_error(code, self.validate, self.lock, runtime)
+
+    def test_runtime_pin_errors_name_the_abi_and_field(self):
+        runtime = copy.deepcopy(self.runtime)
+        runtime['bun']['archives']['x86_64']['binarySize'] = 0
+        error = self.assert_source_error('bun-archive-pin', self.validate, self.lock, runtime)
+        self.assertEqual(error.details, {'abi': 'x86_64', 'field': 'binarySize'})
+
+    def test_the_sources_lock_must_name_exactly_the_downloads_of_the_pin(self):
+        arm = lambda lock: lock['bun']['archives']['arm64-v8a']
+        cases = {
+            'extra field': (lambda lock: lock['bun'].update(extra=1), 'bun-section-fields'),
+            'missing field': (lambda lock: lock['bun'].pop('source'), 'bun-section-fields'),
+            'archive for another ABI set': (lambda lock: lock['bun']['archives'].pop('x86_64'), 'bun-archive-abis'),
+            'archive digest that differs from the pin': (lambda lock: arm(lock).update(sha256='a' * 64), 'bun-archive-pin'),
+            'archive from another host': (lambda lock: arm(lock).update(url='https://example.invalid/bun.zip'),
+                                          'bun-official-origin'),
+            'archive from another release': (lambda lock: arm(lock).update(
+                url=arm(lock)['url'].replace('bun-v1.4.5', 'bun-v1.4.4')), 'bun-official-origin'),
+            'archive under another name': (lambda lock: arm(lock).update(filename='bun.zip'), 'bun-official-origin'),
+            'archive pin with an extra key': (lambda lock: arm(lock).update(size=1), 'bun-official-origin'),
+            'checksum list from another host': (lambda lock: lock['bun']['shasums'].update(
+                url='https://example.invalid/SHASUMS256.txt'), 'bun-official-origin'),
+            'signature under another name': (lambda lock: lock['bun']['signature'].update(filename='sig.asc'),
+                                             'bun-official-origin'),
+            'source of another commit': (lambda lock: lock['bun']['source'].update(
+                url=f'{sources.BUN_REPOSITORY}/archive/{"c" * 40}.tar.gz'), 'bun-official-origin'),
+            'source by tag name': (lambda lock: lock['bun']['source'].update(
+                url=f'{sources.BUN_REPOSITORY}/archive/refs/tags/bun-v1.4.5.tar.gz'), 'bun-official-origin'),
+            'invalid digest': (lambda lock: lock['bun']['source'].update(sha256='x'), 'invalid-pin'),
+            'webkit source from another repository': (lambda lock: lock['bun'].update(webkit={
+                'url': f'https://example.invalid/archive/{self.webkit}.tar.gz', 'sha256': 'd' * 64,
+                'filename': f'WebKit-{self.webkit}.tar.gz'}), 'bun-official-origin'),
+        }
+        for label, (change, code) in cases.items():
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                change(lock)
+                self.assert_source_error(code, self.validate, lock)
+
+    def test_the_webkit_source_may_be_absent_only_while_the_constant_allows_it(self):
+        self.assertIsNone(self.validate())
+        with mock.patch.object(sources, 'BUN_WEBKIT_SOURCE_OPTIONAL', False):
+            self.assert_source_error('bun-webkit-source-missing', self.validate)
+            self.lock['bun']['webkit'] = self.webkit_pin()
+            self.assertIsNone(self.validate())
+        self.assertIsNone(self.validate())
+
+    def test_download_pins_list_every_bun_download_once_the_webkit_source_is_pinned(self):
+        bun = self.lock['bun']
+        node_only = sources.download_pins({**self.lock, 'bun': None})
+        self.assertEqual(sources.download_pins(self.lock),
+                         [*node_only, bun['archives']['arm64-v8a'], bun['archives']['x86_64'],
+                          bun['shasums'], bun['signature'], bun['source']])
+        bun['webkit'] = self.webkit_pin()
+        self.assertEqual(sources.download_pins(self.lock)[-1], bun['webkit'])
+
+
+class BunBuildTests(BunFixture):
+    def test_the_archive_holds_the_source_and_the_checksum_evidence_but_not_the_binaries(self):
+        captured = self.assemble()
+        records = {name: entry[0] for name, entry in captured['members'].files.items()}
+        bun = self.lock['bun']
+        self.assertEqual({name for name in records if name.startswith('bun/')}, {
+            'bun/SHASUMS256.txt', 'bun/SHASUMS256.txt.asc', f'bun/bun-{self.commit}.tar.gz'})
+        self.assertEqual(records[f'bun/bun-{self.commit}.tar.gz']['sha256'], bun['source']['sha256'])
+        self.assertEqual(records[f'bun/bun-{self.commit}.tar.gz']['origin'], {'url': bun['source']['url'], 'commit': self.commit})
+        self.assertEqual(records['bun/SHASUMS256.txt.asc']['origin'], {'url': bun['signature']['url'], 'commit': None})
+        self.assertEqual(captured['manifest']['bun'], {
+            'status': 'bundled', 'version': '1.4.5', 'tag': 'bun-v1.4.5', 'commit': self.commit,
+            'webkit': {'commit': self.webkit, 'source': 'not-included'},
+        })
+
+    def test_a_pinned_webkit_source_joins_the_archive_and_the_manifest_says_so(self):
+        self.lock['bun']['webkit'] = self.webkit_pin()
+        self.save_locks()
+        captured = self.assemble(require_bun_source=True)
+        self.assertIn(f'bun/WebKit-{self.webkit}.tar.gz', captured['members'].files)
+        self.assertEqual(captured['manifest']['bun']['webkit'], {'commit': self.webkit, 'source': 'included'})
+
+    def test_a_required_build_fails_closed_before_any_download_while_the_webkit_source_is_missing(self):
+        error = self.assert_source_error('bun-webkit-source-required', self.build, require_bun_source=True)
+        self.assertEqual(error.details, {'commit': self.webkit})
+        self.commands.assert_not_called()
+        self.assemble()
+
+    def test_a_null_bun_pin_has_nothing_to_require(self):
+        self.runtime['bun'] = self.lock['bun'] = None
+        self.save_locks()
+        captured = self.assemble(require_bun_source=True)
+        self.assertEqual(captured['manifest']['bun'], {'status': 'not-bundled-yet'})
+        self.assertFalse([name for name in captured['members'].files if name.startswith('bun/')])
+
+    def test_archives_that_the_checksum_list_does_not_vouch_for_fail_the_build(self):
+        listed = sha256(self.zips['arm64-v8a'])
+        for label, contents, code in (
+            ('other digest', self.shasums.replace(listed.encode(), b'0' * 64), 'bun-archive-shasums'),
+            ('missing row', b''.join(row for row in self.shasums.splitlines(True) if b'x64' not in row),
+             'bun-archive-shasums'),
+            ('duplicate row', self.shasums + self.shasums.splitlines(True)[0], 'bun-shasums-format'),
+            ('one space', self.shasums.replace(b'  ', b' ', 1), 'bun-shasums-format'),
+            ('binary-mode marker', self.shasums.replace(b'  ', b' *', 1), 'bun-shasums-format'),
+        ):
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                lock['bun']['shasums']['sha256'] = self.cache.store(contents)
+                self.sources_path.write_bytes(json_data(lock))
+                with mock.patch.object(sources, 'ROOT', self.fixture_root):
+                    self.assert_source_error(code, sources.build, lock, self.runtime, self.runtime_path,
+                                             self.sources_path, self.cache, self.directory / 'out.tar.zst')
+
+    def test_a_source_tarball_that_does_not_belong_to_the_pinned_commit_fails_the_build(self):
+        for label, contents, code in (
+            ('header of another commit', self.tarball(self.commit, 'bun', header='c' * 40), 'source-tarball-commit'),
+            ('no header', tar_bytes([('file', f'bun-{self.commit}/LICENSE.md', b'x\n')], mode='w:gz'),
+             'source-tarball-commit'),
+            ('other top directory', self.tarball('c' * 40, 'bun', header=self.commit), 'source-tarball-layout'),
+            ('member outside the top directory', tar_bytes(
+                [('file', f'bun-{self.commit}/LICENSE.md', b'x\n'), ('file', 'elsewhere', b'x\n')],
+                mode='w:gz', pax_headers={'comment': self.commit}), 'source-tarball-layout'),
+            ('traversal', tar_bytes([('file', f'bun-{self.commit}/../escape', b'x\n')],
+                                    mode='w:gz', pax_headers={'comment': self.commit}), 'source-tarball-layout'),
+        ):
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                lock['bun']['source']['sha256'] = self.cache.store(contents)
+                self.sources_path.write_bytes(json_data(lock))
+                with mock.patch.object(sources, 'ROOT', self.fixture_root):
+                    self.assert_source_error(code, sources.build, lock, self.runtime, self.runtime_path,
+                                             self.sources_path, self.cache, self.directory / 'out.tar.zst')
+
+    def test_a_tampered_cached_download_fails_before_anything_is_archived(self):
+        (self.cache.directory / self.lock['bun']['source']['sha256']).write_bytes(b'tampered')
+        self.assert_source_error('sha256-mismatch', self.build)
+
+
+class BunRefreshTests(BunFixture):
+    def refresh(self, previous=None):
+        with mock.patch.object(sources, 'ROOT', self.fixture_root):
+            return sources.refresh_bun(self.runtime, self.cache, previous)
+
+    def test_refresh_writes_the_lock_section_that_the_validator_accepts(self):
+        self.assertEqual(self.refresh(), self.lock['bun'])
+        self.assertEqual([values[-1] for values, _ in (call.args[:1] + (None,) for call in self.commands.call_args_list)
+                          if values[0] == 'curl'],
+                         [self.base + 'SHASUMS256.txt', self.base + 'SHASUMS256.txt.asc',
+                          f'{sources.BUN_REPOSITORY}/archive/{self.commit}.tar.gz'])
+
+    def test_a_null_pin_has_nothing_to_refresh(self):
+        self.runtime['bun'] = None
+        self.assertIsNone(self.refresh())
+        self.commands.assert_not_called()
+
+    def test_each_archive_digest_must_equal_the_one_in_the_checksum_list(self):
+        self.runtime['bun']['archives']['x86_64']['sha256'] = '0' * 64
+        error = self.assert_source_error('bun-archive-shasums', self.refresh)
+        self.assertEqual(error.details, {'abi': 'x86_64', 'asset': 'bun-linux-x64-android.zip'})
+        curls = [call.args[0][-1] for call in self.commands.call_args_list if call.args[0][0] == 'curl']
+        self.assertNotIn(f'{sources.BUN_REPOSITORY}/archive/{self.commit}.tar.gz', curls)
+
+    def test_size_and_binary_of_each_archive_must_match_the_pin(self):
+        for field, value, expected in (('size', 1, 'size'), ('binarySha256', '0' * 64, 'binary'),
+                                       ('binarySize', 1, 'binary')):
+            with self.subTest(field=field):
+                runtime = copy.deepcopy(self.runtime)
+                runtime['bun']['archives']['arm64-v8a'][field] = value
+                with mock.patch.object(sources, 'ROOT', self.fixture_root):
+                    error = self.assert_source_error('bun-archive-pin', sources.refresh_bun, runtime, self.cache)
+                self.assertEqual(error.details, {'abi': 'arm64-v8a', 'field': expected})
+
+    def test_the_tag_must_name_the_pinned_commit(self):
+        self.ls_remote = f'{"c" * 40}\trefs/tags/bun-v1.4.5\n'
+        error = self.assert_source_error('bun-tag-commit', self.refresh)
+        self.assertEqual(error.details, {'tag': 'bun-v1.4.5', 'expected': self.commit, 'actual': 'c' * 40})
+        self.ls_remote = ''
+        self.assert_source_error('bun-tag-missing', self.refresh)
+
+    def test_an_annotated_tag_is_read_through_to_its_commit(self):
+        self.ls_remote = f'{"d" * 40}\trefs/tags/bun-v1.4.5\n{self.commit}\trefs/tags/bun-v1.4.5^{{}}\n'
+        self.assertEqual(self.refresh(), self.lock['bun'])
+
+    def test_a_source_tarball_that_is_not_the_pinned_commit_is_refused(self):
+        url = self.lock['bun']['source']['url']
+        self.remote_contents[url] = self.tarball(self.commit, 'bun', header='c' * 40)
+        self.assert_source_error('source-tarball-commit', self.refresh)
+
+    def test_other_bytes_behind_a_source_url_that_the_lock_pinned_fail_instead_of_replacing_the_pin(self):
+        previous = copy.deepcopy(self.lock['bun'])
+        self.assertEqual(self.refresh(previous), self.lock['bun'])
+        previous['source']['sha256'] = '0' * 64
+        error = self.assert_source_error('bun-source-changed', self.refresh, previous)
+        self.assertEqual(error.details['pinned'], '0' * 64)
+        previous['source']['url'] = 'https://example.invalid/older.tar.gz'
+        self.assertEqual(self.refresh(previous), self.lock['bun'])
+
+    def test_the_webkit_source_is_pinned_by_the_refresh_once_the_constant_requires_it(self):
+        webkit = self.webkit_pin()
+        self.assertIsNone(self.refresh()['webkit'])
+        with mock.patch.object(sources, 'BUN_WEBKIT_SOURCE_OPTIONAL', False):
+            self.assertEqual(self.refresh()['webkit'], webkit)
+            self.remote_contents[webkit['url']] = self.tarball(self.webkit, 'WebKit', header='c' * 40)
+            self.assert_source_error('source-tarball-commit', self.refresh)
+
+    def test_store_file_keeps_a_large_file_under_its_digest_and_refuses_a_changed_object(self):
+        path = self.directory / 'large.bin'
+        path.write_bytes(b'large input')
+        digest = self.cache.store_file(path)
+        self.assertEqual(digest, sha256(b'large input'))
+        self.assertEqual(self.cache.store_file(path), digest)
+        (self.cache.directory / digest).write_bytes(b'changed')
+        self.assert_source_error('sha256-mismatch', self.cache.store_file, path)
+
+
 class NoticesTests(SourceFixture):
     def setUp(self):
         super().setUp()
@@ -2854,6 +3221,56 @@ class NoticesNodeInputTests(SourceFixture):
             npm_root=extracted / 'node-v1.2.3' / 'deps' / 'npm', npm_licenses=self.supplied,
             android_libraries=self.android_input(), require_node=True)
         self.assertEqual((same, same_index), (contents, index))
+
+    def pin_bun(self, version='1.4.5'):
+        self.runtime['bun'] = {'version': version}
+        self.lock['bun'] = {'version': version}
+        self.save_locks()
+
+    def bun_dir(self, version='1.4.5'):
+        root = self.directory / 'bun-out'
+        root.mkdir(exist_ok=True)
+        (root / 'bun.json').write_bytes(json_data({
+            'schema': 1, 'version': version, 'abis': {},
+            'source': {'kind': 'lock', 'repository': 'https://github.com/oven-sh/bun'},
+        }))
+        return root
+
+    def test_a_pinned_bun_is_required_by_a_release_build_and_optional_otherwise(self):
+        tarball = self.node_tarball(self.entries())
+        self.pin_bun()
+        error = self.assert_notices_error('runtime-license-input', self.generate, tarball, require_node=True)
+        self.assertEqual(error.details, {'field': 'bun'})
+        _, index = self.generate(tarball)
+        self.assertNotIn('bun', index['sections'])
+        _, index = self.generate(tarball, require_node=True, bun_dir=self.bun_dir())
+        self.assertEqual(index['sections']['bun'], {'status': 'bundled', 'inputStatus': 'provided', 'components': ['bun']})
+
+    def test_the_staged_bun_must_be_the_pinned_version(self):
+        tarball = self.node_tarball(self.entries())
+        self.pin_bun('1.4.6')
+        self.assert_notices_error('runtime-version-mismatch', self.generate, tarball, bun_dir=self.bun_dir())
+
+    def test_a_null_bun_pin_keeps_bun_optional_in_every_build(self):
+        tarball = self.node_tarball(self.entries())
+        _, index = self.generate(tarball, require_node=True)
+        self.assertNotIn('bun', index['sections'])
+        _, index = self.generate(tarball, require_node=True, bun_dir=self.bun_dir('9.9.9'))
+        self.assertEqual(index['sections']['bun']['status'], 'bundled')
+
+    def test_the_runtime_and_sources_locks_must_agree_on_the_bun_pin(self):
+        tarball = self.node_tarball(self.entries())
+        self.pin_bun()
+        self.lock['bun'] = None
+        self.save_locks()
+        self.assert_notices_error('runtime-source-mismatch', self.generate, tarball)
+        self.pin_bun()
+        self.runtime['bun'] = None
+        self.save_locks()
+        self.assert_notices_error('runtime-source-mismatch', self.generate, tarball)
+        del self.lock['bun']
+        self.save_locks()
+        self.assert_notices_error('sources-runtime-section', self.generate, tarball)
 
     def test_node_tarball_must_be_the_pinned_one_with_safe_members(self):
         tarball = self.node_tarball(self.entries())

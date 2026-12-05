@@ -1,4 +1,35 @@
 {
+    "bun": {
+        "archives": {
+            "arm64-v8a": {
+                "filename": "bun-linux-aarch64-android.zip",
+                "sha256": "587471d26c8cc685debc5655cd5bf6d95d052a3b4a4956bdc922f8c6f1779396",
+                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-aarch64-android.zip"
+            },
+            "x86_64": {
+                "filename": "bun-linux-x64-android.zip",
+                "sha256": "73e963d3e332ac261ef3fad48735bc1b0b7e719142e4484ff7fc0f377412c281",
+                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-android.zip"
+            }
+        },
+        "shasums": {
+            "filename": "SHASUMS256.txt",
+            "sha256": "d7bb41dfb7becdc2d3d33f0d518e5693c62fba9ac14749426c68fe6e76a2c19d",
+            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt"
+        },
+        "signature": {
+            "filename": "SHASUMS256.txt.asc",
+            "sha256": "2091113b267a5a7d5c9859820e91425d37418855f65886d25a785dea27774976",
+            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt.asc"
+        },
+        "source": {
+            "filename": "bun-a7733435cf40429e3b35c36072769df2052b80f1.tar.gz",
+            "sha256": "f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8",
+            "url": "https://github.com/oven-sh/bun/archive/a7733435cf40429e3b35c36072769df2052b80f1.tar.gz"
+        },
+        "version": "1.4.5",
+        "webkit": null
+    },
     "node": {
         "keyring": {
             "filename": "node-release-keys.kbx",
@@ -48,7 +79,7 @@
         "source": "node",
         "version": "11.20.0"
     },
-    "runtimeLockSha256": "f236557f82eb88363cf09d9e5b0ad1c42a057539cafd902efd16eb72abd7f637",
+    "runtimeLockSha256": "b12448f588b3decc99e005c6f95471e02f27b3e47c93f046d4749545b3351747",
     "schema": 1,
     "termux": {
         "buildSystems": [

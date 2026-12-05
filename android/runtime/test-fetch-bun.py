@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location('fetch_bun', ROOT / 'fetch-bun.py')
 fetch_bun = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fetch_bun)
+SOURCES_SPEC = importlib.util.spec_from_file_location('runtime_sources', ROOT / 'sources.py')
+sources = importlib.util.module_from_spec(SOURCES_SPEC)
+SOURCES_SPEC.loader.exec_module(sources)
 
 
 def build_synthetic_android_elf(
@@ -95,6 +98,18 @@ def build_synthetic_android_elf(
 
 
 class FetchBunTests(unittest.TestCase):
+    def test_release_archive_names_agree_with_the_ones_the_lock_validator_requires(self):
+        self.assertEqual(set(fetch_bun.ABIS), set(sources.BUN_ARCHIVES))
+        for abi, spec in sources.BUN_ARCHIVES.items():
+            self.assertEqual({'asset': fetch_bun.ABIS[abi]['asset'], 'member': fetch_bun.ABIS[abi]['member']}, spec)
+        self.assertEqual(fetch_bun.MAX_BINARY_BYTES, sources.BUN_MAX_BINARY_BYTES)
+
+    def test_committed_locks_pin_a_bun_that_the_validator_accepts(self):
+        runtime = sources.load_json(ROOT.parent / 'runtime.lock')
+        lock = sources.load_json(ROOT / 'sources.lock')
+        sources.validate_sources(lock, runtime, sources.digest(ROOT.parent / 'runtime.lock'))
+        self.assertEqual(runtime['bun']['version'], fetch_bun.DEFAULT_VERSION)
+
     def test_audit_accepts_valid_16kb_aligned_android_arm64_and_x64_elfs(self):
         with tempfile.TemporaryDirectory() as tmp:
             arm64 = Path(tmp) / 'bun-arm64'

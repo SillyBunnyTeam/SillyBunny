@@ -279,7 +279,36 @@
             }
         }
     },
-    "bun": null,
+    "bun": {
+        "version": "1.4.5",
+        "source": {
+            "repository": "https://github.com/oven-sh/bun",
+            "tag": "bun-v1.4.5",
+            "commit": "a7733435cf40429e3b35c36072769df2052b80f1",
+            "webkit": {
+                "repository": "https://github.com/oven-sh/WebKit",
+                "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5"
+            }
+        },
+        "archives": {
+            "arm64-v8a": {
+                "asset": "bun-linux-aarch64-android.zip",
+                "member": "bun-linux-aarch64-android/bun",
+                "sha256": "587471d26c8cc685debc5655cd5bf6d95d052a3b4a4956bdc922f8c6f1779396",
+                "size": 48952305,
+                "binarySha256": "1a0f8ebfc8c348bc3b9b00b515fd2247f9974dcf21b4337fbcd214fef595864e",
+                "binarySize": 112897128
+            },
+            "x86_64": {
+                "asset": "bun-linux-x64-android.zip",
+                "member": "bun-linux-x64-android/bun",
+                "sha256": "73e963d3e332ac261ef3fad48735bc1b0b7e719142e4484ff7fc0f377412c281",
+                "size": 51286933,
+                "binarySha256": "d00d4879b4547ba5dc9d105d3b11d21759d26c73d65c50978ef709f5c6ec0feb",
+                "binarySize": 118401376
+            }
+        }
+    },
     "npm": {
         "version": "11.20.0",
         "source": "node"
