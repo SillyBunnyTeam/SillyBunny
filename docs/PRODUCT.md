@@ -1,10 +1,43 @@
 # SILLYBUNNY PRODUCT
 
+## What SillyBunny Is
+
+TODO(copy)
+<!-- facts: readme-facts.md § A, § C; contributor-docs-facts.md § 7 (relation to SillyTavern; who SillyBunny is for) -->
+
 ## Vision
 
 SillyBunny is a distraction-free environment built for roleplay and conversational AI interaction, based on a primary principle: **simple by default, powerful when needed.**
 
 The main content surrounding a character card and its interactions is the primary focus. Distractions are kept to a minimum so the user can focus purely on what's important - their roleplay and/or story. Powerful configuration and customisation are readily available to the end user; they simply stay out of the way in easy-to-navigate menus until the user specifically requests them.
+
+TODO(copy)
+<!-- facts: contributor-docs-facts.md § 8 (Maintainer direction, Q23): the distraction-free environment is a priority, and the UI and UX serve it through the strictly defined layered shell; decision-log.md Q23 -->
+
+---
+
+## Project Goals
+
+TODO(copy)
+<!-- facts: contributor-docs-facts.md § 7 (Project goals, three copies; PRODUCT is the single home, decision-log.md Q6; PRODUCT has nothing on agents, performance or model size, § 8 "Not in PRODUCT at all"); merge the two blocks below -->
+
+<!-- MOVED FROM README.md (We've developed SillyBunny with a few primary goals in mind…) -->
+We've developed SillyBunny with a few primary goals in mind:
+
+1. **Simple by default; powerful when needed.** SillyBunny is designed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. We implement sane defaults following curated human interface guidelines (HIG) to keep your focus on the main chat window. Extra complexity and configuration are hidden from the default view. Our graphical shell best embodies this philosophy by staying out of your way until you need to access something.
+2. **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose than upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed at that use case. We facilitate this with pre-bundled tutorials, presets, extensions, and character cards designed to get you started with LLM creative writing in fun ways.
+3. **Modernised features.** We aim to constantly implement new and interesting features that can take advantage of modern models and their strong, agentic capabilities. This includes full support for in-chat pre, sidecar, and post agents that complement the main generation via smaller tasks. We also implement extra chat modes for interacting with your character card. This is accompanied by prompt bug fixes and new model support.
+4. **Better performance.** SillyBunny uses Bun as its runtime, which generally offers better performance and faster startup times and is more optimised and power-efficient for modern devices than Node.js. Node.js is still supported for redundancy and compatibility.
+5. **Upstream compatibility.** We try to remain as backward-compatible with upstream SillyTavern as possible, utilising its solid backend work. This facilitates easy transitions and migrations from upstream. In addition, we aim to make all our new features compatible with models of all sizes, not just frontier, state-of-the-art models.
+
+<!-- MOVED FROM CONTRIBUTING.md (The following goals summarise…) -->
+The following goals summarise `PRODUCT.md` and `README.md`; `PRODUCT.md` is authoritative for SillyBunny's direction. `DESIGN.md` details the graphical user interface's direction.
+
+1) **Simple by default; powerful when needed.** Directly inspired by KDE Plasma's main driving philosophy and GNOME's Libadwaita HIG visuals, SillyBunny is aimed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. Sane defaults are implemented while all the extra complexity is hidden behind the shell. Our graphical shell best embodies this philosophy.
+2) **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose compared to upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed for that use case. We facilitate this with pre-bundled tutorials/add-ons/presets designed to get you started with LLM creative writing in fun ways.
+3) **Modernised features.** We aim to implement new features that can greatly take advantage of modern models and their strong, agentic capabilities while leveraging upstream SillyTavern's ecosystem. If it's an idea that helps people interact with models in creative and interesting ways, it can be considered.
+4) **Better performance & UX.** SillyBunny uses a Bun runtime to increase general performance and startup times, while optimising for lower power devices like smartphones. Node.js is supported as a compatibility fallback. The user experience is heavily centred on maintaining focus on the main chat window while tucking away settings until they're actually required. Mobile development gets equal attention to desktop development, so the program remains easy to use regardless of your platform of choice.
+5) **Compatibility**. We remain as closely backwards compatible with upstream SillyTavern as possible. This facilitates easy synchronising with upstream. We aim to not remove any pre-existing features, unless replacing with a direct alternative. The backend is already very solid, so primary work is done in the frontend space. In addition, we aim to make all our new features compatible with models of all sizes, not just the frontier, SOTA ones.
 
 ---
 
@@ -45,7 +78,7 @@ Non-destructive and reversible. SillyTavern-compatible config, extensions, prese
 
 ---
 
-## Navigation layout
+## The Layered Shell
 **Layer 1:** The main chat window, where configuration is hidden from the user. The main content takes up the majority of the screen. A bottom bar exists for quick and easy access to interface with the main window, no matter the selected mode.
 
 **Layer 2:** Top bar, always visible. Navigation buttons, accessible through buttons located in a top bar element. They are in order:
@@ -67,6 +100,15 @@ Right:
 **Layer 3:** A full-screen settings panel that corresponds to the chosen top bar button. The view is consistent across all buttons, with a settings-specific search, header and title descriptions, and a sidebar of organised sub-tabs for each category. On mobile, the sidebar becomes a list that opens each sub-tab as its own page with a Back button.
 
 **Layer 4:** Main settings content that takes up most of the settings panel. The focus shifts here when a specific sub-tab is selected from the settings panel.
+
+<!-- facts: contributor-docs-facts.md § 8 (Top bar), audit of this section: not described here are the extension slot, the overflow menu, slots 5–6 and that quick-access slots are desktop-only; the title line says it defaults to the character name, but the idle label is "SillyBunny" (sillybunny-tabs.js:1176) -->
+
+---
+
+## Program Structure
+
+TODO(copy)
+<!-- facts: contributor-docs-facts.md § 8 (Structure facts for the new section: runtime and launchers; public/, src/, scripts/, default/, tests/; SillyBunny-only modules and divergence from upstream (touch ledger); the 21 bundled extensions; in-chat agents; Lexicon; modes Roleplay and Conversation; the Android app, merged in #918); readme-facts.md § B (Launchers, Runtime floors) -->
 
 ---
 
@@ -138,3 +180,8 @@ Accessibility is a baseline expectation, not an afterthought. Any contribution t
 - Using any backend other than Bun or Node.js. The program must support SillyTavern's extensive extension ecosystem.
 - Reducing user customisation; the shell ships with defaults but customisation is a first-class feature.
 - Reducing option count in the name of simplicity. Simplicity is achieved through organisation and disclosure, not removal, unless a direct alternative is provided.
+
+## Direction
+
+TODO(copy)
+<!-- facts: decision-log.md Q23; contributor-docs-facts.md § 7 (how the principles steer future work) -->
