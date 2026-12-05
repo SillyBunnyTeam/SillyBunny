@@ -125,8 +125,7 @@ def layers(runtime, lock, cache, store, systems):
     if lock.get('bun') is not None:
         bun = lock['bun']
         for pin in [*bun['archives'].values(), *(bun[key] for key in ('shasums', 'signature', 'source', 'webkit'))]:
-            if pin is not None:
-                names.setdefault(pin['sha256'], []).append('bun/' + pin['filename'])
+            names.setdefault(pin['sha256'], []).append('bun/' + pin['filename'])
     for pin in sources.download_pins(lock):
         for title in names.get(pin['sha256'], ['objects/' + pin['sha256']]):
             candidates.append((pin['sha256'], 1, title, BLOB, store.directory / pin['sha256']))
