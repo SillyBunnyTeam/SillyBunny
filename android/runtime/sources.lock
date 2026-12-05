@@ -28,7 +28,28 @@
             "url": "https://github.com/oven-sh/bun/archive/a7733435cf40429e3b35c36072769df2052b80f1.tar.gz"
         },
         "version": "1.4.5",
-        "webkit": null
+        "webkit": {
+            "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+            "filename": "WebKit-d6375c72affe0f70222cdcb45012b10f0bf3a9d5-subset.tar.gz",
+            "paths": [
+                "CMakeLists.txt",
+                "CMakePresets.json",
+                "Configurations",
+                "Source",
+                "Tools",
+                "WebKitLibraries",
+                "icu",
+                "scripts"
+            ],
+            "repository": "https://github.com/oven-sh/WebKit",
+            "sha256": "d23591d7256aa914465b9448cad1753c074f4f403c47a5d9dc2ac885369c1543",
+            "size": 375996708,
+            "tree": {
+                "fileCount": 76785,
+                "sha256": "28c6769a0e02ef64478cf946b239af48fd2d94e93645de6c2fa7cf9703407708",
+                "totalBytes": 1340431925
+            }
+        }
     },
     "node": {
         "keyring": {

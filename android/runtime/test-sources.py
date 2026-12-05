@@ -169,7 +169,7 @@ class ScratchTestCase(unittest.TestCase):
         self.commands = commands.start()
         self.addCleanup(commands.stop)
         processes = mock.patch.object(sources.subprocess, 'Popen', side_effect=no_external_processes)
-        processes.start()
+        self.processes = processes.start()
         self.addCleanup(processes.stop)
 
     def assert_source_error(self, code, callback, *arguments, **kwargs):
@@ -271,12 +271,11 @@ class SourceFixture(ScratchTestCase):
             sha256(self.runtime_path.read_bytes()),
         )
 
-    def build(self, name='sources.tar.zst', require_node=False, require_bun_source=False):
+    def build(self, name='sources.tar.zst', require_node=False):
         destination = self.directory / name
         with mock.patch.object(sources, 'ROOT', self.fixture_root):
             result = sources.build(self.lock, self.runtime, self.runtime_path, self.sources_path,
-                                   self.cache, destination, require_node=require_node,
-                                   require_bun_source=require_bun_source)
+                                   self.cache, destination, require_node=require_node)
         return destination, result
 
 
@@ -2502,12 +2501,83 @@ def zip_bytes(entries):
         return stream.getvalue()
 
 
+WEBKIT_FILES = {
+    'CMakeLists.txt': (0o644, b'cmake_minimum_required(VERSION 3.20)\n'),
+    'CMakePresets.json': (0o644, b'{"version": 6}\n'),
+    'Configurations/Base.xcconfig': (0o644, b'MARKETING_VERSION = 1\n'),
+    'Source/JavaScriptCore/a.cpp': (0o644, b'int a;\n'),
+    'Source/JavaScriptCore/run.sh': (0o755, b'#!/bin/sh\nexit 0\n'),
+    'Source/WTF/café.txt': (0o644, b'non-ASCII name\n'),
+    'Source/' + 'd' * 60 + '/' + 'e' * 60 + '/long.txt': (0o644, b'name beyond the ustar limit\n'),
+    'Source/skipped.txt': (0o644, b'export-ignore in the fixture repository\n'),
+    'Tools/Scripts/tool.py': (0o755, b'print(1)\n'),
+    'Tools/Scripts/win.bat': (0o644, b'@echo off\n'),
+    'WebKitLibraries/libs.txt': (0o644, b'libraries\n'),
+    'icu/data.txt': (0o644, b'icu\n'),
+    'scripts/build.sh': (0o755, b'#!/bin/sh\n'),
+}
+WEBKIT_SYMLINKS = {'Source/JavaScriptCore/alias': 'a.cpp'}
+WEBKIT_OUTSIDE = {
+    '.gitattributes': b'Source/skipped.txt export-ignore\n*.bat text eol=crlf\n',
+    'LayoutTests/fast/test.html': b'<html></html>\n',
+    'Websites/index.html': b'<html></html>\n',
+}
+WEBKIT_PATHS = ['CMakeLists.txt', 'CMakePresets.json', 'Configurations', 'Source', 'Tools', 'WebKitLibraries', 'icu',
+                'scripts']
+GIT_IDENTITY = ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
+
+
+def run_git(repository, *arguments, **environment):
+    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    env.update({'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', **environment})
+    return REAL_RUN(['git', *GIT_IDENTITY, '-C', str(repository), *arguments], check=True, env=env,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout.strip()
+
+
+def expected_webkit_files():
+    """The rows that the fixture tree must produce, written out from the fixture data and not from sources.py."""
+    rows = [(path, mode, contents) for path, (mode, contents) in WEBKIT_FILES.items()]
+    rows += [(path, 0o777, target.encode()) for path, target in WEBKIT_SYMLINKS.items()]
+    return [{'path': path, 'mode': mode, 'gitBlob': git_blob(contents), 'sha256': sha256(contents),
+             'size': len(contents)} for path, mode, contents in rows]
+
+
+def build_webkit_origin(directory, extra=None):
+    """A small repository with the layout of WebKit: the selected paths, files outside them, a symlink and a
+    .gitattributes that export-ignores one selected file. Returns the repository path and its commit."""
+    repository = Path(directory)
+    repository.mkdir(parents=True)
+    run_git(repository, 'init', '-q', '-b', 'main')
+    run_git(repository, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
+    for path, contents in {**{path: item[1] for path, item in WEBKIT_FILES.items()}, **WEBKIT_OUTSIDE}.items():
+        target = repository / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(contents)
+        target.chmod(WEBKIT_FILES[path][0] if path in WEBKIT_FILES else 0o644)
+    for path, link in WEBKIT_SYMLINKS.items():
+        (repository / path).symlink_to(link)
+    for path, contents in (extra or {}).items():
+        (repository / path).parent.mkdir(parents=True, exist_ok=True)
+        (repository / path).write_bytes(contents)
+    run_git(repository, 'add', '-A')
+    run_git(repository, 'commit', '-q', '-m', 'fixture', GIT_AUTHOR_DATE='2026-01-02T03:04:05Z',
+            GIT_COMMITTER_DATE='2026-01-02T03:04:05Z')
+    return repository, run_git(repository, 'rev-parse', 'HEAD')
+
+
 class BunFixture(SourceFixture):
-    """A Bun pin in both locks, with every download of it in the cache and behind a fake origin."""
+    """A Bun pin in both locks, with every download of it in the cache and behind a fake origin. The WebKit source
+    comes from a small git repository that git reaches in place of the real https remote."""
 
     def setUp(self):
         super().setUp()
-        self.commit, self.webkit = 'a' * 40, 'b' * 40
+        # subprocess.run starts its child through Popen, so the fixture repository needs git allowed there too.
+        self.processes.side_effect = self.process
+        self.commands.side_effect = self.command
+        self.commit = 'a' * 40
+        self.webkit_origin, self.webkit = build_webkit_origin(self.directory / 'webkit-origin')
+        self.git_calls = []
+        self.curl = None
         self.base = f'{sources.BUN_REPOSITORY}/releases/download/bun-v1.4.5/'
         self.binaries = {abi: f'fixture {abi} bun binary\n'.encode('ascii') for abi in sources.BUN_ARCHIVES}
         self.zips = {abi: zip_bytes([(spec['member'].split('/')[0] + '/', b''), (spec['member'], self.binaries[abi])])
@@ -2533,11 +2603,31 @@ class BunFixture(SourceFixture):
             'signature': self.pin(self.base + 'SHASUMS256.txt.asc', 'SHASUMS256.txt.asc', self.signature),
             'source': self.pin(f'{sources.BUN_REPOSITORY}/archive/{self.commit}.tar.gz', f'bun-{self.commit}.tar.gz',
                                self.source),
-            'webkit': None,
+            'webkit': self.webkit_pin(),
         }
         self.save_locks()
         self.ls_remote = f'{self.commit}\trefs/tags/bun-v1.4.5\n'
-        self.commands.side_effect = self.command
+        self.git_calls.clear()
+        self.commands.reset_mock()
+
+    def webkit_pin(self, commit=None, repository=None):
+        """The pin that a refresh writes for the fixture repository, with the archive stored in the cache."""
+        commit = commit or self.webkit
+        path = self.directory / 'webkit-pin.tar.gz'
+        tree = sources.write_webkit_archive(repository or self.webkit_origin, commit, WEBKIT_PATHS, path)
+        pin = {'repository': sources.BUN_WEBKIT_REPOSITORY, 'commit': commit, 'paths': list(WEBKIT_PATHS), 'tree': tree,
+               'filename': f'WebKit-{commit}-subset.tar.gz', 'sha256': self.cache.store_file(path),
+               'size': path.stat().st_size}
+        path.unlink()
+        return pin
+
+    def evict_webkit(self):
+        (self.cache.directory / self.lock['bun']['webkit']['sha256']).unlink()
+
+    def process(self, arguments, **kwargs):
+        if Path(str(arguments[0])).name == 'git':
+            return REAL_POPEN(arguments, **kwargs)
+        return no_external_processes(arguments, **kwargs)
 
     def tarball(self, commit, name, header=None):
         return tar_bytes([
@@ -2558,19 +2648,27 @@ class BunFixture(SourceFixture):
     def command(self, arguments, **kwargs):
         values = [str(item) for item in arguments]
         if values[0] == 'curl':
+            if self.curl is not None:
+                return self.curl(arguments, **kwargs)
             self.assertIn(values[-1], self.remote_contents)
             Path(values[values.index('--output') + 1]).write_bytes(self.remote_contents[values[-1]])
             return subprocess.CompletedProcess(values, 0, stdout=b'', stderr=b'')
-        if values[0] == 'git':
+        if values[0] == 'git' and 'ls-remote' in values:
             self.assertEqual(values[values.index('ls-remote') + 1:],
                              [sources.BUN_REPOSITORY + '.git', 'refs/tags/bun-v1.4.5', 'refs/tags/bun-v1.4.5^{}'])
             return subprocess.CompletedProcess(values, 0, stdout=self.ls_remote, stderr='')
+        if values[0] == 'git':
+            # The fixture repository stands in for the https remote, and only for it.
+            remote = sources.BUN_WEBKIT_REPOSITORY + '.git'
+            if remote in values:
+                values = [values[0], '-c', 'protocol.file.allow=always',
+                          *[f'file://{self.webkit_origin}' if item == remote else item for item in values[1:]]]
+            self.git_calls.append(values)
+            return REAL_RUN(values, **kwargs)
         return no_external_commands(arguments, **kwargs)
 
-    def webkit_pin(self):
-        contents = self.tarball(self.webkit, 'WebKit')
-        return self.pin(f'{sources.BUN_WEBKIT_REPOSITORY}/archive/{self.webkit}.tar.gz', f'WebKit-{self.webkit}.tar.gz',
-                        contents)
+    def git_commands(self, name):
+        return [values for values in self.git_calls if name in values]
 
     def assemble(self, **kwargs):
         """The members and manifest that build() hands to the archive writer. Writing needs zstd, which the checks
@@ -2676,9 +2774,6 @@ class BunPinTests(BunFixture):
             'source by tag name': (lambda lock: lock['bun']['source'].update(
                 url=f'{sources.BUN_REPOSITORY}/archive/refs/tags/bun-v1.4.5.tar.gz'), 'bun-official-origin'),
             'invalid digest': (lambda lock: lock['bun']['source'].update(sha256='x'), 'invalid-pin'),
-            'webkit source from another repository': (lambda lock: lock['bun'].update(webkit={
-                'url': f'https://example.invalid/archive/{self.webkit}.tar.gz', 'sha256': 'd' * 64,
-                'filename': f'WebKit-{self.webkit}.tar.gz'}), 'bun-official-origin'),
         }
         for label, (change, code) in cases.items():
             with self.subTest(change=label):
@@ -2686,58 +2781,150 @@ class BunPinTests(BunFixture):
                 change(lock)
                 self.assert_source_error(code, self.validate, lock)
 
-    def test_the_webkit_source_may_be_absent_only_while_the_constant_allows_it(self):
+    def test_a_bun_pin_without_a_webkit_source_pin_is_never_valid(self):
         self.assertIsNone(self.validate())
-        with mock.patch.object(sources, 'BUN_WEBKIT_SOURCE_OPTIONAL', False):
-            self.assert_source_error('bun-webkit-source-missing', self.validate)
-            self.lock['bun']['webkit'] = self.webkit_pin()
-            self.assertIsNone(self.validate())
-        self.assertIsNone(self.validate())
+        self.lock['bun']['webkit'] = None
+        self.assert_source_error('bun-webkit-source-missing', self.validate)
+        self.assertFalse(hasattr(sources, 'BUN_WEBKIT_SOURCE_OPTIONAL'))
 
-    def test_download_pins_list_every_bun_download_once_the_webkit_source_is_pinned(self):
+    def test_every_malformed_webkit_source_pin_field_is_rejected(self):
+        tree = lambda lock: lock['bun']['webkit']['tree']
+        cases = {
+            'not an object': (lambda lock: lock['bun'].update(webkit='WebKit'), 'fields'),
+            'extra field': (lambda lock: lock['bun']['webkit'].update(url='https://example.invalid/w.tar.gz'), 'fields'),
+            'missing field': (lambda lock: lock['bun']['webkit'].pop('size'), 'fields'),
+            'archive pin shape of the other downloads': (lambda lock: lock['bun'].update(webkit={
+                'url': f'{sources.BUN_WEBKIT_REPOSITORY}/archive/{self.webkit}.tar.gz', 'sha256': 'd' * 64,
+                'filename': f'WebKit-{self.webkit}.tar.gz'}), 'fields'),
+            'other repository': (lambda lock: lock['bun']['webkit'].update(repository='https://example.invalid/WebKit'),
+                                 'repository'),
+            'other commit': (lambda lock: lock['bun']['webkit'].update(commit='c' * 40), 'commit'),
+            'path set with an extra path': (lambda lock: lock['bun']['webkit']['paths'].append('zzz'), 'paths'),
+            'path set without a path': (lambda lock: lock['bun']['webkit']['paths'].remove('icu'), 'paths'),
+            'path set out of order': (lambda lock: lock['bun']['webkit']['paths'].reverse(), 'paths'),
+            'path set as text': (lambda lock: lock['bun']['webkit'].update(paths='Source'), 'paths'),
+            'other filename': (lambda lock: lock['bun']['webkit'].update(filename='WebKit.tar.gz'), 'filename'),
+            'filename of the whole tree': (lambda lock: lock['bun']['webkit'].update(
+                filename=f'WebKit-{self.webkit}.tar.gz'), 'filename'),
+            'short digest': (lambda lock: lock['bun']['webkit'].update(sha256='a' * 63), 'sha256'),
+            'uppercase digest': (lambda lock: lock['bun']['webkit'].update(sha256='A' * 64), 'sha256'),
+            'digest that is not text': (lambda lock: lock['bun']['webkit'].update(sha256=None), 'sha256'),
+            'zero size': (lambda lock: lock['bun']['webkit'].update(size=0), 'size'),
+            'negative size': (lambda lock: lock['bun']['webkit'].update(size=-1), 'size'),
+            'size as text': (lambda lock: lock['bun']['webkit'].update(size='10'), 'size'),
+            'size as boolean': (lambda lock: lock['bun']['webkit'].update(size=True), 'size'),
+            'tree not an object': (lambda lock: lock['bun']['webkit'].update(tree=None), 'tree'),
+            'tree with an extra field': (lambda lock: tree(lock).update(extra=1), 'tree'),
+            'tree without a field': (lambda lock: tree(lock).pop('fileCount'), 'tree'),
+            'tree digest of the wrong length': (lambda lock: tree(lock).update(sha256='a' * 63), 'tree'),
+            'tree digest in uppercase': (lambda lock: tree(lock).update(sha256='A' * 64), 'tree'),
+            'no files': (lambda lock: tree(lock).update(fileCount=0), 'tree'),
+            'file count as text': (lambda lock: tree(lock).update(fileCount='3'), 'tree'),
+            'negative bytes': (lambda lock: tree(lock).update(totalBytes=-1), 'tree'),
+            'bytes as boolean': (lambda lock: tree(lock).update(totalBytes=True), 'tree'),
+        }
+        for label, (change, field) in cases.items():
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                change(lock)
+                error = self.assert_source_error('bun-webkit-source-pin', self.validate, lock)
+                self.assertEqual(error.details, {'field': field})
+
+    def test_the_path_set_of_the_pin_is_the_reviewed_set(self):
+        self.assertEqual(sources.BUN_WEBKIT_PATHS, WEBKIT_PATHS)
+        self.assertEqual(self.lock['bun']['webkit']['paths'], WEBKIT_PATHS)
+
+    def test_download_pins_list_every_bun_download_with_the_webkit_source_last(self):
         bun = self.lock['bun']
         node_only = sources.download_pins({**self.lock, 'bun': None})
         self.assertEqual(sources.download_pins(self.lock),
                          [*node_only, bun['archives']['arm64-v8a'], bun['archives']['x86_64'],
-                          bun['shasums'], bun['signature'], bun['source']])
-        bun['webkit'] = self.webkit_pin()
-        self.assertEqual(sources.download_pins(self.lock)[-1], bun['webkit'])
+                          bun['shasums'], bun['signature'], bun['source'], bun['webkit']])
 
 
 class BunBuildTests(BunFixture):
-    def test_the_archive_holds_the_source_and_the_checksum_evidence_but_not_the_binaries(self):
+    def test_the_archive_holds_the_sources_and_the_checksum_evidence_but_not_the_binaries(self):
         captured = self.assemble()
         records = {name: entry[0] for name, entry in captured['members'].files.items()}
         bun = self.lock['bun']
         self.assertEqual({name for name in records if name.startswith('bun/')}, {
-            'bun/SHASUMS256.txt', 'bun/SHASUMS256.txt.asc', f'bun/bun-{self.commit}.tar.gz'})
+            'bun/SHASUMS256.txt', 'bun/SHASUMS256.txt.asc', f'bun/bun-{self.commit}.tar.gz',
+            f'bun/WebKit-{self.webkit}-subset.tar.gz'})
         self.assertEqual(records[f'bun/bun-{self.commit}.tar.gz']['sha256'], bun['source']['sha256'])
         self.assertEqual(records[f'bun/bun-{self.commit}.tar.gz']['origin'], {'url': bun['source']['url'], 'commit': self.commit})
         self.assertEqual(records['bun/SHASUMS256.txt.asc']['origin'], {'url': bun['signature']['url'], 'commit': None})
+        webkit = self.lock['bun']['webkit']
         self.assertEqual(captured['manifest']['bun'], {
             'status': 'bundled', 'version': '1.4.5', 'tag': 'bun-v1.4.5', 'commit': self.commit,
-            'webkit': {'commit': self.webkit, 'source': 'not-included'},
+            'webkit': {'commit': self.webkit, 'source': 'included', 'member': f'bun/{webkit["filename"]}',
+                       'paths': WEBKIT_PATHS, 'tree': webkit['tree']},
         })
 
-    def test_a_pinned_webkit_source_joins_the_archive_and_the_manifest_says_so(self):
-        self.lock['bun']['webkit'] = self.webkit_pin()
-        self.save_locks()
-        captured = self.assemble(require_bun_source=True)
-        self.assertIn(f'bun/WebKit-{self.webkit}.tar.gz', captured['members'].files)
-        self.assertEqual(captured['manifest']['bun']['webkit'], {'commit': self.webkit, 'source': 'included'})
+    def test_the_webkit_source_joins_the_archive_as_a_member_under_bun(self):
+        webkit = self.lock['bun']['webkit']
+        record = self.assemble()['members'].files[f'bun/WebKit-{self.webkit}-subset.tar.gz'][0]
+        self.assertEqual((record['sha256'], record['size'], record['mode'], record['type']),
+                         (webkit['sha256'], webkit['size'], 0o644, 'file'))
+        self.assertEqual(record['origin'], {'url': sources.BUN_WEBKIT_REPOSITORY, 'commit': self.webkit})
 
-    def test_a_required_build_fails_closed_before_any_download_while_the_webkit_source_is_missing(self):
-        error = self.assert_source_error('bun-webkit-source-required', self.build, require_bun_source=True)
-        self.assertEqual(error.details, {'commit': self.webkit})
-        self.commands.assert_not_called()
-        self.assemble()
+    def test_the_archive_members_are_streamed_from_the_cache_and_not_read_into_memory(self):
+        members = self.assemble()['members']
+        path = members.files[f'bun/WebKit-{self.webkit}-subset.tar.gz'][1]
+        self.assertEqual(path, self.cache.directory / self.lock['bun']['webkit']['sha256'])
+        self.assertIsNone(members.files[f'bun/WebKit-{self.webkit}-subset.tar.gz'][2])
 
-    def test_a_null_bun_pin_has_nothing_to_require(self):
+    def test_a_cached_webkit_source_that_does_not_hold_the_pinned_tree_fails_the_build(self):
+        for label, change, code in (
+            ('tree edited in the lock', lambda webkit: webkit['tree'].update(sha256='0' * 64), 'webkit-tree-mismatch'),
+            ('file count edited', lambda webkit: webkit['tree'].update(fileCount=webkit['tree']['fileCount'] + 1),
+             'webkit-tree-mismatch'),
+            ('size edited', lambda webkit: webkit.update(size=webkit['size'] + 1), 'webkit-archive-size'),
+        ):
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                change(lock['bun']['webkit'])
+                self.sources_path.write_bytes(json_data(lock))
+                with mock.patch.object(sources, 'ROOT', self.fixture_root):
+                    self.assert_source_error(code, sources.build, lock, self.runtime, self.runtime_path,
+                                             self.sources_path, self.cache, self.directory / 'out.tar.zst')
+
+    def test_a_cached_webkit_archive_with_other_files_fails_even_when_its_digest_is_pinned(self):
+        files = [('file', f'WebKit-{self.webkit}/Source/a.txt', b'one\n')]
+        contents = gzip.compress(tar_bytes(files), mtime=0)
+        lock = copy.deepcopy(self.lock)
+        lock['bun']['webkit'].update(sha256=self.cache.store(contents), size=len(contents))
+        self.sources_path.write_bytes(json_data(lock))
+        with mock.patch.object(sources, 'ROOT', self.fixture_root):
+            self.assert_source_error('webkit-tree-mismatch', sources.build, lock, self.runtime, self.runtime_path,
+                                     self.sources_path, self.cache, self.directory / 'out.tar.zst')
+
+    def test_a_null_bun_pin_has_no_webkit_source_and_no_bun_members(self):
         self.runtime['bun'] = self.lock['bun'] = None
         self.save_locks()
-        captured = self.assemble(require_bun_source=True)
+        captured = self.assemble()
         self.assertEqual(captured['manifest']['bun'], {'status': 'not-bundled-yet'})
         self.assertFalse([name for name in captured['members'].files if name.startswith('bun/')])
+
+    def test_the_command_line_flag_passes_with_the_pin_and_the_rule_holds_without_the_flag(self):
+        def run(*flags):
+            arguments = ['sources.py', '--runtime-lock', str(self.runtime_path), '--sources-lock', str(self.sources_path),
+                         '--cache', str(self.directory), '--output', str(self.directory / 'cli.tar.zst'), '--offline',
+                         *flags]
+            with mock.patch.object(sys, 'argv', arguments), mock.patch.object(sources, 'ROOT', self.fixture_root), \
+                    mock.patch.object(sources.Members, 'write', autospec=True, return_value={}), \
+                    mock.patch('sys.stdout', new_callable=io.StringIO):
+                sources.main()
+
+        run('--require-bun-source')
+        run()
+        self.lock['bun']['webkit'] = None
+        self.save_locks()
+        for flags in (('--require-bun-source',), ()):
+            with self.subTest(flags=flags):
+                self.assert_source_error('bun-webkit-source-missing', run, *flags)
+        self.runtime['bun'] = self.lock['bun'] = None
+        self.save_locks()
+        run('--require-bun-source')
 
     def test_archives_that_the_checksum_list_does_not_vouch_for_fail_the_build(self):
         listed = sha256(self.zips['arm64-v8a'])
@@ -2783,6 +2970,10 @@ class BunBuildTests(BunFixture):
 
 
 class BunRefreshTests(BunFixture):
+    def setUp(self):
+        super().setUp()
+        self.cache.offline = False
+
     def refresh(self, previous=None):
         with mock.patch.object(sources, 'ROOT', self.fixture_root):
             return sources.refresh_bun(self.runtime, self.cache, previous)
@@ -2841,13 +3032,48 @@ class BunRefreshTests(BunFixture):
         previous['source']['url'] = 'https://example.invalid/older.tar.gz'
         self.assertEqual(self.refresh(previous), self.lock['bun'])
 
-    def test_the_webkit_source_is_pinned_by_the_refresh_once_the_constant_requires_it(self):
-        webkit = self.webkit_pin()
-        self.assertIsNone(self.refresh()['webkit'])
-        with mock.patch.object(sources, 'BUN_WEBKIT_SOURCE_OPTIONAL', False):
-            self.assertEqual(self.refresh()['webkit'], webkit)
-            self.remote_contents[webkit['url']] = self.tarball(self.webkit, 'WebKit', header='c' * 40)
-            self.assert_source_error('source-tarball-commit', self.refresh)
+    def test_the_refresh_fetches_the_webkit_commit_with_git_and_writes_a_pin_that_reproduces_the_fixture_pin(self):
+        self.evict_webkit()
+        pin = self.refresh()['webkit']
+        self.assertEqual(pin, self.lock['bun']['webkit'])
+        fetch = self.git_commands('fetch')[0]
+        self.assertEqual(fetch[fetch.index('fetch') + 1:],
+                         ['--depth', '1', '--no-tags', '--no-write-fetch-head', f'file://{self.webkit_origin}',
+                          f'{self.webkit}:refs/webkit/{self.webkit}'])
+        self.assertTrue((self.cache.directory / pin['sha256']).is_file())
+
+    def test_a_pinned_webkit_archive_that_the_cache_holds_is_reused_without_git(self):
+        previous = copy.deepcopy(self.lock['bun'])
+        self.assertEqual(self.refresh(previous), self.lock['bun'])
+        self.assertEqual(self.git_calls, [])
+
+    def test_a_webkit_pin_of_another_commit_or_path_set_is_not_reused(self):
+        self.evict_webkit()
+        previous = copy.deepcopy(self.lock['bun'])
+        previous['webkit']['commit'] = 'c' * 40
+        self.assertEqual(self.refresh(previous), self.lock['bun'])
+        self.assertTrue(self.git_commands('fetch'))
+
+    def test_the_refresh_never_replaces_the_tree_of_a_pin_that_names_the_same_commit_and_paths(self):
+        self.evict_webkit()
+        previous = copy.deepcopy(self.lock['bun'])
+        previous['webkit']['tree']['sha256'] = '0' * 64
+        error = self.assert_source_error('webkit-tree-mismatch', self.refresh, previous)
+        self.assertEqual(error.details['expected'], '0' * 64)
+        self.assertEqual(list((self.cache.directory).glob('*.part')), [])
+
+    def test_the_refresh_reads_the_webkit_commit_from_an_existing_repository_without_fetching(self):
+        self.evict_webkit()
+        self.cache.webkit_repository = self.webkit_origin
+        self.assertEqual(self.refresh()['webkit'], self.lock['bun']['webkit'])
+        self.assertEqual(self.git_commands('fetch'), [])
+
+    def test_the_refresh_fails_when_the_remote_does_not_have_the_commit(self):
+        self.evict_webkit()
+        self.runtime['bun']['source']['webkit']['commit'] = 'c' * 40
+        error = self.assert_source_error('webkit-fetch-failed', self.refresh)
+        self.assertEqual(error.details['commit'], 'c' * 40)
+        self.assertFalse(list(self.cache.directory.glob('*.part')))
 
     def test_store_file_keeps_a_large_file_under_its_digest_and_refuses_a_changed_object(self):
         path = self.directory / 'large.bin'
@@ -2857,6 +3083,273 @@ class BunRefreshTests(BunFixture):
         self.assertEqual(self.cache.store_file(path), digest)
         (self.cache.directory / digest).write_bytes(b'changed')
         self.assert_source_error('sha256-mismatch', self.cache.store_file, path)
+
+
+class WebKitArchiveTests(BunFixture):
+    def write(self, commit=None, paths=WEBKIT_PATHS, repository=None, name='archive.tar.gz'):
+        path = self.directory / name
+        return path, sources.write_webkit_archive(repository or self.webkit_origin, commit or self.webkit, paths, path)
+
+    def members(self, path):
+        with tarfile.open(path, mode='r:gz') as archive:
+            return {member.name: (member, archive.extractfile(member).read() if member.isfile() else None)
+                    for member in archive}
+
+    def test_the_archive_holds_exactly_the_selected_paths_under_one_prefix_with_canonical_metadata(self):
+        path, _ = self.write()
+        prefix = f'WebKit-{self.webkit}/'
+        found = self.members(path)
+        expected = {prefix + file['path']: file for file in expected_webkit_files()}
+        self.assertEqual(sorted(found), sorted(expected))
+        for name, (member, contents) in found.items():
+            file = expected[name]
+            with self.subTest(member=name):
+                self.assertEqual((member.mode, member.uid, member.gid, member.mtime, member.uname, member.gname),
+                                 (file['mode'], 0, 0, 0, '', ''))
+                if member.issym():
+                    self.assertEqual(member.linkname, WEBKIT_SYMLINKS['Source/JavaScriptCore/alias'])
+                else:
+                    self.assertEqual(contents, WEBKIT_FILES[file['path']][1])
+
+    def test_the_attributes_that_change_what_git_archive_writes_do_not_touch_the_content(self):
+        path, _ = self.write()
+        found = self.members(path)
+        self.assertEqual(found[f'WebKit-{self.webkit}/Source/skipped.txt'][1], WEBKIT_FILES['Source/skipped.txt'][1])
+        self.assertEqual(found[f'WebKit-{self.webkit}/Tools/Scripts/win.bat'][1], b'@echo off\n')
+        exported = REAL_RUN(['git', '-C', str(self.webkit_origin), 'archive', '--format=tar', self.webkit, '--',
+                             'Source', 'Tools'], check=True, stdout=subprocess.PIPE).stdout
+        self.assertNotIn(b'skipped.txt', exported)
+        self.assertIn(b'@echo off\r\n', exported)
+
+    def test_the_tree_identity_is_the_canonical_listing_of_the_selected_files(self):
+        _, tree = self.write()
+        self.assertEqual(tree, sources.snapshot_summary(expected_webkit_files()))
+        self.assertEqual(tree['fileCount'], len(WEBKIT_FILES) + len(WEBKIT_SYMLINKS))
+        listing = sources.snapshot_listing(expected_webkit_files()).decode('ascii')
+        self.assertEqual(tree['sha256'], sha256(listing.encode('ascii')))
+        self.assertEqual(json.loads(listing.splitlines()[0])[0], 'CMakeLists.txt')
+
+    def test_the_identity_read_back_from_the_archive_bytes_equals_the_identity_written(self):
+        path, tree = self.write()
+        self.assertEqual(sources.read_webkit_archive(path, self.webkit), tree)
+
+    def test_the_bytes_depend_on_the_tree_and_on_nothing_else(self):
+        first, _ = self.write(name='first.tar.gz')
+        tree = run_git(self.webkit_origin, 'rev-parse', self.webkit + '^{tree}')
+        other = run_git(self.webkit_origin, 'commit-tree', tree, '-m', 'same tree, other commit',
+                        GIT_AUTHOR_DATE='2030-05-06T07:08:09Z', GIT_COMMITTER_DATE='2030-05-06T07:08:09Z')
+        self.assertNotEqual(other, self.webkit)
+        second, _ = self.write(commit=other, name='second.tar.gz')
+        first_bytes = first.read_bytes()
+        self.assertEqual(first_bytes, self.write(name='third.tar.gz')[0].read_bytes())
+        # The prefix names the commit, so compare the members that the prefix does not touch.
+        self.assertEqual({name.split('/', 1)[1]: contents for name, (_, contents) in self.members(first).items()},
+                         {name.split('/', 1)[1]: contents for name, (_, contents) in self.members(second).items()})
+        self.assertEqual(first_bytes[:10], b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff')
+
+    def test_a_selected_path_that_the_commit_does_not_have_is_named(self):
+        for paths in (['Source', 'Missing'], [*WEBKIT_PATHS, 'LayoutTests/missing.html']):
+            with self.subTest(paths=paths):
+                error = self.assert_source_error('webkit-path-missing', self.write, paths=paths)
+                self.assertEqual(error.details['path'], paths[-1])
+
+    def test_a_submodule_in_the_selection_is_refused(self):
+        repository, _ = build_webkit_origin(self.directory / 'with-submodule')
+        run_git(repository, 'update-index', '--add', '--cacheinfo', f'160000,{"d" * 40},Source/module')
+        run_git(repository, 'commit', '-q', '-m', 'add a gitlink')
+        commit = run_git(repository, 'rev-parse', 'HEAD')
+        error = self.assert_source_error('unsupported-git-member', self.write, commit=commit, repository=repository)
+        self.assertEqual(error.details['path'], 'Source/module')
+
+    def test_a_failed_write_leaves_no_partial_archive_behind_and_stops_git(self):
+        path = self.directory / 'partial.tar.gz'
+        with mock.patch.object(sources, 'tree_entries', return_value=[('Source/a.txt', '100644', 'e' * 40)]):
+            self.assert_source_error('git-blob-missing', sources.write_webkit_archive, self.webkit_origin, self.webkit,
+                                     WEBKIT_PATHS, path)
+        self.assertFalse(path.exists())
+
+    def test_reading_back_refuses_archives_that_are_not_the_canonical_layout(self):
+        prefix = f'WebKit-{self.webkit}/'
+        file = lambda name, contents=b'x\n': ('file', prefix + name, contents)
+        cases = {
+            'member outside the prefix': ([file('Source/a.txt'), ('file', 'Source/b.txt', b'x')], 'webkit-archive-layout'),
+            'the prefix of another commit': ([('file', f'WebKit-{"c" * 40}/Source/a.txt', b'x')], 'webkit-archive-layout'),
+            'traversal': ([file('Source/../escape')], 'unsafe-path'),
+            'directory member': ([('directory', prefix + 'Source', b'')], 'webkit-archive-member'),
+            'hard link': ([file('Source/a.txt'), ('hardlink', prefix + 'Source/b.txt', prefix + 'Source/a.txt')],
+                          'webkit-archive-member'),
+            'fifo': ([('fifo', prefix + 'Source/p', b'')], 'webkit-archive-member'),
+            'duplicate path': ([file('Source/a.txt'), file('Source/a.txt', b'y\n')], 'snapshot-duplicate-path'),
+            'symlink out of the tree': ([('symlink', prefix + 'Source/l', '../../etc/passwd')], 'unsafe-path'),
+            'absolute symlink': ([('symlink', prefix + 'Source/l', '/etc/passwd')], 'unsafe-link'),
+        }
+        for label, (entries, code) in cases.items():
+            with self.subTest(change=label):
+                path = self.directory / 'layout.tar.gz'
+                path.write_bytes(gzip.compress(tar_bytes(entries), mtime=0))
+                self.assert_source_error(code, sources.read_webkit_archive, path, self.webkit)
+
+    def test_reading_back_refuses_archives_with_owner_time_or_mode_that_the_writer_never_sets(self):
+        prefix = f'WebKit-{self.webkit}/'
+        for label, metadata in (('owner', {'uid': 1000}), ('group', {'gid': 1000}), ('time', {'mtime': 1}),
+                                ('user name', {'uname': 'root'}), ('mode', {'mode': 0o600})):
+            with self.subTest(change=label):
+                path = self.directory / 'metadata.tar.gz'
+                path.write_bytes(gzip.compress(tar_bytes([('file', prefix + 'Source/a.txt', b'x\n')], metadata=metadata),
+                                               mtime=0))
+                self.assert_source_error('webkit-archive-metadata', sources.read_webkit_archive, path, self.webkit)
+
+
+class WebKitCacheTests(BunFixture):
+    """How Cache.get_pin obtains the pinned archive: from the cache, the mirror, or git."""
+
+    def setUp(self):
+        super().setUp()
+        tokens = mock.patch.dict(sources._mirror_tokens, clear=True)
+        tokens.start()
+        self.addCleanup(tokens.stop)
+
+    def fresh(self, **kwargs):
+        return sources.Cache(self.directory / 'fresh' / 'objects', **kwargs)
+
+    def test_a_cache_miss_fetches_the_commit_with_git_and_stores_the_archive_under_its_pinned_digest(self):
+        cache, pin = self.fresh(), self.lock['bun']['webkit']
+        path = cache.get_pin(pin)
+        self.assertEqual(path, cache.directory / pin['sha256'])
+        self.assertEqual(sources.digest(path), pin['sha256'])
+        self.assertEqual(path.stat().st_size, pin['size'])
+        fetch = self.git_commands('fetch')
+        self.assertEqual(len(fetch), 1)
+        self.assertEqual(fetch[0][fetch[0].index('fetch') + 1:][:4], ['--depth', '1', '--no-tags', '--no-write-fetch-head'])
+        self.assertEqual(cache.get_pin(pin), path)
+        self.assertEqual(len(self.git_commands('fetch')), 1)
+        self.assertFalse(list(cache.directory.glob('*.part')))
+
+    def test_git_runs_with_the_pinned_protocol_and_certificate_settings(self):
+        self.fresh().get_pin(self.lock['bun']['webkit'])
+        fetch = self.git_commands('fetch')[0]
+        for setting in ('protocol.allow=never', 'protocol.https.allow=always', 'http.sslVerify=true',
+                        'http.followRedirects=false'):
+            self.assertIn(setting, fetch)
+
+    def test_the_repository_of_the_fetch_lives_beside_the_cache_objects(self):
+        cache = self.fresh()
+        cache.get_pin(self.lock['bun']['webkit'])
+        self.assertTrue((cache.directory.parent / 'webkit-source' / 'objects').is_dir())
+
+    def test_a_tree_that_differs_from_the_pin_fails_and_nothing_is_cached(self):
+        cache, pin = self.fresh(), copy.deepcopy(self.lock['bun']['webkit'])
+        pin['tree']['sha256'] = '0' * 64
+        error = self.assert_source_error('webkit-tree-mismatch', cache.get_pin, pin)
+        self.assertEqual(error.details['expected'], '0' * 64)
+        self.assertEqual(list(cache.directory.iterdir()), [])
+
+    def test_the_same_tree_in_other_bytes_is_a_different_error_and_nothing_is_cached(self):
+        cache, pin = self.fresh(), copy.deepcopy(self.lock['bun']['webkit'])
+        pin['sha256'] = '0' * 64
+        error = self.assert_source_error('webkit-archive-bytes', cache.get_pin, pin)
+        self.assertEqual(error.details['sha256'], '0' * 64)
+        self.assertEqual(list(cache.directory.iterdir()), [])
+
+    def test_a_commit_that_the_remote_does_not_have_fails_without_a_partial_cache(self):
+        cache, pin = self.fresh(), copy.deepcopy(self.lock['bun']['webkit'])
+        pin['commit'] = 'c' * 40
+        error = self.assert_source_error('webkit-fetch-failed', cache.get_pin, pin)
+        self.assertEqual(error.details['commit'], 'c' * 40)
+        self.assertEqual(list(cache.directory.iterdir()), [])
+
+    def test_an_existing_repository_is_read_without_any_fetch(self):
+        cache, pin = self.fresh(), self.lock['bun']['webkit']
+        cache.webkit_repository = self.webkit_origin
+        self.assertEqual(sources.digest(cache.get_pin(pin)), pin['sha256'])
+        self.assertEqual(self.git_commands('fetch'), [])
+        self.assertFalse((cache.directory.parent / 'webkit-source').exists())
+
+    def test_an_existing_repository_without_the_commit_fails_and_is_never_fetched_into(self):
+        other, _ = build_webkit_origin(self.directory / 'other', extra={'Source/extra.txt': b'other\n'})
+        pin = copy.deepcopy(self.lock['bun']['webkit'])
+        pin['commit'] = run_git(other, 'rev-parse', 'HEAD')
+        cache = self.fresh()
+        cache.webkit_repository = self.webkit_origin
+        error = self.assert_source_error('webkit-commit-missing', cache.get_pin, pin)
+        self.assertEqual(error.details['commit'], pin['commit'])
+        self.assertEqual(self.git_commands('fetch'), [])
+        cache.webkit_repository = self.directory / 'not-a-repository'
+        self.assert_source_error('webkit-repository-missing', cache.get_pin, pin)
+
+    def test_a_symlinked_repository_is_refused(self):
+        link = self.directory / 'link'
+        link.symlink_to(self.webkit_origin)
+        cache = self.fresh()
+        cache.webkit_repository = link
+        self.assert_source_error('unsafe-webkit-repository', cache.get_pin, self.lock['bun']['webkit'])
+        (cache.directory.parent).mkdir(parents=True, exist_ok=True)
+        (cache.directory.parent / 'webkit-source').symlink_to(self.webkit_origin)
+        cache.webkit_repository = None
+        self.assert_source_error('unsafe-webkit-repository', cache.get_pin, self.lock['bun']['webkit'])
+
+    def test_a_cached_object_that_does_not_hash_to_its_name_is_refused(self):
+        cache, pin = self.fresh(), self.lock['bun']['webkit']
+        cache.directory.mkdir(parents=True, exist_ok=True)
+        (cache.directory / pin['sha256']).write_bytes(b'tampered')
+        self.assert_source_error('sha256-mismatch', cache.get_pin, pin)
+        (cache.directory / pin['sha256']).unlink()
+        (cache.directory / pin['sha256']).symlink_to(self.directory)
+        self.assert_source_error('unsafe-cache-object', cache.get_pin, pin)
+
+    def test_offline_the_cached_archive_is_enough_and_a_miss_never_reaches_git(self):
+        pin = self.lock['bun']['webkit']
+        self.assertEqual(self.cache.get_pin(pin), self.cache.directory / pin['sha256'])
+        cache = sources.Cache(self.directory / 'empty' / 'objects', offline=True)
+        error = self.assert_source_error('offline-cache-miss', cache.get_pin, pin)
+        self.assertEqual(error.details, {'url': pin['repository'], 'sha256': pin['sha256']})
+        self.assertEqual(self.git_calls, [])
+
+    def test_the_mirror_serves_the_archive_by_digest_and_git_is_not_used(self):
+        pin = self.lock['bun']['webkit']
+        contents = (self.cache.directory / pin['sha256']).read_bytes()
+        self.curl = FakeCurl(blobs={pin['sha256']: contents})
+        cache = self.fresh(mirror=MIRROR)
+        path = cache.get_pin(pin)
+        self.assertEqual(path.read_bytes(), contents)
+        self.assertEqual(self.git_calls, [])
+        self.assertIn(f'https://ghcr.io/v2/example/runtime/blobs/sha256:{pin["sha256"]}', self.curl.urls())
+
+    def test_mirror_bytes_that_do_not_match_the_pin_are_never_replaced_by_a_fetch(self):
+        pin = self.lock['bun']['webkit']
+        self.curl = FakeCurl(blobs={pin['sha256']: b'other bytes'})
+        error = self.assert_source_error('sha256-mismatch', self.fresh(mirror=MIRROR).get_pin, pin)
+        self.assertEqual(error.details['sha256'], pin['sha256'])
+        self.assertEqual(self.git_calls, [])
+
+    def test_a_mirror_miss_falls_back_to_git_unless_the_cache_reads_the_mirror_only(self):
+        pin = self.lock['bun']['webkit']
+        self.curl = FakeCurl()
+        self.assertEqual(sources.digest(self.fresh(mirror=MIRROR).get_pin(pin)), pin['sha256'])
+        self.assertEqual(len(self.git_commands('fetch')), 1)
+        self.git_calls.clear()
+        cache = sources.Cache(self.directory / 'only' / 'objects', mirror=MIRROR, mirror_only=True)
+        error = self.assert_source_error('mirror-miss', cache.get_pin, pin)
+        self.assertEqual(error.details, {'url': pin['repository'], 'sha256': pin['sha256']})
+        self.assertEqual(self.git_calls, [])
+
+    def test_an_unreachable_mirror_falls_back_to_git(self):
+        pin = self.lock['bun']['webkit']
+        self.curl = FakeCurl(unreachable=('token',))
+        self.assertEqual(sources.digest(self.fresh(mirror=MIRROR).get_pin(pin)), pin['sha256'])
+        self.assertEqual(len(self.git_commands('fetch')), 1)
+
+    def test_fetch_all_obtains_the_webkit_archive_with_the_other_pins(self):
+        cache = self.fresh()
+        cache.fetch_all([self.lock['bun']['webkit'], self.lock['bun']['source']])
+        self.assertTrue((cache.directory / self.lock['bun']['webkit']['sha256']).is_file())
+
+    def test_a_build_that_misses_the_cache_without_a_mirror_reads_the_origin_and_checks_the_tree(self):
+        self.cache.offline = False
+        self.evict_webkit()
+        captured = self.assemble()
+        self.assertIn(f'bun/WebKit-{self.webkit}-subset.tar.gz', captured['members'].files)
+        self.assertTrue(self.git_commands('fetch'))
 
 
 class NoticesTests(SourceFixture):
