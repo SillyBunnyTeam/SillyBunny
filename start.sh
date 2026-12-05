@@ -497,14 +497,55 @@ prepare_package_install() {
     fi
 }
 
-# SillyBunny: when switching from dedicated Node to dedicated Bun on Android, remove the previous
-# npm-managed node_modules tree so Bun builds a clean tree and never leaves a stale node-* marker behind.
+# SillyBunny: on Android the install for the other runtime starts from an empty node_modules, so a
+# stale marker or a mixed npm and Bun tree never survives a switch. The old tree is renamed, not
+# deleted, so that a failed install (for example with no network) can put it back and the old
+# runtime still starts. The rename keeps it on the same filesystem, because phone storage is tight.
+# The folder holds only a node_modules, which .gitignore covers, so the self-update status check
+# stays clean. The marker and the boot stamp live inside node_modules and travel with the rename.
+android_switch_dir="$SCRIPT_DIR/.sillybunny-runtime-switch"
+android_switch_kept="$android_switch_dir/node_modules"
+android_switch_pending=0
+
+# Puts the kept tree back in place of whatever node_modules holds now. Returns 1 when it cannot,
+# and leaves the kept tree where it is, so the next start tries again.
+restore_android_runtime_switch() {
+    rm -rf "$SCRIPT_DIR/node_modules" || true
+    # A node_modules that is still there would receive the kept tree as a subfolder.
+    [[ ! -e "$SCRIPT_DIR/node_modules" ]] || return 1
+    mv "$android_switch_kept" "$SCRIPT_DIR/node_modules" || return 1
+    rm -rf "$android_switch_dir" || true
+}
+
+# The marker is the last file an install writes, so a node_modules that has one is a finished new
+# tree and the kept one is not needed. Without it the new tree is partial or missing.
+recover_android_runtime_switch() {
+    is_android_app || return 0
+    [[ -d "$android_switch_kept" ]] || return 0
+    if [[ -f "$SCRIPT_DIR/node_modules/.sillybunny-dependencies.json" ]]; then
+        rm -rf "$android_switch_dir" || true
+        return 0
+    fi
+    echo "[SillyBunny] An earlier runtime switch did not finish. Restoring the previous packages." >&2
+    restore_android_runtime_switch || echo "[SillyBunny] Could not restore the previous packages." >&2
+}
+
 prepare_android_runtime_switch() {
     is_android_app || return 0
-    [[ "$package_manager_kind" == bun ]] || return 0
     local marker="$SCRIPT_DIR/node_modules/.sillybunny-dependencies.json"
-    if [[ -f "$marker" ]] && grep -q '"node-' "$marker" 2>/dev/null; then
-        rm -rf "$SCRIPT_DIR/node_modules" || true
+    local previous_profile
+    case "$package_manager_kind" in
+        bun) previous_profile='"node-' ;;
+        node) previous_profile='"bun-' ;;
+        *) return 0 ;;
+    esac
+    [[ -f "$marker" ]] && grep -q "$previous_profile" "$marker" 2>/dev/null || return 0
+    rm -rf "$android_switch_dir" || true
+    if mkdir -p "$android_switch_dir" && mv "$SCRIPT_DIR/node_modules" "$android_switch_kept"; then
+        android_switch_pending=1
+    else
+        echo "[SillyBunny] Could not keep the previous packages aside. Removing them." >&2
+        rm -rf "$android_switch_dir" "$SCRIPT_DIR/node_modules" || true
     fi
 }
 
@@ -557,6 +598,9 @@ prune_android_node_modules() {
     "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/prune-android-node-modules.js" --node-modules "$SCRIPT_DIR/node_modules" >/dev/null 2>&1 || true
 }
 
+# SillyBunny: settle a runtime switch that an earlier start did not finish before anything reads node_modules.
+recover_android_runtime_switch
+
 boot_stamp_file="$SCRIPT_DIR/node_modules/.cache/.sillybunny-boot-stamp"
 boot_stamp="$(compute_boot_stamp)"
 warm_boot_hit=0
@@ -604,7 +648,18 @@ else
         fi
 
         prepare_android_runtime_switch
-        run_package_install
+        if (( android_switch_pending )); then
+            # SillyBunny: a failed install puts the previous packages back and exits with the install's own status.
+            install_status=0
+            run_package_install || install_status=$?
+            if (( install_status != 0 )); then
+                echo "[SillyBunny] The install for the new runtime failed with exit code $install_status. Restoring the previous packages." >&2
+                restore_android_runtime_switch || echo "[SillyBunny] Could not restore the previous packages." >&2
+                exit "$install_status"
+            fi
+        else
+            run_package_install
+        fi
         # SillyBunny: reclaim Android APK cache/artifact space immediately after package install.
         cleanup_android_npm_cache
         prune_android_node_modules
@@ -620,6 +675,10 @@ else
         fi
 
         "$RUNTIME_CMD" "$SCRIPT_DIR/scripts/dependency-state.js" mark "$dependency_profile"
+        # SillyBunny: the marker records the new install as finished, so the kept previous packages are not needed.
+        if (( android_switch_pending )); then
+            rm -rf "$android_switch_dir" || true
+        fi
     else
         echo "Dependencies are up to date."
     fi
