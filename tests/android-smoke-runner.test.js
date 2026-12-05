@@ -23,9 +23,11 @@ import {
     parseIni,
     parseInstrumentation,
     parsePackageVersion,
+    parsePageSize,
     parsePidof,
     parsePingResolution,
     parseProcesses,
+    parseSmapsPageSize,
     parseWebViewPackage,
     readEmulatorVersion,
     shellCommand,
@@ -36,6 +38,7 @@ import { DEVICE_PORT_MAX, isFixturePort } from './android-smoke/ports.js';
 import { DEFAULT_IDLE_WAIT_MINUTES, integerOption, parseRunOptions, redactHandoff, runSummary, UsageError } from './android-smoke/run-smoke.js';
 import {
     bunEntries,
+    bunRunsOn,
     DEFAULT_PACKAGE,
     DEFAULT_UI_TAGS,
     findServerProcess,
@@ -47,6 +50,7 @@ import {
     readRepositoryFacts,
     REPO_ROOT,
     resolveHead,
+    runningBunAbi,
     setConfigFlag,
     UPDATE_REPLACED_NOTIFICATION,
     WEB_VERSION_WARNING_TAG,
@@ -1126,6 +1130,74 @@ describe('adb.js parsers', () => {
     });
 });
 
+describe('adb.js device facts that decide whether Bun can run (step 13)', () => {
+    test('reads getconf PAGE_SIZE, and KernelPageSize from smaps when getconf is not there', () => {
+        expect(parsePageSize('16384\n')).toBe(16384);
+        expect(parsePageSize('4096\r\n')).toBe(4096);
+        expect(parsePageSize('')).toBeNull();
+        expect(parsePageSize('getconf: bad name')).toBeNull();
+        expect(parsePageSize('0\n')).toBeNull();
+        const smaps = '7f00-7f01 r-xp 00000000 fd:01 1 /system/bin/grep\nSize:                  8 kB\nKernelPageSize:       16 kB\nMMUPageSize:          16 kB\nKernelPageSize:        4 kB\n';
+        expect(parseSmapsPageSize(smaps)).toBe(16 * 1024);
+        expect(parseSmapsPageSize('KernelPageSize:        4 kB\r\n')).toBe(4096);
+        expect(parseSmapsPageSize('MMUPageSize:          16 kB\n')).toBeNull();
+        expect(parseSmapsPageSize('')).toBeNull();
+    });
+
+    test('asks getconf first and smaps only when getconf fails', async () => {
+        const ok = new RecordingAdb([{ code: 0, stdout: '16384\n', stderr: '', timedOut: false }]);
+        expect(await ok.pageSize()).toBe(16384);
+        expect(ok.calls.map(call => call.args)).toEqual([['shell', 'getconf PAGE_SIZE']]);
+
+        const fallback = new RecordingAdb([
+            { code: 127, stdout: '', stderr: 'getconf: inaccessible or not found', timedOut: false },
+            { code: 0, stdout: 'KernelPageSize:       16 kB\n', stderr: '', timedOut: false },
+        ]);
+        expect(await fallback.pageSize()).toBe(16384);
+        expect(fallback.calls.map(call => call.args)).toEqual([['shell', 'getconf PAGE_SIZE'], ['shell', 'grep \'^KernelPageSize:\' /proc/self/smaps']]);
+        expect(fallback.calls.every(call => call.options.check === false)).toBe(true);
+
+        const unknown = new RecordingAdb([
+            { code: 127, stdout: '', stderr: '', timedOut: false },
+            { code: 1, stdout: '', stderr: '', timedOut: false },
+        ]);
+        expect(await unknown.pageSize()).toBeNull();
+    });
+
+    test('lists the device ABIs in preference order, with the single ABI property as a fallback', async () => {
+        const list = new RecordingAdb([{ code: 0, stdout: 'x86_64,arm64-v8a\n', stderr: '', timedOut: false }]);
+        expect(await list.cpuAbis()).toEqual(['x86_64', 'arm64-v8a']);
+        expect(list.calls.map(call => call.args)).toEqual([['shell', 'getprop ro.product.cpu.abilist']]);
+
+        const single = new RecordingAdb([
+            { code: 0, stdout: '\n', stderr: '', timedOut: false },
+            { code: 0, stdout: 'arm64-v8a\n', stderr: '', timedOut: false },
+        ]);
+        expect(await single.cpuAbis()).toEqual(['arm64-v8a']);
+        expect(single.calls.map(call => call.args)).toEqual([['shell', 'getprop ro.product.cpu.abilist'], ['shell', 'getprop ro.product.cpu.abi']]);
+    });
+});
+
+describe('the rule for which devices can run the bundled Bun', () => {
+    test('arm64 runs Bun on 4 KB and 16 KB pages', () => {
+        expect(bunRunsOn('arm64-v8a', 4096)).toBe(true);
+        expect(bunRunsOn('arm64-v8a', 16384)).toBe(true);
+    });
+
+    test('x86_64 runs Bun on 4 KB pages only', () => {
+        expect(bunRunsOn('x86_64', 4096)).toBe(true);
+        expect(bunRunsOn('x86_64', 16384)).toBe(false);
+        expect(bunRunsOn('x86_64', 65536)).toBe(false);
+    });
+
+    test('the ABI of the Bun that runs is the first device ABI that the APK holds', () => {
+        expect(runningBunAbi(['x86_64', 'arm64-v8a'], ['x86_64'])).toBe('x86_64');
+        expect(runningBunAbi(['x86_64', 'arm64-v8a'], ['arm64-v8a'])).toBe('arm64-v8a');
+        expect(runningBunAbi(['arm64-v8a', 'armeabi-v7a'], ['arm64-v8a', 'x86_64'])).toBe('arm64-v8a');
+        expect(runningBunAbi(['armeabi-v7a'], ['arm64-v8a'])).toBeNull();
+    });
+});
+
 describe('adb.js post-update notification (step 6)', () => {
     const { id, channel } = UPDATE_REPLACED_NOTIFICATION;
     const wanted = { pkg: DEFAULT_PACKAGE, id, channel };
@@ -1682,11 +1754,21 @@ describe('the server process of the app, whichever runtime serves (steps 10 and 
 
 /** The stand-in device of step 13: what `ps`, the server's environ, the server log and the hook answer. */
 class ServerDevice {
-    constructor({ runtime, banner = null, bunOnPath = runtime === 'bun' }) {
+    constructor({ runtime, banner = null, bunOnPath = runtime === 'bun', abis = ['x86_64'], pageSize = 4096 }) {
         this.runtime = runtime;
         this.banner = banner;
         this.bunOnPath = bunOnPath;
+        this.abis = abis;
+        this.pageSize_ = pageSize;
         this.commands = [];
+    }
+
+    async cpuAbis() {
+        return this.abis;
+    }
+
+    async pageSize() {
+        return this.pageSize_;
     }
 
     async hook() {
@@ -1717,12 +1799,13 @@ class ServerDevice {
     }
 }
 
-describe('step 13: the runtime that serves is the runtime that the APK bundles', () => {
+describe('step 13: the runtime that serves is the runtime that the APK bundles and the device can run', () => {
     const NODE_VERSION = REAL_LOCK.node.version;
     const apkFiles = {
         node: scratchFile('step13/node.apk', apkOf()),
         nodeUpdate: scratchFile('step13/node-update.apk', apkOf()),
         bun: scratchFile('step13/bun.apk', apkOf({ bun: BUN_VERSION })),
+        bunArm: scratchFile('step13/bun-arm.apk', apkOf({ abi: 'arm64-v8a', bun: BUN_VERSION })),
         bunUpdate: scratchFile('step13/bun-update.apk', apkOf({ bun: BUN_VERSION })),
         otherBun: scratchFile('step13/other-bun.apk', apkOf({ bun: '1.4.4' })),
         unnamed: scratchFile('step13/unnamed.apk', apkOf({ extra: { 'lib/x86_64/libbun.so': 'bun' } })),
@@ -1753,7 +1836,7 @@ describe('step 13: the runtime that serves is the runtime that the APK bundles',
 
     test('an APK with Bun, served by Bun: passes, and bun must resolve on the server PATH', async () => {
         const { result, adb } = await run({ apk: apkFiles.bun, updateApk: apkFiles.bunUpdate, runtime: 'bun', banner: `Bun ${BUN_VERSION}` });
-        expect(result).toEqual({ apks: 2, runtime: 'bun', version: BUN_VERSION, port: 50123 });
+        expect(result).toEqual({ apks: 2, runtime: 'bun', version: BUN_VERSION, port: 50123, bunBundled: true, abi: 'x86_64', pageSize: 4096 });
         expect(adb.commands).toEqual([`PATH=${BIN_DIR}:/system/bin command -v bun`]);
     });
 
@@ -1763,6 +1846,34 @@ describe('step 13: the runtime that serves is the runtime that the APK bundles',
         expect((await run({ ...base, runtime: 'bun', bunOnPath: false })).result).toMatchObject({ code: 'bun-not-on-path' });
         expect((await run({ ...base, runtime: 'bun', banner: 'Bun 1.4.4' })).result).toMatchObject({ code: 'wrong-runtime', message: expect.stringContaining(`expected Bun ${BUN_VERSION}`) });
         expect((await run({ ...base, runtime: 'bun', banner: `Node.js v${NODE_VERSION}` })).result).toMatchObject({ code: 'wrong-runtime' });
+    });
+
+    test('an APK with Bun on an x86_64 device with 16 KB pages: Node.js must serve, and bun still resolves on the PATH', async () => {
+        const device = { apk: apkFiles.bun, updateApk: apkFiles.bunUpdate, pageSize: 16384, bunOnPath: true };
+        const { result, adb } = await run({ ...device, runtime: 'node', banner: `Node.js v${NODE_VERSION}` });
+        expect(result).toEqual({ apks: 2, runtime: 'node', version: NODE_VERSION, port: 50123, bunBundled: true, abi: 'x86_64', pageSize: 16384 });
+        expect(adb.commands).toEqual([`PATH=${BIN_DIR}:/system/bin command -v bun`]);
+        expect((await run({ ...device, runtime: 'bun', banner: `Bun ${BUN_VERSION}` })).result).toMatchObject({ code: 'wrong-runtime-process', message: expect.stringContaining('cannot run it') });
+        expect((await run({ ...device, runtime: 'node', banner: `Bun ${BUN_VERSION}` })).result).toMatchObject({ code: 'wrong-runtime', message: expect.stringContaining('expected Node.js') });
+        expect((await run({ ...device, runtime: 'node', banner: `Node.js v${NODE_VERSION}`, bunOnPath: false })).result).toMatchObject({ code: 'bun-not-on-path' });
+    });
+
+    test('an APK with Bun on an x86_64 device with 4 KB pages, or an arm64 device with 16 KB pages: Bun serves', async () => {
+        const fourK = await run({ apk: apkFiles.bun, runtime: 'bun', banner: `Bun ${BUN_VERSION}`, pageSize: 4096 });
+        expect(fourK.result).toMatchObject({ runtime: 'bun', abi: 'x86_64', pageSize: 4096 });
+        const arm = await run({ apk: apkFiles.bunArm, runtime: 'bun', banner: `Bun ${BUN_VERSION}`, abis: ['arm64-v8a'], pageSize: 16384 });
+        expect(arm.result).toMatchObject({ runtime: 'bun', abi: 'arm64-v8a', pageSize: 16384 });
+        expect((await run({ apk: apkFiles.bunArm, runtime: 'node', banner: `Node.js v${NODE_VERSION}`, abis: ['arm64-v8a'], pageSize: 16384 })).result)
+            .toMatchObject({ code: 'wrong-runtime-process' });
+    });
+
+    test('an APK with Bun cannot be judged without the device page size, or on a device that none of its ABIs fit', async () => {
+        const base = { apk: apkFiles.bun, runtime: 'bun', banner: `Bun ${BUN_VERSION}` };
+        expect((await run({ ...base, pageSize: null })).result).toMatchObject({ code: 'page-size-unknown' });
+        expect((await run({ ...base, abis: ['arm64-v8a'] })).result).toMatchObject({ code: 'no-matching-abi' });
+        // An APK without Bun does not depend on either.
+        const node = await run({ apk: apkFiles.node, runtime: 'node', banner: `Node.js v${NODE_VERSION}`, pageSize: null, abis: [] });
+        expect(node.result).toMatchObject({ runtime: 'node' });
     });
 
     test('takes the Bun version from the APK, so a build of another Bun is judged on its own manifest', async () => {

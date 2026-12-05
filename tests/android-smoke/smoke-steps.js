@@ -22,6 +22,7 @@ import { MOCK_MODEL_ID, MOCK_REPLY } from './mock-llm.js';
 import { EXTENSION_SECOND_BRANCH, PLUGIN_ID, publishPending, pushMarkerCommit, raiseMinAppVersion, readRefs } from './repos.js';
 import {
     BLOCKED_STATUS_FILE,
+    bunRunsOn,
     CHECKOUT_DIR,
     DATA_DIR,
     DEFAULT_PACKAGE,
@@ -32,6 +33,7 @@ import {
     SERVER_LOG_FILE,
     setConfigFlag,
     resolveHead,
+    runningBunAbi,
     SMOKE_TEST_CLASS,
     UPDATE_REPLACED_NOTIFICATION,
     WEB_VERSION_WARNING_TAG,
@@ -1141,10 +1143,11 @@ async function stepRepair(ctx, signal) {
 }
 
 /**
- * Step 13: the runtime that serves is the runtime that the APK bundles. An APK with `libbun.so` is served by Bun
- * (the app's default), and an APK without it by Node.js. The APKs are checked first, so a bad build is named as
- * one before the device is blamed. The Bun version comes from the APK's manifest: `apk-check --runtime-lock`
- * compares it with the lock.
+ * Step 13: the runtime that serves is the runtime that the APK bundles and the device can run. An APK with
+ * `libbun.so` is served by Bun (the app's default) unless the device cannot run that Bun (see {@link bunRunsOn}):
+ * then the app uses Node.js, and Bun stays bundled and linked. An APK without it is served by Node.js. The APKs are
+ * checked first, so a bad build is named as one before the device is blamed. The Bun version comes from the APK's
+ * manifest: `apk-check --runtime-lock` compares it with the lock.
  */
 async function stepRuntimeMatchesApk(ctx, signal) {
     const apks = [ctx.options.apk, ctx.options.updateApk, ...ctx.options.extraApks].filter(Boolean);
@@ -1160,7 +1163,9 @@ async function stepRuntimeMatchesApk(ctx, signal) {
         const describe = item => `${path.basename(item.apk)} ${item.bundled ? `bundles Bun ${item.version}` : 'bundles no Bun'}`;
         throw new StepError('apk-runtime-differs', `${describe(first)}, ${describe(differing)}`);
     }
-    const expected = first.bundled ? 'bun' : 'node';
+    const device = first.bundled ? await bunDevice(ctx, first.abis, signal) : null;
+    const expected = device?.runsBun ? 'bun' : 'node';
+    const bundledText = first.bundled ? `bundles Bun and the device ${device.runsBun ? 'can' : 'cannot'} run it` : 'bundles no Bun';
 
     const server = await waitForServer(ctx, { signal });
     const running = await serverProcess(ctx, signal);
@@ -1168,11 +1173,12 @@ async function stepRuntimeMatchesApk(ctx, signal) {
         throw new StepError('no-server-process', `no ${expected} server process`);
     }
     if (running.runtime !== expected) {
-        throw new StepError('wrong-runtime-process', `the APK ${first.bundled ? 'bundles Bun' : 'bundles no Bun'}, but ${running.name} (pid ${running.pid}) runs the server`);
+        throw new StepError('wrong-runtime-process', `the APK ${bundledText}, but ${running.name} (pid ${running.pid}) runs the server`);
     }
     const environ = await ctx.adb.readAppFile(ctx.pkg, `/proc/${running.pid}/environ`, { signal });
     const pathValue = String(environ ?? '').split('\0').find(entry => entry.startsWith('PATH='))?.slice(5) ?? '';
-    // Without Bun in the APK nothing may offer one; with it, the `bun` link of the app's bin directory must resolve.
+    // Without Bun in the APK nothing may offer one; with it, the `bun` link of the app's bin directory must resolve,
+    // also when the device cannot run it.
     const names = first.bundled ? 'bun' : 'bun bunx';
     const lookup = await ctx.adb.runAs(ctx.pkg, ['sh', '-c', `PATH=${shellQuote(pathValue)} command -v ${names}`], { check: false, signal });
     const resolved = String(lookup.stdout).trim();
@@ -1186,11 +1192,35 @@ async function stepRuntimeMatchesApk(ctx, signal) {
     const log = await appText(ctx, SERVER_LOG_FILE, signal) ?? '';
     const banners = [...log.matchAll(/startup on (\S+) v?(\d+\.\d+\.\d+)/g)];
     const banner = banners[banners.length - 1];
-    const wanted = first.bundled ? { name: 'Bun', version: first.version } : { name: 'Node.js', version: ctx.facts.runtime.node };
+    const wanted = expected === 'bun' ? { name: 'Bun', version: first.version } : { name: 'Node.js', version: ctx.facts.runtime.node };
     if (!banner || banner[1] !== wanted.name || banner[2] !== wanted.version) {
         throw new StepError('wrong-runtime', `server banner ${banner ? banner[0] : 'missing'}, expected ${wanted.name} ${wanted.version}`);
     }
-    return { apks: apks.length, runtime: expected, version: banner[2], port: server.port };
+    return {
+        apks: apks.length,
+        runtime: expected,
+        version: banner[2],
+        port: server.port,
+        ...(device ? { bunBundled: true, abi: device.abi, pageSize: device.pageSize } : {}),
+    };
+}
+
+/**
+ * What decides whether the device can run the Bun that the APK bundles: the ABI of the natives that the app runs and
+ * the kernel's page size. Read only for an APK that bundles Bun, so a device without `getconf` still passes the
+ * smoke for one that does not.
+ */
+async function bunDevice(ctx, apkAbis, signal) {
+    const deviceAbis = await ctx.adb.cpuAbis({ signal });
+    const abi = runningBunAbi(deviceAbis, apkAbis);
+    if (!abi) {
+        throw new StepError('no-matching-abi', `the device ABIs ${deviceAbis.join(', ') || '(none)'} fit none of the APK's: ${apkAbis.join(', ')}`);
+    }
+    const pageSize = await ctx.adb.pageSize({ signal });
+    if (!pageSize) {
+        throw new StepError('page-size-unknown', 'neither getconf PAGE_SIZE nor /proc/self/smaps tells the device page size');
+    }
+    return { abi, pageSize, runsBun: bunRunsOn(abi, pageSize) };
 }
 
 async function stepDataSafety(ctx, signal) {

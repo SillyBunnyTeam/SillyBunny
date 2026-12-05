@@ -636,7 +636,7 @@ class RepairController internal constructor(
         paths.checkoutDir.path,
         "--ref",
         ref,
-        if (useBun() && paths.hasBun) "--use-bun" else "--use-node",
+        if (useBun() && paths.canRunBun) "--use-bun" else "--use-node",
         "--repo",
         BuildConfig.REPO_URL,
         "--migrate-from",

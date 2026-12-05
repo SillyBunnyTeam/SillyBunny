@@ -343,6 +343,30 @@ export function inspectApkBun(zip, { lock = null } = {}) {
 }
 
 /**
+ * Whether a Bun binary of `abi` can run on a kernel with `pageSize` bytes per page. The same rule as
+ * `BunSupport.canRun` in the app (android/app/.../runtime/BunSupport.kt): JavaScriptCore of the WebKit that Bun pins
+ * defines `CeilingOnPageSize` as 4 KB for `CPU(X86_64)` in `Source/WTF/wtf/PageBlock.h`, and aborts at startup on a
+ * larger page. arm64 has a 64 KB ceiling. Change both together.
+ * @param {string} abi The ABI of the Bun binary that the app runs.
+ * @param {number} pageSize Kernel page size in bytes.
+ * @returns {boolean} True when Bun does not abort at startup.
+ */
+export function bunRunsOn(abi, pageSize) {
+    return !(abi === 'x86_64' && pageSize > 4096);
+}
+
+/**
+ * The ABI of the binaries that the installed APK runs: the first of the device's ABIs, in preference order, that the
+ * APK holds natives for. Android installs the natives of that ABI.
+ * @param {string[]} deviceAbis `ro.product.cpu.abilist`, most preferred first.
+ * @param {string[]} apkAbis The ABIs of the APK's `lib/<abi>/` folders.
+ * @returns {string|null} The ABI, or null when the APK holds none that the device lists.
+ */
+export function runningBunAbi(deviceAbis, apkAbis) {
+    return deviceAbis.find(abi => apkAbis.includes(abi)) ?? null;
+}
+
+/**
  * How a server process shows in `ps -A -o PID,PPID,USER,NAME,ARGS`. Node starts as `libnode.so --no-warnings
  * server.js`. Bun starts through the `bun` link of the app's bin directory (`bun --smol server.js`), and a
  * child that the server starts from its own executable path can show `libbun.so` instead, so both names count.
