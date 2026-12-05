@@ -2,7 +2,7 @@
 
 ## What Is SillyBunny?
 
-SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, with an improved desktop and mobile UI and UX, dedicated human interface guidelines based on GNOME and Libadwaita, improved performance from Bun and database optimisations, and various modern features that take advantage of agentic pipelines. It serves as an unofficial direct continuation of SillyTavern, and inherits upstream's features and modularity, alongside its vast extension ecosystem.
+SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, with an improved desktop and mobile UI and UX, dedicated human interface guidelines based on GNOME and Libadwaita, improved performance from Bun and database optimisations, and various modern features that take advantage of agentic pipelines. It is an unofficial fork of SillyTavern, and inherits upstream's features and modularity, alongside its vast extension ecosystem.
 
 ## Vision
 
@@ -86,7 +86,7 @@ Right:
 
 ## Program Structure
 
-**Runtime** — Bun is the primary runtime, and Node.js is supported with full parity: no feature may depend on a Bun-only API without a Node.js fallback. The launchers choose the runtime for the device. They use Node.js on macOS, ARM devices, and Termux, where Bun uses more CPU while idle, and either runtime can be forced.
+**Runtime** — Bun is the primary runtime, and Node.js is supported with full parity: no feature may depend on a Bun-only API without a Node.js fallback. The launchers choose the runtime for the device. They use Node.js on macOS, ARM devices, and Termux, where Bun uses more CPU while idle, and either runtime can be forced. The Android app bundles its own runtime.
 
 **Server and browser** — The server lives in `src/` and the browser code in `public/`. Maintenance scripts are in `scripts/`, bundled content and install-time defaults in `default/`, the unit and end-to-end tests in `tests/`, and the Android app in `android/`.
 
