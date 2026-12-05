@@ -8,14 +8,15 @@ import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 
 const BOOK = `WI_EDITOR_E2E_${Date.now()}`;
 const TARGET_BOOK = `${BOOK}_TARGET`;
-// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar.
+// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar. At 390px mobile editors fill the pane without outer gutters.
 const selectionLayout = {
     1440: { titleX: 50, descriptionRight: 1081, truncated: false },
-    390: { titleX: 50, descriptionRight: 304, truncated: false },
+    390: { titleX: 50, descriptionRight: 360, truncated: false },
 };
 
 test.beforeEach(async ({ page }) => {
@@ -28,7 +29,9 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/settings/get', async route => {
         const payload = await fetchJsonOrSkip(route);
         if (!payload) return;
-        return route.fulfill({ json: { ...payload, world_names: [...books.keys()] } });
+        const settings = JSON.parse(payload.settings);
+        applyWelcomeSettings(settings);
+        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings), world_names: [...books.keys()] } });
     });
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);

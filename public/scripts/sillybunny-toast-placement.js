@@ -13,6 +13,7 @@ import { createMobileViewportObserver } from './chat-render-lifecycle/mobile-vie
 import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 import { MOTION_SURFACE, prefersReducedMotion } from './sillybunny-motion.js';
 import { TOAST_MEASURE_CLASS } from './sillybunny-toast-form.js';
+import { getHostKeyboardInset } from './viewport-coordinator.js';
 
 export const TOAST_OVERLAY_ID = 'sb-toast-overlay';
 export const NOTIFICATION_CONTAINER_ID = 'toast-container';
@@ -61,13 +62,17 @@ export const ACTION_ROW_SELECTOR = '.sb-dialog__responses, .sb-dialog__bottom-ba
  * @param {number} layoutHeight The height of the layout viewport.
  * @returns {number} px, never negative.
  */
-export function keyboardInset(viewport, layoutHeight) {
+export function keyboardInset(viewport, layoutHeight, hostInset = getHostKeyboardInset()) {
+    const clampedHostInset = Number.isFinite(Number(hostInset)) ? Math.max(0, Math.round(Number(hostInset))) : 0;
     const height = Number(viewport?.height);
     const top = Number(viewport?.offsetTop ?? 0);
-    if (!Number.isFinite(height) || !Number.isFinite(top) || !(layoutHeight > 0)) {
+    if (!(layoutHeight > 0)) {
         return 0;
     }
-    return Math.max(0, Math.round(layoutHeight - top - height));
+    const visualInset = Number.isFinite(height) && Number.isFinite(top)
+        ? Math.max(0, Math.round(layoutHeight - top - height))
+        : 0;
+    return Math.max(visualInset, Math.min(layoutHeight, clampedHostInset));
 }
 
 /**

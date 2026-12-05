@@ -49,8 +49,8 @@ export async function keepWelcomeClosed(context) {
 }
 
 /**
- * Ends the Welcome dialog of a first run by naming the persona. Show at Startup is turned off on the way out, because
- * the first run turns it on and a later boot of the same data root would otherwise open Welcome again.
+ * Ends the Welcome dialog of a first run by naming the persona. Show at Startup stays off unless `showAtStartup` asks
+ * for it, so a later boot of the same data root does not open Welcome again.
  * @param {import('@playwright/test').Page} page
  * @param {{ name?: string, showAtStartup?: boolean }} [options]
  */
@@ -69,9 +69,7 @@ export async function answerFirstRunWelcome(page, { name = 'Test User', showAtSt
         await shown.getByRole('button', { name: 'Next', exact: true }).click();
         await shown.getByRole('textbox', { name: 'Your Name' }).fill(name);
         await shown.getByRole('button', { name: 'Next', exact: true }).click();
-        if (!showAtStartup) {
-            await shown.getByRole('switch', { name: 'Show at Startup' }).uncheck();
-        }
+        await shown.getByRole('switch', { name: 'Show at Startup' }).setChecked(showAtStartup);
         await shown.getByRole('button', { name: 'Start', exact: true }).click();
         await host.waitFor({ state: 'detached' });
     } finally {

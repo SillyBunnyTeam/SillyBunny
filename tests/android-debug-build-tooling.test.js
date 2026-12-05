@@ -1,0 +1,67 @@
+import { describe, expect, test } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
+
+const repoRoot = path.resolve(process.cwd(), '..');
+const readRepoFile = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8');
+
+describe('Android debug build tooling', () => {
+    test('android-debug-apk.yml is manual-only, SHA-pinned, least-privilege, and never touches signing secrets', () => {
+        const source = readRepoFile('.github', 'workflows', 'android-debug-apk.yml');
+        const workflow = parse(source);
+
+        expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+        expect(workflow.permissions).toEqual({});
+        expect(workflow.jobs.build.permissions).toEqual({ contents: 'read' });
+
+        // Every third-party action must be pinned to a full 40-char commit SHA.
+        const uses = [...source.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]);
+        expect(uses.length).toBeGreaterThanOrEqual(3);
+        expect(uses.filter(ref => !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(ref))).toEqual([]);
+
+        // Never touches release signing secrets or environments.
+        expect(source).not.toMatch(/ANDROID_KEYSTORE_|android-signing|assembleRelease/);
+        expect(source).toContain('bash android/runtime/fetch-prebuilt.sh');
+        expect(source).toContain('--with-bun "$BUN_VERSION"');
+        expect(workflow.on.workflow_dispatch.inputs.with_bun.type).toBe('boolean');
+        expect(workflow.on.workflow_dispatch.inputs.with_bun.default).toBe(false);
+        expect(workflow.on.workflow_dispatch.inputs.bun_version.default).toBe('1.4.5');
+        expect(source).toContain('-PdebugDefaultRef=$DEFAULT_REF');
+        expect(source).toContain(':app:assembleDebug');
+    });
+
+    test('Dockerfile.build pins the exact SDK, build-tools, NDK, and oras checksum matching build.gradle.kts', () => {
+        const dockerfile = readRepoFile('android', 'docker', 'Dockerfile.build');
+        const buildGradle = readRepoFile('android', 'app', 'build.gradle.kts');
+        const smokeWorkflow = readRepoFile('.github', 'workflows', 'android-smoke.yml');
+
+        const buildToolsMatch = buildGradle.match(/buildToolsVersion\s*=\s*"([^"]+)"/);
+        const ndkMatch = buildGradle.match(/ndkVersion\s*=\s*"([^"]+)"/);
+        const orasChecksumMatch = smokeWorkflow.match(/checksum:\s*([0-9a-f]{64})/);
+
+        expect(buildToolsMatch).not.toBeNull();
+        expect(ndkMatch).not.toBeNull();
+        expect(orasChecksumMatch).not.toBeNull();
+
+        expect(dockerfile).toContain('FROM ubuntu:24.04');
+        expect(dockerfile).toContain('openjdk-21-jdk-headless');
+        expect(dockerfile).toContain(`build-tools;${buildToolsMatch[1]}`);
+        expect(dockerfile).toContain(`ndk;${ndkMatch[1]}`);
+        expect(dockerfile).toContain('platforms;android-37.0');
+        expect(dockerfile).toContain(`ORAS_SHA256=${orasChecksumMatch[1]}`);
+        expect(dockerfile).toContain('sha256sum -c -');
+    });
+
+    test('fetch-prebuilt.sh documents and enforces the staging order and ABI allowlist', () => {
+        const script = readRepoFile('android', 'runtime', 'fetch-prebuilt.sh');
+
+        expect(script).toContain('set -euo pipefail');
+        expect(script).toContain('arm64-v8a|x86_64');
+        expect(script).not.toContain('armeabi-v7a');
+        expect(script).toContain('fetch-termux.sh');
+        expect(script).toContain('fetch-node.py');
+        expect(script).toContain('build-npm.py');
+        expect(script).toContain('build-sources.sh');
+    });
+});

@@ -6,6 +6,8 @@ import { getSlashCommandsHelp } from './slash-commands.js';
 import { SlashCommandBrowser } from './slash-commands/SlashCommandBrowser.js';
 import { MacroBrowser, getMacrosHelp } from './macros/engine/MacroBrowser.js';
 import { renderTemplate, renderTemplateAsync } from './templates.js';
+// SillyBunny: avoid opening the touch keyboard when rendering inline command/macro browsers.
+import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
 
 /** @type {Record<string, ChatMessage>} */
 export const system_messages = {};
@@ -225,7 +227,8 @@ export function sendSystemMessage(type, text, extra = {}) {
         const parent = spinner.parentElement;
         spinner.remove();
         browser.renderInto(parent);
-        browser.search.focus({ preventScroll: true });
+        // SillyBunny: keep the slash-command search unfocused on touch devices until tapped.
+        if (!avoidsAutoTextFocus()) browser.search.focus({ preventScroll: true });
     }
 
     if (type === system_message_types.MACROS) {
@@ -235,7 +238,8 @@ export function sendSystemMessage(type, text, extra = {}) {
             const parent = spinner.parentElement;
             spinner.remove();
             browser.renderInto(parent);
-            browser.searchInput?.focus({ preventScroll: true });
+            // SillyBunny: keep the macro search unfocused on touch devices until tapped.
+            if (!avoidsAutoTextFocus()) browser.searchInput?.focus({ preventScroll: true });
         }
     }
 }

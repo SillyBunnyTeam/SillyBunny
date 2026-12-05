@@ -71,32 +71,36 @@ async function mountFixture(page, { platform = 'iPhone', userAgent = safariUA } 
         Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
     }, { platform, userAgent });
 
-    const [tabs, lifecycle, sendButton, breakpoints, coordinator] = await Promise.all([
-        'scripts/sillybunny-tabs.js', 'scripts/mobile-shell-lifecycle/index.js', 'scripts/mobile-send-button.js',
-        'scripts/sillybunny-editor/breakpoints.js', 'scripts/viewport-coordinator.js',
+    const [tabs, lifecycle, viewportBounds, sendButton, breakpoints, coordinator] = await Promise.all([
+        'scripts/sillybunny-tabs.js', 'scripts/mobile-shell-lifecycle/index.js', 'scripts/mobile-shell-lifecycle/viewport-bounds.js',
+        'scripts/mobile-send-button.js', 'scripts/sillybunny-editor/breakpoints.js', 'scripts/viewport-coordinator.js',
     ].map(file => fs.readFile(new URL(file, publicRoot), 'utf8')));
     // The shell binds the viewport through the lifecycle seam's subscription to the ViewportCoordinator, then adds its focus listeners.
-    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribe\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
+    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribeWithKeyboardPath\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
     if (!bindings) throw new Error('Missing production viewport/focus bindings');
     await page.addScriptTag({ content: [
         // The coordinator has no imports, so its real source runs here once the module keywords are gone.
         coordinator.replace(/^export /gm, ''),
-        extractFunction(lifecycle, 'subscribeMobileViewportSync'),
+        viewportBounds.replace(/^import .*$/gm, '').replace(/^export /gm, ''),
+        'const resolveViewportBoundsFromSnapshot = resolveViewportBounds;',
+        extractDeclaration(lifecycle, 'MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS'),
+        ...['subscribeMobileViewportSync', 'subscribeMobileViewportSyncWithKeyboardPath', 'isKeyboardOnlyViewportChange',
+            'createViewportSettleTimer', 'resolveMobileViewportKeyboardSyncPlan'].map(name => extractFunction(lifecycle, name)),
         extractDeclaration(breakpoints, 'LAYOUT_MOBILE_QUERY'),
         ...['IOS_STABLE_COMPOSER_VIEWPORT_MAJOR'].map(name => extractDeclaration(sendButton, name)),
         ...['isIOSWebKitPlatform', 'isLegacyIOSWebKitPlatform'].map(name => extractFunction(sendButton, name)),
         ...['MOBILE_SHELL_VIEWPORT_SYNC_STEP'].map(name => extractDeclaration(lifecycle, name)),
         ...['resolveMobileViewportSyncPlan'].map(name => extractFunction(lifecycle, name)),
         ...['SB_MOBILE_MEDIA_QUERY', 'MOBILE_COMPOSER_KEYBOARD_PAN_EPSILON_PX', 'MOBILE_COMPOSER_KEYBOARD_PRESHIFT_WINDOW_MS',
-            'MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX', 'sbLastIOSKeyboardHeight', 'sbComposerKeyboardPreShiftDeadline',
+            'sbLastIOSKeyboardHeight', 'sbComposerKeyboardPreShiftDeadline', 'sbShellTopbarOffsetCache',
             'sbComposerKeyboardSettleTimer', 'sbMobileViewportStateFrameId', 'sbMobileFocusedInputScrollTimer',
         ].map(name => extractDeclaration(tabs, name)),
-        ...['isMobileViewport', 'isTouchOnlyDesktopViewport', 'readFiniteViewportNumber', 'getLayoutViewportSize', 'getVisualViewportSize',
+        ...['isMobileViewport', 'isTouchOnlyDesktopViewport',
             'isEditableElement', 'isMobileShellPanelEditableElement', 'isChatComposerEditableElement', 'hasOpenMobileShellDrawer',
-            'shouldUseStableIOSPanelViewport', 'isVisualViewportKeyboardOpen', 'getComposerKeyboardInset',
+            'shouldUseStableIOSPanelViewport', 'getComposerKeyboardInset',
             'handleComposerKeyboardFocusIn', 'handleMobileKeyboardFocusOut', 'syncIOSKeyboardBottomInset',
-            'resolveViewportBoundsFromSnapshot', 'getShellViewportSize', 'syncShellViewportBounds', 'getResolvedShellTopbarOffset',
-            'syncMobileViewportState', 'queueMobileViewportStateSync',
+            'getShellViewportSize', 'getShellTopbarOffset', 'syncShellViewportBounds', 'getResolvedShellTopbarOffset',
+            'runMobileViewportSyncPlan', 'syncMobileViewportState', 'syncMobileViewportKeyboardState', 'queueMobileViewportStateSync',
             'getMobileFocusedInputScroller', 'syncMobileFocusedInputScroll', 'scheduleMobileFocusedInputScroll',
         ].map(name => extractFunction(tabs, name)),
         // Only unrelated navigation, branding, popup and app construction work is stubbed.
@@ -104,7 +108,13 @@ async function mountFixture(page, { platform = 'iPhone', userAgent = safariUA } 
             'syncChatbarVisibilityState', 'updateTopBarBrand', 'scheduleTopbarContextRefresh', 'syncMobileModalState', 'scheduleMobilePopupKeyboardSync',
         ].map(name => `function ${name}() {}`),
         `const sbMobileShellLifecycle = {
-            viewportSync: { step: MOBILE_SHELL_VIEWPORT_SYNC_STEP, resolveSyncPlan: resolveMobileViewportSyncPlan, subscribe: subscribeMobileViewportSync },
+            viewportSync: {
+                step: MOBILE_SHELL_VIEWPORT_SYNC_STEP,
+                resolveSyncPlan: resolveMobileViewportSyncPlan,
+                resolveKeyboardSyncPlan: resolveMobileViewportKeyboardSyncPlan,
+                subscribe: subscribeMobileViewportSync,
+                subscribeWithKeyboardPath: subscribeMobileViewportSyncWithKeyboardPath,
+            },
         };`,
         'function hasOpenMobileShellDrawer() { return document.getElementById(\'sb-settings-page\')?.hasAttribute(\'hidden\') === false; }',
         bindings,

@@ -333,7 +333,12 @@ const PREVIOUS_KEYS = Object.freeze({ horizontal: 'ArrowLeft', vertical: 'ArrowU
  * @returns {{ sync: () => void, destroy: () => void }}
  */
 export function bindRovingFocus(container, { itemSelector, orientation = 'horizontal', isSelected = () => false, onMove = null }) {
-    const items = () => [...container.querySelectorAll(itemSelector)].filter(item => item instanceof HTMLElement && !item.hidden && getComputedStyle(item).display !== 'none');
+    const items = (checkComputed = true) => [...container.querySelectorAll(itemSelector)].filter(item => item instanceof HTMLElement
+        && !item.hidden
+        && item.style.display !== 'none'
+        && !item.classList.contains('displayNone')
+        && !item.classList.contains('is-hidden')
+        && (!checkComputed || getComputedStyle(item).display !== 'none'));
 
     function setCurrent(current) {
         for (const item of container.querySelectorAll(itemSelector)) {
@@ -342,17 +347,32 @@ export function bindRovingFocus(container, { itemSelector, orientation = 'horizo
         }
     }
 
-    function sync() {
-        const available = items();
+    function sync(checkComputed = true) {
+        const available = items(checkComputed);
         const focused = available.find(item => item === document.activeElement);
         setCurrent(focused ?? available.find(isSelected) ?? available[0] ?? null);
+    }
+
+    let computedFrame = 0;
+    function onMutation(records) {
+        // Update tabindex synchronously without forcing a full-document style flush via getComputedStyle
+        // mid-mutation (e.g. during settings shell switches). If a class changed on an item, reconcile
+        // against computed display on the next frame once styles are settled.
+        sync(false);
+        if (!computedFrame && typeof requestAnimationFrame === 'function'
+            && records.some(record => record.type === 'attributes' && record.attributeName === 'class')) {
+            computedFrame = requestAnimationFrame(() => {
+                computedFrame = 0;
+                if (container.isConnected && !container.closest('[hidden]')) sync(true);
+            });
+        }
     }
 
     function onKeydown(event) {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const from = event.target instanceof Element ? event.target.closest(itemSelector) : null;
         if (!from || !container.contains(from)) return;
-        const available = items();
+        const available = items(true);
         const index = available.indexOf(from);
         if (index < 0) return;
         let target = null;
@@ -374,13 +394,15 @@ export function bindRovingFocus(container, { itemSelector, orientation = 'horizo
 
     container.addEventListener('keydown', onKeydown);
     container.addEventListener('focusin', onFocusin);
-    const observer = new MutationObserver(sync);
+    const observer = new MutationObserver(onMutation);
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-selected', 'aria-pressed'] });
-    sync();
+    sync(false);
 
     return {
-        sync,
+        sync: () => sync(true),
         destroy() {
+            if (computedFrame) cancelAnimationFrame(computedFrame);
+            computedFrame = 0;
             observer.disconnect();
             container.removeEventListener('keydown', onKeydown);
             container.removeEventListener('focusin', onFocusin);

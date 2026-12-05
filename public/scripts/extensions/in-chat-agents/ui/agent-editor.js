@@ -26,6 +26,8 @@ import { createAgentEditorDialogs } from './agent-editor-dialogs.js';
 import { createSegmentedControl, setSegmentedControlValue } from '../../../sillybunny-segmented-control.js';
 import { createAgentEditorProperties } from './agent-editor-properties.js';
 import { companionLabels } from './companion-labels.js';
+import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
+import { getVisibleViewportRect, subscribeViewport } from '../../../viewport-coordinator.js';
 
 let nextId = 0;
 const element = (tag, className = '', text = '') => Object.assign(document.createElement(tag), {
@@ -349,8 +351,7 @@ export function mountAgentDetail({
             if (destroyed || !focused?.matches('textarea') || !body.contains(focused) || !matchMedia(LAYOUT_MOBILE_QUERY).matches) return;
             const rect = focused.getBoundingClientRect();
             const bounds = body.getBoundingClientRect();
-            const viewport = globalThis.visualViewport;
-            const bottom = Math.min(bounds.bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)) - 8;
+            const bottom = Math.min(bounds.bottom, getVisibleViewportRect().bottom) - 8;
             const top = bounds.top + 8;
             if (rect.top < top || rect.height > bottom - top) body.scrollTop += rect.top - top;
             else if (rect.bottom > bottom) body.scrollTop += rect.bottom - bottom;
@@ -359,7 +360,8 @@ export function mountAgentDetail({
     const textareaViewportResize = new ResizeObserver(keepFocusedTextareaVisible);
     textareaViewportResize.observe(body);
     body.addEventListener('focusin', keepFocusedTextareaVisible);
-    globalThis.visualViewport?.addEventListener('resize', keepFocusedTextareaVisible);
+    // The coordinator also reports the Android host's keyboard, which never resizes `visualViewport` in the app.
+    const stopViewportWatch = subscribeViewport(keepFocusedTextareaVisible, { sources: ['visualViewport'] });
     function setPreview(show) {
         showingPreview = show;
         setSegmentedControlValue(modes, show);
@@ -745,7 +747,7 @@ export function mountAgentDetail({
             document.activeElement?.blur();
             controller.discard();
             setPreview(false);
-            title.focus({ preventScroll: true });
+            focusAutoTarget(title);
         },
         onSave: () => {
             void saveChanges();
@@ -868,7 +870,7 @@ export function mountAgentDetail({
         ...controller,
         root,
         save: saveChanges,
-        focus: () => title.focus({ preventScroll: true }),
+        focus: () => focusAutoTarget(title, { fallback: root.querySelector('button:not(:disabled)') ?? root }),
         maker: () => run(async () => apply(await helpers.maker(fields()))),
         destroy() {
             destroyed = true;
@@ -877,7 +879,7 @@ export function mountAgentDetail({
             cancelAnimationFrame(textareaViewportFrame);
             textareaViewportResize.disconnect();
             body.removeEventListener('focusin', keepFocusedTextareaVisible);
-            globalThis.visualViewport?.removeEventListener('resize', keepFocusedTextareaVisible);
+            stopViewportWatch();
             properties.destroy();
             helpers.destroy();
             chrome.dispose();

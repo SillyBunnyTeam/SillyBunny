@@ -108,7 +108,7 @@ const WINDOWS_LAUNCHER_TIMEOUT_MS = 120_000;
 describe('launcher CI workflow legs', () => {
     test('pins every GitHub Action in bootstrap-smoke.yml to a 40-character commit SHA', () => {
         const uses = Object.values(smokeWorkflow.jobs)
-            .flatMap(job => job.steps.map(step => step.uses).filter(Boolean));
+            .flatMap(job => (job.steps ?? []).map(step => step.uses).filter(Boolean));
         expect(uses.length).toBeGreaterThan(0);
         for (const reference of uses) {
             expect(reference).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);

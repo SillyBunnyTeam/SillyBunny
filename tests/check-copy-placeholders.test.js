@@ -11,10 +11,31 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 describe('check-copy-placeholders', () => {
     test('checks what the program shows and skips tooling and documentation', () => {
-        for (const file of ['public/index.html', 'public/scripts/power-user.js', 'src/server-main.js', 'default/content/index.json', 'NOTICE', 'scripts/bootstrap/install.sh', 'public/scripts/extensions/example/README.md']) {
+        for (const file of [
+            'public/index.html',
+            'public/scripts/power-user.js',
+            'src/server-main.js',
+            'default/content/index.json',
+            'NOTICE',
+            'scripts/bootstrap/install.sh',
+            'public/scripts/extensions/example/README.md',
+            'android/app/src/main/res/values/strings_app.xml',
+            'android/app/src/main/java/io/github/sillybunnyteam/sillybunny/runtime/RuntimeLayoutException.kt',
+        ]) {
             expect([file, isExcluded(file)]).toEqual([file, false]);
         }
-        for (const file of ['tests/foo.test.js', 'docs/upstream-touch-ledger.md', 'scripts/copy-strings.js', '.github/workflows/release-checks.yml', 'assets-src/branding/README.md', 'AGENTS.md', 'LESSONS.md', 'DESIGN.json']) {
+        for (const file of [
+            'tests/foo.test.js',
+            'android/app/src/test/java/io/github/sillybunnyteam/sillybunny/runtime/NpmArchiveTest.kt',
+            'android/app/src/androidTest/java/io/github/sillybunnyteam/sillybunny/SmokeTest.kt',
+            'docs/upstream-touch-ledger.md',
+            'scripts/copy-strings.js',
+            '.github/workflows/release-checks.yml',
+            'assets-src/branding/README.md',
+            'AGENTS.md',
+            'LESSONS.md',
+            'DESIGN.json',
+        ]) {
             expect([file, isExcluded(file)]).toEqual([file, true]);
         }
     });

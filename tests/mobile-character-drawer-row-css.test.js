@@ -69,7 +69,7 @@ describe('mobile embedded lorebook css', () => {
         expect(worldInfoCss).not.toContain('@container sb-world-info');
         expect(worldInfoCss).not.toContain('#WorldInfo.sb-shell-embedded-content');
         expect(worldInfoCss).not.toContain('max-height: clamp(');
-        expect(getRuleBody(worldInfoEditorCss, '.sb-wi-list-body')).toContain('overflow: auto;');
+        expect(getRuleBodies(worldInfoEditorCss, '.sb-wi-list-body').join('\n')).toContain('overflow: auto;');
         expect(getRuleBody(worldInfoEditorCss, '#sb_character_world_info_panel:has(.sb-wi-editor-mounted)')).toContain('overflow: hidden;');
     });
 });

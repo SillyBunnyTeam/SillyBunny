@@ -47,12 +47,13 @@ async function bootWithQuickImageGenSettings(page, { firstRun, saved, endWelcome
 }
 
 test.describe('Quick Image Gen on a first run', () => {
-    test('opens no setup wizard, so the first-run dialog is the only one', async ({ page }) => {
+    test('opens no setup wizard and shows no warning toasts while Welcome is open', async ({ page }) => {
         await bootWithQuickImageGenSettings(page, { firstRun: true, saved: undefined, endWelcome: false });
 
         await expect(wizard(page)).toHaveCount(0);
         await expect(page.locator('dialog[open]')).toHaveCount(1);
         await expect(page.locator(WELCOME_SELECTOR)).toHaveCount(1);
+        await expect(page.locator('#toast-container > .toast, #sb-toast-overlay > .toast')).toHaveCount(0);
         await testSetup.waitForAppReady({ page });
         await expect(page.locator('dialog[open]:has(#qig-setup-wizard), #qig-setup-wizard:visible')).toHaveCount(0);
     });
