@@ -3,7 +3,7 @@ import { shouldSendOnEnter } from './RossAscends-mods.js';
 import { t } from './i18n.js';
 import { power_user, toastPositionClasses } from './power-user.js';
 import { clamp, removeFromArray, runAfterAnimation, uuidv4 } from './utils.js';
-// SillyBunny: frames popups in the shared Alert/Dialog/Window tiers (docs/upstream-touch-ledger.md).
+// SillyBunny: frames popups in the shared Alert/Dialog/Window tiers (docs/UPSTREAM-TOUCH-LEDGER.md).
 import { framePopup } from './sillybunny-editor/popup-frame.js';
 // SillyBunny: avoid auto-focusing text entries on touch devices so dialogs do not open the virtual keyboard.
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusOnlyTextEntry, shouldSkipAutoFocus, showModalWithoutTextAutoFocus } from './sillybunny-editor/touch-focus.js';

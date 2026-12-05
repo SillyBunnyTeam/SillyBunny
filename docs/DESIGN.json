@@ -513,6 +513,6 @@
       {"name": "libadwaita documentation (stable)", "url": "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/"}
     ],
     "deviationPolicy": "SillyBunny follows the GNOME HIG unless a rule says otherwise. Every departure is marked as a deviation next to the rule it affects in DESIGN.md, and says what the reference does, what SillyBunny does, why, and when to review it.",
-    "scope": "DESIGN.md and this file state patterns, roles, and conditions, never one feature of the application. Rules that describe a single feature are in docs/feature-design-rules.md."
+    "scope": "DESIGN.md and this file state patterns, roles, and conditions, never one feature of the application. Rules that describe a single feature are in docs/FEATURE-DESIGN-RULES.md."
   }
 }

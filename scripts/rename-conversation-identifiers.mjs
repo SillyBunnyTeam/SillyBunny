@@ -42,7 +42,7 @@ const PRIMARY_PATTERNS = [
 
 // Places that may refer to the names of the primary files. Whether a file in them is in scope
 // depends on its content, see `collectScope`.
-const SECONDARY_ROOTS = [/^public\//, /^tests\//, /^scripts\//, /^LESSONS\.md$/, /^docs\/upstream-touch-ledger\.md$/];
+const SECONDARY_ROOTS = [/^public\//, /^tests\//, /^scripts\//, /^docs\/LESSONS\.md$/, /^docs\/UPSTREAM-TOUCH-LEDGER\.md$/];
 
 // Vendored code is out of scope by the brief; the locale files hold no identifier of this mode.
 const OUT_OF_SCOPE_PATTERNS = [

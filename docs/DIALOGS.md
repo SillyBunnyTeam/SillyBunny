@@ -2,7 +2,7 @@
 
 SillyBunny shows overlays through one frame with three tiers: Alert, Dialog and Window. This page is
 for contributors and agents who build or change those surfaces. It describes the code as built.
-Visual rules are in [DESIGN.md](../DESIGN.md#dialogs) and are not repeated here.
+Visual rules are in [DESIGN.md](DESIGN.md#dialogs) and are not repeated here.
 
 Code lives under `public/scripts/`: `sillybunny-editor/dialog.js` (`openDialog`, `openAlert`),
 `popup-frame.js` (`framePopup`, the hook `popup.js` calls), `overlay-host.js`, `breakpoints.js`, the
@@ -16,7 +16,7 @@ row, selection, list and side panel modules, and `adapters/`. Menus are in
 - **Window**: a list, an editor or a viewer. Use `openDialog({ tier: 'window' })`.
 
 For `Popup`, pass `tier: 'alert'`, `'dialog'` or `'window'`. Sizes and header rules are in
-[Dialogs](../DESIGN.md#dialogs). Promotion in the code:
+[Dialogs](DESIGN.md#dialogs). Promotion in the code:
 
 - A `Popup` that maps to Alert becomes a Dialog (`shouldPromoteAlert`) when `.popup-content` holds
   more than one checkbox, a `select`, `textarea`, `button` or non-checkbox `input`, when it is an
@@ -173,7 +173,7 @@ An adapter takes the upstream markup and returns `Popup` options, as `utilityFor
 5. For destructive confirmations, pass `defaultResult: POPUP_RESULT.NEGATIVE` and add `is-destructive`
    to `popup.okButton` in `onOpening`, so the button is red from the first frame.
 6. An edit to an upstream-origin call site needs a `SillyBunny:` marker and an entry in
-   [upstream-touch-ledger.md](upstream-touch-ledger.md).
+   [UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md).
 
 ```js
 export function renameOptions() {
@@ -190,8 +190,8 @@ export function renameOptions() {
 }
 ```
 
-Pick rows by the hierarchy in [Selection Controls](../DESIGN.md#selection-controls) and
-[Boxed Lists and Rows](../DESIGN.md#boxed-lists-and-rows):
+Pick rows by the hierarchy in [Selection Controls](DESIGN.md#selection-controls) and
+[Boxed Lists and Rows](DESIGN.md#boxed-lists-and-rows):
 
 | Need | Factory |
 |---|---|
@@ -246,8 +246,8 @@ down one level at a time, for example `4` under an `h3`. Any other value throws 
 
 ## Selection Mode, Menus and Popovers
 
-See [Selection Mode](../DESIGN.md#selection-mode) and
-[Menus and Popovers](../DESIGN.md#menus-and-popovers).
+See [Selection Mode](DESIGN.md#selection-mode) and
+[Menus and Popovers](DESIGN.md#menus-and-popovers).
 
 - `createSelectionMode({ root, list, header, actionBar, actions, ... })` needs `root`, `list` and
   `actionBar`, and a standalone `header` unless `headerSlots` is given. Pass `headerSlots` (`header`,
@@ -271,11 +271,11 @@ See [Selection Mode](../DESIGN.md#selection-mode) and
   `transitionItemSwitch` (default
   `true`) cross-fades the detail when the open item changes. `escapeCloses` (default `true`) closes the
   detail on Escape. The Chat Archive sets both to `false` inside its dialog. See
-  [List → Split Editor](../DESIGN.md#list--split-editor).
+  [List → Split Editor](DESIGN.md#list--split-editor).
 
 ## Side Panels
 
-Rules: [Side Panels](../DESIGN.md#side-panels). `registerSidePanel({ id, element, title, defaultSide,
+Rules: [Side Panels](DESIGN.md#side-panels). `registerSidePanel({ id, element, title, defaultSide,
 onClose })` in `side-panel.js`:
 
 - `id` and `title` are non-empty strings, `defaultSide` is `'left'` or `'right'`, and `onClose` is
