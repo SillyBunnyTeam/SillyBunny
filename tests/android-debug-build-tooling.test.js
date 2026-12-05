@@ -23,10 +23,9 @@ describe('Android debug build tooling', () => {
         // Never touches release signing secrets or environments.
         expect(source).not.toMatch(/ANDROID_KEYSTORE_|android-signing|assembleRelease/);
         expect(source).toContain('bash android/runtime/fetch-prebuilt.sh');
-        expect(source).toContain('--with-bun "$BUN_VERSION"');
-        expect(workflow.on.workflow_dispatch.inputs.with_bun.type).toBe('boolean');
-        expect(workflow.on.workflow_dispatch.inputs.with_bun.default).toBe(false);
-        expect(workflow.on.workflow_dispatch.inputs.bun_version.default).toBe('1.4.5');
+        // The lock decides whether Bun is staged: fetch-prebuilt.sh stages the Bun that android/runtime.lock pins.
+        expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['ref', 'default_ref', 'abi', 'require_runtime']);
+        expect(source).not.toMatch(/with_bun|bun_version|BUN_VERSION|WITH_BUN|--with-bun|artifact_suffix/);
         expect(source).toContain('-PdebugDefaultRef=$DEFAULT_REF');
         expect(source).toContain(':app:assembleDebug');
     });
