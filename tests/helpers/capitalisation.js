@@ -1,4 +1,4 @@
-// The capitalisation rule of DESIGN.md (The Capitalisation Rule) and the writing-style rules of its Do's, as pure functions.
+// The capitalisation and writing-style rules of DESIGN.md (The Capitalisation Rule, The Writing Style Rule), as pure functions.
 // A computer cannot tell nouns from verbs, so a word of three letters or fewer is capitalised unless it is an article, a
 // conjunction or a short preposition (FUNCTION_WORDS). A name in brackets, a Handlebars helper, a file extension, a
 // command-line flag and a template hole are code, not words, and stay as written.
