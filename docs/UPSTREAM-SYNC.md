@@ -110,3 +110,16 @@ git diff --stat "refs/remotes/upstream/st-$PREV_ST_TAG" "refs/remotes/upstream/s
 Use the output to identify fork-sensitive files and confirm that each divergence
 is protected by the touch ledger and tests. Do not mix upstream sync
 changes into unrelated feature or refactor PRs.
+
+<!-- MOVED FROM CONTRIBUTING.md (When upstream SillyTavern publishes a new release tag:…) -->
+When upstream SillyTavern publishes a new release tag:
+
+- Follow the upstream sync runbook in `docs/upstream-sync.md` before preparing a sync PR.
+- Prioritise synchronising to `staging` over new features and bug fixes.
+- Check for code compatibility with the latest upstream release tag.
+- Remove and migrate any SillyBunny features or patches if they have been properly implemented upstream.
+- Resolve merge conflicts carefully, ensuring that upstream changes do not overwrite SillyBunny's custom UI modifications, Bun-specific optimisations, or additional features.
+- Verify that any new upstream UI elements (such as new settings, menus, or buttons) integrate correctly into the fork's modified DOM structure.
+- Review the upstream changelog to identify any newly added dependencies or modifications to metadata/state formats.
+- Test the synchronised code in both Bun and Node.js environments to confirm that runtime parity is maintained.
+- Complete the synchronisation as a standalone pull request; mixing upstream code updates with SillyBunny feature logic complicates the review process. Apply any follow-up fixes in separate, subsequent pull requests.
