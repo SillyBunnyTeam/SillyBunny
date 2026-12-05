@@ -157,13 +157,19 @@ jobs:
           url: https://github.com/oras-project/oras/releases/download/v1.3.5/oras_1.3.5_linux_amd64.tar.gz
           checksum: f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
 
-      # Staging order: fetch-termux.sh, fetch-node.py by digest, build-npm.py, then build-sources.sh, which
-      # leaves the pinned Node source tarball in the download cache for the notices Gradle generates.
+      # Staging order: fetch-termux.sh, fetch-node.py by digest, fetch-bun.py by the lock, build-npm.py, then
+      # build-sources.sh, which leaves the pinned Node source tarball in the download cache for the notices Gradle
+      # generates.
       - name: Stage the Termux runtime
         run: bash android/runtime/fetch-termux.sh
 
       - name: Fetch Node by digest
         run: python3 -B android/runtime/fetch-node.py
+
+      # The ABIs are the two that the test APKs below hold (the default arm64-v8a and -PincludeX86_64). A lock
+      # that pins no Bun stages nothing, and a debug build packages whatever is staged.
+      - name: Fetch Bun by the lock
+        run: python3 -B android/runtime/fetch-bun.py --from-lock --if-pinned --abi arm64-v8a --abi x86_64
 
       - name: Build npm
         run: python3 -B android/runtime/build-npm.py
@@ -209,10 +215,13 @@ jobs:
             "${fixture_urls[@]}" :app:assembleDebug
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$RUNNER_TEMP/android-smoke-apks/update.apk"
 
-      # Step 13 on every ABI: the device run checks the x86_64 APK, this checks all of them for Bun.
-      - name: Check the APKs for Bun
+      # Step 13 on every ABI: the device run checks the x86_64 APK, this checks all of them. An APK has Bun or it
+      # has none, and its manifest agrees; with Bun it must also be the Bun that the lock pins. The check never
+      # asks for Bun, so a build of a lock that pins none passes.
+      - name: Check the Bun in the APKs
         run: >-
           node tests/android-smoke/run-smoke.js apk-check
+          --runtime-lock android/runtime.lock
           --apk android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           --apk "$RUNNER_TEMP/android-smoke-apks/app.apk"
           --apk "$RUNNER_TEMP/android-smoke-apks/update.apk"

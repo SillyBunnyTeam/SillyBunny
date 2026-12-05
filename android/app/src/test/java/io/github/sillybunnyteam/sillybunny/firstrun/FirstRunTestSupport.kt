@@ -65,7 +65,14 @@ internal class FakeNotificationPermission(
 /** Real temporary directories plus fakes for every probe. */
 internal class FirstRunFixture(root: File) {
     val filesDir = File(root, "files").apply { mkdirs() }
-    val paths = RuntimePaths(filesDir, File(root, "cache").apply { mkdirs() }, File(root, "native").apply { mkdirs() })
+
+    /** What the device reports as its page size, read by [RuntimePaths.canRunBun]. */
+    var pageSize = 4096L
+    val paths = RuntimePaths(
+        filesDir,
+        File(root, "cache").apply { mkdirs() },
+        File(root, "native").apply { mkdirs() },
+    ) { pageSize }
     val script = File(filesDir, "runtime/install.sh")
     val host = FakeServerHost()
     val notifications = FakeNotificationPermission()

@@ -25,7 +25,7 @@
 //                            are its Termux git and bash versions; runtime.node and runtime.npm are the
 //                            "version" strings of its node and npm pins, or --node-version/--npm-version
 //                            while those pins are null (a flag that disagrees with a pin fails);
-//                            runtime.bun is null
+//                            runtime.bun is the "version" of its bun pin, or null while that pin is null
 //     --verify-tools         auto (default): check every APK with apksigner and aapt2 when they are found and
 //                            name the skipped check on stderr when not; require: fail without them; skip.
 //                            The checks: apksigner verifies, one signer whose certificate SHA-256 is
@@ -38,8 +38,8 @@
 //                            lib/apksigner.jar)
 //     --out                  write the manifest to this file (default stdout)
 //   Whatever --verify-tools says, every APK's assets/runtime-manifest.json (runtime-packaging.gradle.kts)
-//   must name the manifest's runtime versions (versions.node, npm, git and bash) and describe exactly the
-//   release ABIs in "abis". So the runtime fields match the bundled payloads, and APKs from a build with
+//   must name the manifest's runtime versions (versions.node, npm, git and bash, and versions.bun, which is
+//   absent exactly when runtime.bun is null) and describe exactly the release ABIs in "abis". So the runtime fields match the bundled payloads, and APKs from a build with
 //   -PincludeX86_64 (which adds x86_64 to every split APK's runtime-manifest.json) are refused. Release builds
 //   may vary only -PdefaultRef, and the rest of the build recipe stays fixed (inputs-hash.mjs).
 //
@@ -59,7 +59,7 @@
 //
 // Beyond the app's parser (manifest-rules.mjs), a generated manifest must have: both release ABIs with
 // their stable asset names, defaultRef matching the channel, versionCode within the Gradle build's range
-// (1..2100000000), a lowercase inputsHash, a releaseTag the stable channel can use, and runtime.bun null.
+// (1..2100000000), a lowercase inputsHash and a releaseTag the stable channel can use.
 // The exact bytes written are re-validated for every release ABI at --min-sdk before they are returned.
 
 import { spawnSync } from 'node:child_process';
@@ -138,12 +138,10 @@ export function runtimeVersionsFromLock(lock, { nodeVersion, npmVersion } = {}) 
         }
         return pin;
     };
-    if (lock.bun !== null && lock.bun !== undefined) {
-        throw new ReleaseToolError('android/runtime.lock pins bun, but APKs do not bundle Bun and runtime.bun must stay null');
-    }
     return {
         node: pinnedVersion('node', nodeVersion),
-        bun: null,
+        // Release builds bundle the Bun that the lock pins (RuntimePackagingPlugin), and none when it pins null.
+        bun: pins.bun,
         git: termuxVersion('git'),
         bash: termuxVersion('bash'),
         npm: pinnedVersion('npm', npmVersion),
@@ -203,8 +201,8 @@ export function buildManifest({
         }
         manifestAssets[abi] = { name: releaseAssetName(abi), sha256, size };
     }
-    if (!isPlainObject(runtime) || runtime.bun !== null) {
-        throw new ReleaseToolError('runtime.bun must be null: APKs do not bundle Bun');
+    if (!isPlainObject(runtime) || runtime.bun === undefined) {
+        throw new ReleaseToolError('runtime.bun must be null or the version of the bundled Bun');
     }
     const manifest = {
         schema: 1,
@@ -217,7 +215,7 @@ export function buildManifest({
         signingCertSha256: formatSigningCert(signingCertSha256),
         inputsHash,
         assets: manifestAssets,
-        runtime: { node: runtime.node, bun: null, git: runtime.git, bash: runtime.bash, npm: runtime.npm },
+        runtime: { node: runtime.node, bun: runtime.bun, git: runtime.git, bash: runtime.bash, npm: runtime.npm },
     };
     const text = `${JSON.stringify(manifest, null, 2)}\n`;
     const bytes = Buffer.from(text, 'utf8');
@@ -411,7 +409,7 @@ export function readZipEntry(file, entryName) {
 
 /** The asset in which runtime-packaging.gradle.kts describes the bundled runtime. */
 export const RUNTIME_MANIFEST_ENTRY = 'assets/runtime-manifest.json';
-const RUNTIME_VERSION_NAMES = ['node', 'npm', 'git', 'bash'];
+const RUNTIME_VERSION_NAMES = ['node', 'bun', 'npm', 'git', 'bash'];
 
 /**
  * The runtime an APK bundles, from its assets/runtime-manifest.json (runtime-packaging.gradle.kts):
@@ -441,8 +439,8 @@ export function readApkRuntimeManifest(abi, file) {
 }
 
 /**
- * Checks every APK's assets/runtime-manifest.json against the manifest: its versions.node, npm, git and bash
- * must be the manifest's runtime fields, and its "abis" exactly the release ABIs, so that android-update.json
+ * Checks every APK's assets/runtime-manifest.json against the manifest: its versions.node, bun, npm, git and bash
+ * (versions.bun absent for a null runtime.bun) must be the manifest's runtime fields, and its "abis" exactly the release ABIs, so that android-update.json
  * describes the bundled runtime and the build packaged no other ABI (-PincludeX86_64 adds x86_64 to the
  * runtime-manifest.json of every split APK). Returns a note for stderr.
  */
@@ -451,7 +449,8 @@ export function checkApkRuntimeManifests(manifest, apks) {
     for (const abi of RELEASE_ABIS) {
         const { versions, abis } = readApkRuntimeManifest(abi, apks[abi]);
         for (const name of RUNTIME_VERSION_NAMES) {
-            if (versions[name] !== manifest.runtime[name]) {
+            // An APK without Bun has no versions.bun, which is what a null runtime.bun says.
+            if ((versions[name] ?? null) !== manifest.runtime[name]) {
                 const bundled = typeof versions[name] === 'string' ? `${name} ${versions[name]}` : `no ${name} version`;
                 throw new ReleaseToolError(`the ${abi} APK's ${RUNTIME_MANIFEST_ENTRY} names ${bundled}, but android-update.json would say ${manifest.runtime[name]}`);
             }
@@ -460,9 +459,10 @@ export function checkApkRuntimeManifests(manifest, apks) {
             throw new ReleaseToolError(`the ${abi} APK's ${RUNTIME_MANIFEST_ENTRY} describes the ABIs ${abis.join(', ') || 'none'}, not exactly ${releaseAbis}; build release APKs without -PincludeX86_64`);
         }
     }
-    const { node, npm, git, bash } = manifest.runtime;
+    const { node, bun, npm, git, bash } = manifest.runtime;
     const apkCount = `${RELEASE_ABIS.length} ${RELEASE_ABIS.length === 1 ? 'APK' : 'APKs'}`;
-    return `${RUNTIME_MANIFEST_ENTRY} of ${apkCount} matches: node ${node}, npm ${npm}, git ${git}, bash ${bash}, ABIs ${releaseAbis}`;
+    const bundledBun = bun === null ? '' : `bun ${bun}, `;
+    return `${RUNTIME_MANIFEST_ENTRY} of ${apkCount} matches: node ${node}, ${bundledBun}npm ${npm}, git ${git}, bash ${bash}, ABIs ${releaseAbis}`;
 }
 
 function compareVersionNames(left, right) {

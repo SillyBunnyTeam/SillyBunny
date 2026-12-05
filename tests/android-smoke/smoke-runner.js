@@ -25,7 +25,7 @@ export const STEPS = Object.freeze([
     { id: 10, key: 'crash-policy', needs: [2], timeoutMinutes: 15 },
     { id: 11, key: 'background-survival', needs: [2], timeoutMinutes: 10 },
     { id: 12, key: 'repair', needs: [2], timeoutMinutes: 45 },
-    { id: 13, key: 'node-only-runtime', needs: [1], timeoutMinutes: 5 },
+    { id: 13, key: 'runtime-matches-apk', needs: [1], timeoutMinutes: 5 },
     { id: 14, key: 'data-safety', needs: [1], timeoutMinutes: 2 },
 ].map(step => Object.freeze({ ...step, needs: Object.freeze(step.needs) })));
 
