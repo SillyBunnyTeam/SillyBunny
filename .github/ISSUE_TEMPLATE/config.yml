@@ -1,0 +1,10 @@
+# TODO(copy): the maintainer decides whether blank issues stay enabled. YAML cannot hold a bare TODO(copy) as a boolean, so this value is a placeholder until then.
+blank_issues_enabled: true
+contact_links:
+  - name: TODO(copy)
+    url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
+    about: TODO(copy)
+  - name: TODO(copy)
+    url: https://github.com/SillyTavern/SillyTavern/issues
+    about: TODO(copy)
+  # A link to the Discord server follows here when the invite exists.
