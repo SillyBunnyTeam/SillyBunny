@@ -3,7 +3,8 @@
 #
 # Pulls Termux natives/assets, prebuilt Node (from GHCR by android/runtime.lock digest, or from
 # --local-node builds), and builds npm.zip from the pinned Node source tarball (caching the tarball
-# in android/runtime/cache/sources/ so Gradle also generates THIRD_PARTY_NOTICES).
+# in android/runtime/cache/sources/ so Gradle also generates THIRD_PARTY_NOTICES). When
+# android/runtime.lock pins Bun, it also stages that Bun into android/runtime/bun-out.
 #
 # Usage:
 #   android/runtime/fetch-prebuilt.sh [options]
@@ -11,9 +12,11 @@
 # Options:
 #   --abi <arm64-v8a|x86_64>   ABI to stage (repeatable; default: arm64-v8a).
 #   --local-node <ABI=PATH>    Stage a local libnode.so instead of pulling from GHCR (repeatable).
-#   --mirror-only              Read Termux debs and source tarballs only from the GHCR mirror.
+#   --mirror-only              Read Termux debs, source tarballs and the pinned Bun only from the GHCR mirror.
 #   --with-sources [FILE]      Also assemble the corresponding-sources tarball (default:
 #                              android/runtime/cache/SillyBunny-android-sources.tar.zst).
+#   --with-bun [VERSION]       Stage this Bun release (default: 1.4.5) instead of the Bun that
+#                              android/runtime.lock pins.
 #   -h, --help                 Show this help message and exit.
 set -euo pipefail
 
@@ -21,16 +24,20 @@ usage() {
     cat <<'EOF'
 Usage: android/runtime/fetch-prebuilt.sh [options]
 
-Stage the pinned SillyBunny Android APK runtime payload (Termux, Node, npm, and cached Node
-sources for THIRD_PARTY_NOTICES) into android/runtime/{out,node-out,npm-out}.
+Stage the pinned SillyBunny Android APK runtime payload (Termux, Node, npm, cached Node sources
+for THIRD_PARTY_NOTICES and, when android/runtime.lock pins Bun, Bun) into
+android/runtime/{out,node-out,npm-out,bun-out}.
 
 Options:
   --abi <arm64-v8a|x86_64>   ABI to stage from GHCR (repeatable; default: arm64-v8a).
   --local-node <ABI=PATH>    Stage a local libnode.so build for development (repeatable;
                              cannot be combined with --abi).
-  --mirror-only              Read Termux debs and sources only from the GHCR mirror.
+  --mirror-only              Read Termux debs, sources and the pinned Bun only from the GHCR mirror.
   --with-sources [FILE]      Also build the corresponding-sources archive before npm.zip.
-  --with-bun [VERSION]       Also stage optional Android Bun runtime (default: 1.4.5).
+  --with-bun [VERSION]       Stage this Bun release (default: 1.4.5) from Bun's GitHub release
+                             instead of the Bun that android/runtime.lock pins. Without this
+                             option, a pinned Bun is staged from the lock, checked against its
+                             pinned digests, and an unpinned one is not staged.
   -h, --help                 Show this help message and exit.
 EOF
 }
@@ -166,19 +173,41 @@ else
     python3 -I -B "$SCRIPT_DIR/build-npm.py"
 fi
 
-# Step 4 (optional): Stage Android Bun runtime into android/runtime/bun-out.
+# Step 4: Stage Bun into android/runtime/bun-out. A Bun that runtime.lock pins is staged from the lock (the
+# archive is read by its pinned SHA-256, mirror first); --with-bun fetches an unpinned release instead.
+bun_abis=()
+if [ "${#ABIS[@]}" -gt 0 ]; then
+    bun_abis=("${ABIS[@]}")
+else
+    for spec in "${LOCAL_NODES[@]}"; do
+        bun_abis+=("${spec%%=*}")
+    done
+fi
+bun_pin_status=0
+python3 -I -B -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1], encoding="utf-8")).get("bun") else 3)' \
+    "$SCRIPT_DIR/../runtime.lock" || bun_pin_status=$?
+case "$bun_pin_status" in
+    0|3) ;;
+    *) die "cannot read the Bun pin in android/runtime.lock" ;;
+esac
+bun_args=()
 if [ "$WITH_BUN" -eq 1 ]; then
-    printf '== [opt] Staging optional Bun %s Android runtime\n' "$BUN_VERSION" >&2
-    bun_args=(--fetch-release "$BUN_VERSION")
-    if [ "${#ABIS[@]}" -gt 0 ]; then
-        for abi in "${ABIS[@]}"; do
-            bun_args+=(--abi "$abi")
-        done
-    else
-        for spec in "${LOCAL_NODES[@]}"; do
-            bun_args+=(--abi "${spec%%=*}")
-        done
+    if [ "$bun_pin_status" -eq 0 ]; then
+        printf 'fetch-prebuilt.sh: android/runtime.lock pins Bun; --with-bun stages Bun %s, which the lock does not check\n' "$BUN_VERSION" >&2
     fi
+    printf '== [bun] Staging Bun %s from its GitHub release\n' "$BUN_VERSION" >&2
+    bun_args=(--fetch-release "$BUN_VERSION")
+elif [ "$bun_pin_status" -eq 0 ]; then
+    printf '== [bun] Staging the Bun that android/runtime.lock pins\n' >&2
+    bun_args=(--from-lock)
+    if [ "$MIRROR_ONLY" -eq 1 ]; then
+        bun_args+=(--mirror-only)
+    fi
+fi
+if [ "${#bun_args[@]}" -gt 0 ]; then
+    for abi in "${bun_abis[@]}"; do
+        bun_args+=(--abi "$abi")
+    done
     python3 -I -B "$SCRIPT_DIR/fetch-bun.py" "${bun_args[@]}"
 fi
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional Bun runtime fetcher, ELF auditor, and stager for the SillyBunny Android APK.
+"""Bun runtime fetcher, ELF auditor, and stager for the SillyBunny Android APK.
 
 Stages official first-party Android Bun binaries (bun-v1.4.5+ `bun-linux-aarch64-android.zip` and
 `bun-linux-x64-android.zip`) in the format `RuntimePackagingPlugin` verifies:
@@ -9,16 +9,21 @@ Stages official first-party Android Bun binaries (bun-v1.4.5+ `bun-linux-aarch64
                             "source": {...}}
 
 Usage:
+    fetch-bun.py --from-lock [--abi ABI]... [--offline] [--mirror-only] [--output DIR]
     fetch-bun.py --fetch-release VERSION [--abi ABI]... [--output DIR] [--expected-sha256 ABI=HEX]...
     fetch-bun.py --local ABI=PATH... --version VERSION [--output DIR]
     fetch-bun.py --audit ABI=PATH
 
-Every downloaded archive is verified against Bun's official `SHASUMS256.txt` (and any caller-supplied
-`--expected-sha256` pin), extracted safely without traversal or symlinks, and audited against Android's
-64-bit / 16 KB page-size / Bionic ABI rules before anything is staged. Standard library only.
+--from-lock stages the Bun that android/runtime.lock pins. Each archive is read by its pinned SHA-256 from the
+download cache that sources.py fills, from the input mirror first, and the extracted binary must match the pinned
+SHA-256 and size. --fetch-release downloads an unpinned release instead and verifies every downloaded archive
+against Bun's official `SHASUMS256.txt` (and any caller-supplied `--expected-sha256` pin). Archives are extracted
+safely without traversal or symlinks, and the binary is audited against Android's 64-bit / 16 KB page-size /
+Bionic ABI rules before anything is staged. Standard library only.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -36,7 +41,14 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent
 BUN_OUT = ROOT / 'bun-out'
+RUNTIME_LOCK = ROOT.parent / 'runtime.lock'
+SOURCES_LOCK = ROOT / 'sources.lock'
+CACHE = ROOT / 'cache' / 'sources'
 DEFAULT_VERSION = '1.4.5'
+
+_SPEC = importlib.util.spec_from_file_location('runtime_sources', ROOT / 'sources.py')
+sources = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(sources)
 
 SEMVER = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)\Z')
 HASH = re.compile(r'[0-9a-f]{64}\Z')
@@ -429,6 +441,55 @@ def fetch_release(version, abis, output, expected_sha256=None, base_url=RELEASE_
         return records, source
 
 
+def fetch_from_lock(abis, output, runtime_lock=RUNTIME_LOCK, sources_lock=SOURCES_LOCK, cache=CACHE,
+                    offline=False, mirror_only=False):
+    """Stages the Bun that runtime.lock pins. Both locks are validated as a pair first, then every archive is read by
+    its pinned SHA-256 (the input mirror first, then the origin, unless offline) and the binary inside it must have
+    the pinned SHA-256 and size."""
+    runtime = sources.load_json(runtime_lock)
+    lock = sources.load_json(sources_lock)
+    sources.validate_sources(lock, runtime, sources.digest(runtime_lock))
+    pin = runtime['bun']
+    if pin is None:
+        fail('bun-unpinned')
+    if mirror_only and 'mirror' not in runtime:
+        fail('mirror-unset')
+    selected = sorted(set(abis))
+    for abi in selected:
+        if abi not in pin['archives']:
+            fail('abi-not-pinned', abi=abi)
+    store = sources.Cache(Path(cache) / 'objects', offline, mirror=runtime.get('mirror', {}).get('repository'),
+                          mirror_only=mirror_only)
+    with tempfile.TemporaryDirectory(prefix='bun-lock-') as work_str:
+        work = Path(work_str)
+        staged_files = {}
+        archives_meta = {}
+        for abi in selected:
+            archive = pin['archives'][abi]
+            origin = lock['bun']['archives'][abi]
+            path = store.get(origin['url'], origin['sha256'])
+            if path.stat().st_size != archive['size']:
+                fail('archive-size-mismatch', abi=abi, expected=archive['size'], actual=path.stat().st_size)
+            extracted = extract_bun_from_zip(path, archive['member'], work / abi / 'bun')
+            digest, size = sha256_file(extracted)
+            if digest != archive['binarySha256']:
+                fail('binary-sha256-mismatch', abi=abi, expected=archive['binarySha256'], actual=digest)
+            if size != archive['binarySize']:
+                fail('binary-size-mismatch', abi=abi, expected=archive['binarySize'], actual=size)
+            staged_files[abi] = extracted
+            archives_meta[abi] = {**archive, 'url': origin['url']}
+        source = {
+            'kind': 'lock',
+            'repository': pin['source']['repository'],
+            'tag': pin['source']['tag'],
+            'commit': pin['source']['commit'],
+            'webkit': dict(pin['source']['webkit']),
+            'archives': archives_meta,
+        }
+        records = write_bun_out(output, pin['version'], staged_files, source)
+        return records, source
+
+
 def abi_value(value):
     abi, sep, raw = value.partition('=')
     if not sep or abi not in ABIS or not raw:
@@ -440,13 +501,25 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description='Audit and stage optional Android Bun runtime binaries.')
     parser.add_argument('--output', type=Path, default=BUN_OUT, help='Output directory (default: android/runtime/bun-out).')
     parser.add_argument('--version', default=DEFAULT_VERSION, help=f'Bun semver for --local (default: {DEFAULT_VERSION}).')
-    parser.add_argument('--abi', action='append', choices=sorted(ABIS), help='ABI to fetch with --fetch-release (repeatable).')
+    parser.add_argument('--abi', action='append', choices=sorted(ABIS), help='ABI to stage with --from-lock or --fetch-release (repeatable; default: arm64-v8a).')
     parser.add_argument('--expected-sha256', action='append', type=abi_value, help='Optional archive SHA-256 pin as ABI=HEX.')
+    parser.add_argument('--offline', action='store_true', help='With --from-lock: never download; read only archives that are already in the cache.')
+    parser.add_argument('--mirror-only', action='store_true', help='With --from-lock: read archives only from the GHCR mirror that runtime.lock names, never from their origin.')
+    parser.add_argument('--runtime-lock', type=Path, default=RUNTIME_LOCK, help='With --from-lock: use this path for runtime.lock instead of android/runtime.lock.')
+    parser.add_argument('--sources-lock', type=Path, default=SOURCES_LOCK, help='With --from-lock: use this path for sources.lock instead of android/runtime/sources.lock.')
+    parser.add_argument('--cache', type=Path, default=CACHE, help='With --from-lock: use this directory as the download cache instead of android/runtime/cache/sources.')
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--from-lock', action='store_true', help='Stage the Bun that android/runtime.lock pins, from the download cache and the input mirror.')
     mode.add_argument('--fetch-release', metavar='VERSION', help='Download and verify official bun-vVERSION Android zip(s).')
     mode.add_argument('--local', action='append', type=abi_value, help='Stage local Android bun binary as ABI=PATH (repeatable).')
     mode.add_argument('--audit', type=abi_value, help='Audit one Android bun binary as ABI=PATH.')
     args = parser.parse_args(arguments)
+    if not args.from_lock and (args.offline or args.mirror_only):
+        parser.error('--offline and --mirror-only need --from-lock')
+    if args.from_lock and args.expected_sha256:
+        parser.error('--expected-sha256 cannot be used with --from-lock: the lock pins every digest')
+    if args.offline and args.mirror_only:
+        parser.error('--offline and --mirror-only cannot be combined')
 
     if args.audit:
         abi, binary_path = args.audit
@@ -465,6 +538,12 @@ def main(arguments=None):
         return
 
     selected = sorted(set(args.abi or ['arm64-v8a']))
+    if args.from_lock:
+        records, source = fetch_from_lock(selected, args.output, args.runtime_lock, args.sources_lock, args.cache,
+                                          args.offline, args.mirror_only)
+        version = source['tag'].removeprefix('bun-v')
+        print(json.dumps({'output': str(args.output), 'version': version, 'abis': records, 'source': source['kind']}, sort_keys=True))
+        return
     pins = {}
     for abi, hex_digest in (args.expected_sha256 or []):
         if not HASH.match(hex_digest.lower()):
@@ -477,7 +556,7 @@ def main(arguments=None):
 if __name__ == '__main__':
     try:
         main()
-    except BunError as error:
+    except (BunError, sources.SourceError) as error:
         print('fetch-bun.py failed:', file=sys.stderr)
         print(json.dumps({'code': error.code, **error.details}, sort_keys=True, default=str), file=sys.stderr)
         sys.exit(1)
