@@ -9,12 +9,13 @@ Stages official first-party Android Bun binaries (bun-v1.4.5+ `bun-linux-aarch64
                             "source": {...}}
 
 Usage:
-    fetch-bun.py --from-lock [--abi ABI]... [--offline] [--mirror-only] [--output DIR]
+    fetch-bun.py --from-lock [--if-pinned] [--abi ABI]... [--offline] [--mirror-only] [--output DIR]
     fetch-bun.py --fetch-release VERSION [--abi ABI]... [--output DIR] [--expected-sha256 ABI=HEX]...
     fetch-bun.py --local ABI=PATH... --version VERSION [--output DIR]
     fetch-bun.py --audit ABI=PATH
 
---from-lock stages the Bun that android/runtime.lock pins. Each archive is read by its pinned SHA-256 from the
+--from-lock stages the Bun that android/runtime.lock pins (with --if-pinned, a lock that pins none stages nothing
+and exits 0, so one command serves both locks). Each archive is read by its pinned SHA-256 from the
 download cache that sources.py fills, from the input mirror first, and the extracted binary must match the pinned
 SHA-256 and size. --fetch-release downloads an unpinned release instead and verifies every downloaded archive
 against Bun's official `SHASUMS256.txt` (and any caller-supplied `--expected-sha256` pin). Archives are extracted
@@ -505,6 +506,7 @@ def main(arguments=None):
     parser.add_argument('--expected-sha256', action='append', type=abi_value, help='Optional archive SHA-256 pin as ABI=HEX.')
     parser.add_argument('--offline', action='store_true', help='With --from-lock: never download; read only archives that are already in the cache.')
     parser.add_argument('--mirror-only', action='store_true', help='With --from-lock: read archives only from the GHCR mirror that runtime.lock names, never from their origin.')
+    parser.add_argument('--if-pinned', action='store_true', help='With --from-lock: stage nothing, and succeed, when runtime.lock pins no Bun.')
     parser.add_argument('--runtime-lock', type=Path, default=RUNTIME_LOCK, help='With --from-lock: use this path for runtime.lock instead of android/runtime.lock.')
     parser.add_argument('--sources-lock', type=Path, default=SOURCES_LOCK, help='With --from-lock: use this path for sources.lock instead of android/runtime/sources.lock.')
     parser.add_argument('--cache', type=Path, default=CACHE, help='With --from-lock: use this directory as the download cache instead of android/runtime/cache/sources.')
@@ -514,8 +516,8 @@ def main(arguments=None):
     mode.add_argument('--local', action='append', type=abi_value, help='Stage local Android bun binary as ABI=PATH (repeatable).')
     mode.add_argument('--audit', type=abi_value, help='Audit one Android bun binary as ABI=PATH.')
     args = parser.parse_args(arguments)
-    if not args.from_lock and (args.offline or args.mirror_only):
-        parser.error('--offline and --mirror-only need --from-lock')
+    if not args.from_lock and (args.offline or args.mirror_only or args.if_pinned):
+        parser.error('--offline, --mirror-only and --if-pinned need --from-lock')
     if args.from_lock and args.expected_sha256:
         parser.error('--expected-sha256 cannot be used with --from-lock: the lock pins every digest')
     if args.offline and args.mirror_only:
@@ -539,6 +541,9 @@ def main(arguments=None):
 
     selected = sorted(set(args.abi or ['arm64-v8a']))
     if args.from_lock:
+        if args.if_pinned and sources.load_json(args.runtime_lock)['bun'] is None:
+            print(json.dumps({'output': str(args.output), 'version': None, 'abis': {}, 'source': None}, sort_keys=True))
+            return
         records, source = fetch_from_lock(selected, args.output, args.runtime_lock, args.sources_lock, args.cache,
                                           args.offline, args.mirror_only)
         version = source['tag'].removeprefix('bun-v')

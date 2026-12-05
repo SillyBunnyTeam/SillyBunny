@@ -16,16 +16,22 @@
 #   2. android/runtime/fetch-node.py for the release ABIs, from the GHCR digests android/runtime.lock pins;
 #      never --local, because releases ship only the published Node builds
 #   3. android/runtime/build-sources.sh --mirror-only --require-node: the sources archive. It also leaves the pinned
-#      Node source files in android/runtime/cache/sources, where build-npm.py reads them and the Gradle notices task
-#      reads the tarball
+#      Node source files and, when runtime.lock pins Bun, the pinned Bun archives in android/runtime/cache/sources,
+#      where build-npm.py and fetch-bun.py read them and the Gradle notices task reads the Node tarball.
+#      --require-bun-source makes a lock that pins Bun need the source of the libraries Bun links
+#      (WebKit/JavaScriptCore, LGPL-2.1) in the archive, so the build fails closed while that source is not pinned;
+#      it does nothing for a lock that pins null
 #   4. android/runtime/build-npm.py --offline
-#   5. check-staged-runtime.mjs: node.json and npm.json carry their source attribution and match runtime.lock
-#   6. Gradle :app:assembleRelease -PdefaultRef=<channel>, unsigned (the signing variables must be unset) and
+#   5. android/runtime/fetch-bun.py --from-lock --if-pinned --offline --abi arm64-v8a: stages the Bun that
+#      runtime.lock pins and nothing when it pins null. The Gradle build bundles the staged Bun of a pinned lock,
+#      or fails without it, and none when the lock pins null
+#   6. check-staged-runtime.mjs: node.json, npm.json and bun.json carry their source attribution and match runtime.lock
+#   7. Gradle :app:assembleRelease -PdefaultRef=<channel>, unsigned (the signing variables must be unset) and
 #      without -PincludeX86_64 (update-manifest.mjs refuses APKs whose runtime lists x86_64)
 # With --mirror-only, steps 1 and 3 read the pinned Termux debs and sources, the Node source files included, only
 # from the GHCR mirror that android/runtime.lock names, never from their origins, so every release build shows that
-# the mirror is complete. build-npm.py has no such mode, so it runs after step 3 and --offline keeps it to the files
-# that step 3 cached.
+# the mirror is complete. build-npm.py and fetch-bun.py have no such mode, so they run after step 3 and --offline
+# keeps them to the files that step 3 cached.
 # The host needs Linux, network access, python3 with pyelftools, patchelf, zstd, oras, Node.js, JDK 21 (JAVA_HOME,
 # or java on PATH) and the Android SDK packages android/app/build.gradle.kts names (ANDROID_HOME or
 # ANDROID_SDK_ROOT).
@@ -87,8 +93,9 @@ out=$(CDPATH='' cd -- "$out" && pwd)
 
 run_step fetch-termux bash "$runtime/fetch-termux.sh" --mirror-only
 run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a
-run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"
+run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --require-bun-source --output "$out/SillyBunny-android-sources.tar.zst"
 run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline
+run_step fetch-bun python3 -I -B "$runtime/fetch-bun.py" --from-lock --if-pinned --offline --abi arm64-v8a
 run_step check-staged-runtime node "$root/android/release/check-staged-runtime.mjs"
 run_step assemble-release bash -c 'cd "$1/android" && ./gradlew --no-daemon --console=plain "-PdefaultRef=$2" :app:assembleRelease' \
     gradle "$root" "$channel"

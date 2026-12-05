@@ -407,6 +407,26 @@ class FromLockTests(unittest.TestCase):
         self.save()
         self.assert_bun_error('bun-unpinned', self.stage, offline=True)
 
+    def test_if_pinned_stages_a_pinned_bun_and_leaves_a_null_pin_alone(self):
+        result = self.command('--from-lock', '--if-pinned', '--offline', '--abi', 'arm64-v8a')
+        self.assertEqual((result['source'], sorted(result['abis'])), ('lock', ['arm64-v8a']))
+        self.assertTrue((self.output / 'arm64-v8a' / 'libbun.so').is_file())
+        self.runtime['bun'] = self.lock['bun'] = None
+        self.save()
+        stale = self.output / 'bun.json'
+        before = stale.read_bytes()
+        result = self.command('--from-lock', '--if-pinned', '--offline')
+        self.assertEqual(result, {'output': str(self.output), 'version': None, 'abis': {}, 'source': None})
+        self.assertEqual(stale.read_bytes(), before)
+        self.assert_bun_error('bun-unpinned', self.stage, offline=True)
+
+    def test_if_pinned_needs_the_lock_mode(self):
+        for arguments in (('--fetch-release', '1.4.5', '--if-pinned'), ('--audit', 'arm64-v8a=x', '--if-pinned')):
+            with self.subTest(arguments=arguments):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                    self.command(*arguments)
+                self.assertEqual(caught.exception.code, 2)
+
     def test_locks_that_disagree_are_refused(self):
         self.lock['bun']['archives']['arm64-v8a']['sha256'] = '0' * 64
         self.sources_path.write_text(json.dumps(self.lock, indent=4) + '\n', encoding='utf-8')
