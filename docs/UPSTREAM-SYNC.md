@@ -96,7 +96,7 @@ after the tree ID are the conflicted files. Avoid `--quiet` here: it crashes on
 git 2.55.
 
 Conflicts must be confined to expected upstream-origin files and already
-protected by `docs/upstream-touch-ledger.md` entries and tests.
+protected by `docs/UPSTREAM-TOUCH-LEDGER.md` entries and tests.
 
 For an upstream sync PR, review the complete change set since the previous ST base:
 
@@ -114,7 +114,7 @@ changes into unrelated feature or refactor PRs.
 <!-- MOVED FROM CONTRIBUTING.md (When upstream SillyTavern publishes a new release tag:…) -->
 When upstream SillyTavern publishes a new release tag:
 
-- Follow the upstream sync runbook in `docs/upstream-sync.md` before preparing a sync PR.
+- Follow the upstream sync runbook in `docs/UPSTREAM-SYNC.md` before preparing a sync PR.
 - Prioritise synchronising to `staging` over new features and bug fixes.
 - Check for code compatibility with the latest upstream release tag.
 - Remove and migrate any SillyBunny features or patches if they have been properly implemented upstream.

@@ -33,7 +33,7 @@ TODO(copy)
 TODO(copy)
 <!-- facts: readme-facts.md § C; contributor-docs-facts.md § 7 (Project goals, three copies; PRODUCT is the home, Q6) (philosophy passage) -->
 
-[docs/PRODUCT.md](docs/PRODUCT.md)
+[docs/PRODUCT.md](/docs/PRODUCT.md)
 
 TODO(copy)
 <!-- facts: readme-facts.md § C (feature highlights: shell) -->
@@ -98,7 +98,7 @@ TODO(copy)
 TODO(copy)
 <!-- facts: readme-facts.md § A (In-app updater, git only; launcher flags); readme-facts.md § B (In-app updater) -->
 
-[docs/INSTALLATION.md](docs/INSTALLATION.md)
+[docs/INSTALLATION.md](/docs/INSTALLATION.md)
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-contributing-dark.png">
@@ -110,7 +110,7 @@ TODO(copy)
 TODO(copy)
 <!-- facts: contributor-docs-facts.md § 3, § 4 (pointer to docs/CONTRIBUTING.md; the AI disclaimer stays where it is, Q20) -->
 
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
+[docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md)
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-credits-dark.png">
@@ -156,4 +156,4 @@ TODO(copy)
 TODO(copy)
 <!-- facts: contributor-docs-facts.md § 9 (security reports go to docs/SECURITY.md) -->
 
-[docs/SECURITY.md](docs/SECURITY.md)
+[docs/SECURITY.md](/docs/SECURITY.md)

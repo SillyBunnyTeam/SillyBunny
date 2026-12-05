@@ -70,7 +70,7 @@ TODO(copy)
 - Prefer reusable logic that other files can easily import, whenever that logic applies in multiple locations. Reuse existing metadata/state formats where possible instead of inventing new persistent structures.
 - SillyBunny exclusive changes should be self-contained in their own files where possible. With the exception of UI modifications, try to minimise actual changes to base SillyTavern code unless it is completely necessary.
 - Code comments should be explicit and direct in ASD-STE100 Simplified Technical English - verbose comments are difficult to read and are heavily discouraged. Comments are only necessary to help explain the *why* of complex logic in isolation that the code cannot explain alone. Comments should not reference other parts of the code. Match the existing comment style of the file you're working on.
-- When modifying base SillyTavern files, leave clear inline comments indicating where and why SillyBunny code diverges from upstream. This aids maintainers during future upstream merge conflict resolutions. Start these comments with `SillyBunny:` (`// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS, `<!-- SillyBunny: <why> -->` in HTML), and add or update the file's entry in `docs/upstream-touch-ledger.md`.
+- When modifying base SillyTavern files, leave clear inline comments indicating where and why SillyBunny code diverges from upstream. This aids maintainers during future upstream merge conflict resolutions. Start these comments with `SillyBunny:` (`// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS, `<!-- SillyBunny: <why> -->` in HTML), and add or update the file's entry in `docs/UPSTREAM-TOUCH-LEDGER.md`.
 - While Bun is the default runtime, Node.js backwards compatibility is required. Do not use Bun-exclusive APIs (such as Bun.file() or Bun.serve()) unless a standard Node.js fallback is included. Test all structural changes in both runtime environments.
 - Make sure new features work elegantly with parity on both mobile and desktop environments. SillyBunny must support Chromium, Gecko, and WebKit browsers: Safari and iOS Safari 16.4 or later, plus the current and previous releases of Chromium and Firefox. UI changes should not break the other platform - this is very important!
 
@@ -162,7 +162,7 @@ Run the checks that CI runs, plus the ones that apply to your change:
 - For backend, startup, or structural changes, boot with both `bun run start` and `npm run start:node`.
 - For UI changes, run the affected end-to-end spec (`npm run test:e2e -- <spec>` inside `tests/`, which starts its own test server), check desktop and mobile widths, and take before and after screenshots.
 - If you changed an existing bundled in-chat agent template, run `npm run agents:bump-template-versions`.
-- If you changed an upstream SillyTavern file, mark the divergence with a `SillyBunny:` comment and update `docs/upstream-touch-ledger.md`.
+- If you changed an upstream SillyTavern file, mark the divergence with a `SillyBunny:` comment and update `docs/UPSTREAM-TOUCH-LEDGER.md`.
 - Never commit `data/default-user/` or `dist/`.
 
 <!-- facts: contributor-docs-facts.md § 1 (line 108: "Never commit data/default-user/ or dist/" is partly enforced; CI blocks data/default-user only, /dist is in .gitignore) -->
