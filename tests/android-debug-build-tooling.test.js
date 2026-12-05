@@ -25,6 +25,8 @@ describe('Android debug build tooling', () => {
         expect(source).toContain('bash android/runtime/fetch-prebuilt.sh');
         // The lock decides whether Bun is staged: fetch-prebuilt.sh stages the Bun that android/runtime.lock pins.
         expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['ref', 'default_ref', 'abi', 'require_runtime']);
+        // The input's label names every runtime that the build can bundle, so it does not read as Node-only.
+        expect(workflow.on.workflow_dispatch.inputs.require_runtime.description).toMatch(/Node\/npm\/Termux.*\bBun\b.*runtime\.lock pins it/);
         expect(source).not.toMatch(/with_bun|bun_version|BUN_VERSION|WITH_BUN|--with-bun|artifact_suffix/);
         expect(source).toContain('-PdebugDefaultRef=$DEFAULT_REF');
         expect(source).toContain(':app:assembleDebug');
