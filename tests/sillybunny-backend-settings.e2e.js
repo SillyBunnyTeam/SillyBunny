@@ -620,6 +620,43 @@ test('Preset API/Sampler Linking is a Chat Completions group of its own after Pr
         await expect(linking.locator(`#${id}_copy`)).toHaveText(/^(Linked|Independent) mode: choosing a preset [^.]+$/);
     }
 
+    // A line between two rows is the bottom border of the first, the top border of the second, or one of a wrapper that holds either.
+    const separatorsBetween = (first, second) => page.evaluate(([firstId, secondId]) => {
+        const a = document.getElementById(firstId).closest('.ds-row');
+        const b = document.getElementById(secondId).closest('.ds-row');
+        const group = a.closest('.ds-pref-group');
+        const lines = [];
+        const read = (element, side) => {
+            const style = getComputedStyle(element);
+            if (parseFloat(style[`border${side}Width`]) > 0) lines.push(`${style[`border${side}Width`]} ${style[`border${side}Style`]} ${style[`border${side}Color`]}`);
+        };
+        for (let element = a; element !== group; element = element.parentElement) if (!element.contains(b)) read(element, 'Bottom');
+        for (let element = b; element !== group; element = element.parentElement) if (!element.contains(a)) read(element, 'Top');
+        return lines;
+    }, [first, second]);
+    // The Presets group above shows the line that every row of a group has under it, so the linking rows are held to the same value.
+    const presetRow = prompting.locator('#openai_api-presets [data-sb-preset-row]');
+    const reference = await presetRow.evaluate(row => {
+        const style = getComputedStyle(row);
+        return `${style.borderBottomWidth} ${style.borderBottomStyle} ${style.borderBottomColor}`;
+    });
+    expect(reference).toMatch(/^1px solid /);
+    const switchIds = ['bind_preset_to_connection', 'bind_preset_to_sampling', 'model_sampling_profiles_enabled'];
+    const toggle = linking.locator('#model_sampling_profiles_enabled');
+    const initialProfiles = await toggle.isChecked();
+    for (const profiles of [false, true]) {
+        if (await toggle.isChecked() !== profiles) await linking.locator('label[for="model_sampling_profiles_enabled"]').click();
+        await expect(toggle).toBeChecked({ checked: profiles });
+        for (const [first, second] of [[switchIds[0], switchIds[1]], [switchIds[1], switchIds[2]]]) {
+            expect(await separatorsBetween(first, second), `the line between ${first} and ${second} with profiles ${profiles ? 'on' : 'off'}`).toEqual([reference]);
+        }
+        // The profile description and buttons belong to the third row, so no line sits between them and it.
+        await expect(linking.locator('label[for="model_sampling_profiles_enabled"]')).toHaveCSS('border-bottom-width', '0px');
+        await expect(linking.locator('#model_sampling_profiles_container')).toBeVisible({ visible: profiles });
+        if (profiles) await expect(linking.locator('#model_sampling_profiles_container')).toHaveCSS('border-top-width', '0px');
+    }
+    if (await toggle.isChecked() !== initialProfiles) await linking.locator('label[for="model_sampling_profiles_enabled"]').click();
+
     await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
     await page.locator('#sb-universal-search input').fill('Preset API/Sampler Linking');
     const result = page.getByRole('group', { name: 'Backend · Presets', exact: true })

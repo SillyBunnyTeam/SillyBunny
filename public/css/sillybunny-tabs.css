@@ -5520,8 +5520,8 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     padding-inline: 0;
 }
 
-/* With profiles off, the third switch row ends the group. */
-#sb-settings-page .sb-prompting-panel #sb-preset-linking label[for='model_sampling_profiles_enabled']:not(:has(input:checked)) {
+/* The third switch row ends the group, and the profile description and buttons that follow it belong to it, so no line sits under it. */
+#sb-settings-page .sb-prompting-panel #sb-preset-linking label[for='model_sampling_profiles_enabled'] {
     border-bottom: 0;
 }
 
@@ -6639,6 +6639,14 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 
 #sb-settings-page .sb-settings-mounted-shell .sb-settings-row-wrapper > .ds-row-switch:last-child {
     border-bottom: 0;
+}
+
+/* The rule above leaves a switch row that ends its wrapper without a line, which is right where a row follows the wrapper
+   (a row after a non-row child draws the line itself) or where the wrapper ends the group. A Prompting group takes the top
+   line off its other non-row children, so where one of those follows the wrapper nothing draws the line between them and the
+   switch row keeps its own. A hidden sibling draws nothing, so it does not count. */
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body > .sb-settings-row-wrapper:has(+ :not(.ds-row, .ds-row-expander, [hidden], [style*='display: none'])) .ds-row-switch:last-child {
+    border-bottom: 1px solid var(--sb-shell-border);
 }
 
 #sb-settings-page .sb-settings-mounted-shell .ds-row-suffix > :is(input, select, textarea) {
