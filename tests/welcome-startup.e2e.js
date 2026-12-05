@@ -135,12 +135,13 @@ test.describe('a first run', () => {
         });
         // Welcome writes the two fields; getPersonaRecord() and the persona editor add `appendices` and `activeAppendices` on first read, at a time that depends on load.
         expect(written).toMatchObject({ name1: 'Ada Lovelace', persona: 'Ada Lovelace', description: { description: '', position: 0 } });
-        await expect(shownPage(host).getByRole('switch', { name: 'Show at Startup' })).toBeChecked();
+        // Show at Startup is off by default: a new account meets Welcome once, at its first run.
+        await expect(shownPage(host).getByRole('switch', { name: 'Show at Startup' })).not.toBeChecked();
         await shownPage(host).getByRole('button', { name: 'Start', exact: true }).click();
         await expect(hosts(page)).toHaveCount(0);
         await waitForReady(page);
         await expectHome(page);
-        await expect.poll(() => captured.accountStorage[SHOW_AT_STARTUP], { timeout: 15_000 }).toBe('true');
+        await expect.poll(() => captured.accountStorage[SHOW_AT_STARTUP], { timeout: 15_000 }).toBe('false');
         expect(captured.accountStorage[SEEN_VERSION]).toBeTruthy();
         // Getting Started read firstRun before the dialog ended, so the new account starts with its checklist shown.
         await expect(page.locator('#chat > .welcomePanel .sbHomeTile[data-sb-home-key="getting-started"]')).toBeVisible();
@@ -205,11 +206,11 @@ test.describe('a first run, once the persona has a name', () => {
         expect(saved.firstRun).toBe(false);
         expect(Object.values(saved.power_user.personas)).toContain('Ada Lovelace');
         expect(Object.values(saved.power_user.persona_descriptions)).toContainEqual(expect.objectContaining({ description: '', position: 0 }));
-        expect(saved.accountStorage[SHOW_AT_STARTUP]).toBe('true');
+        expect(saved.accountStorage[SHOW_AT_STARTUP]).toBe('false');
         expect(saved.accountStorage[SEEN_VERSION]).toBeTruthy();
     });
 
-    test('is not asked for the name again by a reload on What’s Next, which opens Welcome as a reopen', async ({ page }) => {
+    test('is not asked for the name again by a reload on What’s Next: the first run is over and Welcome stays closed', async ({ page }) => {
         const captured = await boot(page, { firstRun: true, seen: false });
         const host = hosts(page);
         await nameThePersona(host);
@@ -217,11 +218,8 @@ test.describe('a first run, once the persona has a name', () => {
 
         await page.reload();
 
-        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
-        await expect(shownPage(host).getByRole('button', { name: 'Close', exact: true })).toBeVisible();
-        await next(host).click();
-        await expect(shownPage(host).getByRole('textbox', { name: 'Your Name' })).toHaveCount(0);
-        await expect(shownPage(host).getByText('Ada Lovelace', { exact: true })).toBeVisible();
+        await expectNoWelcome(page);
+        expect(await page.evaluate(async () => (await import('/script.js')).name1)).toBe('Ada Lovelace');
     });
 
     test('is asked for the name again by a reload on the persona page, before the name is written', async ({ page }) => {
