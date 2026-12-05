@@ -46,7 +46,7 @@ typography:
     fontFamily: "Adwaita Sans, system-ui, Noto Sans, sans-serif"
     fontSize: "var(--mainFontSize)"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.4
     letterSpacing: "0"
   label:
     fontFamily: "Adwaita Sans, system-ui, Noto Sans, sans-serif"
@@ -350,7 +350,7 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 | Display | `--sb-type-display` | 800 | 1.81 | 1.12 | `.title-1` |
 | Headline | `--sb-type-headline` | 800 | 1.36 | 1.18 | `.title-2` |
 | Title | `--sb-type-title` | 700 | 1.0 | 1.18 | `.heading` |
-| Body | `--sb-type-body` | 400 | 1.0 | 1.55 | `.body` (1.4) |
+| Body | `--sb-type-body` | 400 | 1.0 | 1.4 | `.body` |
 | Label | `--sb-type-caption` | 700 | 0.82 | 1.35 | `.caption-heading` |
 | Caption | `--sb-type-caption` | 400 | 0.82 | 1.4 | `.caption` |
 | Mono | `--monoFontFamily` | 400 | 0.84 | 1.45 | `.monospace` |
@@ -358,8 +358,8 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 - **Display:** The one large heading of a welcome or first-run page; never a control label.
 - **Headline:** Major page and opened-panel headings.
 - **Title:** Group headings, shell titles, and header bar titles.
-- **Body:** Long-form and settings prose, and the titles of rows in boxed lists, at regular weight, as a libadwaita row title. Deviation: libadwaita's `.body` line height is 1.4; SillyBunny uses 1.55, because long-form reading needs it. Review when libadwaita changes this value. Keep prose near 65-75ch where the surface permits.
-- **Document:** The main content of a view, such as the text of an article or a book, is document text. libadwaita sets it in the document font, which raises the font size and the line height to make long text easier to read (example `12pt`, line height 140%; `.document`); other long text in the interface is Body. In SillyBunny document text is Body at the user's text size (`--mainFontSize`), and the Body line-height deviation applies to it.
+- **Body:** Long-form and settings prose, and the titles of rows in boxed lists, at regular weight, as a libadwaita row title. Keep prose near 65-75ch where the surface permits.
+- **Document:** The main content of a view, such as the text of an article or a book, is document text. libadwaita sets it in the document font, which raises the font size and the line height to make long text easier to read (example `12pt`, line height 140%; `.document`); other long text in the interface is Body. In SillyBunny document text is Body at the user's text size (`--mainFontSize`).
 - **Numeric figures:** Numbers that change or line up in a column (counts, times, progress text, a column of values) use tabular figures (`font-variant-numeric: tabular-nums`), so the width of a number does not change as its digits do.
 - **Label:** Compact metadata and state labels; capitalisation follows the Capitalisation Rule. Dimmed labels use `--sb-muted-fg`, the equivalent of `.dimmed`: 55% of the body colour on the dark tone, as libadwaita, and 74% on the light tone. Deviation, light tone only: libadwaita's `.dimmed` is 55%; SillyBunny uses 74%, because 55% gives 3.2:1 there, under 4.5:1. Review when libadwaita changes this value.
 - **Caption:** Row subtitles and help captions; sentence capitalisation. It shares the size token of Label and is dimmed in the same way.
@@ -633,6 +633,7 @@ Patterns follow the HIG pattern groups. Sizes and corners come from Layout and S
 
 #### Text Fields
 - **Style:** Window background (`--sb-input-bg`), a `1px` theme border, the Control radius (`9px`), `--sb-field-min-height` as the height (`46px`, `40px` in compact, `44px` on a coarse pointer), and `12px` inline padding. Deviation: libadwaita fields are a `10%` fill without a border; SillyBunny keeps the Window colour as fill and a `1px` border, because a `10%` fill alone is about 1.4:1 against the window, so the border marks the field's edge. Review when libadwaita changes this value.
+- **Height:** A field's height comes from a token or a fixed size, never from the line height of its text, so a change of the Body line height moves no field.
 - **Focus:** The border turns `--sb-entry-focus-border` and a `1px` inset `--sb-entry-focus-ring` in the same colour completes a `2px` ring in the focus-ring colour (see Focus Ring). The fill does not change. A standalone field draws focus on the input; an entry row draws it around the whole row (see Entry rows). A multi-line input in a bar, the composer, keeps its own accent outline (`--sb-composer-focus-*`).
 - **Behaviour (HIG Text Fields):** In forms and preferences, prefer entry rows to standalone fields. A field that holds a setting applies its change on Return or when it loses focus. Validation feedback appears as the field is edited and favours a positive "valid" cue over showing an error while the user is still typing. Placeholders read like labels, or as an instruction ending in an ellipsis for action fields ("Search for a city…"). Typing never starts a network action; connecting and testing stay behind explicit buttons.
 - **Entry rows (`AdwEntryRow`):** The row is the field: it has no inner fill, border or radius, and its text sits in the row's editable area, `12px` from the row's edges like any row content. The row is as tall as any row (see Rows), not as a standalone field. The title is a linked `<label>`. While the row is empty and not being edited, the title sits where the text goes, at Body size and dimmed, and doubles as the placeholder; on focus, a value, or autofill it moves above the text at Caption size, still dimmed, as `AdwEntryRow`'s. A placeholder that an adopted input carries is kept as its accessible description and is not painted. The title is single-line with ellipsis and remains the accessible name. An edit icon at the end of the editable area, a `16px` symbolic icon in the text colour, marks the row as editable while it is not being edited. While the text has focus, the whole row carries the focus ring, inset by `1px`, and hovering does not change its fill; prefixes and suffixes (Reveal, key buttons) sit inside the row and inside the ring. A vertical separator, the height of an icon button in the row's separator colour, sets the buttons after the field apart from it and its edit icon, as GNOME Settings draws one before a row's separate button. A short value that may still hold a line break (a name, a version) keeps its multi-line control in the row: it shows one line and grows with its text, to about five lines. Existing stacked fields remain until each surface is migrated.

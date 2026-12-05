@@ -4918,6 +4918,14 @@ body.reduced-motion :is(.ds-select-row__trigger, .ds-select-row__menu) {
     min-height: 32px;
 }
 
+/* The text of a field has no height of its own, so a field with no height takes the height of its line, and the Body line
+   height moves it. A number field in a row's suffix is as tall as a control instead, which follows the density and the
+   pointer. A spin field sets its own height, and so do the slider counters of Backend. */
+#sb-settings-page .ds-row-suffix input.text_pole[type='number']:not(.ds-spin) {
+    height: var(--sb-control-min-height);
+    padding-block: 0;
+}
+
 .sb-settings-mounted-shell .flex-container:not(.flexFlowColumn, .checkbox_label, .ds-row-suffix):is(.alignitemscenter, .alignItemsCenter, .alignItemsBaseline) > :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='image'])) {
     flex: 1 1 var(--sb-row-control-min);
     min-width: 0;
