@@ -123,6 +123,7 @@ class LocalNetworkDeviceTest {
             leftoverFolders = LeftoverFolderCounter { 0 },
             notices = NoticesSource { null },
             runtimeVersions = RuntimeVersionsSource { emptyList() },
+            bunUsable = { false },
             localNetwork = AndroidLocalNetworkAccess(activity),
         )
     }).launch().also { settings = it }

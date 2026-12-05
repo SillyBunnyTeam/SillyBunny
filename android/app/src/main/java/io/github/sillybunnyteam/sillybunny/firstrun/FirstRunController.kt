@@ -151,9 +151,9 @@ class FirstRunController(
     /** Neither the exemption dialog nor the settings list could be opened. */
     fun onBatteryExemptionUnavailable() = skipBatteryExemption()
 
-    /** Picks the JavaScript runtime to install and launch (only effective when Bun is bundled in the APK). */
+    /** Picks the JavaScript runtime to install and launch (only when this device can run the bundled Bun). */
     fun selectRuntime(engine: RuntimeEngine) {
-        if (!paths.hasBun) return
+        if (!paths.canRunBun) return
         dependencies.appSettings.runtimeEngine = engine
         mutableState.update { it.copy(selectedRuntime = engine) }
     }
@@ -283,7 +283,7 @@ class FirstRunController(
 
     private suspend fun restore() {
         val saved = restored
-        val canChooseRuntime = paths.hasBun
+        val canChooseRuntime = paths.canRunBun
         val initialRuntime = if (canChooseRuntime) {
             saved?.runtime ?: dependencies.appSettings.runtimeEngine
         } else {
@@ -468,8 +468,9 @@ class FirstRunController(
     }
 
     private suspend fun startInstall() {
-        val runtimeEngine = if (paths.hasBun) state.value.selectedRuntime else RuntimeEngine.NODE
-        if (paths.hasBun) {
+        val canRunBun = paths.canRunBun
+        val runtimeEngine = if (canRunBun) state.value.selectedRuntime else RuntimeEngine.NODE
+        if (canRunBun) {
             dependencies.appSettings.runtimeEngine = runtimeEngine
         }
         val job = FirstRunInstall.job(dependencies.installScript, paths, dependencies.defaultRef, runtimeEngine)

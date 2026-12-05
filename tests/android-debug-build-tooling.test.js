@@ -23,12 +23,39 @@ describe('Android debug build tooling', () => {
         // Never touches release signing secrets or environments.
         expect(source).not.toMatch(/ANDROID_KEYSTORE_|android-signing|assembleRelease/);
         expect(source).toContain('bash android/runtime/fetch-prebuilt.sh');
-        expect(source).toContain('--with-bun "$BUN_VERSION"');
-        expect(workflow.on.workflow_dispatch.inputs.with_bun.type).toBe('boolean');
-        expect(workflow.on.workflow_dispatch.inputs.with_bun.default).toBe(false);
-        expect(workflow.on.workflow_dispatch.inputs.bun_version.default).toBe('1.4.5');
+        // The lock decides whether Bun is staged: fetch-prebuilt.sh stages the Bun that android/runtime.lock pins.
+        expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['ref', 'default_ref', 'abi', 'require_runtime']);
+        // The input's label names every runtime that the build can bundle, so it does not read as Node-only.
+        expect(workflow.on.workflow_dispatch.inputs.require_runtime.description).toMatch(/Node\/npm\/Termux.*\bBun\b.*runtime\.lock pins it/);
+        expect(source).not.toMatch(/with_bun|bun_version|BUN_VERSION|WITH_BUN|--with-bun|artifact_suffix/);
         expect(source).toContain('-PdebugDefaultRef=$DEFAULT_REF');
         expect(source).toContain(':app:assembleDebug');
+    });
+
+    test('the runtime packaging plugin decides about Bun by the lock pin and the build type, in a unit-tested policy', () => {
+        const plugin = readRepoFile('android', 'build-logic', 'src', 'main', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'RuntimePackagingPlugin.kt');
+        const policy = readRepoFile('android', 'build-logic', 'src', 'main', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'BunPackaging.kt');
+        const policyTest = readRepoFile('android', 'build-logic', 'src', 'test', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'BunPackagingTest.kt');
+
+        // The old rule packaged Bun only in debuggable builds, so a release build could never carry it.
+        expect(plugin).not.toContain('isDebuggable && hasBunForAbis');
+        expect(plugin).toContain('BunPackaging.plan(bunPinnedVersion, isDebuggable, abis, BunPackaging.absentInputs(runtimeBunDir, abis))');
+        expect(plugin).toContain('bunPlan.missing');
+        expect(plugin).toContain('BunPackaging.pinProblems(lock, bun, abis.get(), attributionRequired.get())');
+        // Only a release build of a lock that pins Bun asks notices.py for the staged Bun.
+        expect(plugin).toContain('task.requireBun.set(bunPinnedVersion != null && !isDebuggable)');
+        expect(plugin).toContain('"--require-bun"');
+        expect(policy).toContain('FETCH_BUN = "android/runtime/fetch-bun.py"');
+        expect(policy).toContain('--from-lock');
+        for (const name of [
+            'aReleaseBuildBundlesTheStagedPinnedBun',
+            'aReleaseBuildFailsWithoutTheStagedPinnedBunAndNamesWhatToRun',
+            'aDebuggableBuildOnlyWarnsWhenThePinnedBunIsNotStaged',
+            'aNullPinPackagesAStagedBunInADebuggableBuildOnly',
+            'aRequiredBuildRefusesABunThatDidNotComeFromTheLock',
+        ]) {
+            expect(policyTest).toContain(`fun ${name}()`);
+        }
     });
 
     test('Dockerfile.build pins the exact SDK, build-tools, NDK, and oras checksum matching build.gradle.kts', () => {

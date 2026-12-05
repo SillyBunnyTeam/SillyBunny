@@ -61,6 +61,26 @@ export function parsePidof(text) {
 }
 
 /**
+ * The page size that `getconf PAGE_SIZE` printed: one positive integer.
+ * @param {string} text Output.
+ * @returns {number|null} Bytes.
+ */
+export function parsePageSize(text) {
+    const match = /^\s*(\d+)\s*$/.exec(String(text));
+    return match && Number(match[1]) > 0 ? Number(match[1]) : null;
+}
+
+/**
+ * The first `KernelPageSize:   16 kB` line of `/proc/<pid>/smaps`, in bytes.
+ * @param {string} text smaps lines.
+ * @returns {number|null} Bytes.
+ */
+export function parseSmapsPageSize(text) {
+    const match = /^KernelPageSize:\s+(\d+)\s*kB\s*$/m.exec(String(text));
+    return match ? Number(match[1]) * 1024 : null;
+}
+
+/**
  * The port `adb forward tcp:0 ...` allocated, or the explicit one it echoed.
  * @param {string} text Output.
  * @returns {number|null} Port.
@@ -500,6 +520,39 @@ export class Adb {
 
     async getprop(name, options) {
         return this.shellText(['getprop', name], options);
+    }
+
+    /**
+     * The device's ABIs, most preferred first. `ro.product.cpu.abilist` exists on every API level that the smoke
+     * runs on; the single-ABI property is the fallback.
+     * @param {object} [options] {@link Adb#run} options.
+     * @returns {Promise<string[]>} ABIs, or an empty list when the device names none.
+     */
+    async cpuAbis(options) {
+        for (const name of ['ro.product.cpu.abilist', 'ro.product.cpu.abi']) {
+            const abis = (await this.getprop(name, options)).split(',').map(abi => abi.trim()).filter(Boolean);
+            if (abis.length > 0) {
+                return abis;
+            }
+        }
+        return [];
+    }
+
+    /**
+     * The kernel's page size in bytes. `getconf PAGE_SIZE` is the command that Android documents for it; toybox has
+     * it on every release the smoke runs on (API 29 and later). A shell without it falls back to the
+     * `KernelPageSize` line of the smaps file that `grep` itself maps.
+     * @param {object} [options] {@link Adb#run} options.
+     * @returns {Promise<number|null>} Bytes, or null when neither source answers.
+     */
+    async pageSize(options) {
+        const getconf = await this.shell(['getconf', 'PAGE_SIZE'], { ...options, check: false });
+        const fromGetconf = getconf.code === 0 ? parsePageSize(getconf.stdout) : null;
+        if (fromGetconf !== null) {
+            return fromGetconf;
+        }
+        const smaps = await this.shell(['grep', '^KernelPageSize:', '/proc/self/smaps'], { ...options, check: false });
+        return smaps.code === 0 ? parseSmapsPageSize(smaps.stdout) : null;
     }
 
     async sdkLevel() {

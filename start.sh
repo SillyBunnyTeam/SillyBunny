@@ -82,7 +82,9 @@ prefer_node_runtime() {
         return 1
     fi
 
-    # SillyBunny: the APK bundles Node.js but not Bun.
+    # SillyBunny: every APK bundles Node.js, and a release APK bundles Bun too. The app always sets
+    # SILLYBUNNY_USE_BUN or SILLYBUNNY_USE_NODE, so the two checks above decide there. This default only applies when
+    # the script runs by hand in the app's environment, where Node.js is the one runtime that is always present.
     if is_android_app; then
         return 0
     fi

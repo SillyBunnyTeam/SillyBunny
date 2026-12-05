@@ -109,6 +109,10 @@ internal fun SettingsMainScreen(
         val source = dependencies.runtimeVersions
         value = withContext(io) { runCatching { source.read() }.getOrDefault(emptyList()) }
     }
+    val bunUsable by produceState(false, dependencies.bunUsable) {
+        val check = dependencies.bunUsable
+        value = withContext(io) { runCatching { check() }.getOrDefault(false) }
+    }
 
     Scaffold(
         modifier = modifier.testTag(SettingsTags.MAIN),
@@ -155,6 +159,7 @@ internal fun SettingsMainScreen(
             RuntimeEntries(
                 settings = dependencies.appSettings,
                 runtimeVersions = runtimeVersions,
+                bunUsable = bunUsable,
             )
 
             SettingsSectionHeader(stringResource(R.string.settings_section_device))
@@ -344,12 +349,12 @@ private fun LocalNetworkEntry(access: LocalNetworkAccess, resumes: Int, io: Coro
 }
 
 @Composable
-private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeVersion>) {
-    val bunBundled = runtimeVersions.any { it.component == "bun" }
+private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeVersion>, bunUsable: Boolean) {
+    val bunOffered = runtimeVersions.any { it.component == "bun" } && bunUsable
     var useBun by remember(settings) { mutableStateOf(settings.runtimeEngine == RuntimeEngine.BUN) }
     SettingsEntry(
         headline = stringResource(
-            if (bunBundled && useBun) R.string.settings_runtime_bun else R.string.settings_runtime_node,
+            if (bunOffered && useBun) R.string.settings_runtime_bun else R.string.settings_runtime_node,
         ),
         tag = SettingsTags.RUNTIME,
         supporting = runtimeVersions.takeIf { it.isNotEmpty() }
@@ -358,7 +363,7 @@ private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeV
             this[SettingsSemantics.RuntimeVersions] = runtimeVersions.map { "${it.component}=${it.version}" }
         },
     )
-    if (bunBundled) {
+    if (bunOffered) {
         SettingsEntry(
             headline = stringResource(R.string.settings_runtime_use_bun),
             tag = SettingsTags.RUNTIME_USE_BUN,

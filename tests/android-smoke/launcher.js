@@ -17,7 +17,7 @@
  *   publish --repo DIR [--branch NAME]                             steps 7 and 8 (pending update commit)
  *   heads --repo DIR                                               expected heads, tags and pending commits
  *   manifest --dir DIR --apk ABI=FILE... --version-code N --version-name S --release-tag T
- *       --node V --npm V --git V --bash V [--prerelease] [--default-ref release|staging] [--min-sdk N]
+ *       --node V [--bun V] --npm V --git V --bash V [--prerelease] [--default-ref release|staging] [--min-sdk N]
  *       [--signing-cert-sha256 HEX] [--inputs-hash HEX] [--base-url URL]   step 6
  *   seed-data --dir DATA_DIR [--user NAME]                         step 14 baseline
  *   checksum --dir DATA_DIR [--baseline FILE] [--allow-added PREFIX]...  step 14 check (exit 1 on change)
@@ -328,6 +328,7 @@ const OPTIONS = {
     'inputs-hash': { type: 'string' },
     'base-url': { type: 'string' },
     'node': { type: 'string' },
+    'bun': { type: 'string' },
     'npm': { type: 'string' },
     'git': { type: 'string' },
     'bash': { type: 'string' },
@@ -469,6 +470,7 @@ const COMMANDS = {
             inputsHash: values['inputs-hash'],
             runtime: {
                 node: required(values, 'node'),
+                bun: values.bun ?? null,
                 npm: required(values, 'npm'),
                 git: required(values, 'git'),
                 bash: required(values, 'bash'),

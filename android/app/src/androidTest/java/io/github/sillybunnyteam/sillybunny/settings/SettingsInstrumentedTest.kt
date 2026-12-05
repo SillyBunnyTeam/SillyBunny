@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.CrashRecords
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.ServerState
@@ -65,6 +66,7 @@ class SettingsInstrumentedTest {
         leftoverFolders = LeftoverFolderCounter { 0 },
         notices = notices,
         runtimeVersions = AssetRuntimeVersions(activity.assets),
+        bunUsable = { RuntimePaths(activity).canRunBun },
     )
 
     private fun launch(dependencies: (ComponentActivity) -> SettingsDependencies): SettingsScreenHost =
