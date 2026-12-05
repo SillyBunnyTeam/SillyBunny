@@ -246,19 +246,21 @@ components:
 
 **Reference version:** libadwaita 1.10.0 (stylesheet checked 2026-11-12); GNOME HIG at commit `97028ea` (2026-06-20); GNOME Shell 51.1 (the notification banner styles, `messageTray.js` and `messageList.js`, read at that release on 2026-11-23), the reference for in-app notifications. Where SillyBunny deviates, the deviation is stated next to the value. `DESIGN.md` is authoritative; `DESIGN.json` is its companion and follows it.
 
-SillyBunny follows the HIG unless a rule below says otherwise. Every departure is marked **Deviation:** next to the rule it affects, and says what the reference does, what SillyBunny does, why, and when to review it.
+SillyBunny follows the HIG unless a rule below says otherwise. Every departure is marked **Deviation:** next to the rule it affects, and says what the reference does, what SillyBunny does, why, and when to review it. We try to minimise deviations where possible; however, liberties are sometimes needed to fit into the design ethos of a roleplay client.
 
-This document states patterns, roles, and conditions, never one feature of the application. Rules that describe a single feature are in [docs/FEATURE-DESIGN-RULES.md](FEATURE-DESIGN-RULES.md).
+This document states design patterns, roles, and conditions, never one feature of the application. Rules that describe a single feature are in [docs/FEATURE-DESIGN-RULES.md](FEATURE-DESIGN-RULES.md).
 
 # Design System: SillyBunny
 
 ## 1. Overview
 
-**"Simple by default, powerful when needed"**
+**"Intuitive by default, powerful when needed"**
 
-SillyBunny is an LLM roleplay client that best embodies the HIG (human interface guidelines) of the GNOME project. Although great inspiration is taken from this project, SillyBunny still stands on its own with its own personality and branding based on its focus on roleplay and storywriting. The shell is deliberately kept out of the way so the user can focus on the main content until configuration and navigation are needed.
+SillyBunny is an LLM roleplay and storywriting client that best embodies the HIG (human interface guidelines) of the GNOME project. Although great inspiration is taken from GNOME's guidelines, SillyBunny has its own personality, implementation, and branding based on its focus on roleplay and storywriting.
 
-Intuitive wording, tactile and easily glanceable feedback, and deliberate purpose define the shell. Complex configuration remains available to the user if they wish to seek it (as per upstream SillyTavern), but a good default experience is mandatory and implied - the goal is for a new user to navigate the shell with minimal to no difficulty. Configuration remains behind the shell at all times until called for. All elements of the shell must remain themeable with user CSS themes, and be fully compatible with SillyTavern data, presets, extensions, and settings.
+The user interface is deliberately designed to be distraction-free and kept out of the way so the user can focus on the main content until configuration and navigation are explicitly needed.
+
+Intuitive wording, tactile and easily glanceable feedback, and deliberate purpose define the shell. Complex configuration remains available to the user if they wish to seek it (as per upstream SillyTavern), but a good default experience is mandatory and implied - the goal is for a new user to navigate the shell with minimal to no difficulty, and to build the required muscle memory quickly. Configuration remains behind the shell at all times until called for. All elements of the shell must remain themeable with user CSS themes, and be fully compatible with SillyTavern data, presets, extensions, and settings.
 
 The design philosophies of the GNOME project and its HIG should always be taken into consideration. This means accessibility through lack of distractions, animations that guide the user to what is clicked/tapped, responsive layouts, predictable touch targets, and nothing getting in the way of the main user experience. Mobile design must remain purposefully designed alongside the desktop, adapting libadwaita to a smaller and more touch-heavy window.
 
@@ -277,11 +279,11 @@ This project rejects UI creep, nested menu spirals, configuration sprawl, screen
 
 The palette is a neutral base for customisation and exploration: the accent dictates user interaction. Values follow the libadwaita dark style (the bundled Libadwaita Dark theme); Libadwaita Light maps the same roles onto the libadwaita light style. Every role below is derived from the user's theme colours, so the hex values describe the bundled Libadwaita Dark theme only.
 
-Deviation: the HIG asks an app to follow the system's light or dark style; SillyBunny applies the theme the user saved and defaults to the dark bundled theme, because themes are user data and the app has no system-following mode. Review when the app gains a mode that follows the system's style.
+**Deviation:** the HIG asks an app to follow the system's light or dark style; SillyBunny applies the theme the user saved and defaults to the dark bundled theme, because themes are user data and the app has no system-following mode. Review if the app gains a mode that follows the system's style.
 
 ### Primary
 - **Accent** (`#b1e2ff` dark, `#16508b` light): `--sb-accent`, a 62/38 mix of the theme quote colour and body colour. The bundled quote colour is `#81d0ff` (dark) and `#0461be` (light). Used for suggested actions, checked checkboxes and radios, the range thumb, and the selected-item icon. Use it as a signal, never as ambient ornament.
-- **On Accent** (`--sb-on-accent` / `--sb-on-solid-accent`): Text and glyphs on a solid accent fill. Black on the bundled dark theme and white on the bundled light theme. Deviation: libadwaita always uses white on `#3584e4` (about 3.8:1); SillyBunny picks the ink that reaches 4.5:1, because text on a solid accent fill must stay readable. Review when libadwaita changes this value.
+- **On Accent** (`--sb-on-accent` / `--sb-on-solid-accent`): Text and glyphs on a solid accent fill. Black on the bundled dark theme and white on the bundled light theme. **Deviation:** libadwaita always uses white on `#3584e4` (about 3.8:1); SillyBunny picks the ink that reaches 4.5:1, because text on a solid accent fill must stay readable. Review when libadwaita changes this value.
 - **Soft Accent** (`#9ab9cd` dark, `#395e86` light): Secondary accent for quiet helper states and badges. Selected backgrounds use neutral fills, not Soft Accent.
 - **Link:** A link is Accent and underlined. Visited, it is Accent mixed 80% with the View ink; on hover its saturation and lightness are each multiplied by `1.1`; pressed, it returns to Accent; disabled, it takes the disabled strength. On a dark overlay (a tooltip) a link is Accent mixed 50% with white, visited 75%; a toast and an in-app notification are on the Popover layer, not a dark overlay, so a link in them takes the colours above. The underline stays, so a link never relies on colour alone.
 - **Text selection:** Selected text sits on the View ink at 10%; in the field that has focus it sits on Accent at 30%.
@@ -309,7 +311,7 @@ Shell layers are separated by tone first, then by a `1px` shade line or one over
 | Alert | `--sb-layer-dialog` | Same as popover; light uses BlurTint | `#36363a` | `#fafafb` | `dialog-bg` |
 | Toast | `--sb-layer-toast` | BlurTint 81% + Body 19%; light uses Body 86% + white 14% | `#505053` | `#505053` | toast `#505053` |
 
-A layer that names a libadwaita role renders that role's colour on the bundled themes. A layer with no role keeps the value its mix gives on the bundled themes; their BlurTint and ChatTint carry 0.9 alpha, which `color-mix()` takes into account before the layer is forced opaque, so such mixes come out a few steps lighter than the same mix of opaque colours (checked in Chromium, 2026-10-19). The mixes of the layers with a role are chosen for that alpha.
+A layer that names a libadwaita role renders that role's colour on the bundled themes. A layer with no role keeps the value its mix gives on the bundled themes; their BlurTint and ChatTint carry 0.9 alpha, which `color-mix()` takes into account before the layer is forced opaque, so such mixes come out a few steps lighter than the same mix of opaque colours. The mixes of the layers with a role are chosen for that alpha.
 
 - **The content surface** is the raw chat tint on mobile (upstream's rule) and `--sb-chat-view-bg` on desktop, so the bundled 0.9 tints stay opaque and lower tints show the background. The window background behind the content mixes BlurTint toward Body, so the main window stays distinct from the canvas in every theme.
 - **Bars:** a bar is flat and recedes, so messages and lists carry the visual weight; do not raise it into a heavier, toolbar-style band. The top bar uses Header bar, and the composers and bottom bar use Bottom bar, which takes the header bar fill as libadwaita's bottom bars do. Where two layers share a colour, as a bar and the View do in the light tone, the `1px` shade line separates them, as in libadwaita.
@@ -317,7 +319,7 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 - **Raised Panel** (`#38383c`) and **Hover Panel** (`#434347`) are `--sb-raised-bg` (10%) and `--sb-raised-hover-bg` (15%) over Window. Raised Panel is a control fill, not a layer.
 - **Foreground** (`#ffffff`) and **Dim Foreground** (`#9c9c9d`, `--sb-muted-fg`): 55% of the body colour on the dark tone, as libadwaita's `.dimmed`, and 74% on the light tone (see Typography). Under `prefers-contrast: more` dim text is 90% on both tones. Dim text is never the sole carrier of meaning.
 - **Strengths:** Lines, dimmed content, disabled controls and troughs are the body colour at a fixed strength, so they follow every theme. Each value has a stronger one under `prefers-contrast: more`. These are libadwaita's values unless a deviation says otherwise. Existing surfaces move to the high-contrast strengths as each surface is rebuilt.
-- **Border and separator:** `1px`, 15%; under `prefers-contrast: more`, 50% of the body colour, as libadwaita draws it. Deviation: libadwaita draws a border as the text colour at this strength; SillyBunny draws it in the theme's border colour at the normal contrast, because the border colour is part of the user's theme (The Theme Alias Rule). Review when libadwaita changes this value.
+- **Border and separator:** `1px`, 15%; under `prefers-contrast: more`, 50% of the body colour, as libadwaita draws it. **Deviation:** libadwaita draws a border as the text colour at this strength; SillyBunny draws it in the theme's border colour at the normal contrast, because the border colour is part of the user's theme (The Theme Alias Rule). Review when libadwaita changes this value.
 - **Disabled:** 50% opacity; under `prefers-contrast: more`, 40%, so a disabled control stays distinct from the stronger enabled one. An icon or label inside an already faded control (a toggle, the edit icon of an entry row) fades again to 30%.
 - **Quiet marks:** Indicators and separators inside menus are 30%; under `prefers-contrast: more`, 80%.
 - **Trough:** 15%, 20% on hover, 25% pressed; under `prefers-contrast: more`, 30%, 40% and 50%. The outline of a checkbox or radio is a `2px` ring at the trough strength; under `prefers-contrast: more` it takes the border strength.
