@@ -212,7 +212,7 @@ class ServerManager internal constructor(
     internal var lastStopTimings: StopTimings? = null
         private set
 
-    private val mutableState = MutableStateFlow(initialState(policyState))
+    private val mutableState = MutableStateFlow(initialState(policyState, store.launchRuntime))
     override val state: StateFlow<ServerState> = mutableState.asStateFlow()
 
     private val mutableSetup = MutableStateFlow<SetupState>(SetupState.Idle)
@@ -543,7 +543,7 @@ class ServerManager internal constructor(
         synchronized(lock) { pendingServerRequests-- }
         marker("start-refused reason=foreground-service")
         if (run == null && scheduledRestart == null) {
-            publish(ServerState.Failed(tail.last(FAILED_LINES), canRestart = true))
+            fail(canRestart = true, startedWith = null)
             endServerMode()
         }
     }
@@ -611,6 +611,7 @@ class ServerManager internal constructor(
         val session: LaunchSession
         val originChanged: Boolean
         val spec: LaunchSpec
+        val runtime: ServerRuntime
         try {
             paths = dependencies.paths()
             prepareDirectories(paths)
@@ -631,6 +632,7 @@ class ServerManager internal constructor(
                 useBun = dependencies.useBun(),
             )
             spec = dependencies.launchSpecs.create(paths, session, environment)
+            runtime = environment.runtime
         } catch (error: LaunchUnavailableException) {
             marker("start-unavailable missing=${error.message}")
             giveUp(canRestart = false)
@@ -644,7 +646,9 @@ class ServerManager internal constructor(
             giveUp(canRestart = true)
             return
         }
-        marker("start attempt=$attempt port=${session.port} originChanged=$originChanged")
+        marker("start attempt=$attempt port=${session.port} originChanged=$originChanged runtime=${runtime.name.lowercase()}")
+        // Written before the spawn, so a failure of this start, even one that outlives the process, names it.
+        store.launchRuntime = runtime
         removeStaleGitLock(paths, ::marker)
         // Taken before the spawn, so the native-log query also covers reports from the first moments.
         val launchedEpochMillis = System.currentTimeMillis()
@@ -686,7 +690,7 @@ class ServerManager internal constructor(
         if (run !== target || target.stopRequested) return
         marker("startup-timeout")
         stopRun(target)
-        giveUp(canRestart = true)
+        giveUp(canRestart = true, startedWith = store.launchRuntime)
     }
 
     private fun onExited(target: ServerRun) {
@@ -747,7 +751,7 @@ class ServerManager internal constructor(
             is PolicyDecision.Restart -> scheduleRestart(decision)
             PolicyDecision.GiveUp -> {
                 marker("gave-up")
-                publish(ServerState.Failed(tail.last(FAILED_LINES), canRestart = true))
+                fail(canRestart = true, startedWith = store.launchRuntime)
                 endServerMode()
             }
         }
@@ -767,10 +771,17 @@ class ServerManager internal constructor(
         scheduledRestart = null
     }
 
-    private fun giveUp(canRestart: Boolean) {
+    /** [startedWith] is null for a failure that no start of a runtime caused. */
+    private fun giveUp(canRestart: Boolean, startedWith: ServerRuntime? = null) {
         policyState = policy.giveUp(policyState).also(store::savePolicy)
-        publish(ServerState.Failed(tail.last(FAILED_LINES), canRestart))
+        fail(canRestart, startedWith)
         endServerMode()
+    }
+
+    /** Publishes the failure with the runtime that it names, and keeps that name for a restart of the process. */
+    private fun fail(canRestart: Boolean, startedWith: ServerRuntime?) {
+        store.launchRuntime = startedWith
+        publish(ServerState.Failed(tail.last(FAILED_LINES), canRestart, startedWith))
     }
 
     /** The stop escalation; returns true once the whole group is gone. */
@@ -1051,7 +1062,7 @@ class ServerManager internal constructor(
         if (newest != null) tail.addAll(lastLines(newest, TAIL_LINES))
         val current = mutableState.value
         if (current is ServerState.Failed && current.lastLines.isEmpty()) {
-            publish(ServerState.Failed(tail.last(FAILED_LINES), current.canRestart))
+            publish(current.copy(lastLines = tail.last(FAILED_LINES)))
         }
     }
 
@@ -1333,9 +1344,9 @@ class ServerManager internal constructor(
             if (previous != null && previous !== manager) previous.shutdownForTest()
         }
 
-        private fun initialState(state: PolicyState): ServerState = when (state.intent) {
+        private fun initialState(state: PolicyState, launchRuntime: ServerRuntime?): ServerState = when (state.intent) {
             RunIntent.USER_STOPPED -> ServerState.Stopped(userStopped = true)
-            RunIntent.FAILED -> ServerState.Failed(emptyList(), canRestart = true)
+            RunIntent.FAILED -> ServerState.Failed(emptyList(), canRestart = true, startedWith = launchRuntime)
             RunIntent.RUN, RunIntent.CLEAN_STOPPED -> ServerState.Stopped(userStopped = false)
         }
 

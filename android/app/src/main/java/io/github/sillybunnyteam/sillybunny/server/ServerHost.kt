@@ -21,9 +21,20 @@ sealed interface ServerState {
 
     data object Stopping : ServerState
 
-    /** Could not start, or gave up under the bounded restart policy. [lastLines] feeds the error screen. */
-    data class Failed(val lastLines: List<String>, val canRestart: Boolean) : ServerState
+    /**
+     * Could not start, or gave up under the bounded restart policy. [lastLines] feeds the error screen.
+     * [startedWith] is the runtime of the last start that failed, null when the failure did not come from a
+     * start (a refused foreground service, a runtime layout that is missing, a start that never got a runtime).
+     */
+    data class Failed(
+        val lastLines: List<String>,
+        val canRestart: Boolean,
+        val startedWith: ServerRuntime? = null,
+    ) : ServerState
 }
+
+/** The JavaScript runtime that one server start ran with. It is the runtime the app resolved, not the saved choice. */
+enum class ServerRuntime { BUN, NODE }
 
 /** A long Bash job that must survive backgrounding: the first-run install or Repair. */
 class SetupJob(val script: File, val args: List<String>, val workingDir: File)

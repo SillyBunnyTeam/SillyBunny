@@ -299,6 +299,32 @@ class ProcessEnvironmentTest {
     }
 
     @Test
+    fun theRuntimeNamesWhatTheScriptRunsWithNotWhatWasAsked() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-runtime").toFile()
+        try {
+            val libDir = File(tempRoot, "lib/x86_64").apply { mkdirs() }
+            fun runtime(useBun: Boolean, pageSize: Long) = ProcessEnvironment.build(
+                RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir) { pageSize },
+                emptyMap(),
+                7,
+                autoUpdate = true,
+                launchToken = token,
+                useBun = useBun,
+            ).runtime
+
+            // No libbun.so in this APK: a saved choice of Bun still runs Node.js.
+            assertEquals(ServerRuntime.NODE, runtime(useBun = true, pageSize = 4096))
+            BunTestBinaries.writeX86_64(File(libDir, "libbun.so"))
+            assertEquals(ServerRuntime.BUN, runtime(useBun = true, pageSize = 4096))
+            assertEquals(ServerRuntime.NODE, runtime(useBun = false, pageSize = 4096))
+            // Bun is bundled and chosen but cannot run on 16 KB pages of an x86_64 device.
+            assertEquals(ServerRuntime.NODE, runtime(useBun = true, pageSize = 16384))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aSavedChoiceOfBunStartsNodeWhenTheDeviceCannotRunTheBundledBun() {
         val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-env").toFile()
         try {

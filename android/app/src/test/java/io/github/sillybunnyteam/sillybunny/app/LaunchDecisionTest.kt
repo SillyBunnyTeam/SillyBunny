@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.app
 
 import io.github.sillybunnyteam.sillybunny.firstrun.CheckoutStatus
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
+import io.github.sillybunnyteam.sillybunny.server.ServerRuntime
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -116,5 +117,16 @@ class LaunchDecisionTest {
             assertEquals(AppRoute.FirstRun, route(server = server, firstRunActive = true))
         }
         assertEquals(AppRoute.Progress(stopping = false), route(server = ServerState.Starting(1), firstRunActive = true))
+    }
+
+    @Test
+    fun theErrorScreenCarriesTheNodeOfferOfTheRule() {
+        val onBun = ServerState.Failed(listOf("last line"), canRestart = true, startedWith = ServerRuntime.BUN)
+        val onNode = ServerState.Failed(listOf("last line"), canRestart = true, startedWith = ServerRuntime.NODE)
+        assertEquals(AppRoute.ServerFailed(listOf("last line"), canRestart = true, offersNode = true), route(server = onBun))
+        assertEquals(AppRoute.ServerFailed(listOf("last line"), canRestart = true, offersNode = false), route(server = onNode))
+        assertEquals(AppRoute.ServerFailed(listOf("last line"), canRestart = true, offersNode = false), route(server = failed))
+        // A start that was asked for shows the progress screen, so the offer is gone while it runs.
+        assertEquals(AppRoute.Progress(stopping = false), route(server = onBun, startPending = true))
     }
 }

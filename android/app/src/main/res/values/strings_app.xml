@@ -9,6 +9,7 @@
     <string name="app_server_stopping">Stopping the SillyBunny server...</string>
     <string name="app_server_failed">The SillyBunny server stopped with a startup and/or crash error.</string>
     <string name="app_server_restart">Restart server</string>
+    <string name="app_server_use_node">Use Node.js</string>
     <string name="app_server_repair">Repair…</string>
     <string name="app_server_stopped">The SillyBunny server stopped unexpectedly.</string>
     <string name="app_server_stopped_by_user">SillyBunny server terminated by user.</string>
