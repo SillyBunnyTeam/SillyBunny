@@ -1,10 +1,9 @@
-# TODO(copy): the maintainer decides whether blank issues stay enabled. YAML cannot hold a bare TODO(copy) as a boolean, so this value is a placeholder until then.
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: TODO(copy)
+  - name: "Report a security vulnerability"
     url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
-    about: TODO(copy)
-  - name: TODO(copy)
+    about: "Report it privately to the maintainers, not in a public issue."
+  - name: "SillyTavern issues"
     url: https://github.com/SillyTavern/SillyTavern/issues
-    about: TODO(copy)
+    about: "For problems that also happen in upstream SillyTavern."
   # A link to the Discord server follows here when the invite exists.
