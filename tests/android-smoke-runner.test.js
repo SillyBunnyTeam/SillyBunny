@@ -1201,7 +1201,7 @@ describe('the error screen of the crash-policy step (step 10)', () => {
         const step = steps.match(/async function stepCrashPolicy\(ctx, signal\) \{[\s\S]*?\n\}/)?.[0] ?? '';
         expect(step).toContain('useNodeTag: tags.failedUseNode');
         expect(step).toContain('expectUseNode: String(errorScreenOffersNode(first.runtime))');
-        expect(step).toContain("pressRestart: 'true'");
+        expect(step).toContain('pressRestart: \'true\'');
         const device = read('../android/app/src/androidTest/java/io/github/sillybunnyteam/sillybunny/smoke/SmokeUiTest.kt');
         expect(device).toContain('argument("useNodeTag")');
         expect(device).toContain('flag("expectUseNode")');
