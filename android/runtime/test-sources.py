@@ -157,6 +157,25 @@ class FakeCurl:
         return [data for values, data in self.calls if values[-1].startswith('https://ghcr.io/v2/')]
 
 
+class CommandFailureTests(unittest.TestCase):
+    def test_a_failed_command_is_reported_with_its_arguments_status_and_message(self):
+        error = subprocess.CalledProcessError(22, ['curl', '--output', Path('/scratch/a.part'), 'https://example.invalid/a.tar.gz'],
+                                              stderr=b'curl: (22) The requested URL returned error: 503\n')
+        self.assertEqual(sources.command_failure(error), {
+            'code': 'CalledProcessError',
+            'command': ['curl', '--output', '/scratch/a.part', 'https://example.invalid/a.tar.gz'],
+            'status': 22,
+            'stderr': 'curl: (22) The requested URL returned error: 503\n',
+        })
+
+    def test_a_long_message_keeps_its_end_and_a_missing_one_is_empty(self):
+        long = subprocess.CalledProcessError(128, ['git', 'fetch'], stderr='x' * 5000 + 'fatal: the end')
+        self.assertEqual(len(sources.command_failure(long)['stderr']), sources.COMMAND_STDERR_TAIL)
+        self.assertTrue(sources.command_failure(long)['stderr'].endswith('fatal: the end'))
+        self.assertEqual(sources.command_failure(subprocess.CalledProcessError(1, 'zstd'))['stderr'], '')
+        self.assertEqual(sources.command_failure(subprocess.CalledProcessError(1, 'zstd'))['command'], ['zstd'])
+
+
 class ScratchTestCase(unittest.TestCase):
     def setUp(self):
         cache = ROOT / 'cache'

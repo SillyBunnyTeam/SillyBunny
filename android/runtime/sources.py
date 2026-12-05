@@ -31,6 +31,7 @@ PACKAGE = re.compile(r'[a-z0-9][a-z0-9+.-]*\Z')
 NODE_VERSION = re.compile(r'(?:v)?([0-9]+\.[0-9]+\.[0-9]+)\Z')
 GHCR_REPOSITORY = re.compile(r'ghcr\.io(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*){2,}\Z')
 BEARER_TOKEN = re.compile(r'[A-Za-z0-9._~+/-]+=*\Z')
+COMMAND_STDERR_TAIL = 2000
 MANIFEST_TYPES = 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json'
 NODE_KEYS_COMMIT = '481637f813e912c4aa3622d7964ab426c97b8e8d'
 NODE_KEYRING_URL = f'https://raw.githubusercontent.com/nodejs/release-keys/{NODE_KEYS_COMMIT}/gpg-only-active-keys/pubring.kbx'
@@ -194,6 +195,16 @@ def check_links(kinds, targets):
 
 def run(arguments, **kwargs):
     return subprocess.run([str(item) for item in arguments], check=True, **kwargs)
+
+
+def command_failure(error):
+    """What the log needs about a command that failed: a build reads some twenty hosts, and without the command and
+    its own message a failed download cannot be told from a failed tool. No command takes a secret as an argument: the
+    mirror token goes to curl on stdin."""
+    command = error.cmd if isinstance(error.cmd, (list, tuple)) else [error.cmd]
+    stderr = error.stderr.decode('utf-8', 'replace') if isinstance(error.stderr, bytes) else (error.stderr or '')
+    return {'code': 'CalledProcessError', 'command': [str(item) for item in command], 'status': error.returncode,
+            'stderr': stderr[-COMMAND_STDERR_TAIL:]}
 
 
 def require_tools(*names):
@@ -1833,6 +1844,8 @@ if __name__ == '__main__':
         print('sources.py failed:', file=sys.stderr)
         if isinstance(error, SourceError):
             print(json.dumps({'code': error.code, **error.details}, sort_keys=True), file=sys.stderr)
+        elif isinstance(error, subprocess.CalledProcessError):
+            print(json.dumps(command_failure(error), sort_keys=True), file=sys.stderr)
         else:
             print(json.dumps({'code': type(error).__name__}, sort_keys=True), file=sys.stderr)
         sys.exit(1)
