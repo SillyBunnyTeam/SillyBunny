@@ -49,7 +49,7 @@ TODO(copy)
 - Security regressions in Bun or Node.js parity paths, Docker startup, Termux launchers, or updater flows.
 - Bypasses of the Android APK launch-token gate, which limits the in-app local server to requests carrying the active launch token for that app session.
 - Tampering or verification bypasses in `android-update.json`, the app's APK signing-certificate checks, or the release workflow check that rejects a signing certificate differing from earlier releases.
-- Integrity or provenance issues in the Android runtime pipeline, including digest-pinned Node.js binaries on GHCR, pinned Termux packages, and the GHCR input mirror holding copies of both.
+- Integrity or provenance issues in the Android runtime pipeline, including digest-pinned Node.js binaries on GHCR, the checksum-pinned Bun release, pinned Termux packages, and the GHCR input mirror holding copies of them.
 - Exposure or mishandling of release signing keys in the `android-signing` environment, or unreviewed changes to `android/` and release workflows protected by `CODEOWNERS`.
 
 TODO(copy)

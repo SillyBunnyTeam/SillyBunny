@@ -81,10 +81,10 @@ TODO(copy)
 - **Keep versions and runtime pins in sync:**
   - The APK tracks its own version in `android/app-version.properties`, separate from SillyBunny's main version. Bump `versionCode` whenever any APK input changes (tracked in `android/release/inputs-hash.mjs`), since Android won't downgrade to a lower `versionCode` and our release check requires a higher number for every new APK build.
   - Never set `android/min-app-version` higher than the `versionCode` shipping in the same release, or the update check will block users even on the newest APK.
-  - Bundled Node.js and Termux packages are pinned in `android/runtime.lock`. After changing it on `staging`, the runtime workflow rebuilds the binaries and opens a pull request to update the checksums in `android/runtime.lock` and `android/runtime/sources.lock`.
+  - Bundled Node.js, Bun, and Termux packages are pinned in `android/runtime.lock`. After changing the Node.js pin on `staging`, the runtime workflow rebuilds the Node.js binaries and opens a pull request to update the checksums in `android/runtime.lock` and `android/runtime/sources.lock`. Bun is not built here: the lock pins Bun's own release archives by their checksums.
 
 <!-- MOVED FROM CONTRIBUTING.md (- **Source archives and GPL/LGPL rules:**…) -->
-- **Source archives and GPL/LGPL rules:** Because the APK ships GPL and LGPL binaries (including `git` and `bash`), we have to provide the matching source code alongside them. Every release that builds new APKs attaches `SillyBunny-android-sources.tar.zst`, and the GHCR input mirror keeps copies of the pinned Termux packages together with their source files.
+- **Source archives and GPL/LGPL rules:** Because the APK ships GPL and LGPL binaries (including `git` and `bash`), we have to provide the matching source code alongside them. Every release that builds new APKs attaches `SillyBunny-android-sources.tar.zst`, which also holds the source of Bun and of the WebKit code Bun links, and the GHCR input mirror keeps copies of the pinned Termux packages and Bun archives together with their source files.
 
 <!-- facts: decision-log.md R6-3 (#918 merged on 2026-12-05; these lines came with it); plan.md § Open tasks of the #921 plan (old tasks 8.5, 8.7: recheck the APK steps); the "Android APK" line and the "Keep versions and runtime pins in sync" bullet say the same about versionCode and android/min-app-version -->
 

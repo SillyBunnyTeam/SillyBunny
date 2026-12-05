@@ -86,7 +86,7 @@ Right:
 
 ## Program Structure
 
-**Runtime** — Bun is the primary runtime, and Node.js is supported with full parity: no feature may depend on a Bun-only API without a Node.js fallback. The launchers choose the runtime for the device. They use Node.js on macOS, ARM devices, and Termux, where Bun uses more CPU while idle, and either runtime can be forced. The Android app bundles its own runtime.
+**Runtime** — Bun is the primary runtime, and Node.js is supported with full parity: no feature may depend on a Bun-only API without a Node.js fallback. The launchers choose the runtime for the device. They use Node.js on macOS, ARM devices, and Termux, where Bun uses more CPU while idle, and either runtime can be forced. The Android app bundles both runtimes and uses Bun by default.
 
 **Server and browser** — The server lives in `src/` and the browser code in `public/`. Maintenance scripts are in `scripts/`, bundled content and install-time defaults in `default/`, the unit and end-to-end tests in `tests/`, and the Android app in `android/`.
 
