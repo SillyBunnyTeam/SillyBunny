@@ -31,6 +31,32 @@ describe('Android debug build tooling', () => {
         expect(source).toContain(':app:assembleDebug');
     });
 
+    test('the runtime packaging plugin decides about Bun by the lock pin and the build type, in a unit-tested policy', () => {
+        const plugin = readRepoFile('android', 'build-logic', 'src', 'main', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'RuntimePackagingPlugin.kt');
+        const policy = readRepoFile('android', 'build-logic', 'src', 'main', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'BunPackaging.kt');
+        const policyTest = readRepoFile('android', 'build-logic', 'src', 'test', 'kotlin', 'io', 'github', 'sillybunnyteam', 'sillybunny', 'buildlogic', 'BunPackagingTest.kt');
+
+        // The old rule packaged Bun only in debuggable builds, so a release build could never carry it.
+        expect(plugin).not.toContain('isDebuggable && hasBunForAbis');
+        expect(plugin).toContain('BunPackaging.plan(bunPinnedVersion, isDebuggable, abis, BunPackaging.absentInputs(runtimeBunDir, abis))');
+        expect(plugin).toContain('bunPlan.missing');
+        expect(plugin).toContain('BunPackaging.pinProblems(lock, bun, abis.get(), attributionRequired.get())');
+        // Only a release build of a lock that pins Bun asks notices.py for the staged Bun.
+        expect(plugin).toContain('task.requireBun.set(bunPinnedVersion != null && !isDebuggable)');
+        expect(plugin).toContain('"--require-bun"');
+        expect(policy).toContain('FETCH_BUN = "android/runtime/fetch-bun.py"');
+        expect(policy).toContain('--from-lock');
+        for (const name of [
+            'aReleaseBuildBundlesTheStagedPinnedBun',
+            'aReleaseBuildFailsWithoutTheStagedPinnedBunAndNamesWhatToRun',
+            'aDebuggableBuildOnlyWarnsWhenThePinnedBunIsNotStaged',
+            'aNullPinPackagesAStagedBunInADebuggableBuildOnly',
+            'aRequiredBuildRefusesABunThatDidNotComeFromTheLock',
+        ]) {
+            expect(policyTest).toContain(`fun ${name}()`);
+        }
+    });
+
     test('Dockerfile.build pins the exact SDK, build-tools, NDK, and oras checksum matching build.gradle.kts', () => {
         const dockerfile = readRepoFile('android', 'docker', 'Dockerfile.build');
         const buildGradle = readRepoFile('android', 'app', 'build.gradle.kts');

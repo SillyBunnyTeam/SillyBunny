@@ -719,10 +719,11 @@ def render(components, sections, runtime_sha256, sources_sha256, section_names=S
 def generate(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sources.lock',
              licenses_root=ROOT / 'out' / 'licenses', node_source=None, npm_root=None,
              android_libraries=None, require_node=False, output_root=None, node_tarball=None,
-             npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES):
+             npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES, require_bun=False):
     if node_tarball is None:
         return generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries,
-                             require_node, output_root, npm_licenses, bun_dir=bun_dir, bun_licenses=bun_licenses)
+                             require_node, output_root, npm_licenses, bun_dir=bun_dir, bun_licenses=bun_licenses,
+                             require_bun=require_bun)
     if node_source is not None or npm_root is not None:
         fail('node-input-conflict')
     # The tarball's members are read into a scratch tree, so the extracted-tree path below checks them the same way.
@@ -731,11 +732,12 @@ def generate(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sou
         node_source, npm_root = extract_node_inputs(node_tarball, sources.get('node'), work)
         return generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries,
                              require_node, output_root, npm_licenses, inputs=[node_tarball],
-                             bun_dir=bun_dir, bun_licenses=bun_licenses)
+                             bun_dir=bun_dir, bun_licenses=bun_licenses, require_bun=require_bun)
 
 
 def generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_root, android_libraries, require_node,
-                  output_root, npm_licenses=NPM_LICENSES, inputs=(), bun_dir=None, bun_licenses=BUN_LICENSES):
+                  output_root, npm_licenses=NPM_LICENSES, inputs=(), bun_dir=None, bun_licenses=BUN_LICENSES,
+                  require_bun=False):
     runtime, runtime_bytes = read_json(runtime_lock)
     sources, sources_bytes = read_json(sources_lock)
     runtime_sha256 = sha256(runtime_bytes)
@@ -762,9 +764,11 @@ def generate_from(runtime_lock, sources_lock, licenses_root, node_source, npm_ro
             components.extend(items)
         sections[name] = {'status': 'not-bundled' if pin is None else 'bundled',
                           'inputStatus': 'not-supplied' if source is None else 'provided'}
-    # A pinned Bun reaches a release APK, so the licenses of the binary it ships have to be on hand. A null pin keeps
-    # Bun optional: only a debug build that stages Bun carries its notice.
-    if require_node and runtime['bun'] is not None and bun_dir is None:
+    # A release build bundles the pinned Bun, so its notice has to come from the staged binary. A debug build may
+    # lack the staged Bun even when the lock pins it, so --require-node alone never asks for it.
+    if require_bun and runtime['bun'] is None:
+        fail('runtime-unpinned', field='bun')
+    if require_bun and bun_dir is None:
         fail('runtime-license-input', field='bun')
     section_names = ALL_SECTIONS if bun_dir is not None else SECTIONS
     if bun_dir is not None:
@@ -947,15 +951,15 @@ def publish(contents, index, output_root=ROOT / 'out' / 'assets'):
 def build(runtime_lock=ROOT.parent / 'runtime.lock', sources_lock=ROOT / 'sources.lock',
           licenses_root=ROOT / 'out' / 'licenses', node_source=None, npm_root=None,
           android_libraries=None, require_node=False, output_root=ROOT / 'out' / 'assets', node_tarball=None,
-          npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES):
+          npm_licenses=NPM_LICENSES, bun_dir=None, bun_licenses=BUN_LICENSES, require_bun=False):
     contents, index = generate(runtime_lock, sources_lock, licenses_root, node_source, npm_root,
                                android_libraries, require_node, output_root, node_tarball, npm_licenses,
-                               bun_dir=bun_dir, bun_licenses=bun_licenses)
+                               bun_dir=bun_dir, bun_licenses=bun_licenses, require_bun=require_bun)
     return publish(contents, index, output_root)
 
 
 INVALID_ARGUMENTS = 'Invalid arguments. Run notices.py --help for the options.'
-USAGE = 'Usage: notices.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--licenses-root DIR] [--output-root DIR] [--node-source DIR] [--npm-root DIR] [--node-tarball FILE] [--npm-licenses DIR] [--bun-dir DIR] [--bun-licenses DIR] [--android-libraries FILE] [--require-node]'
+USAGE = 'Usage: notices.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--licenses-root DIR] [--output-root DIR] [--node-source DIR] [--npm-root DIR] [--node-tarball FILE] [--npm-licenses DIR] [--bun-dir DIR] [--bun-licenses DIR] [--android-libraries FILE] [--require-node] [--require-bun]'
 HELP = USAGE + '''
 
 Generate THIRD_PARTY_NOTICES and its JSON index for the APK.
@@ -974,6 +978,7 @@ Options:
   --bun-licenses DIR        Read committed Bun license texts from this directory instead of android/runtime/licenses/bun.
   --android-libraries FILE  Read the Android library list from this JSON file, written by the Gradle build of the app. The license texts it names sit beside it.
   --require-node            Fail unless runtime.lock pins Node and npm and every input they and the Android libraries need is supplied. Release builds use this.
+  --require-bun             Fail unless runtime.lock pins Bun and --bun-dir supplies the staged Bun. Release builds of a lock that pins Bun use this.
 '''
 
 
@@ -1002,6 +1007,7 @@ def main(arguments=None):
     parser.add_argument('--bun-licenses', type=Path, default=BUN_LICENSES, help='Read committed Bun license texts from this directory instead of android/runtime/licenses/bun.')
     parser.add_argument('--android-libraries', type=Path, help='Read the Android library list from this JSON file, written by the Gradle build of the app. The license texts it names sit beside it.')
     parser.add_argument('--require-node', action='store_true', help='Fail unless runtime.lock pins Node and npm and every input they and the Android libraries need is supplied. Release builds use this.')
+    parser.add_argument('--require-bun', action='store_true', help='Fail unless runtime.lock pins Bun and --bun-dir supplies the staged Bun. Release builds of a lock that pins Bun use this.')
     args = parser.parse_args(arguments)
     if args.node_tarball is not None and (args.node_source is not None or args.npm_root is not None):
         parser.error(INVALID_ARGUMENTS)

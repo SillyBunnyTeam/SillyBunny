@@ -3236,15 +3236,35 @@ class NoticesNodeInputTests(SourceFixture):
         }))
         return root
 
-    def test_a_pinned_bun_is_required_by_a_release_build_and_optional_otherwise(self):
+    def test_a_pinned_bun_is_required_only_when_the_build_asks_for_it(self):
         tarball = self.node_tarball(self.entries())
         self.pin_bun()
-        error = self.assert_notices_error('runtime-license-input', self.generate, tarball, require_node=True)
+        error = self.assert_notices_error('runtime-license-input', self.generate, tarball, require_node=True, require_bun=True)
         self.assertEqual(error.details, {'field': 'bun'})
-        _, index = self.generate(tarball)
-        self.assertNotIn('bun', index['sections'])
-        _, index = self.generate(tarball, require_node=True, bun_dir=self.bun_dir())
+        for options in ({}, {'require_node': True}):
+            _, index = self.generate(tarball, **options)
+            self.assertNotIn('bun', index['sections'])
+        _, index = self.generate(tarball, require_node=True, require_bun=True, bun_dir=self.bun_dir())
         self.assertEqual(index['sections']['bun'], {'status': 'bundled', 'inputStatus': 'provided', 'components': ['bun']})
+
+    def test_requiring_bun_needs_a_pinned_bun(self):
+        tarball = self.node_tarball(self.entries())
+        error = self.assert_notices_error('runtime-unpinned', self.generate, tarball, require_bun=True, bun_dir=self.bun_dir())
+        self.assertEqual(error.details, {'field': 'bun'})
+
+    def test_cli_passes_require_bun_through(self):
+        tarball = self.node_tarball(self.entries())
+        self.pin_bun()
+        arguments = [
+            '--runtime-lock', str(self.runtime_path), '--sources-lock', str(self.sources_path),
+            '--licenses-root', str(self.licenses), '--node-tarball', str(tarball), '--npm-licenses', str(self.supplied),
+            '--android-libraries', str(self.android_input()), '--require-node', '--output-root', str(self.directory / 'assets'),
+        ]
+        with self.assertRaises(notices.NoticesError) as error:
+            notices.main([*arguments, '--require-bun'])
+        self.assertEqual((error.exception.code, error.exception.details), ('runtime-license-input', {'field': 'bun'}))
+        notices.main(arguments)
+        self.assertNotIn('bun', json.loads((self.directory / 'assets' / 'THIRD_PARTY_NOTICES.json').read_bytes())['sections'])
 
     def test_the_staged_bun_must_be_the_pinned_version(self):
         tarball = self.node_tarball(self.entries())
