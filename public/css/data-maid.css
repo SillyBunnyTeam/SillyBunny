@@ -12,41 +12,16 @@
     overflow: visible;
 }
 
-/* SillyBunny: keep the warning and Scan action legible when the banner wraps on phones. */
-.dataMaidDialogHeader {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    text-align: left;
-}
-
-.dataMaidDialogHeader .dataMaidStartButton {
+/* SillyBunny: the warning is a banner between the header bar and the scrolling body. Its title shows in full at every
+   width, because the shared three-line clamp would cut the warning on a phone. */
+.sb-banner.dataMaidHeaderInfo {
     flex: 0 0 auto;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    white-space: nowrap;
 }
 
-.dataMaidHeaderInfo {
-    flex: 1 1 240px;
-    min-height: 44px;
-    min-width: 0;
-}
-
-.dataMaidHeaderInfo > span {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    min-width: 0;
+.sb-banner.dataMaidHeaderInfo > .sb-banner__title {
+    display: block;
     overflow: visible;
-    color: var(--sb-muted-fg, var(--SmartThemeBodyColor));
-    white-space: normal;
-}
-
-.dataMaidHeaderInfo.sb-banner > span > span {
-    white-space: normal;
+    -webkit-line-clamp: none;
 }
 
 .dataMaidTextView {
@@ -86,76 +61,19 @@
     display: none;
 }
 
-/* SillyBunny: let the shared Window body provide the single results scroller. */
+/* SillyBunny: the results list is one boxed list of category expander rows; the shared Window body scrolls it. */
 .dataMaidResultsList {
-    text-align: left;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    overflow: visible;
+    text-align: start;
 }
 
-.dataMaidCategory {
-    margin: 0 0 16px;
-}
-
-/* SillyBunny: preserve the drawer header while grouping category actions and files as shared rows. */
-.dataMaidCategoryHeader {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 2px 12px;
-    margin: 0;
-    padding: 0 4px 8px;
-}
-
-.dataMaidCategoryDetails {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.dataMaidCategoryDetails > :is(.dataMaidCategoryName, .dataMaidCategoryDescription, .dataMaidCategoryInfo) {
-    margin: 0;
-    padding-inline: 0;
-}
-
-.dataMaidCategoryActions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    grid-column: 2;
-    grid-row: 1;
-}
-
-.dataMaidCategoryName {
-    padding: 0;
-}
-
+/* SillyBunny: the totals are a subtitle line of the category row. The count and size change as files are deleted, so they
+   take tabular figures, and the margin replaces the space that followed each icon. */
 .dataMaidCategoryInfo {
-    display: block;
+    font-variant-numeric: tabular-nums;
 }
 
-.dataMaidCategory.inline-drawer > .dataMaidCategoryContent {
-    display: block;
-    margin: 0;
-}
-
-.dataMaidCategory.inline-drawer > .inline-drawer-toggle {
-    display: block;
-    cursor: pointer;
-}
-
-.dataMaidCategoryRows {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.dataMaidCategoryRows.ds-pref-group {
-    overflow: hidden;
+.dataMaidCategoryInfo > i {
+    margin-inline-end: 3px;
 }
 
 .dataMaidCategoryContent>.info-block {
@@ -168,21 +86,16 @@
     padding: 0;
     width: 100%;
     border-bottom: 1px solid var(--sb-shell-border, var(--SmartThemeBorderColor));
-    transition: background-color var(--sb-transition-fast);
-}
-
-@media (hover: hover) {
-    .dataMaidItem:hover {
-        background: var(--sb-flat-hover-bg, color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent));
-    }
 }
 
 .dataMaidItem:last-child {
     border-bottom: none;
 }
 
-.dataMaidItemHeader {
+/* SillyBunny: the item draws the separator, so its row does not draw a second one. */
+.dataMaidItem > .dataMaidItemHeader {
     min-height: 52px;
+    border-bottom: 0;
 }
 
 .dataMaidItemName {
@@ -209,6 +122,11 @@
     display: none;
 }
 
+/* SillyBunny: the size and date take the subtitle's size, as the parent name beside them does. */
+.dataMaidItemInfo small {
+    font-size: inherit;
+}
+
 .dataMaidItemInfo > .dataMaidItemMetadataSeparator {
     font-size: 0;
 }
@@ -227,14 +145,4 @@
 
 .dataMaidItemActions>button {
     flex: 0 0 auto;
-}
-
-@media (max-width: 600px) {
-    .dataMaidDialogHeader {
-        align-items: flex-start;
-    }
-
-    .dataMaidDialogHeader .dataMaidStartButton {
-        margin-inline-start: auto;
-    }
 }

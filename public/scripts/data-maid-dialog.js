@@ -2,6 +2,8 @@ import { getRequestHeaders } from '../script.js';
 import { VIDEO_EXTENSIONS } from './constants.js';
 import { t } from './i18n.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { createBanner, loadBannerStyles } from './sillybunny-editor/banner.js'; // SillyBunny: the warning banner
+import { adoptExpanderRow, releaseRowIds } from './sillybunny-editor/rows.js'; // SillyBunny: categories are expander rows
 import { createSpinner } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import { renderTemplateAsync } from './templates.js';
 import { humanFileSize, timestampToMoment } from './utils.js';
@@ -20,6 +22,8 @@ export class DataMaidDialog {
         this.token = null;
         this.container = null;
         this.isScanning = false;
+        this.startButton = null;
+        this.banner = null;
 
         this.DATA_MAID_CATEGORIES = {
             files: {
@@ -106,8 +110,34 @@ export class DataMaidDialog {
         this.container.classList.add('dataMaidDialogContainer');
         this.container.innerHTML = template;
 
-        const startButton = this.container.querySelector('.dataMaidStartButton');
-        startButton.addEventListener('click', () => this.handleScanClick());
+        // SillyBunny: the header holds the sources of the banner title and of Scan; frameHeader() places both in the Window frame.
+        const header = this.container.querySelector('.dataMaidDialogHeader');
+        const lines = [...header.querySelectorAll('.dataMaidHeaderInfo > [data-i18n]')].map(node => node.textContent.trim());
+        // Chinese and Japanese end a sentence with full-width punctuation and put no space after it.
+        const warning = lines.join(/[\u3000-\u303f\uff00-\uffef]$/.test(lines[0] ?? '') ? '' : ' ');
+        this.banner = createBanner({ title: warning });
+        this.banner.element.classList.add('dataMaidHeaderInfo');
+        this.startButton = header.querySelector('.dataMaidStartButton');
+        this.startButton.addEventListener('click', () => this.handleScanClick());
+        header.remove();
+    }
+
+    /**
+     * SillyBunny: puts Scan in the header bar before Close, and the banner under the header bar, outside the scrolling body.
+     * @param {Popup} popup
+     * @private
+     */
+    frameHeader(popup) {
+        const header = popup.dlg.querySelector(':scope > .sb-dialog__header');
+        if (!(header instanceof HTMLElement)) {
+            this.container.querySelector('.dataMaidDialog').prepend(this.banner.element, this.startButton);
+            return;
+        }
+        const headerEnd = document.createElement('div');
+        headerEnd.className = 'sb-dialog__header-end';
+        headerEnd.append(this.startButton, popup.closeButton);
+        header.append(headerEnd);
+        header.after(this.banner.element);
     }
 
     /**
@@ -120,11 +150,16 @@ export class DataMaidDialog {
             return;
         }
 
+        // SillyBunny: Scan is insensitive while it runs. Disabling a focused button drops its focus, so it takes the focus back when nothing else took it.
+        const hadFocus = document.activeElement === this.startButton;
         try {
             const resultsList = this.container.querySelector('.dataMaidResultsList');
+            // SillyBunny: the expander rows reserve the ids of their content until they are released.
+            releaseRowIds(resultsList);
             resultsList.innerHTML = '';
             this.showSpinner();
             this.isScanning = true;
+            this.startButton.disabled = true;
 
             const report = await this.getReport();
 
@@ -137,6 +172,11 @@ export class DataMaidDialog {
             console.error('Error generating Data Maid report:', error);
         } finally {
             this.isScanning = false;
+            this.startButton.disabled = false;
+            const focused = document.activeElement;
+            if (hadFocus && (!focused || focused === document.body || focused === this.startButton.closest('dialog'))) {
+                this.startButton.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -209,8 +249,7 @@ export class DataMaidDialog {
         const viewModel = {
             name: name,
             description: description,
-            totalSize: humanFileSize(items.reduce((sum, item) => sum + item.size, 0)),
-            totalItems: items.length,
+            ...this.getTotals(items),
             items: items.sort((a, b) => b.mtime - a.mtime).map(item => ({
                 ...item,
                 size: humanFileSize(item.size),
@@ -219,8 +258,14 @@ export class DataMaidDialog {
         };
 
         const template = await renderTemplateAsync('dataMaidCategory', viewModel);
-        const categoryElement = document.createElement('div');
-        categoryElement.innerHTML = template;
+        // SillyBunny: the category row is a direct child of the boxed list, so the list draws its separators and corners.
+        const holder = document.createElement('template');
+        holder.innerHTML = template;
+        const categoryElement = holder.content.firstElementChild;
+        if (!categoryElement) {
+            return null;
+        }
+        adoptExpanderRow(categoryElement);
         categoryElement.querySelectorAll('.dataMaidItemView').forEach(button => {
             button.addEventListener('click', async () => {
                 const item = button.closest('.dataMaidItem');
@@ -240,14 +285,6 @@ export class DataMaidDialog {
                 }
             });
         });
-        // SillyBunny: synchronize aria-expanded when the upstream drawer handler toggles this category.
-        categoryElement.querySelector('.dataMaidCategory')?.addEventListener('inline-drawer-toggle', () => {
-            const drawer = categoryElement.querySelector('.dataMaidCategory');
-            const icon = drawer?.querySelector('.inline-drawer-icon');
-            const expanded = icon?.classList.contains('up') ?? true;
-            const toggle = drawer?.querySelector('.dataMaidToggleCategory');
-            toggle?.setAttribute('aria-expanded', String(expanded));
-        });
         categoryElement.querySelectorAll('.dataMaidDeleteAll').forEach(button => {
             button.addEventListener('click', async (event) => {
                 event.stopPropagation();
@@ -262,10 +299,13 @@ export class DataMaidDialog {
                 }
 
                 const hashes = items.map(item => item.hash).filter(hash => hash);
-                await this.delete(hashes);
+                // SillyBunny: a failed delete keeps the category and says so, instead of showing the files as gone.
+                if (!(await this.delete(hashes))) {
+                    toastr.error(t`An error has occurred. Check the console for details.`);
+                    return;
+                }
 
-                categoryElement.remove();
-                this.displayEmptyPlaceholder();
+                this.removeCategory(categoryElement);
             });
         });
         categoryElement.querySelectorAll('.dataMaidItemDelete').forEach(button => {
@@ -283,17 +323,55 @@ export class DataMaidDialog {
                         return;
                     }
                     if (await this.delete([hash])) {
+                        // SillyBunny: the removed row held the focused Delete button, so the focus moves to the Delete button of a neighbouring row.
+                        const neighbour = item.nextElementSibling ?? item.previousElementSibling;
                         item.remove();
                         items.splice(items.findIndex(i => i.hash === hash), 1);
                         if (items.length === 0) {
-                            categoryElement.remove();
-                            this.displayEmptyPlaceholder();
+                            this.removeCategory(categoryElement);
+                        } else {
+                            // SillyBunny: the totals are part of the toggle's name, so they follow the remaining files.
+                            const totals = this.getTotals(items);
+                            categoryElement.querySelector('.dataMaidCategoryCount').textContent = String(totals.totalItems);
+                            categoryElement.querySelector('.dataMaidCategorySize').textContent = totals.totalSize;
+                            neighbour?.querySelector('.dataMaidItemDelete')?.focus({ preventScroll: true });
                         }
+                    } else {
+                        // SillyBunny: a failed delete says so.
+                        toastr.error(t`An error has occurred. Check the console for details.`);
                     }
                 }
             });
         });
         return categoryElement;
+    }
+
+    /**
+     * SillyBunny: the count and the total size of a category's files.
+     * @param {{ size: number }[]} items Items of the category
+     * @returns {{ totalItems: number, totalSize: string }}
+     * @private
+     */
+    getTotals(items) {
+        return {
+            totalItems: items.length,
+            totalSize: humanFileSize(items.reduce((sum, item) => sum + item.size, 0)),
+        };
+    }
+
+    /**
+     * SillyBunny: removes a category row and releases the ids its expander reserved. The removed row held the focused button,
+     * so the focus moves to the toggle of the next category, else of the one before, else to Scan.
+     * @param {Element} categoryElement
+     * @private
+     */
+    removeCategory(categoryElement) {
+        const neighbour = categoryElement.nextElementSibling ?? categoryElement.previousElementSibling;
+        releaseRowIds(categoryElement);
+        categoryElement.remove();
+        this.displayEmptyPlaceholder();
+        const target = neighbour?.querySelector('.dataMaidToggleCategory') ?? this.startButton;
+        target?.focus({ preventScroll: true });
     }
 
     /**
@@ -409,12 +487,18 @@ export class DataMaidDialog {
         await this.setupDialogUI();
         // SillyBunny: present the cleanup report in the shared Window frame.
         const title = document.getElementById('data_maid_button')?.textContent.trim();
+        // SillyBunny: a boxed list without a heading names itself (DESIGN.md, Boxed Lists and Rows).
+        if (title) this.container.querySelector('.dataMaidResultsList').setAttribute('aria-label', title);
+        await loadBannerStyles();
         await callGenericPopup(this.container, POPUP_TYPE.TEXT, '', {
             wide: true,
             large: true,
             tier: 'window',
             title,
+            onOpening: popup => this.frameHeader(popup),
+            onClose: popup => releaseRowIds(popup.content),
         });
+        this.banner.destroy();
 
         if (this.token) {
             await this.finalize();
