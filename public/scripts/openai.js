@@ -603,8 +603,11 @@ const default_settings = {
     top_a_openai: 0,
     repetition_penalty_openai: 1,
     stream_openai: false,
-    openai_max_context: max_4k,
-    openai_max_tokens: 300,
+    // SillyBunny: upstream defaults to 4095 and 300. A reasoning model's hidden thinking counts against the reply cap,
+    // so a cap of 300 can end a reply before any text. Sources that know the model's window lower the context to fit
+    // it on a source or model change; Custom does not.
+    openai_max_context: max_32k,
+    openai_max_tokens: 2048,
     ...chatCompletionDefaultPrompts,
     ...promptManagerDefaultPromptOrders,
     send_if_empty: '',

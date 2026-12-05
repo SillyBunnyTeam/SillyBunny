@@ -382,6 +382,16 @@ test('new provider models are the defaults where requested', () => {
     });
 });
 
+test('a new install and the bundled Default preset share the Chat Completion context and reply defaults', () => {
+    const defaultPreset = JSON.parse(readSource('../default/content/presets/openai/Default.json'));
+    const shippedSettings = JSON.parse(readSource('../default/content/settings.json')).oai_settings;
+    const expected = { openai_max_context: 32767, openai_max_tokens: 2048 };
+
+    expect(initialDefaults).toMatchObject(expected);
+    expect(defaultPreset).toMatchObject(expected);
+    expect(shippedSettings).toMatchObject(expected);
+});
+
 test('Z.AI includes GLM-5.3-Flash with multimodal support', async () => {
     const mainSource = readSource('../public/index.html');
     const captionSource = readSource('../public/scripts/extensions/caption/settings.html');

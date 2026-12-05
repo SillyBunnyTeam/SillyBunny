@@ -1057,6 +1057,20 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-06-13 Guided Impersonate neutral core mode. |
 | Owner | Refactor integrator and settings owner. |
 
+### `public/scripts/openai.js`, `default/content/settings.json`, and `default/content/presets/openai/Default.json` - Chat Completion context and reply defaults
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` (`default_settings.openai_max_context` is `max_32k`, 32767, and `default_settings.openai_max_tokens` is 2048, marked `SillyBunny:`); `default/content/settings.json` (`oai_settings.openai_max_context` 32767 and `oai_settings.openai_max_tokens` 2048); `default/content/presets/openai/Default.json` (the same two values). The JSON files cannot hold a marker comment. |
+| Area | Install defaults and preset/API sync. |
+| Divergence reason | Upstream defaults to a Chat Completion context of 4095 and a reply cap of 300. A reasoning model's hidden thinking counts against the reply cap (OpenAI's API reference says `max_completion_tokens` includes reasoning tokens), so a cap of 300 can end a reply before any text; Lexicon entry `A71` describes that symptom. On a source or model change, the handlers in `onModelChange()` lower the context to the window of a model they know. Three paths keep 32767 for a model with a smaller window: the Custom source, whose maximum is `unlocked_max`; a preset applied while `bind_preset_to_connection` is off, which writes `openai_max_context` without a clamp, as upstream does for every preset; and Gemini Interactions, which `onModelChange()` does not handle. |
+| Target seam | None. The values are data in upstream's own defaults object and bundled files, and no code path changes. |
+| Adapter shape | Two values in `default_settings` and the same two values in each JSON file. `max_32k` keeps the value equal to the slider maximum that several sources set, so those sources do not clamp it. |
+| Protecting tests | `tests/openai-static-models.test.js` ("a new install and the bundled Default preset share the Chat Completion context and reply defaults"). `tests/world-info-scan-target.test.js` takes its prompt room from the bundled Default preset (30,719 tokens) and runs each Lexicon budget check again at upstream's 3,795 (`SMALL_PROMPT_ROOM`). |
+| Validation | 2026-12-05: `npm run lint` in the root and in `tests/`, `npm run test:unit` in `tests/` (focused: `openai-static-models`, `world-info-scan-target`, `unit/sillybunny-lexicon-coverage`, `unit/sillybunny-shipped-managed-content`, `conversation-settings-reset`; then the full suite), and `npm run check:frontend-budgets`. The new test fails with `max_4k` in `default_settings`. `e2e-related` lists no spec, so the specs that read the changed bundled files ran instead: `prompt-manager-characterization.e2e.js` and `bundled-assistant-cards.e2e.js` passed; `managed-updates.e2e.js` failed 55 tests, the same 55 that fail on `staging` at `421ae67ba`. A fresh test server showed 32767 and 2048 in `chatCompletionSettings`, `#openai_max_context_counter` and `#openai_max_tokens`. |
+| Rollback path | Set `openai_max_context` back to `max_4k` and `openai_max_tokens` back to 300 in `default_settings`, and to 4095 and 300 in `default/content/settings.json` and `default/content/presets/openai/Default.json`. Set `A71` in `default/content/SillyBunny Lexicon.json` back to 300 tokens, rebuild the managed manifest with `node scripts/build-managed-manifest.js default/content`, and change the expected values in the test. Only a new install and Restore on the Default preset read the bundled values; an existing user keeps the values in their own `settings.json` and their own copy of the Default preset. |
+| Last reviewed | 2026-12-05, branch `fix/chat-completion-default-lengths`. |
+| Owner | Defaults and release integrator. |
+
 ### `public/css/sillybunny-tabs.css`, `public/css/sillybunny-mobile-shell.css`, `public/css/select2-overrides.css`, `public/css/welcome.css`, `public/style.css`, `public/script.js`, `public/sw.js`, and `public/index.html` - menu polish assets
 | Field | Value |
 | --- | --- |
