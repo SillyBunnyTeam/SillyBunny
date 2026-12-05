@@ -1,0 +1,9 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Report a security vulnerability"
+    url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
+    about: "Report it privately to the maintainers, not in a public issue."
+  - name: "SillyTavern issues"
+    url: https://github.com/SillyTavern/SillyTavern/issues
+    about: "For problems that also happen in upstream SillyTavern."
+  # A link to the Discord server follows here when the invite exists.

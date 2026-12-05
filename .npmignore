@@ -15,3 +15,5 @@ access.log
 /colab
 .gemini
 /assets-src
+/docs
+/screenshots
