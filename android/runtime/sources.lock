@@ -48,12 +48,12 @@
         "source": "node",
         "version": "11.20.0"
     },
-    "runtimeLockSha256": "89cf2b9ac3d97f266ad3c5df3588dcc8c74d36a38caf2686bfb242e57a2ed631",
+    "runtimeLockSha256": "f236557f82eb88363cf09d9e5b0ad1c42a057539cafd902efd16eb72abd7f637",
     "schema": 1,
     "termux": {
         "buildSystems": [
             {
-                "commit": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
+                "commit": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
                 "fileCount": 247,
                 "selection": [
                     {
@@ -82,12 +82,6 @@
                     },
                     {
                         "paths": [
-                            "packages/rust/build.sh"
-                        ],
-                        "reason": "rust-toolchain-version-read"
-                    },
-                    {
-                        "paths": [
                             "packages/libllvm/build.sh",
                             "packages/python/build.sh",
                             "packages/termux-elf-cleaner/build.sh"
@@ -95,8 +89,8 @@
                         "reason": "toolchain-version-reads"
                     }
                 ],
-                "sha256": "67d133bf4acf65ee7aeb2a5a5fa2509ee1ea4e3cf47e1e5fa7eaa90a9be79bb3",
-                "totalBytes": 1262591
+                "sha256": "9b1fedb47695904ba78cb27c8db2a5d8a5883350df449a27c64a11216b4e793b",
+                "totalBytes": 1257512
             },
             {
                 "commit": "26d76d4f562998a7abfeba1513347c2256afc5c8",
@@ -139,8 +133,8 @@
                 "totalBytes": 1250331
             },
             {
-                "commit": "26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
-                "fileCount": 242,
+                "commit": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
+                "fileCount": 247,
                 "selection": [
                     {
                         "paths": [
@@ -175,48 +169,8 @@
                         "reason": "toolchain-version-reads"
                     }
                 ],
-                "sha256": "b2f1697a2e2dc8c0469a1742722d8c83cada375c3b275ed9a7f965def47a431a",
-                "totalBytes": 1227709
-            },
-            {
-                "commit": "32889be85238b24192376e4143c5a38d7d5b2ce1",
-                "fileCount": 240,
-                "selection": [
-                    {
-                        "paths": [
-                            "build-all.sh",
-                            "build-package.sh",
-                            "clean.sh",
-                            "repo.json",
-                            "scripts"
-                        ],
-                        "reason": "build-framework"
-                    },
-                    {
-                        "paths": [
-                            "LICENSE.md",
-                            "packages/termux-keyring",
-                            "packages/termux-licenses"
-                        ],
-                        "reason": "license-and-repository-inputs"
-                    },
-                    {
-                        "paths": [
-                            "ndk-patches"
-                        ],
-                        "reason": "ndk-header-patching"
-                    },
-                    {
-                        "paths": [
-                            "packages/libllvm/build.sh",
-                            "packages/python/build.sh",
-                            "packages/termux-elf-cleaner/build.sh"
-                        ],
-                        "reason": "toolchain-version-reads"
-                    }
-                ],
-                "sha256": "0eb393801228f5e2721b829543792ccc41925f105d8902f34417c011c7ab2bb9",
-                "totalBytes": 1227460
+                "sha256": "2576769cdc59def5ae63ec8b8d611c24710c1ac6700d1c2395019b34d8019b40",
+                "totalBytes": 1258689
             },
             {
                 "commit": "6d9ca4360b69878b2f290446359b60b69f8d4c7a",
@@ -257,6 +211,52 @@
                 ],
                 "sha256": "b3258aa351af9b00cfe07a1ceff233e834a814879d254602f8c8213bbd9857e3",
                 "totalBytes": 1249747
+            },
+            {
+                "commit": "787f50e8e2e5724f0703c8862ca02a940d85d170",
+                "fileCount": 248,
+                "selection": [
+                    {
+                        "paths": [
+                            "build-all.sh",
+                            "build-package.sh",
+                            "clean.sh",
+                            "repo.json",
+                            "scripts"
+                        ],
+                        "reason": "build-framework"
+                    },
+                    {
+                        "paths": [
+                            "LICENSE.md",
+                            "packages/termux-keyring",
+                            "packages/termux-licenses"
+                        ],
+                        "reason": "license-and-repository-inputs"
+                    },
+                    {
+                        "paths": [
+                            "ndk-patches"
+                        ],
+                        "reason": "ndk-header-patching"
+                    },
+                    {
+                        "paths": [
+                            "packages/rust/build.sh"
+                        ],
+                        "reason": "rust-toolchain-version-read"
+                    },
+                    {
+                        "paths": [
+                            "packages/libllvm/build.sh",
+                            "packages/python/build.sh",
+                            "packages/termux-elf-cleaner/build.sh"
+                        ],
+                        "reason": "toolchain-version-reads"
+                    }
+                ],
+                "sha256": "77994ae0b5070a8e16a1782d3e3f3259dbcdc94597cf9bcfdbe313065526d04c",
+                "totalBytes": 1275935
             },
             {
                 "commit": "82780ef5c32763e3256ac26d07a4be4c40efb044",
@@ -339,126 +339,6 @@
                 "totalBytes": 1175633
             },
             {
-                "commit": "9d26eb2028bc966821111b7076512383b352ce89",
-                "fileCount": 236,
-                "selection": [
-                    {
-                        "paths": [
-                            "build-all.sh",
-                            "build-package.sh",
-                            "clean.sh",
-                            "repo.json",
-                            "scripts"
-                        ],
-                        "reason": "build-framework"
-                    },
-                    {
-                        "paths": [
-                            "LICENSE.md",
-                            "packages/termux-keyring",
-                            "packages/termux-licenses"
-                        ],
-                        "reason": "license-and-repository-inputs"
-                    },
-                    {
-                        "paths": [
-                            "ndk-patches"
-                        ],
-                        "reason": "ndk-header-patching"
-                    },
-                    {
-                        "paths": [
-                            "packages/libllvm/build.sh",
-                            "packages/python/build.sh",
-                            "packages/termux-elf-cleaner/build.sh"
-                        ],
-                        "reason": "toolchain-version-reads"
-                    }
-                ],
-                "sha256": "d07fe13e5a8467903135c876554a6e90527c94e7012f8eeb0ef6f125023ce6f7",
-                "totalBytes": 1198393
-            },
-            {
-                "commit": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
-                "fileCount": 240,
-                "selection": [
-                    {
-                        "paths": [
-                            "build-all.sh",
-                            "build-package.sh",
-                            "clean.sh",
-                            "repo.json",
-                            "scripts"
-                        ],
-                        "reason": "build-framework"
-                    },
-                    {
-                        "paths": [
-                            "LICENSE.md",
-                            "packages/termux-keyring",
-                            "packages/termux-licenses"
-                        ],
-                        "reason": "license-and-repository-inputs"
-                    },
-                    {
-                        "paths": [
-                            "ndk-patches"
-                        ],
-                        "reason": "ndk-header-patching"
-                    },
-                    {
-                        "paths": [
-                            "packages/libllvm/build.sh",
-                            "packages/python/build.sh",
-                            "packages/termux-elf-cleaner/build.sh"
-                        ],
-                        "reason": "toolchain-version-reads"
-                    }
-                ],
-                "sha256": "0eb393801228f5e2721b829543792ccc41925f105d8902f34417c011c7ab2bb9",
-                "totalBytes": 1227460
-            },
-            {
-                "commit": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
-                "fileCount": 244,
-                "selection": [
-                    {
-                        "paths": [
-                            "build-all.sh",
-                            "build-package.sh",
-                            "clean.sh",
-                            "repo.json",
-                            "scripts"
-                        ],
-                        "reason": "build-framework"
-                    },
-                    {
-                        "paths": [
-                            "LICENSE.md",
-                            "packages/termux-keyring",
-                            "packages/termux-licenses"
-                        ],
-                        "reason": "license-and-repository-inputs"
-                    },
-                    {
-                        "paths": [
-                            "ndk-patches"
-                        ],
-                        "reason": "ndk-header-patching"
-                    },
-                    {
-                        "paths": [
-                            "packages/libllvm/build.sh",
-                            "packages/python/build.sh",
-                            "packages/termux-elf-cleaner/build.sh"
-                        ],
-                        "reason": "toolchain-version-reads"
-                    }
-                ],
-                "sha256": "79815817bf062a24153dec35f89302c404d56ed463a97c2fbb2dc605355865a2",
-                "totalBytes": 1238889
-            },
-            {
                 "commit": "ccbb9830f72a9f95a63632467af1f9feaf440d47",
                 "fileCount": 247,
                 "selection": [
@@ -497,6 +377,86 @@
                 ],
                 "sha256": "8910a4478112f6757b9c9d2f32981653301c3e74b73913ca8433767b36392868",
                 "totalBytes": 1256827
+            },
+            {
+                "commit": "cd0375262b8f89c93e00db8678a907dd721ce85c",
+                "fileCount": 247,
+                "selection": [
+                    {
+                        "paths": [
+                            "build-all.sh",
+                            "build-package.sh",
+                            "clean.sh",
+                            "repo.json",
+                            "scripts"
+                        ],
+                        "reason": "build-framework"
+                    },
+                    {
+                        "paths": [
+                            "LICENSE.md",
+                            "packages/termux-keyring",
+                            "packages/termux-licenses"
+                        ],
+                        "reason": "license-and-repository-inputs"
+                    },
+                    {
+                        "paths": [
+                            "ndk-patches"
+                        ],
+                        "reason": "ndk-header-patching"
+                    },
+                    {
+                        "paths": [
+                            "packages/libllvm/build.sh",
+                            "packages/python/build.sh",
+                            "packages/termux-elf-cleaner/build.sh"
+                        ],
+                        "reason": "toolchain-version-reads"
+                    }
+                ],
+                "sha256": "d9e9d7bbdf2a98d303f17b7105248e340ed92277157087e1159ec8b3fb8fe065",
+                "totalBytes": 1257900
+            },
+            {
+                "commit": "cdb7792b6ea450503324e1f988404720d445bf35",
+                "fileCount": 247,
+                "selection": [
+                    {
+                        "paths": [
+                            "build-all.sh",
+                            "build-package.sh",
+                            "clean.sh",
+                            "repo.json",
+                            "scripts"
+                        ],
+                        "reason": "build-framework"
+                    },
+                    {
+                        "paths": [
+                            "LICENSE.md",
+                            "packages/termux-keyring",
+                            "packages/termux-licenses"
+                        ],
+                        "reason": "license-and-repository-inputs"
+                    },
+                    {
+                        "paths": [
+                            "ndk-patches"
+                        ],
+                        "reason": "ndk-header-patching"
+                    },
+                    {
+                        "paths": [
+                            "packages/libllvm/build.sh",
+                            "packages/python/build.sh",
+                            "packages/termux-elf-cleaner/build.sh"
+                        ],
+                        "reason": "toolchain-version-reads"
+                    }
+                ],
+                "sha256": "d9e9d7bbdf2a98d303f17b7105248e340ed92277157087e1159ec8b3fb8fe065",
+                "totalBytes": 1257900
             },
             {
                 "commit": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
@@ -587,7 +547,7 @@
                 "totalBytes": 1227780
             },
             {
-                "commit": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
+                "commit": "e3a13d16e947171cee4290977863f7a72770702f",
                 "fileCount": 247,
                 "selection": [
                     {
@@ -623,12 +583,12 @@
                         "reason": "toolchain-version-reads"
                     }
                 ],
-                "sha256": "29d4f2690b0a62667a0d998cd8c905147105d6707add0d9784d27c9916682100",
-                "totalBytes": 1256833
+                "sha256": "d9e9d7bbdf2a98d303f17b7105248e340ed92277157087e1159ec8b3fb8fe065",
+                "totalBytes": 1257900
             },
             {
-                "commit": "dd96f198f5f5305114736bcdbcf798e3c1255652",
-                "fileCount": 240,
+                "commit": "efab1b08605701563571370f119b894713552be3",
+                "fileCount": 247,
                 "selection": [
                     {
                         "paths": [
@@ -663,8 +623,48 @@
                         "reason": "toolchain-version-reads"
                     }
                 ],
-                "sha256": "253d225e43da308ba7a2199536c056e63f6aed477489ef72cf90e77e999f9e5c",
-                "totalBytes": 1227460
+                "sha256": "ca9a383663ee413810adec07b2543caf78762d7006fa6f9e69caaca780935238",
+                "totalBytes": 1262992
+            },
+            {
+                "commit": "f7db1a90159b890f38b134853d7d48cea0a448e0",
+                "fileCount": 247,
+                "selection": [
+                    {
+                        "paths": [
+                            "build-all.sh",
+                            "build-package.sh",
+                            "clean.sh",
+                            "repo.json",
+                            "scripts"
+                        ],
+                        "reason": "build-framework"
+                    },
+                    {
+                        "paths": [
+                            "LICENSE.md",
+                            "packages/termux-keyring",
+                            "packages/termux-licenses"
+                        ],
+                        "reason": "license-and-repository-inputs"
+                    },
+                    {
+                        "paths": [
+                            "ndk-patches"
+                        ],
+                        "reason": "ndk-header-patching"
+                    },
+                    {
+                        "paths": [
+                            "packages/libllvm/build.sh",
+                            "packages/python/build.sh",
+                            "packages/termux-elf-cleaner/build.sh"
+                        ],
+                        "reason": "toolchain-version-reads"
+                    }
+                ],
+                "sha256": "2576769cdc59def5ae63ec8b8d611c24710c1ac6700d1c2395019b34d8019b40",
+                "totalBytes": 1258689
             },
             {
                 "commit": "f8711dbfb6a073554267e9f6291721ca60d69788",
@@ -707,7 +707,7 @@
                 "totalBytes": 1225871
             }
         ],
-        "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+        "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
         "packages": [
             {
                 "commit": "26d76d4f562998a7abfeba1513347c2256afc5c8",
@@ -720,12 +720,12 @@
                     "commitSubject": "bump(main/bash): 5.3.20",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/26d76d4f562998a7abfeba1513347c2256afc5c8",
                     "first": "26d76d4f562998a7abfeba1513347c2256afc5c8",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "26d76d4f562998a7abfeba1513347c2256afc5c8",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
                     "selected": "26d76d4f562998a7abfeba1513347c2256afc5c8",
                     "version": "5.3.20"
@@ -1190,42 +1190,42 @@
                 "version": "5.3.20"
             },
             {
-                "commit": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
+                "commit": "efab1b08605701563571370f119b894713552be3",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "7aa4ba2ec22eee688cb9c6e35beba3826fba2e5e",
-                    "beforeVersion": "1:2026.10.20",
+                    "before": "6d95362aff8261df6b5d64b3352dc04624d158c7",
+                    "beforeVersion": "1:2026.11.05-1",
                     "ciNoBuild": false,
-                    "commitSubject": "chore(main/ca-certificates): enable auto update",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
-                    "first": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
+                    "commitSubject": "bump(main/ca-certificates): 2026.12.03",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/efab1b08605701563571370f119b894713552be3",
+                    "first": "efab1b08605701563571370f119b894713552be3",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "efab1b08605701563571370f119b894713552be3",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "fd5999953f3fd012facadf0ae6a4c1d36ba4a96d",
-                    "selected": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
-                    "version": "1:2026.10.20-1"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "957d1f50a322ff62ac4a4984b2507065e66ffcfd",
+                    "selected": "efab1b08605701563571370f119b894713552be3",
+                    "version": "1:2026.12.03"
                 },
                 "files": [
                     {
-                        "gitBlob": "75d7ea0b4c44d6d37ad65186e75b54434f8ac20f",
+                        "gitBlob": "2ed6b97f46a089061a49c3b974c04507d03b23ea",
                         "mode": 420,
                         "path": "packages/ca-certificates/build.sh",
-                        "sha256": "3b0473c9a6f44ecf202b12f7b16e85c93814eb5e259fb414b362f16cc00fc93d",
+                        "sha256": "4a85ed376d12b87f0aa175cca2607ff4f201d37dfecf8df3637e513919f1c7d1",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3/packages/ca-certificates/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/efab1b08605701563571370f119b894713552be3/packages/ca-certificates/build.sh"
                     },
                     {
-                        "gitBlob": "1d2b7655be21702fc4377f20ef47e36f5005b5d9",
+                        "gitBlob": "5bf917280277e2e54f90be052d8e49fafca6f273",
                         "mode": 420,
                         "path": "packages/ca-certificates/ca-certificates-java.subpackage.sh",
-                        "sha256": "a7c4e5044e19215624ff481d9430e2c501b31f7c332b3603c016358fa3723838",
+                        "sha256": "82fcb4a3c513348671182d1f75bb3501aca9782d58d4bcef164b90bc70314b57",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3/packages/ca-certificates/ca-certificates-java.subpackage.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/efab1b08605701563571370f119b894713552be3/packages/ca-certificates/ca-certificates-java.subpackage.sh"
                     }
                 ],
                 "homepage": "https://curl.se/docs/caextract.html",
@@ -1241,28 +1241,28 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
-                            "fileSha256": "3b0473c9a6f44ecf202b12f7b16e85c93814eb5e259fb414b362f16cc00fc93d",
+                            "commit": "efab1b08605701563571370f119b894713552be3",
+                            "fileSha256": "4a85ed376d12b87f0aa175cca2607ff4f201d37dfecf8df3637e513919f1c7d1",
                             "lines": [
-                                8
+                                7
                             ],
                             "path": "packages/ca-certificates/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3/packages/ca-certificates/build.sh#L8"
+                            "url": "https://github.com/termux/termux-packages/blob/efab1b08605701563571370f119b894713552be3/packages/ca-certificates/build.sh#L7"
                         },
-                        "filename": "cacert-2026-10-20.pem",
+                        "filename": "cacert-2026-12-03.pem",
                         "kind": "upstream-source",
-                        "sha256": "796f1389bfea13c0ed78f663b765baaff54a508e5483786bd6ece73c5e3e3cbe",
-                        "url": "https://curl.se/ca/cacert-2026-10-20.pem"
+                        "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+                        "url": "https://curl.se/ca/cacert-2026-12-03.pem"
                     },
                     {
                         "evidence": {
-                            "commit": "d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3",
-                            "fileSha256": "3b0473c9a6f44ecf202b12f7b16e85c93814eb5e259fb414b362f16cc00fc93d",
+                            "commit": "efab1b08605701563571370f119b894713552be3",
+                            "fileSha256": "4a85ed376d12b87f0aa175cca2607ff4f201d37dfecf8df3637e513919f1c7d1",
                             "lines": [
-                                41
+                                40
                             ],
                             "path": "packages/ca-certificates/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/d3dde8b08ca2b2b6dd38b2d8851e8d06f735a4b3/packages/ca-certificates/build.sh#L41"
+                            "url": "https://github.com/termux/termux-packages/blob/efab1b08605701563571370f119b894713552be3/packages/ca-certificates/build.sh#L40"
                         },
                         "filename": "keyutil-0.4.0.jar",
                         "kind": "build-tool-binary",
@@ -1271,37 +1271,37 @@
                     }
                 ],
                 "spdx": "MPL-2.0",
-                "version": "1:2026.10.20-1"
+                "version": "1:2026.12.03"
             },
             {
-                "commit": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
+                "commit": "787f50e8e2e5724f0703c8862ca02a940d85d170",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "956ce7cc5af327846c0e282b898cac276479c8a5",
-                    "beforeVersion": "2.55.0",
+                    "before": "8a9e362e0083070452d9d1b1ed84651a57607a1c",
+                    "beforeVersion": "2.56.1",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/git): 2.56.0",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/0cf3093fae6257ca7b67430061f8b704e0d1c924",
-                    "first": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
+                    "commitSubject": "enhance(main/git): mark git-gui and git-gitk as architecture independent",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/787f50e8e2e5724f0703c8862ca02a940d85d170",
+                    "first": "787f50e8e2e5724f0703c8862ca02a940d85d170",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "787f50e8e2e5724f0703c8862ca02a940d85d170",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "f4622b5cb7ec7a20026b20cde525ef8b47ada7a1",
-                    "selected": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
-                    "version": "2.56.0"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "f73e4eecb26e4cb928a3c4cde264e21739eaeac2",
+                    "selected": "787f50e8e2e5724f0703c8862ca02a940d85d170",
+                    "version": "2.56.1-1"
                 },
                 "files": [
                     {
-                        "gitBlob": "56e2cde479019cdbc517ccd48dcc33a1f130e829",
+                        "gitBlob": "88d47329110d87c67ca3b2f32af3e584a9acef02",
                         "mode": 420,
                         "path": "packages/git/build.sh",
-                        "sha256": "8ec1f92e20e9a18c3c20a725102ed445df1a07c66250e1bd94fd7539625c08a9",
+                        "sha256": "73b25a6014f9d19aa4dcd345d7214261c03b89ce0693693c057624675d486e73",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/build.sh"
                     },
                     {
                         "gitBlob": "a6b01f5161140e78b6a763d8b11d39847561c399",
@@ -1309,7 +1309,7 @@
                         "path": "packages/git/compat-posix.h.patch",
                         "sha256": "791f3ee9750102ba780f694887bde486d9a5ee13f112d75a1c3d603d2a6dc109",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/compat-posix.h.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/compat-posix.h.patch"
                     },
                     {
                         "gitBlob": "cf4fa849023900c33866ec3233a9f7f5404091fb",
@@ -1317,7 +1317,7 @@
                         "path": "packages/git/config.c.patch",
                         "sha256": "6f06347fec4df7220f753ed4c9121fecf11baccb873423528c9e2efac7f6e7c4",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/config.c.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/config.c.patch"
                     },
                     {
                         "gitBlob": "014fbdb6daf40ff0148a4d0c15e8cabd1a7b890e",
@@ -1325,7 +1325,7 @@
                         "path": "packages/git/config.mak.uname.patch",
                         "sha256": "c4844a7f15c4a6b913756aa775c71ba7869629ecf7025f4483053c722cdf4c82",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/config.mak.uname.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/config.mak.uname.patch"
                     },
                     {
                         "gitBlob": "0f38c7d767152ad7872063889d2bab7b52bca7d8",
@@ -1333,7 +1333,7 @@
                         "path": "packages/git/disable-fdsan.patch",
                         "sha256": "e6100956c4a743196f3e5adc1ddf02d9509c7dc71d37fbc91d9422ce3e4d9018",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/disable-fdsan.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/disable-fdsan.patch"
                     },
                     {
                         "gitBlob": "904d003eaae9b38d8c5430f5b46d05e990f241aa",
@@ -1341,15 +1341,15 @@
                         "path": "packages/git/disable_daemon_syslog.patch",
                         "sha256": "019e5bd7d041a303929507e920e039b5c920e1e42f82b75ab04aaa0d86a9b86f",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/disable_daemon_syslog.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/disable_daemon_syslog.patch"
                     },
                     {
-                        "gitBlob": "b9026448a34a28c026842a8bdb68dad862e6c85c",
+                        "gitBlob": "03d27da62bb723022ac4f5a3ba0d574f7e2cbbbb",
                         "mode": 420,
                         "path": "packages/git/git-gitk.subpackage.sh",
-                        "sha256": "be73a1995223a5fc63af96e5ecdf7f9757fd790a70e26dcb94c7712c8491cb60",
+                        "sha256": "5f3ea8d9e9d0d8ab796ba27d1c82fb0f2a6e035b09cccef14f407591dd989ef6",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/git-gitk.subpackage.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/git-gitk.subpackage.sh"
                     },
                     {
                         "gitBlob": "45ef0add50745d8163738f942f860004c66b8340",
@@ -1357,15 +1357,15 @@
                         "path": "packages/git/git-gui-no-hardlink.patch",
                         "sha256": "e1a86c09c2ca995739345f5d57a8b3bb0d374b598fa9f52dc6f006f8c9f2c3a4",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/git-gui-no-hardlink.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/git-gui-no-hardlink.patch"
                     },
                     {
-                        "gitBlob": "714700635a29d33001c35ae64952dc1773390ca3",
+                        "gitBlob": "8d31e5632bc48ad45eadd8af1e74db95a5a4a19f",
                         "mode": 420,
                         "path": "packages/git/git-gui.subpackage.sh",
-                        "sha256": "ad25b727e66f4e4d801094819ca5010ab49a88dc4be92075c89a6711f814f0ed",
+                        "sha256": "6dd5f1f69fff9c2a5fab003454eb5b9d5570646e44e57ec198d4ac5ad5131c5d",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/git-gui.subpackage.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/git-gui.subpackage.sh"
                     },
                     {
                         "gitBlob": "cf184407c7215d07dad8cd71cefa64146e2c0961",
@@ -1373,7 +1373,7 @@
                         "path": "packages/git/git-svn.subpackage.sh",
                         "sha256": "38e5ddbf1e9a22aa06ba16d79289c4a30d7a4d938b375ec7e3d2aa2649dc10cc",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/git-svn.subpackage.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/git-svn.subpackage.sh"
                     },
                     {
                         "gitBlob": "8f9be7f1e68bd25958b24c427635bcc405170103",
@@ -1381,7 +1381,7 @@
                         "path": "packages/git/help.c.patch",
                         "sha256": "5a8abe7bbdc246ba0ba858fc8e6025c53d1be0d7bac888e984a895a3572c877a",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/help.c.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/help.c.patch"
                     },
                     {
                         "gitBlob": "771bbbb58e09e93c9db9167428679e40df45ecf2",
@@ -1389,7 +1389,7 @@
                         "path": "packages/git/run-command.c.patch",
                         "sha256": "80b0cda09737edbc4cd71df2afdeff10ba6ae006258abd55ba3c9ab407ccec28",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/run-command.c.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/run-command.c.patch"
                     },
                     {
                         "gitBlob": "a07777606be60cac55fbc35c0898c29d7c20ef1d",
@@ -1397,7 +1397,7 @@
                         "path": "packages/git/rust-cross-compilation-fixes.patch",
                         "sha256": "b5455fd5d4ec27113c11177d3d0bc990a3614a2ca305492d5c96c15e21df2f4a",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/rust-cross-compilation-fixes.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/rust-cross-compilation-fixes.patch"
                     },
                     {
                         "gitBlob": "384468830fdebd91e992a4fa2f6439dd0feb61fd",
@@ -1405,7 +1405,7 @@
                         "path": "packages/git/tempfile.c.patch",
                         "sha256": "d5f122bf3a95c6d11a8a90b0ada3b44d3e7d6311356048efa3ff1c51bf96c0c5",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/tempfile.c.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/tempfile.c.patch"
                     }
                 ],
                 "homepage": "https://git-scm.com/",
@@ -1421,22 +1421,22 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "0cf3093fae6257ca7b67430061f8b704e0d1c924",
-                            "fileSha256": "8ec1f92e20e9a18c3c20a725102ed445df1a07c66250e1bd94fd7539625c08a9",
+                            "commit": "787f50e8e2e5724f0703c8862ca02a940d85d170",
+                            "fileSha256": "73b25a6014f9d19aa4dcd345d7214261c03b89ce0693693c057624675d486e73",
                             "lines": [
-                                7
+                                8
                             ],
                             "path": "packages/git/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/0cf3093fae6257ca7b67430061f8b704e0d1c924/packages/git/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/787f50e8e2e5724f0703c8862ca02a940d85d170/packages/git/build.sh#L8"
                         },
-                        "filename": "git-2.56.0.tar.xz",
+                        "filename": "git-2.56.1.tar.xz",
                         "kind": "upstream-source",
-                        "sha256": "26c56c296b38c0695b26fa95f475f1d01704d2d38e73465ca30b0b2f5dc789d3",
-                        "url": "https://mirrors.kernel.org/pub/software/scm/git/git-2.56.0.tar.xz"
+                        "sha256": "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
+                        "url": "https://mirrors.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz"
                     }
                 ],
                 "spdx": "GPL-2.0-only",
-                "version": "2.56.0"
+                "version": "2.56.1-1"
             },
             {
                 "commit": "91fad586ce5408b89711f478cc5e16598403e653",
@@ -1449,12 +1449,12 @@
                     "commitSubject": "chore(tree-wide): use `archive/refs/tags` for GitHub tarballs",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/91fad586ce5408b89711f478cc5e16598403e653",
                     "first": "951b902e406cd9b556608ae6fce33de479785500",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "91fad586ce5408b89711f478cc5e16598403e653",
                     "matchingDirectoryCommits": 2,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "73910821be21c64f484f55a4c69f03dfcc4bd0df",
                     "selected": "91fad586ce5408b89711f478cc5e16598403e653",
                     "version": "29-1"
@@ -1525,12 +1525,12 @@
                     "commitSubject": "bump(main/libcurl): 8.23.0",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/ccbb9830f72a9f95a63632467af1f9feaf440d47",
                     "first": "ccbb9830f72a9f95a63632467af1f9feaf440d47",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "ccbb9830f72a9f95a63632467af1f9feaf440d47",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "31d5c01246f8b1108ad72ea0e4943e383196bd3f",
                     "selected": "ccbb9830f72a9f95a63632467af1f9feaf440d47",
                     "version": "8.23.0"
@@ -1583,34 +1583,34 @@
                 "version": "8.23.0"
             },
             {
-                "commit": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
+                "commit": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "679e73de6017a62db4f6c8705e5c72fcb5d58750",
-                    "beforeVersion": "1.18-1",
+                    "before": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
+                    "beforeVersion": "1.19",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(packages/libiconv): 1.19",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
-                    "first": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
+                    "commitSubject": "bump(main/libiconv): 1.19.1",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/4597ac943f79d018079d286ae8c27d27bd1eb55b",
+                    "first": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "eec2086da0faeb312e7614c9ddff3095fda1a608",
-                    "selected": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
-                    "version": "1.19"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "c63868eb04504e2d0a669c3f7d96eddd28230f6b",
+                    "selected": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
+                    "version": "1.19.1"
                 },
                 "files": [
                     {
-                        "gitBlob": "313c932a8325b8b2fa72164c9c82feb58c6e80c7",
+                        "gitBlob": "5a5a2f8e1a7babe21c34f4d1d58434758cfb751c",
                         "mode": 420,
                         "path": "packages/libiconv/build.sh",
-                        "sha256": "5542ba656ce53cf6c13659afe25c6fe69e254d2b9e05b0d8105f4f4b3dc9cb15",
+                        "sha256": "54af1386b950d10a4e982c90665a440ad4174fc5c6559851faea7d0b1de44049",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8/packages/libiconv/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/4597ac943f79d018079d286ae8c27d27bd1eb55b/packages/libiconv/build.sh"
                     },
                     {
                         "gitBlob": "996d228514d31f6b16f2abd39a94c2d7201224cf",
@@ -1618,7 +1618,7 @@
                         "path": "packages/libiconv/iconv.subpackage.sh",
                         "sha256": "dd8ca068475d22aa07d6f354928563002f15ca06f85a02051377eb21c09230ea",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8/packages/libiconv/iconv.subpackage.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/4597ac943f79d018079d286ae8c27d27bd1eb55b/packages/libiconv/iconv.subpackage.sh"
                     }
                 ],
                 "homepage": "https://www.gnu.org/software/libiconv/",
@@ -1633,52 +1633,52 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8",
-                            "fileSha256": "5542ba656ce53cf6c13659afe25c6fe69e254d2b9e05b0d8105f4f4b3dc9cb15",
+                            "commit": "4597ac943f79d018079d286ae8c27d27bd1eb55b",
+                            "fileSha256": "54af1386b950d10a4e982c90665a440ad4174fc5c6559851faea7d0b1de44049",
                             "lines": [
                                 7
                             ],
                             "path": "packages/libiconv/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/c29c8a07c1982c640cfed0fda5cf8df95a0a6ec8/packages/libiconv/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/4597ac943f79d018079d286ae8c27d27bd1eb55b/packages/libiconv/build.sh#L7"
                         },
-                        "filename": "libiconv-1.19.tar.gz",
+                        "filename": "libiconv-1.19.1.tar.gz",
                         "kind": "upstream-source",
-                        "sha256": "88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6",
-                        "url": "https://mirrors.kernel.org/gnu/libiconv/libiconv-1.19.tar.gz"
+                        "sha256": "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab",
+                        "url": "https://mirrors.kernel.org/gnu/libiconv/libiconv-1.19.1.tar.gz"
                     }
                 ],
                 "spdx": "LGPL-2.1-or-later AND GPL-3.0-or-later",
-                "version": "1.19"
+                "version": "1.19.1"
             },
             {
-                "commit": "dd96f198f5f5305114736bcdbcf798e3c1255652",
+                "commit": "cdb7792b6ea450503324e1f988404720d445bf35",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "6faee803833ab4b40bb130b0b9c26765ab84e427",
-                    "beforeVersion": "1.69.0",
+                    "before": "dd96f198f5f5305114736bcdbcf798e3c1255652",
+                    "beforeVersion": "1.70.0",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/libnghttp2): 1.70.0",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/dd96f198f5f5305114736bcdbcf798e3c1255652",
-                    "first": "dd96f198f5f5305114736bcdbcf798e3c1255652",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "dd96f198f5f5305114736bcdbcf798e3c1255652",
+                    "commitSubject": "bump(main/libnghttp2): 1.71.0",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/cdb7792b6ea450503324e1f988404720d445bf35",
+                    "first": "cdb7792b6ea450503324e1f988404720d445bf35",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "cdb7792b6ea450503324e1f988404720d445bf35",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "899a59a4580a6dbd647990853b6fb8083dca3ab6",
-                    "selected": "dd96f198f5f5305114736bcdbcf798e3c1255652",
-                    "version": "1.70.0"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "6c7ad4e0394027d8c134ab1538b69c9f83cc3580",
+                    "selected": "cdb7792b6ea450503324e1f988404720d445bf35",
+                    "version": "1.71.0"
                 },
                 "files": [
                     {
-                        "gitBlob": "864cd06485fcf3fce7a9963440d42d58d3c92d9e",
+                        "gitBlob": "0f396031b695c9b8753a92399415bccc6a49de80",
                         "mode": 420,
                         "path": "packages/libnghttp2/build.sh",
-                        "sha256": "0860290bcf314619c3744d9ae75ab7c7b20951baf2013e9e04dafc7f29b55447",
+                        "sha256": "fa2a19dc6d6d6490f39fcb69958b33b830ba9750eeb6878504c2fdf66f1fd13a",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/dd96f198f5f5305114736bcdbcf798e3c1255652/packages/libnghttp2/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/cdb7792b6ea450503324e1f988404720d445bf35/packages/libnghttp2/build.sh"
                     }
                 ],
                 "homepage": "https://nghttp2.org/",
@@ -1693,52 +1693,52 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "dd96f198f5f5305114736bcdbcf798e3c1255652",
-                            "fileSha256": "0860290bcf314619c3744d9ae75ab7c7b20951baf2013e9e04dafc7f29b55447",
+                            "commit": "cdb7792b6ea450503324e1f988404720d445bf35",
+                            "fileSha256": "fa2a19dc6d6d6490f39fcb69958b33b830ba9750eeb6878504c2fdf66f1fd13a",
                             "lines": [
                                 7
                             ],
                             "path": "packages/libnghttp2/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/dd96f198f5f5305114736bcdbcf798e3c1255652/packages/libnghttp2/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/cdb7792b6ea450503324e1f988404720d445bf35/packages/libnghttp2/build.sh#L7"
                         },
-                        "filename": "nghttp2-1.70.0.tar.xz",
+                        "filename": "nghttp2-1.71.0.tar.xz",
                         "kind": "upstream-source",
-                        "sha256": "e05cb1388eaca3830aded4ccf20044b6e1ac1a61411dcca11b0437c4285c8bc2",
-                        "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.xz"
+                        "sha256": "c0f55121d88650e4b9227aec28cebaf664d2417ca60fe70be0f8d38829f52116",
+                        "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.xz"
                     }
                 ],
                 "spdx": "MIT",
-                "version": "1.70.0"
+                "version": "1.71.0"
             },
             {
-                "commit": "32889be85238b24192376e4143c5a38d7d5b2ce1",
+                "commit": "e3a13d16e947171cee4290977863f7a72770702f",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "44d3478f0e91851ff8f568304e9b4a492db3940a",
-                    "beforeVersion": "1.17.0",
+                    "before": "32889be85238b24192376e4143c5a38d7d5b2ce1",
+                    "beforeVersion": "1.18.0",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/libnghttp3): 1.18.0",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/32889be85238b24192376e4143c5a38d7d5b2ce1",
-                    "first": "32889be85238b24192376e4143c5a38d7d5b2ce1",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "32889be85238b24192376e4143c5a38d7d5b2ce1",
+                    "commitSubject": "bump(main/libnghttp3): 1.19.0",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/e3a13d16e947171cee4290977863f7a72770702f",
+                    "first": "e3a13d16e947171cee4290977863f7a72770702f",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "e3a13d16e947171cee4290977863f7a72770702f",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "aca16db98aba9abb84851cb7a8a2886cd67b6109",
-                    "selected": "32889be85238b24192376e4143c5a38d7d5b2ce1",
-                    "version": "1.18.0"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "a914a98325d07bc6be7b51f5434507d49c28251b",
+                    "selected": "e3a13d16e947171cee4290977863f7a72770702f",
+                    "version": "1.19.0"
                 },
                 "files": [
                     {
-                        "gitBlob": "7abd7063c7ae4943adef70a94c0087966cc5865e",
+                        "gitBlob": "67debef9e6f32ca38dec73cfd9ab0fc8138f67b6",
                         "mode": 420,
                         "path": "packages/libnghttp3/build.sh",
-                        "sha256": "3c36d3fb8a483efaa0252a113f87e283e83f549632bf22562e0e7415e71cb30f",
+                        "sha256": "884b7075b8063d8e9bdb48fb1b974d8fb9a412822992c9173f9a5410f646c676",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/32889be85238b24192376e4143c5a38d7d5b2ce1/packages/libnghttp3/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/e3a13d16e947171cee4290977863f7a72770702f/packages/libnghttp3/build.sh"
                     }
                 ],
                 "homepage": "https://nghttp2.org/nghttp3/",
@@ -1753,52 +1753,52 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "32889be85238b24192376e4143c5a38d7d5b2ce1",
-                            "fileSha256": "3c36d3fb8a483efaa0252a113f87e283e83f549632bf22562e0e7415e71cb30f",
+                            "commit": "e3a13d16e947171cee4290977863f7a72770702f",
+                            "fileSha256": "884b7075b8063d8e9bdb48fb1b974d8fb9a412822992c9173f9a5410f646c676",
                             "lines": [
                                 7
                             ],
                             "path": "packages/libnghttp3/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/32889be85238b24192376e4143c5a38d7d5b2ce1/packages/libnghttp3/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/e3a13d16e947171cee4290977863f7a72770702f/packages/libnghttp3/build.sh#L7"
                         },
-                        "filename": "nghttp3-1.18.0.tar.xz",
+                        "filename": "nghttp3-1.19.0.tar.xz",
                         "kind": "upstream-source",
-                        "sha256": "aad782c23d3f01bd4bb52c8bac7a553b631ef8115fd1612703df6183449fef19",
-                        "url": "https://github.com/ngtcp2/nghttp3/releases/download/v1.18.0/nghttp3-1.18.0.tar.xz"
+                        "sha256": "228e17f5cc3d4de7bfced9912bd09de30e7f45741cc47503cf88d3fa9209e155",
+                        "url": "https://github.com/ngtcp2/nghttp3/releases/download/v1.19.0/nghttp3-1.19.0.tar.xz"
                     }
                 ],
                 "spdx": "MIT",
-                "version": "1.18.0"
+                "version": "1.19.0"
             },
             {
-                "commit": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
+                "commit": "cd0375262b8f89c93e00db8678a907dd721ce85c",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "493a23e0292acc74cf1346acaf8b0f4271f3de0f",
-                    "beforeVersion": "1.24.0",
+                    "before": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
+                    "beforeVersion": "1.25.0",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/libngtcp2): 1.25.0",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
-                    "first": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
+                    "commitSubject": "bump(main/libngtcp2): 1.26.0",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/cd0375262b8f89c93e00db8678a907dd721ce85c",
+                    "first": "cd0375262b8f89c93e00db8678a907dd721ce85c",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "cd0375262b8f89c93e00db8678a907dd721ce85c",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "32889be85238b24192376e4143c5a38d7d5b2ce1",
-                    "selected": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
-                    "version": "1.25.0"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "e3a13d16e947171cee4290977863f7a72770702f",
+                    "selected": "cd0375262b8f89c93e00db8678a907dd721ce85c",
+                    "version": "1.26.0"
                 },
                 "files": [
                     {
-                        "gitBlob": "dfc6b5341349635211b1308fcec46c512167656d",
+                        "gitBlob": "70ddfb095213c3fda1639837b2891282d2adeef8",
                         "mode": 420,
                         "path": "packages/libngtcp2/build.sh",
-                        "sha256": "622048f19724f9f28c47909be37d94a751c5fd14b6eb33557bf53da26ea7c5ff",
+                        "sha256": "44e5a632ca656bee20f616a1221b4327110260c08d31aad66e2422a31be79ae6",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/c2179a72e35913d76d8e13df4b52672d7e0e3cf2/packages/libngtcp2/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/cd0375262b8f89c93e00db8678a907dd721ce85c/packages/libngtcp2/build.sh"
                     }
                 ],
                 "homepage": "https://github.com/ngtcp2/ngtcp2",
@@ -1813,22 +1813,22 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "c2179a72e35913d76d8e13df4b52672d7e0e3cf2",
-                            "fileSha256": "622048f19724f9f28c47909be37d94a751c5fd14b6eb33557bf53da26ea7c5ff",
+                            "commit": "cd0375262b8f89c93e00db8678a907dd721ce85c",
+                            "fileSha256": "44e5a632ca656bee20f616a1221b4327110260c08d31aad66e2422a31be79ae6",
                             "lines": [
                                 7
                             ],
                             "path": "packages/libngtcp2/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/c2179a72e35913d76d8e13df4b52672d7e0e3cf2/packages/libngtcp2/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/cd0375262b8f89c93e00db8678a907dd721ce85c/packages/libngtcp2/build.sh#L7"
                         },
-                        "filename": "ngtcp2-1.25.0.tar.gz",
+                        "filename": "ngtcp2-1.26.0.tar.gz",
                         "kind": "upstream-source",
-                        "sha256": "1c0843076528a87b65e9a9d455100941f4cb65d44f96c5da6ae56df146043955",
-                        "url": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.25.0/ngtcp2-1.25.0.tar.gz"
+                        "sha256": "85174d674e7f8fd911a827c6e483fd417b21b1f54d7853dac464cee446c8d35f",
+                        "url": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.26.0/ngtcp2-1.26.0.tar.gz"
                     }
                 ],
                 "spdx": "MIT",
-                "version": "1.25.0"
+                "version": "1.26.0"
             },
             {
                 "commit": "f8711dbfb6a073554267e9f6291721ca60d69788",
@@ -1841,12 +1841,12 @@
                     "commitSubject": "enhance(main/libssh2): backport security fixes from git",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/f8711dbfb6a073554267e9f6291721ca60d69788",
                     "first": "f8711dbfb6a073554267e9f6291721ca60d69788",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "f8711dbfb6a073554267e9f6291721ca60d69788",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "0fa59ae0349bc3f5badd98c7c4124c88764fb6f1",
                     "selected": "f8711dbfb6a073554267e9f6291721ca60d69788",
                     "version": "1.11.1-2"
@@ -1941,12 +1941,12 @@
                     "commitSubject": "fix(main/ncurses): roll back to last version without `htop` physical mouse crash",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/d29b295df936a1867fde79a45be5b236cefb0d55",
                     "first": "d29b295df936a1867fde79a45be5b236cefb0d55",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "d29b295df936a1867fde79a45be5b236cefb0d55",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "0d84927a87d9369c6b9d5d71e38bc247c8fb52f2",
                     "selected": "d29b295df936a1867fde79a45be5b236cefb0d55",
                     "version": "6.6.20260307+really6.5.20250830"
@@ -2121,12 +2121,12 @@
                     "commitSubject": "bump(main/openssl): 3.6.5",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/6d9ca4360b69878b2f290446359b60b69f8d4c7a",
                     "first": "6d9ca4360b69878b2f290446359b60b69f8d4c7a",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "6d9ca4360b69878b2f290446359b60b69f8d4c7a",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "2071c15523a91c5b292f21ba30cfd74f7738c43f",
                     "selected": "6d9ca4360b69878b2f290446359b60b69f8d4c7a",
                     "version": "1:3.6.5"
@@ -2213,12 +2213,12 @@
                     "commitSubject": "bump(main/pcre2): 10.49",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/82780ef5c32763e3256ac26d07a4be4c40efb044",
                     "first": "82780ef5c32763e3256ac26d07a4be4c40efb044",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "82780ef5c32763e3256ac26d07a4be4c40efb044",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "81f27edd32372f4c3cd7712926c6ff0d947dcf69",
                     "selected": "82780ef5c32763e3256ac26d07a4be4c40efb044",
                     "version": "10.49"
@@ -2281,12 +2281,12 @@
                     "commitSubject": "bump(main/readline): 8.3.6",
                     "commitUrl": "https://github.com/termux/termux-packages/commit/d005fcc8961ca61cd3715555526c324e3d0e68e4",
                     "first": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "last": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "520a9d6394d8d8d25cfc22fdd9776a58aaac9adc",
                     "selected": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
                     "version": "8.3.6"
@@ -2437,24 +2437,24 @@
                 "version": "8.3.6"
             },
             {
-                "commit": "26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
+                "commit": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
                     "before": "f1e3a314225c9fa88308e4dcfa04c354d27b834a",
                     "beforeVersion": "2.1",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/termux-licenses): 2.2 - use SPDX identifiers for AGPL licenses",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
+                    "commitSubject": "chore(main,x11): skip repology metadata for Termux-specific packages [no ci]",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/18e1ade601f424b7b2690607c50f5ca1fc6de0de",
                     "first": "26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
-                    "matchingDirectoryCommits": 1,
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
+                    "matchingDirectoryCommits": 2,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
                     "rangeStartParent": "c05af9ec5858ad869a856c5b55ec953e2e627faa",
-                    "selected": "26f95de5d34ccc4a38f6c0de24908f71592fa1b8",
+                    "selected": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
                     "version": "2.2"
                 },
                 "files": [
@@ -2465,7 +2465,7 @@
                         "sha256": "c030e7252043bd405077be5bb4c3175883e05f3ba1ca269cdb2a02cd5cc32573",
                         "target": "AGPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/AGPL-3.0-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/AGPL-3.0-only.txt"
                     },
                     {
                         "gitBlob": "bcb34a3d31c56d337ad0e097e88ea0e559012007",
@@ -2474,7 +2474,7 @@
                         "sha256": "c030e7252043bd405077be5bb4c3175883e05f3ba1ca269cdb2a02cd5cc32573",
                         "target": "AGPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/AGPL-3.0-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/AGPL-3.0-or-later.txt"
                     },
                     {
                         "gitBlob": "be3f7b28e564e7dd05eaf59d64adba1a4065ac0e",
@@ -2482,7 +2482,7 @@
                         "path": "packages/termux-licenses/LICENSES/AGPL-3.0.txt",
                         "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/AGPL-3.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/AGPL-3.0.txt"
                     },
                     {
                         "gitBlob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
@@ -2490,7 +2490,7 @@
                         "path": "packages/termux-licenses/LICENSES/Apache-2.0.txt",
                         "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/Apache-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/Apache-2.0.txt"
                     },
                     {
                         "gitBlob": "886394c7560375ea375a8a7275e8388940d4196f",
@@ -2498,7 +2498,7 @@
                         "path": "packages/termux-licenses/LICENSES/Artistic-License-2.0.txt",
                         "sha256": "b06b8a07ae5c40f54601b8daa0b55645bbba3efd1f9a7b2e6a76edf1618297c3",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/Artistic-License-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/Artistic-License-2.0.txt"
                     },
                     {
                         "gitBlob": "ae3da63563cce1221ada35bdfce610082ac744bd",
@@ -2506,7 +2506,7 @@
                         "path": "packages/termux-licenses/LICENSES/BSL-1.0.txt",
                         "sha256": "7f8a88ce52c079968082b1b6fef5339f1af9171e6ea8cd7587ad0b64fff81ec3",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/BSL-1.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/BSL-1.0.txt"
                     },
                     {
                         "gitBlob": "0e259d42c996742e9e3cba14c677129b2c1b6311",
@@ -2514,7 +2514,7 @@
                         "path": "packages/termux-licenses/LICENSES/CC0-1.0.txt",
                         "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/CC0-1.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/CC0-1.0.txt"
                     },
                     {
                         "gitBlob": "14ff6edea8c9258def538d716bf57815e7ba0214",
@@ -2522,7 +2522,7 @@
                         "path": "packages/termux-licenses/LICENSES/CeCILL-2.1.txt",
                         "sha256": "506e5ae49c2931f74b74fdf922fccbf20113eb226fb5f10c6f68b57d45621813",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/CeCILL-2.1.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/CeCILL-2.1.txt"
                     },
                     {
                         "gitBlob": "6a200a1a1702915c6c221ff511a03ba8acbd5c62",
@@ -2530,7 +2530,7 @@
                         "path": "packages/termux-licenses/LICENSES/EPL-1.0.txt",
                         "sha256": "0435570a20c5b24623b98cbcd0b4d0340d5550007388cda4c6b198b0cfa14a86",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/EPL-1.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/EPL-1.0.txt"
                     },
                     {
                         "gitBlob": "8079d9d2b8684984659bc57529818e31a2338cd8",
@@ -2538,7 +2538,7 @@
                         "path": "packages/termux-licenses/LICENSES/EPL-2.0.txt",
                         "sha256": "2efc4c34579dc45f5e1776bbc56d0be3445b580516c65f3a19fe1d5c16a93b50",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/EPL-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/EPL-2.0.txt"
                     },
                     {
                         "gitBlob": "857f983bd34fd340233ce5494b246ff83b9f87a0",
@@ -2547,7 +2547,7 @@
                         "sha256": "254e9af34b69ea42ef6917801134d58c0a92fd34415ab35eed165809908ce16d",
                         "target": "GPL-2.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-2.0-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-2.0-only.txt"
                     },
                     {
                         "gitBlob": "857f983bd34fd340233ce5494b246ff83b9f87a0",
@@ -2556,7 +2556,7 @@
                         "sha256": "254e9af34b69ea42ef6917801134d58c0a92fd34415ab35eed165809908ce16d",
                         "target": "GPL-2.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-2.0-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-2.0-or-later.txt"
                     },
                     {
                         "gitBlob": "d159169d1050894d3ea3b98e1c965c4058208fe1",
@@ -2564,7 +2564,7 @@
                         "path": "packages/termux-licenses/LICENSES/GPL-2.0.txt",
                         "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-2.0.txt"
                     },
                     {
                         "gitBlob": "166d97e0a4ff26d0c44ec4d30be9f45b6e4f67e2",
@@ -2573,7 +2573,7 @@
                         "sha256": "6605156caee9da086d4d9505a49fca3c4adf9f00e470664b0bdd2697a79de655",
                         "target": "GPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-3.0-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-3.0-only.txt"
                     },
                     {
                         "gitBlob": "166d97e0a4ff26d0c44ec4d30be9f45b6e4f67e2",
@@ -2582,7 +2582,7 @@
                         "sha256": "6605156caee9da086d4d9505a49fca3c4adf9f00e470664b0bdd2697a79de655",
                         "target": "GPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-3.0-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-3.0-or-later.txt"
                     },
                     {
                         "gitBlob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
@@ -2590,7 +2590,7 @@
                         "path": "packages/termux-licenses/LICENSES/GPL-3.0.txt",
                         "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/GPL-3.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/GPL-3.0.txt"
                     },
                     {
                         "gitBlob": "510c535713b676ad8c8589e0b50c26049092fa3a",
@@ -2598,7 +2598,7 @@
                         "path": "packages/termux-licenses/LICENSES/ISC.txt",
                         "sha256": "45fefea443e839d010df68c932e5c3b1e31cc9b82f8b4f4ea801c6de0cbd58ca",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/ISC.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/ISC.txt"
                     },
                     {
                         "gitBlob": "5105e9a4ae126c494835ea56debb628663643d7b",
@@ -2606,7 +2606,7 @@
                         "path": "packages/termux-licenses/LICENSES/ImageMagick.txt",
                         "sha256": "5b47db932754743460eba7a226aea85b63e3408d3c7affb4d0117f70c9594ded",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/ImageMagick.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/ImageMagick.txt"
                     },
                     {
                         "gitBlob": "5b5d7c17a960f1fe68c897bc6ef919ffde0f1cda",
@@ -2615,7 +2615,7 @@
                         "sha256": "2769721d50a20f40ddfdb7a95c994cd62a39f2c6fab90d7ad73932d8ee2bf320",
                         "target": "LGPL-2.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.0-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.0-only.txt"
                     },
                     {
                         "gitBlob": "5b5d7c17a960f1fe68c897bc6ef919ffde0f1cda",
@@ -2624,7 +2624,7 @@
                         "sha256": "2769721d50a20f40ddfdb7a95c994cd62a39f2c6fab90d7ad73932d8ee2bf320",
                         "target": "LGPL-2.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.0-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.0-or-later.txt"
                     },
                     {
                         "gitBlob": "5bc8fb2c8f757e34a0d8f4644f589d57609e213f",
@@ -2632,7 +2632,7 @@
                         "path": "packages/termux-licenses/LICENSES/LGPL-2.0.txt",
                         "sha256": "b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.0.txt"
                     },
                     {
                         "gitBlob": "2bac2a0a776324242b91a3e67751f68f74eb8502",
@@ -2641,7 +2641,7 @@
                         "sha256": "a59c5d2763b744aab5c698b975afe2f6f8b26101c31f60ce5775e4825bd038fe",
                         "target": "LGPL-2.1.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.1-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.1-only.txt"
                     },
                     {
                         "gitBlob": "2bac2a0a776324242b91a3e67751f68f74eb8502",
@@ -2650,7 +2650,7 @@
                         "sha256": "a59c5d2763b744aab5c698b975afe2f6f8b26101c31f60ce5775e4825bd038fe",
                         "target": "LGPL-2.1.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.1-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.1-or-later.txt"
                     },
                     {
                         "gitBlob": "4362b49151d7b34ef83b3067a8f9c9f877d72a0e",
@@ -2658,7 +2658,7 @@
                         "path": "packages/termux-licenses/LICENSES/LGPL-2.1.txt",
                         "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-2.1.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-2.1.txt"
                     },
                     {
                         "gitBlob": "750497e27787373adf9ec232d26859fe881f6f2c",
@@ -2667,7 +2667,7 @@
                         "sha256": "09e98680c7d3d10e99453e98647100762cb72143c9919c0a84b688f9ee718743",
                         "target": "LGPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-3.0-only.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-3.0-only.txt"
                     },
                     {
                         "gitBlob": "750497e27787373adf9ec232d26859fe881f6f2c",
@@ -2676,7 +2676,7 @@
                         "sha256": "09e98680c7d3d10e99453e98647100762cb72143c9919c0a84b688f9ee718743",
                         "target": "LGPL-3.0.txt",
                         "type": "symlink",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-3.0-or-later.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-3.0-or-later.txt"
                     },
                     {
                         "gitBlob": "0a041280bd00a9d068f503b8ee7ce35214bd24a1",
@@ -2684,7 +2684,7 @@
                         "path": "packages/termux-licenses/LICENSES/LGPL-3.0.txt",
                         "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/LGPL-3.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/LGPL-3.0.txt"
                     },
                     {
                         "gitBlob": "9268a56489baf939ff36b49cdc09e1d709d228af",
@@ -2692,7 +2692,7 @@
                         "path": "packages/termux-licenses/LICENSES/MPL-2.0.txt",
                         "sha256": "9bc20a15c61407693f16f5bb482035e60c9ac3e9c6611c6c3b6623a1a4453578",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/MPL-2.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/MPL-2.0.txt"
                     },
                     {
                         "gitBlob": "86b0b622bf310cc56c118aa0ec1b7c8bc0aca786",
@@ -2700,7 +2700,7 @@
                         "path": "packages/termux-licenses/LICENSES/NCSA.txt",
                         "sha256": "aecb9504bcc76b4ff5e8ff1266344bb607b6bed2bfc3dd8b35233d941401d01e",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/NCSA.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/NCSA.txt"
                     },
                     {
                         "gitBlob": "5ad7e34179edc0cdb7ade92104878bd33fc11537",
@@ -2708,7 +2708,7 @@
                         "path": "packages/termux-licenses/LICENSES/Nethack.txt",
                         "sha256": "93a3ae2cb8dee482daddfaebe53bcffe5b114b603def19b4dca21621cbc5a747",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/Nethack.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/Nethack.txt"
                     },
                     {
                         "gitBlob": "05ad7571e448b9d83ead5d4691274d9484574714",
@@ -2716,7 +2716,7 @@
                         "path": "packages/termux-licenses/LICENSES/OpenLDAP.txt",
                         "sha256": "310fe25c858a9515fc8c8d7d1f24a67c9496f84a91e0a0e41ea9975b1371e569",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/OpenLDAP.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/OpenLDAP.txt"
                     },
                     {
                         "gitBlob": "16d1f57efea9f2241f02904e1eb1e3d194c0dbbd",
@@ -2724,7 +2724,7 @@
                         "path": "packages/termux-licenses/LICENSES/PHP-3.0.txt",
                         "sha256": "e4f797cb2c221a206a34f575e142e7513546f64d10cd7d2ca11c76797c288dca",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/PHP-3.0.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/PHP-3.0.txt"
                     },
                     {
                         "gitBlob": "0e259d42c996742e9e3cba14c677129b2c1b6311",
@@ -2732,7 +2732,7 @@
                         "path": "packages/termux-licenses/LICENSES/Public Domain.txt",
                         "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/Public%20Domain.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/Public%20Domain.txt"
                     },
                     {
                         "gitBlob": "cf1ab25da0349f84a3fdd40032f0ce99db813b8b",
@@ -2740,7 +2740,7 @@
                         "path": "packages/termux-licenses/LICENSES/Unlicense.txt",
                         "sha256": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/Unlicense.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/Unlicense.txt"
                     },
                     {
                         "gitBlob": "eb97e8d57771d7023f5f5ca500abf45eac0b5a0b",
@@ -2748,7 +2748,7 @@
                         "path": "packages/termux-licenses/LICENSES/VIM License.txt",
                         "sha256": "cfc1edda2b488ecd5b4f1504ea74f5d4a3965d717b5051a51d968ca0b58b3e65",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/VIM%20License.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/VIM%20License.txt"
                     },
                     {
                         "gitBlob": "5c93f45654687732c6b9b568186deb766f78a81c",
@@ -2756,7 +2756,7 @@
                         "path": "packages/termux-licenses/LICENSES/WTFPL.txt",
                         "sha256": "96f17857f3eb28a7d93dad930bc099a3cb65a9a2afb37069bfd1ba5ec5964389",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/WTFPL.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/WTFPL.txt"
                     },
                     {
                         "gitBlob": "b01d49c670e55dbff638eb294ac1a52416fb32e8",
@@ -2764,15 +2764,15 @@
                         "path": "packages/termux-licenses/LICENSES/wxWindows.txt",
                         "sha256": "5ea1544b51a28bc823b03159190d4108f9fb4f4ef912389f5137c6d295e175b2",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/LICENSES/wxWindows.txt"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/LICENSES/wxWindows.txt"
                     },
                     {
-                        "gitBlob": "5978425d5238a8483d15387b3d710b9ad385d11e",
+                        "gitBlob": "c87ce9fdb9a3204a536645e0e3317bf170cd5deb",
                         "mode": 420,
                         "path": "packages/termux-licenses/build.sh",
-                        "sha256": "a6645bd79592436e1f90cc0da5ed81f212a125c1ec1e321031f23809825a0adb",
+                        "sha256": "dd59852fdf9ca59b297dadc905aab35f97593640633e0d47452812043c518966",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/26f95de5d34ccc4a38f6c0de24908f71592fa1b8/packages/termux-licenses/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/18e1ade601f424b7b2690607c50f5ca1fc6de0de/packages/termux-licenses/build.sh"
                     }
                 ],
                 "homepage": "https://termux.dev",
@@ -2789,34 +2789,34 @@
                 "version": "2.2"
             },
             {
-                "commit": "9d26eb2028bc966821111b7076512383b352ce89",
+                "commit": "f7db1a90159b890f38b134853d7d48cea0a448e0",
                 "evidence": {
                     "after": null,
                     "afterVersion": null,
-                    "before": "aa55d5550262d9bef7893eab61be8792309f2c28",
-                    "beforeVersion": "1.3.1-1",
+                    "before": "9d26eb2028bc966821111b7076512383b352ce89",
+                    "beforeVersion": "1.3.2",
                     "ciNoBuild": false,
-                    "commitSubject": "bump(main/zlib): 1.3.2",
-                    "commitUrl": "https://github.com/termux/termux-packages/commit/9d26eb2028bc966821111b7076512383b352ce89",
-                    "first": "9d26eb2028bc966821111b7076512383b352ce89",
-                    "historyTip": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "last": "9d26eb2028bc966821111b7076512383b352ce89",
+                    "commitSubject": "bump(main/zlib): 1.4",
+                    "commitUrl": "https://github.com/termux/termux-packages/commit/f7db1a90159b890f38b134853d7d48cea0a448e0",
+                    "first": "f7db1a90159b890f38b134853d7d48cea0a448e0",
+                    "historyTip": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "last": "f7db1a90159b890f38b134853d7d48cea0a448e0",
                     "matchingDirectoryCommits": 1,
                     "method": "first-parent-package-history",
                     "openAtHistoryTip": true,
-                    "rangeEnd": "63c3e14d1bbfeeae06287205fc345eb96dbf1bc5",
-                    "rangeStartParent": "dbcd1702c422a344d8439c87f727fbebd85e5859",
-                    "selected": "9d26eb2028bc966821111b7076512383b352ce89",
-                    "version": "1.3.2"
+                    "rangeEnd": "7624b41fe75c04119e82fc9adb4630b08f60d32e",
+                    "rangeStartParent": "110a1a06d2d0ff2404822be718ead95f56a58b69",
+                    "selected": "f7db1a90159b890f38b134853d7d48cea0a448e0",
+                    "version": "1.4"
                 },
                 "files": [
                     {
-                        "gitBlob": "675bd3b231f3021bec5fd133040c08920ab15c62",
+                        "gitBlob": "03ee744e3d809e9fcb2eff76aab25fe9900e3be9",
                         "mode": 420,
                         "path": "packages/zlib/build.sh",
-                        "sha256": "9edf6e044f5ca08c91bde6e6b0d99c2569ba0f6bbbc57700bb9a0c5b3b4c27ec",
+                        "sha256": "2c0e13371b812cdbe0d404a5d14b52958cf235338ecaae121e2047dd913fbdcf",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/9d26eb2028bc966821111b7076512383b352ce89/packages/zlib/build.sh"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/f7db1a90159b890f38b134853d7d48cea0a448e0/packages/zlib/build.sh"
                     },
                     {
                         "gitBlob": "21a4fd0b6b7d3aaa58649351c396210eea6afb77",
@@ -2824,7 +2824,7 @@
                         "path": "packages/zlib/force-support-shared-library.patch",
                         "sha256": "9f1f63931ac4738747c93d852f351c6c46ecafccea0127f01498e48cb17f50c2",
                         "type": "file",
-                        "url": "https://raw.githubusercontent.com/termux/termux-packages/9d26eb2028bc966821111b7076512383b352ce89/packages/zlib/force-support-shared-library.patch"
+                        "url": "https://raw.githubusercontent.com/termux/termux-packages/f7db1a90159b890f38b134853d7d48cea0a448e0/packages/zlib/force-support-shared-library.patch"
                     }
                 ],
                 "homepage": "https://www.zlib.net/",
@@ -2839,22 +2839,22 @@
                 "sources": [
                     {
                         "evidence": {
-                            "commit": "9d26eb2028bc966821111b7076512383b352ce89",
-                            "fileSha256": "9edf6e044f5ca08c91bde6e6b0d99c2569ba0f6bbbc57700bb9a0c5b3b4c27ec",
+                            "commit": "f7db1a90159b890f38b134853d7d48cea0a448e0",
+                            "fileSha256": "2c0e13371b812cdbe0d404a5d14b52958cf235338ecaae121e2047dd913fbdcf",
                             "lines": [
                                 7
                             ],
                             "path": "packages/zlib/build.sh",
-                            "url": "https://github.com/termux/termux-packages/blob/9d26eb2028bc966821111b7076512383b352ce89/packages/zlib/build.sh#L7"
+                            "url": "https://github.com/termux/termux-packages/blob/f7db1a90159b890f38b134853d7d48cea0a448e0/packages/zlib/build.sh#L7"
                         },
-                        "filename": "zlib-1.3.2.tar.xz",
+                        "filename": "zlib-1.4.tar.xz",
                         "kind": "upstream-source",
-                        "sha256": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3",
-                        "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz"
+                        "sha256": "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c",
+                        "url": "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz"
                     }
                 ],
                 "spdx": "Zlib",
-                "version": "1.3.2"
+                "version": "1.4"
             }
         ],
         "repository": "https://github.com/termux/termux-packages"

@@ -197,10 +197,14 @@ class LockFixture(PipelineTestCase):
         shutil.copytree(REAL_PATCHES, self.patches)
         self.runtime_path = self.project / 'android' / 'runtime.lock'
         self.sources_path = self.project / 'android' / 'runtime' / 'sources.lock'
-        self.runtime_path.write_bytes(REAL_RUNTIME_LOCK.read_bytes())
-        self.sources_path.write_bytes(REAL_SOURCES_LOCK.read_bytes())
         self.runtime = json.loads(REAL_RUNTIME_LOCK.read_text(encoding='utf-8'))
         self.lock = json.loads(REAL_SOURCES_LOCK.read_text(encoding='utf-8'))
+        # The committed lock is published or not, by the last digest PR; every test starts from the unpublished one.
+        for binary in self.runtime['node']['binaries'].values():
+            binary.update(digest=None, sha256=None, size=None)
+        self.runtime_path.parent.mkdir(parents=True, exist_ok=True)
+        self.sources_path.parent.mkdir(parents=True, exist_ok=True)
+        self.write_locks()
 
     def write_locks(self, runtime=None, lock=None):
         runtime = self.runtime if runtime is None else runtime
