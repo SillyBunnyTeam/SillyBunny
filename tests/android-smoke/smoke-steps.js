@@ -22,11 +22,12 @@ import { MOCK_MODEL_ID, MOCK_REPLY } from './mock-llm.js';
 import { EXTENSION_SECOND_BRANCH, PLUGIN_ID, publishPending, pushMarkerCommit, raiseMinAppVersion, readRefs } from './repos.js';
 import {
     BLOCKED_STATUS_FILE,
-    bunEntries,
     CHECKOUT_DIR,
     DATA_DIR,
     DEFAULT_PACKAGE,
+    findServerProcess,
     guestUrls,
+    inspectApkBun,
     MAIN_ACTIVITY,
     SERVER_LOG_FILE,
     setConfigFlag,
@@ -35,7 +36,6 @@ import {
     UPDATE_REPLACED_NOTIFICATION,
     WEB_VERSION_WARNING_TAG,
     WEBVIEW_MINIMUM_MAJOR,
-    zipEntryNames,
 } from './smoke-config.js';
 import { dataSafetyVerdict, StepError, STEPS } from './smoke-runner.js';
 import { writeUpdateFixture } from './update-manifest.js';
@@ -817,6 +817,8 @@ async function stepApkSelfUpdate(ctx, signal) {
         throw new StepError('no-update-apk', 'step 6 needs --update-apk (versionCode + 1, same debug key)');
     }
     const versionCode = ctx.state.installedVersionCode + 1;
+    // The manifest names the Bun that the update APK bundles, which is null for a build without one.
+    const bun = inspectApkBun(fs.readFileSync(ctx.options.updateApk)).version;
     await writeUpdateFixture({
         dir: ctx.fixtures.info.services.update.root,
         apks: { x86_64: ctx.options.updateApk },
@@ -825,7 +827,7 @@ async function stepApkSelfUpdate(ctx, signal) {
         releaseTag: `android-smoke-${versionCode}`,
         prerelease: false,
         defaultRef: ctx.options.defaultRef,
-        runtime: ctx.facts.runtime,
+        runtime: { ...ctx.facts.runtime, bun },
         baseUrl: ctx.fixtures.urls.updateBase,
     });
     // The "install unknown apps" approval is a Settings screen, not the system installer this step drives.
@@ -1029,22 +1031,22 @@ async function stepTokenGate(ctx, signal) {
     return result;
 }
 
-async function nodeProcess(ctx, signal) {
+async function serverProcess(ctx, signal) {
     const pid = await waitForPid(ctx, { signal });
     const processes = parseProcesses(await ctx.adb.shellText(['ps', '-A', '-o', 'PID,PPID,USER,NAME,ARGS'], { signal }));
     const user = processes.find(item => item.pid === pid)?.user;
-    return processes.find(item => item.user === user && /libnode\.so|(^|\/)node( |$)/.test(`${item.name} ${item.args}`) && /server\.js/.test(item.args)) ?? null;
+    return findServerProcess(processes, user);
 }
 
-async function waitForNode(ctx, signal, notPid = null) {
+async function waitForServerProcess(ctx, signal, notPid = null) {
     return eventually(async () => {
         const state = await serverState(ctx, signal);
         if (state.state !== 'Running') {
             return null;
         }
-        const node = await nodeProcess(ctx, signal);
-        return node && node.pid !== notPid ? node : null;
-    }, { timeoutMs: 5 * 60_000, signal, code: 'no-restart', detail: 'no new running node process' });
+        const server = await serverProcess(ctx, signal);
+        return server && server.pid !== notPid ? server : null;
+    }, { timeoutMs: 5 * 60_000, signal, code: 'no-restart', detail: 'no new running server process' });
 }
 
 /** SIGKILL for an app process, sent by the debug hook from the app's own process (see SmokeHookProvider). */
@@ -1057,15 +1059,15 @@ async function killAppProcess(ctx, pid, signal) {
 
 async function stepCrashPolicy(ctx, signal) {
     const tags = ctx.options.uiTags;
-    const first = await waitForNode(ctx, signal);
+    const first = await waitForServerProcess(ctx, signal);
     await killAppProcess(ctx, first.pid, signal);
-    const restarted = await waitForNode(ctx, signal, first.pid);
+    const restarted = await waitForServerProcess(ctx, signal, first.pid);
     // Three automatic restarts fit in the 5-minute window (RestartConfig); the fourth crash gives up.
     let previous = restarted.pid;
     for (let kill = 2; kill <= 4; kill++) {
         await killAppProcess(ctx, previous, signal);
         if (kill < 4) {
-            previous = (await waitForNode(ctx, signal, previous)).pid;
+            previous = (await waitForServerProcess(ctx, signal, previous)).pid;
         }
     }
     await waitForServerState(ctx, 'Failed', { signal });
@@ -1138,32 +1140,57 @@ async function stepRepair(ctx, signal) {
     return { checkout: head.commit, kept };
 }
 
-async function stepNodeOnly(ctx, signal) {
+/**
+ * Step 13: the runtime that serves is the runtime that the APK bundles. An APK with `libbun.so` is served by Bun
+ * (the app's default), and an APK without it by Node.js. The APKs are checked first, so a bad build is named as
+ * one before the device is blamed. The Bun version comes from the APK's manifest: `apk-check --runtime-lock`
+ * compares it with the lock.
+ */
+async function stepRuntimeMatchesApk(ctx, signal) {
     const apks = [ctx.options.apk, ctx.options.updateApk, ...ctx.options.extraApks].filter(Boolean);
-    for (const apk of apks) {
-        const found = bunEntries(zipEntryNames(fs.readFileSync(apk)));
-        if (found.length > 0) {
-            throw new StepError('bun-in-apk', `${path.basename(apk)} ships ${found.slice(0, 5).join(', ')}`);
+    const inspected = apks.map(apk => ({ apk, ...inspectApkBun(fs.readFileSync(apk)) }));
+    for (const { apk, problems } of inspected) {
+        if (problems.length > 0) {
+            throw new StepError('apk-runtime', `${path.basename(apk)}: ${problems.map(problem => `${problem.code}: ${problem.detail}`).join('; ')}`);
         }
     }
+    const [first] = inspected;
+    const differing = inspected.find(item => item.bundled !== first.bundled || item.version !== first.version);
+    if (differing) {
+        const describe = item => `${path.basename(item.apk)} ${item.bundled ? `bundles Bun ${item.version}` : 'bundles no Bun'}`;
+        throw new StepError('apk-runtime-differs', `${describe(first)}, ${describe(differing)}`);
+    }
+    const expected = first.bundled ? 'bun' : 'node';
+
     const server = await waitForServer(ctx, { signal });
-    const node = await nodeProcess(ctx, signal);
-    if (!node) {
-        throw new StepError('no-node', 'no node server process');
+    const running = await serverProcess(ctx, signal);
+    if (!running) {
+        throw new StepError('no-server-process', `no ${expected} server process`);
     }
-    const environ = await ctx.adb.readAppFile(ctx.pkg, `/proc/${node.pid}/environ`, { signal });
+    if (running.runtime !== expected) {
+        throw new StepError('wrong-runtime-process', `the APK ${first.bundled ? 'bundles Bun' : 'bundles no Bun'}, but ${running.name} (pid ${running.pid}) runs the server`);
+    }
+    const environ = await ctx.adb.readAppFile(ctx.pkg, `/proc/${running.pid}/environ`, { signal });
     const pathValue = String(environ ?? '').split('\0').find(entry => entry.startsWith('PATH='))?.slice(5) ?? '';
-    const lookup = await ctx.adb.runAs(ctx.pkg, ['sh', '-c', `PATH=${shellQuote(pathValue)} command -v bun bunx`], { check: false, signal });
-    if (String(lookup.stdout).trim() !== '') {
-        throw new StepError('bun-on-path', `bun resolves on the server PATH: ${String(lookup.stdout).trim()}`);
+    // Without Bun in the APK nothing may offer one; with it, the `bun` link of the app's bin directory must resolve.
+    const names = first.bundled ? 'bun' : 'bun bunx';
+    const lookup = await ctx.adb.runAs(ctx.pkg, ['sh', '-c', `PATH=${shellQuote(pathValue)} command -v ${names}`], { check: false, signal });
+    const resolved = String(lookup.stdout).trim();
+    if (!first.bundled && resolved !== '') {
+        throw new StepError('bun-on-path', `bun resolves on the server PATH: ${resolved}`);
     }
+    if (first.bundled && !/(^|\/)bun$/m.test(resolved)) {
+        throw new StepError('bun-not-on-path', `bun does not resolve on the server PATH (${pathValue})`);
+    }
+
     const log = await appText(ctx, SERVER_LOG_FILE, signal) ?? '';
     const banners = [...log.matchAll(/startup on (\S+) v?(\d+\.\d+\.\d+)/g)];
     const banner = banners[banners.length - 1];
-    if (!banner || banner[1] !== 'Node.js' || banner[2] !== ctx.facts.runtime.node) {
-        throw new StepError('not-node', `server banner ${banner ? banner[0] : 'missing'}, expected Node.js ${ctx.facts.runtime.node}`);
+    const wanted = first.bundled ? { name: 'Bun', version: first.version } : { name: 'Node.js', version: ctx.facts.runtime.node };
+    if (!banner || banner[1] !== wanted.name || banner[2] !== wanted.version) {
+        throw new StepError('wrong-runtime', `server banner ${banner ? banner[0] : 'missing'}, expected ${wanted.name} ${wanted.version}`);
     }
-    return { apks: apks.length, node: banner[2], port: server.port };
+    return { apks: apks.length, runtime: expected, version: banner[2], port: server.port };
 }
 
 async function stepDataSafety(ctx, signal) {
@@ -1188,7 +1215,7 @@ const IMPLEMENTATIONS = {
     10: stepCrashPolicy,
     11: stepBackgroundSurvival,
     12: stepRepair,
-    13: stepNodeOnly,
+    13: stepRuntimeMatchesApk,
     14: stepDataSafety,
 };
 

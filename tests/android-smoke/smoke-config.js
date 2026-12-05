@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 import { EXTENSION_REPO, PLUGIN_REPO, SILLYBUNNY_REPO } from './repos.js';
 import { StepError } from './smoke-runner.js';
@@ -85,7 +86,7 @@ export function gradleProperties(ports = GUEST_PORTS) {
 /**
  * Version and runtime facts of the checkout the APK was built from.
  * @param {string} root Repository root.
- * @returns {{versionCode: number, versionName: string, runtime: {node: string, npm: string, git: string, bash: string}}} Facts.
+ * @returns {{versionCode: number, versionName: string, runtime: {node: string, npm: string, git: string, bash: string, bun: string|null}}} Facts.
  */
 export function readRepositoryFacts(root) {
     const properties = {};
@@ -107,7 +108,8 @@ export function readRepositoryFacts(root) {
             throw new Error(`android/runtime.lock has no ${name} version.`);
         }
     }
-    return { versionCode, versionName: properties.versionName, runtime };
+    // The pinned Bun, or null for a lock that pins none. Step 13 takes the Bun it expects from the APK, not from here.
+    return { versionCode, versionName: properties.versionName, runtime: { ...runtime, bun: lock.bun?.version ?? null } };
 }
 
 /**
@@ -156,11 +158,11 @@ export function resolveHead({ head, looseRef, packedRefs }) {
 }
 
 /**
- * Entry names of a ZIP file (APK) from its central directory.
+ * The central directory records of a ZIP file (APK): the name and where and how the entry is stored.
  * @param {Buffer} zip File contents.
- * @returns {string[]} Names.
+ * @returns {Array<{name: string, method: number, compressedSize: number, localOffset: number}>} Records.
  */
-export function zipEntryNames(zip) {
+function zipCentralDirectory(zip) {
     const minimum = Math.max(0, zip.length - 22 - 0xffff);
     let end = -1;
     for (let offset = zip.length - 22; offset >= minimum; offset--) {
@@ -174,7 +176,7 @@ export function zipEntryNames(zip) {
     }
     const count = zip.readUInt16LE(end + 10);
     let offset = zip.readUInt32LE(end + 16);
-    const names = [];
+    const records = [];
     for (let index = 0; index < count; index++) {
         if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== 0x02014b50) {
             throw new Error('Corrupt ZIP central directory.');
@@ -182,19 +184,202 @@ export function zipEntryNames(zip) {
         const nameLength = zip.readUInt16LE(offset + 28);
         const extraLength = zip.readUInt16LE(offset + 30);
         const commentLength = zip.readUInt16LE(offset + 32);
-        names.push(zip.subarray(offset + 46, offset + 46 + nameLength).toString('utf8'));
+        records.push({
+            name: zip.subarray(offset + 46, offset + 46 + nameLength).toString('utf8'),
+            method: zip.readUInt16LE(offset + 10),
+            compressedSize: zip.readUInt32LE(offset + 20),
+            localOffset: zip.readUInt32LE(offset + 42),
+        });
         offset += 46 + nameLength + extraLength + commentLength;
     }
-    return names;
+    return records;
 }
 
 /**
- * Entries that would ship a Bun binary or link (step 13): a path segment named bun, bunx, libbun.so,
+ * Entry names of a ZIP file (APK) from its central directory.
+ * @param {Buffer} zip File contents.
+ * @returns {string[]} Names.
+ */
+export function zipEntryNames(zip) {
+    return zipCentralDirectory(zip).map(record => record.name);
+}
+
+/**
+ * The bytes of one entry of a ZIP file (APK), stored or deflated. The CRC is not checked.
+ * @param {Buffer} zip File contents.
+ * @param {string} name Entry name.
+ * @returns {Buffer|null} Contents, or null when the ZIP has no such entry.
+ */
+export function zipEntryBytes(zip, name) {
+    const record = zipCentralDirectory(zip).find(item => item.name === name);
+    if (!record) {
+        return null;
+    }
+    const { localOffset } = record;
+    if (localOffset + 30 > zip.length || zip.readUInt32LE(localOffset) !== 0x04034b50) {
+        throw new Error(`Corrupt ZIP local header for ${name}.`);
+    }
+    // The local header's name and extra field can differ in length from the central directory's.
+    const start = localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
+    const data = zip.subarray(start, start + record.compressedSize);
+    if (data.length !== record.compressedSize) {
+        throw new Error(`Truncated ZIP entry ${name}.`);
+    }
+    if (record.method === 0) {
+        return Buffer.from(data);
+    }
+    if (record.method === 8) {
+        return zlib.inflateRawSync(data);
+    }
+    throw new Error(`ZIP entry ${name} uses compression method ${record.method}.`);
+}
+
+/**
+ * Entries that are a Bun binary or link (step 13): a path segment named bun, bunx, libbun.so,
  * libbunx.so or a `bun-<version>` folder. Names that merely contain "bun" (bundle.js, sillybunny) pass.
  * @param {string[]} names Entry names.
- * @returns {string[]} Offending names.
+ * @returns {string[]} Bun entries.
  */
 export function bunEntries(names) {
     const segment = /^(?:lib)?bunx?(?:\.so|\.exe)?$|^bun-v?\d/i;
     return names.filter(name => name.split('/').some(part => segment.test(part)));
+}
+
+/** The asset in which runtime-packaging.gradle.kts describes the bundled runtime. */
+export const RUNTIME_MANIFEST_ENTRY = 'assets/runtime-manifest.json';
+
+/**
+ * What an APK says about Bun, and whether its parts agree (step 13's APK half).
+ *
+ * An APK bundles Bun exactly when it holds `lib/<abi>/libbun.so` for each ABI it holds `libnode.so` for, and
+ * nothing else that {@link bunEntries} flags; its `assets/runtime-manifest.json` then names `versions.bun` and a
+ * `libbun.so` record per ABI. An APK without Bun has no such entry and its manifest names none. This does not
+ * ask for Bun: the debug build of the `release` branch's smoke workflow stages none, and a build that bundles it
+ * is compared with `runtime.lock` only when one is given.
+ * @param {Buffer} zip The APK.
+ * @param {object} [options] Options.
+ * @param {object|null} [options.lock] Parsed `android/runtime.lock`, to compare a bundled Bun with.
+ * @returns {{abis: string[], entries: string[], bundled: boolean, version: string|null, problems: Array<{code: string, detail: string}>}} Inspection.
+ */
+export function inspectApkBun(zip, { lock = null } = {}) {
+    const names = zipEntryNames(zip);
+    const abis = [...new Set(names.map(name => /^lib\/([^/]+)\/libnode\.so$/.exec(name)?.[1]).filter(Boolean))].sort();
+    const entries = bunEntries(names);
+    const bundled = entries.length > 0;
+    const problems = [];
+    const problem = (code, detail) => problems.push({ code, detail });
+
+    if (bundled) {
+        const expected = abis.map(abi => `lib/${abi}/libbun.so`);
+        const unexpected = entries.filter(name => !expected.includes(name));
+        const missing = expected.filter(name => !entries.includes(name));
+        if (unexpected.length > 0 || missing.length > 0) {
+            const parts = [
+                unexpected.length > 0 ? `unexpected ${unexpected.slice(0, 5).join(', ')}` : null,
+                missing.length > 0 ? `missing ${missing.join(', ')}` : null,
+            ].filter(Boolean);
+            problem('bun-entries', `Bun entries must be exactly ${expected.join(', ') || 'none'}: ${parts.join('; ')}`);
+        }
+    }
+
+    let manifest = null;
+    const bytes = zipEntryBytes(zip, RUNTIME_MANIFEST_ENTRY);
+    if (bytes === null) {
+        problem('runtime-manifest-missing', `the APK has no ${RUNTIME_MANIFEST_ENTRY}`);
+    } else {
+        try {
+            manifest = JSON.parse(bytes.toString('utf8'));
+        } catch {
+            manifest = null;
+        }
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) || !manifest.versions || typeof manifest.versions !== 'object') {
+            manifest = null;
+            problem('runtime-manifest-invalid', `${RUNTIME_MANIFEST_ENTRY} is not a JSON object with versions`);
+        }
+    }
+
+    let version = null;
+    if (manifest) {
+        const value = manifest.versions.bun;
+        const named = value !== undefined && value !== null;
+        if (named && (typeof value !== 'string' || value === '')) {
+            problem('runtime-manifest-invalid', 'versions.bun is not a version string');
+        } else if (named) {
+            version = value;
+        }
+        if (named !== bundled) {
+            problem('bun-manifest', bundled
+                ? `the APK holds ${entries.join(', ')}, but ${RUNTIME_MANIFEST_ENTRY} names no versions.bun`
+                : `${RUNTIME_MANIFEST_ENTRY} names versions.bun ${JSON.stringify(value)}, but the APK holds no libbun.so`);
+        }
+        if (named && bundled) {
+            for (const abi of abis) {
+                if (typeof manifest.abis?.[abi]?.natives?.['libbun.so']?.sha256 !== 'string') {
+                    problem('bun-manifest', `${RUNTIME_MANIFEST_ENTRY} has no libbun.so record for ${abi}`);
+                }
+            }
+        }
+    }
+
+    if (bundled && lock) {
+        const pin = lock.bun;
+        if (!pin || typeof pin !== 'object') {
+            problem('bun-lock', 'the APK bundles Bun, but android/runtime.lock pins none');
+        } else {
+            if (version !== null && version !== pin.version) {
+                problem('bun-lock', `the APK bundles Bun ${version}, but android/runtime.lock pins ${pin.version}`);
+            }
+            for (const abi of abis) {
+                const staged = manifest?.abis?.[abi]?.natives?.['libbun.so']?.sha256;
+                const pinned = pin.archives?.[abi]?.binarySha256;
+                if (typeof staged === 'string' && staged !== pinned) {
+                    problem('bun-lock', `libbun.so of ${abi} has SHA-256 ${staged}, but android/runtime.lock pins ${pinned ?? 'none'}`);
+                }
+            }
+        }
+    }
+
+    return { abis, entries, bundled, version, problems };
+}
+
+/**
+ * How a server process shows in `ps -A -o PID,PPID,USER,NAME,ARGS`. Node starts as `libnode.so --no-warnings
+ * server.js`. Bun starts through the `bun` link of the app's bin directory (`bun --smol server.js`), and a
+ * child that the server starts from its own executable path can show `libbun.so` instead, so both names count.
+ * Each pattern needs `server.js` in the arguments too, so `npm`, `git` and `bun install` do not count.
+ */
+const SERVER_RUNTIMES = Object.freeze([
+    ['node', /libnode\.so|(^|\/)node( |$)/],
+    ['bun', /libbun\.so|(^|\/)bun( |$)/],
+]);
+
+/**
+ * The processes of a user that run `server.js` under Node.js or Bun, in `ps` order.
+ * @param {Array<{pid: number, user: string, name: string, args: string}>} processes Processes from `parseProcesses`.
+ * @param {string} user The app's user.
+ * @returns {object[]} The processes with their `runtime` (`node` or `bun`).
+ */
+export function findServerProcesses(processes, user) {
+    const found = [];
+    for (const item of processes) {
+        if (item.user !== user || !/server\.js/.test(item.args)) {
+            continue;
+        }
+        const text = `${item.name} ${item.args}`;
+        const runtime = SERVER_RUNTIMES.find(([, pattern]) => pattern.test(text))?.[0];
+        if (runtime) {
+            found.push({ ...item, runtime });
+        }
+    }
+    return found;
+}
+
+/**
+ * The first of the {@link findServerProcesses}: the supervisor when the server runs under one.
+ * @param {Array<{pid: number, user: string, name: string, args: string}>} processes Processes from `parseProcesses`.
+ * @param {string} user The app's user.
+ * @returns {object|null} The process with its `runtime`, or null.
+ */
+export function findServerProcess(processes, user) {
+    return findServerProcesses(processes, user)[0] ?? null;
 }

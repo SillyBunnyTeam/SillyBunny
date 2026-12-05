@@ -19,7 +19,7 @@ const PINNED_LINE = /^([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) # (v\d+(?:\.\d+)*)$/;
 const ON_FAILURE = 'failure() || cancelled()';
 const DEFAULT_REF_ANNOTATION = '::error title=Invalid default-ref input::The default-ref input must be staging or release.';
 const RESULT_ANNOTATION = '::error title=Android smoke failed::A plan, build or smoke job did not succeed. The step log lists each job result.';
-const INVALID_LOCK_ANNOTATION = '::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed or pins Node for only some ABIs. The step log names the code and detail.';
+const INVALID_LOCK_ANNOTATION = '::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed, pins Node for only some ABIs or pins a Bun that the smoke cannot read. The step log names the code and detail.';
 // The files the smoke depends on, plus its own workflow and harness, and the tests package files the harness loads.
 const ANDROID_FILES = [
     'android/*',
@@ -373,6 +373,7 @@ describe('android-smoke.yml jobs', () => {
         const order = [
             'bash android/runtime/fetch-termux.sh',
             'python3 -B android/runtime/fetch-node.py',
+            'python3 -B android/runtime/fetch-bun.py',
             'python3 -B android/runtime/build-npm.py',
             'bash android/runtime/build-sources.sh --require-node',
             ':app:assembleDebug :app:assembleDebugAndroidTest',
@@ -390,16 +391,129 @@ describe('android-smoke.yml jobs', () => {
         expect(apks.run).toContain('app-debug-androidTest.apk "$RUNNER_TEMP/android-smoke-apks/test.apk"');
     });
 
-    test('builds the step 6 update APK with versionCode + 1 and checks every ABI for Bun', () => {
+    test('stages the Bun that the lock pins for the ABIs of the test APKs, and nothing for a lock that pins none', () => {
+        const stage = stepNamed(jobs.build, 'Fetch Bun by the lock');
+        expect(stage.run).toBe(`python3 -B android/runtime/fetch-bun.py --from-lock --if-pinned ${realLock.abis.map(abi => `--abi ${abi}`).join(' ')}`);
+        // Same shape as the Node step before it: one command, no shell options, no inputs of its own.
+        expect(Object.keys(stage).sort()).toEqual(['name', 'run']);
+        // The Gradle build must be given the same ABIs: the default and -PincludeX86_64.
+        for (const name of ['Build the test APKs', 'Build the update APK']) {
+            expect(stepNamed(jobs.build, name).run).toContain('-PrequireRuntime -PincludeX86_64');
+        }
+        expect(realLock.abis.slice().sort()).toEqual(['arm64-v8a', 'x86_64']);
+    });
+
+    test('builds the step 6 update APK with versionCode + 1 and checks every ABI for its Bun', () => {
         const update = stepNamed(jobs.build, 'Build the update APK');
         expect(update.run).toContain('sed -i "s/^versionCode=.*/versionCode=$((version_code + 1))/" app-version.properties');
         expect(update.run).toContain('grep -qx "versionCode=$((version_code + 1))" app-version.properties');
         expect(update.run).toContain('"$RUNNER_TEMP/android-smoke-apks/update.apk"');
-        const bun = stepNamed(jobs.build, 'Check the APKs for Bun').run;
+        expect(stepNamed(jobs.build, 'Check the APKs for Bun')).toBeUndefined();
+        const bun = stepNamed(jobs.build, 'Check the Bun in the APKs').run;
         for (const abi of realLock.abis) {
             expect(bun).toMatch(abi === 'x86_64' ? /--apk "\$RUNNER_TEMP\/android-smoke-apks\/app\.apk"/ : new RegExp(`app-${abi}-debug\\.apk`));
         }
         expect(bun).toContain('--apk "$RUNNER_TEMP/android-smoke-apks/update.apk"');
+        expect(bun).toContain('--runtime-lock android/runtime.lock');
+        // It runs after both builds and before the APKs are uploaded.
+        const order = ['Build the test APKs', 'Build the update APK', 'Check the Bun in the APKs', 'Upload the test APKs'].map(name => jobs.build.steps.findIndex(step => step.name === name));
+        expect([...order].sort((left, right) => left - right)).toEqual(order);
+        expect(order.every(index => index >= 0)).toBe(true);
+    });
+
+    describePosix('the check of the Bun in the APKs, run as the workflow writes it', () => {
+        /** A split APK with the central directory and the one stored entry that apk-check reads. */
+        function apk({ abi, bun = null }) {
+            const manifest = JSON.stringify({
+                schema: 1,
+                versions: { bash: '5.3.20', ...(bun ? { bun: bun.version } : {}), git: '2.56.0', node: '24.22.0', npm: '11.6.2' },
+                abis: { [abi]: { natives: { 'libnode.so': { sha256: 'c'.repeat(64), size: 1 }, ...(bun ? { 'libbun.so': { sha256: bun.sha256[abi], size: 1 } } : {}) } } },
+                assets: {},
+            });
+            const names = [`lib/${abi}/libnode.so`, ...(bun ? [`lib/${abi}/libbun.so`] : []), 'assets/runtime-manifest.json'];
+            const locals = [];
+            const centrals = [];
+            let offset = 0;
+            for (const name of names) {
+                const data = Buffer.from(name === 'assets/runtime-manifest.json' ? manifest : 'native');
+                const bytes = Buffer.from(name);
+                const local = Buffer.alloc(30);
+                local.writeUInt32LE(0x04034b50, 0);
+                local.writeUInt32LE(data.length, 18);
+                local.writeUInt32LE(data.length, 22);
+                local.writeUInt16LE(bytes.length, 26);
+                const central = Buffer.alloc(46);
+                central.writeUInt32LE(0x02014b50, 0);
+                central.writeUInt32LE(data.length, 20);
+                central.writeUInt32LE(data.length, 24);
+                central.writeUInt16LE(bytes.length, 28);
+                central.writeUInt32LE(offset, 42);
+                const piece = Buffer.concat([local, bytes, data]);
+                locals.push(piece);
+                centrals.push(Buffer.concat([central, bytes]));
+                offset += piece.length;
+            }
+            const directory = Buffer.concat(centrals);
+            const end = Buffer.alloc(22);
+            end.writeUInt32LE(0x06054b50, 0);
+            end.writeUInt16LE(names.length, 8);
+            end.writeUInt16LE(names.length, 10);
+            end.writeUInt32LE(directory.length, 12);
+            end.writeUInt32LE(offset, 16);
+            return Buffer.concat([...locals, directory, end]);
+        }
+
+        /** Runs the step in a folder shaped like the checkout, with the APKs where the workflow expects them. */
+        function runCheck({ bun = null, lock = realLock, apks = ['arm64-v8a', 'x86_64', 'x86_64'] }) {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'android-smoke-apk-check-'));
+            try {
+                // A copy, not a link: run-smoke.js runs its command only when it is the entry file by its real path.
+                // update-manifest.js imports the release rules from android/release.
+                fs.cpSync(path.join(repoRoot, 'tests', 'android-smoke'), path.join(root, 'tests', 'android-smoke'), { recursive: true });
+                fs.cpSync(path.join(repoRoot, 'android', 'release'), path.join(root, 'android', 'release'), { recursive: true });
+                fs.mkdirSync(path.join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug'), { recursive: true });
+                fs.writeFileSync(path.join(root, 'android', 'runtime.lock'), JSON.stringify(lock));
+                const temp = path.join(root, 'runner-temp', 'android-smoke-apks');
+                fs.mkdirSync(temp, { recursive: true });
+                const [arm, app, update] = apks;
+                fs.writeFileSync(path.join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-arm64-v8a-debug.apk'), apk({ abi: arm, bun }));
+                fs.writeFileSync(path.join(temp, 'app.apk'), apk({ abi: app, bun }));
+                fs.writeFileSync(path.join(temp, 'update.apk'), apk({ abi: update, bun }));
+                const result = runStep(stepNamed(jobs.build, 'Check the Bun in the APKs').run, { cwd: root, env: { RUNNER_TEMP: path.join(root, 'runner-temp') } });
+                return { code: result.code, report: result.stdout ? JSON.parse(result.stdout) : null, stderr: result.stderr };
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        }
+
+        const pinned = { version: realLock.bun.version, sha256: Object.fromEntries(Object.entries(realLock.bun.archives).map(([abi, archive]) => [abi, archive.binarySha256])) };
+
+        test('passes the APKs of a build that staged no Bun, as the release branch workflow builds them', () => {
+            // Its copy of the workflow has no Bun staging step and calls apk-check without --runtime-lock; this one
+            // gives the lock, and the lock that pins Bun must not make an APK without Bun fail.
+            for (const lock of [realLock, { ...realLock, bun: null }]) {
+                const result = runCheck({ lock });
+                expect([result.code, result.report?.ok]).toEqual([0, true]);
+                expect(result.report.results.map(item => [item.abis, item.bun, item.version])).toEqual([[['arm64-v8a'], [], null], [['x86_64'], [], null], [['x86_64'], [], null]]);
+            }
+        });
+
+        test('passes the APKs of a build that staged the Bun that the lock pins', () => {
+            const result = runCheck({ bun: pinned });
+            expect([result.code, result.report?.ok]).toEqual([0, true]);
+            expect(result.report.results.map(item => [item.abis, item.bun, item.version])).toEqual([
+                [['arm64-v8a'], ['lib/arm64-v8a/libbun.so'], pinned.version],
+                [['x86_64'], ['lib/x86_64/libbun.so'], pinned.version],
+                [['x86_64'], ['lib/x86_64/libbun.so'], pinned.version],
+            ]);
+        });
+
+        test('fails a Bun that the lock does not pin, or that is another build than the lock pins', () => {
+            const unpinned = runCheck({ bun: pinned, lock: { ...realLock, bun: null } });
+            expect([unpinned.code, unpinned.report]).toMatchObject([1, { ok: false, code: 'bun-lock' }]);
+            const other = runCheck({ bun: { ...pinned, version: '1.4.4' } });
+            expect([other.code, other.report]).toMatchObject([1, { ok: false, code: 'bun-lock' }]);
+        });
     });
 
     test('installs the SDK packages the app build names, with JDK 21', () => {

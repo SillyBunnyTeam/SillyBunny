@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 import { afterAll, describe, expect, test } from '@jest/globals';
 
@@ -37,9 +38,12 @@ import {
     bunEntries,
     DEFAULT_PACKAGE,
     DEFAULT_UI_TAGS,
+    findServerProcess,
+    findServerProcesses,
     GUEST_PORTS,
     gradleProperties,
     guestUrls,
+    inspectApkBun,
     readRepositoryFacts,
     REPO_ROOT,
     resolveHead,
@@ -47,6 +51,7 @@ import {
     UPDATE_REPLACED_NOTIFICATION,
     WEB_VERSION_WARNING_TAG,
     WEBVIEW_MINIMUM_MAJOR,
+    zipEntryBytes,
     zipEntryNames,
 } from './android-smoke/smoke-config.js';
 import { appendOutputs, appendSummary, evaluateRuntimeLock, evaluateRuntimeLockFile, GUARD_CODES, guardReport } from './android-smoke/smoke-guard.js';
@@ -175,6 +180,87 @@ function zipWithNames(names, comment = '') {
     end.writeUInt32LE(0, 16);
     end.writeUInt16LE(Buffer.byteLength(comment), 20);
     return Buffer.concat([directory, end, Buffer.from(comment)]);
+}
+
+/**
+ * A ZIP with local headers and data, so that entries can be read back. `entries` maps a name to its bytes;
+ * `deflated` names the entries that are stored deflated, as aapt2 and zipflinger store text assets. The CRC is
+ * left at 0 because zipEntryBytes does not check it.
+ */
+function zipWithEntries(entries, { deflated = [] } = {}) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, value] of Object.entries(entries)) {
+        const raw = Buffer.from(value);
+        const method = deflated.includes(name) ? 8 : 0;
+        const data = method === 8 ? zlib.deflateRawSync(raw) : raw;
+        const bytes = Buffer.from(name, 'utf8');
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(method, 8);
+        local.writeUInt32LE(data.length, 18);
+        local.writeUInt32LE(raw.length, 22);
+        local.writeUInt16LE(bytes.length, 26);
+        local.writeUInt16LE(5, 28);
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(method, 10);
+        central.writeUInt32LE(data.length, 20);
+        central.writeUInt32LE(raw.length, 24);
+        central.writeUInt16LE(bytes.length, 28);
+        central.writeUInt32LE(offset, 42);
+        // The extra field of the local header differs in length from the central one, as in a page-aligned APK.
+        const piece = Buffer.concat([local, bytes, Buffer.alloc(5), data]);
+        locals.push(piece);
+        centrals.push(Buffer.concat([central, bytes]));
+        offset += piece.length;
+    }
+    const directory = Buffer.concat(centrals);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(centrals.length, 8);
+    end.writeUInt16LE(centrals.length, 10);
+    end.writeUInt32LE(directory.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, directory, end]);
+}
+
+/** The pinned Bun of android/runtime.lock: the lock's version and the binary digest of each ABI. */
+const REAL_LOCK = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'android', 'runtime.lock'), 'utf8'));
+const BUN_VERSION = REAL_LOCK.bun.version;
+const BUN_DIGESTS = Object.fromEntries(Object.entries(REAL_LOCK.bun.archives).map(([abi, archive]) => [abi, archive.binarySha256]));
+
+/**
+ * The `assets/runtime-manifest.json` that runtime-packaging.gradle.kts writes, cut down to what the smoke reads:
+ * the flat `versions` map (`versions.bun` only for a build that bundles Bun) and each ABI's `natives` records.
+ */
+function runtimeManifest({ abis = ['x86_64'], bun = null, digests = BUN_DIGESTS } = {}) {
+    const record = sha => ({ sha256: sha, size: 1234 });
+    return JSON.stringify({
+        schema: 1,
+        versions: { bash: '5.3.20', ...(bun ? { bun } : {}), git: '2.56.0', node: '24.22.0', npm: '11.6.2' },
+        abis: Object.fromEntries(abis.map(abi => [abi, {
+            natives: { 'libnode.so': record('c'.repeat(64)), ...(bun ? { 'libbun.so': record(digests[abi]) } : {}) },
+        }])),
+        assets: {},
+    });
+}
+
+/**
+ * A split debug APK as the Gradle build writes it: the natives of its ABI and the runtime manifest. `bun` is the
+ * Bun version that the build bundles, or null for a build without it (the `release` branch's workflow builds
+ * those). The manifest lists every ABI that the build packaged, so a split holds the manifest of all of them.
+ */
+function apkOf({ abi = 'x86_64', bun = null, manifestAbis = [abi], extra = {}, manifest = runtimeManifest({ abis: manifestAbis, bun }) } = {}) {
+    return zipWithEntries({
+        'AndroidManifest.xml': 'binary xml',
+        [`lib/${abi}/libnode.so`]: 'node',
+        [`lib/${abi}/libnpm.so`]: 'npm',
+        ...(bun ? { [`lib/${abi}/libbun.so`]: 'bun' } : {}),
+        'assets/runtime-manifest.json': manifest,
+        ...extra,
+    }, { deflated: ['assets/runtime-manifest.json'] });
 }
 
 /**
@@ -629,9 +715,35 @@ describe('smoke-guard', () => {
 
     test('skips while every Node digest is null and runs once all are pinned', () => {
         expect(evaluateRuntimeLock(lock({ x86_64: unpinned, 'arm64-v8a': unpinned }))).toEqual({
-            ok: true, run: false, code: GUARD_CODES.unpinned, abis: { x86_64: null, 'arm64-v8a': null },
+            ok: true, run: false, code: GUARD_CODES.unpinned, abis: { x86_64: null, 'arm64-v8a': null }, bun: null,
         });
-        expect(evaluateRuntimeLock(lock({ x86_64: pinned }))).toEqual({ ok: true, run: true, code: GUARD_CODES.pinned, abis: { x86_64: DIGEST } });
+        expect(evaluateRuntimeLock(lock({ x86_64: pinned }))).toEqual({ ok: true, run: true, code: GUARD_CODES.pinned, abis: { x86_64: DIGEST }, bun: null });
+    });
+
+    test('Bun never decides whether the smoke runs: a pinned Bun and a null pin both run, and the pin is reported', () => {
+        const withBun = bun => ({ ...lock({ x86_64: pinned }), bun });
+        const pin = { version: '1.4.5', archives: { x86_64: { binarySha256: 'e'.repeat(64) } } };
+        expect(evaluateRuntimeLock(withBun(pin))).toEqual({ ok: true, run: true, code: GUARD_CODES.pinned, abis: { x86_64: DIGEST }, bun: '1.4.5' });
+        expect(evaluateRuntimeLock(withBun(null))).toMatchObject({ ok: true, run: true, bun: null });
+        expect(evaluateRuntimeLock({ ...lock({ x86_64: pinned }) })).toMatchObject({ ok: true, run: true, bun: null });
+        expect(evaluateRuntimeLock({ ...lock({ x86_64: unpinned }), bun: pin })).toMatchObject({ ok: true, run: false, code: GUARD_CODES.unpinned, bun: '1.4.5' });
+    });
+
+    test('fails a Bun pin that the smoke cannot read', () => {
+        const entries = { x86_64: pinned, 'arm64-v8a': pinned };
+        const archive = { binarySha256: 'e'.repeat(64) };
+        const bad = [
+            [[], 'bun must be null or an object'],
+            ['1.4.5', 'bun must be null or an object'],
+            [{ archives: { x86_64: archive, 'arm64-v8a': archive } }, 'bun.version must be a version string'],
+            [{ version: '', archives: { x86_64: archive, 'arm64-v8a': archive } }, 'bun.version must be a version string'],
+            [{ version: '1.4.5' }, 'bun.archives.x86_64.binarySha256 is not <64 hex>'],
+            [{ version: '1.4.5', archives: { x86_64: archive } }, 'bun.archives.arm64-v8a.binarySha256 is not <64 hex>'],
+            [{ version: '1.4.5', archives: { x86_64: archive, 'arm64-v8a': { binarySha256: 'xyz' } } }, 'bun.archives.arm64-v8a.binarySha256 is not <64 hex>'],
+        ];
+        for (const [pin, detail] of bad) {
+            expect(evaluateRuntimeLock({ ...lock(entries), bun: pin })).toMatchObject({ ok: false, run: false, code: GUARD_CODES.invalidBun, detail });
+        }
     });
 
     test('fails a partly pinned lock and malformed pins', () => {
@@ -661,6 +773,7 @@ describe('smoke-guard', () => {
     test('the repository lock is either fully pinned or fully unpinned', () => {
         const decision = evaluateRuntimeLockFile(path.join(REPO_ROOT, 'android', 'runtime.lock'));
         expect(decision.ok).toBe(true);
+        expect(decision.bun).toBe(BUN_VERSION);
         expect(Object.keys(decision.abis).sort()).toEqual(['arm64-v8a', 'x86_64']);
     });
 
@@ -673,7 +786,7 @@ describe('smoke-guard', () => {
             outputs: { run: 'true', reason: 'node-digests-pinned' }, commands: [], summary: [],
         });
         expect(guardReport({ ok: false, run: false, code: GUARD_CODES.partial, abis: {} })).toEqual({
-            outputs: { run: 'false', reason: 'node-digests-partial' }, commands: ['::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed or pins Node for only some ABIs. The step log names the code and detail.'], summary: [],
+            outputs: { run: 'false', reason: 'node-digests-partial' }, commands: ['::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed, pins Node for only some ABIs or pins a Bun that the smoke cannot read. The step log names the code and detail.'], summary: [],
         });
     });
 
@@ -725,6 +838,13 @@ describe('smoke-config', () => {
         expect(facts.runtime.npm).toBe(lock.npm.version);
         expect(facts.runtime.git).toMatch(/\S/);
         expect(facts.runtime.bash).toMatch(/\S/);
+        expect(facts.runtime.bun).toBe(lock.bun.version);
+
+        // A lock that pins no Bun is valid: the fact is null.
+        const unpinned = path.join(scratch, 'facts-unpinned');
+        scratchFile('facts-unpinned/android/app-version.properties', 'versionCode=2\nversionName=1.0.0\n');
+        scratchFile('facts-unpinned/android/runtime.lock', JSON.stringify({ ...lock, bun: null }));
+        expect(readRepositoryFacts(unpinned).runtime.bun).toBeNull();
 
         const root = path.join(scratch, 'facts');
         scratchFile('facts/android/app-version.properties', 'versionCode=0\nversionName=1.0.0\n');
@@ -786,6 +906,74 @@ describe('smoke-config', () => {
             'assets/runtime/bun-v1.3.14/bin/x',
             'assets/runtime/bin/bun.exe',
         ]);
+    });
+
+    test('reads a stored and a deflated ZIP entry, and null for a name the ZIP lacks', () => {
+        const zip = zipWithEntries({ 'a/stored.txt': 'plain', 'a/deflated.txt': 'x'.repeat(5000), 'last.bin': BINARY }, { deflated: ['a/deflated.txt'] });
+        expect(zipEntryBytes(zip, 'a/stored.txt').toString('utf8')).toBe('plain');
+        expect(zipEntryBytes(zip, 'a/deflated.txt').toString('utf8')).toBe('x'.repeat(5000));
+        expect(zipEntryBytes(zip, 'last.bin')).toEqual(BINARY);
+        expect(zipEntryBytes(zip, 'a/missing.txt')).toBeNull();
+        expect(zipEntryNames(zip)).toEqual(['a/stored.txt', 'a/deflated.txt', 'last.bin']);
+        expect(thrown(() => zipEntryBytes(Buffer.from('not a zip'), 'a'))).toBeInstanceOf(Error);
+    });
+});
+
+describe('an APK that bundles Bun, and one that does not', () => {
+    const withoutBun = apkOf();
+    const withBun = apkOf({ bun: BUN_VERSION });
+
+    test('a build without Bun holds no Bun entry and its manifest names none', () => {
+        expect(inspectApkBun(withoutBun)).toEqual({ abis: ['x86_64'], entries: [], bundled: false, version: null, problems: [] });
+        // The release branch's workflow builds this APK, and the lock pins Bun: the lock decides nothing here.
+        expect(inspectApkBun(withoutBun, { lock: REAL_LOCK })).toMatchObject({ bundled: false, problems: [] });
+        expect(inspectApkBun(withoutBun, { lock: { ...REAL_LOCK, bun: null } })).toMatchObject({ bundled: false, problems: [] });
+    });
+
+    test('a build with Bun holds libbun.so of its ABI and its manifest names the version', () => {
+        expect(inspectApkBun(withBun)).toEqual({
+            abis: ['x86_64'], entries: ['lib/x86_64/libbun.so'], bundled: true, version: BUN_VERSION, problems: [],
+        });
+        expect(inspectApkBun(withBun, { lock: REAL_LOCK })).toMatchObject({ bundled: true, problems: [] });
+        const arm = apkOf({ abi: 'arm64-v8a', bun: BUN_VERSION });
+        expect(inspectApkBun(arm, { lock: REAL_LOCK })).toMatchObject({ abis: ['arm64-v8a'], entries: ['lib/arm64-v8a/libbun.so'], problems: [] });
+    });
+
+    test('a split of a two-ABI build holds the manifest of both ABIs and is checked against its own', () => {
+        const split = apkOf({ abi: 'arm64-v8a', bun: BUN_VERSION, manifestAbis: ['arm64-v8a', 'x86_64'] });
+        expect(inspectApkBun(split, { lock: REAL_LOCK })).toMatchObject({ abis: ['arm64-v8a'], bundled: true, problems: [] });
+    });
+
+    test('names the problem when the entries and the manifest disagree', () => {
+        const codes = apk => inspectApkBun(apk).problems.map(problem => problem.code);
+        // libbun.so without the version in the manifest, and the version without the library.
+        expect(codes(apkOf({ extra: { 'lib/x86_64/libbun.so': 'bun' } }))).toEqual(['bun-manifest']);
+        expect(codes(apkOf({ manifest: runtimeManifest({ bun: BUN_VERSION }) }))).toEqual(['bun-manifest']);
+        // Bun of another ABI, a second Bun file, and a link under assets: not `lib/<abi>/libbun.so` of this APK's ABI.
+        expect(codes(apkOf({ bun: BUN_VERSION, extra: { 'lib/arm64-v8a/libbun.so': 'bun' } }))).toEqual(['bun-entries']);
+        expect(codes(apkOf({ bun: BUN_VERSION, extra: { 'lib/x86_64/libbunx.so': 'bunx' } }))).toEqual(['bun-entries']);
+        expect(codes(apkOf({ bun: BUN_VERSION, extra: { 'assets/runtime/bin/bun': 'bun' } }))).toEqual(['bun-entries']);
+        // The manifest has no libbun.so record for the ABI that holds the library.
+        const bare = JSON.parse(runtimeManifest({ bun: BUN_VERSION }));
+        delete bare.abis.x86_64.natives['libbun.so'];
+        expect(codes(apkOf({ bun: BUN_VERSION, manifest: JSON.stringify(bare) }))).toEqual(['bun-manifest']);
+        // An APK without the manifest or with one that is not JSON.
+        expect(codes(zipWithEntries({ 'lib/x86_64/libnode.so': 'node' }))).toEqual(['runtime-manifest-missing']);
+        expect(codes(apkOf({ manifest: '{' }))).toEqual(['runtime-manifest-invalid']);
+        expect(codes(apkOf({ manifest: '[]' }))).toEqual(['runtime-manifest-invalid']);
+    });
+
+    test('compares a bundled Bun with runtime.lock, and only a bundled Bun', () => {
+        const codes = (apk, lock) => inspectApkBun(apk, { lock }).problems.map(problem => problem.code);
+        const otherVersion = apkOf({ bun: '1.4.4' });
+        expect(codes(otherVersion, REAL_LOCK)).toEqual(['bun-lock']);
+        expect(inspectApkBun(otherVersion, { lock: REAL_LOCK }).problems[0].detail).toContain('1.4.4');
+        const otherBinary = apkOf({ bun: BUN_VERSION, manifest: runtimeManifest({ bun: BUN_VERSION, digests: { 'x86_64': 'f'.repeat(64) } }) });
+        expect(codes(otherBinary, REAL_LOCK)).toEqual(['bun-lock']);
+        // The lock pins null, so no build of this checkout can have staged a Bun.
+        expect(codes(withBun, { ...REAL_LOCK, bun: null })).toEqual(['bun-lock']);
+        // Without a lock the check stops at the APK.
+        expect(codes(otherVersion, null)).toEqual([]);
     });
 });
 
@@ -1411,6 +1599,187 @@ describe('smoke-steps: the WebView and the frontend', () => {
     });
 });
 
+/** The install directory of the app on the emulator (x86_64), as `ps` prints it. */
+const LIB_DIR = `/data/app/~~Eu3D3ATm1tYOtt6HPk1aYw==/${DEFAULT_PACKAGE}-nrQ2AivKJXY2kwtuHFPZ5g==/lib/x86_64`;
+const BIN_DIR = `/data/user/0/${DEFAULT_PACKAGE}/files/runtime/bin`;
+const PS_HEADER = '  PID  PPID USER           NAME                        ARGS';
+
+/** One line of `ps -A -o PID,PPID,USER,NAME,ARGS`. */
+const psLine = (pid, ppid, user, name, args = name) => `${String(pid).padStart(5)} ${String(ppid).padStart(5)} ${user.padEnd(14)} ${name.padEnd(27)} ${args}`;
+
+/**
+ * The processes of the app while its server runs, as toybox `ps` lists them on the emulator: the app itself,
+ * the bash of start.sh, and the server (a supervisor and the server it forks), then other users' processes.
+ * Node starts as `libnode.so --no-warnings server.js`; Bun is started through the `bun` link of the app's bin
+ * directory, with `--smol`; its forked server is shown with the `libbun.so` path.
+ */
+function serverPs(runtime, { user = 'u0_a190' } = {}) {
+    const server = {
+        node: [
+            psLine(4410, 4388, user, 'libnode.so', `${LIB_DIR}/libnode.so --no-warnings server.js`),
+            psLine(4455, 4410, user, 'libnode.so', `${LIB_DIR}/libnode.so --no-warnings /data/user/0/${DEFAULT_PACKAGE}/files/SillyBunny/server.js`),
+        ],
+        bun: [
+            psLine(4410, 4388, user, 'bun', `${BIN_DIR}/bun --smol server.js`),
+            psLine(4455, 4410, user, 'libbun.so', `${LIB_DIR}/libbun.so --smol /data/user/0/${DEFAULT_PACKAGE}/files/SillyBunny/server.js`),
+        ],
+    }[runtime] ?? [];
+    return [
+        PS_HEADER,
+        psLine(611, 1, 'root', 'zygote64', 'zygote64 --socket-name=zygote'),
+        psLine(4300, 611, user, DEFAULT_PACKAGE),
+        psLine(4388, 4300, user, 'libbash.so', `${LIB_DIR}/libbash.so /data/user/0/${DEFAULT_PACKAGE}/files/SillyBunny/start.sh`),
+        ...server,
+        psLine(4520, 4410, user, 'libgit.so', `${LIB_DIR}/libgit.so rev-parse HEAD`),
+        psLine(5100, 611, 'u0_a77', 'libnode.so', '/data/app/other.app/lib/x86_64/libnode.so server.js'),
+        '',
+    ].join('\n');
+}
+
+describe('the server process of the app, whichever runtime serves (steps 10 and 13)', () => {
+    const find = (runtime, options) => findServerProcess(parseProcesses(serverPs(runtime, options)), 'u0_a190');
+
+    test('finds the Node server by libnode.so and tells it is Node', () => {
+        expect(find('node')).toMatchObject({ pid: 4410, name: 'libnode.so', runtime: 'node' });
+    });
+
+    test('finds the Bun server by the bun link or libbun.so and tells it is Bun', () => {
+        expect(find('bun')).toMatchObject({ pid: 4410, name: 'bun', runtime: 'bun' });
+        // The forked server shows the library path that /proc/self/exe names, and still counts.
+        const forked = parseProcesses([PS_HEADER, psLine(4455, 4410, 'u0_a190', 'libbun.so', `${LIB_DIR}/libbun.so --smol /data/user/0/${DEFAULT_PACKAGE}/files/SillyBunny/server.js`)].join('\n'));
+        expect(findServerProcess(forked, 'u0_a190')).toMatchObject({ pid: 4455, runtime: 'bun' });
+    });
+
+    test('lists the supervisor and the server it starts, in ps order, for either runtime', () => {
+        for (const runtime of ['node', 'bun']) {
+            const found = findServerProcesses(parseProcesses(serverPs(runtime)), 'u0_a190');
+            expect(found.map(item => [item.pid, item.ppid, item.runtime])).toEqual([[4410, 4388, runtime], [4455, 4410, runtime]]);
+        }
+        expect(findServerProcesses(parseProcesses(serverPs('none')), 'u0_a190')).toEqual([]);
+    });
+
+    test('finds a process called node or bun on its own, as a launcher in PATH starts it', () => {
+        const processes = parseProcesses([PS_HEADER, psLine(4410, 4388, 'u0_a190', 'node', 'node --no-warnings server.js'), psLine(4411, 4388, 'u0_a190', 'bun', 'bun --smol server.js')].join('\n'));
+        expect(findServerProcess(processes, 'u0_a190')).toMatchObject({ pid: 4410, runtime: 'node' });
+        expect(findServerProcess(processes.slice(1), 'u0_a190')).toMatchObject({ pid: 4411, runtime: 'bun' });
+    });
+
+    test('ignores bash, git, other users and processes that only look alike', () => {
+        expect(find('none')).toBeNull();
+        expect(find('node', { user: 'u0_a191' })).toBeNull();
+        const lookalikes = parseProcesses([
+            PS_HEADER,
+            psLine(7001, 4388, 'u0_a190', 'bunx', 'bunx some-tool server.js'),
+            psLine(7002, 4388, 'u0_a190', 'bundle', 'bundle exec server.js'),
+            psLine(7003, 4388, 'u0_a190', 'libbun.so', `${LIB_DIR}/libbun.so install`),
+            psLine(7004, 4388, 'u0_a190', 'libnode.so', `${LIB_DIR}/libnode.so /npm/bin/npm-cli.js install`),
+            psLine(7005, 4388, 'u0_a190', 'sillybunny', 'sillybunny server.js'),
+            psLine(7006, 4388, 'u0_a190', 'sh', 'sh -c cat server.js'),
+        ].join('\n'));
+        expect(findServerProcess(lookalikes, 'u0_a190')).toBeNull();
+    });
+});
+
+/** The stand-in device of step 13: what `ps`, the server's environ, the server log and the hook answer. */
+class ServerDevice {
+    constructor({ runtime, banner = null, bunOnPath = runtime === 'bun' }) {
+        this.runtime = runtime;
+        this.banner = banner;
+        this.bunOnPath = bunOnPath;
+        this.commands = [];
+    }
+
+    async hook() {
+        return { state: 'Running', port: 50123, originChanged: false };
+    }
+
+    async pidof() {
+        return 4300;
+    }
+
+    async shellText() {
+        return serverPs(this.runtime);
+    }
+
+    async readAppFile(pkg, relative) {
+        if (relative === '/proc/4410/environ') {
+            return Buffer.from(`HOME=/x\0PATH=${BIN_DIR}:/system/bin\0TMPDIR=/y\0`);
+        }
+        if (relative === 'files/logs/server.log') {
+            return Buffer.from(`${this.banner ? `SillyBunny startup on ${this.banner}. Environment: production. Server directory: /x\n` : ''}listening\n`);
+        }
+        return null;
+    }
+
+    async runAs(pkg, args) {
+        this.commands.push(args[2]);
+        return { code: 0, stdout: this.bunOnPath ? `${BIN_DIR}/bun\n` : '', stderr: '', timedOut: false };
+    }
+}
+
+describe('step 13: the runtime that serves is the runtime that the APK bundles', () => {
+    const NODE_VERSION = REAL_LOCK.node.version;
+    const apkFiles = {
+        node: scratchFile('step13/node.apk', apkOf()),
+        nodeUpdate: scratchFile('step13/node-update.apk', apkOf()),
+        bun: scratchFile('step13/bun.apk', apkOf({ bun: BUN_VERSION })),
+        bunUpdate: scratchFile('step13/bun-update.apk', apkOf({ bun: BUN_VERSION })),
+        otherBun: scratchFile('step13/other-bun.apk', apkOf({ bun: '1.4.4' })),
+        unnamed: scratchFile('step13/unnamed.apk', apkOf({ extra: { 'lib/x86_64/libbun.so': 'bun' } })),
+    };
+    const facts = { runtime: { node: NODE_VERSION, bun: BUN_VERSION, npm: '11.6.2', git: '2.56.0', bash: '5.3.20' } };
+
+    async function run({ apk, updateApk = null, extraApks = [], ...device }) {
+        const adb = new ServerDevice(device);
+        const context = createContext({ adb, options: { apk, updateApk, extraApks }, fixtures: null, facts, out: scratch });
+        const step = smokeSteps({ idleWaitMinutes: 0 }).find(item => item.id === 13);
+        expect(step.key).toBe('runtime-matches-apk');
+        return { result: await step.run(context, new AbortController().signal).catch(error => error), adb };
+    }
+
+    test('an APK without Bun, served by Node.js: passes, and bun must not resolve on the server PATH', async () => {
+        const { result, adb } = await run({ apk: apkFiles.node, updateApk: apkFiles.nodeUpdate, runtime: 'node', banner: `Node.js v${NODE_VERSION}` });
+        expect(result).toEqual({ apks: 2, runtime: 'node', version: NODE_VERSION, port: 50123 });
+        expect(adb.commands).toEqual([`PATH=${BIN_DIR}:/system/bin command -v bun bunx`]);
+    });
+
+    test('an APK without Bun fails when a Bun serves, when bun resolves, or when the banner is not Node.js', async () => {
+        const base = { apk: apkFiles.node, banner: `Node.js v${NODE_VERSION}` };
+        expect((await run({ ...base, runtime: 'bun' })).result).toMatchObject({ code: 'wrong-runtime-process' });
+        expect((await run({ ...base, runtime: 'node', bunOnPath: true })).result).toMatchObject({ code: 'bun-on-path' });
+        expect((await run({ ...base, runtime: 'node', banner: 'Bun 1.4.5' })).result).toMatchObject({ code: 'wrong-runtime', message: expect.stringContaining('expected Node.js') });
+        expect((await run({ ...base, runtime: 'node', banner: null })).result).toMatchObject({ code: 'wrong-runtime', message: expect.stringContaining('banner missing') });
+    });
+
+    test('an APK with Bun, served by Bun: passes, and bun must resolve on the server PATH', async () => {
+        const { result, adb } = await run({ apk: apkFiles.bun, updateApk: apkFiles.bunUpdate, runtime: 'bun', banner: `Bun ${BUN_VERSION}` });
+        expect(result).toEqual({ apks: 2, runtime: 'bun', version: BUN_VERSION, port: 50123 });
+        expect(adb.commands).toEqual([`PATH=${BIN_DIR}:/system/bin command -v bun`]);
+    });
+
+    test('an APK with Bun fails when Node.js serves, when bun does not resolve, or when the banner names another Bun', async () => {
+        const base = { apk: apkFiles.bun, banner: `Bun ${BUN_VERSION}` };
+        expect((await run({ ...base, runtime: 'node', banner: `Node.js v${NODE_VERSION}` })).result).toMatchObject({ code: 'wrong-runtime-process' });
+        expect((await run({ ...base, runtime: 'bun', bunOnPath: false })).result).toMatchObject({ code: 'bun-not-on-path' });
+        expect((await run({ ...base, runtime: 'bun', banner: 'Bun 1.4.4' })).result).toMatchObject({ code: 'wrong-runtime', message: expect.stringContaining(`expected Bun ${BUN_VERSION}`) });
+        expect((await run({ ...base, runtime: 'bun', banner: `Node.js v${NODE_VERSION}` })).result).toMatchObject({ code: 'wrong-runtime' });
+    });
+
+    test('takes the Bun version from the APK, so a build of another Bun is judged on its own manifest', async () => {
+        const { result } = await run({ apk: apkFiles.otherBun, runtime: 'bun', banner: 'Bun 1.4.4' });
+        expect(result).toMatchObject({ runtime: 'bun', version: '1.4.4' });
+    });
+
+    test('fails APKs that disagree about Bun, and an APK whose entries and manifest disagree', async () => {
+        const disagree = await run({ apk: apkFiles.bun, updateApk: apkFiles.nodeUpdate, runtime: 'bun', banner: `Bun ${BUN_VERSION}` });
+        expect(disagree.result).toMatchObject({ code: 'apk-runtime-differs' });
+        const versions = await run({ apk: apkFiles.bun, extraApks: [apkFiles.otherBun], runtime: 'bun', banner: `Bun ${BUN_VERSION}` });
+        expect(versions.result).toMatchObject({ code: 'apk-runtime-differs' });
+        const broken = await run({ apk: apkFiles.node, updateApk: apkFiles.unnamed, runtime: 'node', banner: `Node.js v${NODE_VERSION}` });
+        expect(broken.result).toMatchObject({ code: 'apk-runtime', message: expect.stringContaining('bun-manifest') });
+    });
+});
+
 describe('run-smoke.js options', () => {
     const apk = scratchFile('options/app.apk', 'apk');
     const testApk = scratchFile('options/test.apk', 'apk');
@@ -1525,14 +1894,60 @@ describe('run-smoke.js command line', () => {
         expect(JSON.parse(result.stdout).steps.map(step => step.id)).toEqual(ALL_STEPS);
     });
 
-    test('apk-check fails an APK that ships Bun and passes one that does not', () => {
-        const clean = scratchFile('apks/clean.apk', zipWithNames(['lib/x86_64/libnode.so', 'assets/web/bundle.js']));
-        const bun = scratchFile('apks/bun.apk', zipWithNames(['lib/x86_64/libbun.so']));
-        const passed = runCli(['apk-check', '--apk', clean]);
-        expect(passed.code).toBe(0);
-        expect(JSON.parse(passed.stdout)).toEqual({ ok: true, results: [{ apk: clean, bun: [] }] });
-        const failed = runCli(['apk-check', '--apk', clean, '--apk', bun]);
-        expect(failed.code).toBe(1);
-        expect(JSON.parse(failed.stdout)).toMatchObject({ ok: false, error: 'Android smoke command failed', code: 'bun-in-apk', results: [{ bun: [] }, { bun: ['lib/x86_64/libbun.so'] }] });
+    describe('apk-check', () => {
+        const clean = scratchFile('apks/clean.apk', apkOf({ extra: { 'assets/web/bundle.js': 'js' } }));
+        const arm = scratchFile('apks/arm.apk', apkOf({ abi: 'arm64-v8a', manifestAbis: ['arm64-v8a', 'x86_64'] }));
+        const bun = scratchFile('apks/bun.apk', apkOf({ bun: BUN_VERSION }));
+        const bunArm = scratchFile('apks/bun-arm.apk', apkOf({ abi: 'arm64-v8a', bun: BUN_VERSION, manifestAbis: ['arm64-v8a', 'x86_64'] }));
+        const lockFile = scratchFile('apks/runtime.lock', JSON.stringify(REAL_LOCK));
+        const nullLockFile = scratchFile('apks/null-runtime.lock', JSON.stringify({ ...REAL_LOCK, bun: null }));
+
+        test('passes APKs without Bun, with and without the lock that pins it (the release branch workflow stages none)', () => {
+            const passed = runCli(['apk-check', '--apk', clean, '--apk', arm]);
+            expect(passed.code).toBe(0);
+            expect(JSON.parse(passed.stdout)).toEqual({
+                ok: true,
+                results: [
+                    { apk: clean, abis: ['x86_64'], bun: [], version: null, problems: [] },
+                    { apk: arm, abis: ['arm64-v8a'], bun: [], version: null, problems: [] },
+                ],
+            });
+            expect(runCli(['apk-check', '--apk', clean, '--apk', arm, '--runtime-lock', lockFile]).code).toBe(0);
+            expect(runCli(['apk-check', '--apk', clean, '--runtime-lock', nullLockFile]).code).toBe(0);
+        });
+
+        test('passes APKs that bundle the Bun that the lock pins, for every ABI', () => {
+            const passed = runCli(['apk-check', '--apk', bun, '--apk', bunArm, '--runtime-lock', lockFile]);
+            expect(passed.code).toBe(0);
+            expect(JSON.parse(passed.stdout)).toEqual({
+                ok: true,
+                results: [
+                    { apk: bun, abis: ['x86_64'], bun: ['lib/x86_64/libbun.so'], version: BUN_VERSION, problems: [] },
+                    { apk: bunArm, abis: ['arm64-v8a'], bun: ['lib/arm64-v8a/libbun.so'], version: BUN_VERSION, problems: [] },
+                ],
+            });
+            // A build with a Bun and no lock to compare is judged on the APK alone.
+            expect(runCli(['apk-check', '--apk', bun]).code).toBe(0);
+        });
+
+        test('fails a Bun that the manifest does not name, or that the lock does not pin, with the code of the first problem', () => {
+            const unnamed = scratchFile('apks/unnamed.apk', apkOf({ extra: { 'lib/x86_64/libbun.so': 'bun' } }));
+            const failed = runCli(['apk-check', '--apk', clean, '--apk', unnamed]);
+            expect(failed.code).toBe(1);
+            expect(JSON.parse(failed.stdout)).toMatchObject({
+                ok: false, error: 'Android smoke command failed', code: 'bun-manifest',
+                results: [{ problems: [] }, { bun: ['lib/x86_64/libbun.so'], problems: [{ code: 'bun-manifest' }] }],
+            });
+            const unpinned = runCli(['apk-check', '--apk', bun, '--runtime-lock', nullLockFile]);
+            expect(unpinned.code).toBe(1);
+            expect(JSON.parse(unpinned.stdout)).toMatchObject({ ok: false, code: 'bun-lock' });
+        });
+
+        test('answers a missing lock file and a lock that is not JSON with a usage error and an exit code of 2', () => {
+            const missing = runCli(['apk-check', '--apk', clean, '--runtime-lock', path.join(scratch, 'apks', 'absent.lock')]);
+            expect([missing.code, JSON.parse(missing.stdout)]).toEqual([2, { ok: false, error: 'Android smoke command failed', code: 'missing-file', option: 'runtime-lock' }]);
+            const broken = runCli(['apk-check', '--apk', bun, '--runtime-lock', scratchFile('apks/broken.lock', '{')]);
+            expect([broken.code, JSON.parse(broken.stdout)]).toMatchObject([2, { ok: false, code: 'invalid-runtime-lock', option: 'runtime-lock' }]);
+        });
     });
 });
