@@ -8100,6 +8100,17 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
     eventSource.on(event_types.GENERATION_STOPPED, abortHook);
 
     try {
+        // SillyBunny: a Horde worker takes only a request whose context fits its own, so a raw request asks for the
+        // selected workers' context as a chat generation does. This runs before TempResponseLength.save(), because
+        // adjustHordeGenerationParams() shows the response length it gets in the Horde settings.
+        let rawMaxContext = max_context;
+        if (api === 'koboldhorde' && horde_settings.auto_adjust_context_length) {
+            try {
+                rawMaxContext = (await adjustHordeGenerationParams(max_context, amount_gen)).maxContextLength;
+            } catch (error) {
+                console.warn('[Horde] Could not read the workers, so the raw request keeps the context size.', error);
+            }
+        }
         if (responseLengthCustomized) {
             responseLengthOverride = TempResponseLength.save(api, responseLength);
         }
@@ -8127,11 +8138,12 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
             case 'kobold':
             case 'koboldhorde':
                 if (kai_settings.preset_settings === 'gui') {
-                    generateData = { prompt: prompt, gui_settings: true, max_length: amount_gen, max_context_length: max_context, api_server: kai_settings.api_server };
+                    // SillyBunny: rawMaxContext is the workers' context for AI Horde.
+                    generateData = { prompt: prompt, gui_settings: true, max_length: amount_gen, max_context_length: rawMaxContext, api_server: kai_settings.api_server };
                 } else {
                     const isHorde = api === 'koboldhorde';
                     const koboldSettings = koboldai_settings[koboldai_setting_names[kai_settings.preset_settings]];
-                    generateData = getKoboldGenerationData(prompt.toString(), koboldSettings, amount_gen, max_context, isHorde, 'quiet');
+                    generateData = getKoboldGenerationData(prompt.toString(), koboldSettings, amount_gen, rawMaxContext, isHorde, 'quiet');
                 }
                 responseLengthOverride && TempResponseLength.restore(responseLengthOverride);
                 break;

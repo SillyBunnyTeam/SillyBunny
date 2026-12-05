@@ -127,6 +127,8 @@ document.body.innerHTML = `
     <select id="model_zai_select"></select>
     <select id="model_minimax_select"></select>
     <select id="model_openrouter_select"></select>
+    <select id="model_groq_select"></select>
+    <select id="settings_preset_openai"></select>
 `;
 
 const { openai } = await importOpenAiModule({ mockToolCalling: false });
@@ -340,6 +342,40 @@ test('saved AI Studio models follow the IDs that AI Studio routes to newer model
     });
     expect(openai.oai_settings.google_model).toBe('gemini-3.6-flash');
     expect(openai.oai_settings.vertexai_model).toBe('gemini-3.5-flash');
+});
+
+test('Gemini Interactions sets the AI Studio context cap instead of keeping the previous source\'s', async () => {
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, 'model_google_select', 'gemini-3.8-flash')).toBe(2000000);
+});
+
+test('a preset applied without its connection keeps the context inside the cap of the selected model', async () => {
+    openai.loadOpenAISettings({ openai_settings: [JSON.stringify({ openai_max_context: 1000000 })], openai_setting_names: ['Long Context'] }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(65536);
+});
+
+test('a preset applied without its connection keeps its context while the selected source has set no cap yet', async () => {
+    openai.loadOpenAISettings({ openai_settings: [JSON.stringify({ openai_max_context: 1000000 })], openai_setting_names: ['Long Context'] }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+    // Groq sets no cap until its model list loads, so the slider keeps the MiniMax maximum.
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.GROQ, 'model_groq_select', 'llama-3.3-70b-versatile')).toBe(65536);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(1000000);
 });
 
 for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {

@@ -4,8 +4,8 @@
     "api_server": "http://127.0.0.1:5000/api",
     "preset_settings": "RecoveredRuins",
     "user_avatar": "user-default.png",
-    "amount_gen": 350,
-    "max_context": 8192,
+    "amount_gen": 2048,
+    "max_context": 32768,
     "main_api": "openai",
     "world_info_settings": {
         "world_info": {
@@ -81,7 +81,7 @@
     "horde_settings": {
         "models": [],
         "auto_adjust_response_length": true,
-        "auto_adjust_context_length": false,
+        "auto_adjust_context_length": true,
         "trusted_workers_only": false
     },
     "power_user": {
@@ -148,6 +148,7 @@
         "message_token_count_enabled": false,
         "expand_message_actions": false,
         "max_context_unlocked": false,
+        "context_size_derived": true,
         "prefer_character_prompt": true,
         "prefer_character_jailbreak": true,
         "quick_continue": false,
