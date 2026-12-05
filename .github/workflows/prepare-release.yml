@@ -1,7 +1,7 @@
 name: 🚀 Prepare Release
 
-# Cuts release/vX.Y.Z from staging, bumps the version, records merged PRs in changelog.md,
-# and opens a PR into release. Release notes and README copy are written by maintainers on that PR.
+# Cuts release/vX.Y.Z from staging, bumps the version, adds a release notes section from the template to docs/CHANGELOG.md,
+# and opens a PR into release. Maintainers write the section on that PR and run `npm run release-notes:sync`.
 
 on:
   workflow_dispatch:
@@ -75,7 +75,7 @@ jobs:
             exit 1
           fi
 
-      - name: Bump version and update changelog ledger
+      - name: Bump version and scaffold release notes
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -86,10 +86,10 @@ jobs:
           node scripts/bump-version.js "$VERSION"
           node scripts/bump-version.js --check
 
+          node scripts/release-notes.js scaffold --version "$VERSION"
+          node scripts/release-notes.js sync
+
           previous_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' origin/release 2>/dev/null || true)
-          if [ -n "$previous_tag" ]; then
-            node scripts/update-changelog-merged-prs.js --range "$previous_tag..HEAD" --version "v$VERSION"
-          fi
           echo "PREVIOUS_TAG=$previous_tag" >> "$GITHUB_ENV"
 
       - name: Commit and push release branch
@@ -99,7 +99,7 @@ jobs:
         run: |
           git config user.name 'reisen-bot[bot]'
           git config user.email '337429064+reisen-bot[bot]@users.noreply.github.com'
-          git add package.json package-lock.json public/script.js src/endpoints/horde.js changelog.md
+          git add package.json package-lock.json public/script.js src/endpoints/horde.js docs/CHANGELOG.md public/scripts/sillybunny-whats-new.js
           git commit -m "chore: prepare v$VERSION release"
           git push origin "HEAD:refs/heads/$BRANCH"
 
@@ -113,8 +113,8 @@ jobs:
           {
             echo "Release checklist for v$VERSION (previous stable: ${PREVIOUS_TAG:-none})."
             echo
-            echo "- [ ] Write the changelog summary for v$VERSION in \`changelog.md\`"
-            echo "- [ ] Update the README \"Latest Release\" section, then run \`bash scripts/sync-readme-mirror.sh\`"
+            echo "- [ ] Write the release notes for v$VERSION in \`docs/CHANGELOG.md\`"
+            echo "- [ ] Run \`npm run release-notes:sync\` to update What's New"
             echo "- [ ] Record the SillyTavern base release in the changelog"
             echo "- [ ] Required checks green, including Release E2E"
             echo "- [ ] Merge with **Create a merge commit**"
