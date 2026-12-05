@@ -357,9 +357,11 @@ class Cache:
         with tempfile.NamedTemporaryFile(dir=self.directory, suffix='.part', delete=False) as stream:
             temporary = Path(stream.name)
         try:
+            # curl retries only a timeout or a 5xx by default. A source host that drops the TLS handshake now and then
+            # (exit 35) failed a whole build, so every error is tried again; the digest below still decides.
             run(['curl', '-q', '--fail', '--location', '--silent', '--show-error',
                  '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2',
-                 '--retry', '3', '--connect-timeout', '30', '--max-time', '600',
+                 '--retry', '3', '--retry-all-errors', '--connect-timeout', '30', '--max-time', '600',
                  '--output', temporary, url], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if digest(temporary) != sha256:
                 fail('sha256-mismatch', url=url, sha256=sha256)
@@ -2054,7 +2056,7 @@ def refresh_download(url, directory, filename):
     require_tools('curl')
     path = Path(directory) / filename
     run(['curl', '-q', '--fail', '--location', '--silent', '--show-error',
-         '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2', '--retry', '3',
+         '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2', '--retry', '3', '--retry-all-errors',
          '--connect-timeout', '30', '--max-time', '600', '--output', path, url],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return path

@@ -930,6 +930,7 @@ class CacheTests(ScratchTestCase):
         self.assertEqual(arguments[arguments.index('--proto') + 1], '=https')
         self.assertEqual(arguments[arguments.index('--proto-redir') + 1], '=https')
         self.assertIn('--tlsv1.2', arguments)
+        self.assertIn('--retry-all-errors', arguments)
         self.assertEqual(list(cache.directory.iterdir()), [path])
 
     def test_tampered_download_is_not_published_and_partial_file_is_removed(self):
