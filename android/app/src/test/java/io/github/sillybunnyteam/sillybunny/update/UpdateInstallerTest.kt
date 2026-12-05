@@ -71,7 +71,7 @@ class UpdateInstallerTest {
         shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).apply {
             signingInfo = signing(signer)
-            longVersionCode = 1
+            longVersionCode = CoreTestFixtures.INSTALLED_VERSION
         }
         setArchive()
         state = InstallState()

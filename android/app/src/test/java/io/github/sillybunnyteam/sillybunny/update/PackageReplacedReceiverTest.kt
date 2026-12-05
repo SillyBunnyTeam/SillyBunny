@@ -29,6 +29,7 @@ class PackageReplacedReceiverTest {
     @Before
     fun resetState() {
         context.getSharedPreferences("app_updates", 0).edit().clear().commit()
+        CoreTestFixtures.pinInstalledVersion(context)
         notifications.cancelAll()
         shadowOf(notifications).setNotificationsEnabled(true)
         if (Build.VERSION.SDK_INT >= 33) shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -46,7 +47,7 @@ class PackageReplacedReceiverTest {
         assertTrue(pending.isActivity)
         assertTrue(pending.isImmutable)
         assertEquals(MainActivity::class.java.name, pending.savedIntent.component!!.className)
-        assertEquals(1L, UpdateStore(context).consumeReplacement())
+        assertEquals(CoreTestFixtures.INSTALLED_VERSION, UpdateStore(context).consumeReplacement())
         assertNull(UpdateStore(context).consumeReplacement())
         assertNull(shadowOf(context).nextStartedService)
         assertNull(shadowOf(context).nextStartedActivity)
@@ -60,7 +61,7 @@ class PackageReplacedReceiverTest {
         PackageReplacedReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
 
         assertTrue(notifications.activeNotifications.isEmpty())
-        assertEquals(1L, UpdateStore(context).consumeReplacement())
+        assertEquals(CoreTestFixtures.INSTALLED_VERSION, UpdateStore(context).consumeReplacement())
         assertNull(shadowOf(context).nextStartedService)
         assertNull(shadowOf(context).nextStartedActivity)
     }

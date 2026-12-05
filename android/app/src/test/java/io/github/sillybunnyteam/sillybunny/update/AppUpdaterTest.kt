@@ -41,6 +41,7 @@ class AppUpdaterTest {
         UpdateInstaller.resetForTest()
         context.getSharedPreferences("app_updates", 0).edit().clear().commit()
         File(context.filesDir, "status/update-blocked.json").delete()
+        CoreTestFixtures.pinInstalledVersion(context)
         controller.setup()
         updater = AppUpdater.forActivity(controller.get())
         assertSame("ViewModel must use the current Application", context, updater.getApplication<Application>())
@@ -410,14 +411,12 @@ class AppUpdaterTest {
         http = UpdateHttpClient(allowDebugLoopback = true),
         supportedAbis = listOf(CoreTestFixtures.ABI),
         defaultRef = defaultRef,
-        installedVersionCode = { 1 },
+        installedVersionCode = { CoreTestFixtures.INSTALLED_VERSION },
         installedSigner = { CoreTestFixtures.signer },
         archiveVerifier = { _, _, _ -> true },
     )
 
-    private fun installedVersion(version: Long) {
-        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).longVersionCode = version
-    }
+    private fun installedVersion(version: Long) = CoreTestFixtures.pinInstalledVersion(context, version)
 
     private fun blockedStatus(json: String) {
         File(context.filesDir, "status/update-blocked.json").apply {
