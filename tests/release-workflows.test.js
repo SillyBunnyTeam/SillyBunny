@@ -788,6 +788,7 @@ describe('Android APK release jobs', () => {
             'Check the APKs against android-update.json',
             'Check the Android decision again',
             'Download built tarballs',
+            'Download release notes',
             'Collect release assets',
             'Attest release assets',
             'Stage attestation bundle',
@@ -1572,7 +1573,7 @@ describePosix('release.yml step scripts (POSIX)', () => {
         }
         const bin = makeBin(dir, { gh: 'printf \'%s\\n\' "$@" > "$GH_ARGS"\nprintf \'%s\\n\' "$GH_PRINTS"\n' });
         const create = (env = {}) => {
-            const result = runStep(step.run, { bin, env: { GH_ARGS: path.join(dir, 'args'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', ASSET_DIR: assets, ...env } });
+            const result = runStep(step.run, { bin, env: { GH_ARGS: path.join(dir, 'args'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', HAS_NOTES: 'false', RUNNER_TEMP: '/runner', ASSET_DIR: assets, ...env } });
             return { ...result, args: readFileSync(path.join(dir, 'args'), 'utf8').trim().split('\n') };
         };
         const stable = create();
@@ -1583,6 +1584,13 @@ describePosix('release.yml step scripts (POSIX)', () => {
             ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
+        // The written notes lead the generated list, and only when the notes job produced them.
+        const withNotes = create({ HAS_NOTES: 'true' });
+        expect(withNotes.code).toBe(0);
+        expect(withNotes.args.slice(0, 10)).toEqual([
+            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--notes-file', '/runner/release-notes/notes.md',
+        ]);
+        expect(create({ HAS_NOTES: '' }).args).toEqual(stable.args);
         // Without a usable URL the manifest step fails; drafting itself stays as before.
         const odd = create({ GH_PRINTS: 'created' });
         expect([odd.code, odd.outputs]).toEqual([0, {}]);
