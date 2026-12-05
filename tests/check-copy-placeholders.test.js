@@ -31,7 +31,7 @@ describe('check-copy-placeholders', () => {
             'docs/UPSTREAM-TOUCH-LEDGER.md',
             'scripts/copy-strings.js',
             '.github/workflows/release-checks.yml',
-            'assets-src/branding/README.md',
+            'assets-src/art/NOTICE.md',
             'AGENTS.md',
             'README.md',
             'docs/LESSONS.md',
