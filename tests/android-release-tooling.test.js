@@ -128,6 +128,14 @@ const withNodeBinary = (abi, changes) => ({
     node: { ...PINNED_LOCK.node, binaries: { ...PINNED_LOCK.node.binaries, [abi]: { ...PINNED_LOCK.node.binaries[abi], ...changes } } },
 });
 
+// A Bun pin that fixes the release archive and binary of each release ABI.
+const PINNED_BUN = {
+    version: '1.4.5',
+    archives: {
+        'arm64-v8a': { asset: 'bun-linux-aarch64-android.zip', sha256: '5'.repeat(64), size: 48952305, binarySha256: '6'.repeat(64), binarySize: 112897128 },
+    },
+};
+
 const BASE_FILES = {
     'android/runtime.lock': `${JSON.stringify(PINNED_LOCK)}\n`,
     'android/app-version.properties': 'versionCode=1\nversionName=1.0.0\n',
@@ -713,6 +721,28 @@ describe('release decision', () => {
             expect(unpinnedIn({ ...PINNED_LOCK, npm })).toEqual(['npm']);
         }
     });
+
+    test('lets bun stay null, and counts a bun pin as pinned only once it fixes the archive and binary bytes', () => {
+        const unpinnedIn = runtimeLock => decide({ runtimeLock, allowUnpinnedRuntime: true }).unpinnedRuntime;
+        const withBun = bun => ({ ...PINNED_LOCK, bun });
+        expect(unpinnedIn(withBun(null))).toEqual([]);
+        expect(unpinnedIn(PINNED_LOCK)).toEqual([]);
+        expect(unpinnedIn(withBun(PINNED_BUN))).toEqual([]);
+        const withArchive = changes => withBun({ ...PINNED_BUN, archives: { 'arm64-v8a': { ...PINNED_BUN.archives['arm64-v8a'], ...changes } } });
+        for (const changes of [{ sha256: null }, { size: null }, { binarySha256: null }, { binarySize: null }, { sha256: 'A'.repeat(64) },
+            { binarySha256: 'e'.repeat(63) }, { size: 0 }, { binarySize: 1.5 }, { size: '48952305' }]) {
+            expect(unpinnedIn(withArchive(changes))).toEqual(['bun']);
+        }
+        for (const archives of [undefined, null, {}, { 'x86_64': PINNED_BUN.archives['arm64-v8a'] }]) {
+            expect(unpinnedIn(withBun({ ...PINNED_BUN, archives }))).toEqual(['bun']);
+        }
+        // Only the release ABIs count: an unmeasured x86_64 test binary does not.
+        expect(unpinnedIn(withBun({ ...PINNED_BUN, archives: { ...PINNED_BUN.archives, x86_64: { sha256: null } } }))).toEqual([]);
+        expect(unpinnedIn({ ...PINNED_LOCK, node: null, bun: PINNED_BUN })).toEqual(['node', 'npm']);
+        expect(() => decide({ runtimeLock: withArchive({ size: 0 }) })).toThrow(/^android\/runtime\.lock does not pin bun yet/);
+        expect(() => decide({ runtimeLock: withBun({ archives: {} }) })).toThrow('android/runtime.lock pins bun without a "version" string');
+        expect(() => decide({ runtimeLock: withBun('1.4.5') })).toThrow('android/runtime.lock pins bun without a "version" string');
+    });
 });
 
 describe('the signing certificate of the previous releases', () => {
@@ -1112,6 +1142,8 @@ describe('android-update.json validation mirrors UpdateManifest.kt', () => {
 
 const RUNTIME = { node: '24.22.0', bun: null, git: '2.56.0', bash: '5.3.20', npm: '11.10.0' };
 const RUNTIME_VERSIONS = { node: '24.22.0', npm: '11.10.0', git: '2.56.0', bash: '5.3.20' };
+const BUN_RUNTIME = { ...RUNTIME, bun: '1.4.5' };
+const BUN_RUNTIME_VERSIONS = { ...RUNTIME_VERSIONS, bun: '1.4.5' };
 const ASSETS = { 'arm64-v8a': { sha256: 'cd'.repeat(32), size: 1000 } };
 
 // A minimal ZIP writer for APK fixtures. Entries are deflated (method 8) unless they say otherwise;
@@ -1218,6 +1250,12 @@ describe('android-update.json generation', () => {
         expect(formatSigningCert(SIGNER.toUpperCase().match(/../g).join(':').toLowerCase())).toBe(manifest.signingCertSha256);
     });
 
+    test('carries the Bun version of a build that bundles Bun', () => {
+        const { manifest } = buildManifest({ ...FIELDS, runtime: { ...RUNTIME, bun: '1.4.5' } });
+        expect(manifest.runtime).toEqual({ ...RUNTIME, bun: '1.4.5' });
+        expect(Object.keys(manifest.runtime)).toEqual(['node', 'bun', 'git', 'bash', 'npm']);
+    });
+
     test('rejects every input the app or the release rules would reject', () => {
         const cases = [
             [{ prerelease: 'false' }, /prerelease must be true or false/],
@@ -1242,7 +1280,9 @@ describe('android-update.json generation', () => {
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'CD'.repeat(32), size: 1000 } } }, /arm64-v8a APK sha256/],
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'cd'.repeat(32), size: 0 } } }, /arm64-v8a APK size/],
             [{ assets: { ...ASSETS, 'arm64-v8a': { sha256: 'cd'.repeat(32), size: MAX_APK_BYTES + 1 } } }, /arm64-v8a APK size/],
-            [{ runtime: { ...RUNTIME, bun: '1.4.3' } }, /runtime\.bun must be null/],
+            [{ runtime: { node: '24.22.0', git: '2.56.0', bash: '5.3.20', npm: '11.10.0' } }, /runtime\.bun must be null or the version of the bundled Bun/],
+            [{ runtime: { ...RUNTIME, bun: '' } }, /runtime\.bun/],
+            [{ runtime: { ...RUNTIME, bun: 1 } }, /runtime\.bun/],
             [{ runtime: { ...RUNTIME, node: '' } }, /runtime\.node/],
             [{ runtime: { ...RUNTIME, npm: null } }, /runtime\.npm/],
         ];
@@ -1255,6 +1295,8 @@ describe('android-update.json generation', () => {
         expect(runtimeVersionsFromLock(lockFixture(), { nodeVersion: '24.22.0', npmVersion: '11.10.0' })).toEqual(RUNTIME);
         const pinned = lockFixture({ node: { version: '24.22.0', abis: {} }, npm: { version: '11.10.0' } });
         expect(runtimeVersionsFromLock(pinned)).toEqual(RUNTIME);
+        // A Bun pin is the runtime.bun of the manifest, because a release build bundles the Bun that the lock pins.
+        expect(runtimeVersionsFromLock({ ...pinned, bun: { version: '1.4.5' } })).toEqual({ ...RUNTIME, bun: '1.4.5' });
         expect(runtimeVersionsFromLock(pinned, { nodeVersion: '24.22.0' })).toEqual(RUNTIME);
         // The real lock: explicit versions only for the pins it still leaves null, so this keeps passing
         // once the lock pins node and npm, whatever versions it pins.
@@ -1267,13 +1309,15 @@ describe('android-update.json generation', () => {
         expect(versions.bash).toBe(committed.termux.packages.find(pin => pin.name === 'bash').version);
         expect(versions.node).toBe(committed.node === null ? '24.22.0' : committed.node.version);
         expect(versions.npm).toBe(committed.npm === null ? '11.10.0' : committed.npm.version);
+        expect(versions.bun).toBe(committed.bun === null ? null : committed.bun.version);
 
         const failures = [
             [lockFixture(), { npmVersion: '11.10.0' }, /does not pin node yet; pass --node-version/],
             [lockFixture(), { nodeVersion: '24.22.0' }, /does not pin npm yet; pass --npm-version/],
             [pinned, { nodeVersion: '24.23.0' }, /--node-version 24\.23\.0 differs from node 24\.22\.0/],
             [lockFixture({ node: { digest: 'x' } }), { npmVersion: '1' }, /pins node without a "version" string/],
-            [lockFixture({ bun: { version: '1.4.3' } }), { nodeVersion: '1', npmVersion: '1' }, /pins bun/],
+            [lockFixture({ bun: { digest: 'x' } }), { nodeVersion: '1', npmVersion: '1' }, /pins bun without a "version" string/],
+            [lockFixture({ bun: '1.4.5' }), { nodeVersion: '1', npmVersion: '1' }, /pins bun without a "version" string/],
             [lockFixture({ schema: 2 }), {}, /schema 1 lock/],
             [lockFixture({ termux: { packages: [{ name: 'bash', version: '5.3.20' }] } }), { nodeVersion: '1', npmVersion: '1' }, /exactly one Termux git package/],
             [lockFixture({ termux: { packages: [{ name: 'git', version: '1' }, { name: 'bash', version: '1' }, { name: 'bash', version: '2' }] } }),
@@ -1497,6 +1541,8 @@ describe('the runtime that each APK bundles', () => {
         const dir = path.join(workDir, `runtime-${++repoCount}`);
         const files = {
             good: fakeApk(),
+            withBun: fakeApk({ versions: BUN_RUNTIME_VERSIONS }),
+            otherBun: fakeApk({ versions: { ...RUNTIME_VERSIONS, bun: '1.4.6' } }),
             node: fakeApk({ versions: { ...RUNTIME_VERSIONS, node: '24.23.0' } }),
             noNpm: fakeApk({ versions: { node: '24.22.0', git: '2.56.0', bash: '5.3.20' } }),
             x86: fakeApk({ abis: ['arm64-v8a', 'x86_64'] }),
@@ -1512,6 +1558,17 @@ describe('the runtime that each APK bundles', () => {
         const good = { 'arm64-v8a': apk('good') };
         expect(checkApkRuntimeManifests(manifest, good))
             .toBe('assets/runtime-manifest.json of 1 APK matches: node 24.22.0, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a');
+        // A manifest that says bun 1.4.5 needs an APK that bundles it, and a null bun needs an APK that does not.
+        const bunManifest = buildManifest({ ...FIELDS, runtime: BUN_RUNTIME }).manifest;
+        expect(checkApkRuntimeManifests(bunManifest, { 'arm64-v8a': apk('withBun') }))
+            .toBe('assets/runtime-manifest.json of 1 APK matches: node 24.22.0, bun 1.4.5, npm 11.10.0, git 2.56.0, bash 5.3.20, ABIs arm64-v8a');
+        for (const [name, from, message] of [
+            ['good', bunManifest, 'the arm64-v8a APK\'s assets/runtime-manifest.json names no bun version, but android-update.json would say 1.4.5'],
+            ['otherBun', bunManifest, 'names bun 1.4.6, but android-update.json would say 1.4.5'],
+            ['withBun', manifest, 'names bun 1.4.5, but android-update.json would say null'],
+        ]) {
+            expect(() => checkApkRuntimeManifests(from, { 'arm64-v8a': apk(name) })).toThrow(message);
+        }
         expect(readApkRuntimeManifest('arm64-v8a', apk('x86'))).toEqual({ versions: RUNTIME_VERSIONS, abis: ['arm64-v8a', 'x86_64'] });
         const cases = [
             ['node', 'the arm64-v8a APK\'s assets/runtime-manifest.json names node 24.23.0, but android-update.json would say 24.22.0'],
@@ -1536,6 +1593,12 @@ describe('the runtime that each APK bundles', () => {
         } };
         await expect(generateManifest({ ...fields, ...skip, apks: { 'arm64-v8a': apk('x86') }, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
             .rejects.toThrow(/arm64-v8a APK's assets\/runtime-manifest\.json describes the ABIs arm64-v8a, x86_64/);
+        await expect(generateManifest({ ...fields, ...skip, apks: good, runtimeLock: lockFixture({ bun: { version: '1.4.5' } }), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
+            .rejects.toThrow('the arm64-v8a APK\'s assets/runtime-manifest.json names no bun version, but android-update.json would say 1.4.5');
+        await expect(generateManifest({ ...fields, ...skip, apks: { 'arm64-v8a': apk('withBun') }, runtimeLock: lockFixture({ bun: { version: '1.4.5' } }), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
+            .resolves.toMatchObject({ manifest: { runtime: BUN_RUNTIME } });
+        await expect(generateManifest({ ...fields, ...skip, apks: { 'arm64-v8a': apk('withBun') }, runtimeLock: lockFixture(), nodeVersion: '24.22.0', npmVersion: '11.10.0' }))
+            .rejects.toThrow('names bun 1.4.5, but android-update.json would say null');
         const pinned = lockFixture({ node: { version: '24.23.0' }, npm: { version: '11.10.0' } });
         await expect(generateManifest({ ...fields, ...skip, apks: good, runtimeLock: pinned }))
             .rejects.toThrow('the arm64-v8a APK\'s assets/runtime-manifest.json names node 24.22.0, but android-update.json would say 24.23.0');

@@ -18,6 +18,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
@@ -29,8 +30,25 @@ HASH = re.compile(r'[0-9a-f]{64}\Z')
 COMMIT = re.compile(r'[0-9a-f]{40}\Z')
 PACKAGE = re.compile(r'[a-z0-9][a-z0-9+.-]*\Z')
 NODE_VERSION = re.compile(r'(?:v)?([0-9]+\.[0-9]+\.[0-9]+)\Z')
+BUN_VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+\Z')
+BUN_REPOSITORY = 'https://github.com/oven-sh/bun'
+BUN_WEBKIT_REPOSITORY = 'https://github.com/oven-sh/WebKit'
+# The release archive and the binary inside it, for each ABI that a Bun pin has to cover. fetch-bun.py keeps the same
+# names for its own use; test-fetch-bun.py checks that both tables agree.
+BUN_ARCHIVES = {
+    'arm64-v8a': {'asset': 'bun-linux-aarch64-android.zip', 'member': 'bun-linux-aarch64-android/bun'},
+    'x86_64': {'asset': 'bun-linux-x64-android.zip', 'member': 'bun-linux-x64-android/bun'},
+}
+BUN_MAX_BINARY_BYTES = 256 * 1024 * 1024
+# The paths of the WebKit repository that the sources archive holds, as the corresponding source of the JavaScriptCore
+# that Bun links (LGPL-2.1): the library source and the files that build it. LayoutTests, Websites, JSTests and
+# PerformanceTests are most of the repository and no part of the library. GitHub answers every archive request for
+# oven-sh/WebKit with HTTP 422, so this source comes from git and not from a download.
+BUN_WEBKIT_PATHS = ['CMakeLists.txt', 'CMakePresets.json', 'Configurations', 'Source', 'Tools', 'WebKitLibraries', 'icu', 'scripts']
+BUN_WEBKIT_ARCHIVE_LEVEL = 6
 GHCR_REPOSITORY = re.compile(r'ghcr\.io(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*){2,}\Z')
 BEARER_TOKEN = re.compile(r'[A-Za-z0-9._~+/-]+=*\Z')
+COMMAND_STDERR_TAIL = 2000
 MANIFEST_TYPES = 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json'
 NODE_KEYS_COMMIT = '481637f813e912c4aa3622d7964ab426c97b8e8d'
 NODE_KEYRING_URL = f'https://raw.githubusercontent.com/nodejs/release-keys/{NODE_KEYS_COMMIT}/gpg-only-active-keys/pubring.kbx'
@@ -196,6 +214,16 @@ def run(arguments, **kwargs):
     return subprocess.run([str(item) for item in arguments], check=True, **kwargs)
 
 
+def command_failure(error):
+    """What the log needs about a command that failed: a build reads some twenty hosts, and without the command and
+    its own message a failed download cannot be told from a failed tool. No command takes a secret as an argument: the
+    mirror token goes to curl on stdin."""
+    command = error.cmd if isinstance(error.cmd, (list, tuple)) else [error.cmd]
+    stderr = error.stderr.decode('utf-8', 'replace') if isinstance(error.stderr, bytes) else (error.stderr or '')
+    return {'code': 'CalledProcessError', 'command': [str(item) for item in command], 'status': error.returncode,
+            'stderr': stderr[-COMMAND_STDERR_TAIL:]}
+
+
 def require_tools(*names):
     for name in names:
         if not shutil.which(name):
@@ -300,11 +328,12 @@ def mirror_blob(repository, sha256, destination):
 
 
 class Cache:
-    def __init__(self, directory, offline=False, mirror=None, mirror_only=False):
+    def __init__(self, directory, offline=False, mirror=None, mirror_only=False, webkit_repository=None):
         self.directory = input_path(directory)
         self.offline = offline
         self.mirror = mirror
         self.mirror_only = mirror_only
+        self.webkit_repository = webkit_repository
         self.directory.mkdir(parents=True, exist_ok=True)
 
     def get(self, url, sha256):
@@ -328,9 +357,11 @@ class Cache:
         with tempfile.NamedTemporaryFile(dir=self.directory, suffix='.part', delete=False) as stream:
             temporary = Path(stream.name)
         try:
+            # curl retries only a timeout or a 5xx by default. A source host that drops the TLS handshake now and then
+            # (exit 35) failed a whole build, so every error is tried again; the digest below still decides.
             run(['curl', '-q', '--fail', '--location', '--silent', '--show-error',
                  '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2',
-                 '--retry', '3', '--connect-timeout', '30', '--max-time', '600',
+                 '--retry', '3', '--retry-all-errors', '--connect-timeout', '30', '--max-time', '600',
                  '--output', temporary, url], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if digest(temporary) != sha256:
                 fail('sha256-mismatch', url=url, sha256=sha256)
@@ -366,6 +397,23 @@ class Cache:
             write_atomic(path, contents)
         return sha256
 
+    def store_file(self, source):
+        """Like store(), for a file too large to hold in memory."""
+        sha256 = digest(source)
+        path = self.directory / sha256
+        if path.is_symlink() or (path.exists() and digest(path) != sha256):
+            fail('sha256-mismatch', sha256=sha256)
+        if not path.exists():
+            with tempfile.NamedTemporaryFile(dir=self.directory, suffix='.part', delete=False) as stream:
+                temporary = Path(stream.name)
+            try:
+                shutil.copyfile(input_path(source), temporary)
+                temporary.chmod(0o644)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return sha256
+
     def fetch_all(self, pins):
         unique = {}
         for pin in pins:
@@ -375,7 +423,41 @@ class Cache:
             for result in pending:
                 result.result()
 
+    def get_webkit(self, pin):
+        """The pinned WebKit archive, from the cache, the mirror or git, in that order. Bytes from the cache or the
+        mirror are held to the pinned SHA-256. Bytes that git produces are held to the pinned tree identity first,
+        because that is what decides whether the content is right, and then to the SHA-256, which only says that
+        this is the file that the mirror serves under the pin. A producer whose compression differs from the one
+        that wrote the pin passes the first check and fails the second."""
+        destination = self.directory / pin['sha256']
+        if destination.is_symlink():
+            fail('unsafe-cache-object', sha256=pin['sha256'])
+        if destination.exists():
+            if not destination.is_file() or digest(destination) != pin['sha256']:
+                fail('sha256-mismatch', url=pin['repository'], sha256=pin['sha256'])
+            return destination
+        if self.offline:
+            fail('offline-cache-miss', url=pin['repository'], sha256=pin['sha256'])
+        if self.mirror is not None and self.from_mirror(pin['sha256'], destination):
+            return destination
+        if self.mirror_only:
+            fail('mirror-miss', url=pin['repository'], sha256=pin['sha256'])
+        temporary, tree = webkit_archive_from_origin(self, pin['repository'], pin['commit'], pin['paths'])
+        try:
+            if tree != pin['tree']:
+                fail('webkit-tree-mismatch', commit=pin['commit'], expected=pin['tree']['sha256'], actual=tree['sha256'])
+            actual = digest(temporary)
+            if actual != pin['sha256'] or temporary.stat().st_size != pin['size']:
+                fail('webkit-archive-bytes', sha256=pin['sha256'], actual=actual)
+            temporary.chmod(0o644)
+            temporary.replace(destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return destination
+
     def get_pin(self, pin):
+        if 'tree' in pin:
+            return self.get_webkit(pin)
         destination = self.directory / pin['sha256']
         recovery = pin.get('recovery')
         if recovery is None or destination.exists() or destination.is_symlink() or self.offline:
@@ -438,10 +520,58 @@ def validate_runtime(runtime):
         if key in ('node', 'npm') and runtime[key] is not None and not isinstance(runtime[key].get('version'), str):
             fail('runtime-section-version', section=key)
     if runtime['bun'] is not None:
-        fail('unsupported-runtime', section='bun')
+        validate_bun_pin(runtime['bun'])
     if 'mirror' in runtime and not valid_mirror(runtime['mirror']):
         fail('runtime-mirror')
     return packages
+
+
+def is_count(value):
+    return type(value) is int and value > 0
+
+
+def is_hash(value):
+    return isinstance(value, str) and HASH.fullmatch(value) is not None
+
+
+def is_commit(value):
+    return isinstance(value, str) and COMMIT.fullmatch(value) is not None
+
+
+def validate_bun_pin(bun):
+    """Checks the `bun` object of runtime.lock. Every field has one exact form, so that nothing but a reviewed edit of
+    the lock can change what the build downloads and stages."""
+    if not isinstance(bun, dict) or set(bun) != {'version', 'source', 'archives'}:
+        fail('bun-pin-fields')
+    version = bun['version']
+    if not isinstance(version, str) or not BUN_VERSION.fullmatch(version):
+        fail('bun-version')
+    source = bun['source']
+    if (not isinstance(source, dict) or set(source) != {'repository', 'tag', 'commit', 'webkit'}
+            or source['repository'] != BUN_REPOSITORY or source['tag'] != f'bun-v{version}'
+            or not is_commit(source['commit'])):
+        fail('bun-source-pin')
+    webkit = source['webkit']
+    if (not isinstance(webkit, dict) or set(webkit) != {'repository', 'commit'}
+            or webkit['repository'] != BUN_WEBKIT_REPOSITORY or not is_commit(webkit['commit'])):
+        fail('bun-webkit-pin')
+    archives = bun['archives']
+    if not isinstance(archives, dict) or set(archives) != set(BUN_ARCHIVES):
+        fail('bun-archive-abis')
+    for abi, archive in archives.items():
+        if not isinstance(archive, dict) or set(archive) != {'asset', 'member', 'sha256', 'size', 'binarySha256', 'binarySize'}:
+            fail('bun-archive-pin', abi=abi, field='fields')
+        for field in ('asset', 'member'):
+            if archive[field] != BUN_ARCHIVES[abi][field]:
+                fail('bun-archive-pin', abi=abi, field=field)
+        for field in ('sha256', 'binarySha256'):
+            if not is_hash(archive[field]):
+                fail('bun-archive-pin', abi=abi, field=field)
+        for field in ('size', 'binarySize'):
+            if not is_count(archive[field]):
+                fail('bun-archive-pin', abi=abi, field=field)
+        if archive['binarySize'] > BUN_MAX_BINARY_BYTES:
+            fail('bun-archive-pin', abi=abi, field='binarySize')
 
 
 def validate_pin(pin):
@@ -740,7 +870,7 @@ def validate_sources(lock, runtime, runtime_sha256):
             expected_evidence_url = f'{REPOSITORY}/blob/{item["commit"]}/{quote(path, safe="/+._~-")}#L{min(evidence["lines"])}'
             if evidence.get('url') != expected_evidence_url:
                 fail('source-evidence-url', path=path)
-    for key in ('node', 'npm'):
+    for key in ('node', 'npm', 'bun'):
         if key not in lock:
             fail('missing-runtime-section', section=key)
         section = lock.get(key)
@@ -774,6 +904,64 @@ def validate_sources(lock, runtime, runtime_sha256):
             fail('unsorted-node-patches')
     if lock.get('npm') is not None and (lock.get('node') is None or lock['npm'].get('source') != 'node'):
         fail('npm-source-mismatch')
+    if lock['bun'] is not None:
+        validate_bun_sources(lock['bun'], runtime['bun'])
+
+
+def official_pin(pin, filename, url, code, **details):
+    validate_pin(pin)
+    if set(pin) != {'url', 'sha256', 'filename'} or pin['filename'] != filename or pin['url'] != url:
+        fail(code, **details)
+
+
+def validate_bun_sources(section, pin):
+    """The `bun` section of sources.lock must name the downloads that runtime.lock's Bun pin implies, and nothing
+    else, so that one reviewed pin decides every file that is fetched, mirrored and archived."""
+    if set(section) != {'version', 'archives', 'shasums', 'signature', 'source', 'webkit'}:
+        fail('bun-section-fields')
+    source = pin['source']
+    base = f'{BUN_REPOSITORY}/releases/download/{source["tag"]}/'
+    if not isinstance(section['archives'], dict) or set(section['archives']) != set(BUN_ARCHIVES):
+        fail('bun-archive-abis')
+    for abi, archive in section['archives'].items():
+        asset = pin['archives'][abi]['asset']
+        official_pin(archive, asset, base + asset, 'bun-official-origin', field=abi)
+        if archive['sha256'] != pin['archives'][abi]['sha256']:
+            fail('bun-archive-pin', abi=abi, field='sha256')
+    official_pin(section['shasums'], 'SHASUMS256.txt', base + 'SHASUMS256.txt', 'bun-official-origin', field='shasums')
+    official_pin(section['signature'], 'SHASUMS256.txt.asc', base + 'SHASUMS256.txt.asc', 'bun-official-origin', field='signature')
+    official_pin(section['source'], f'bun-{source["commit"]}.tar.gz', f'{BUN_REPOSITORY}/archive/{source["commit"]}.tar.gz',
+                 'bun-official-origin', field='source')
+    validate_webkit_source(section['webkit'], source['webkit'])
+
+
+def validate_webkit_source(webkit, expected):
+    """The `bun.webkit` pin of sources.lock: the commit, the path set and the tree identity of the corresponding
+    source, and the SHA-256 and size of the one archive that holds it. `expected` is the WebKit pin of runtime.lock."""
+    if webkit is None:
+        fail('bun-webkit-source-missing')
+
+    def invalid(field):
+        fail('bun-webkit-source-pin', field=field)
+
+    if not isinstance(webkit, dict) or set(webkit) != {'repository', 'commit', 'paths', 'tree', 'filename', 'sha256', 'size'}:
+        invalid('fields')
+    if webkit['repository'] != expected['repository']:
+        invalid('repository')
+    if webkit['commit'] != expected['commit']:
+        invalid('commit')
+    if webkit['paths'] != BUN_WEBKIT_PATHS:
+        invalid('paths')
+    if webkit['filename'] != webkit_filename(webkit['commit']):
+        invalid('filename')
+    if not is_hash(webkit['sha256']):
+        invalid('sha256')
+    if not is_count(webkit['size']):
+        invalid('size')
+    tree = webkit['tree']
+    if (not isinstance(tree, dict) or set(tree) != {'sha256', 'fileCount', 'totalBytes'} or not is_hash(tree['sha256'])
+            or not is_count(tree['fileCount']) or type(tree['totalBytes']) is not int or tree['totalBytes'] < 0):
+        invalid('tree')
 
 
 def raw_url(commit, path):
@@ -1093,7 +1281,62 @@ def download_pins(lock):
         pins += package['files'] + package['sources']
     if lock.get('node') is not None:
         pins += [lock['node'][key] for key in ('source', 'shasums', 'signature', 'keyring')]
+    if lock.get('bun') is not None:
+        bun = lock['bun']
+        pins += [bun['archives'][abi] for abi in sorted(bun['archives'])]
+        pins += [bun[key] for key in ('shasums', 'signature', 'source', 'webkit')]
     return pins
+
+
+def bun_shasums(path):
+    shasums = {}
+    for line in path.read_text(encoding='ascii').splitlines():
+        match = re.fullmatch(r'([0-9a-f]{64})  ([^\s]+)', line)
+        if not match or match[2] in shasums:
+            fail('bun-shasums-format')
+        shasums[match[2]] = match[1]
+    return shasums
+
+
+def verify_bun_checksums(cache, bun):
+    """Each pinned release archive must be the one that Bun's own SHASUMS256.txt lists for its asset."""
+    shasums = bun_shasums(cache.get(bun['shasums']['url'], bun['shasums']['sha256']))
+    for abi, archive in sorted(bun['archives'].items()):
+        if shasums.get(archive['filename']) != archive['sha256']:
+            fail('bun-archive-shasums', abi=abi, asset=archive['filename'])
+
+
+def check_source_tarball(path, commit, prefix):
+    """Checks a GitHub source tarball by its header: GitHub writes the commit it archived into the global pax header,
+    and every member lies under prefix. The members are not checked one by one the way inspect_tar does, because the
+    upstream tree is stored as one opaque pinned file and holds test fixtures with dangling symlinks."""
+    with tarfile.open(path, mode='r:gz') as archive:
+        if archive.pax_headers.get('comment') != commit:
+            fail('source-tarball-commit', commit=commit)
+        for member in archive:
+            parts = PurePosixPath(member.name).parts
+            if not parts or parts[0] != prefix or '..' in parts or member.name.startswith('/'):
+                fail('source-tarball-layout', path=member.name)
+
+
+def zip_member_record(path, member):
+    """SHA-256 and size of one file inside a zip archive, read without extracting it."""
+    with zipfile.ZipFile(path) as archive:
+        matches = [info for info in archive.infolist() if info.filename == member]
+        if len(matches) != 1:
+            fail('bun-archive-layout', member=member)
+        info = matches[0]
+        if info.is_dir() or (info.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
+            fail('bun-archive-member', member=member)
+        checksum = hashlib.sha256()
+        size = 0
+        with archive.open(info) as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                size += len(block)
+                if size > BUN_MAX_BINARY_BYTES:
+                    fail('bun-archive-member', member=member)
+                checksum.update(block)
+    return checksum.hexdigest(), size
 
 
 def build(lock, runtime, runtime_path, sources_path, cache, destination, require_node=False):
@@ -1195,6 +1438,25 @@ def build(lock, runtime, runtime_path, sources_path, cache, destination, require
                 if version != lock['npm']['version']:
                     fail('npm-version-mismatch', expected=lock['npm']['version'], actual=version)
                 manifest['npm'] = {'status': 'bundled', 'version': version, 'source': 'node'}
+        if lock['bun'] is not None:
+            bun, pin = lock['bun'], runtime['bun']['source']
+            verify_bun_checksums(cache, bun)
+            # The release archives are pins for the mirror and for fetch-bun.py, not corresponding source, so they
+            # stay out of this archive. The checksum list and its signature record what the binaries were released as.
+            for key in ('shasums', 'signature'):
+                members.add('bun/' + bun[key]['filename'], path=cache.get(bun[key]['url'], bun[key]['sha256']),
+                            url=bun[key]['url'])
+            path = cache.get(bun['source']['url'], bun['source']['sha256'])
+            check_source_tarball(path, pin['commit'], 'bun-' + pin['commit'])
+            members.add('bun/' + bun['source']['filename'], path=path, url=bun['source']['url'], commit=pin['commit'])
+            webkit = bun['webkit']
+            path = cache.get_pin(webkit)
+            check_webkit_archive(path, webkit)
+            members.add('bun/' + webkit['filename'], path=path, url=webkit['repository'], commit=webkit['commit'])
+            manifest['bun'] = {'status': 'bundled', 'version': bun['version'], 'tag': pin['tag'], 'commit': pin['commit'],
+                               'webkit': {'commit': webkit['commit'], 'source': 'included',
+                                          'member': 'bun/' + webkit['filename'], 'paths': webkit['paths'],
+                                          'tree': webkit['tree']}}
         return members.write(destination, manifest, work)
 
 
@@ -1207,10 +1469,13 @@ def git_environment():
     return environment
 
 
+def git_arguments(repository, *arguments):
+    return ['git', '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+            '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false', '-C', repository, *arguments]
+
+
 def git(repository, *arguments, **kwargs):
-    return run(['git', '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-                '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false', '-C', repository,
-                *arguments], env=git_environment(), **kwargs)
+    return run(git_arguments(repository, *arguments), env=git_environment(), **kwargs)
 
 
 def history_repository(directory, offline=False, existing=None):
@@ -1512,6 +1777,201 @@ def pin_tree(repository, commit, paths, cache, available=None, include_size=Fals
     return result
 
 
+def webkit_filename(commit):
+    return f'WebKit-{commit}-subset.tar.gz'
+
+
+class GitBlob:
+    """One answer of `git cat-file --batch` as a file object that hashes what it hands out. finish() checks that the
+    content was read to its end and that git's own object id matches, so that a damaged repository fails here."""
+
+    def __init__(self, stream, size, oid):
+        self.stream, self.size, self.oid, self.remaining = stream, size, oid, size
+        self.git_digest = hashlib.sha1(f'blob {size}\0'.encode('ascii'))
+        self.sha256 = hashlib.sha256()
+
+    def read(self, size=-1):
+        size = self.remaining if size < 0 else min(size, self.remaining)
+        data = self.stream.read(size)
+        if len(data) != size:
+            fail('git-blob-integrity', object=self.oid)
+        self.remaining -= size
+        self.git_digest.update(data)
+        self.sha256.update(data)
+        return data
+
+    def finish(self):
+        # git ends each answer with a newline that is not part of the object.
+        if self.remaining or self.stream.read(1) != b'\n' or self.git_digest.hexdigest() != self.oid:
+            fail('git-blob-integrity', object=self.oid)
+
+
+def webkit_tree_entries(repository, commit, paths):
+    found = set(git(repository, 'ls-tree', '-z', '--name-only', commit, '--', *[safe_path(path) for path in paths],
+                    stdout=subprocess.PIPE).stdout.decode('utf-8').split('\0'))
+    for path in paths:
+        if path not in found:
+            fail('webkit-path-missing', path=path, commit=commit)
+    return tree_entries(repository, commit, paths)
+
+
+def write_webkit_archive(repository, commit, paths, destination):
+    """Writes the files of `paths` at `commit` to destination as a gzip-compressed tar under `WebKit-<commit>/`, and
+    returns the tree identity of what it wrote: the summary of the canonical listing of those files.
+
+    Git's own tar writer is not used. It stamps every member with the commit time and applies the .gitattributes of
+    the tree: export-ignore drops files, and eol rules rewrite line endings according to the local configuration.
+    None of that belongs to the content. This writer reads the objects that the commit names, so every file of the
+    path set is in the archive byte for byte, and it fixes every header field and the gzip header. The bytes are then
+    a function of the tree. They still depend on Python's tarfile and on the deflate output of its zlib."""
+    entries = webkit_tree_entries(repository, commit, paths)
+    prefix = f'WebKit-{commit}/'
+    files = []
+    process = subprocess.Popen(git_arguments(repository, 'cat-file', '--batch'), env=git_environment(),
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        with input_path(destination).open('wb') as raw, \
+                gzip.GzipFile(filename='', mode='wb', fileobj=raw, compresslevel=BUN_WEBKIT_ARCHIVE_LEVEL, mtime=0) as packed, \
+                tarfile.open(fileobj=packed, mode='w', format=tarfile.PAX_FORMAT, encoding='utf-8') as archive:
+            for path, mode, oid in entries:
+                # One request at a time: a blob is read to its end before the next request, so neither side of the
+                # pipe can fill up while the other waits.
+                process.stdin.write(oid.encode('ascii') + b'\n')
+                process.stdin.flush()
+                header = process.stdout.readline().split()
+                if len(header) != 3 or header[0] != oid.encode('ascii') or header[1] != b'blob':
+                    fail('git-blob-missing', object=oid)
+                blob = GitBlob(process.stdout, int(header[2]), oid)
+                info = tarfile.TarInfo(prefix + path)
+                info.uid = info.gid = info.mtime = 0
+                info.uname = info.gname = ''
+                if mode == '120000':
+                    if blob.size > 4096:
+                        fail('unsafe-link', path=path)
+                    target = blob.read().decode('utf-8')
+                    safe_link(path, target)
+                    info.type, info.linkname, info.mode = tarfile.SYMTYPE, target, 0o777
+                    archive.addfile(info)
+                else:
+                    info.mode, info.size = (0o755 if mode == '100755' else 0o644), blob.size
+                    archive.addfile(info, blob)
+                blob.finish()
+                files.append({'path': path, 'mode': info.mode, 'gitBlob': oid, 'sha256': blob.sha256.hexdigest(),
+                              'size': blob.size})
+        process.stdin.close()
+        if process.wait() != 0:
+            fail('git-blob-missing', commit=commit)
+    except BaseException:
+        process.kill()
+        Path(destination).unlink(missing_ok=True)
+        raise
+    finally:
+        process.stdin.close()
+        process.stdout.close()
+        process.wait()
+    return snapshot_summary(files)
+
+
+def read_webkit_archive(path, commit):
+    """The tree identity of an archive that write_webkit_archive wrote, read from its bytes without git. Anything the
+    writer never produces fails: a member outside the prefix, a type other than file and symlink, an owner, a time or
+    a mode that the writer does not set, a duplicate path."""
+    prefix = f'WebKit-{commit}/'
+    files = []
+    with tarfile.open(input_path(path), mode='r:gz') as archive:
+        for member in archive:
+            # The archive keeps every member it has read; a clone of WebKit has tens of thousands.
+            archive.members.clear()
+            if not member.name.startswith(prefix):
+                fail('webkit-archive-layout', path=member.name)
+            name = safe_path(member.name[len(prefix):])
+            if member.uid or member.gid or member.mtime or member.uname or member.gname:
+                fail('webkit-archive-metadata', path=name)
+            git_digest, checksum = None, hashlib.sha256()
+            if member.issym():
+                if member.mode != 0o777:
+                    fail('webkit-archive-metadata', path=name)
+                safe_link(name, member.linkname)
+                contents = member.linkname.encode('utf-8')
+                git_digest = hashlib.sha1(f'blob {len(contents)}\0'.encode('ascii') + contents)
+                checksum.update(contents)
+                size = len(contents)
+            elif member.isfile():
+                if member.mode not in (0o644, 0o755):
+                    fail('webkit-archive-metadata', path=name)
+                git_digest = hashlib.sha1(f'blob {member.size}\0'.encode('ascii'))
+                size = member.size
+                with archive.extractfile(member) as stream:
+                    for block in iter(lambda: stream.read(1 << 20), b''):
+                        git_digest.update(block)
+                        checksum.update(block)
+            else:
+                fail('webkit-archive-member', path=name)
+            files.append({'path': name, 'mode': member.mode, 'gitBlob': git_digest.hexdigest(),
+                          'sha256': checksum.hexdigest(), 'size': size})
+    return snapshot_summary(files)
+
+
+def check_webkit_archive(path, pin):
+    if Path(path).stat().st_size != pin['size']:
+        fail('webkit-archive-size', sha256=pin['sha256'])
+    tree = read_webkit_archive(path, pin['commit'])
+    if tree != pin['tree']:
+        fail('webkit-tree-mismatch', commit=pin['commit'], expected=pin['tree']['sha256'], actual=tree['sha256'])
+
+
+def webkit_has_commit(repository, commit):
+    try:
+        git(repository, 'cat-file', '-e', commit + '^{commit}', stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
+def webkit_fetch(repository, url, commit):
+    # The commit goes under a ref so that git's garbage collection keeps it.
+    try:
+        git(repository, 'fetch', '--depth', '1', '--no-tags', '--no-write-fetch-head', https_url(url) + '.git',
+            f'{commit}:refs/webkit/{commit}', stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as error:
+        fail('webkit-fetch-failed', commit=commit, exit=error.returncode)
+
+
+def webkit_source_repository(cache, url, commit):
+    """The git repository that holds `commit`: the one that cache.webkit_repository names, which is read and never
+    fetched into, or a bare repository beside the cache objects, where a fetch of the commit alone puts it."""
+    require_tools('git')
+    existing = cache.webkit_repository
+    repository = Path(existing) if existing else cache.directory.parent / 'webkit-source'
+    if repository.is_symlink():
+        fail('unsafe-webkit-repository')
+    if existing and not repository.is_dir():
+        fail('webkit-repository-missing')
+    if not existing and not repository.exists():
+        run(['git', 'init', '--bare', '--quiet', repository], env=git_environment(),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if not webkit_has_commit(repository, commit):
+        if existing:
+            fail('webkit-commit-missing', commit=commit)
+        webkit_fetch(repository, url, commit)
+        if not webkit_has_commit(repository, commit):
+            fail('webkit-commit-missing', commit=commit)
+    return repository
+
+
+def webkit_archive_from_origin(cache, url, commit, paths):
+    """Writes the archive into a temporary file of the cache directory. Returns that file and its tree identity.
+    The caller moves the file into place or removes it."""
+    repository = webkit_source_repository(cache, url, commit)
+    with tempfile.NamedTemporaryFile(dir=cache.directory, suffix='.part', delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        return temporary, write_webkit_archive(repository, commit, paths, temporary)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def find_recipe(repository, tip, name):
     direct = f'packages/{name}/build.sh'
     output = git(repository, 'ls-tree', '-r', '--name-only', tip, '--', 'packages', stdout=subprocess.PIPE, text=True).stdout.splitlines()
@@ -1596,7 +2056,7 @@ def refresh_download(url, directory, filename):
     require_tools('curl')
     path = Path(directory) / filename
     run(['curl', '-q', '--fail', '--location', '--silent', '--show-error',
-         '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2', '--retry', '3',
+         '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2', '--retry', '3', '--retry-all-errors',
          '--connect-timeout', '30', '--max-time', '600', '--output', path, url],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return path
@@ -1648,6 +2108,91 @@ def refresh_node(runtime, cache):
     return node, npm
 
 
+def bun_tag_commit(repository, tag):
+    """The commit that a tag of the repository names, from the remote, without a clone."""
+    reference = 'refs/tags/' + tag
+    output = run(['git', '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+                  '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
+                  'ls-remote', repository + '.git', reference, reference + '^{}'],
+                 env=git_environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout
+    rows = {}
+    for line in output.splitlines():
+        commit, _, name = line.partition('\t')
+        rows[name] = commit
+    # An annotated tag lists the tag object first and the commit it points to under the peeled name.
+    commit = rows.get(reference + '^{}', rows.get(reference))
+    if not is_commit(commit):
+        fail('bun-tag-missing', tag=tag)
+    return commit
+
+
+def refresh_unpinned_source(cache, work, url, filename, commit, prefix, previous):
+    """Downloads a GitHub source tarball, which has no published checksum, and returns its pin. The commit in the
+    tarball's header is the only authentication of the bytes, so a refresh that finds other bytes behind a URL that
+    the previous lock already pinned fails and leaves the decision to a reviewer."""
+    path = refresh_download(url, work, filename)
+    check_source_tarball(path, commit, prefix)
+    sha256 = cache.store_file(path)
+    if isinstance(previous, dict) and previous.get('url') == url and previous.get('sha256') != sha256:
+        fail('bun-source-changed', url=url, pinned=previous.get('sha256'), found=sha256)
+    return {'url': url, 'sha256': sha256, 'filename': filename}
+
+
+def refresh_bun(runtime, cache, previous=None):
+    if runtime['bun'] is None:
+        return None
+    pin = runtime['bun']
+    source = pin['source']
+    base = f'{BUN_REPOSITORY}/releases/download/{source["tag"]}/'
+    commit = bun_tag_commit(BUN_REPOSITORY, source['tag'])
+    if commit != source['commit']:
+        fail('bun-tag-commit', tag=source['tag'], expected=source['commit'], actual=commit)
+    previous = previous if isinstance(previous, dict) else {}
+    bun = {'version': pin['version'], 'archives': {
+        abi: {'url': base + archive['asset'], 'sha256': archive['sha256'], 'filename': archive['asset']}
+        for abi, archive in sorted(pin['archives'].items())}}
+    with tempfile.TemporaryDirectory(prefix='bun-refresh-', dir=cache.directory.parent) as temporary:
+        work = Path(temporary)
+        for key, filename in (('shasums', 'SHASUMS256.txt'), ('signature', 'SHASUMS256.txt.asc')):
+            path = refresh_download(base + filename, work, filename)
+            bun[key] = {'url': base + filename, 'sha256': cache.store(path.read_bytes()), 'filename': filename}
+        # The pinned digests must agree with Bun's own list before the larger archives are fetched.
+        verify_bun_checksums(cache, bun)
+        for abi, archive in sorted(pin['archives'].items()):
+            path = cache.get(bun['archives'][abi]['url'], archive['sha256'])
+            if path.stat().st_size != archive['size']:
+                fail('bun-archive-pin', abi=abi, field='size')
+            if zip_member_record(path, archive['member']) != (archive['binarySha256'], archive['binarySize']):
+                fail('bun-archive-pin', abi=abi, field='binary')
+        bun['source'] = refresh_unpinned_source(
+            cache, work, f'{BUN_REPOSITORY}/archive/{commit}.tar.gz', f'bun-{commit}.tar.gz', commit,
+            'bun-' + commit, previous.get('source'))
+        bun['webkit'] = refresh_webkit(pin['source']['webkit'], cache, previous.get('webkit'))
+    return bun
+
+
+def refresh_webkit(expected, cache, previous):
+    """The `bun.webkit` pin for the WebKit commit of runtime.lock. A previous pin that names the same commit and path
+    set is kept, after its archive is read through the cache and the mirror and its content is checked against the
+    tree that it records, so a refresh that changes nothing in WebKit does not fetch it. Otherwise the commit is
+    fetched with git and archived, which makes the pin."""
+    try:
+        validate_webkit_source(previous, expected)
+    except SourceError:
+        pass
+    else:
+        check_webkit_archive(cache.get_pin(previous), previous)
+        return previous
+    temporary, tree = webkit_archive_from_origin(cache, expected['repository'], expected['commit'], BUN_WEBKIT_PATHS)
+    try:
+        size = temporary.stat().st_size
+        sha256 = cache.store_file(temporary)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {'repository': expected['repository'], 'commit': expected['commit'], 'paths': list(BUN_WEBKIT_PATHS),
+            'tree': tree, 'filename': webkit_filename(expected['commit']), 'sha256': sha256, 'size': size}
+
+
 def annotate_sources(pins, text, commit, path, imports):
     documents = {path: text, **imports}
     result = []
@@ -1664,7 +2209,7 @@ def annotate_sources(pins, text, commit, path, imports):
     return result
 
 
-def refresh(runtime, runtime_path, cache, repository=None, history_tip=None):
+def refresh(runtime, runtime_path, cache, repository=None, history_tip=None, previous=None):
     packages = validate_runtime(runtime)
     repository, tip = history_repository(cache.directory.parent, cache.offline, repository)
     if history_tip is not None:
@@ -1676,7 +2221,7 @@ def refresh(runtime, runtime_path, cache, repository=None, history_tip=None):
                         stdout=subprocess.PIPE).stdout.decode('ascii').splitlines())
     lock = {'schema': 1, 'runtimeLockSha256': digest(runtime_path),
             'termux': {'repository': REPOSITORY, 'historyTip': tip, 'packages': [], 'buildSystems': []},
-            'node': None, 'npm': None}
+            'node': None, 'npm': None, 'bun': None}
     for name, version in sorted(packages.items()):
         recipe = find_recipe(repository, tip, name)
         commit, evidence, text = resolve_range(repository, tip, recipe, version)
@@ -1741,13 +2286,14 @@ def refresh(runtime, runtime_path, cache, repository=None, history_tip=None):
         write_atomic(snapshot_index_path(system, cache), snapshot_listing(files))
         lock['termux']['buildSystems'].append(system)
     lock['node'], lock['npm'] = refresh_node(runtime, cache)
+    lock['bun'] = refresh_bun(runtime, cache, previous.get('bun') if isinstance(previous, dict) else None)
     validate_sources(lock, runtime, digest(runtime_path))
     return lock
 
 
-USAGE = 'Usage: sources.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--cache DIR] [--output FILE] [--offline] [--require-node] [--refresh-lock] [--dry-run] [--history-repo DIR] [--history-tip COMMIT] [--verify FILE] [--mirror-only]\n'
+USAGE = 'Usage: sources.py [-h] [--runtime-lock FILE] [--sources-lock FILE] [--cache DIR] [--output FILE] [--offline] [--require-node] [--refresh-lock] [--dry-run] [--history-repo DIR] [--history-tip COMMIT] [--webkit-repo DIR] [--verify FILE] [--mirror-only]\n'
 HELP = USAGE + '''
-Build, refresh or verify the sources archive for the Termux packages and Node in the APK.
+Build, refresh or verify the sources archive for the Termux packages, Node and Bun in the APK.
 
 Options:
   -h, --help            Show this help message and exit.
@@ -1757,10 +2303,11 @@ Options:
   --output FILE         Write the sources archive to this file instead of android/runtime/out/SillyBunny-android-sources.tar.zst.
   --offline             Never download; use only files already in the cache. Not supported with --refresh-lock.
   --require-node        Fail unless sources.lock pins both Node and npm.
-  --refresh-lock        Rewrite sources.lock from runtime.lock, the Termux package history and the Node release, instead of building the archive.
+  --refresh-lock        Rewrite sources.lock from runtime.lock, the Termux package history and the Node and Bun releases, instead of building the archive.
   --dry-run             Compute the refreshed lock without writing sources.lock. Needs --refresh-lock.
   --history-repo DIR    Read the Termux history from this existing blobless clone of termux-packages instead of cloning one into the cache. Needs --refresh-lock.
   --history-tip COMMIT  Resolve the packages at this commit of the Termux history instead of the latest master commit. Needs --refresh-lock.
+  --webkit-repo DIR     Read the pinned WebKit commit from this existing git repository instead of fetching it into the cache. Not allowed with --mirror-only.
   --verify FILE         Verify this built sources archive and print its member count and SHA-256, instead of building one.
   --mirror-only         Read pinned inputs only from the GHCR mirror that runtime.lock names, never from their origins. Not allowed with --refresh-lock.
 '''
@@ -1778,7 +2325,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def main():
-    parser = Parser(add_help=False, description='Build, refresh or verify the sources archive for the Termux packages and Node in the APK.')
+    parser = Parser(add_help=False, description='Build, refresh or verify the sources archive for the Termux packages, Node and Bun in the APK.')
     parser.add_argument('-h', '--help', action='help', help='Show this help message and exit.')
     parser.add_argument('--runtime-lock', type=Path, default=ROOT.parent / 'runtime.lock', help='Use this path for runtime.lock instead of android/runtime.lock.')
     parser.add_argument('--sources-lock', type=Path, default=ROOT / 'sources.lock', help='Use this path for sources.lock instead of android/runtime/sources.lock.')
@@ -1786,10 +2333,11 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'out' / 'SillyBunny-android-sources.tar.zst', help='Write the sources archive to this file instead of android/runtime/out/SillyBunny-android-sources.tar.zst.')
     parser.add_argument('--offline', action='store_true', help='Never download; use only files already in the cache. Not supported with --refresh-lock.')
     parser.add_argument('--require-node', action='store_true', help='Fail unless sources.lock pins both Node and npm.')
-    parser.add_argument('--refresh-lock', action='store_true', help='Rewrite sources.lock from runtime.lock, the Termux package history and the Node release, instead of building the archive.')
+    parser.add_argument('--refresh-lock', action='store_true', help='Rewrite sources.lock from runtime.lock, the Termux package history and the Node and Bun releases, instead of building the archive.')
     parser.add_argument('--dry-run', action='store_true', help='Compute the refreshed lock without writing sources.lock. Needs --refresh-lock.')
     parser.add_argument('--history-repo', type=Path, help='Read the Termux history from this existing blobless clone of termux-packages instead of cloning one into the cache. Needs --refresh-lock.')
     parser.add_argument('--history-tip', help='Resolve the packages at this commit of the Termux history instead of the latest master commit. Needs --refresh-lock.')
+    parser.add_argument('--webkit-repo', type=Path, help='Read the pinned WebKit commit from this existing git repository instead of fetching it into the cache. Not allowed with --mirror-only.')
     parser.add_argument('--verify', type=Path, help='Verify this built sources archive and print its member count and SHA-256, instead of building one.')
     parser.add_argument('--mirror-only', action='store_true', help='Read pinned inputs only from the GHCR mirror that runtime.lock names, never from their origins. Not allowed with --refresh-lock.')
     args = parser.parse_args()
@@ -1801,7 +2349,9 @@ def main():
         parser.error('--dry-run, --history-repo and --history-tip need --refresh-lock')
     if args.mirror_only and args.refresh_lock:
         parser.error('--mirror-only cannot be used with --refresh-lock')
-    cache = Cache(args.cache / 'objects', args.offline)
+    if args.mirror_only and args.webkit_repo:
+        parser.error('--mirror-only cannot be used with --webkit-repo')
+    cache = Cache(args.cache / 'objects', args.offline, webkit_repository=args.webkit_repo)
     with (args.cache / '.sources.lock').open('a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
         runtime = load_json(args.runtime_lock)
@@ -1813,7 +2363,8 @@ def main():
         if args.refresh_lock:
             if args.offline:
                 fail('offline-refresh-unsupported')
-            lock = refresh(runtime, args.runtime_lock, cache, args.history_repo, args.history_tip)
+            previous = load_json(args.sources_lock) if args.sources_lock.exists() else None
+            lock = refresh(runtime, args.runtime_lock, cache, args.history_repo, args.history_tip, previous)
             if args.require_node and (lock['node'] is None or lock['npm'] is None):
                 fail('node-and-npm-required')
             if not args.dry_run:
@@ -1833,6 +2384,8 @@ if __name__ == '__main__':
         print('sources.py failed:', file=sys.stderr)
         if isinstance(error, SourceError):
             print(json.dumps({'code': error.code, **error.details}, sort_keys=True), file=sys.stderr)
+        elif isinstance(error, subprocess.CalledProcessError):
+            print(json.dumps(command_failure(error), sort_keys=True), file=sys.stderr)
         else:
             print(json.dumps({'code': type(error).__name__}, sort_keys=True), file=sys.stderr)
         sys.exit(1)

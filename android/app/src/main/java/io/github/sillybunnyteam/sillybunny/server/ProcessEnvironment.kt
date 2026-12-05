@@ -63,7 +63,7 @@ internal class ProcessEnvironment(
                 inherited[key]?.takeIf { it.isNotEmpty() }?.let { environment[key] = it }
             }
             val certificates = paths.caBundle.absolutePath
-            val bunActive = useBun && paths.hasBun
+            val bunActive = useBun && paths.canRunBun
             environment["PATH"] = "${paths.binDir.absolutePath}:/system/bin"
             environment["HOME"] = paths.homeDir.absolutePath
             environment["TMPDIR"] = paths.tmpDir.absolutePath

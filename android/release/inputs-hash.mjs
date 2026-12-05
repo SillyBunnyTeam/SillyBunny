@@ -16,9 +16,10 @@
 //   fetch-termux.sh, notices.py) that changes the APK bytes, is outside inputsHash unless it is read from files
 //   under android/. So the release job must vary none of them: -PincludeX86_64, for example, adds an x86_64
 //   section to the runtime-manifest.json that every split APK carries (update-manifest.mjs refuses such
-//   APKs), and notices.py --android-libraries changes the bundled notices. The generated Node and npm payloads
-//   are covered only through their android/runtime.lock pins, and release-decision.mjs refuses to re-attach
-//   until those pins fix the payload bytes (unpinnedRuntimePayloads in common.mjs).
+//   APKs), and notices.py --android-libraries changes the bundled notices. The generated Node, npm and Bun
+//   payloads are covered only through their android/runtime.lock pins, and release-decision.mjs refuses to
+//   re-attach until those pins fix the payload bytes (unpinnedRuntimePayloads in common.mjs). Bun's pin lists the
+//   SHA-256 and size of each binary, so a different Bun changes android/runtime.lock and with it the hash.
 //
 // Definition, format v2:
 //   inputs     The entries of `git ls-tree -r <commit>` (mode, object id, path) at these paths, plus defaultRef:

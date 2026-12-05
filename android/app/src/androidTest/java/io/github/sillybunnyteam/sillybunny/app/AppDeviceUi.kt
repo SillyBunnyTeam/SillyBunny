@@ -248,7 +248,11 @@ internal class AppDeviceUi(private val instrumentation: Instrumentation) {
         check(device.currentPackageName == context.packageName) { "the shade stayed open" }
     }
 
-    /** This app's node server processes; start.sh runs the server as `node --no-warnings server.js`. */
+    /**
+     * This app's server processes, whichever runtime serves: any process whose command line holds `server.js`.
+     * start.sh runs `node --no-warnings server.js`, or `bun --smol server.js` when the APK bundles Bun, the device
+     * can run it and the app selects it.
+     */
     fun nodePids(): List<Int> = File("/proc").listFiles().orEmpty().mapNotNull { dir ->
         val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
         val args = try {

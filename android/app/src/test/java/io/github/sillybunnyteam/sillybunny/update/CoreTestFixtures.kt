@@ -23,9 +23,22 @@ import org.robolectric.Shadows.shadowOf
 internal object CoreTestFixtures {
     const val ABI = "arm64-v8a"
     const val APK_NAME = "SillyBunny-android-arm64-v8a.apk"
+
+    /**
+     * The version code of the installed app in the update tests' world. Robolectric takes the package's version from
+     * the merged manifest, which carries `versionCode` of `app-version.properties`, so a test that does not pin it
+     * would change meaning at every bump: its candidate "version 2" stops being an update. Fixtures that need a newer
+     * or an older app derive it from this value.
+     */
+    const val INSTALLED_VERSION = 1L
     val certificate = Signature(byteArrayOf(1, 3, 5, 7, 9))
     val signer: ByteArray = MessageDigest.getInstance("SHA-256").digest(certificate.toByteArray())
     val payload = ByteArray(131_073) { (it % 251).toByte() }
+
+    /** Pins what `PackageManager` reports as the installed version of this app; call it in every set-up. */
+    fun pinInstalledVersion(context: Context, version: Long = INSTALLED_VERSION) {
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).longVersionCode = version
+    }
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 

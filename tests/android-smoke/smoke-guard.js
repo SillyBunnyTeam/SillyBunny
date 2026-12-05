@@ -5,6 +5,10 @@
  * workflow (`android-runtime.yml`) first publishes, every digest is `null`, so there is nothing to test: the
  * smoke then skips with a `::notice::` and a job-summary line instead of failing every pull request. A lock in
  * which only some ABIs are pinned, or a malformed pin, is a broken lock and fails.
+ *
+ * The same lock pins Bun or pins `null`. Bun does not decide whether the smoke runs: the APK then bundles the
+ * pinned Bun when the workflow stages it, and Node.js alone otherwise. The guard only refuses a Bun pin that the
+ * smoke cannot read (`apk-check --runtime-lock` compares the APK's libbun.so records with it).
  */
 import fs from 'node:fs';
 
@@ -18,16 +22,41 @@ export const GUARD_CODES = Object.freeze({
     partial: 'node-digests-partial',
     invalidDigest: 'node-digest-invalid',
     invalidLock: 'runtime-lock-invalid',
+    invalidBun: 'bun-pin-invalid',
 });
 
 const OCI_DIGEST = /^sha256:[0-9a-f]{64}$/;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 
 /**
+ * What is wrong with a non-null `bun` pin of the lock, or null when the smoke can read it: a version, and for
+ * every ABI an archive with the SHA-256 of its binary.
+ * @param {unknown} pin The lock's `bun` value.
+ * @param {string[]} abiNames The lock's ABIs.
+ * @returns {string|null} Problem.
+ */
+function bunPinProblem(pin, abiNames) {
+    if (typeof pin !== 'object' || Array.isArray(pin)) {
+        return 'bun must be null or an object';
+    }
+    if (typeof pin.version !== 'string' || pin.version === '') {
+        return 'bun.version must be a version string';
+    }
+    for (const abi of abiNames) {
+        const archive = pin.archives?.[abi];
+        if (!archive || typeof archive !== 'object' || typeof archive.binarySha256 !== 'string' || !HEX_SHA256.test(archive.binarySha256)) {
+            return `bun.archives.${abi}.binarySha256 is not <64 hex>`;
+        }
+    }
+    return null;
+}
+
+/**
  * Decides whether the smoke can run on a parsed `android/runtime.lock`.
  * @param {unknown} lock Parsed lock.
- * @returns {{ok: boolean, run: boolean, code: string, abis: Record<string, string|null>, detail?: string}}
- *     `ok` is false for a lock the smoke must fail on; `run` is true only when every ABI is pinned.
+ * @returns {{ok: boolean, run: boolean, code: string, abis: Record<string, string|null>, bun?: string|null, detail?: string}}
+ *     `ok` is false for a lock the smoke must fail on; `run` is true only when every ABI is pinned. `bun` is the
+ *     pinned Bun version, or null for a lock that pins none; a failure from the Bun pin onward leaves it out.
  */
 export function evaluateRuntimeLock(lock) {
     const invalid = (detail, abis = {}) => ({ ok: false, run: false, code: GUARD_CODES.invalidLock, abis, detail });
@@ -45,6 +74,7 @@ export function evaluateRuntimeLock(lock) {
 
     /** @type {Record<string, string|null>} */
     const abis = {};
+    const pin = lock.bun ?? null;
     for (const abi of abiNames) {
         const entry = binaries[abi];
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -68,12 +98,20 @@ export function evaluateRuntimeLock(lock) {
         abis[abi] = digest;
     }
 
+    if (pin !== null) {
+        const problem = bunPinProblem(pin, abiNames);
+        if (problem) {
+            return { ok: false, run: false, code: GUARD_CODES.invalidBun, abis, detail: problem };
+        }
+    }
+    const bun = pin?.version ?? null;
+
     const pinned = Object.values(abis).filter(digest => digest !== null).length;
     if (pinned === abiNames.length) {
-        return { ok: true, run: true, code: GUARD_CODES.pinned, abis };
+        return { ok: true, run: true, code: GUARD_CODES.pinned, abis, bun };
     }
     if (pinned === 0) {
-        return { ok: true, run: false, code: GUARD_CODES.unpinned, abis };
+        return { ok: true, run: false, code: GUARD_CODES.unpinned, abis, bun };
     }
     const missing = abiNames.filter(abi => abis[abi] === null);
     return { ok: false, run: false, code: GUARD_CODES.partial, abis, detail: `unpinned: ${missing.join(', ')}` };
@@ -104,7 +142,7 @@ export function guardReport(decision) {
     if (!decision.ok) {
         return {
             outputs: { run: 'false', reason: decision.code },
-            commands: ['::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed or pins Node for only some ABIs. The step log names the code and detail.'],
+            commands: ['::error title=Android runtime lock is invalid::android/runtime.lock is unreadable, malformed, pins Node for only some ABIs or pins a Bun that the smoke cannot read. The step log names the code and detail.'],
             summary: [],
         };
     }

@@ -71,6 +71,27 @@ class RuntimeLayoutDeviceTest {
         report("tools", versions.entries.joinToString(" | ") { "${it.key}: ${it.value}" } + " | exec-path: $execPath")
     }
 
+    /**
+     * The Bun rule against the real binary: its ELF header names the ABI that the layout matched, and Bun runs
+     * exactly where the app says it can. Where the app says it cannot, Bun is not started: it aborts there.
+     */
+    @Test
+    fun bunRunsWhereTheAppSaysItCan() {
+        val result = ready(RuntimeLayout.ensure(context))
+        val paths = result.paths
+        assumeTrue("this APK bundles no Bun", paths.hasBun)
+        val pageSize = BunSupport.devicePageSize()
+        assertTrue("page size $pageSize", pageSize >= 4096 && (pageSize and (pageSize - 1)) == 0L)
+        assertEquals(result.installed.abi, BunSupport.abiOf(paths.bun))
+        assertEquals(BunSupport.canRun(result.installed.abi, pageSize), paths.canRunBun)
+        if (paths.canRunBun) {
+            val (code, output) = run(paths, File(paths.binDir, "bun").path, "--version")
+            assertEquals(output, 0, code)
+            assertEquals(result.installed.versions.getValue("bun"), output.lineSequence().first())
+        }
+        report("bun", "abi=${result.installed.abi} pageSize=$pageSize canRunBun=${paths.canRunBun}")
+    }
+
     @Test
     fun everyGitHelperLinkResolves() {
         val result = ready(RuntimeLayout.ensure(context))

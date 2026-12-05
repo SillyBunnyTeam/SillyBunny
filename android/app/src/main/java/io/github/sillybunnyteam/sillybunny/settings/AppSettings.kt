@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Server JavaScript runtime engine choice. Bun is the default when bundled; Node.js is used otherwise. */
+/**
+ * Server JavaScript runtime engine choice. Bun is the default when the device can run the bundled Bun
+ * (`RuntimePaths.canRunBun`); Node.js is used otherwise, whatever is saved.
+ */
 enum class RuntimeEngine(val id: String) {
     NODE("node"),
     BUN("bun"),

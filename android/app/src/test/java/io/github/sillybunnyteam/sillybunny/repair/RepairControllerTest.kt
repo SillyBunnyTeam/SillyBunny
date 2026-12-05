@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.checkout.BrokenCheckouts
+import io.github.sillybunnyteam.sillybunny.runtime.BunTestBinaries
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
@@ -52,6 +53,7 @@ class RepairControllerTest {
     private var visible = true
     private var deferredStarts = 0
     private var now = Instant.parse("2026-10-21T07:00:00Z")
+    private var pageSize = 4096L
     private var moveFailure: IOException? = null
     private var afterMove: (File) -> Unit = {}
 
@@ -61,8 +63,8 @@ class RepairControllerTest {
         paths = RuntimePaths(
             File(root, "files").apply { mkdirs() },
             File(root, "cache").apply { mkdirs() },
-            File(root, "lib"),
-        )
+            File(root, "lib").apply { mkdirs() },
+        ) { pageSize }
         host = FakeRepairServerHost(events)
         maintenance = FakeMaintenance(events)
         store = RepairStore(File(root, "no_backup/repair-record.json"))
@@ -73,6 +75,7 @@ class RepairControllerTest {
         serverHost: ServerHost = host,
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
         recordStore: RepairStore = store,
+        useBun: () -> Boolean = { false },
     ) = RepairController(
         context = context,
         paths = paths,
@@ -91,6 +94,7 @@ class RepairControllerTest {
             moveFailure?.let { throw it }
             BrokenCheckouts.moveAside(target, at).also(afterMove)
         },
+        useBun = useBun,
     )
 
     private fun checkout(config: String? = "dataRoot: ./data\n", tracking: String? = "release"): File =
@@ -1018,4 +1022,18 @@ class RepairControllerTest {
 
     /** Stands in for the process dying: an Error that no Repair step catches. */
     private class ProcessDeath : Error("process death")
+
+    @Test
+    fun theSetupArgumentsFollowTheChosenRuntimeOnlyWhereTheDeviceCanRunBun() {
+        val source = File(temporary.root, "source")
+        BunTestBinaries.writeX86_64(paths.bun)
+        assertTrue(controller(useBun = { true }).setupArgs(source, "release").contains("--use-bun"))
+        assertTrue(controller(useBun = { false }).setupArgs(source, "release").contains("--use-node"))
+
+        pageSize = 16384
+        val args = controller(useBun = { true }).setupArgs(source, "release")
+        assertEquals(argsFor(source, "release"), args)
+        assertTrue(args.contains("--use-node"))
+        assertFalse(args.contains("--use-bun"))
+    }
 }

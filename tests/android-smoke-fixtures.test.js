@@ -1169,6 +1169,25 @@ describe('update manifest', () => {
         expect(checkUpdateManifest(VALID_MANIFEST, 'x86_64', 28)).toEqual({ ok: false, reason: 'minSdk' });
     });
 
+    test('names the Bun of an APK that bundles one in runtime.bun, and null for an APK without it', () => {
+        const fields = {
+            versionCode: 7,
+            versionName: '1.2.0',
+            releaseTag: 'v2.1.0-rc.1',
+            signingCertSha256: SIGNER,
+            assets: { x86_64: { name: 'SillyBunny-android-x86_64.apk', sha256: 'f'.repeat(64), size: 9 } },
+        };
+        const bundled = createUpdateManifest({ ...fields, runtime: { ...RUNTIME, bun: '1.4.5' } });
+        expect(bundled.manifest.runtime).toEqual({ node: '24.22.0', bun: '1.4.5', git: '2.56.0', bash: '5.3.20', npm: '11.6.2' });
+        // Both ends of the update pipeline read it: the fixture's parser and the app's rules.
+        expect(checkUpdateManifest(bundled.json, 'x86_64', 29).ok).toBe(true);
+        for (const runtime of [RUNTIME, { ...RUNTIME, bun: null }]) {
+            expect(createUpdateManifest({ ...fields, runtime }).manifest.runtime.bun).toBeNull();
+        }
+        // The inputs hash covers the runtime, so an APK with Bun is another input.
+        expect(bundled.manifest.inputsHash).not.toBe(createUpdateManifest({ ...fields, runtime: RUNTIME }).manifest.inputsHash);
+    });
+
     test('generates schema 1 manifests with bun: null and validates them', () => {
         const fields = {
             versionCode: 7,
@@ -1584,6 +1603,15 @@ describe('launcher CLI', () => {
         expect([written.status, written.json?.ok]).toEqual([0, true]);
         const served = await request(update.manifestUrl);
         expect(parseUpdateManifest(served.body.toString('utf8'), 'x86_64', 29)).toMatchObject({ versionCode: 2, asset: { name: 'SillyBunny-android-x86_64.apk', size: 4096 } });
+        expect(JSON.parse(served.body.toString('utf8')).runtime.bun).toBeNull();
+
+        // --bun names the Bun that the APK bundles.
+        const withBun = runCli([
+            'manifest', '--dir', update.root, '--apk', `x86_64=${apk}`, '--version-code', '2', '--version-name', '1.0.1', '--release-tag', 'v2.0.0',
+            '--signing-cert-sha256', SIGNER, '--node', RUNTIME.node, '--bun', '1.4.5', '--npm', RUNTIME.npm, '--git', RUNTIME.git, '--bash', RUNTIME.bash, '--base-url', update.url,
+        ]);
+        expect([withBun.status, withBun.json?.ok]).toEqual([0, true]);
+        expect(JSON.parse((await request(update.manifestUrl)).body.toString('utf8')).runtime.bun).toBe('1.4.5');
         expect(JSON.parse((await request(update.releasesUrl)).body.toString('utf8'))[0].assets[1].browser_download_url).toBe(`${update.url}/SillyBunny-android-x86_64.apk`);
 
         expect(await stopLauncher(launcher, 'SIGINT')).toEqual({ code: 0, signal: null });
