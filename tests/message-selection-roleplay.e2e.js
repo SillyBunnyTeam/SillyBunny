@@ -303,6 +303,8 @@ test.describe('roleplay Delete messages', () => {
         await expect(mes(page, 4).locator('.mes_buttons')).toBeHidden();
         await mes(page, 4).locator('.ch_name').click({ button: 'right' });
         await expect(page.locator('.sb-action-popover')).toHaveCount(0);
+        await mes(page, 4).locator('.mes_text').click({ button: 'right' });
+        await expect(page.locator('.sb-action-popover')).toHaveCount(0);
         const style = await mes(page, 4).evaluate(node => ({ standard: getComputedStyle(node).userSelect, webkit: getComputedStyle(node).webkitUserSelect }));
         expect(style).toEqual({ standard: 'none', webkit: 'none' });
 
