@@ -27,7 +27,7 @@ import { abandonProfileSwitchReport, beginProfileSwitchReport, clearProfileSwitc
 import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
 import { offerProfileUpdateUndo, restoreProfileRecord } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo and rolls back a failed save.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
-import { keepValuesOnScriptedLeave, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
+import { keepValuesOnScriptedLeave, noteScriptedProfileCreated, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
 import { offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
@@ -1840,6 +1840,7 @@ export async function init() {
         if (sbSequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== profile.id) {
             return;
         }
+        noteUserSwitch(); // SillyBunny: a committed user Reload claims ownership of the selected profile.
         const applySequence = ++profileApplySequence;
         const sbReport = beginProfileSwitchReport({ profile, applySequence, origin: 'user', notify: true, previousProfileId: profile.id }); // SillyBunny: Reload reports as a user switch.
         try {
@@ -1868,6 +1869,7 @@ export async function init() {
         }
         extension_settings.connectionManager.profiles.push(profile);
         extension_settings.connectionManager.selectedProfile = profile.id;
+        noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
         await saveSettings();
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
@@ -2190,6 +2192,7 @@ export async function init() {
             }
             extension_settings.connectionManager.profiles.push(profile);
             extension_settings.connectionManager.selectedProfile = profile.id;
+            noteScriptedProfileCreated(profile.id); // SillyBunny: keep a script-created profile under any active scripted detour.
             await saveSettings();
             renderConnectionProfiles(profiles);
             await renderDetailsContent(detailsContent);

@@ -105,8 +105,8 @@ let userProfileId = null;
 let restoringValues = null;
 
 /**
- * A user switch (a pick in the Profile row, a Reload, or the pick of a Restore): the profile it selects is the user's, and
- * the set a script kept ends, unless the pick belongs to the restore of that very set.
+ * A user switch (a pick in the Profile row, creating a profile, a Reload, or the pick of a Restore): the profile it selects
+ * is the user's, and the set a script kept ends, unless the pick belongs to the restore of that very set.
  */
 export function noteUserSwitch() {
     scriptedProfileId = null;
@@ -114,6 +114,19 @@ export function noteUserSwitch() {
     if (kept !== restoringValues) {
         dropKeptValues();
     }
+}
+
+/**
+ * Notes a profile created and selected by `/profile-create`. While a scripted detour is active, the created profile is
+ * script-owned so leaving it keeps the user's original profile; otherwise it becomes the user's selected profile.
+ * @param {string} profileId
+ */
+export function noteScriptedProfileCreated(profileId) {
+    if (scriptedProfileId !== null || userProfileId !== null) {
+        scriptedProfileId = profileId || null;
+        return;
+    }
+    noteUserSwitch();
 }
 
 /**
@@ -236,7 +249,7 @@ export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSeq
         if (!leavingScriptedProfile && previousId) {
             userProfileId = previousId;
         }
-        if (targetId && (targetId === userProfileId || targetId === kept?.profileId)) {
+        if (targetId && targetId === userProfileId) {
             scriptedProfileId = null;
             userProfileId = null;
         } else {

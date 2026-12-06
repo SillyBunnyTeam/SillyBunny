@@ -305,6 +305,37 @@ describe('Reload and the kept values', () => {
         expect(mocks.keptNotices.offerProfileReloadUndo).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), values);
         expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
     });
+    test('a committed Reload notes a user switch, and an aborted Reload does not', async () => {
+        const { mocks } = await load();
+        await reload();
+        expect(mocks.keptValues.noteUserSwitch).toHaveBeenCalledTimes(1);
+
+        const aborted = await load({
+            keptNotices: {
+                prepareProfileReload: jest.fn(async () => {
+                    aborted.state.extension_settings.connectionManager.selectedProfile = 'p2';
+                    return null;
+                }),
+            },
+        });
+        await reload();
+        expect(aborted.mocks.keptValues.noteUserSwitch).not.toHaveBeenCalled();
+    });
+
+    test('creating a profile via the UI button notes a user switch', async () => {
+        const { mocks } = await load({ onPopup: async () => 'Created UI' });
+        document.getElementById('create_connection_profile').click();
+        await settle();
+        expect(mocks.keptValues.noteUserSwitch).toHaveBeenCalledTimes(1);
+    });
+
+    test('/profile-create notifies noteScriptedProfileCreated with the created profile id', async () => {
+        const { addedCommands, mocks, state } = await load();
+        await addedCommands.get('profile-create').callback({}, 'Created Script');
+        const created = state.extension_settings.connectionManager.profiles.find(p => p.name === 'Created Script');
+        expect(created).toBeDefined();
+        expect(mocks.keptValues.noteScriptedProfileCreated).toHaveBeenCalledWith(created.id);
+    });
 });
 
 test('the Connection Manager starts the Restore notification once, with its source', async () => {

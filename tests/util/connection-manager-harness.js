@@ -282,6 +282,7 @@ export async function importConnectionManagerModule(options = {}) {
 
     const keptValuesMock = {
         noteUserSwitch: jest.fn(),
+        noteScriptedProfileCreated: jest.fn(),
         keepValuesOnScriptedLeave: jest.fn(async () => {}),
         restoreKeptValuesOnReturn: jest.fn(async () => true),
         ...(options.keptValues ?? {}),

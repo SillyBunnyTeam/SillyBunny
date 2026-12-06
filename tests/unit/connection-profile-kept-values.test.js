@@ -404,6 +404,46 @@ describe('a scripted round trip', () => {
             expect(kept.getKeptValues()?.steps[0].model).toBe('after-clear');
         });
 
+        test('a script-created profile during a scripted detour stays script-owned so leaving it keeps the user\'s profile', async () => {
+            await keepA();
+            select('p2');
+            kept.noteScriptedProfileCreated('p3');
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'temp-edit' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p1');
+            expect(kept.getKeptValues()?.profileId).toBe('p1');
+            expect(kept.getKeptValues()?.steps[0].model).toBe('gpt-5');
+            select('p1');
+            await kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4, 'p3');
+            expect(applied).toHaveLength(1);
+            expect(applied[0].values[0].model).toBe('gpt-5');
+        });
+
+        test('a script-created profile outside any scripted detour becomes user-owned and drops earlier kept values', async () => {
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p1');
+            expect(kept.getKeptValues()?.profileId).toBe('p1');
+            kept.noteScriptedProfileCreated('p3');
+            expect(kept.getKeptValues()).toBeNull();
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'user-p3' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p2');
+            expect(kept.getKeptValues()?.profileId).toBe('p3');
+        });
+
+        test('leaving a user-owned profile for a profile with stale kept values does not mark the target user-owned', async () => {
+            await keepA();
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'edit-p3' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p1');
+            expect(kept.getKeptValues()?.profileId).toBe('p3');
+            select('p1');
+            fullRead = profile => ({ ...profile, model: 'script-edit-p1' });
+            await kept.keepValuesOnScriptedLeave('p1', 'p3');
+            expect(kept.getKeptValues()?.profileId).toBe('p3');
+            expect(kept.getKeptValues()?.steps[0].model).toBe('edit-p3');
+        });
+
         test('<None> is a landing that no profile owns, and leaving the user\'s profile for it keeps its values', async () => {
             fullRead = editedModel;
             await kept.keepValuesOnScriptedLeave('p1', '');

@@ -18,7 +18,6 @@ import {
     dropKeptValues,
     endRestoring,
     getKeptValues,
-    noteUserSwitch,
     readKeptValuesOfSelected,
     subscribeKeptValues,
 } from './profile-kept-values.js';
@@ -55,7 +54,6 @@ let reloadOffer = null;
  */
 export async function prepareProfileReload() {
     reloadOffer?.dismiss();
-    noteUserSwitch();
     dropKeptValues();
     return readKeptValuesOfSelected();
 }
