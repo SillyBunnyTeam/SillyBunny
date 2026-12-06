@@ -119,7 +119,6 @@ export function readFrame(page, { frame, container }) {
         return {
             width: box.width,
             centre: (box.left + box.right) / 2 - (host.left + host.right) / 2,
-            // The space between the content bar and the frame, and between the frame and the bottom edge of the page.
             above: box.top - bar.bottom,
             below: settingsPage.bottom - box.bottom,
             before: box.left - clientLeft,
