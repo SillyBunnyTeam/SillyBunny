@@ -4,13 +4,15 @@ We take the security of this project seriously. If you discover any security vul
 
 ## Our Commitment
 
-SillyBunny runs on your own machine and holds private data, such as chats, character cards, settings, and API keys. We treat the protection of that data as a requirement of every change to the project.
+SillyBunny is designed to run on your own machine and hold private data, such as chats, character cards, settings, and API keys. We treat the protection of that data as a requirement of every change to the project.
 
 We do not add a larger feature until we have reviewed its security implications. A feature that we cannot make safe is out of scope for the project, even when it is useful or often requested. This applies most to features that open the application or its data to other programs and services.
 
 ---
 
 ## Reporting a Vulnerability
+
+We accept reports for the `staging` and `release` branches.
 
 To report a security vulnerability, please follow these steps:
 
@@ -28,13 +30,13 @@ Please do not disclose any potential vulnerabilities in public repositories, iss
 
 ## Supported Versions
 
-Only the latest stable release receives security fixes. Before you report a vulnerability, please update to the latest release and check that the issue is still present.
+Only the latest stable release receives security fixes. Before you report a vulnerability, please update to the latest release and check that the issue is still present. Older versions are unsupported.
 
 ---
 
 ## Scope
 
-This security policy applies to all code and files within this repository, including launcher/update flows, server routes, browser-side code, bundled defaults, bundled extensions, companion and in-chat agent workflows, Docker/runtime helpers, and dependencies actively maintained by us. If you encounter a security issue in a dependency that is not directly maintained by us, please follow responsible disclosure practices and report it to the respective project.
+This security policy applies to all code and files within this repository, including launcher/update flows, server routes, browser-side code, bundled defaults, bundled extensions, Docker/runtime helpers, and dependencies actively maintained by us. If you encounter a security issue in a dependency that is not directly maintained by us, please follow responsible disclosure practices and report it to the respective project.
 
 Examples of in-scope issues include, but are not limited to:
 
@@ -52,14 +54,14 @@ Examples of in-scope issues include, but are not limited to:
 - Integrity or provenance issues in the Android runtime pipeline, including digest-pinned Node.js binaries on GHCR, the checksum-pinned Bun release, pinned Termux packages, and the GHCR input mirror holding copies of them.
 - Exposure or mishandling of release signing keys in the `android-signing` environment, or unreviewed changes to `android/` and release workflows protected by `CODEOWNERS`.
 
-While we strive to ensure the security of this project, please note that there may be limitations on resources, response times, and mitigations.
+While we strive to ensure the security of this project, please note that there may be limitations on response times and mitigations due to our team's small scope.
 
 ## Trusted Input
 
 Some input runs as part of SillyBunny, with its access to your data, and we do not treat it as hostile:
 
-- Third-party extensions and server plugins. Server plugins are off by default.
-- Backup archives. An import restores every file of the account, including its extensions, settings, and saved API keys.
+- Third-party extensions and server plugins. Server plugins are off by default, and we are not responsible for any damage caused by installing a third-party extension.
+- Backup archives. An import restores every file of the account, including its extensions, settings, and saved API keys. Be mindful of these as they contain sensitive data.
 
 Install or import these only from a source that you trust. A report that depends on the user installing a malicious extension, server plugin, or backup archive is outside the scope of this policy.
 
