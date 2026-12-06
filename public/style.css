@@ -12,7 +12,7 @@
 @import url(css/tags.css);
 @import url(css/scrollable-button.css?v=20260517a);
 /* SillyBunny: Home rules live in their own sheet */
-@import url(css/sillybunny-home.css?v=20261202b);
+@import url(css/sillybunny-home.css?v=20261205a);
 @import url(css/data-maid.css?v=20261120a);
 @import url(css/secrets.css?v=20261118zk);
 @import url(css/backgrounds.css?v=20261118s);
@@ -139,7 +139,8 @@
     --sb-type-display: calc(var(--mainFontSize) * 1.81);
     --sb-line-compact: 1.2;
     --sb-line-title: 1.18;
-    --sb-line-body: 1.55;
+    /* SillyBunny: libadwaita's `.body` line height (DESIGN.md, Typography). Every Body rule reads this token, so the value is set once. */
+    --sb-line-body: 1.4;
     --sb-line-prose: 1.65;
     --sb-weight-body: 400;
     --sb-weight-control: 600;

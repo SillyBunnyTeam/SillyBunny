@@ -362,7 +362,7 @@
 .sbHomeDescription,
 .sbHomeGreeting {
     font-size: var(--sb-type-body);
-    line-height: 1.55;
+    line-height: var(--sb-line-body);
 }
 
 .sbHomeFork {
@@ -1259,7 +1259,7 @@ body.big-avatars .welcomeRecent .chatMessage {
     margin: 0;
     color: var(--sb-muted-fg);
     font-size: var(--sb-type-body);
-    line-height: 1.55;
+    line-height: var(--sb-line-body);
     overflow-wrap: anywhere;
 }
 
