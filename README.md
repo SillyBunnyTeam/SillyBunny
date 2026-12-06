@@ -8,9 +8,9 @@
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
 <!-- TODO: separate build badges for the Android app and the desktop installers. No workflow builds either of them on a branch today, so a badge would show "no status". They need a small CI change first. -->
 
-### About SillyBunny
+## About SillyBunny
 
-**SillyBunny is a free and open source, BYOK (bring your own API key) application for character-based AI roleplay and story writing with a libadwaita design language.** It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
+**SillyBunny is a free and open source application for character-based AI roleplay and story writing with a libadwaita design language.** It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
@@ -18,13 +18,14 @@
 
 > [!IMPORTANT]
 > SillyBunny does not come with an AI model. You are required to connect it to a model of your choice: either through an online API, or a local model that runs on your computer.
-
+---
 ## Table of Contents
 
 - [About SillyBunny](#about-sillybunny)
 - [Features](#features)
   - [UI/UX](#uiux)
   - [Performance](#performance)
+  - [Security](#security)
   - [Additions](#additions)
   - [Compatibility](#compatibility)
 - [Installation](#installation)
@@ -57,7 +58,7 @@
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-features-dark.png">
 <img src="/screenshots/sillybunny-banner-features-light.png" alt="Features and Project Philosophy" width="100%">
 </picture>
-
+---
 ## Features
 
 SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a first-class feature.
@@ -65,7 +66,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 ### UI/UX
 
 - **A focused user experience** — Distractions are kept to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and the UX is designed with this in mind.
-- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience.
+- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent.
 - **Dedicated mobile experience** — The mobile UI has just as much attention and care put into it as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
 - **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
 - **Built-in assistants** — Assistants Reisen and Tewi are bundled with the program, and understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
@@ -75,8 +76,16 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 - **Performance through Bun** — Bun is used as the default runtime for most supported platforms (Silly + Bun. SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
 - **Database optimisation** — SillyBunny has been optimised in many ways to ensure better performance with larger character and chat libraries. A local SQLite index keeps track of your characters and conversations, so lists load without reading every file again. Chats are saved, loaded and searched with fewer disk operations. Long lists are built in batches, phones receive smaller thumbnails, and the heavier parts of the program load only when they are first needed.
 
+### Security
+
+- **Sandboxed card scripts** — Scripts inside character cards run in a sandbox with no network access, and only after you confirm them.
+- **Verified releases** — Every release comes with checksums and a build provenance attestation. The Android app only accepts updates that are signed with the same certificate.
+- **Security before features** — We review the security implications of every larger feature before we add it. See [docs/SECURITY.md](/docs/SECURITY.md) for our full policy.
+
 ### Additions
 
+- **Android app** — SillyBunny has its own Android app that runs everything on your phone, with its own setup, repair and update screens. No Termux or terminal commands are required.
+- **Easy install and updates** — A single installer file for Windows, Linux and macOS sets everything up for you. SillyBunny then checks for updates each time it starts, and you can update or switch branches from inside the app.
 - **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
 - **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
 - **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration.
