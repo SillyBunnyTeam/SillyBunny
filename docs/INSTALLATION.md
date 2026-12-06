@@ -201,7 +201,7 @@ The APK bundles Node.js, npm and Bun. Bun is the default. To change the runtime,
 | macOS (Finder) | Double-click `Start.command` | Double-click `Start-Node.command` | Double-click `Start-Bun.command` |
 | Linux and WSL | `./start.sh` | `./start-node.sh` | `./start-bun.sh` |
 
-The launchers pass other arguments to the server. For example, `./start.sh --port 4445` starts the server on port 4445. For Termux, see [Termux (Unsupported)](#termux-unsupported). To set up a checkout for development, see [CONTRIBUTING.md](CONTRIBUTING.md#setting-up).
+The launchers pass other arguments to the server. For example, `./start.sh --port 4445` starts the server on port 4445. For Termux, see [Termux (Unsupported)](#termux-unsupported). To set up a checkout for development, see [CONTRIBUTING.md](CONTRIBUTING.md#developer-environment-setup).
 
 ---
 

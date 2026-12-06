@@ -2,21 +2,21 @@
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
-> LLMs are liberally used in this project to implement changes to the codebase. You are more than welcome to submit a PR with AI-assistance, as long as it aligns with the following contribution guidelines and you understand the implications of the code being submitted in your own words.
+> We liberally use LLMs in this project to implement changes to the codebase. You are more than welcome to submit a PR with AI-assistance, as long as it aligns with the following contribution guidelines and you understand the implications of the code being submitted in your own words. Code quality matters; not the source.
 
 ## Before You Start
 
-Thank you for wanting to contribute to SillyBunny. We welcome pull requests (PRs), including small fixes.
+Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.
 
-[docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, also read [docs/DESIGN.md](DESIGN.md).
+[docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
 
 The sections of this document follow the order of the work. A small fix needs these steps:
 
-1. Set up your machine and your fork (see [Setting Up](#setting-up)).
+1. Set up your machine and your fork (see [Developer Environment Setup](#developer-environment-setup)).
 2. Follow the [Code Rules](#code-rules) while you change the code.
 3. Name your branch and your PR title as described in [Branches, Commits and PR Titles](#branches-commits-and-pr-titles).
 4. Run the checks in [Checks Before You Open It](#checks-before-you-open-it).
-5. Open the PR against `staging`, and write its description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
+5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
 Some work has its own document. Read it only when your work is of that kind:
@@ -31,9 +31,9 @@ Some work has its own document. Read it only when your work is of that kind:
 
 ---
 
-## Setting Up
+## Developer Environment Setup
 
-1. Install the tools:
+1. Install the required tools:
    - **git.**
    - **Bun 1.3.14 or later.** Bun is the main runtime.
    - **Node.js 22.13 or later, with npm.** You need it for the `npm` commands below and for Node.js tests. CI runs Node.js 24.
@@ -58,7 +58,7 @@ Some work has its own document. Read it only when your work is of that kind:
 
 The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtime that each platform gets, and how to force a runtime.
 
-### Android app
+### Android Development
 
 You need these tools only for work in `android/`:
 
@@ -70,9 +70,9 @@ You need these tools only for work in `android/`:
 
 ## Code Rules
 
-- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This keeps upstream sync possible.
-- **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as before.
-- **Keep the change small.** Fix one problem in one small PR. Put a new feature or a design decision in one larger PR, so we can track it.
+- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy and reduces code drift.
+- **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as expected.
+- **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. Small PRs are preferred for fixes and small additions/removals.
 - **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Do not add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception.
 - **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
@@ -82,11 +82,11 @@ You need these tools only for work in `android/`:
 - **Keep Node.js working.** Bun is the main runtime, and Node.js must work too. Do not use a Bun-only API, such as `Bun.file()` or `Bun.serve()`, unless you add a standard Node.js fallback. Test structural changes in both runtimes.
 - **Support desktop and mobile.** A new feature must work on both. A UI change must not break the other platform. We support:
   - Safari and iOS Safari 16.4 or later.
-  - The current and the previous release of Chromium and Firefox.
+  - The current releases of Chromium and Firefox.
 - **Add `-webkit-` companions.** Write a `-webkit-` companion for `backdrop-filter` and `user-select`. Write only the `-webkit-` form of `line-clamp`, `text-size-adjust` and `text-stroke`. Do not remove an existing companion, because tests check some of them.
 - **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
 - **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
-- **Use `TODO(copy)` for text you do not have.** Do not write project text that the maintainers have not supplied, such as help text, descriptions or documentation. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
+- **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
 - **Change `default/` with care.** It holds the bundled presets, agents, templates and characters that a new install receives. A change there reaches fresh installs and existing users, so test both.
 - **Do not add a ZIP install path.** Installs are git checkouts or Docker. ZIP installs are not supported from v2.0.0.
 
@@ -128,7 +128,7 @@ Name your branch `<type>/<short-slug>`, with the same types. For example: `fix/g
 
 ## Writing the Pull Request
 
-Write the description yourself, without AI help. The PR template has three headings. Answer each one:
+Write the title and the description yourself, without AI help. The PR template has three headings. Answer each one:
 
 1. **What is this PR's goal?** Write a paragraph.
 2. **How is this PR implemented?** Write a paragraph, and include the steps to test it.
@@ -141,7 +141,7 @@ We ask for a description in your own words for these reasons:
 - It helps us find the cause of a regression later.
 - It shows that you understand your code.
 
-We ask the author to change a description that an LLM wrote. If the author does not change it, we close the PR.
+We ask the author to change a description that an LLM wrote. If the author does not change it, we may close the PR.
 
 Maintainers can test your code and change it before they merge. To help us:
 
@@ -165,7 +165,7 @@ Run these checks on your machine before you open the PR. CI runs them again. Ite
 
 Do not commit `data/default-user/` or `dist/`. CI fails when git tracks a file under `data/default-user/`. `dist/` is in `.gitignore`.
 
-### What CI runs
+### CI Checks
 
 CI runs these checks on every PR to `staging`. A PR cannot merge until they pass. GitHub shows each name with a ✅ before it.
 
@@ -198,14 +198,14 @@ Open every PR against the `staging` branch. We test changes there before a relea
 
 Only these branches from this repository can target `release`: `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) explains each one.
 
-Nobody commits directly to `staging` or `release`. Every change goes through a PR. Do not merge your own PR.
+Nobody commits directly to `staging` or `release`. Every change goes through a PR.
 
 Before a PR can merge into `staging`:
 
 - A maintainer who is a code owner must approve it. One approval is the minimum.
 - Every review conversation must be resolved.
 - Your branch must be up to date with `staging`.
-- The required checks in [What CI runs](#what-ci-runs) must pass.
+- The required checks in [CI Checks](#ci-checks) must pass.
 
 A new push dismisses earlier approvals. For upstream syncs, see [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
 
