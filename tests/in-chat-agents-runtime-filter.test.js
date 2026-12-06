@@ -26,6 +26,15 @@ function deferred() {
     return { promise, resolve };
 }
 
+/** Lets microtasks run until the check holds. It fails after a fixed number of turns, so a missing event cannot hang the test. */
+async function untilTrue(check, turns = 100) {
+    for (let turn = 0; turn < turns; turn++) {
+        if (check()) return;
+        await Promise.resolve();
+    }
+    throw new Error(`The condition did not hold within ${turns} turns`);
+}
+
 function loadAgents(...entries) {
     store.loadAgents(entries.map((entry, order) => ({
         name: entry.id,
@@ -618,6 +627,8 @@ describe('runtime checks at agent dispatch', () => {
         const sendRequest = jest.fn(() => response.promise);
         context.ConnectionManagerRequestService = { sendRequest };
         const running = runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        // The profile is resolved before the request starts, so the exclusion has to come after the request is under way.
+        await untilTrue(() => sendRequest.mock.calls.length > 0);
         store.setRuntimeAgentFilter(OWNER, () => false);
         response.resolve({ content: '' });
         await expect(running).rejects.toMatchObject({ name: 'AbortError' });
@@ -922,5 +933,265 @@ describe('companion runtime filtering across waits', () => {
         expect(companions.getCompanionResults(message).tracker).toEqual(previous);
         expect(context.generateRaw).not.toHaveBeenCalled();
         expect(saveChatDebounced).not.toHaveBeenCalled();
+    });
+});
+
+describe('requests that fall back to the selected Connection Manager profile', () => {
+    let readResult;
+    let source;
+
+    beforeEach(async () => {
+        extensionSettings.connectionManager = {
+            selectedProfile: 'selected',
+            profiles: [{ id: 'selected', name: 'Selected', mode: 'cc', api: 'openai', model: 'gpt-4o' }],
+        };
+        readResult = profile => ({ ...profile });
+        source = {
+            readNext: jest.fn(async profile => readResult({ ...profile })),
+            isApplying: () => false,
+            getApplySequence: () => 0,
+            getMainApi: () => 'openai',
+            resolveMainApi: api => api,
+            saveSelected: jest.fn(),
+            tables: { ccCommands: ['api', 'model'], tcCommands: ['api', 'model'], allowEmpty: [], resolveServiceTier: () => undefined },
+        };
+        const { setProfileDirtySource } = await import('../public/scripts/extensions/connection-manager/profile-dirty-read.js');
+        setProfileDirtySource(source);
+    });
+
+    test.each([
+        ['a regular agent', {}],
+        ['a Companion', { execution: 'companion' }],
+    ])('%s without a profile of its own sends through the selected profile while it is clean', async (_label, fields) => {
+        const [agent] = loadAgents({ id: 'plain', ...fields });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        const response = await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest.mock.calls[0][0]).toBe('selected');
+        expect(response.profileId).toBe('selected');
+        expect(context.generateRaw).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['a regular agent', {}],
+        ['a Companion', { execution: 'companion' }],
+    ])('%s without a profile of its own sends through the live connection while the selected profile has unsaved changes', async (_label, fields) => {
+        const [agent] = loadAgents({ id: 'plain', ...fields });
+        readResult = profile => ({ ...profile, model: 'gpt-5' });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest).not.toHaveBeenCalled();
+        expect(context.generateRaw).toHaveBeenCalledTimes(1);
+        expect(context.generateRaw.mock.calls[0][0]).toMatchObject({ api: 'openai' });
+    });
+
+    test('a Companion card names the main model while the mark last showed for the selected profile, and the profile otherwise', async () => {
+        const [agent] = loadAgents({ id: 'card', execution: 'companion', connectionProfile: '' });
+        const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+        const { recordProfileDirtyState } = await import('../public/scripts/extensions/connection-manager/profile-dirty-read.js');
+        const labelOf = () => {
+            const message = addMessage();
+            return companions.setCompanionResult(message, agent, { status: 'pending' })?.card?.profileLabel
+                ?? companions.getCompanionResults(message).card.profileLabel;
+        };
+        // The display name of an unnamed profile is its id, which the label leaves out.
+        expect(labelOf()).toBe('');
+        recordProfileDirtyState(true, 'selected');
+        expect(labelOf()).toBe('Main model');
+        recordProfileDirtyState(false, 'selected');
+        expect(labelOf()).toBe('');
+        expect(source.readNext).not.toHaveBeenCalled();
+    });
+
+    describe('a Companion, its card label and its batch', () => {
+        const dirtyRead = async profile => ({ ...profile, model: 'gpt-5' });
+
+        test('a finished card is labelled from where its request went, not from the last state of the mark', async () => {
+            const [agent] = loadAgents({ id: 'card', execution: 'companion' });
+            const message = addMessage();
+            const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            // The mark never showed, as when the Connections tab was hidden, but the read at the request finds the changes.
+            source.readNext.mockImplementation(dirtyRead);
+            context.ConnectionManagerRequestService = { sendRequest: jest.fn(async () => ({ content: 'note' })) };
+            await companions.runCompanionAgentOnMessage(agent.id, 0);
+            expect(context.generateRaw).toHaveBeenCalledTimes(1);
+            expect(companions.getCompanionResults(message).card).toMatchObject({ status: 'done', profileId: '', profileLabel: 'Main model' });
+        });
+
+        async function runBatch(secondFields) {
+            const agents = loadAgents(
+                { id: 'first', execution: 'companion', companion: { batch: true, batchAgentIds: ['second'] } },
+                { id: 'second', execution: 'companion', ...secondFields },
+            );
+            const message = addMessage();
+            const companions = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const sendRequest = jest.fn(async () => ({ content: '<<<companion:first>>>one<<<end:first>>>\n<<<companion:second>>>two<<<end:second>>>' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            await companions.runCompanionStage({ messageIndex: 0, message, activeAgents: agents });
+            return sendRequest;
+        }
+
+        test('two Companions that both fall back to the selected profile share one request', async () => {
+            const sendRequest = await runBatch({});
+            expect(sendRequest).toHaveBeenCalledTimes(1);
+            expect(sendRequest.mock.calls[0][1][1].content).toContain('<<<companion:second>>>');
+        });
+
+        test('a Companion with the selected profile as its own never batches behind one that falls back to it', async () => {
+            const sendRequest = await runBatch({ connectionProfile: 'selected' });
+            expect(sendRequest).toHaveBeenCalledTimes(2);
+            for (const [, messages] of sendRequest.mock.calls) {
+                expect(messages[1].content).not.toContain('<<<companion:');
+            }
+        });
+    });
+
+    describe('Stop during the read that decides where a request goes', () => {
+        const messages = [{ role: 'user', content: 'test' }];
+
+        /** Makes the read wait, and gives a way to release it with a clean profile. */
+        function holdRead() {
+            const read = deferred();
+            source.readNext.mockImplementation(() => read.promise);
+            return { release: () => read.resolve({ ...extensionSettings.connectionManager.profiles[0] }) };
+        }
+
+        const readStarted = () => untilTrue(() => source.readNext.mock.calls.length > 0);
+
+        test('requestPromptTransform sends no request', async () => {
+            const [agent] = loadAgents({ id: 'plain' });
+            const sendRequest = jest.fn(async () => ({ content: 'done' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            const read = holdRead();
+            const running = runner.requestPromptTransform(agent, messages, 100).catch(error => error);
+            await readStarted();
+            runner.cancelAgentGeneration();
+            read.release();
+            await expect(running).resolves.toMatchObject({ name: 'AbortError' });
+            expect(sendRequest).not.toHaveBeenCalled();
+            expect(context.generateRaw).not.toHaveBeenCalled();
+        });
+
+        test('requestPromptTransform sends no request when the agent is excluded during the read', async () => {
+            const [agent] = loadAgents({ id: 'plain' });
+            const sendRequest = jest.fn(async () => ({ content: 'done' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            const read = holdRead();
+            const running = runner.requestPromptTransform(agent, messages, 100).catch(error => error);
+            await readStarted();
+            store.setRuntimeAgentFilter(OWNER, () => false);
+            read.release();
+            await expect(running).resolves.toMatchObject({ name: 'AbortError' });
+            expect(sendRequest).not.toHaveBeenCalled();
+            expect(context.generateRaw).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('one read decides where a prompt transform or an interceptor goes', () => {
+        const interceptFields = { phase: 'pre', preProcess: { mode: 'intercept', interceptTiming: 'pre-generation', applyMode: 'wrap' } };
+
+        async function runIntercept(text = 'original') {
+            await eventSource.emit('GENERATION_STARTED', 'normal', {}, false);
+            const data = { prompt: text, text, chat: [{ role: 'user', content: text }] };
+            await eventSource.emit('GENERATE_AFTER_COMBINE_PROMPTS', data);
+            return data;
+        }
+
+        test('a prompt transform reads once, and the request goes where the result says', async () => {
+            const [agent] = loadAgents({ id: 'plain' });
+            const sendRequest = jest.fn(async () => ({ content: 'transformed' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            // The first read would send through the profile and a second one through the live connection, if there were a second.
+            source.readNext
+                .mockImplementationOnce(async profile => ({ ...profile }))
+                .mockImplementation(async profile => ({ ...profile, model: 'gpt-5' }));
+            const result = await runner.runSingleAgentPostPassesOnText(agent, 'original', 'normal');
+            expect(source.readNext).toHaveBeenCalledTimes(1);
+            expect(sendRequest.mock.calls[0][0]).toBe('selected');
+            expect(context.generateRaw).not.toHaveBeenCalled();
+            expect(result.text).toBe('transformed');
+        });
+
+        test('an interceptor reads once, and the request goes where the result says', async () => {
+            loadAgents({ id: 'plain', ...interceptFields });
+            const sendRequest = jest.fn(async () => ({ content: 'intercepted' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            source.readNext
+                .mockImplementationOnce(async profile => ({ ...profile }))
+                .mockImplementation(async profile => ({ ...profile, model: 'gpt-5' }));
+            await runIntercept();
+            expect(source.readNext).toHaveBeenCalledTimes(1);
+            expect(sendRequest.mock.calls[0][0]).toBe('selected');
+            expect(context.generateRaw).not.toHaveBeenCalled();
+        });
+
+        test('a skipped prompt transform reads nothing: an empty message, and an excluded agent', async () => {
+            const [agent] = loadAgents({ id: 'plain' });
+            context.ConnectionManagerRequestService = { sendRequest: jest.fn(async () => ({ content: 'x' })) };
+            await runner.runSingleAgentPostPassesOnText(agent, '   ', 'normal');
+            store.setRuntimeAgentFilter(OWNER, () => false);
+            await runner.runSingleAgentPostPassesOnText(agent, 'original', 'normal');
+            expect(source.readNext).not.toHaveBeenCalled();
+        });
+
+        test('an interceptor that is excluded before its turn reads nothing', async () => {
+            loadAgents(...['first', 'blocked', 'last'].map(id => ({ id, ...interceptFields })));
+            const sendRequest = jest.fn()
+                .mockImplementationOnce(async () => {
+                    store.setRuntimeAgentFilter(OWNER, agent => agent.id !== 'blocked');
+                    return { content: 'first-output' };
+                })
+                .mockResolvedValue({ content: 'last-output' });
+            context.ConnectionManagerRequestService = { sendRequest };
+            await runIntercept();
+            expect(sendRequest).toHaveBeenCalledTimes(2);
+            expect(source.readNext).toHaveBeenCalledTimes(2);
+        });
+
+        test('a Stop during the read of a prompt transform leaves the text alone and sends nothing', async () => {
+            const [agent] = loadAgents({ id: 'plain' });
+            const sendRequest = jest.fn(async () => ({ content: 'transformed' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            const read = deferred();
+            source.readNext.mockImplementation(() => read.promise);
+            const running = runner.runSingleAgentPostPassesOnText(agent, 'original', 'normal');
+            await untilTrue(() => source.readNext.mock.calls.length > 0);
+            runner.cancelAgentGeneration();
+            read.resolve({ ...extensionSettings.connectionManager.profiles[0] });
+            const result = await running;
+            expect(result.text).toBe('original');
+            expect(sendRequest).not.toHaveBeenCalled();
+            expect(context.generateRaw).not.toHaveBeenCalled();
+        });
+
+        test('a Stop during the read of an interceptor leaves the context alone and sends nothing', async () => {
+            loadAgents({ id: 'plain', ...interceptFields });
+            const sendRequest = jest.fn(async () => ({ content: 'intercepted' }));
+            context.ConnectionManagerRequestService = { sendRequest };
+            await eventSource.emit('GENERATION_STARTED', 'normal', {}, false);
+            const read = deferred();
+            source.readNext.mockImplementation(() => read.promise);
+            const data = { prompt: 'original', text: 'original', chat: [{ role: 'user', content: 'original' }] };
+            const running = eventSource.emit('GENERATE_AFTER_COMBINE_PROMPTS', data);
+            await untilTrue(() => source.readNext.mock.calls.length > 0);
+            runner.cancelAgentGeneration();
+            read.resolve({ ...extensionSettings.connectionManager.profiles[0] });
+            await running;
+            expect(data.prompt).toBe('original');
+            expect(data.chat).toEqual([{ role: 'user', content: 'original' }]);
+            expect(sendRequest).not.toHaveBeenCalled();
+            expect(context.generateRaw).not.toHaveBeenCalled();
+        });
+    });
+
+    test('an agent with a profile of its own keeps it while the selected profile has unsaved changes', async () => {
+        const [agent] = loadAgents({ id: 'own', connectionProfile: 'own-profile' });
+        readResult = profile => ({ ...profile, model: 'gpt-5' });
+        const sendRequest = jest.fn(async () => ({ content: 'done' }));
+        context.ConnectionManagerRequestService = { sendRequest };
+        await runner.requestPromptTransform(agent, [{ role: 'user', content: 'test' }], 100);
+        expect(sendRequest.mock.calls[0][0]).toBe('own-profile');
+        expect(source.readNext).not.toHaveBeenCalled();
     });
 });

@@ -170,4 +170,13 @@ describe('Conversation prose polish identity', () => {
         expect(sourceMessage.mes).toBe('edited while polishing');
         expect(saveConversationMessages).not.toHaveBeenCalled();
     });
+
+    test('names no response length, so a reasoning model gets the length of the connection', async () => {
+        generateConversationRaw.mockResolvedValueOnce('polished original');
+
+        await handleCharacterMessagePolish('message-1');
+
+        expect(generateConversationRaw).toHaveBeenCalledTimes(1);
+        expect(generateConversationRaw.mock.calls[0][0]).not.toHaveProperty('responseLength');
+    });
 });

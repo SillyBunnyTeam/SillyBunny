@@ -293,6 +293,9 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
 
     /** The prompt room that a new Chat Completion chat has once the reply room is taken out of the context size. */
     const PROMPT_ROOM = preset.openai_max_context - preset.openai_max_tokens;
+    /** The prompt room at upstream's defaults (context 4095, 300 for the reply), which a user with a small context window still has. */
+    const SMALL_PROMPT_ROOM = 4095 - 300;
+    const NEW_CHAT_ROOMS = [PROMPT_ROOM, SMALL_PROMPT_ROOM];
     /** Far more than the budget needs, so that nothing is cut for lack of room. */
     const UNLIMITED = 1_000_000;
     const ASSISTANT_ID = 2;
@@ -342,7 +345,7 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
                 world_info_match_whole_words: shipped.world_info_match_whole_words,
                 world_info_character_strategy: shipped.world_info_character_strategy,
             },
-            // Five characters to a token is the rate at which a scan of a new chat with Assistant Reisen holds the same six entries as the app.
+            // Five characters to a token is the rate at which a scan of a new chat with Assistant Reisen held the same six entries as the app at a context of 4095 with 300 for the reply.
             getTokenCountAsync: async text => Math.ceil(String(text).length / 5),
         });
         harness.state.characters.push({ name: 'Assistant Reisen', avatar: 'default_AssistantReisen.png', data: { extensions: { world: 'SillyBunny Lexicon' } } });
@@ -365,18 +368,18 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
             expect(await activated(harness, lines, UNLIMITED)).toContain(answer);
         });
 
-        test(`gets ${answer} inside the budget of a new chat once other entries recurse`, async () => {
+        test.each(NEW_CHAT_ROOMS)(`gets ${answer} inside the budget of a new chat once other entries recurse (room %i)`, async (maxContext) => {
             const harness = await createShippedHarness();
 
             expect(shipped.world_info_recursive).toBe(true);
-            expect(await activated(harness, lines, PROMPT_ROOM)).toContain(answer);
+            expect(await activated(harness, lines, maxContext)).toContain(answer);
         });
     });
 
     describe('the entry about SillyBunny against SillyTavern', () => {
         const [connectQuestion] = QUESTIONS[0];
 
-        test.each([PROMPT_ROOM, UNLIMITED])('is not brought in by the text of another entry when a new chat asks about connecting a model (room %i)', async (maxContext) => {
+        test.each([...NEW_CHAT_ROOMS, UNLIMITED])('is not brought in by the text of another entry when a new chat asks about connecting a model (room %i)', async (maxContext) => {
             const harness = await createShippedHarness();
 
             const ids = await activated(harness, [greetingLine, `Roleplay User: ${connectQuestion}`].reverse(), maxContext);
@@ -385,18 +388,18 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
             expect(ids).not.toContain('A76');
         });
 
-        test('still answers a user who asks about the difference', async () => {
+        test.each(NEW_CHAT_ROOMS)('still answers a user who asks about the difference (room %i)', async (maxContext) => {
             const harness = await createShippedHarness();
 
-            expect(await activated(harness, ['Roleplay User: What is SillyBunny vs SillyTavern?'], PROMPT_ROOM)).toContain('A76');
+            expect(await activated(harness, ['Roleplay User: What is SillyBunny vs SillyTavern?'], maxContext)).toContain('A76');
         });
     });
 
     describe('the entries about the assistants', () => {
-        test('add only the entry asked about to the budget of a new chat, and none of the entries that their own text names', async () => {
-            const baseline = await activated(await createShippedHarness(), ['Roleplay User: Good morning!'], PROMPT_ROOM);
+        test.each(NEW_CHAT_ROOMS)('add only the entry asked about to the budget of a new chat, and none of the entries that their own text names (room %i)', async (maxContext) => {
+            const baseline = await activated(await createShippedHarness(), ['Roleplay User: Good morning!'], maxContext);
 
-            const ids = await activated(await createShippedHarness(), ['Roleplay User: Where is Tewi today?'], PROMPT_ROOM);
+            const ids = await activated(await createShippedHarness(), ['Roleplay User: Where is Tewi today?'], maxContext);
 
             expect(ids.filter(id => !baseline.includes(id))).toEqual(['A79']);
         });

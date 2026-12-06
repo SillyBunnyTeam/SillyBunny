@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForQuietFrames } from './helpers/quiet-frames.js';
+import { parseComputedColor } from './helpers/selection-forms.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The viewport matrix switches between floating and sheet assertions. */
 
@@ -158,6 +159,50 @@ test('an openAlert surface paints the same Alert layer as a Popup alert, not the
     expect(framedAlert).toBe(popupAlert);
     expect(popupAlertBody).toBe(layers.alert);
     expect(framedAlertBody).toBe(popupAlertBody);
+});
+
+test('the dim behind a frame and a Popup is rgb(0, 0, 6) under a coloured theme shadow, at 0.5 dark and 0.14 light', async ({ page }) => {
+    await prepare(page, { width: 1440, height: 900 });
+    // Burnt Orange's shadow colour, set on the root: a theme switch queues a settings save that can reach the shared server after the test ends.
+    await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeShadowColor', 'rgba(224, 112, 30, 0.4)'));
+
+    const channelsOf = color => {
+        const { r, g, b, a } = parseComputedColor(color);
+        return { rgb: [Math.round(r), Math.round(g), Math.round(b)], alpha: a };
+    };
+    const dims = {
+        frame: page.locator('.sb-dialog-host[open] .sb-dialog-scrim'),
+        popup: page.locator('dialog.popup[open]'),
+    };
+    const paintedDim = (kind) => dims[kind].evaluate((node, kind) => getComputedStyle(node, kind === 'popup' ? '::backdrop' : null).backgroundColor, kind);
+
+    for (const [tone, alpha] of [['dark', 0.5], ['light', 0.14]]) {
+        await page.evaluate(value => { document.documentElement.dataset.sbSurfaceTone = value; }, tone);
+
+        await page.evaluate(async () => {
+            const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
+            window.qaDim = openDialog({ tier: 'window', title: 'Dim', content: document.createElement('p') });
+        });
+        await expect(dims.frame).toBeVisible();
+        const framed = channelsOf(await paintedDim('frame'));
+        await page.evaluate(() => window.qaDim.forceClose());
+        await expect(page.locator('.sb-dialog-host')).toHaveCount(0);
+
+        await page.evaluate(async () => {
+            const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
+            window.qaDim = new Popup('<p>Dim</p>', POPUP_TYPE.DISPLAY, '', { tier: 'window', title: 'Dim' });
+            void window.qaDim.show();
+        });
+        await expect(dims.popup).toBeVisible();
+        const popup = channelsOf(await paintedDim('popup'));
+        await page.evaluate(() => window.qaDim.completeCancelled());
+        await expect(page.locator('dialog.popup')).toHaveCount(0);
+
+        expect({ tone, kind: 'frame', rgb: framed.rgb }).toEqual({ tone, kind: 'frame', rgb: [0, 0, 6] });
+        expect({ tone, kind: 'popup', rgb: popup.rgb }).toEqual({ tone, kind: 'popup', rgb: [0, 0, 6] });
+        expect(framed.alpha, `${tone} frame dim alpha`).toBeCloseTo(alpha, 2);
+        expect(popup.alpha, `${tone} Popup dim alpha`).toBeCloseTo(alpha, 2);
+    }
 });
 
 test('menus opened from inside a dialog are hosted in its top layer and usable', async ({ page }) => {

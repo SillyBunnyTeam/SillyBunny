@@ -1,6 +1,7 @@
 import { getRequestHeaders, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { uuidv4 } from '../../utils.js';
+import { isSelectedProfileDirtyLast, isSelectedProfileDirtyNow } from '../connection-manager/profile-dirty-read.js';
 import {
     AGENT_REGEX_PLACEMENT,
     AGENT_REGEX_SUBSTITUTE,
@@ -508,55 +509,145 @@ function getLiveConnectionManagerProfile() {
     return normalizeConnectionProfileId(connectionProfilesSelect.value);
 }
 
-export function getActiveConnectionProfile() {
+/**
+ * The selected Connection Manager profile: the live select if present, else the saved selection.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it names the selected Connection Manager profile
+ */
+function getSelectedConnectionManagerProfile() {
+    const id = getLiveConnectionManagerProfile()
+        || normalizeConnectionProfileId(extension_settings?.connectionManager?.selectedProfile);
+    return { id, fromSelectedProfile: id !== '' };
+}
+
+/**
+ * The profile a helper without a profile of its own falls back to: the In-Chat Agents extension default if set, else the
+ * selected Connection Manager profile.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it came from the selected Connection Manager profile
+ */
+function getFallbackConnectionProfile() {
     const globalProfileId = normalizeConnectionProfileId(globalSettings.connectionProfile);
     if (globalProfileId) {
-        return globalProfileId;
+        return { id: globalProfileId, fromSelectedProfile: false };
     }
 
-    const liveConnectionManagerProfile = getLiveConnectionManagerProfile();
-    if (liveConnectionManagerProfile) {
-        return liveConnectionManagerProfile;
-    }
+    return getSelectedConnectionManagerProfile();
+}
 
-    const selectedConnectionManagerProfile = normalizeConnectionProfileId(
-        extension_settings?.connectionManager?.selectedProfile,
-    );
-    return selectedConnectionManagerProfile || '';
+export function getActiveConnectionProfile() {
+    return getFallbackConnectionProfile().id;
 }
 
 export function getDefaultConnectionProfile() {
     return getActiveConnectionProfile();
 }
 
-export function resolveConnectionProfile(profileId = '') {
+// A selected profile with unsaved changes no longer describes the live connection. A helper that fell back to it would send
+// through the saved record, so it uses the live connection instead, as it does with no profile. The explicit choices (the
+// agent's own profile, the extension default, the companion default) are never changed.
+
+/**
+ * The fallback by the last state of the mark, for labels and keys that cannot wait for a read.
+ * @param {{ id: string, fromSelectedProfile: boolean }} fallback
+ * @returns {string}
+ */
+function applyLastKnownLiveConnection({ id, fromSelectedProfile }) {
+    return fromSelectedProfile && isSelectedProfileDirtyLast() ? '' : id;
+}
+
+/**
+ * The fallback by a read made now, for a request.
+ * @param {{ id: string, fromSelectedProfile: boolean }} fallback
+ * @returns {Promise<string>}
+ */
+async function applyLiveConnectionNow({ id, fromSelectedProfile }) {
+    if (!fromSelectedProfile) {
+        return id;
+    }
+    return (await isSelectedProfileDirtyNow()) ? '' : id;
+}
+
+/**
+ * @param {string} profileId
+ * @param {boolean} [companion=false]
+ * @returns {{ id: string, fromSelectedProfile: boolean }}
+ */
+function chooseConnectionProfile(profileId, companion = false) {
     const explicitProfileId = normalizeConnectionProfileId(profileId);
     if (explicitProfileId) {
-        return explicitProfileId;
+        return { id: explicitProfileId, fromSelectedProfile: false };
     }
 
-    return getActiveConnectionProfile();
+    const companionProfileId = companion ? normalizeConnectionProfileId(globalSettings.companionConnectionProfile) : '';
+    if (companionProfileId) {
+        return { id: companionProfileId, fromSelectedProfile: false };
+    }
+
+    return getFallbackConnectionProfile();
+}
+
+/**
+ * For labels and keys: it follows the last state of the mark and reads nothing. A request needs the read.
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {string}
+ */
+export function resolveConnectionProfile(profileId = '') {
+    return applyLastKnownLiveConnection(chooseConnectionProfile(profileId));
+}
+
+/**
+ * Resolves an explicit profile id, else the selected Connection Manager profile without consulting In-Chat Agents'
+ * default profile, giving way to the live connection while the selected profile has unsaved changes.
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
+ */
+export function resolveSelectedConnectionProfileForRequest(profileId = '') {
+    const explicitProfileId = normalizeConnectionProfileId(profileId);
+    if (explicitProfileId) {
+        return Promise.resolve(explicitProfileId);
+    }
+    return applyLiveConnectionNow(getSelectedConnectionManagerProfile());
+}
+
+/**
+ * Resolves the connection profile for a request: the agent's own override, then the extension default, then the selected
+ * Connection Manager profile, which gives way to the live connection while it has unsaved changes (read now).
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {Promise<string>} The profile id, or an empty string for the live connection
+ */
+export function resolveConnectionProfileForRequest(profileId = '') {
+    return applyLiveConnectionNow(chooseConnectionProfile(profileId));
 }
 
 /**
  * Resolves the connection profile for a Companion run: the agent's own override wins,
  * then the dedicated companion default, then the regular extension default chain.
  * Keeps cheap auxiliary models separate from the post-generation default.
+ * For labels and keys: it follows the last state of the mark and reads nothing. A request needs the read.
  * @param {string} profileId Agent-level profile override
  * @returns {string}
  */
 export function resolveCompanionConnectionProfile(profileId = '') {
-    const explicitProfileId = normalizeConnectionProfileId(profileId);
-    if (explicitProfileId) {
-        return explicitProfileId;
-    }
+    return applyLastKnownLiveConnection(chooseConnectionProfile(profileId, true));
+}
 
-    const companionProfileId = normalizeConnectionProfileId(globalSettings.companionConnectionProfile);
-    if (companionProfileId) {
-        return companionProfileId;
-    }
+/**
+ * What a Companion's batch key needs: the profile as `resolveCompanionConnectionProfile()` gives it, and whether it is a
+ * fallback to the selected Connection Manager profile. A fallback can turn into the live connection at the request, and an
+ * explicit profile cannot, so the two never share a request.
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {{ id: string, fromSelectedProfile: boolean }}
+ */
+export function describeCompanionConnectionProfile(profileId = '') {
+    const choice = chooseConnectionProfile(profileId, true);
+    return { id: applyLastKnownLiveConnection(choice), fromSelectedProfile: choice.fromSelectedProfile };
+}
 
-    return getActiveConnectionProfile();
+/**
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
+ */
+export function resolveCompanionConnectionProfileForRequest(profileId = '') {
+    return applyLiveConnectionNow(chooseConnectionProfile(profileId, true));
 }
 
 /**
