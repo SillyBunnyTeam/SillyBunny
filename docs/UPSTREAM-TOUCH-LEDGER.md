@@ -107,7 +107,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-26: root and `tests/` lint, Jest suite `perf-shell-css-and-large-lists.test.js`. |
 | Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `script.js` and `bookmarks.js` and the listeners in `sillybunny-tabs.js`. |
 | Last reviewed | 2026-11-26, PR #1035 (Performance Optimization Series: PR 7). |
-| Owner | `TODO(copy)` |
+| Owner | UI shell and performance integrator. |
 
 ### Shared `ViewportCoordinator` subscription in `browser-fixes.js` and `power-user.js`
 
@@ -175,14 +175,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/power-user.js` [`applyCharacterEditorQuickEdit` and `applyCharacterEditorSpoilerFree`, one class each on `#form_create`; the `#spoiler_free_mode` handler writes only `power_user.spoiler_free_mode`; migration from `spoiler_free_mode` into `characterEditorQuickEdit` removed]; `public/index.html` [reveal row `#sb_character_spoiler_reveal` in the character editor] |
 | Area | Character editor Quick Edit view and Spoiler Free Mode. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Quick Edit (the beginner's view) and Spoiler Free Mode (upstream's `spoiler_free_mode` key) are separate settings that each only add a class to the character sheet, so the sets they hide combine. Spoiler Free Mode hides the definitions until the user reveals them for the open character. |
 | Target seam | `public/css/sillybunny-character-editor.css` (hidden sets of the two classes); `createDefinitionsReveal()` in `public/scripts/sillybunny-editor/rows.js`; `public/scripts/sillybunny-character-editor.js` (toolbar toggle, reveal reset). |
 | Adapter shape | Two class toggles and the checkbox handler in `power-user.js`, and one marked reveal row in `index.html`. Upstream's `spoiler_free_mode` key keeps its meaning; no new stored key. |
 | Protecting tests | `tests/character-editor-quick-edit.test.js` (the two classes); `tests/unit/sillybunny-definitions-reveal.test.js` (reveal row); `tests/character-editor-modes.e2e.js` (both modes); `tests/frontend-performance.e2e.js` (startup module count). |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/character-editor-modes.e2e.js` at 1440x900 and 390x844, `e2e-related --since 50619e454`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore upstream's `switchSpoilerMode()`, `peekSpoilerMode()` and the `#spoiler_free_desc_button` handler from `refs/remotes/upstream/release`. Delete the two `applyCharacterEditor…` functions with their setters, the `characterEditorQuickEdit` default, the reveal row and the hidden sets in `sillybunny-character-editor.css`. `spoiler_free_mode` stays readable. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 5.8). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - character editor Group-only greetings expander
 
@@ -190,14 +190,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`#sb_character_group_greetings` expander block] |
 | Area | Character editor, the Group-only greetings expander. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The Group-only greetings expander uses the shared expander row, as the other expanders of the rebuilt character editor do, so toggle, arrow and hidden content behave alike. `adoptExpanderRow` wires it. Upstream release has no such block. |
 | Target seam | `adoptExpanderRow` in `public/scripts/sillybunny-editor/rows.js` (called from `_bindGreetingExpanders` in `public/scripts/sillybunny-character-editor.js`); the `.ds-row-expander*` rules in `public/css/sillybunny-tabs.css`. |
 | Adapter shape | `#sb_character_group_greetings` is the shared expander row markup: a header row with a toggle button and an arrow, and content that is `hidden` while closed, in place of `details` and `summary`. Its id, the count badge and the greeting list stay. A `SillyBunny:` comment marks it. |
 | Protecting tests | `tests/unit/sillybunny-editor-rows.test.js` (expander row); `tests/foundation/shared-ui.e2e.js`; `tests/character-editor-rendering.e2e.js`; `tests/helpers/surfaces/editor.js` (group greetings state). |
 | Validation | 2026-11-13: root and `tests/` lint, full unit run, foundation config, e2e specs that name the changed classes. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked block in `index.html`, the group expander's `adoptExpanderRow` call in `_bindGreetingExpanders()` and the count badge code in `sillybunny-character-editor.js`. This removes the editor for group-only greetings, which upstream release lacks. Stored `group_only_greetings` data stays. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.13). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
@@ -205,14 +205,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [import of `reorder-menu.js` and `adoptUpstreamSortables()` call after `batchSortableHandleClasses()` in `firstLoadInit`] |
 | Area | Keyboard moves for the jQuery UI sortable lists of upstream code. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream's jQuery UI sortable lists (Regex scripts, Quick Reply sets and others) move by mouse drag only. SillyBunny adds Alt+Arrow moves so a keyboard user can reorder them. Each list's own `stop` handler still saves. |
 | Target seam | `public/scripts/sillybunny-editor/reorder-menu.js` (`adoptUpstreamSortables`, `attachSortableKeys`). |
 | Adapter shape | One import and one `adoptUpstreamSortables()` call after `batchSortableHandleClasses()` in `firstLoadInit`, both marked `SillyBunny:`. The seam wraps the sortable widget's `_create` and attaches Alt+Arrow moves to the lists named in `UPSTREAM_SORTABLES`. Each list's own `stop` handler saves, so no list file changes. |
 | Protecting tests | `tests/unit/sillybunny-sortable-keys.test.js` (key moves); `tests/sortable-keys.e2e.js` (Alt+Arrow on the lists); `tests/frontend-performance.e2e.js` (startup module count). |
 | Validation | 2026-11-13: root and `tests/` lint, full unit run, `tests/sortable-keys.e2e.js`, `tests/frontend-performance.e2e.js`, specs that create the lists. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked import and the `adoptUpstreamSortables()` call in `script.js`; lists are drag-only again. Remove `adoptUpstreamSortables` and `UPSTREAM_SORTABLES` from `reorder-menu.js` and delete `tests/sortable-keys.e2e.js`. `attachSortableKeys` stays, because SillyBunny lists use it. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.7). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### Shared header icon-button markup
 
@@ -280,14 +280,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/regex/index.js` [editor adapter loads on editor open]; `public/scripts/extensions/regex/dropdown.html` [Presets bar gap]; `public/scripts/extensions/regex/style.css` [toolbar label-only buttons]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [quick replies as entity rows]; `public/scripts/extensions/quick-reply/src/QuickReplySet.js` [list roles]; `public/scripts/extensions/quick-reply/src/QuickReplySetLink.js` [set links as entity rows]; `public/scripts/extensions/quick-reply/src/ui/SettingsUi.js` [set select's six actions in one ⋮ menu that runs the hidden buttons]; `public/scripts/extensions/quick-reply/style.css`; `public/scripts/extensions/quick-reply/html/settings.html` [list roles]; `public/scripts/extensions/memory/index.js` [Summarize sliders and Prompt builder toggle row]; `public/scripts/extensions/stable-diffusion/index.js` [swap button as a button row; style select titled Preset]; `public/scripts/extensions/stable-diffusion/style.css`; `public/scripts/extensions/tts/style.css`; `public/css/extensions-panel.css` [nested-row geometry; `.failure` warning ink, scoped to the Extensions page]; `public/index.html` [cache key only] |
 | Area | Built-in extension settings, the Quick Reply set controls and the Regex editor body. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream's extension settings use their own markup, which does not match the rows and boxed groups of SillyBunny's settings pages. SillyBunny moves the extension's nodes into shared rows and keeps every id and handler, so extension settings look and act like the rest of Settings. |
 | Target seam | `public/scripts/sillybunny-settings-presentation.js` (extension pass); `adoptSummarizeSettings`, `adoptQuickReplyRow`, `adoptImageGenerationSettings` in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`; `adaptRegexEditor` in `public/scripts/extensions/regex/sillybunny-editor.js`; `optionLabel()` in `public/scripts/sillybunny-editor/select-row.js`. |
 | Adapter shape | The adapters move upstream nodes into shared rows and boxed groups and keep every id and handler. The regex editor keeps Cancel and Save in its header. The files above carry marked one-line calls and rules. |
 | Protecting tests | `tests/unit/extension-rest-adapters.test.js`; `tests/unit/sillybunny-extension-settings.test.js`; `tests/window-dialogs.e2e.js`; `tests/audit/settings-inventory.e2e.js` (`qr_container`, `sd_container` and other extension sections); `tests/audit/surface-audit.e2e.js` (`list.quick-replies`, `list.regex-scripts`, `editor.regex`, `editor.quick-reply`, `settings.customize.extensions`). |
 | Validation | 2026-11-18: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/frontend-performance.e2e.js`, related run, the five audit surfaces, extensions inventory, `tests/window-dialogs.e2e.js`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the marked imports and calls: `adoptSummarizeSettings`, `adoptImageGenerationSettings`, `adoptQuickReplyRow`, `adoptQuickReplySetLink`, `adoptQuickReplySetPicker` and the `adaptRegexEditor` import in `regex/index.js`. Restore the listed stylesheets and templates from `refs/remotes/upstream/release`. Delete `regex/sillybunny-editor.js`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 10.1c). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### The Regex, Quick Reply, Summarize and Vector Storage extensions - settings rows and script rows
 
@@ -295,14 +295,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/regex/index.js` [`loadRegexScripts` hands each script row to `adoptRegexScriptRow`; one import, two calls: `adoptRegexScriptRow`, `adoptRegexScriptList`]; `public/scripts/extensions/regex/style.css` [script row styling deleted; marked overrides]; `public/scripts/extensions/regex/editor.html` [checkbox labels in sentence case; `data-i18n` keys unchanged]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [row titles in header capitalisation; keys unchanged]; `public/scripts/extensions/memory/index.js` [`adoptSummarizeSettings()` call, which adopts the `memory_position` radios]; `public/scripts/extensions/vectors/index.js` [two `adoptPositionRadios()` calls]; `public/scripts/extensions/vectors/settings.html` [`vectors_score_threshold` label]; `public/index.html` [cache key only] |
 | Area | Regex script rows, Quick Reply's apply-at-once options, and the Summarize and Vector Storage injection positions. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream draws Regex script rows, Quick Reply options and the injection-position radios in its own markup. SillyBunny adopts them as shared entity rows and select rows, so each list and setting looks and moves like the others. The Vector Storage score field gets a label of its own. |
 | Target seam | Entity-row and position-radio adapters in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`; `public/scripts/sillybunny-settings-presentation.js` (skips `.regex-script-label`; a trailing `small` in a title becomes the subtitle); `public/scripts/sillybunny-editor/reorder-menu.js` (one tab stop per sortable list). |
 | Adapter shape | A Regex script row is a shared entity row (grip, name, switch, ⋮ menu whose items click the template's hidden buttons), so every id and handler runs. The injection-position radios are select rows whose radios stay hidden as the saved state; depth and role are rows of their own. |
 | Protecting tests | `tests/unit/extension-row-adapters.test.js`; `tests/unit/quick-reply-editor.test.js`; `tests/sortable-keys.e2e.js`; `tests/window-dialogs.e2e.js`; `tests/audit/surface-audit.e2e.js` (`list.regex-scripts`, `list.quick-replies`, `editor.quick-reply`, `editor.regex`); `tests/audit/settings-inventory.e2e.js` (`qr_container`, `summarize_container`, `vectors_container`). |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/frontend-performance.e2e.js`, `e2e-related --since f1d500152`, four audit surfaces, extensions inventory. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the marked `adoptRegexScriptRow` and `adoptRegexScriptList` import and calls in `regex/index.js`, the `adoptSummarizeSettings` call in `memory/index.js` and the two `adoptPositionRadios` calls in `vectors/index.js`. Restore the regex stylesheet, `editor.html`, `qrEditor.html` and the `vectors_score_threshold` label from `refs/remotes/upstream/release`. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 10.1a). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js` and `public/style.css` - toasts
 
@@ -310,14 +310,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [`toastr.options`: `timeOut` and `extendedTimeOut` 5000, fades of 300ms; `toastr.subscribe` handler holds a toast while pressed on touch and restarts its timer when focus leaves, through toastr's own hover handlers]; `public/style.css` [unused toast tokens and per-type fills deleted; the `#toast-container` toast rule keeps only `opacity`, `filter` and `font-size`] |
 | Area | Toasts. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | SillyBunny's toasts follow libadwaita: a 5 second hold, 300ms motion, and a fill and ink from the theme, so upstream's per-type colours go. A toast also holds while it is pressed on touch and restarts its timer when focus leaves, which toastr alone does not do. |
 | Target seam | Toast rules in `public/css/sillybunny-theme.css`, keyed on `#toast-container > .sb-form-notification` and `#sb-toast-overlay > .sb-form-toast`; behaviour in `public/scripts/sillybunny-toast-motion.js`, `sillybunny-toast-notification.js`, `sillybunny-toast-placement.js` and `sillybunny-toast-form.js`. |
 | Adapter shape | Marked option values and handler lines in `script.js`, and one marked rule in `style.css`. The upstream rules for `#toast-container` in `style.css` and `public/css/popup.css` stay. `sillybunny-theme.css` overrides a focused Dismiss (upstream dims it to 70% on `:focus`) and an anchor with no href (upstream gives it the link colour). |
 | Protecting tests | `tests/toast-surface.e2e.js` (surfaces); `tests/toast-notification-layout.e2e.js`; `tests/toast-form-layout.e2e.js`; `tests/toast-composer-cover.e2e.js`; `tests/toast-over-dialog.e2e.js`; `tests/unit/sillybunny-toast-notification.test.js`; `tests/unit/sillybunny-toast-placement.test.js`; `tests/toast-sheet-css.test.js`; `tests/request-errors.e2e.js`. |
 | Validation | 2026-11-23: root and `tests/` lint, full unit run, `npm run check:frontend-budgets`, `npm run check:design-rules`, `e2e-related --run 48f91614b`, toast, Getting Started and connection specs in Firefox and WebKit. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | In `script.js`, restore upstream's `toastr.options` timings (250ms fades, `timeOut` 4000, `extendedTimeOut` 10000) and delete the `holdToast` and `releaseToast` lines in the `toastr.subscribe` handler. Restore upstream's toast tokens and per-type fills in `style.css`. Toasts then lose the theme fill unless `sillybunny-theme.css` stays. |
 | Last reviewed | 2026-11-23, toast and notification forms, Phases 4 and 5. |
-| Owner | `TODO(copy)` |
+| Owner | The toast and notification forms work. |
 
 ### `public/script.js`, `public/scripts/popup.js`, `public/scripts/power-user.js`, `public/scripts/a11y.js` and `public/index.html` - toast overlay and notification position
 
@@ -940,14 +940,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions.js` [`addExtensionScript()`, `callExtensionHook()` (`buildExtensionModuleUrl()`); `getExtensionAssetUrl()` (`buildExtensionAssetUrl()`); `prefetchExtensionAsset()`] |
 | Area | Extension boot, cache and module identity. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | A query on an extension's entry module makes the extension's own imports load a second copy of the module, so state such as the TTS provider settings splits over two instances. SillyBunny loads entry modules by their bare URL, as upstream's path does. |
 | Target seam | `buildExtensionModuleUrl()` and `buildExtensionAssetUrl()` in `public/scripts/extension-boot-lifecycle/index.js`. |
 | Adapter shape | `addExtensionScript()` and `callExtensionHook()` load the entry module through `buildExtensionModuleUrl()`, a URL with no query, as upstream's bare path. `getExtensionAssetUrl()` calls `buildExtensionAssetUrl()` and keeps `?v=` for templates, stylesheets, manifests and locale files. `prefetchExtensionAsset()` hints a script by its module URL. |
 | Protecting tests | `tests/extension-boot-lifecycle.test.js` (URL choice); `tests/extension-boot-lifecycle-wiring.test.js` (loader call sites); `tests/extension-module-identity.e2e.js` (`tts/index.js` loads once; no module under two URLs). |
 | Validation | 2026-11-13: the extension lifecycle unit suites, `tests/extension-module-identity.e2e.js` on Bun and on `npm run start:node`, lint, frontend budgets. |
-| Rollback path | TODO(copy) |
+| Rollback path | Replace the marked `buildExtensionModuleUrl()` calls in `addExtensionScript()`, `callExtensionHook()` and `prefetchExtensionAsset()` with upstream's `/scripts/extensions/${name}/${manifest.js}` form and drop the import. Modules then load under two URLs again. Delete `tests/extension-module-identity.e2e.js`. |
 | Last reviewed | 2026-11-13, F-291 (TTS provider settings lost to a second `tts/index.js` instance). |
-| Owner | TODO(copy) |
+| Owner | Refactor integrator and extension runtime owner. |
 
 ### `public/scripts/extensions/quick-reply/` - active set canonicalization
 
@@ -1002,7 +1002,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat message rendering and settings. |
 | Divergence reason | SillyBunny renders chat Markdown with markdown-it by default and keeps Showdown as a user choice. Showdown 2.1.0 has had no release since April 2022 and renders nested emphasis, `#hashtag`, escaped underscores and unclosed code fences wrongly (issue `#955`). Upstream has only Showdown. |
 | Target seam | `public/scripts/markdown-engine.js` (`createMarkdownItConverter`, `normalizeMarkdownEngine`, `MARKDOWN_ENGINES`); `public/scripts/sillybunny-markdown-engine-row.js` (`presentMarkdownEngineRow`); `public/scripts/sillybunny-settings-content.js` (`#markdown_engine` in `message-display` rows). |
-| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, subtitle `TODO(copy)` with `data-sb-copy-placeholder`. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
+| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, subtitle unwritten, marked `data-sb-copy-placeholder`. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
 | Protecting tests | `tests/markdown-engine.test.js`; `tests/markdown-engine-parity.test.js` (structure against Showdown); `tests/markdown-engine-wiring.test.js` (adapter, `lib.js` exports, setting, select, save-then-reload order); `tests/markdown-engine-converter-api.test.js` (Showdown methods); `tests/unit/sillybunny-markdown-engine-row.test.js`; `tests/script-export-surface.test.js`; `tests/markdown-engine.e2e.js` (choice, save, reload, unknown value). |
 | Validation | 2026-11-21: the seven unit suites, `markdown-engine.e2e.js`, suites that read the changed files as text, lint, `tests/` lint, frontend budgets; `lib.js` built through webpack on Node.js 24.22.1 and Bun 1.4.4. |
 | Rollback path | Showdown as default: `normalizeMarkdownEngine()` returns markdown-it only for the exact `markdown-it` id; the `markdown_engine` default becomes `MARKDOWN_ENGINES.SHOWDOWN`; Showdown first in the select. Profiles that saved while markdown-it was the default keep `markdown-it`. Remove markdown-it: delete the block in `reloadMarkdownProcessor()`, the `power-user.js` default, load line and handler, the `index.html` select, the `sillybunny-tabs.js` call and import, the `sillybunny-settings-content.js` row, `sillybunny-markdown-engine-row.js`, the `lib.js` entries; remove the packages and regenerate both lockfiles. A saved `markdown_engine` value stays unread. |
@@ -1105,14 +1105,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/backgrounds.css` [`@media screen and (max-width: 620px)` block: no `.bg-header-row-1.ds-row` stacking, no wider `#background_fitting`] |
 | Area | The Backgrounds settings page header rows (Background Fitting). |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | SillyBunny's shared `.ds-row` wraps a row's control under its title only when both no longer fit. A narrow-width rule that stacks `.bg-header-row-1` or widens `#background_fitting` would fight that wrap, so the block has none. |
 | Target seam | The shared `.ds-row` rules in `public/css/sillybunny-tabs.css`. A row's control moves under its title only when both do not fit (`--sb-row-title-min`). |
 | Adapter shape | The `@media screen and (max-width: 620px)` block does not stack `.bg-header-row-1.ds-row` and does not widen `#background_fitting`. A `SillyBunny:` comment marks the place. The rest of the block is upstream's. |
 | Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`, `tests/sillybunny-backend-settings.e2e.js` |
 | Validation | 2026-11-13: root and `tests/` lint, the full unit run, the e2e specs that name the changed classes. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | The `@media screen and (max-width: 620px)` block of `backgrounds.css` is SillyBunny's; upstream release has no such block. Delete the marker comment, remove the `.ds-row` wrap of the Background Fitting row in `sillybunny-tabs.css`, then add a rule that stacks `.bg-header-row-1` and widens `#background_fitting`. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.9). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/sillybunny-tabs.js` - menu layout and character drawer (fork seam reference)
 
@@ -1135,14 +1135,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/textgen-models.js` [`downloadTabbyModel()`: `tabbyDownloaderOptions()` spread into its `callGenericPopup()` options; import line] |
 | Area | The TabbyAPI model downloader dialog. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The TabbyAPI downloader's text inputs become shared entry rows in the Dialog tier, so the dialog takes the row metrics of SillyBunny's other dialogs. The template, the input names and the reads after the popup closes are upstream's. |
 | Target seam | `tabbyDownloaderOptions()` in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, which moves the template's text inputs into entry rows. |
 | Adapter shape | One import and one spread. The template, the input names and ids, and the reads after the popup closes are unchanged. |
 | Protecting tests | `tests/unit/utility-dialogs.test.js`; `tests/utility-dialogs.e2e.js` (Tabby downloader fields and POST body) |
 | Validation | 2026-11-17: root and `tests/` lint, the full unit run, `tests/utility-dialogs.e2e.js`, the dialog and status family audits, `e2e-related --since d60399170`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the `tabbyDownloaderOptions` import and the `...tabbyDownloaderOptions(downloadHtml)` spread in `downloadTabbyModel()` in `textgen-models.js`. Remove `tabbyDownloaderOptions()` from `utility-dialogs.js` with its cases in `tests/unit/utility-dialogs.test.js` and `tests/utility-dialogs.e2e.js`. The popup then shows upstream's template. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.5a). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - mobile OpenRouter selects
 
@@ -1180,14 +1180,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/openai.js` [`getOpenRouterModelTemplate`, `getElectronHubModelTemplate`, `getChutesModelTemplate`, `getAimlapiModelTemplate`]; `public/scripts/textgen-models.js` [`getMancerModelTemplate`, `getTogetherModelTemplate`, `getInfermaticAIModelTemplate`, `getDreamGenModelTemplate`, `getOpenRouterModelTemplate`, `getVllmModelTemplate`, `getAphroditeModelTemplate`]; `public/scripts/horde.js` [`getHordeModelTemplate`] |
 | Area | Settings: the select2 model templates (`templateResult`) of the model drop-downs. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Model catalogues are untrusted. SillyBunny escapes every catalogue field that a select2 model template interpolates, and reduces Horde fields to text, so a hostile name, description or link cannot inject markup. Upstream sanitises some fields with DOMPurify or interpolates them unescaped. |
 | Target seam | `escapeHtml()` in `public/scripts/utils.js` and `plainText()` in `public/scripts/sillybunny-model-details.js`. No SillyBunny module owns the templates. |
 | Adapter shape | Under a `// SillyBunny:` marker in each template, every interpolated catalogue field (names, ids, descriptions, prices, context sizes, worker figures, `title` and `href` attributes) goes through `escapeHtml()`, not `DOMPurify.sanitize()` or no escaping. `textgen-models.js` has no `DOMPurify` import. `horde.js` reduces each field with `plainText()` instead of the `innerHTML`-based `strip()`, escapes it where it is interpolated, and links only an `http(s)` address. `getNanoGptModelTemplate` builds text nodes and is unchanged. |
 | Protecting tests | `tests/unit/select2-model-templates.test.js` (every template, hostile fields); `tests/sillybunny-request-error-sites.test.js` (loads `horde.js`); `tests/nanogpt-controls.e2e.js`, `tests/horde-model-links.e2e.js`, `tests/openrouter-providers.e2e.js` |
 | Validation | 2026-11-14: root and `tests/` lint, `npm run test:unit` in `tests/`, `check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, 16 e2e specs that open the model pickers or load the three files. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore the twelve templates of the three files from `refs/remotes/upstream/release`, with the imports they need, such as `DOMPurify` in `textgen-models.js` and `strip()` in `horde.js`. This reopens markup injection from catalogue fields. Delete `tests/unit/select2-model-templates.test.js` with them. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 4.16). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` - impersonate first-person defaults
 
@@ -1915,14 +1915,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [rules removed for markup SillyBunny deleted or the editor rebuild replaced: `#avatar_controls` and the `.char-button-*` family with its phone `@media` block, `.sb-character-editor-side-actions`, `.greetings-editor-shell`, `.character-greeting-label-row`, `.nanogpt-credits-popup`, `.editable-slider-notification`, `.swipe_picker_header`, `.select_chat_actions`]; `public/css/toggle-dependent.css` [`.toggleOn` and `.toggleOff` sibling rules of the two bind-preset check boxes]; `public/scripts/popup.js` [`#hide()`: a popup with `popup--animation-none` is removed at once] |
 | Area | Blocking stylesheet size; Popup close. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Blocking stylesheets delay first paint, so rules for markup that SillyBunny deleted or the editor rebuild replaced are removed once nothing builds what they name. A `popup--animation-none` popup skips its exit, because WebKit does not report the end of its 0ms backdrop animation. |
 | Target seam | None for the stylesheets: each removal site carries a marker. `Popup.#hide()` for the popup. |
 | Adapter shape | A rule is removed only with proof that nothing in markup or scripts creates what it names. The theme gives every closing popup a 200ms exit; a popup opened with `animation: 'none'` skips it, because WebKit does not report the end of its 0ms backdrop animation and the dialog would stay in the document for the 200ms. |
 | Protecting tests | `tests/mobile-character-editor-css.test.js` (removed rules stay absent); `tests/popup-animation-none.e2e.js` (Chromium, Firefox, WebKit). |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; popup spec in Chromium and WebKit; character editor, dialog and backend settings specs; audit of sample surfaces. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore the removed rules in `style.css` and the `.toggleOn` and `.toggleOff` sibling rules in `toggle-dependent.css` from `refs/remotes/upstream/release`. In `Popup.#hide()`, replace the `afterExit` conditional with `runAfterAnimation` and delete `tests/popup-animation-none.e2e.js`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 10.4c). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/popup.js` - a Popup waits for a closing Popup that holds its ids
 
@@ -1930,14 +1930,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/popup.js` [`POPUP_CLOSING_TWIN_WAIT_MS`; the wait at the start of `Popup#show()`; `#closingPopupsSharingIds()`] |
 | Area | Popup open and close. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | A closing popup stays in the document until its exit animation ends. A new popup whose content holds the same ids would exist beside it, so `show()` waits for the closing popup, for 1000ms at most, and id lookups find the new content. |
 | Target seam | `Popup#show()`, before the dialog is appended; `Popup.util.popups` and each popup's `#promise`. |
 | Adapter shape | A closing popup stays in the document for its exit animation. `show()` first collects the closing popups whose content holds one of its ids and waits for their promises, at most 1000ms, so an `onClose` handler that awaits the new popup cannot hold it for ever. A popup whose ids no closing popup holds opens at once. |
 | Protecting tests | `tests/popup-closing-ids.e2e.js` (overlap, bounded wait, other ids, closing dialog stays modal). |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; related e2e specs, including the 17 that use `popup.js`. |
-| Rollback path | TODO(copy) |
+| Rollback path | In `popup.js`, delete `POPUP_CLOSING_TWIN_WAIT_MS`, the wait at the start of `Popup#show()` and `#closingPopupsSharingIds()`. Delete `tests/popup-closing-ids.e2e.js`. A popup then opens at once, and ids exist twice while a twin closes. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.7a). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/logprobs.js`, `public/scripts/secrets.js`, `public/css/secrets.css` and `public/scripts/backgrounds.js` - empty views as shared status pages
 
@@ -1945,14 +1945,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/logprobs.js` [empty branch of `renderAlternativeTokensView()`]; `public/scripts/secrets.js` [empty key list, drawn by the key manager adapter]; `public/css/secrets.css` [empty line's opacity, weight and size removed]; `public/scripts/backgrounds.js` [`observeChatBackgroundsHint()` and its call] |
 | Area | Token Probabilities, the secrets key manager, and the chat backgrounds hint. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Upstream shows these empty views as one line of text. SillyBunny draws them as compact shared status pages, so each says what is empty and why, as other empty lists do. The chat backgrounds page builds when it first scrolls into view, so startup loads no status page stylesheet. |
 | Target seam | `createStatusPage()` from `public/scripts/sillybunny-editor/status-page.js`, called where upstream wrote a line of text; the key manager's empty state is in `public/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js`. |
 | Adapter shape | Each empty view is a compact shared status page. Token Probabilities has one state per reason (not enabled, not available with smooth streaming, generating, none for the message) and keeps upstream's sentences as descriptions. The empty key list shows "No Secrets Saved". The chat backgrounds hint keeps upstream's sentence with its translation attributes as the description of "No Chat Backgrounds", and is built when it first scrolls into view, so the status page stylesheet does not load at startup. |
 | Protecting tests | `tests/frontend-performance.e2e.js` (startup resource limit); surface audit of `status.logprobs.empty`, `status.secrets.no-keys` and `status.backgrounds.chat-empty`. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of 19 surfaces; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore upstream's empty-view text in `logprobs.js`, `secrets.js` and the empty-line rule in `secrets.css`. Delete `observeChatBackgroundsHint()` and its call in `initBackgrounds()` in `backgrounds.js`. Remove the empty state in `secret-key-manager-dialog.js`, then the status page cases of the surface audit. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6e). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows, model defaults and the inline model picker
 
@@ -1960,14 +1960,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `bindInlineSelectPickerSelect()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
 | Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations, the model picker). |
-| Divergence reason | TODO(copy) |
+| Divergence reason | The Logit Bias list keeps each row's entry object and the array its drag handler sorts, so Add must normalise the live state in place. The Moonshot default is a model that its select lists, and the Pollinations select lists its default until the catalogue loads. |
 | Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `bindInlineSelectPickerSelect()`; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
 | Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. An `opensInline()` guard keeps the inline model list from opening over a select that a select row adopted. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/openrouter-picker-touch.e2e.js` ("the hidden select of a row opens no second list…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of nine Sampling and Connections surfaces; settings inventory; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`, and the `opensInline()` guard; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6c). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions
 
@@ -1975,14 +1975,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`#bind_preset_to_connection_copy`; `#bind_preset_to_sampling_copy`]; `public/scripts/openai.js` [`updateBindPresetToConnectionHelp()`; `updateBindPresetToSamplingHelp()`] |
 | Area | Backend ▸ Presets, Preset API/Sampler Linking. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Each preset linking row shows one subtitle, the description of its current mode, so the recommendation is not a second line. The description of a one-sentence mode ends without a period, as SillyBunny-written captions do. |
 | Target seam | The two description elements after each linking switch's label, which the settings presentation pass makes the row's subtitle. |
 | Adapter shape | The description of the current mode is written when the switch changes. Each row has one subtitle. The recommendation lines `#bind_preset_to_connection_tip` and `#bind_preset_to_sampling_tip` are removed. The one-sentence descriptions end without a period. |
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Preset API/Sampler Linking is a Chat Completions group of its own after Presets"); surface audit of `settings.backend.presets`. |
 | Validation | 2026-11-18: root lint; full unit run; contracts; related e2e specs; audit of `settings.backend.presets`. |
-| Rollback path | TODO(copy) |
+| Rollback path | Delete `updateBindPresetToConnectionHelp()`, `updateBindPresetToSamplingHelp()` and their calls in `loadOpenAISettings()` and the two `input` handlers in `openai.js`. Delete the two `_copy` description elements in `index.html`. Upstream release has no description elements for these rows, so nothing returns. |
 | Last reviewed | 2026-11-18, UI polish sweep (F-127). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` and `public/scripts/group-chats.js` - capability icon names and the member lists' no-result guidance
 
@@ -1990,14 +1990,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/openai.js` [capability icons of the Electron Hub, Chutes and NanoGPT model templates]; `public/scripts/group-chats.js` [`syncGroupListEmptyPage()`] |
 | Area | Connections model pickers; the group editor's member and candidate lists. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | A `title` is a tooltip, not an accessible name, so each capability icon is an image with the same words as its label. A member list search without a match says what to do next, like every other no-result page. |
 | Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page. |
 | Adapter shape | Each capability icon is `role="img"` with an `aria-label` equal to its tooltip, because a `title` is not an accessible name. A member list search without a match shows "Try a different search" as the status page's description. |
 | Protecting tests | `tests/unit/select2-model-templates.test.js`; surface audit of the `status` family. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of the `status` family and changed surfaces; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | In the Electron Hub, Chutes and NanoGPT templates of `openai.js`, remove `role="img"` and `aria-label` from the capability icons; `title` stays. In `syncGroupListEmptyPage()` in `group-chats.js`, set `description` to an empty string. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6h). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### Spinners in upstream-origin files, and two unused keyframes
 
@@ -2005,14 +2005,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions.js` [Extensions manager loading row; update, sync and move icons]; `public/scripts/extensions/assets/index.js` [download buttons]; `public/scripts/macros/engine/MacroBrowser.js`; `public/scripts/power-user.js` [Custom CSS wand]; `public/scripts/templates/dataMaidDialog.html` [glyph removed; `data-maid-dialog.js` draws the spinner]; `public/scripts/extensions/connection-manager/index.js` and `settings.html` [`#connection_profile_spinner`, same id]; `public/css/animations.css` [`@keyframes pulse` and `@keyframes sb-list-item-in` removed] |
 | Area | Busy states; animations. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | A spinning `fa-spin` glyph is replaced by the shared spinner, so every busy state looks and animates alike and stops when hidden. The two keyframes `pulse` and `sb-list-item-in` have no user in markup, scripts, extensions, `default/` or tests, so the stylesheet drops them. |
 | Target seam | The spinner helpers of `public/scripts/sillybunny-editor/status-page.js` (`spinnerMarkup()`, `createSpinner()`, `setIconBusy()`, `ensureSpinnerStyles()`). |
 | Adapter shape | A spinning `fa-spin` glyph is replaced by the shared spinner. The spinner's stylesheet loads on first use, not at startup. A spinner under `.hidden` stops animating. The two keyframes had no user in markup, scripts, extensions, `default/` or tests; custom CSS that names `pulse` loses it. |
 | Protecting tests | `tests/unit/sillybunny-status-page.test.js`; `tests/unit/upstream-template-compatibility.test.js`; `tests/header-icon-button-parity.e2e.js`; surface audit of Connections, Data Maid and the Extensions manager. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of eight surfaces; settings inventory of three pages; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore the `fa-spin` glyphs of the listed files from `refs/remotes/upstream/release`, replacing the `setIconBusy()`, `spinnerMarkup()` and `createSpinner()` calls and their imports. Restore `@keyframes pulse` in `animations.css`; upstream's `.dragover` rule names it. `sb-list-item-in` is not in upstream release. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6g). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css` - the disabled strength
 
@@ -2020,14 +2020,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [`input[type="checkbox"]:disabled` takes `--sb-disabled-opacity`]; `public/index.html` [cache keys only] |
 | Area | Disabled controls. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Every disabled control takes the shared disabled strength (50%, and 40% under `prefers-contrast: more`), so a disabled checkbox dims like the other disabled controls. |
 | Target seam | `--sb-disabled-opacity` in `public/css/sillybunny-theme.css` (50%, 40% under `prefers-contrast: more`). |
 | Adapter shape | One declaration, under a `SillyBunny:` marker. |
 | Protecting tests | `tests/libadwaita-states-css.test.js`. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of eight surface families; settings inventory; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Delete the `opacity: var(--sb-disabled-opacity)` declaration and its marker from the `input[type="checkbox"]:disabled` rule in `style.css`. `--sb-disabled-opacity` stays in `sillybunny-theme.css` for the other controls. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6f). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### Surfaces moved onto shared patterns in upstream-origin files (task 14.6j)
 
@@ -2035,14 +2035,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/power-user.js` [MovingUI off-screen warning as a shared banner with Reset Panels, keeping `#movingUIOffscreenReset`]; `public/index.html` [`#advanced-formatting-cc-notice` removed]; `public/scripts/world-info.js` [clamp warning as a banner]; `public/scripts/slash-commands.js` [`/help hotkeys` and `/help 3` open the Keyboard Shortcuts window]; `public/scripts/extensions/regex/debugger.html` [`role="listitem"` on the rule template] and `debugger.css` [boxed list and rows]; `public/style.css` and `public/css/file-form.css` [image, video and swipe bars on the OSD fill and ink]; `public/css/toggle-dependent.css` [rules of the removed notice] |
 | Area | Banners, overlaid controls, the regex debugger, shortcut help. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | These surfaces take the shared patterns. The MovingUI and World Info clamp warnings are banners, `/help hotkeys` opens the Keyboard Shortcuts window, and image, video and swipe bars take the overlaid-control fill and ink. A notice that never showed is removed. |
 | Target seam | `public/scripts/sillybunny-editor/banner.js`; `openShortcutsWindow()` in `public/scripts/sillybunny-shortcuts.js`; `--sb-osd-bg` and `--sb-osd-ink`; `UPSTREAM_SORTABLES` in `public/scripts/sillybunny-editor/reorder-menu.js`. |
 | Adapter shape | Each surface keeps its ids, toggles and handlers and takes the shared pattern. The MovingUI title has no final period, under a new i18n key. |
 | Protecting tests | `tests/window-dialogs.e2e.js`; `tests/toast-queue.e2e.js`; `tests/sillybunny-toast-motion.test.js`; surface audit of `dialog.window.regex-debugger`, `editor.prompt`, `editor.quick-reply` and `panel.companion.panel`. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of the changed surfaces; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore from `refs/remotes/upstream/release`: the info blocks in `power-user.js` and `world-info.js`, `#advanced-formatting-cc-notice` with its `toggle-dependent.css` rules, the `/help hotkeys` and `/help 3` cases, `debugger.html` and `debugger.css`, and the bar rules in `style.css` and `file-form.css`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6j). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### Final periods and off-scale paddings in upstream-origin files (task 14.6k)
 
@@ -2050,14 +2050,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [one-sentence captions and tooltips written by SillyBunny, each line with a `SillyBunny: no final period` marker, and their `data-i18n` keys]; `public/scripts/extensions/connection-manager/index.js` [same rule for a SillyBunny string]; `public/style.css` [`.menu_button` horizontal padding `16px` to `18px`; the `@import` keys]; `public/css/promptmanager.css` [`.completion_prompt_manager_tab_button` `8px 16px` to `6px 18px`]; `public/scripts/swipe-picker.js` [cache key of the entity list sheet] |
 | Area | Copy (the period rule); spacing. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | SillyBunny's copy rule leaves a one-sentence caption or tooltip that SillyBunny wrote without a final period, and its spacing scale (`3, 6, 9, 12, 18, 24, 36px`) replaces two paddings with the nearest value that keeps each control's height. Upstream wording keeps its own periods. |
 | Target seam | The marked lines; the spacing scale of `DESIGN.md` (`3, 6, 9, 12, 18, 24, 36px`). |
 | Adapter shape | SillyBunny-written one-sentence captions and tooltips end without a period; upstream wording keeps its own. The two paddings sit on the scale value nearest them that keeps each control's height. |
 | Protecting tests | `tests/unit/copy-judge.test.js`; `tests/shell-panel-button-sizes.e2e.js`; the surface audit's `copy` check (period of SillyBunny-written strings) and parity check. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; `copy` check over every family; related e2e specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore the final period and the `data-i18n` key of each line marked `no final period` in `index.html` and `connection-manager/index.js`. Restore `.menu_button` padding `16px` in `style.css` and `8px 16px` for `.completion_prompt_manager_tab_button` in `promptmanager.css`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6k). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### The old shortcut message removed from upstream-origin files (task 14.6l)
 
@@ -2065,14 +2065,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/system-messages.js` [`system_message_types.HOTKEYS` and the `hotkeys` system message, with a `SillyBunny:` marker where the type was]; `public/scripts/templates/hotkeys.html` [deleted]; `tests/fixtures/upstream-origin-public-files.json` [its entry removed] |
 | Area | Shortcut help. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | The Keyboard Shortcuts window is the one shortcut overview, and `/help hotkeys` and `/help 3` open it. No code path shows upstream's `hotkeys` chat message, so the type, the message and the template are removed. |
 | Target seam | `openShortcutsWindow()` in `public/scripts/sillybunny-shortcuts.js`, which `/help hotkeys` and `/help 3` open. |
 | Adapter shape | No code path shows the old chat message, so the type, the message and the template are gone. The `help_hotkeys_*` keys stay in the upstream locale files. An upstream sync that brings the template back leaves it unused. |
 | Protecting tests | `tests/unit/sillybunny-shortcuts.test.js` (registry lists spelled in the test); `tests/unit/upstream-template-compatibility.test.js`. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; a search of `public/`, `default/`, `tests/` and the bundled extensions for `hotkeys` and `HOTKEYS`. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore `system_message_types.HOTKEYS`, the `hotkeys` system message and `public/scripts/templates/hotkeys.html` from `refs/remotes/upstream/release`. Point the `hotkeys` case in `slash-commands.js` at them, and add the template back to `tests/fixtures/upstream-origin-public-files.json`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6l). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - arrow keys in the recent-chat filters
 
@@ -2080,14 +2080,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/welcome-screen.js` [one `bindRovingFocus(...)` call for `.welcomeRecentTabs` per mounted panel; its import] |
 | Area | Home, the recent-chat filters. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | The recent-chat filters are one Tab stop. The arrow keys, Home and End move between them and select, as in the sidebar tabs of the settings pages, so a keyboard user does not tab through every filter. |
 | Target seam | `public/scripts/sillybunny-editor/list-focus.js` (`bindRovingFocus`). |
 | Adapter shape | The call, with the import from `./sillybunny-editor/list-focus.js`, which keeps one focus module in the start load. The filter buttons are one Tab stop; Left, Right, Home and End move between them and select. The markup stays `role="group"` with `aria-pressed`. |
 | Protecting tests | `tests/keyboard-shell.e2e.js`; `tests/unit/sillybunny-roving-focus.test.js`. |
 | Validation | 2026-11-19: root and `tests/` lint; full unit run; contracts and design rules; related e2e specs; `tests/frontend-performance.e2e.js` alone. |
-| Rollback path | TODO(copy) |
+| Rollback path | Delete the marked `bindRovingFocus(...)` call for `.welcomeRecentTabs` and its import in `welcome-screen.js`. Each filter button is a Tab stop again. `list-focus.js` stays, because `sillybunny-tabs.js` uses it. Update the filter checks in `tests/keyboard-shell.e2e.js`. |
 | Last reviewed | 2026-11-19, UI polish sweep (tasks 14.6n and 14.6t). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### Drawer headers, the composer's text size and the accent presets' state (task 14.6o)
 
@@ -2095,14 +2095,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], .sb-drawer-child-toggle, #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`ACCENT_PRESET_COLORS`; `syncAccentPresetState()` and its call in `applyThemeColor`]; `public/scripts/templates/dataMaidCategory.html` [category header carries `sb-drawer-child-toggle`] |
 | Area | Keyboard access to drawers; the composer on phones; Appearance accent presets. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | A drawer is one Tab stop, its header, so its chevron leaves the keyboard and role lists and Enter does not click twice. The composer never goes under 16px on a phone, below which iOS zooms into a focused field. The accent preset that matches the accent is marked pressed. |
 | Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`. |
 | Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, is marked `sb-drawer-child-toggle` (it holds its own toggle button beside another button, such as the Data Maid category header) or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice and no button nests in a button. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
 | Protecting tests | `tests/focus-rings-dialog-order.e2e.js`; `tests/dialogs-accessibility.e2e.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.data-maid`, `editor.group` and list surfaces). |
 | Validation | 2026-11-19: root lint; full unit run; budgets, contracts and design rules; surface audit of the seven surfaces whose axe records changed; related specs and eight keyboard and dialog specs. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js` and drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `sb-drawer-child-toggle` in `dataMaidCategory.html`, `syncAccentPresetState()` and its call, and the `#send_textarea` font size rule in `mobile-styles.css`. |
 | Last reviewed | 2026-11-19, UI polish sweep (tasks 14.6o, 14.6q and 14.8c). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### Capitalisation of SillyBunny-written labels in upstream-origin files
 
@@ -2110,14 +2110,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [two accessible names; 14 switch-row titles; row subtitles without a trailing period; capitalisation]; `public/script.js`; `public/scripts/chat-backups.js`; `public/scripts/extensions.js`; `public/scripts/group-chats.js`; `public/scripts/kai-settings.js`; `public/scripts/nai-settings.js`; `public/scripts/openai.js`; `public/scripts/power-user.js`; `public/scripts/preset-manager.js`; `public/scripts/textgen-settings.js`; `public/scripts/templates/promptManagerHeader.html`; `public/scripts/templates/wandMenu.html`; `public/scripts/BulkEditOverlay.js`; `public/scripts/PromptManager.js`; `public/scripts/extensions/connection-manager/index.js` [`getCommandCheckLabel()`: check labels in sentence capitalisation, while `FANCY_NAMES` stays in header capitalisation for row titles]; `public/scripts/extensions/connection-manager/settings.html`; `public/scripts/extensions/quick-reply/index.js`; `public/scripts/extensions/quick-reply/html/qrEditor.html` [the Icon field's label key is "Icon", not "Label"]; `public/scripts/extensions/regex/editor.html`; `public/scripts/extensions/regex/index.js`; `public/scripts/tags.js`; `public/scripts/extensions/tts/index.js`; `public/scripts/bookmarks.js`; `public/scripts/chats.js`; `public/scripts/secrets.js`; `public/scripts/welcome-screen.js`; toast titles and periods also in `public/scripts/backgrounds.js`, `public/scripts/personas.js`, `public/scripts/world-info.js`, `public/scripts/extensions/expressions/index.js` and `public/scripts/extensions/quick-reply/src/ui/SettingsUi.js` |
 | Area | Labels, headings, tooltips, accessible names and toast titles that SillyBunny wrote on lines it had already changed. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | SillyBunny's capitalisation rule applies to strings that SillyBunny wrote on lines it had already changed: header capitalisation for headings, button labels, tooltips, field labels and row titles; sentence capitalisation for other roles and toast titles; no final period on one-sentence messages. Upstream wording stays. |
 | Target seam | None: the strings are edited in place. The copy register of the UI polish sweep lists the strings and their form, built by a script from the rule in `DESIGN.md` (Capitalisation Rule). |
 | Adapter shape | Header capitalisation for headings, button labels, menu items, tooltips, field labels and row titles; sentence capitalisation for the other roles and for toast titles; `…` for a three-dot ellipsis. A one-sentence toast message or dialog body has no final period. Only strings that are not verbatim upstream text change, and a key that a locale file translates keeps its key. A changed line carries `SillyBunny: capitalisation by DESIGN.md` or `SillyBunny: no trailing period, by DESIGN.md` where no marker was in reach. |
 | Protecting tests | `tests/unit/sillybunny-label-capitalisation.test.js` (role-tagged labels and settings inventory switch names; exemptions in `tests/fixtures/label-capitalisation-allowlist.json`); `tests/unit/sillybunny-capitalisation-rule.test.js`; `tests/unit/upstream-template-compatibility.test.js`; the tests that assert each label. |
 | Validation | 2026-11-18, per batch: root and `tests/` lint; full unit run; budgets, contracts and design rules; related e2e specs; settings inventory of the changed pages. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore the capitalisation and the period of each marked string from `refs/remotes/upstream/release`, where the string exists there; keep the keys that a locale file translates. Remove `tests/unit/sillybunny-label-capitalisation.test.js`, its allowlist and the label assertions of other tests. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/expressions/` - Character Expressions settings and sprite list
 
@@ -2125,14 +2125,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/expressions/index.js` [import and call of `adoptExpressionsSettings()` at the end of `addSettings()`; keydown handlers of controls that became native buttons removed; add dialog response "Add"; `isPlaceholder`; `showFileName` in `getListItem()`; `is-destructive` on the upload naming dialog's Replace Existing]; `public/scripts/extensions/expressions/settings.html` and `list-item.html` [native buttons with a name and a tooltip; header capitalisation with every `data-i18n` key kept; the sprite tile is a list item whose picture is a button; picture button before the action buttons; symbolic icon for a tile with no sprite; file name caption]; `public/scripts/extensions/expressions/style.css` [theme tokens, sprite list grid, overlaid tile actions, dimmed placeholder icon, ellipsis caption, label bar growth] |
 | Area | Customize, Extensions, Character Expressions: settings rows, sprite actions, custom expressions row, sprite list and tiles. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Upstream's Character Expressions controls include icon elements and keydown handlers that a keyboard or screen reader cannot reach or name. SillyBunny makes them native buttons with a name and tooltip, lays the settings out as shared rows, and gives sprite tiles a symbolic icon and file name caption. |
 | Target seam | `adoptExpressionsSettings()` in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, called after the controls hold their saved values. |
 | Adapter shape | The adapter builds the rows from the extension's own controls (seven sprite actions as button rows in one group, the two prompt-strategy radios as a toggle row over the same radios, the folder override as an entry row, the agent title and status as one row). Ids, handlers, stored settings and slash commands are unchanged. Markup changes only where a control had to become a native button or carry a name. `index.js` flags the placeholder image and gives each image of an expression with more than one sprite `showFileName`. `list-item.html` keeps the upstream title "No Image" as the empty tile button's name. |
 | Protecting tests | `tests/unit/expressions-settings-adapter.test.js`; `tests/unit/sillybunny-button-forms.test.js`; `tests/expressions-settings.e2e.js` (empty tile, captions, Tab order, destructive Replace Existing); `tests/expression-packs.e2e.js`; `tests/extension-settings-rows.e2e.js`; settings inventory of Extensions. |
 | Validation | 2026-11-19: root and `tests/` lint; full unit run; contracts and design rules; the Expressions, pack, side-panel, extension-row and native-dialog specs at 1440x900 and 390x844; Extensions surface audit. Chromium only. |
-| Rollback path | TODO(copy) |
+| Rollback path | Remove the `adoptExpressionsSettings()` import and call in `expressions/index.js`. Restore the keydown handlers, `showFileName`, `isPlaceholder` and the add dialog's response, and `settings.html`, `list-item.html` and `style.css`, from `refs/remotes/upstream/release`. Delete the adapter in `utility-dialogs.js` and its test. |
 | Last reviewed | 2026-11-19, UI polish sweep (tasks 10.5 and 14.7b). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/backgrounds.js`, `public/index.html`, the `/bg` command files and two stylesheets - Backgrounds gallery with folder sections
 
@@ -2140,14 +2140,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/backgrounds.js` [folder tiles, drill-in, breadcrumb, old selection mode, assign and unassign popups and cover button removed with their handlers; `folderIndex` stays for the automatic `thumbnailFile`; `attachBackgroundGallery()` hands the Global tab to the gallery; select, rename, lock and delete callable by file name; `getBackgroundTargets()`; `delBackground()` returns whether the server accepted]; `public/index.html` [folder tile and new-folder templates, New Folder, bulk and breadcrumb controls, per-thumbnail folder and cover buttons removed; `#bg_menu_content`, `#bg-filter`, `#bg-sort`, `#auto_background`, `#add_background_button_top` and the zoom buttons keep their ids]; `public/scripts/slash-commands.js` and `public/scripts/slash-commands/SlashCommandCommonEnumsProvider.js` [`/bg` and its enum read `getBackgroundTargets()`]; `public/css/backgrounds.css` and `public/css/mobile-styles.css` [rules of folder tiles, breadcrumb, cover buttons and old selection mode removed]; `public/style.css` [cache key of the `backgrounds.css` import] |
 | Area | Customize, Appearance, Backgrounds: the gallery's folders, search, per-background actions and selection. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | Background folders are collapsible sections with a count, with the shared search, selection mode and per-thumbnail menu that Characters, Groups and personas have, in place of upstream's cover tiles and drill-in view. Folder names and memberships stay in upstream's index and routes. |
 | Target seam | `public/scripts/sillybunny-background-gallery.js` with `public/scripts/sillybunny-background-sections.js` and `public/css/sillybunny-background-gallery.css`, loaded with the Appearance page; the `backgrounds` scope in `public/scripts/sillybunny-folders.js` and `public/scripts/sillybunny-folder-manager.js`. |
 | Adapter shape | Folder names, memberships and `thumbnailFile` stay in upstream's image-metadata index and go only through upstream's routes (`/api/backgrounds/folders`, `/api/image-metadata/folders/*`); no field is added to upstream's records. A folder's order, colour and expanded state are in `power_user.sb_folders.backgrounds`, keyed by upstream's folder id. The interface files a background in one folder; a background that the index holds in several shows in each until moved. A closed folder builds no thumbnails, so commands read the cached server list. The Chat tab is unchanged. |
 | Protecting tests | `tests/background-folders.e2e.js`; `tests/backgrounds-tabs-query.e2e.js`; `tests/unit/sillybunny-background-sections.test.js`; `tests/unit/sillybunny-folders.test.js`; `tests/unit/sillybunny-folder-manager.test.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/frontend/MacroSlashCommands.e2e.js`; settings inventory of Appearance. |
 | Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; `background-folders.e2e.js` in Chromium, WebKit and Firefox; audits of `list.backgrounds`, Appearance, the Folder Manager and entity lists; Appearance settings inventory. |
-| Rollback path | TODO(copy) |
+| Rollback path | Restore from `refs/remotes/upstream/release`: the folder tiles, drill-in, breadcrumb, selection mode and popups of `backgrounds.js`, the `index.html` templates and controls, the `/bg` reads and the removed CSS. Delete `sillybunny-background-gallery.js`, `sillybunny-background-sections.js` and the `backgrounds` folder scope. Index folders stay valid. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 13.7b). |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html`, `public/style.css`, `public/css/mobile-styles.css` and six scripts and templates - a button shows an icon or a label
 
@@ -2155,14 +2155,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [Browser Cache and MovingUI Reset buttons, group speaker bar's three buttons, Chat History cancel, preview and clean buttons lose icons; character editor's two Add buttons lose labels and keep them as tooltip and accessible name]; `public/scripts/BulkEditOverlay.js` [All and Mutual]; `public/scripts/chat-backups.js` [Preview and Clean]; `public/scripts/openai.js` [server config's three actions]; `public/scripts/templates/dataMaidDialog.html` [Scan]; `public/scripts/extensions/expressions/settings.html` [five actions]; `public/scripts/extensions/regex/editor.html`, `public/scripts/extensions/regex/style.css` [Test Mode as a label-only toggle with a pressed fill]; `public/style.css` [speaker bar's icon-only container rule removed; short view keeps one row]; `public/css/mobile-styles.css` [speaker bar's phone grid] |
 | Area | Buttons that showed an icon and a label together, outside the top bar. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | A button shows an icon or a label, not both (HIG UI Icons). Buttons outside the top bar that paired them keep the label, and the character editor's two Add buttons keep the icon, with the label as tooltip and accessible name. |
 | Target seam | `BUTTON_FORMS` in `tests/helpers/button-forms.js` (buttons and their forms); `public/scripts/sillybunny-editor/selection-mode.js` (selection action bar); `public/css/sillybunny-character-editor.css` (square icon-only size). |
 | Adapter shape | Each button keeps its id, classes, handler, `data-i18n` key and accessible name. Only the icon element or the visible label is removed, under a marker. Hidden transports and unrendered templates stay as upstream has them. |
 | Protecting tests | `tests/unit/sillybunny-button-forms.test.js`; `tests/unit/upstream-template-compatibility.test.js` (icons removed on purpose); `tests/unit/sillybunny-selection-mode.test.js`; `tests/group-chat-greetings-qol.test.js`; `tests/composer-bar-controls.e2e.js`. |
 | Validation | 2026-11-18: root and tests lint, full unit run, budgets, contracts, design rules, related e2e specs, surface audit, settings inventory. Chromium only. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore the removed icon elements or labels in the listed files from `refs/remotes/upstream/release`: the `index.html` buttons, `BulkEditOverlay.js`, `chat-backups.js`, `openai.js`, the Data Maid, Expressions and Regex templates, and the speaker bar rules in `style.css` and `mobile-styles.css`. Update `BUTTON_FORMS` and its tests. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 12.2b). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js`, `public/index.html` and `src/endpoints/data-maid.js` - Font Settings with imported fonts
 
@@ -2170,14 +2170,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/power-user.js` [`sb_fonts` default; `loadFontsModule()` and `normalizeFontSettings()` called from `loadPowerUserSettings`; `applyGoogleFont` hands a saved or imported font to the fonts module and keeps a no-module path for default settings; `#google_font_custom` and `#apply_google_font` handlers and `buildGoogleFontHref` removed]; `public/index.html` [Custom row and apply button removed from the Font group; Preset subtitle; `Presets` optgroup; hidden `#sb_font_import_input`]; `src/endpoints/data-maid.js` [file names starting `sb-font-` skipped in the loose-file scan, beside the Chat Archive exclusion] |
 | Area | Customize, Appearance, Font Settings: bundled presets, imported font files, an earlier Google Fonts name. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Font Settings is one select row of bundled presets and imported fonts, with import and removal in its menu, in place of upstream's Custom Google Fonts row. Imported files live in the account's files and in `power_user.sb_fonts`, and Data Maid leaves them alone. |
 | Target seam | `public/scripts/sillybunny-fonts.js` (loaded on demand: import and removal through `/api/files/upload` and `/api/files/delete`, `sb_fonts` normaliser, `@font-face`, naming dialog); `public/scripts/sillybunny-appearance.js` (profile select row); `public/webfonts/` (preset files). |
 | Adapter shape | `power_user.google_font` stays the choice and holds a family name. `power_user.sb_fonts` lists imported files as `{ id, family, file, weight, style, format }`. A choice resolves to an imported family, else a bundled preset (a name that differs only by case or spaces is rewritten at load), else the Google stylesheet, kept only for names saved before the Custom row was removed. Default settings load no module and no font file. |
 | Protecting tests | `tests/unit/sillybunny-fonts.test.js`; `tests/unit/sillybunny-fonts-page.test.js`; `tests/font-routes.test.js` (Node.js and Bun); `tests/data-maid-fonts.test.js`; `tests/font-import.e2e.js`; `tests/dialog-header-metrics.e2e.js`; `tests/frontend-performance.e2e.js`. |
 | Validation | 2026-11-18: lint, full unit run, route tests on Node.js and Bun, Bun and Node boots, `font-import.e2e.js` at 1440x900 and 390x844, settings inventory, budgets, contracts, design rules. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 13.8b). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
 
@@ -2185,14 +2185,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/power-user.js` [`.sb-theme-preset-reset` handler; `resetThemeToDefault()`; `THEME_RESET_DEFAULTS` import] |
 | Area | Customize, Appearance: the UI Theme group's reset row. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Reset Theme to Default Libadwaita Dark restores the theme SillyBunny ships, not an edited copy: colours, effects, an empty Custom CSS, the selected theme, Blur Strength, Shadow Width and the font choice, after a confirmation. Upstream has no such reset. |
 | Target seam | `THEME_RESET_DEFAULTS` in `public/scripts/sillybunny-theme-css.js`; the row in `presentTheme()` of `public/scripts/sillybunny-appearance.js`. |
 | Adapter shape | The delegated click handler opens the shared alert ("Reset Theme?", Cancel, destructive Reset). `resetThemeToDefault()` writes the frozen table into `power_user` (shipped Libadwaita Dark colours and effects, Custom CSS cleared, selected theme, Blur Strength, Shadow Width, font choice). It then calls `applyThemeColors`, `applyThemeEffects`, `applyBlurStrength`, `applyShadowWidth`, `applyCustomCSS` and `applyGoogleFont`. No new stored key. |
 | Protecting tests | `tests/custom-css-window.e2e.js`; `tests/unit/sillybunny-theme-reset-defaults.test.js`; `tests/theme-custom-css-import.test.js`. |
 | Validation | 2026-11-19: root and tests lint, full unit run, budgets, contracts, design rules, `frontend-performance.e2e.js`, related and named e2e specs. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the `.sb-theme-preset-reset` handler, `resetThemeToDefault()` and the `THEME_RESET_DEFAULTS` import in `power-user.js`, then the reset row in `presentTheme()` of `sillybunny-appearance.js`. `THEME_RESET_DEFAULTS` and its test stay if anything else reads them. |
 | Last reviewed | 2026-11-19, UI polish sweep (task 14.10c). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - bundled theme text repair
 
@@ -2215,14 +2215,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [per-type, shrink and mobile-grid rules of the right-nav block deleted; `SillyBunny:` comment where they stood]; `public/css/mobile-styles.css` [same deletion]; `public/css/toggle-dependent.css` [no-hotswap layout rule deleted]; `public/index.html` [static `#sb_character_import_loading` line deleted] |
 | Area | Legacy right-nav block (`#rm_PinAndTabs`, `#CharListButtonAndHotSwaps`) and the Import tab's static loading line. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The legacy right-nav block keeps one rule that hides its transports, so the per-type, shrink and mobile-grid rules over several sheets go. The Import tab shows the shared loading page, so its static loading line goes. |
 | Target seam | `public/css/sillybunny-tabs.css` (one unconditional rule hides the right-nav pin and hot swaps as transports); `createStatusPage` in `public/scripts/sillybunny-tabs.js` (loading page for the Import tab); `public/scripts/sillybunny-character-import.js`. |
 | Adapter shape | The rules and the static loading line are deleted. The Import tab script no longer writes the loading line. Ids, handlers and stored keys are unchanged. |
 | Protecting tests | `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/character-import.e2e.js`; `tests/character-shell-performance.e2e.js`; `tests/unit/character-import-panel.test.js`; `tests/characters-menu-contrast-css.test.js`. |
 | Validation | 2026-11-15: lint, full unit run, budgets, contracts, design rules, related e2e specs, parity, axe and registry smoke of the settings family, Characters panel and Import tab. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore the deleted right-nav rules in `style.css`, `mobile-styles.css` and `toggle-dependent.css`, and the `#sb_character_import_loading` line in `index.html`, from `refs/remotes/upstream/release`. Remove the hiding rule in `sillybunny-tabs.css` and the loading page in `sillybunny-character-import.js`. |
 | Last reviewed | 2026-11-15, UI polish sweep (tasks 5.1 and 5.4). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css` - libadwaita shell foundation
 
@@ -2245,14 +2245,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [`.inline-drawer-header:hover` rule inside `@media (hover: hover)`] |
 | Area | Settings drawers. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | A hover fill sticks after a tap on touch. SillyBunny applies the upstream `.inline-drawer-header:hover` rule only where a pointer can hover. |
 | Target seam | `public/css/sillybunny-theme.css`: the `.inline-drawer-header:hover` block, which carries the SillyBunny fill. |
 | Adapter shape | The upstream `.inline-drawer-header:hover` rule is wrapped in `@media (hover: hover)` under a `/* SillyBunny: */` marker. Selectors, declarations and position are unchanged, so a hover fill no longer sticks after a tap on touch. |
 | Protecting tests | `tests/design-rule-ratchet.test.js` and `tests/audit-design-rules.test.js` (count); `tests/sillybunny-settings-consistency.e2e.js` and `tests/sillybunny-backend-settings.e2e.js` (drawer headers). |
 | Validation | 2026-11-12: `check:design-rules` matches the baseline; `check:frontend-budgets` and `check:frontend-contracts` pass; full unit run; e2e specs that name the changed classes. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `@media (hover: hover)` wrapper and its marker around the `.inline-drawer-header:hover` rule in `style.css`; the rule's selectors and declarations stay. The `.inline-drawer-header:hover` block in `sillybunny-theme.css` stays. |
 | Last reviewed | 2026-11-12, UI polish sweep. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css` - drop target
 
@@ -2260,14 +2260,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [`.dragover` rule] |
 | Area | Drag-and-drop highlight. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | A drop area takes SillyBunny's 2px accent ring and 10% accent fill (DESIGN.md, Drop Target), in place of upstream's dashed outline, brightness filter and pulse animation, so it follows the theme and does not animate. |
 | Target seam | `public/css/sillybunny-theme.css` and `--sb-accent`. |
 | Adapter shape | Under a `/* SillyBunny: */` marker, `.dragover` draws a 2px inset outline at 40% accent and a 10% accent inset-shadow fill, in place of the dashed outline, the brightness filter and the pulse. The class contract is unchanged. |
 | Protecting tests | `tests/libadwaita-states-css.test.js`; `tests/window-dialogs.e2e.js` (class contract). |
 | Validation | 2026-11-12: computed-style check at 1440x900; full unit run. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | In `style.css`, restore upstream's `.dragover` rule and its `.dragover.no_animation` rule from `refs/remotes/upstream/release`. Restore `@keyframes pulse` in `animations.css`, which the spinner entry removes. The `dragover` class contract stays. |
 | Last reviewed | 2026-11-12, UI polish sweep. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/css/extensions-panel.css` - Extensions page action rows
 
@@ -2275,14 +2275,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/extensions-panel.css` [two rules for the `.disabled` and `.warning` states of the two upstream action buttons; old header-row and notify-label rules removed] |
 | Area | Customize ▸ Extensions: top action buttons and update notice switch. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The Extensions page shows Manage extensions and Install extension as button rows made of upstream's own buttons. The `disabled` class from `script.js` and the `warning` class from `extensions.js` must still show on them. |
 | Target seam | `public/scripts/sillybunny-settings-subpage.js` builds the Extensions group and adopts `#extensions_details` and `#third_party_extension_button` as button rows and `#extensions_notify_updates` as a switch row. Ids and handlers are unchanged. |
 | Adapter shape | Two rules under one `SillyBunny:` marker keep the `.disabled` and `.warning` states that upstream sets on the two buttons once they are button rows. The SillyBunny rules for the old header row and the notify label are removed. |
 | Protecting tests | `tests/unit/sillybunny-settings-subpage.test.js`; `tests/sillybunny-backend-settings.e2e.js`. |
 | Validation | 2026-11-15: root and tests lint, full unit run, page specs, inventory, parity, axe and registry smoke specs of the page and the list family. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the two marked rules for `#extensions_details` and `#third_party_extension_button`. They go with the button-row adoption (`adoptActionRow` in `sillybunny-settings-subpage-descriptors.js`); without it the rules match nothing. |
 | Last reviewed | 2026-11-15, UI polish sweep (task 4.10). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/css/extensions-panel.css` - built-in extension settings rows
 
@@ -2290,14 +2290,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/extensions-panel.css` [three rules: adopted side-by-side rows wrap; a button moved into a row's suffix does not wrap; the empty TTS status line takes no space] |
 | Area | The settings pages of built-in extensions, after the shared rows adopt their controls. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Settings of built-in extensions are rebuilt as shared rows. Rows that upstream lays out side by side must wrap, a button in a row's suffix must keep its label on one line, and the empty TTS status line must not show as a blank strip. |
 | Target seam | `normalizeExtensionSettings` and `watchExtensionSettings` in `public/scripts/sillybunny-settings-presentation.js`, reached only for containers that `isBuiltInExtensionContainer` (`public/scripts/sillybunny-settings-subpage-descriptors.js`) allows. |
 | Adapter shape | Three rules, each marked `SillyBunny:`: adopted rows that upstream lays out side by side wrap; a button moved into a row's suffix does not wrap; the empty TTS status line takes no space. Third-party extension settings are never adopted. |
 | Protecting tests | `tests/unit/sillybunny-extension-settings.test.js`; `tests/extension-settings-rows.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, e2e specs that name the changed classes. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the three marked rules: the `.sb-subpage-detail-content` row wrap, the `.ds-row-suffix` button rule and `#tts_status:empty`. Remove them with `normalizeExtensionSettings` and `watchExtensionSettings` in `sillybunny-settings-presentation.js`. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 2.10). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/css/extensions-panel.css` - extension toggle column
 
@@ -2305,14 +2305,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/extensions-panel.css` [`.extensions_info .extension_toggle` `flex-basis` and `width`] |
 | Area | Extension toggle column width. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Extension cards use the shared switch, which is wider than a fixed small column. Upstream sets no width for `.extension_toggle`, so SillyBunny sizes the column to `--sb-switch-width` and the switch is not clipped. |
 | Target seam | `--sb-switch-width` in `public/css/sillybunny-theme.css`. |
 | Adapter shape | Under a `/* SillyBunny: */` marker, `flex-basis` and `width` of `.extensions_info .extension_toggle` read the shared switch width instead of 42px, so the switch is not clipped. |
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js`; `tests/extensions-row-actions.e2e.js`; `tests/libadwaita-states-css.test.js`. |
 | Validation | 2026-11-12: the three protecting specs. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked `.extensions_info .extension_toggle` rule. Upstream has no rule for this class: restore the file's rules from `refs/remotes/upstream/release`, and give the column a width that fits the switch. |
 | Last reviewed | 2026-11-12, UI polish sweep. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/css/mobile-styles.css` - mobile chat bar guardrails
 
@@ -2320,14 +2320,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/mobile-styles.css` [`@media screen and (max-width: 768px)` block marked `SillyBunny:`, "final mobile chat-bar guardrails"] |
 | Area | The phone chat bar: composer block, action and input sizes in both densities. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | On phones, the chat bar's block size, action size and input height must not fall under the pointer's target floor in either density. Upstream's compact rules shrink the input, the send form and the icons below it. |
 | Target seam | Density tokens in `public/css/sillybunny-theme.css` (`--sb-density-floor`, `--sb-density-t`); `public/css/sillybunny-mobile-shell.css` (composer grid at 450px and below: `--sb-composer-columns`, `--sb-composer-rows`, `--sb-composer-areas`, `--sb-composer-row-gap`). |
 | Adapter shape | The marked block sets `--bottomFormBlockSize`, `--sb-composer-action-size` and `--sb-mobile-composer-input-height` no lower than `--sb-density-floor`, in normal and compact density. Its compact rules no longer shrink the input, the left send form or the icons. |
 | Protecting tests | `tests/density-tokens-css.test.js`; `tests/mobile-composer-spacing.e2e.js`; `tests/mobile-ios26-keyboard-layout.e2e.js`. |
 | Validation | 2026-11-12: full unit run, e2e specs that name the changed classes, chat captures at 390x844 in both densities. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked `@media screen and (max-width: 768px)` block ("final mobile chat-bar guardrails"). Keep the density tokens in `sillybunny-theme.css` and the composer grid in `sillybunny-mobile-shell.css`. Rerun `tests/density-tokens-css.test.js`. |
 | Last reviewed | 2026-11-16, UI polish sweep (task 7.3). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/RossAscends-mods.js` - the Characters pin only on desktop
 
@@ -2335,14 +2335,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/RossAscends-mods.js` [`OpenNavPanels()`: the `NavLockOn` and `NavOpened` condition, plus the `LAYOUT_MOBILE_QUERY` import] |
 | Area | `OpenNavPanels()`: the right panel opening on load when `NavLockOn` and `NavOpened` are `'true'`. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream opens the right panel on load when it was pinned and open. In a narrow desktop window that opens it over the phone layout. SillyBunny applies the pin above the phone layout only. |
 | Target seam | `LAYOUT_MOBILE_QUERY` in `public/scripts/sillybunny-editor/breakpoints.js`; `createCharactersPinRow()` in `public/scripts/sillybunny-tabs.js` (the pin switch). |
 | Adapter shape | One import and one extra condition, `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches`, under a `SillyBunny:` marker. Upstream's pin handler, `NavLockOn` and `#rm_button_panel_pin` are unchanged. The switch on Customize ▸ Interface ▸ Desktop proxies the hidden pin button. |
 | Protecting tests | `tests/unit/sillybunny-character-list.test.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/character-list.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, related e2e specs, settings inventory of Customize ▸ Interface. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `LAYOUT_MOBILE_QUERY` import and the `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches` term in `OpenNavPanels()`. Keep `createCharactersPinRow()` in `sillybunny-tabs.js`; it proxies the pin button and does not read the condition. |
 | Last reviewed | 2026-11-14, UI polish sweep (tasks 4.4 and 4.12). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - Interface page groups
 
@@ -2350,14 +2350,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label removed, each under a `<!-- SillyBunny: … -->` marker] |
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. |
 | Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
 | Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Paper Texture groups itself. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
 | Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/audit/settings-inventory.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, related e2e specs, settings inventory, parity and axe of the page. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label in `index.html` from `refs/remotes/upstream/release`. Remove the matching groups from `injectThemePicker()` and the Interface entry of `SB_SETTINGS_SECTION_ORDER`. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 4.4). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - editor chrome stylesheet loads on demand
 
@@ -2365,14 +2365,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [head link of `css/sillybunny-character-editor.css`, now a `data-sb-deferred-style` placeholder] |
 | Area | Head stylesheets: `css/sillybunny-character-editor.css`, the editor chrome sheet. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The editor chrome stylesheet is not needed for the first paint, so it stays out of the blocking-CSS budget. A deferred placeholder keeps its place in the cascade, and editors wait for the sheet before they show. |
 | Target seam | `loadListEditorStyles()`, `loadEditorChromeStyles()` and `holdEditorsUntilStyled()` in `public/scripts/sillybunny-editor/list-shell.js`; `loadStylesheetAsync()` in `public/scripts/dynamic-styles.js` adopts the placeholder in place, so the sheet keeps its place in the cascade before `css/user.css`. |
 | Adapter shape | The blocking `<link rel="stylesheet">` is a `<link data-sb-deferred-style data-sb-panel-style data-sb-href="..." data-sb-media="all">` placeholder at the same place, marked `SillyBunny:`. Its key matches `EDITOR_CHROME_STYLESHEET` and the loader lists. Every editor and window that uses the sheet waits for it before it shows. The static character and group editors stay invisible until it applies. |
 | Protecting tests | `tests/editor-styles-first-frame.e2e.js`; `tests/unit/sillybunny-editor-styles-gate.test.js`; `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/frontend-performance.e2e.js`. |
 | Validation | 2026-11-26: root and tests lint, focused unit suites, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Replace the `data-sb-deferred-style` placeholder with a blocking `<link rel="stylesheet" href="css/sillybunny-character-editor.css">` at the same place. Then remove `holdEditorsUntilStyled()` and the `loadEditorChromeStyles()` calls in `list-shell.js` and the editors. |
 | Last reviewed | 2026-11-26, PR #1033. |
-| Owner | `TODO(copy)` |
+| Owner | Frontend performance owner. |
 
 ### `public/scripts/chats.js` - Data Bank Add menu as a sheet
 
@@ -2380,14 +2380,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/chats.js` [`openAttachmentManager` → `renderButtons()`: `presentMenuAsSheet()` call on the `.actionButtonsModal` node; import; `dispose()` in the cleanup] |
 | Area | The Data Bank Add menu (`.actionButtonsModal`) in `openAttachmentManager`. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | On phones the Data Bank Add menu opens as a bottom sheet, like the composer menus, in place of upstream's popover. The sheet works on upstream's own node, so its handlers and markup do not change. |
 | Target seam | `presentMenuAsSheet()` in `public/scripts/sillybunny-editor/sheet-gestures.js`. |
 | Adapter shape | One `presentMenuAsSheet()` call on the upstream node in `renderButtons()`. `getTrigger` returns the Add button pressed last, `close: () => modal.hide()`, and `dispose()` runs in the existing cleanup. The import and the block carry `SillyBunny:` markers. No handler, markup or Popper line changes. |
 | Protecting tests | `tests/unit/sillybunny-menu-sheet.test.js`; `tests/window-dialogs.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, `composer-menu-sheets.e2e.js`, `window-dialogs.e2e.js`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `presentMenuAsSheet` import, the `addMenuTrigger` and `addMenuSheet` lines in `renderButtons()`, the `addMenuTrigger = button` assignment and the `addMenuSheet.dispose()` call. Keep `sheet-gestures.js`; other menus use it. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 2.8). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/group-chats.js` - group member rows and empty state
 
@@ -2395,14 +2395,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/group-chats.js` [member row `activation: 'activate'`; "View character card" menu item and `openGroupMemberEditor`; `syncGroupListEmptyPage`; `createStatusPage` import] |
 | Area | The member and candidate rows of the group editor and their empty and no-results state. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Group member rows open the character on a press and have no chevron, so a row keeps its grip, switch and menu, and the menu names the press. An empty or unmatched member list shows the shared compact status page; upstream shows nothing. |
 | Target seam | The shared entity row (`activation`); `createStatusPage` in `public/scripts/sillybunny-editor/status-page.js` (shared status page). |
 | Adapter shape | Member rows use `activation: 'activate'` with no chevron, so a row keeps grip, switch and menu. A press and a new "View character card" menu item open the character through `openGroupMemberEditor`. `syncGroupListEmptyPage` puts the compact status page beside an empty list. The rows keep `:empty` and `data-empty-text`, which extensions read. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`. |
 | Validation | 2026-11-15: lint, full unit run, related e2e specs, parity, axe and registry smoke of `list.group-members`, `list.group-candidates` and `status.group.members-empty`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `activation: 'activate'` option, the "View Character Card" item with `openGroupMemberEditor`, `syncGroupListEmptyPage` with its calls, and the `createStatusPage` import. Keep the rows' `:empty` and `data-empty-text`; extensions read them. |
 | Last reviewed | 2026-11-15, UI polish sweep (task 5.3). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/group-chats.js` - group member move items
 
@@ -2410,14 +2410,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/group-chats.js` [`onGroupMemberMenuClick`: `reorderMenuItems` call and its own menu section; import] |
 | Area | Group member row menu. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Member rows move through the row menu. The shared reorder helper leaves out a move that cannot act, leaves out the section while a search or filter hides members, announces the new position and keeps focus on the row. |
 | Target seam | `public/scripts/sillybunny-editor/reorder-menu.js`. |
 | Adapter shape | `onGroupMemberMenuClick` passes the member's position in the draft order, the member filter state and the existing `runGroupMemberAction('up'/'down')` to `reorderMenuItems`. It puts the returned items in their own menu section. The import and the menu block carry `SillyBunny:` markers. |
 | Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`. |
 | Validation | 2026-11-13: root and tests lint, full unit run, `group-editor-member-lists.e2e.js`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `reorderMenuItems` import, its call and the `{ items: moves }` section in `onGroupMemberMenuClick`. Keep the `up` and `down` actions of `runGroupMemberAction`, which the helper's `move` callback uses. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.6). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - settings sidebar search row
 
@@ -2425,14 +2425,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`#sb-settings-search-input` inside the `SillyBunny:`-marked settings page block; label wrapper and icon removed] |
 | Area | Settings sidebar search row. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The settings sidebar search is the shared search entry, which draws the icon and the clear button itself. The markup holds only the bare input; a label wrapper and an icon in the page would draw them twice. |
 | Target seam | `public/scripts/sillybunny-editor/search-entry.js`, which wraps the bare input at startup. |
 | Adapter shape | The input `#sb-settings-search-input` keeps its id and listeners. Its label wrapper and icon are removed, because the search entry component builds them. |
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js`; `tests/foundation/shared-ui.e2e.js`; `tests/unit/sillybunny-search-entry.test.js`. |
 | Validation | 2026-11-13: root and tests lint, full unit run, foundation config, e2e specs that name the changed classes. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked comment. To go back to hand-made markup, restore a label wrapper and icon around `#sb-settings-search-input` and stop adopting the input with `search-entry.js` in `sillybunny-tabs.js`. Keep the id; the settings search reads it. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.2). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - settings sidebar Close
 
@@ -2440,14 +2440,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`<button id="sb-settings-sidebar-close">` after the search toggle in `#sb-settings-sidebar-header`] |
 | Area | Settings sidebar header: a second Close button, shown only in the phone layout. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | On a phone, the content header that holds `#sb-settings-close` is off screen and inert while the sidebar shows. The sidebar header has its own Close button, hidden above the phone width, so the visible page can be closed. |
 | Target seam | `initSettingsPageClose()` in `public/scripts/sillybunny-tabs.js`, which binds it to the same `closeSettingsPage()` as `#sb-settings-close`. |
 | Adapter shape | One marked `<button id="sb-settings-sidebar-close">` after the search toggle in `#sb-settings-sidebar-header`. `#sb-settings-close` stays in the content header. The new button is `display: none` above the phone width. |
 | Protecting tests | `tests/sillybunny-overlays.e2e.js` ("Settings Close"). |
 | Validation | 2026-11-18: the "Settings Close" test at 1440x900 and 390x844 in Chromium and WebKit. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the marked `#sb-settings-sidebar-close` button, its binding in `initSettingsPageClose()` and its rules in `sillybunny-tabs.css`. `#sb-settings-close` stays. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6m). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### Frontend identity, localization, and static boot assets
 
@@ -2485,14 +2485,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; `login.css` key `20261202a`]; `public/scripts/login.js` [each `.userSelect` card `role="button"`, `tabindex="0"`, Enter and Space run its click handler, named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` in `public/scripts/sillybunny-home/art.js` (the slot's name); `public/scripts/sillybunny-login-art.js` (the picture), which takes `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`. |
 | Adapter shape | Marked hunks in the four files. Every upstream id, field and handler is kept. `login.js` holds the dynamic `import()` with a `catch` and one call under one `// SillyBunny:` marker, so a failed load or a throw while the art starts only logs a warning and the art is never on the path of the form. The logic stays in `sillybunny-login-art.js`. |
 | Protecting tests | `tests/login-keyboard.e2e.js`; `tests/login-art.e2e.js`; `tests/unit/sillybunny-login-art.test.js`; `tests/unit/login-page.test.js`; `tests/density-tokens-css.test.js`; `tests/audit/surface-audit.e2e.js` (the `home.login` surface). |
 | Validation | 2026-12-02: lint, full unit run, `npm test --prefix scripts/art`, budgets, Bun and Node boots, login and art e2e specs in Chromium, `tests/login-art.e2e.js` in WebKit and Firefox, `home.login` audit. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore `login.html`, `login.css` and `login.js` from `refs/remotes/upstream/release`. In `a11y.js`, add `#userList` and `#userList .userSelect` back to the list selectors. Delete `sillybunny-login-art.js` and the `login-*` rows of `PIXEL_ART`, with their tests. |
 | Last reviewed | 2026-12-02, art refresh. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/login.css` and `public/login.html` - logo rendering
 
@@ -2695,14 +2695,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/welcome-screen.js` [`getRecentChats()` takes an `onRequestFailed` callback; `openWelcomeScreen()` and `sendWelcomePanel()` pass `failed` to the template and `retryRecentChats` to `mountHome()`; the `sillybunnyHome.html` key] |
 | Area | Home's Recent Chats: a failed request is told from an empty list. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream's request for the recent chats returns no chats both when the list is empty and when the request fails, so Home would say the user has no chats. SillyBunny tells the two apart and shows an error page with Try Again. |
 | Target seam | `mountHome()` in `public/scripts/sillybunny-home/mount.js` (error status page `status.home.recent-failed` with Try Again); `public/scripts/templates/sillybunnyHome.html`. |
 | Adapter shape | Marked hunks. Upstream's request and its empty result are unchanged. `failed` is set only when the request failed and no chat is listed. |
 | Protecting tests | `tests/home-layout.e2e.js` (failed state); `tests/home-windows.e2e.js`; `tests/audit/surface-audit.e2e.js` (the `status.home.recent-failed` surface). |
 | Validation | 2026-11-18: root and tests lint, full unit run, budgets, contracts, design rules, related e2e run (`frontend-performance` included), home family audit, `e2e-related --since fa089f1fb`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `onRequestFailed` parameter and its call in `getRecentChats()`, the `recentChatsFailed` variable, the `failed` option of `sendWelcomePanel()` and `buildWelcomeTemplateData()`, and `retryRecentChats`. Remove the `failed` state from `mountHome()` and the template. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 11.1a). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume
 
@@ -2845,14 +2845,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()`: `sb-openai-names` config, alias attribute in the drawer builder] |
 | Area | Presets page, Chat Completions: the group configs of `groupOpenAISettingsIntoDrawers()`. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The Chat Completion radio sets became groups of their own, so the group that keeps only the system message settings is titled System Messages. The settings search still finds it by its old title, "Character Names & Prompt Formatting", through an alias attribute. |
 | Target seam | `groupOpenAISettingsIntoDrawers()` group configs; `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
 | Adapter shape | Two `SillyBunny:` markers. The `sb-openai-names` config is titled "System Messages" with a new description, and carries "Character Names & Prompt Formatting" in `searchAliases`. The drawer builder writes a config's aliases to `data-sb-search-aliases` on the group. Setting ids, inputs and stored keys are unchanged. |
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
 | Validation | 2026-11-15: root and `tests/` lint, unit suite, settings inventory, parity and axe of Backend ▸ Formatting, Presets and Sampling, related e2e specs. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | In the `sb-openai-names` config, restore the title "Character Names & Prompt Formatting" and its old description, and remove `searchAliases`. Remove the `data-sb-search-aliases` line in the drawer builder of `groupOpenAISettingsIntoDrawers()`; no other config in `openai.js` uses it. |
 | Last reviewed | 2026-11-15, UI polish sweep (Phase 4, wave 3 sheet). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group
 
@@ -2875,14 +2875,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [import; `setOnlineStatus`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`] |
 | Area | API connection status: telling an offline app from one whose first status check has not ended. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | `online_status` reads `no_connection` until the first status check ends, so an offline app and a check in flight look the same. SillyBunny sets `data-sb-connection` on the document so Home can show Connect a Model only when the app is offline. |
 | Target seam | `public/scripts/sillybunny-connection-state.js` (`getConnectionState`, `createConnectionReflection`, `setConnectionStatus`, `setStatusCheckPending`) sets `data-sb-connection` on `<html>`; `public/css/sillybunny-home.css` shows the Connect a Model button from it. |
 | Adapter shape | One import and five one-line calls under `// SillyBunny:` markers: `setConnectionStatus(online_status)` in `setOnlineStatus` (every call); `setStatusCheckPending(true)` in `startStatusLoading`; `setStatusCheckPending(false)` in `stopStatusLoading`; `setStatusCheckPending(false)` in `changeMainAPI` right after `setOnlineStatus('no_connection')`; `setStatusCheckPending(true)` before `getStatusHorde()` in `changeMainAPI`. No upstream behaviour changes. Known limit: a superseded Text Completion, Kobold or Novel check can read `offline` while the newer check is in flight. |
 | Protecting tests | `tests/unit/sillybunny-connection-state.test.js`; `tests/openai-status-reconnect.test.js` (pending until the check ends); `tests/home-offline-link.e2e.js` (held status request, superseded check, Horde, Cancel); `tests/unit/sillybunny-assistants-view.test.js`; `tests/unit/sillybunny-home-focus.test.js`. |
 | Validation | 2026-11-10: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, Chromium e2e `home-offline-link`, `home-assistants`, `home-layout`, `managed-updates` at the full matrix. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the import and the five marked calls in `setOnlineStatus`, `startStatusLoading`, `stopStatusLoading` and `changeMainAPI`. Delete `sillybunny-connection-state.js` and its readers of `data-sb-connection` in `sillybunny-home.css` and the connection panels. |
 | Last reviewed | 2026-11-10, Home offline link. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### Regex and Quick Reply empty-list text
 
@@ -2890,14 +2890,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/regex/dropdown.html` [three list containers: `data-no-scripts-text`]; `public/scripts/extensions/regex/style.css` [`::after` rule]; `public/scripts/extensions/quick-reply/html/settings.html` [`#qr--set-qrList`: `data-no-qrs-text`]; `public/scripts/extensions/quick-reply/style.css` [`:has(> .qr--set-qrListContents:empty)::after` rule] |
 | Area | The empty Regex script lists (global, preset and scoped) and the empty Quick Reply set list. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | `renderExtensionTemplateAsync` sanitises templates with DOMPurify, which drops the non-data `no-scripts-text` attribute, so upstream's empty Regex lists show no text. SillyBunny holds the text in `data-` attributes and draws it with `::after`; an empty Quick Reply set gets the same. |
 | Target seam | none yet. The `::after` rules read `data-no-scripts-text` and `data-no-qrs-text`. |
 | Adapter shape | `renderExtensionTemplateAsync` sanitises templates with DOMPurify, which drops the non-data `no-scripts-text` attribute. The Regex lists use `data-no-scripts-text`, with `data-i18n="[data-no-scripts-text]…"` and the same locale key. `#qr--set-qrList` has `data-no-qrs-text="No Quick Replies"` and a matching `data-i18n` target. Do not mirror `quick-reply/style.less`; the manifest loads `style.css`. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/extension-settings-rows.e2e.js` (empty-list text shows; placeholder carrier with `::after: none` ignored). |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, `tests/extension-settings-rows.e2e.js`, Quick Reply specs, parity, axe and smoke audits. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Put `no-scripts-text` and its `data-i18n` target back on the three Regex containers, and `attr(no-scripts-text)` in `regex/style.css`. Remove `data-no-qrs-text` from `#qr--set-qrList` and the `:has(> .qr--set-qrListContents:empty)::after` rule in `quick-reply/style.css`. |
 | Last reviewed | 2026-11-16, UI polish sweep (task 6.5a). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/mobile-styles.css` and `public/scripts/group-chats.js` - group speaker bar
 
@@ -2905,14 +2905,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [`.group_speaker_controls` block and its `@container` queries]; `public/css/mobile-styles.css` [phone group bar, `.group_speaker_controls.is-typing` row]; `public/scripts/group-chats.js` [`updateGroupSpeakerControls`, `clearSelectedGroupSpeaker`: `aria-pressed` beside `.selected`] |
 | Area | The group chat's speaker bar above the composer: speaker chips, the typing line and the bar's buttons. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | On a phone the speaker bar clipped the third chip under its buttons and hid the chips while a member typed. The bar now wraps its chips, drops button labels and then chip names as it narrows, keeps the speakers in view, and each chip states whether it is selected. |
 | Target seam | The bar's own rules in `style.css`, which replace upstream's 600px and 420px blocks with `@container` queries on the bar; the `.is-typing` grid areas in `mobile-styles.css`; the places in `group-chats.js` that set `.selected` on a chip. |
 | Adapter shape | The chips wrap, not clipped in a fixed 328px list. The bar is a size container: from 900px down its three buttons show icons only; from 520px down a chip shows its avatar only. On a phone the typing line has its own grid row above the chips, and no rule hides the chips while a member types. Each chip carries `aria-pressed` beside `.selected`. The dead `#sb-hamburger` rules of `mobile-styles.css` are removed. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/composer-bar-controls.e2e.js`; `tests/group-chat-greetings-qol.test.js`; `tests/group-speaker-selection-api.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs, audit of `chat.group.speaker-controls` and `chat.group.transcript`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `container-type` and `@container` rules of `.group_speaker_controls` in `style.css`, the `.is-typing` grid rows in `mobile-styles.css`, and the `aria-pressed` lines beside `.selected` in `updateGroupSpeakerControls` and `clearSelectedGroupSpeaker`. Upstream has no speaker bar to restore. |
 | Last reviewed | 2026-11-16, UI polish sweep (task 7.3). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/index.html` and `public/css/toggle-dependent.css` - message edit row and delete bar
 
@@ -2920,14 +2920,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [`updateEditArrowClasses`, `.mes_edit_up` handler]; `public/index.html` [`#dialogue_del_mes` markup]; `public/css/toggle-dependent.css` [the Document style's removed rule that hid older rows' actions] |
 | Area | The message edit row's Move Up and Move Down, the delete-mode bar, and the Document chat style's action rows. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Move Up and Move Down follow the real ends of the chat, not the rendered window, and load the older page when a message moves into it. The delete bar reads Cancel, a live selected count, then Delete. Older rows in the Document style keep their actions. |
 | Target seam | `public/scripts/sillybunny-message-selection.js` (sets the `#dialogue_del_mes_*` ids on the delete bar); `public/css/sillybunny-message-actions.css`; `public/css/sillybunny-chat-styles.css`. The ledger named `initializeDeleteCount` in `sillybunny-message-actions.js`; it is not in the code. |
 | Adapter shape | Move Up and Move Down are disabled at the ends of the chat (`0` and `chat.length - 1`), not of the rendered messages. Move Up renders the older page first (`showMoreMessages()`) when the message above is not rendered. The delete bar reads Cancel, a live count `#dialogue_del_mes_count` (`role="status"`), then Delete, with IDs unchanged. `toggle-dependent.css` no longer hides older rows' actions; SillyBunny's sheets show them on hover or focus (fine pointer) or in the row (coarse pointer). Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/foundation/message-actions.e2e.js`; `tests/chat-scroll-regressions.e2e.js`; `tests/message-actions-contrast.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, foundation message-actions spec (Chromium), related e2e specs, audit of `chat.roleplay.*` surfaces and `menu.message.roleplay`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore upstream's end checks in `updateEditArrowClasses` and the `.mes_edit_up` handler (remove the `showMoreMessages()` call), and upstream's `#dialogue_del_mes` markup. Restore the removed `toggle-dependent.css` rule that hides older rows' actions. Remove the matching rules in the SillyBunny sheets. |
 | Last reviewed | 2026-11-16, UI polish sweep (tasks 7.1 and 7.2). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html`, `public/style.css`, `public/scripts/a11y.js` and the Stable Diffusion and Token Counter extensions - composer menus
 
@@ -2935,14 +2935,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [`#option_delete_mes` in the Options menu]; `public/style.css` [composer menu row rules]; `public/scripts/a11y.js` [`composerControlSelectors`, `role="button"` with `title` as the name]; `public/scripts/extensions/stable-diffusion/index.js` and `style.css` [`#sd_dropdown`, Popper `right-start`]; `public/scripts/extensions/token-counter/index.js` [wand row icon `fa-hashtag`] |
 | Area | The composer's Options (☰) and wand menus, the image-generation drop-down, and the composer's icon controls. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The composer menus follow one design: Delete messages ends the Options menu in Destructive Red, rows the app hides stay hidden, and the image-generation drop-down opens beside its row on an opaque surface. The composer's icon controls get a button role and a name. |
 | Target seam | The menu row rules in `public/css/sillybunny-theme.css` (one row rule, the danger row, `--sb-menu-row-height`); `presentMenuAsSheet()` in `public/scripts/sillybunny-action-menu.js`. |
 | Adapter shape | Delete messages is the Options menu's last row, after its own separator, in Destructive Red. The row rule does not set `display` with `!important`, so jQuery `hide()` and `.displayNone` keep rows hidden. `style.css` drops the rows' `opacity: .5` and hover selectors. The image-generation drop-down opens beside its menu row (Popper `right-start` with flip and `preventOverflow`) on an opaque popover surface. The composer's `div.interactable` icon controls get `role="button"`, named by `title`. Item labels and `data-i18n` keys are unchanged. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/composer-menu-sheets.e2e.js`; `tests/window-dialogs.e2e.js`; `tests/unit/composer-control-roles.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs, audit of `menu.composer.*` and `menu.data-bank.add-dropdown`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Move `#option_delete_mes` back in `index.html` and drop its separator. Remove the composer menu row rules in `style.css`, `composerControlSelectors` in `a11y.js`, the `right-start` Popper options and the `#sd_dropdown` rules of Stable Diffusion, and the `fa-hashtag` icon of Token Counter. |
 | Last reviewed | 2026-11-16, UI polish sweep (task 7.4). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load
 
@@ -2950,14 +2950,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/tts/index.js` [`loadSettings()`: `$('body').toggleClass('tts', Boolean(extension_settings.tts.enabled))`] |
 | Area | `loadSettings()`: the `tts` class on `<body>`, which shows the TTS controls (Narrate All Chat in the wand menu, the message narrate buttons). |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | `enabled` is `undefined` until the TTS switch is first used, and jQuery's `toggleClass(name, undefined)` flips the class instead of removing it. That showed Narrate All Chat with TTS off, so SillyBunny passes a boolean. |
 | Target seam | none yet. The line is `$('body').toggleClass('tts', Boolean(extension_settings.tts.enabled))`. |
 | Adapter shape | The setting is coerced to a boolean. A setting that was never switched is `undefined`, and `toggleClass(name, undefined)` flips the class instead of removing it. Marked `SillyBunny:`. |
 | Protecting tests | `tests/tts-body-class.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | In `loadSettings()`, replace `Boolean(extension_settings.tts.enabled)` with `extension_settings.tts.enabled` and delete the marker. Delete `tests/tts-body-class.test.js`, which asserts the boolean. The class then flips on a fresh profile. |
 | Last reviewed | 2026-11-16, UI polish sweep (task 7.7). |
-| Owner | `TODO(copy)` |
+| Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/keyboard.js`, `public/css/extensions-panel.css` and the Quick Reply and Regex extension sheets - target floors
 
@@ -2965,14 +2965,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/keyboard.js` [wand menu focusable selector: `:not(.extension_container)`]; `public/css/extensions-panel.css` [Extensions manager switches: invisible `::before` hit area]; `public/scripts/extensions/quick-reply/style.css` [phone layout actions and grips: `--qr--target`]; `public/scripts/extensions/regex/style.css` [editor checkbox rows, bulk checkbox, drag handle: `min-block-size`] |
 | Area | Controls under the target floor (32px on a fine pointer, 44px on a coarse one), and a dead tab stop in the wand menu. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Small controls stay under the pointer's target floor (32px fine, 44px coarse) in upstream: the manager's switches, Quick Reply grips and actions, and the Regex checkboxes and drag handle. The wand menu's extension wrapper also takes a dead tab stop. |
 | Target seam | `--sb-density-floor` (the pointer's floor) in each rule; `--qr--target` in the Quick Reply sheet; an invisible `::before` hit area on `.extensions_info .extension_toggle input[type="checkbox"]`. |
 | Adapter shape | The wand menu's focusable selector skips `.extension_container`, a wrapper that took a tab stop. The Extensions manager's switches keep their drawn size and gain an invisible hit area at the floor, with the upstream tick reset so it does not move. The Quick Reply 38px sizes at 600px and below become `--qr--target` (`max(38px, var(--sb-density-floor, 38px))`), which the grid columns use; its grips and set-settings labels take the floor. The regex editor's checkbox labels, bulk checkbox and drag handle take `min-block-size: var(--sb-density-floor)`. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/touch-target-floors-css.test.js`; `tests/composer-menu-sheets.e2e.js` (no wrapper tab stop in the wand); `tests/quick-reply-bar-layout.e2e.js`; `tests/extensions-row-actions.e2e.js`. |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, related e2e specs, audit of `menu.composer.wand`, `editor.regex`, `dialog.window.regex-editor` and `list.quick-replies`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove `:not(.extension_container)` from the wand selector in `keyboard.js`, the invisible `::before` hit area of the extension switches, the `--qr--target` rules and grip floors in `quick-reply/style.css`, and the `min-block-size` floors in `regex/style.css`. Keep the `--sb-density-floor` token. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 7.9). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js` and the TTS extension - menu focus and menu icons
 
@@ -2980,14 +2980,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [delayed chat autofocus in `getChat()` and `getTemporaryChat()`]; `public/scripts/extensions/tts/index.js` [`addAudioControl()`: `#tts_media_control` class and closed `div`]; `public/index.html` [cache keys only] |
 | Area | Focus after a chat loads while a menu or picker is open; the TTS row of the wand menu. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | After a chat loads, upstream's delayed autofocus moves focus to the message box, so an open menu, picker or greeting viewer stops answering Escape and the arrow keys. The TTS wand row starts with the play icon, so it never shows an empty icon slot. |
 | Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); the persona picker's Escape handling; the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker` or `.sbGreetingArt` (so closing the greeting picture viewer with Escape keeps focus on its opener). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/persona-picker-dismiss.e2e.js`; `tests/unit/sillybunny-action-menu.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/greeting-art.e2e.js` (delayed autofocus); `tests/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, `frontend-performance.e2e.js`, related e2e specs, menu family audit. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 11.1b). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays
 
@@ -2995,14 +2995,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [`:not(.ui-autocomplete)` on the three `body .ui-widget-content` rules]; `public/css/select2-overrides.css` [`!important` border removed from `.select2-dropdown`]; `public/scripts/extensions/quick-reply/style.css` [set switcher list and rows, icon reset, set row metrics]; `public/scripts/extensions/regex/style.css` [script row metrics, row-wrapper overrides, loaded after `sillybunny-tabs.css`]; `public/scripts/extensions/quick-reply/src/ui/ctx/SubMenu.js` [`place()` fallback]; `public/index.html` [cache keys only] |
 | Area | Select2 drop-downs, jQuery UI autocomplete lists, the slash-command list, server URL history, the Quick Reply context menu, submenu and set switcher, and the sortable rows of the regex, Quick Reply, logit bias and sampler lists. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Select2, jQuery UI autocomplete, the slash-command list and the Quick Reply menus take the shared popover surface, which draws its edge as a ring. Sortable Regex, Quick Reply and sampler rows take the row metrics. The Quick Reply submenu stays on screen on a phone. |
 | Target seam | The shared popover block and `--sb-typeahead-shadow` in `public/css/sillybunny-theme.css`; the row family of `docs/DESIGN.md` (Boxed Lists and Rows). |
 | Adapter shape | Marked declarations and rules in the files above. jQuery UI's autocomplete list takes SillyBunny's popover surface, which draws its edge as a ring, so `.select2-dropdown` has no `!important` border. `SubMenu.place()` has one fallback branch: with room on neither side, the submenu opens under its parent item, or above it when the window ends there. |
 | Protecting tests | `tests/quick-reply-editor.e2e.js`; `tests/swipe-picker.e2e.js`; `tests/sillybunny-overlays.e2e.js`; `tests/characters-menu-contrast-css.test.js`; `tests/audit/surface-audit.e2e.js` (`menu.select2.extension-dropdown`, `menu.autocomplete.*`, `menu.quick-reply.context`, `list.quick-replies`, `list.regex-scripts`). |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, related e2e run, audit of 18 surfaces (smoke, parity, axe). |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove `:not(.ui-autocomplete)` from the three `body .ui-widget-content` rules, restore the `!important` border of `.select2-dropdown`, and delete the marked rules in the Quick Reply and Regex sheets. In `SubMenu.place()`, remove the fallback branch. Update the cache keys. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.3b). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/secrets.js`, `public/scripts/user.js`, `public/scripts/group-chats.js`, `public/css/secrets.css` and the Summarize, Quick Reply, Regex and TTS extensions - upstream windows and dialogs
 
@@ -3010,14 +3010,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/script.js` [`callPopup` Cancel display left to CSS; delegated Close keydown matches `#groupMemberListPopoutClose` and `.qr--close`]; `public/scripts/secrets.js` [Add Secret has no forced `tier: 'alert'`]; `public/scripts/user.js` [New User confirm page: `onClosing` veto submits the form; creation callback closes through Back or Cancel]; `public/scripts/group-chats.js` [member popout Close: `role`, `tabindex`, `title`, `aria-label`]; `public/css/secrets.css` [selected row uses `--sb-flat-selected-bg`]; `public/scripts/extensions/memory/index.js` [summary popout Close, `import { t }`]; `public/scripts/extensions/quick-reply/src/ui/ButtonUi.js` and `quick-reply/style.css` [popout Close: role, tab stop, name, density-floor height]; `public/scripts/extensions/regex/editor.html` and `regex/style.css` [Test Mode in the body; group labels at Caption size]; `public/scripts/extensions/tts/index.js` and `tts/style.css` [voice rows use `start` of `createButtonRow`; row margins]; `public/index.html` and `public/style.css` [cache keys only] |
 | Area | Upstream dialogs and windows: legacy `#dialogue_popup`, Add Secret, New User, the Regex editor, TTS voices, debug actions, and the Close controls of the summary, group members and Quick Reply popouts. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream's dialogs and windows must follow the dialog tiers: Add Secret and New User are Dialog pages, the legacy `callPopup` dialog is a bottom sheet on phones, and the summary, group member and Quick Reply popouts have Close buttons that the keyboard operates at the target floor. |
 | Target seam | `adoptLegacyPopup()` in `public/scripts/sillybunny-editor/sheet-gestures.js`; `promoteQuestion()` in `public/scripts/sillybunny-editor/popup-frame.js`; the `chevron` option of `createRow` and the `start` option of `createButtonRow` in `public/scripts/sillybunny-editor/rows.js`; the Dialog-page rule in `public/css/sillybunny-theme.css`. |
 | Adapter shape | Marked one-line hunks and attribute changes in the files above. The behaviour lives in the SillyBunny modules of the target seam. |
 | Protecting tests | `tests/window-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/window-tools-dialogs.e2e.js`; `tests/native-dialog-replacements.e2e.js`; `tests/misc-form-dialogs.e2e.js`; `tests/mobile-shell-smoke.e2e.js`; `tests/picture-overlays.e2e.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/unit/sillybunny-sheet-gestures.test.js`. |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, related e2e run, audit of 20 dialog surfaces (smoke, parity, axe). |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove each marked hunk: the `callPopup` and Close keydown changes in `script.js`, the Add Secret tier and New User `onClosing` changes, the member popout Close attributes, the summary and Quick Reply Close changes, the Regex editor and TTS row changes, and the `secrets.css` selection rule. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.3c). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html`, `public/script.js`, `public/style.css`, `public/css/mobile-styles.css`, `public/css/popup.css` and the Gallery, Expressions and Summarize extensions - picture overlays
 
@@ -3025,14 +3025,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/index.html` [two `dragClose` templates]; `public/script.js` [Close keyboard handler]; `public/style.css` [zoomed avatar cap, focus reveal of its controls, opaque `.draggable` windows, six removed unused rules: `#bgtest`, `#rm_characters_topbar_buttons`, `#GroupFavDelOkBack .menu_button`, `#form_rename_chat`, `.nanogpt_info_btn`, `.character-greetings-*` and `.character-greeting-label-row`]; `public/css/mobile-styles.css` [zoomed avatar and Visual Novel wrapper rules, moved to `sillybunny-theme.css`]; `public/css/popup.css` [crop and enlarged image heights in a sheet]; `public/scripts/extensions/gallery/index.js` [no inline window background]; `public/scripts/extensions/expressions/style.css` [Visual Novel wrapper box]; `public/scripts/extensions/memory/style.css` [summary popout restore label] |
 | Area | The zoomed avatar, the gallery and other draggable windows, the crop and image zoom popups, and the Visual Novel sprites. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | At 360px wide, the zoomed avatar's Close lay under the top bar, the Close controls were not keyboard-operable, chat text showed through draggable windows, and Visual Novel sprites covered the composer. SillyBunny caps and centres the avatar, opaques the windows and fits the sprites above the chat. |
 | Target seam | `.zoomed_avatar` and `.draggable` (`dragClose` as a button); `resolveOwnFrameSheetTier()` in `public/scripts/sillybunny-editor/popup-frame.js`, reached by `popup.js` through `framePopup()`; `body.waifuMode #visual-novel-wrapper`. |
 | Adapter shape | The zoomed avatar is capped to the window less the top bar and centred under it. The `dragClose` controls of the avatar and gallery templates are buttons named Close; one delegated keydown handles Enter and Space. Draggable windows are opaque without blur. Under the overlay breakpoint the crop and image zoom popups are Dialog and Window sheets; above it they keep their own frames. In Visual Novel mode the sprites fill the free area above the chat (`expressions/index.js` keeps its z-index). The summary popout's restore label reaches 4.5:1 on its opaque window. |
 | Protecting tests | `tests/picture-overlays.e2e.js`; `tests/audit/picture-overlay-fixtures.e2e.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/side-panel-adapters.e2e.js`; `tests/side-panel-engine.e2e.js`; `tests/popup-scroll.e2e.js`. |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, `frontend-performance.e2e.js`, related e2e specs, audit of `panel.moving.*`, `dialog.own-frame.*` and the summary, group members and Quick Reply popouts. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore upstream's two `dragClose` templates and the Close handler in `script.js`. Remove the zoomed avatar, focus reveal and opaque `.draggable` rules in `style.css`, the `popup.css` sheet rules, the Gallery background change, the Expressions wrapper box and the summary restore label rule. |
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.3a). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` - sprites in the Echo, Whisper and Ripple picture slot
 
@@ -3040,14 +3040,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/expressions/index.js` [loader in `init()`; `sb:expression-changed` in `sendExpressionCall()`; `sb:expression-sprites-changed` in `validateImages()`] |
 | Area | The picture slot of the Echo, Whisper and Ripple chat styles. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The Echo, Whisper and Ripple chat styles show a character's expression sprite in the picture slot. They need to know when the expression or its sprite list changes, which upstream's extension does not announce. |
 | Target seam | `public/scripts/extensions/expressions/chat-style-sprites.js`, imported by `init()` on first use of one of the three styles; `public/css/sillybunny-chat-styles.css` paints the result. |
 | Adapter shape | Three marked hunks: a loader in `init()` that imports the module once when the body has `echostyle`, `whisperstyle` or `ripplestyle` and hands it the extension's own functions; a `sb:expression-changed` event in `sendExpressionCall()`; a `sb:expression-sprites-changed` event in `validateImages()`. The module marks message elements with `data-sb-expression` and `--sb-message-expression` and stores nothing. |
 | Protecting tests | `tests/unit/chat-style-sprites.test.js`; `tests/chat-style-expressions.e2e.js`; `tests/frontend-performance.e2e.js` (start-up resource count). |
 | Validation | 2026-11-20: root and `tests/` lint, unit suite, budgets, contracts and design rules, related e2e specs, screenshots of the three styles at 1440x900 and 390x844. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the marked loader in `init()` and the `sb:expression-changed` and `sb:expression-sprites-changed` events in `sendExpressionCall()` and `validateImages()`. Delete `chat-style-sprites.js`, its tests and the sprite rules in `sillybunny-chat-styles.css`. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/action-loader.js` - start-up splash fade-out
 
@@ -3055,14 +3055,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/action-loader.js` [`dismissPreloader()`] |
 | Area | Start-up: removal of the initial HTML splash (`#preloader`) after the first loader hide. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Upstream removes `#preloader` at once, which cuts the splash out. SillyBunny fades it out first, reports the finished boot to the boot guard, and removes it when the transition ends or does not run (Reduced Motion). |
 | Target seam | `public/css/loader.css` (`sb-boot-exit` transition); `public/scripts/sillybunny-boot-guard.js` (`window.SillyBunnyBootGuard`). |
 | Adapter shape | `dismissPreloader()` stands in place of upstream's `yoinkPreloader()`. It reports the finished boot to the boot guard, adds `sb-boot-exit`, and removes the element when the transition ends or after its duration plus 100 ms. Repeated calls share one promise. A zero duration (Reduced Motion) removes the element at once. |
 | Protecting tests | `tests/splash.e2e.js` ("removes the preloader once the app has booted"); `tests/unit/sillybunny-splash.test.js`. |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Replace `dismissPreloader()` with upstream's `yoinkPreloader()` from `refs/remotes/upstream/release`, and change its three callers in `script.js`. Remove the `sb-boot-exit` rules in `loader.css`; keep `sillybunny-boot-guard.js` if other code reads `bootCompleted`. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/i18n.js` - translation writes and the language select
 
@@ -3070,14 +3070,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/i18n.js` [`translateElement()`; translation write; `formatSettingsMacroExamples(element)` call; exported `addLanguagesToDropdown(root)`] |
 | Area | Translation of elements at run time, and the UI language select. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Translation writes must not wake the observers of the shell and the settings page. A removed attribute and an unchanged value are skipped, code styling is restored after a write, and the language select can be filled again after the settings split detaches it. |
 | Target seam | `public/scripts/sillybunny-settings-macros.js` (`formatSettingsMacroExamples`); `public/scripts/sillybunny-tabs.js`, which calls `addLanguagesToDropdown()` again with the Data & Security content that holds the select. |
 | Adapter shape | Four marked hunks: `translateElement()` returns when the `data-i18n` attribute is gone before its queued mutation is delivered; an attribute or text is written only when the translation differs from the present value; `formatSettingsMacroExamples(element)` runs after a translation is written; `addLanguagesToDropdown(root)` is exported, takes a root, skips a select it has filled (`data-sb-languages-loaded`) and binds the named change handler per select. |
 | Protecting tests | `tests/unit/sillybunny-data-security.test.js`; `tests/unit/settings-inventory.test.js`; `tests/home-windows.e2e.js` (Welcome window language select). |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the four marked hunks: the early return in `translateElement()`, the write-only-if-different checks, the `formatSettingsMacroExamples` import and call, and the `root` parameter and `data-sb-languages-loaded` filter of `addLanguagesToDropdown()`. Remove its second call in `sillybunny-tabs.js`. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | `TODO(copy)` |
+| Owner | UI and localization integrator. |
 
 ### `public/scripts/bulk-edit.js` and `public/scripts/filters.js` - selection and filter state of the shared character list
 
@@ -3085,14 +3085,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/bulk-edit.js` [five guards on `characterGroupOverlay.legacyRowSelectionEnabled`]; `public/scripts/filters.js` [`hasAnyFilter({ ignore })`] |
 | Area | Characters list: bulk selection, and the check for an active filter. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | The shared Characters list owns selection, so upstream's row checkboxes and selection state changes must not run on it. The filter check can also leave out filter types that a view neutralises, such as the main list's group and folder toggles. |
 | Target seam | `public/scripts/sillybunny-character-list.js`; the selection mode of `public/scripts/sillybunny-editor/selection-mode.js`. |
 | Adapter shape | `bulk-edit.js`: five marked guards on `characterGroupOverlay.legacyRowSelectionEnabled`, so upstream's row checkboxes and state changes run only while the shared list does not own selection. `filters.js`: `hasAnyFilter({ ignore })` leaves the named filter types out of the check, under one marker. |
 | Protecting tests | `tests/unit/bulk-edit.test.js`; `tests/unit/bulk-edit-overlay.test.js`; `tests/group-chat-bulk-actions.test.js`; `tests/unit/sillybunny-character-list.test.js`; `tests/unit/sillybunny-character-list-state.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/character-list.e2e.js`. |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the five `legacyRowSelectionEnabled` guards in `bulk-edit.js`. In `filters.js`, remove the `ignore` option of `hasAnyFilter()` and the `ignore` argument at its call in `script.js`. Update `tests/unit/bulk-edit-overlay.test.js`. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/css/rm-groups.css` and `public/css/st-tailwind.css` - group member lists and settings sizing helpers
 
@@ -3100,14 +3100,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/css/rm-groups.css` [removed rules of member lists, row actions, empty texts, search layout, model override inputs: three markers]; `public/css/st-tailwind.css` [`.ds-control-flex`, `.ds-label-bounded`, `.textarea_compact`] |
 | Area | Group editor member lists; width helpers of settings rows. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Group member lists are boxed lists that the shared entity list draws, so upstream's member list, row action, empty text, search and model override rules are removed. Settings rows need two opt-in width helpers that leave upstream's helpers unchanged. |
 | Target seam | `public/css/sillybunny-entity-list.css` and `public/css/sillybunny-character-editor.css` (member lists); `public/scripts/sillybunny-editor/rows.js` and `public/scripts/sillybunny-settings-presentation.js` (rows that take the helpers). |
 | Adapter shape | `rm-groups.css`: the upstream rules of the member lists, their row actions, empty texts, search layout and model override inputs are removed, under three markers that name where each is drawn. `st-tailwind.css`: two added helpers, `.ds-control-flex` and `.ds-label-bounded`, under one marker; `.textarea_compact` takes its size from the `--sb-type-*` scale. |
 | Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`; `tests/libadwaita-surface-layers-css.test.js`. |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Restore the removed rules of `rm-groups.css` from `refs/remotes/upstream/release`, and the markup they style in `group-chats.js`. Delete `.ds-control-flex` and `.ds-label-bounded` and their uses in `rows.js` and the settings modules. Restore the upstream `.textarea_compact` size. |
 | Last reviewed | 2026-11-20, PR #870 audit. |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters
 
@@ -3325,14 +3325,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `src/endpoints/users-admin.js` [`conversationIndex` import; `POST /delete` when `request.body.purge` is truthy] |
 | Area | Account administration: dropping purged user conversation previews from `_cache/conversations.sqlite`. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | SillyBunny keeps conversation message previews in `_cache/conversations.sqlite`. Purging a user removes the user's folder, but the index still holds the rows, so SillyBunny drops them. Upstream has no such index. |
 | Target seam | `conversationIndex.retain()` in `src/conversation-index.js`. |
 | Adapter shape | Imports `conversationIndex`. Calls `conversationIndex.retain(directories.conversations, [])` in a best-effort `try/catch` right after `fsPromises.rm(directories.root, ...)` removes a purged user's data folder. Both hunks carry `SillyBunny:` markers. |
 | Protecting tests | `tests/users-admin-routes.test.js` (purge removes the user's rows from `conversationIndex`). |
 | Validation | 2026-11-27: root and `tests/` lint; `npm run test:unit --prefix tests -- users-admin-routes.test.js conversation-index.test.js`; `bun test ./tests/conversation-index.test.js`. |
-| Rollback path | `TODO(copy)` |
+| Rollback path | Remove the `conversationIndex` import and the marked `try` block that calls `conversationIndex.retain(directories.conversations, [])` after the folder removal in `POST /delete`. Update `tests/users-admin-routes.test.js`. |
 | Last reviewed | 2026-11-27, PR #1047 review fixes. |
-| Owner | `TODO(copy)` |
+| Owner | Server and data compatibility integrator. |
 
 ### `public/script.js` - Continue saves stored message text
 
@@ -3497,7 +3497,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-01: `tests/dynamic-styles-applied.e2e.js` and `tests/window-content-dialogs.e2e.js` in WebKit, Chromium and Firefox; `npm run lint`; `npm run lint --prefix tests`; `npm run check:frontend-budgets`; full unit suite. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the five files and remove `tests/unit/perf-compositor-scroll-and-preload.test.js`. No persisted settings or data change. |
 | Last reviewed | 2026-12-01, `fix/webkit-stylesheet-load` (after PR #1033 rebased onto PR #1047). |
-| Owner | `TODO(copy)` |
+| Owner | Frontend performance owner. |
 
 ### Streaming, reasoning, sanitization, and `#chat` observer hot-path hardening (PR #1034)
 
@@ -3970,14 +3970,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/secrets.js` [`openKeyManagerDialog`, `viewSecrets`, Add Secret and Rename Secret dialogs, lazy adapter import] |
 | Area | API Key Manager Window, View Hidden API Keys Window, Add Secret Dialog, Rename Secret Alert. |
-| Divergence reason | TODO(copy) |
+| Divergence reason | The API Key Manager, View Hidden API Keys, Add Secret and Rename Secret surfaces follow the shared Window and Dialog patterns: boxed rows with Copy, live search and an action menu. The adapters load on demand, so startup and non-DOM tests carry no UI imports. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js` (`loadSecretKeyManagerStyles`, `createSecretKeyManagerAdapter`, `adaptAddSecretOptions`, `adaptRenameSecretOptions`, `buildSecretsViewer`); `public/css/sillybunny-secrets-manager.css` (deferred). |
 | Adapter shape | `secrets.js` keeps the upstream templates (`secretKeyManager.html`, `secretKeyManagerListItem.html`), `public/css/secrets.css`, `/api/secrets/*` and secret isolation unchanged. It lazy-loads `secret-key-manager-dialog.js` and `sillybunny-secrets-manager.css` on demand, so startup and non-DOM tests carry no UI imports. Marked blocks call `createSecretKeyManagerAdapter()` for the key manager rows, `adaptAddSecretOptions()` and `adaptRenameSecretOptions()` for the sub-dialogs, and `buildSecretsViewer()` for the viewer; the seam owns the layout. |
 | Protecting tests | `tests/unit/secret-key-manager-dialog-adapter.test.js`; `tests/unit/axe-baseline.test.js`; `tests/unit/copy-baseline.test.js`; `tests/libadwaita-surface-layers-css.test.js`; `tests/window-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/audit/surface-audit.e2e.js`. |
 | Validation | 2026-12-01: root and `tests/` lint, `npm run check:design-rules`, `check:frontend-contracts`, `check:frontend-budgets`, `npm run test:unit`, Chromium dialog e2e specs, `tests/audit/surface-audit.e2e.js` on the three secrets surfaces. |
-| Rollback path | TODO(copy) |
+| Rollback path | Remove the lazy `loadSecretKeyManagerAdapter` import and the marked blocks in `openKeyManagerDialog` and `viewSecrets` that call `createSecretKeyManagerAdapter()`, `adaptAddSecretOptions()`, `adaptRenameSecretOptions()` and `buildSecretsViewer()`. Delete the adapter, `sillybunny-secrets-manager.css` and their tests. |
 | Last reviewed | 2026-12-01. |
-| Owner | TODO(copy) |
+| Owner | UI overhaul integrator. |
 
 ### `src/util.js`, `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows `libuv < 1.51` file identity, Windows compile cache folder rule, and `node-development` `--include=dev`
 

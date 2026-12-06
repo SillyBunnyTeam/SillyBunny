@@ -70,6 +70,14 @@ describe('the entries of docs/UPSTREAM-TOUCH-LEDGER.md', () => {
         expect(problems).toEqual([]);
     });
 
+    test('every cell is filled: none is empty and none holds a placeholder', () => {
+        const problems = entries.flatMap(entry => entry.rows
+            .filter(([, value]) => value === '' || /TODO\(copy\)/.test(value))
+            .map(([field]) => `${entry.heading}: ${field}`));
+
+        expect(problems).toEqual([]);
+    });
+
     test('no line of an entry stands outside its table, so no cell is broken over two lines', () => {
         const problems = entries
             .filter(entry => entry.lines.some(line => line.trim() !== '' && !line.startsWith('|')))
