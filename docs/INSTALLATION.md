@@ -313,7 +313,7 @@ An install made with the installer or with `git clone` updates itself. A launche
 3. In **Updates & Restart**, select **Check for Updates**.
 4. Select **Update & Restart**. SillyBunny updates and then restarts.
 
-Only admin accounts can update. If you changed files of SillyBunny, the update stops unless **Auto-Stash Local Changes Before Pulling** is on.
+Only admin accounts can update. If you changed any of SillyBunny's local files, the update stops unless **Auto-Stash Local Changes Before Pulling** is on.
 
 ### Update at Start
 
