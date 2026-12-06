@@ -15,12 +15,17 @@ internal class ProcessEnvironment(
 ) : Map<String, String> by variables {
     override fun toString(): String = "ProcessEnvironment(keys=${variables.keys.sorted()})"
 
+    /** The runtime that `start.sh` runs with in this environment: what [build] decided, not the saved choice. */
+    val runtime: ServerRuntime
+        get() = if (variables.containsKey(USE_BUN)) ServerRuntime.BUN else ServerRuntime.NODE
+
     override fun equals(other: Any?): Boolean = other is ProcessEnvironment && other.variables == variables
 
     override fun hashCode(): Int = variables.hashCode()
 
     companion object {
         const val LAUNCH_TOKEN = "SILLYBUNNY_LAUNCH_TOKEN"
+        private const val USE_BUN = "SILLYBUNNY_USE_BUN"
         const val NODE_OPTIONS = "NODE_OPTIONS"
         const val NODE_COMPILE_CACHE = "NODE_COMPILE_CACHE"
         const val GIT_IDENTITY_NAME = "SillyBunny"
@@ -91,7 +96,7 @@ internal class ProcessEnvironment(
             if (bunActive) {
                 // Dedicated Pure Bun mode: install and execute SillyBunny with Bun
                 // (--smol for mobile RAM budgets, isolated temp/cache dirs inside app cache).
-                environment["SILLYBUNNY_USE_BUN"] = "1"
+                environment[USE_BUN] = "1"
                 environment["SILLYBUNNY_BUN_SMOL"] = "1"
                 environment["BUN_TMPDIR"] = paths.tmpDir.absolutePath
                 environment["BUN_INSTALL_CACHE_DIR"] = File(paths.cacheDir, "bun").absolutePath

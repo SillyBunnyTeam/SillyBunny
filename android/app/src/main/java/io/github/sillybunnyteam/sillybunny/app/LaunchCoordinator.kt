@@ -94,6 +94,17 @@ internal class LaunchCoordinator(
         update()
     }
 
+    /**
+     * The error screen's "Use Node.js": saves Node.js as the runtime, then asks for a start as Restart does, so
+     * `start.sh` installs the dependencies of the other runtime. It does nothing once [NodeFallback] no longer
+     * offers it, so a second tap, or one during the restart, never starts the server twice.
+     */
+    fun useNodeAndStart() {
+        if (startPending || !NodeFallback.isOffered(host.state.value)) return
+        components.useNodeRuntime()
+        requestStart()
+    }
+
     /** True once per request: the caller, a started activity, starts the server now. */
     fun takeStartRequest(): Boolean {
         if (!mutableStartRequest.value) return false

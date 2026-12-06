@@ -52,6 +52,7 @@ export const WEB_VERSION_WARNING_TAG = 'web_version_warning';
 export const DEFAULT_UI_TAGS = Object.freeze({
     openSettings: 'app_open_settings',
     failedRestart: 'app_failed_restart',
+    failedUseNode: 'app_failed_use_node',
     failedShareLogs: 'app_failed_share_logs',
 });
 
@@ -353,6 +354,17 @@ export function inspectApkBun(zip, { lock = null } = {}) {
  */
 export function bunRunsOn(abi, pageSize) {
     return !(abi === 'x86_64' && pageSize > 4096);
+}
+
+/**
+ * Whether the error screen offers "Use Node.js" after the restart policy gave up on a server that ran on `runtime`.
+ * The same rule as `NodeFallback.isOffered` in the app (android/app/.../app/NodeFallback.kt), for a failure that a
+ * start of a known runtime caused. Change both together.
+ * @param {'bun'|'node'} runtime The runtime of the server process that was killed (`findServerProcess`).
+ * @returns {boolean} True when the button is on the screen.
+ */
+export function errorScreenOffersNode(runtime) {
+    return runtime === 'bun';
 }
 
 /**

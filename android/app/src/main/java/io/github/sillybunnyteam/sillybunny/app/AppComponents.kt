@@ -63,6 +63,8 @@ internal class AppComponents(
     val repairStartDeferred: AtomicBoolean,
     val firstRunDependencies: () -> FirstRunDependencies,
     val notifyRootsChanged: () -> Unit,
+    /** Saves Node.js as the server runtime, the setting that the Settings switch "Use Bun runtime" writes. */
+    val useNodeRuntime: () -> Unit,
     val defaultRef: String = BuildConfig.DEFAULT_REF,
     val io: CoroutineDispatcher = Dispatchers.IO,
     val webContent: @Composable (LaunchSession, Modifier) -> Unit = { session, modifier ->
@@ -158,6 +160,7 @@ internal class AppComponents(
                     )
                 },
                 notifyRootsChanged = { DataDocumentsProvider.notifyRootsChanged(app) },
+                useNodeRuntime = { AppSettings(app).runtimeEngine = RuntimeEngine.NODE },
             )
         }
 
