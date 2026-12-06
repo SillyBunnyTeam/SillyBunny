@@ -5073,6 +5073,11 @@ body.reduced-motion :is(.ds-select-row__trigger, .ds-select-row__menu) {
     outline: none;
 }
 
+/* Override .sb-dialog's generic focus-visible box-shadow because ::after draws the full-row expander ring. */
+.sb-dialog button.ds-row-expander__toggle:focus-visible {
+    box-shadow: none;
+}
+
 .ds-row-expander__toggle:focus-visible::after {
     box-shadow: var(--sb-focus-ring-inset);
 }
