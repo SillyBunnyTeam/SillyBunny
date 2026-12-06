@@ -38,8 +38,8 @@ export function getKeptValues() {
 }
 
 /**
- * @param {(next: KeptValues | null) => void} listener Called with the new set, or null, each time the kept set changes
- * @returns {() => void} Unsubscribe
+ * @param {(next: KeptValues | null) => void} listener
+ * @returns {() => void}
  */
 export function subscribeKeptValues(listener) {
     listeners.add(listener);
@@ -122,9 +122,7 @@ export function beginRestoring(values) {
     restoringValues = values;
 }
 
-/**
- * @param {KeptValues} values The set a restore was applying
- */
+/** @param {KeptValues} values */
 export function endRestoring(values) {
     if (restoringValues === values) {
         restoringValues = null;
@@ -222,14 +220,11 @@ export async function applyKeptValues(values, { newApply = true } = {}) {
 }
 
 /**
- * A scripted switch is about to start: keeps the unsaved values of the profile it leaves, before the new profile's apply
- * writes over them, and notes which profile the script lands on. Only a profile the user selected is kept. A profile with no
- * unsaved values leaves the set that is kept as it is, and a set of another profile is replaced by this one. A switch to the
- * profile that is already selected is a scripted Reload: its values are kept, and the apply does not put them back.
- * Call it while the leaving profile is still selected.
- * @param {string | null} previousId The profile selected before the switch
- * @param {string} targetId The profile the switch selects; empty for `<None>`
- * @param {number} [carriedSequence] The apply sequence from before the switch counted its own apply
+ * Captures unsaved values of a user-selected profile before a scripted switch overwrites them.
+ * Call while the leaving profile is still selected.
+ * @param {string | null} previousId
+ * @param {string} targetId Empty for `<None>`
+ * @param {number} [carriedSequence] Apply sequence before the switch incremented it
  * @returns {Promise<void>}
  */
 export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSequence = undefined) {
@@ -247,13 +242,13 @@ export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSeq
 }
 
 /**
- * The profile of a scripted switch has been applied: when its unsaved values are kept, applies them again now, inside the
- * switch, so `CONNECTION_PROFILE_LOADED` and a script that waits for it come after the restore. The set is used up. A switch
- * to the profile that was selected already does not restore: the values stay kept for the Restore notification.
- * @param {{ id: string }} profile The profile the switch applied
- * @param {number} applySequence The apply sequence of the switch
- * @param {string | null} previousId The profile that was selected before the switch
- * @returns {Promise<boolean>} False when another apply took over during the restore, so the switch has to stop
+ * Re-applies kept values inside a scripted return before `CONNECTION_PROFILE_LOADED` so `/profile await=true` resumes after restore.
+ * Skips scripted reloads (`previousId === profile.id`) and user-triggered restores so the notification owns them.
+ * Returns false only when another apply superseded this switch.
+ * @param {{ id: string }} profile
+ * @param {number} applySequence
+ * @param {string | null} previousId
+ * @returns {Promise<boolean>}
  */
 export async function restoreKeptValuesOnReturn(profile, applySequence, previousId) {
     const source = getProfileDirtySource();

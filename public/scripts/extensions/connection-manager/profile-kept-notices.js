@@ -28,17 +28,13 @@ import { showUndoToast } from './profile-update-undo.js';
 const RELOADED_TEXT = 'Connection profile reloaded';
 
 /**
- * How long nothing may happen before the Restore notification shows. The wait restarts at every profile apply and generation
- * event and holds while a generation or an apply runs, so a script that switches away and back around one generation gets its
- * values back before the wait ends. What the wait has to cover is the gap between the end of the switch away, where the
- * connection can still be coming up for up to a couple of seconds, and the start of the generation, which can take a moment
- * to begin. 5 s is that gap with a margin.
+ * Quiet wait before showing the Restore notification, sized past the post-switch settle and generation-start gap so
+ * scripts that switch away and back around a generation restore automatically before any notice appears.
  */
 export const RESTORE_QUIET_MS = 5000;
 
 /**
- * After a preset change the backend reconnects, and a script that waits for the connection can wait 10 s without any event.
- * The notification does not show until that wait could have ended, plus the quiet time.
+ * Hold window after a preset change, sized past backend reconnection before the quiet timer can show the notice.
  */
 export const PRESET_HOLD_MS = 12000;
 
@@ -63,13 +59,11 @@ export async function prepareProfileReload() {
 }
 
 /**
- * Shows "Connection profile reloaded" with Undo, which applies the values the Reload overwrote. Undo acts once, and only while
- * the same profile is still selected, no apply has started since and none runs; otherwise it does nothing and the toast goes.
- * The toast also goes when a newer switch, Reload or Update of the profile, an Undo of an Update or its deletion happens.
- * Call it after the Reload has applied the profile and emitted `CONNECTION_PROFILE_LOADED`.
- * @param {{ id: string }} profile The reloaded profile
- * @param {KeptValues | null} values What the Reload overwrote, from `prepareProfileReload()`
- * @returns {boolean} False when there is nothing to undo, so the caller shows its own toast
+ * Offers single-use Undo after Reload overwrites unsaved values. Call after `CONNECTION_PROFILE_LOADED`.
+ * Returns false when there is nothing to undo so the caller shows upstream's reload toast instead.
+ * @param {{ id: string }} profile
+ * @param {KeptValues | null} values
+ * @returns {boolean}
  */
 export function offerProfileReloadUndo(profile, values) {
     const source = getProfileDirtySource();
@@ -246,7 +240,7 @@ async function restoreProfile(values) {
 }
 
 /**
- * @param {KeptValues} values The kept set
+ * @param {KeptValues} values
  */
 function showNotification(values) {
     const body = document.createElement('div');

@@ -500,13 +500,12 @@ export const LIVE_API_COMMANDS = Object.freeze([
 ]);
 
 /**
- * Lists what pressing Update would change in a saved profile among the settings that do not depend on the live API:
- * `getProfileDirtyCommands()` without `mode` and without the commands of `LIVE_API_COMMANDS`. `next` is the profile read in
- * its own mode while another Backend Type is live, where the dropped entries would only show the live backend.
- * @param {object} saved Saved connection profile
- * @param {object} next The profile after a read in its own mode
- * @param {ProfileDirtyTables} tables Command tables and the service tier resolver
- * @returns {string[]} The changed command ids in apply order
+ * Lists unsaved changes in settings that do not depend on the live API, because `next` is read in the profile's own mode
+ * while another Backend Type is live and live-API commands would report the active backend instead.
+ * @param {object} saved
+ * @param {object} next
+ * @param {ProfileDirtyTables} tables
+ * @returns {string[]}
  */
 export function getProfileEditsOutsideLiveApi(saved, next, tables) {
     return getProfileDirtyCommands(saved, next, tables).filter(id => id !== 'mode' && !LIVE_API_COMMANDS.includes(id));

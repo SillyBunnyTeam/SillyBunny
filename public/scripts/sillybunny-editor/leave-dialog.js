@@ -1,6 +1,6 @@
-// SillyBunny: the one unsaved-changes dialog every explicit-save editor asks before it is left.
-// Cancel · Discard (Destructive Red, `.sb-editor-discard`) · Save (the suggested response). The theme orders
-// `.popup-button-cancel` first and `.popup-button-ok` last, and the custom Discard button sits between them.
+// SillyBunny: shared unsaved-changes confirmation dialog used by explicit-save editors and profile switching.
+// Offers Cancel, Discard (Destructive Red, `.sb-editor-discard`), and optionally Save (default when `save` is true;
+// Cancel is default when `save` is false). The theme orders `.popup-button-cancel` first and `.popup-button-ok` last.
 
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../popup.js';
 import { t } from '../i18n.js';

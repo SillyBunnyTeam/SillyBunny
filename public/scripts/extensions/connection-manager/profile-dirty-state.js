@@ -61,8 +61,8 @@ export function registerProfileDirtySource(next) {
  * Subscribes to the state. The listener is called at once with the current state and then on every change. The first
  * subscriber binds the listeners and starts a read at once, unless the skip rules defer it. The last one to leave
  * removes the listeners. The state is kept, so a subscriber that comes back starts from what it last saw.
- * @param {(state: ProfileDirtyState) => void} listener Listener
- * @returns {() => void} Unsubscribe
+ * @param {(state: ProfileDirtyState) => void} listener
+ * @returns {() => void}
  */
 export function subscribeProfileDirtyState(listener) {
     const first = subscribers.size === 0;
@@ -84,8 +84,8 @@ export function subscribeProfileDirtyState(listener) {
 }
 
 /**
- * @param {(state: ProfileDirtyState) => void} listener Listener
- * @param {boolean} animate Whether the change may transition
+ * @param {(state: ProfileDirtyState) => void} listener
+ * @param {boolean} animate
  */
 function notify(listener, animate) {
     try {
@@ -110,7 +110,6 @@ function publish(dirty, profileId, animate) {
     }
 }
 
-/** Turns the state clean when it was computed for a profile other than the selected one. */
 function dropStateOfOtherProfile() {
     const selectedId = getSelectedProfileId();
     if (getProfileDirtyState().profileId !== selectedId) {
@@ -118,7 +117,7 @@ function dropStateOfOtherProfile() {
     }
 }
 
-/** Restarts the trailing wait, and with it any read that is still in flight. */
+/** Restarts the debounce wait and invalidates any in-flight read. */
 function arm() {
     dropStateOfOtherProfile();
     generation += 1;
@@ -242,10 +241,8 @@ let unbindCarriedEvents = null;
 let captureToken = 0;
 
 /**
- * Keeps or drops the carried edits. The events that end them are listened to only while some are kept: the profile is
- * updated (Update, the Edit dialog or Undo), applied or deleted. A change that only touches the listing (the favorite
- * toggle) does not end them.
- * @param {{ profileId: string, sequence: number, ids: string[], values: object } | null} next The edits to keep, or null to drop them
+ * Keeps or drops carried edits. Events are bound only while edits are kept; listing-only updates (favorite, folder, or name) do not clear them.
+ * @param {{ profileId: string, sequence: number, ids: string[], values: object } | null} next
  */
 function setCarriedEdits(next) {
     captureToken += 1;
@@ -323,14 +320,9 @@ export function carryProfileEditsAgain(profileId, edits) {
 }
 
 /**
- * Keeps the unsaved edits of the selected profile before the user changes the Backend Type by hand, so a later pick of
- * another profile can still tell them from nothing: with another Backend Type live, a read of the profile no longer shows
- * them. The panel awaits this before it applies the change.
- * With the live Backend Type the profile's own, it reads the live settings now and keeps the dirty ids, or drops an
- * earlier capture when the profile is clean. With another Backend Type live already, the earlier capture stays, because
- * the live settings no longer hold the edits. A change back to the profile's own Backend Type drops it, because the edits
- * are live again.
- * @param {string} targetBackend The Backend Type the user changes to: `chat`, `text` or `other`
+ * Captures unsaved edits before a manual Backend Type change, because reads under another Backend Type hide them.
+ * Callers must await this before applying the backend change.
+ * @param {string} targetBackend `chat`, `text` or `other`
  * @returns {Promise<void>}
  */
 export async function captureProfileEdits(targetBackend) {
@@ -363,17 +355,11 @@ const BACKEND_TYPE_NAMES = {
 };
 
 /**
- * Asks whether a switch from the selected profile to another saved one may go on. It asks only when the selected profile
- * has unsaved changes, by the rule of the mark, read now: the mark's state is up to the debounce old, and a pick can come
- * right after an edit. A read that finds the selection or the apply sequence changed lets the switch go on, because
- * another switch took over. A read that fails falls back to the last state of the mark for this profile.
- * The dialog can stay open while a script switches profiles (`/profile`), so after it closes the answer holds only if
- * the same profile is still selected and no apply started or runs. Otherwise the answer is false and nothing is saved,
- * because Update would write the live settings into the wrong profile.
- * Save runs Update on the selected profile first. If that fails the answer is false, so the user stays with the changes.
- * While the live Backend Type is not the profile's, the dialog has no Save (see `confirmSwitchAwayFromOwnBackend`).
- * @param {string} nextId The id the user picked; empty for `<None>`, which keeps the live settings and so never asks
- * @returns {Promise<boolean>} Whether to go on with the switch
+ * Confirms switching away from the selected profile when a fresh read shows unsaved changes.
+ * Re-checks selection, apply sequence, and live Backend Type after the dialog closes so a concurrent scripted switch
+ * cannot cause Save to overwrite the wrong profile or convert its Backend Type.
+ * @param {string} nextId Target profile id; empty for `<None>`, which keeps live settings
+ * @returns {Promise<boolean>}
  */
 export async function confirmProfileSwitch(nextId) {
     const source = getProfileDirtySource();

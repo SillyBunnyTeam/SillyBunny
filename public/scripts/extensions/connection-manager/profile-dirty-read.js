@@ -30,14 +30,12 @@ let source = null;
 /** @type {{ dirty: boolean, profileId: string | null }} */
 let state = { dirty: false, profileId: null };
 
-/**
- * @param {ProfileDirtySource | null} next The source
- */
+/** @param {ProfileDirtySource | null} next */
 export function setProfileDirtySource(next) {
     source = next;
 }
 
-/** @returns {ProfileDirtySource | null} The source, or null while the Connection Manager has not lent one */
+/** @returns {ProfileDirtySource | null} */
 export function getProfileDirtySource() {
     return source;
 }
@@ -56,7 +54,7 @@ export function recordProfileDirtyState(dirty, profileId) {
 }
 
 /**
- * @returns {{ id: string, mode?: string } | null} The saved profile that is selected
+ * @returns {{ id: string, name?: string, api?: string, mode?: string } | null}
  */
 export function getSelectedProfile() {
     const manager = extension_settings.connectionManager;
@@ -64,7 +62,7 @@ export function getSelectedProfile() {
     return id ? manager.profiles?.find(/** @param {{ id: string }} profile */ profile => profile.id === id) ?? null : null;
 }
 
-/** @returns {string | null} The id of the selected profile, if it has a saved record */
+/** @returns {string | null} */
 export function getSelectedProfileId() {
     return getSelectedProfile()?.id ?? null;
 }
@@ -80,12 +78,9 @@ export function isSelectedProfileDirtyLast() {
 }
 
 /**
- * Reads the selected profile and lists where the read differs from it. A result is dropped when there is nothing to compare
- * (no source, no selected profile, or an apply that runs: the live settings are half written then, so the saved profile
- * counts) and when another switch took over during the read (the selection or the apply sequence changed).
- * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read Reads the profile from the live settings
- * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list Lists the differing command ids
- * @returns {Promise<string[] | null>} The ids, or null when the result is dropped. A failed read throws.
+ * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read
+ * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list
+ * @returns {Promise<string[] | null>}
  */
 async function listChanges(read, list) {
     const found = await readChanges(read, list);
@@ -93,10 +88,11 @@ async function listChanges(read, list) {
 }
 
 /**
- * The read of `listChanges()`, with the profile as it was read next to the ids.
- * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read Reads the profile from the live settings
- * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list Lists the differing command ids
- * @returns {Promise<{ ids: string[], next: object } | null>} Null when the result is dropped. A failed read throws.
+ * Reads the selected profile and compares it against its saved record. Returns null when nothing can be compared
+ * (no source, no selected profile, or an apply is running) or when another switch took over during the read.
+ * @param {(current: ProfileDirtySource, profile: object) => Promise<object>} read
+ * @param {(profile: object, next: object, tables: ProfileDirtyTables) => string[]} list
+ * @returns {Promise<{ ids: string[], next: object } | null>}
  */
 async function readChanges(read, list) {
     const current = source;
@@ -145,20 +141,16 @@ export async function readSelectedProfileChangesNow() {
 }
 
 /**
- * Lists the changes to the selected profile in settings that do not depend on the live API, read at this moment in the
- * profile's own mode. It serves a profile whose Backend Type is not the live one, where the full read would show the live
- * backend in place of the profile's own.
- * @returns {Promise<string[] | null>} The ids, or null when there is nothing to compare, another switch took over during the
- * read, or the read failed
+ * @returns {Promise<string[] | null>}
  */
 export async function listSelectedProfileEditsOutsideLiveApiNow() {
     return (await readSelectedProfileEditsOutsideLiveApiNow())?.ids ?? null;
 }
 
 /**
- * The read of `listSelectedProfileEditsOutsideLiveApiNow()`, with the profile as it was read in its own mode.
- * @returns {Promise<{ ids: string[], next: object } | null>} Null when there is nothing to compare, another switch took over
- * during the read, or the read failed
+ * Reads the selected profile in its own mode to detect changes that do not depend on the live API while another Backend Type is live.
+ * Returns null when nothing can be compared, another switch took over during the read, or the read failed.
+ * @returns {Promise<{ ids: string[], next: object } | null>}
  */
 export async function readSelectedProfileEditsOutsideLiveApiNow() {
     try {

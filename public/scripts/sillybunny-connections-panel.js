@@ -745,7 +745,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         onActivate: () => syncFromApi(),
         syncFromApi,
         selectBackend,
-        /** Tells the panel whether its tab is shown. The unsaved-changes mark reads only while it is. */
+        /** The unsaved-changes mark reads live settings only while active. */
         setActive: active => {
             state.active = Boolean(active);
             if (state.active) state.profileMark?.activate();

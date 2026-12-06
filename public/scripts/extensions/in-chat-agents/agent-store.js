@@ -563,9 +563,8 @@ async function applyLiveConnectionNow({ id, fromSelectedProfile }) {
 }
 
 /**
- * Picks the agent's own profile, then the companion default (for a Companion), then the regular fallback.
- * @param {string} profileId The agent's own profile
- * @param {boolean} [companion=false] Whether the companion default comes before the fallback
+ * @param {string} profileId
+ * @param {boolean} [companion=false]
  * @returns {{ id: string, fromSelectedProfile: boolean }}
  */
 function chooseConnectionProfile(profileId, companion = false) {
@@ -640,9 +639,8 @@ export function describeCompanionConnectionProfile(profileId = '') {
 }
 
 /**
- * The Companion version of `resolveConnectionProfileForRequest()`.
- * @param {string} [profileId] Agent-level profile override
- * @returns {Promise<string>} The profile id, or an empty string for the live connection
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
  */
 export function resolveCompanionConnectionProfileForRequest(profileId = '') {
     return applyLiveConnectionNow(chooseConnectionProfile(profileId, true));
