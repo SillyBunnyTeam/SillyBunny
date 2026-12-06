@@ -4,6 +4,14 @@ The frontend build turns the files in `public/` into minified files with hashed 
 
 This document is for people who change the build, the asset server or the performance budgets.
 
+## Table of Contents
+
+- [How the Server Chooses](#how-the-server-chooses)
+- [Build](#build)
+- [Verify](#verify)
+- [Measure](#measure)
+- [Turn Off](#turn-off)
+
 ---
 
 ## How the Server Chooses

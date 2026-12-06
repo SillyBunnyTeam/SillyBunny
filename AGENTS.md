@@ -36,7 +36,7 @@ Read the docs below in full before you start; they change more often than this f
 - Never loosen `.npmrc` (`ignore-scripts`, `min-release-age`, `allow-*=none`) to make an install pass.
 - ZIP installs are unsupported from v2.0.0; installs are git checkouts (via the bootstrap installer) or Docker. Never add ZIP code paths.
 - Never hand-edit version strings (use `npm run version:bump`), the merged-PR ledger in `changelog.md`, or `.github/readme.md` (run `bash scripts/sync-readme-mirror.sh` after a human edits `README.md`).
-- Release work: hotfixes bump the patch version; merge release, back-merge and sync PRs with a merge commit, never a squash; never rewrite `release`, because git installs update fast-forward only; push one tag at a time, never `git push --tags`; workflow changes also need an `actions/*` PR into `release`, because scheduled and `pull_request_target` workflows run from the default branch's copy. → `docs/RELEASE-PROCESS.md`
+- Release work: hotfixes bump the minor version (`vX.Y.Z`; `vX.Y.0` is a major version and `vX.0.0` an overhaul); merge release, back-merge and sync PRs with a merge commit, never a squash; never rewrite `release`, because git installs update fast-forward only; push one tag at a time, never `git push --tags`; workflow changes also need an `actions/*` PR into `release`, because scheduled and `pull_request_target` workflows run from the default branch's copy. → `docs/RELEASE-PROCESS.md`
 - The Android APK has its own version in `android/app-version.properties`. Bump `versionCode` when any APK input changes (listed in `android/release/inputs-hash.mjs`). Never set `android/min-app-version` above the `versionCode` shipped in the same release. → `docs/RELEASE-PROCESS.md`
 
 ## Commands
@@ -72,7 +72,7 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 2. In `tests/`: the focused unit test, then the full `npm run test:unit`.
 3. Changed `public/`: `npm run check:frontend-budgets`.
 4. Backend, startup or structural change: boot with both `bun run start` and `npm run start:node`.
-5. UI change: run the affected e2e spec against a running server, check desktop and mobile widths, and take before and after screenshots for the PR.
+5. UI change: run the affected e2e spec, check desktop and mobile widths, and take before and after screenshots for the PR.
 6. Changed an existing in-chat agent template: `npm run agents:bump-template-versions`.
 7. Changed an upstream-origin file: `SillyBunny:` marker and ledger entry.
 8. Nothing from `data/default-user/**` or `dist/` is staged.
