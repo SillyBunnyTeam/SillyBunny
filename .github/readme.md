@@ -175,7 +175,7 @@ The Android APK is the recommended way to run SillyBunny on 64-bit Android 10 an
 
 **Runtime notes:**
 
-- The APK bundles Node.js and npm; it does not package Bun yet. Bun support on desktop, Docker, and Termux is unchanged.
+- The APK bundles both Bun and Node.js. Bun is the default runtime; you can choose Node.js during first-run setup, or switch later with **Settings > Use Bun runtime** inside the app.
 - Termux stays documented and supported below for Android 9 and older, 32-bit-only phones, and terminal/power-user setups.
 
 ### Termux (Android) notes

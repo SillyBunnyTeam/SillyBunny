@@ -21,7 +21,8 @@ internal sealed interface AppRoute {
 
     data class Web(val session: LaunchSession, val originChanged: Boolean) : AppRoute
 
-    data class ServerFailed(val lines: List<String>, val canRestart: Boolean) : AppRoute
+    /** [offersNode] is [NodeFallback.isOffered] for this failure. */
+    data class ServerFailed(val lines: List<String>, val canRestart: Boolean, val offersNode: Boolean = false) : AppRoute
 
     data class ServerStopped(val userStopped: Boolean) : AppRoute
 }
@@ -83,7 +84,7 @@ internal object LaunchDecision {
         is ServerState.Failed -> if (startPending) {
             AppRoute.Progress(stopping = false)
         } else {
-            AppRoute.ServerFailed(server.lastLines, server.canRestart)
+            AppRoute.ServerFailed(server.lastLines, server.canRestart, NodeFallback.isOffered(server))
         }
         is ServerState.Stopped ->
             if (startPending) AppRoute.Progress(stopping = false) else AppRoute.ServerStopped(server.userStopped)

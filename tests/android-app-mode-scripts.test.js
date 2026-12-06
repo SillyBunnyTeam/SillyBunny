@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -374,5 +374,273 @@ describePosix('Android app launcher without prerequisite installation', () => {
         } finally {
             rmSync(repoDir, { recursive: true, force: true });
         }
+    });
+});
+
+
+// The runtime switch tests run the whole launcher against stub runtimes. The stubs model what the real tools do
+// to node_modules: `check` passes only for a profile that the marker lists, `mark` writes the marker, and an
+// installer creates a partial tree, then fails when TEST_OFFLINE is set (no network, or any other install failure).
+const SWITCH_KEEP_DIR = '.sillybunny-runtime-switch';
+const SWITCH_STUB = String.raw`#!/bin/bash
+printf '%s: %s\n' "$(basename "$0")" "$*" >> "$TEST_CALLS"
+case "$1" in
+    */dependency-state.js)
+        marker="$PWD/node_modules/.sillybunny-dependencies.json"
+        if [[ "$2" == check ]]; then
+            [[ "$TEST_CHECK_FAILS" != 1 && -f "$marker" ]] && grep -q "\"$3\"" "$marker"
+            exit
+        fi
+        printf '{"version":1,"profiles":{"%s":{}}}\n' "$3" > "$marker"
+        exit 0
+        ;;
+esac
+if [[ ( "$(basename "$0")" == bun && "$1" == install ) || ( "$(basename "$0")" == npm && "$1" == ci ) ]]; then
+    old=no; kept=no
+    [[ -e "$PWD/node_modules/old-pkg" ]] && old=yes
+    [[ -e "$PWD/__KEEP__/node_modules/old-pkg" ]] && kept=yes
+    printf 'install sees old=%s kept=%s\n' "$old" "$kept" >> "$TEST_CALLS"
+    mkdir -p "$PWD/node_modules/new-pkg"
+    printf 'partial' > "$PWD/node_modules/new-pkg/partial.txt"
+    [[ "$TEST_TOUCH_LOCK" == 1 ]] && printf 'rewritten\n' >> "$PWD/bun.lock"
+    if [[ "$TEST_OFFLINE" == 1 ]]; then
+        echo "network unreachable" >&2
+        exit "$(( TEST_INSTALL_STATUS ? TEST_INSTALL_STATUS : 7 ))"
+    fi
+fi
+exit 0
+`.replaceAll('__KEEP__', SWITCH_KEEP_DIR);
+
+describePosix('Android app runtime switch keeps the previous packages', () => {
+    let rootDir;
+    let binDir;
+    let homeDir;
+    let counter = 0;
+
+    beforeAll(() => {
+        rootDir = mkdtempSync(path.join(tmpdir(), 'sb-android-switch-'));
+        binDir = path.join(rootDir, 'bin');
+        homeDir = path.join(rootDir, 'home');
+        mkdirSync(binDir);
+        mkdirSync(homeDir);
+        for (const runtime of ['bun', 'node', 'npm']) {
+            writeFileSync(path.join(binDir, runtime), SWITCH_STUB, { mode: 0o755 });
+        }
+    });
+
+    afterAll(() => {
+        if (rootDir) {
+            rmSync(rootDir, { recursive: true, force: true });
+        }
+    });
+
+    function marker(profile) {
+        return `{"version":1,"profiles":{"${profile}":{}}}\n`;
+    }
+
+    /** A checkout whose node_modules holds an installed tree of `profile`, or none when `profile` is null. */
+    function checkout(profile) {
+        const dir = path.join(rootDir, `checkout-${counter++}`);
+        mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+        writeFileSync(path.join(dir, 'start.sh'), launcherSource);
+        writeFileSync(path.join(dir, 'package.json'), '{"name":"sillybunny"}\n');
+        writeFileSync(path.join(dir, 'bun.lock'), '{}\n');
+        writeFileSync(path.join(dir, 'package-lock.json'), '{}\n');
+        if (profile) {
+            mkdirSync(path.join(dir, 'node_modules', 'old-pkg'), { recursive: true });
+            mkdirSync(path.join(dir, 'node_modules', '.cache'), { recursive: true });
+            writeFileSync(path.join(dir, 'node_modules', 'old-pkg', 'package.json'), '{"name":"old-pkg"}\n');
+            writeFileSync(path.join(dir, 'node_modules', '.cache', '.sillybunny-boot-stamp'), 'old-stamp\n');
+            writeFileSync(path.join(dir, 'node_modules', '.sillybunny-dependencies.json'), marker(profile));
+        }
+        return dir;
+    }
+
+    function launch(dir, { runtime, offline = false, status, app = true, stale = false, touchLock = false }) {
+        const calls = path.join(dir, 'calls');
+        writeFileSync(calls, '');
+        const env = {
+            PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+            HOME: homeDir,
+            BUN_INSTALL: path.join(homeDir, '.bun'),
+            SILLYBUNNY_USE_BUN: runtime === 'bun' ? '1' : '0',
+            TEST_CALLS: calls,
+        };
+        if (runtime === 'node') env.SILLYBUNNY_USE_NODE = '1';
+        if (app) env.SILLYBUNNY_ANDROID_APP = '1';
+        if (offline) env.TEST_OFFLINE = '1';
+        if (stale) env.TEST_CHECK_FAILS = '1';
+        if (touchLock) env.TEST_TOUCH_LOCK = '1';
+        if (status !== undefined) env.TEST_INSTALL_STATUS = String(status);
+        const result = spawnSync('bash', [path.join(dir, 'start.sh'), '--skip-self-update', '--port', '54321'], {
+            cwd: dir,
+            env: launcherEnv(env),
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        return { result, calls: readFileSync(calls, 'utf8') };
+    }
+
+    const modules = dir => path.join(dir, 'node_modules');
+    const markerText = dir => readFileSync(path.join(modules(dir), '.sillybunny-dependencies.json'), 'utf8');
+    const keepDir = dir => path.join(dir, SWITCH_KEEP_DIR);
+
+    test('a switch to Bun moves the Node.js packages aside during the install and deletes them once Bun marked the new ones', () => {
+        const dir = checkout('node-production');
+        const { result, calls } = launch(dir, { runtime: 'bun' });
+        expect(result.status).toBe(0);
+        expect(calls).toContain('install sees old=no kept=yes\n');
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'old-pkg'))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(true);
+        expect(markerText(dir)).toContain('"bun-production"');
+    });
+
+    test('a switch to Node.js moves the Bun packages aside during the install and deletes them once Node.js marked the new ones', () => {
+        const dir = checkout('bun-production');
+        const { result, calls } = launch(dir, { runtime: 'node' });
+        expect(result.status).toBe(0);
+        expect(calls).toContain('npm: ci --no-audit --no-fund --omit=dev\n');
+        expect(calls).toContain('install sees old=no kept=yes\n');
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'old-pkg'))).toBe(false);
+        expect(markerText(dir)).toContain('"node-production"');
+    });
+
+    test.each([7, 134])('a failed install for Bun puts the Node.js packages and their marker back and exits with status %i', code => {
+        const dir = checkout('node-production');
+        const { result, calls } = launch(dir, { runtime: 'bun', offline: true, status: code });
+        expect(result.status).toBe(code);
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+        expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(false);
+        expect(readFileSync(path.join(modules(dir), '.cache', '.sillybunny-boot-stamp'), 'utf8')).toBe('old-stamp\n');
+        expect(markerText(dir)).toBe(marker('node-production'));
+        expect(calls).not.toContain('dependency-state.js mark');
+        expect(calls).not.toContain('server.js');
+        expect(result.stderr).toContain('[SillyBunny]');
+    });
+
+    test('a failed install for Node.js puts the Bun packages and their marker back', () => {
+        const dir = checkout('bun-production');
+        const { result } = launch(dir, { runtime: 'node', offline: true });
+        expect(result.status).toBe(7);
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+        expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(false);
+        expect(markerText(dir)).toBe(marker('bun-production'));
+    });
+
+    test('a failed install also puts back the tracked lock file that it rewrote, so the old marker still matches', () => {
+        const dir = checkout('node-production');
+        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+        writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\ncalls\n.sillybunny-runtime-switch/\n');
+        expect(git(['init', '-q']).status).toBe(0);
+        expect(git(['add', '.gitignore', 'package.json', 'bun.lock', 'package-lock.json', 'start.sh']).status).toBe(0);
+        expect(git(['commit', '-q', '-m', 'files']).status).toBe(0);
+        const { result } = launch(dir, { runtime: 'bun', offline: true, touchLock: true });
+        expect(result.status).toBe(7);
+        expect(readFileSync(path.join(dir, 'bun.lock'), 'utf8')).toBe('{}\n');
+        expect(git(['status', '--porcelain', '--untracked-files=normal']).stdout).toBe('');
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+    });
+
+    test('after a failed switch to Bun, Node.js starts the old install with no network and no installer call', () => {
+        const dir = checkout('node-production');
+        expect(launch(dir, { runtime: 'bun', offline: true }).result.status).toBe(7);
+        const { result, calls } = launch(dir, { runtime: 'node', offline: true });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('Dependencies are up to date.');
+        expect(calls).not.toContain('npm: ci');
+        expect(calls).not.toContain('install sees');
+        expect(calls).toContain('node: --no-warnings server.js --port 54321\n');
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+    });
+
+    test('a first run with no network finds nothing to keep or restore and fails as before', () => {
+        const dir = checkout(null);
+        const { result, calls } = launch(dir, { runtime: 'bun', offline: true });
+        expect(result.status).toBe(7);
+        expect(calls).toContain('install sees old=no kept=no\n');
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(result.stderr).not.toContain('restoring');
+    });
+
+    test('the same runtime reinstalls in place and keeps nothing aside', () => {
+        const dir = checkout('node-production');
+        const { result, calls } = launch(dir, { runtime: 'node', offline: true, stale: true });
+        expect(result.status).toBe(7);
+        expect(calls).toContain('install sees old=yes kept=no\n');
+        expect(existsSync(keepDir(dir))).toBe(false);
+    });
+
+    describe('a kept folder that an interrupted start left behind', () => {
+        function interrupted(dir, newTree) {
+            mkdirSync(path.join(keepDir(dir)), { recursive: true });
+            renameSync(modules(dir), path.join(keepDir(dir), 'node_modules'));
+            if (newTree === 'partial') {
+                mkdirSync(path.join(modules(dir), 'new-pkg'), { recursive: true });
+                writeFileSync(path.join(modules(dir), 'new-pkg', 'partial.txt'), 'partial');
+            } else if (newTree === 'finished') {
+                mkdirSync(path.join(modules(dir), 'new-pkg'), { recursive: true });
+                writeFileSync(path.join(modules(dir), '.sillybunny-dependencies.json'), marker('bun-production'));
+            }
+        }
+
+        test('is restored when node_modules is missing', () => {
+            const dir = checkout('node-production');
+            interrupted(dir, 'none');
+            const { result, calls } = launch(dir, { runtime: 'node', offline: true });
+            expect(result.status).toBe(0);
+            expect(calls).not.toContain('install sees');
+            expect(existsSync(keepDir(dir))).toBe(false);
+            expect(markerText(dir)).toBe(marker('node-production'));
+            expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+        });
+
+        test('is restored over a partial install that has no marker', () => {
+            const dir = checkout('node-production');
+            interrupted(dir, 'partial');
+            const { result } = launch(dir, { runtime: 'node', offline: true });
+            expect(result.status).toBe(0);
+            expect(existsSync(keepDir(dir))).toBe(false);
+            expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(false);
+            expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+            expect(markerText(dir)).toBe(marker('node-production'));
+        });
+
+        test('is deleted when node_modules holds a finished install', () => {
+            const dir = checkout('node-production');
+            interrupted(dir, 'finished');
+            const { result, calls } = launch(dir, { runtime: 'bun', offline: true });
+            expect(result.status).toBe(0);
+            expect(calls).not.toContain('install sees');
+            expect(existsSync(keepDir(dir))).toBe(false);
+            expect(existsSync(path.join(modules(dir), 'new-pkg'))).toBe(true);
+            expect(existsSync(path.join(modules(dir), 'old-pkg'))).toBe(false);
+        });
+    });
+
+    test('outside the app a runtime switch deletes nothing and keeps nothing aside', () => {
+        const dir = checkout('node-production');
+        const { result, calls } = launch(dir, { runtime: 'bun', offline: true, app: false });
+        expect(result.status).toBe(7);
+        expect(calls).toContain('install sees old=yes kept=no\n');
+        expect(existsSync(keepDir(dir))).toBe(false);
+        expect(existsSync(path.join(modules(dir), 'old-pkg', 'package.json'))).toBe(true);
+    });
+
+    test('the kept folder holds only an ignored node_modules, so the self-update status check stays clean', () => {
+        const dir = checkout('node-production');
+        writeFileSync(path.join(dir, '.gitignore'), readFileSync(path.join(repoRoot, '.gitignore'), 'utf8'));
+        mkdirSync(path.join(keepDir(dir), 'node_modules', 'old-pkg'), { recursive: true });
+        writeFileSync(path.join(keepDir(dir), 'node_modules', 'old-pkg', 'package.json'), '{}\n');
+        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+        expect(git(['init', '-q']).status).toBe(0);
+        expect(git(['add', '.gitignore', 'package.json', 'bun.lock', 'package-lock.json', 'start.sh']).status).toBe(0);
+        expect(git(['commit', '-q', '-m', 'files']).status).toBe(0);
+        const status = git(['status', '--porcelain', '--untracked-files=normal']);
+        expect(status.status).toBe(0);
+        expect(status.stdout).toBe('');
     });
 });

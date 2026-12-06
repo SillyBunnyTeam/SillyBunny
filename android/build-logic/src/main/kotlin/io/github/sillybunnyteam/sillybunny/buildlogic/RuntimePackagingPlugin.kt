@@ -260,6 +260,10 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
     @get:Input
     abstract val requireNode: Property<Boolean>
 
+    /** True when the build bundles the Bun that runtime.lock pins, so its notice must come from the staged Bun. */
+    @get:Input
+    abstract val requireBun: Property<Boolean>
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
@@ -286,6 +290,7 @@ abstract class GenerateSillyBunnyNotices : DefaultTask() {
             )
         }
         if (requireNode.get()) arguments += "--require-node"
+        if (requireBun.get()) arguments += "--require-bun"
         val errors = ByteArrayOutputStream()
         val result = execOperations.exec { spec ->
             spec.commandLine(arguments)
@@ -398,6 +403,14 @@ abstract class PrepareSillyBunnyRuntime : SillyBunnyRuntimeTask() {
         }
         val bunAbis = bun?.child("abis", "bun.json")
         val bunSource = bun?.child("source", "bun.json")
+        if (bun != null) {
+            // A pinned Bun is compared with the lock in every build that packages it; only a build that requires the
+            // runtime also insists that fetch-bun.py staged it from the lock.
+            BunPackaging.pinProblems(lock, bun, abis.get(), attributionRequired.get()).forEach(problems::add)
+            if (BunPackaging.pin(lock) == null) {
+                logger.warn("SillyBunny runtime: bun.json is not checked against android/runtime.lock, because the lock does not pin Bun.")
+            }
+        }
 
         val natives = sortedMapOf<String, Any?>()
         var sharedAssets: Map<String, RuntimeRecord>? = null
@@ -928,6 +941,10 @@ class RuntimePackagingPlugin : Plugin<Project> {
                 (((JsonSlurper().parseText(text) as? Map<*, *>)?.get("node") as? Map<*, *>)?.get("source") as? Map<*, *>)?.get("sha256") as? String
             }?.let { rootDir.file("runtime/cache/sources/objects/$it").asFile }
 
+        val runtimeLockText = providers.fileContents(rootDir.file("runtime.lock")).asText.orNull
+        val bunPin = runtimeLockText?.let { BunPackaging.pin(JsonSlurper().parseText(it) as? Map<*, *> ?: emptyMap<Any, Any>()) }
+        val bunPinnedVersion = bunPin?.get("version") as? String
+
         val noticesHostSupported = !providers.systemProperty("os.name").orElse("").get().lowercase(Locale.ROOT).startsWith("windows")
         val trampolineTasks = mutableMapOf<String, TaskProvider<BuildSillyBunnyTrampoline>>()
 
@@ -964,10 +981,6 @@ class RuntimePackagingPlugin : Plugin<Project> {
             }
             if (abi !in TRAMPOLINE_TARGETS) add("no npm/npx trampoline target for $abi")
         }
-
-        fun hasBunForAbis(abis: List<String>): Boolean =
-            abis.isNotEmpty() && File(runtimeBunDir, "bun.json").isFile &&
-                abis.all { File(runtimeBunDir, "$it/libbun.so").isFile }
 
         fun runtimeNativeNames(abis: List<String>, includeBun: Boolean): Set<String> =
             abis.flatMapTo(
@@ -1015,7 +1028,9 @@ class RuntimePackagingPlugin : Plugin<Project> {
                 else -> emptyList()
             }
             val missingNotices = missingNoticeInputs()
-            val missingInputs = if (required) sharedMissing + missingNotices + abis.flatMap(::missingRuntimeInputs) else emptyList()
+            val bunPlan = BunPackaging.plan(bunPinnedVersion, isDebuggable, abis, BunPackaging.absentInputs(runtimeBunDir, abis))
+            val missingInputs = (if (required) sharedMissing + missingNotices + abis.flatMap(::missingRuntimeInputs) else emptyList()) +
+                bunPlan.missing
             val packaged = required || abis.isNotEmpty()
 
             variant.buildConfigFields?.put(
@@ -1030,17 +1045,20 @@ class RuntimePackagingPlugin : Plugin<Project> {
             if (skipped.isNotEmpty()) {
                 project.logger.warn("SillyBunny runtime: $name packages ${abis.joinToString()}; inputs are incomplete for ${skipped.joinToString()}.")
             }
-            val includeBun = isDebuggable && hasBunForAbis(abis)
+            val includeBun = bunPlan.include
             if (includeBun) {
-                project.logger.lifecycle("SillyBunny runtime: $name packages optional Bun runtime from $runtimeBunDir.")
+                project.logger.lifecycle("SillyBunny runtime: $name packages Bun from $runtimeBunDir.")
             }
+            bunPlan.warning?.let(project.logger::warn)
             // Hashes in runtime-manifest.json must describe the exact bytes the installer extracts, so never strip.
             variant.packaging.jniLibs.keepDebugSymbols.addAll(runtimeNativeNames(abis, includeBun).map { "**/$it" })
             val minSdk = variant.minSdk.apiLevel
             // With inputs missing the prepare task fails first with the list of them, so never build the trampoline then.
             val trampolineBuilds = if (missingInputs.isEmpty()) abis.map { trampolineTask(it, minSdk) } else emptyList()
 
-            val notices = if (missingNotices.isNotEmpty()) null else project.tasks.register(
+            // A release build that lacks the pinned Bun fails in prepare with the list of missing inputs, so the notices
+            // task must not fail first with a less useful message.
+            val notices = if (missingNotices.isNotEmpty() || bunPlan.missing.isNotEmpty()) null else project.tasks.register(
                 "generate${variantName}SillyBunnyNotices",
                 GenerateSillyBunnyNotices::class.java,
             ) { task ->
@@ -1062,6 +1080,7 @@ class RuntimePackagingPlugin : Plugin<Project> {
                 )
                 task.androidLibraries.set(libraryNoticesTask.flatMap { it.output })
                 task.requireNode.set(required)
+                task.requireBun.set(bunPinnedVersion != null && !isDebuggable)
                 task.output.set(project.layout.buildDirectory.dir("intermediates/sillybunny/notices/$name"))
             }
 

@@ -64,6 +64,7 @@ class SettingsLocalNetworkTest {
             leftoverFolders = base.leftoverFolders,
             notices = base.notices,
             runtimeVersions = base.runtimeVersions,
+            bunUsable = base.bunUsable,
             localNetwork = localNetwork,
             dataRoot = dataRoot,
             ioDispatcher = base.ioDispatcher,

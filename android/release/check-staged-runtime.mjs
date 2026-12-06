@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// The release build's check of the staged Node and npm payloads.
+// The release build's check of the staged Node, npm and Bun payloads.
 //
 // Usage:
 //   node android/release/check-staged-runtime.mjs [--runtime-lock <file>] [--node-out <dir>] [--npm-out <dir>]
-//     defaults: android/runtime.lock, android/runtime/node-out and android/runtime/npm-out next to this script
+//                                                 [--bun-out <dir>]
+//     defaults: android/runtime.lock, android/runtime/node-out, android/runtime/npm-out and
+//     android/runtime/bun-out next to this script
 //   Prints a JSON summary. Exit 0 when the staged payloads match the lock; 1 otherwise, with a message and
 //   {"code":"staged-runtime-mismatch","problems":[...]} (each problem as stagedRuntimeProblems describes it) on
 //   stderr; 2 on a usage error.
@@ -17,11 +19,15 @@
 //     binaries' SHA-256 and size, and each <abi>/libnode.so has those bytes;
 //   - npm.json has the lock's npm version, comes from the Node source of the lock's Node version, and npm.zip
 //     has the SHA-256 and size npm.json gives;
-//   - node.json and npm.json both name the lock's Node source tarball (filename and SHA-256) as source.tarball.
+//   - node.json and npm.json both name the lock's Node source tarball (filename and SHA-256) as source.tarball;
+//   - when the lock pins Bun (a null pin stages and checks nothing, and the build packages no Bun): bun.json has
+//     the lock's version; source kind "lock" with the lock's repository, tag, commit and WebKit commit;
+//     "abis" and source.archives list exactly the release ABIs, with the lock's binary SHA-256 and size and the
+//     lock's archive asset, SHA-256 and size; and each <abi>/libbun.so has those bytes, with no other ABI staged.
 // The Gradle build compares the same files with the lock too, but only warns about what development builds
 // leave out (an unpinned binary, a staging without source attribution).
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -50,16 +56,16 @@ function sameJson(actual, expected) {
 }
 
 function toolError(details) {
-    return new ReleaseToolError(`Staged Node and npm payloads failed the check against android/runtime.lock: ${JSON.stringify(details)}`);
+    return new ReleaseToolError(`Staged Node, npm and Bun payloads failed the check against android/runtime.lock: ${JSON.stringify(details)}`);
 }
 
 /**
- * The problems of a staged node.json and npm.json (parsed) against a parsed android/runtime.lock; an empty list
- * when they match. Each problem is an object with a code: "runtime-unpinned" { unpinned }, "not-an-object"
- * { file }, "mismatch" { file, field, actual, expected } or "invalid" { file, field, actual }. A malformed lock
- * throws a ReleaseToolError.
+ * The problems of a staged node.json, npm.json and bun.json (parsed; bunJson only matters while the lock pins
+ * Bun) against a parsed android/runtime.lock; an empty list when they match. Each problem is an object with a
+ * code: "runtime-unpinned" { unpinned }, "not-an-object" { file }, "mismatch" { file, field, actual, expected }
+ * or "invalid" { file, field, actual }. A malformed lock throws a ReleaseToolError.
  */
-export function stagedRuntimeProblems({ runtimeLock, nodeJson, npmJson, abis = RELEASE_ABIS }) {
+export function stagedRuntimeProblems({ runtimeLock, nodeJson, npmJson, bunJson, abis = RELEASE_ABIS }) {
     const unpinned = unpinnedRuntimePayloads(runtimeLock);
     if (unpinned.length > 0) {
         return [{ code: 'runtime-unpinned', unpinned }];
@@ -115,6 +121,43 @@ export function stagedRuntimeProblems({ runtimeLock, nodeJson, npmJson, abis = R
             problems.push({ code: 'invalid', file: 'npm.json', field: 'size', actual: npmJson.size ?? null });
         }
     }
+    if (runtimeLock.bun !== null && runtimeLock.bun !== undefined) {
+        problems.push(...stagedBunProblems(runtimeLock.bun, bunJson, abis));
+    }
+    return problems;
+}
+
+/** The problems of a staged bun.json against the Bun pin of the lock (see the header). */
+function stagedBunProblems(bun, bunJson, abis) {
+    if (!isPlainObject(bunJson)) {
+        return [{ code: 'not-an-object', file: 'bun.json' }];
+    }
+    const problems = [];
+    const expect = (field, actual, expected, matches = sameJson(actual, expected)) => {
+        if (!matches) {
+            problems.push({ code: 'mismatch', file: 'bun.json', field, actual: actual ?? null, expected });
+        }
+    };
+    const pick = (value, keys) => (isPlainObject(value) ? Object.fromEntries(keys.map(key => [key, value[key]])) : value);
+    expect('schema', bunJson.schema, 1);
+    expect('version', bunJson.version, bun.version);
+    const source = isPlainObject(bunJson.source) ? bunJson.source : {};
+    // fetch-bun.py --from-lock is the only release staging; --fetch-release and --local do not read the lock's pins.
+    expect('source.kind', source.kind, 'lock');
+    expect('source.repository', source.repository, bun.source.repository);
+    expect('source.tag', source.tag, bun.source.tag);
+    expect('source.commit', source.commit, bun.source.commit);
+    expect('source.webkit', pick(source.webkit, ['repository', 'commit']), bun.source.webkit);
+    const staged = isPlainObject(bunJson.abis) ? bunJson.abis : {};
+    expect('abis', Object.keys(staged).sort(), [...abis].sort(), sameKeys(staged, abis));
+    const archives = isPlainObject(source.archives) ? source.archives : {};
+    expect('source.archives', Object.keys(archives).sort(), [...abis].sort(), sameKeys(archives, abis));
+    for (const abi of abis) {
+        const pin = bun.archives[abi];
+        expect(`abis.${abi}`, pick(staged[abi], ['sha256', 'size']), { sha256: pin.binarySha256, size: pin.binarySize });
+        const expectedArchive = { asset: pin.asset, sha256: pin.sha256, size: pin.size, binarySha256: pin.binarySha256, binarySize: pin.binarySize };
+        expect(`source.archives.${abi}`, pick(archives[abi], Object.keys(expectedArchive)), expectedArchive);
+    }
     return problems;
 }
 
@@ -132,13 +175,21 @@ function readJson(file, what) {
     }
 }
 
-/** Problems of the staged files against the records node.json and npm.json give for them. */
-async function stagedFileProblems({ nodeOut, npmOut, nodeJson, npmJson, abis = RELEASE_ABIS }) {
+/** Problems of the staged files against the records node.json, npm.json and (when staged) bun.json give for them. */
+async function stagedFileProblems({ nodeOut, npmOut, bunOut, nodeJson, npmJson, bunJson, abis = RELEASE_ABIS }) {
     const files = [
         ...abis.map(abi => [`${abi}/libnode.so`, path.join(nodeOut, abi, 'libnode.so'), nodeJson.abis[abi]]),
         ['npm.zip', path.join(npmOut, 'npm.zip'), { sha256: npmJson.sha256, size: npmJson.size }],
     ];
     const problems = [];
+    if (bunJson !== null) {
+        files.push(...abis.map(abi => [`${abi}/libbun.so`, path.join(bunOut, abi, 'libbun.so'), bunJson.abis[abi]]));
+        // The Gradle build packages every ABI directory it finds for the ABIs it builds, so a stale one is a hazard.
+        const extra = readdirSync(bunOut, { withFileTypes: true }).filter(entry => entry.isDirectory() && !abis.includes(entry.name)).map(entry => entry.name);
+        for (const name of extra) {
+            problems.push({ code: 'unexpected', file: `bun-out/${name}` });
+        }
+    }
     for (const [name, file, record] of files) {
         let measured;
         try {
@@ -159,22 +210,28 @@ async function main(argv) {
         'runtime-lock': { type: 'string' },
         'node-out': { type: 'string' },
         'npm-out': { type: 'string' },
+        'bun-out': { type: 'string' },
     });
     const lockFile = values['runtime-lock'] ?? path.join(releaseDir, '..', 'runtime.lock');
     const nodeOut = values['node-out'] ?? path.join(releaseDir, '..', 'runtime', 'node-out');
     const npmOut = values['npm-out'] ?? path.join(releaseDir, '..', 'runtime', 'npm-out');
+    const bunOut = values['bun-out'] ?? path.join(releaseDir, '..', 'runtime', 'bun-out');
     const runtimeLock = readJson(lockFile, 'android/runtime.lock');
     const nodeJson = readJson(path.join(nodeOut, 'node.json'), 'node.json');
     const npmJson = readJson(path.join(npmOut, 'npm.json'), 'npm.json');
-    let problems = stagedRuntimeProblems({ runtimeLock, nodeJson, npmJson });
+    // A null Bun pin bundles no Bun, so whatever bun-out holds is not read.
+    const pinsBun = runtimeLock.bun !== null && runtimeLock.bun !== undefined;
+    const bunJson = pinsBun ? readJson(path.join(bunOut, 'bun.json'), 'bun.json') : null;
+    let problems = stagedRuntimeProblems({ runtimeLock, nodeJson, npmJson, bunJson });
     if (problems.length === 0) {
-        problems = await stagedFileProblems({ nodeOut, npmOut, nodeJson, npmJson });
+        problems = await stagedFileProblems({ nodeOut, npmOut, bunOut, nodeJson, npmJson, bunJson });
     }
     if (problems.length > 0) {
         throw toolError({ code: 'staged-runtime-mismatch', problems });
     }
     process.stdout.write(`${JSON.stringify({
         node: nodeJson.version,
+        bun: bunJson?.version ?? null,
         npm: npmJson.version,
         abis: RELEASE_ABIS,
         source: nodeJson.source.kind,

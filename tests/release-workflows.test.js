@@ -876,13 +876,15 @@ describe('Android release scripts', () => {
             'run_step fetch-node python3 -I -B "$runtime/fetch-node.py" --abi arm64-v8a',
             'run_step build-sources bash "$runtime/build-sources.sh" --mirror-only --require-node --output "$out/SillyBunny-android-sources.tar.zst"',
             'run_step build-npm python3 -I -B "$runtime/build-npm.py" --offline\n',
+            // fetch-bun.py reads the Bun archives that build-sources.sh cached, so it cannot run before that step.
+            'run_step fetch-bun python3 -I -B "$runtime/fetch-bun.py" --from-lock --if-pinned --offline --abi arm64-v8a\n',
             'run_step check-staged-runtime node "$root/android/release/check-staged-runtime.mjs"',
             './gradlew --no-daemon --console=plain "-PdefaultRef=$2" :app:assembleRelease',
         ].map(line => recipe.indexOf(line));
         expect(order.every(index => index > 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
         const commands = recipe.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
-        expect(commands).not.toMatch(/--local|includeX86_64|-PrequireRuntime|sillybunny\.nodeDir/);
+        expect(commands).not.toMatch(/--local|--fetch-release|--with-bun|includeX86_64|-PrequireRuntime|sillybunny\.(node|bun)Dir/);
     });
 
     test('the smoke build keeps the origin fallback of the input mirror', () => {
@@ -1088,12 +1090,148 @@ describe('the staged runtime check (check-staged-runtime.mjs)', () => {
                 '--runtime-lock', path.join(dir, 'runtime.lock'), '--node-out', path.join(dir, 'node-out'), '--npm-out', path.join(dir, 'npm-out')], { encoding: 'utf8' });
             const passed = run();
             expect([passed.status, passed.stderr]).toEqual([0, '']);
-            expect(JSON.parse(passed.stdout)).toEqual({ node: '24.22.0', npm: '11.19.1', abis: ['arm64-v8a'], source: 'ghcr', tarball: 'node-v24.22.0.tar.xz' });
+            expect(JSON.parse(passed.stdout)).toEqual({ node: '24.22.0', bun: null, npm: '11.19.1', abis: ['arm64-v8a'], source: 'ghcr', tarball: 'node-v24.22.0.tar.xz' });
             write(path.join(dir, 'npm-out', 'npm.zip'), Buffer.concat([npmZip.subarray(1), Buffer.from('x')]));
             const failed = run();
             expect(failed.status).toBe(1);
-            const details = JSON.parse(/^check-staged-runtime: Staged Node and npm payloads failed the check against android\/runtime\.lock: (\{.*\})\n$/.exec(failed.stderr)[1]);
+            const details = JSON.parse(/^check-staged-runtime: Staged Node, npm and Bun payloads failed the check against android\/runtime\.lock: (\{.*\})\n$/.exec(failed.stderr)[1]);
             expect(details).toMatchObject({ code: 'staged-runtime-mismatch', problems: [{ code: 'mismatch', file: 'npm.zip', field: 'bytes' }] });
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+// A lock that also pins Bun by its release archives, and the bun.json that fetch-bun.py --from-lock stages for it.
+const BUN_ARCHIVES = {
+    'arm64-v8a': { asset: 'bun-linux-aarch64-android.zip', member: 'bun-linux-aarch64-android/bun', sha256: '7'.repeat(64), size: 4000, binarySha256: '8'.repeat(64), binarySize: 9000 },
+    'x86_64': { asset: 'bun-linux-x64-android.zip', member: 'bun-linux-x64-android/bun', sha256: '9'.repeat(64), size: 4100, binarySha256: 'a'.repeat(64), binarySize: 9100 },
+};
+const BUN_PIN = {
+    version: '1.4.5',
+    source: {
+        repository: 'https://github.com/oven-sh/bun',
+        tag: 'bun-v1.4.5',
+        commit: 'b'.repeat(40),
+        webkit: { repository: 'https://github.com/oven-sh/WebKit', commit: 'c'.repeat(40) },
+    },
+    archives: BUN_ARCHIVES,
+};
+const PINNED_BUN_LOCK = { ...PINNED_LOCK, bun: BUN_PIN };
+
+function stagedBunFixture(abis = ['arm64-v8a']) {
+    const { repository, tag, commit, webkit } = BUN_PIN.source;
+    return {
+        schema: 1,
+        version: BUN_PIN.version,
+        abis: Object.fromEntries(abis.map(abi => [abi, { sha256: BUN_ARCHIVES[abi].binarySha256, size: BUN_ARCHIVES[abi].binarySize }])),
+        source: {
+            kind: 'lock',
+            repository,
+            tag,
+            commit,
+            webkit,
+            // fetch-bun.py records the lock's archive pin and the URL it read, as the lock names them.
+            archives: Object.fromEntries(abis.map(abi => [abi, { ...BUN_ARCHIVES[abi], url: `https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/${BUN_ARCHIVES[abi].asset}` }])),
+        },
+    };
+}
+
+describe('the staged Bun check (check-staged-runtime.mjs)', () => {
+    const problemsOf = (mutate, runtimeLock = PINNED_BUN_LOCK) => {
+        const fixture = { ...stagedFixture(), bunJson: stagedBunFixture() };
+        mutate(fixture);
+        return stagedRuntimeProblems({ runtimeLock, ...fixture }).map(problem => `${problem.code} ${problem.file} ${problem.field}`);
+    };
+
+    test('accepts the Bun that fetch-bun.py staged from the pinned archives, and ignores bun.json while the lock pins null', () => {
+        expect(problemsOf(() => {})).toEqual([]);
+        expect(problemsOf(fixture => {
+            fixture.bunJson = null;
+        }, PINNED_LOCK)).toEqual([]);
+        expect(problemsOf(fixture => {
+            fixture.bunJson = { schema: 7 };
+        }, { ...PINNED_LOCK, bun: null })).toEqual([]);
+    });
+
+    test('refuses a missing bun.json, a Bun that did not come from the lock and every field that differs from the pin', () => {
+        expect(problemsOf(fixture => {
+            delete fixture.bunJson;
+        })).toEqual(['not-an-object bun.json undefined']);
+        expect(problemsOf(fixture => {
+            fixture.bunJson.source.kind = 'github-release';
+        })).toEqual(['mismatch bun.json source.kind']);
+        expect(problemsOf(fixture => {
+            fixture.bunJson.version = '1.4.6';
+            fixture.bunJson.source.tag = 'bun-v1.4.6';
+            fixture.bunJson.source.commit = 'd'.repeat(40);
+            fixture.bunJson.source.webkit = null;
+        })).toEqual(['mismatch bun.json version', 'mismatch bun.json source.tag', 'mismatch bun.json source.commit', 'mismatch bun.json source.webkit']);
+        expect(problemsOf(fixture => {
+            fixture.bunJson.abis['arm64-v8a'].sha256 = 'e'.repeat(64);
+            fixture.bunJson.source.archives['arm64-v8a'].size += 1;
+        })).toEqual(['mismatch bun.json abis.arm64-v8a', 'mismatch bun.json source.archives.arm64-v8a']);
+        expect(problemsOf(fixture => {
+            fixture.bunJson = stagedBunFixture(['arm64-v8a', 'x86_64']);
+        })).toEqual(['mismatch bun.json abis', 'mismatch bun.json source.archives']);
+        expect(problemsOf(fixture => {
+            fixture.bunJson.abis = {};
+        })).toEqual(['mismatch bun.json abis', 'mismatch bun.json abis.arm64-v8a']);
+    });
+
+    test('the command line compares each libbun.so with the lock and refuses an ABI that is not a release ABI', () => {
+        const dir = mkdtempSync(path.join(tmpdir(), 'release-staged-bun-'));
+        try {
+            const write = (file, bytes) => {
+                mkdirSync(path.dirname(file), { recursive: true });
+                writeFileSync(file, bytes);
+            };
+            const lock = JSON.parse(JSON.stringify(PINNED_BUN_LOCK));
+            const { nodeJson, npmJson } = stagedFixture();
+            const nodeBytes = randomBytes(lock.node.binaries['arm64-v8a'].size);
+            write(path.join(dir, 'node-out', 'arm64-v8a', 'libnode.so'), nodeBytes);
+            lock.node.binaries['arm64-v8a'].sha256 = createHash('sha256').update(nodeBytes).digest('hex');
+            nodeJson.abis['arm64-v8a'].sha256 = lock.node.binaries['arm64-v8a'].sha256;
+            const npmZip = randomBytes(1000);
+            npmJson.sha256 = createHash('sha256').update(npmZip).digest('hex');
+            write(path.join(dir, 'npm-out', 'npm.zip'), npmZip);
+            write(path.join(dir, 'node-out', 'node.json'), JSON.stringify(nodeJson));
+            write(path.join(dir, 'npm-out', 'npm.json'), JSON.stringify(npmJson));
+            const bunBytes = randomBytes(BUN_ARCHIVES['arm64-v8a'].binarySize);
+            lock.bun.archives['arm64-v8a'].binarySha256 = createHash('sha256').update(bunBytes).digest('hex');
+            const bunJson = stagedBunFixture();
+            bunJson.abis['arm64-v8a'].sha256 = lock.bun.archives['arm64-v8a'].binarySha256;
+            bunJson.source.archives['arm64-v8a'].binarySha256 = lock.bun.archives['arm64-v8a'].binarySha256;
+            write(path.join(dir, 'bun-out', 'arm64-v8a', 'libbun.so'), bunBytes);
+            write(path.join(dir, 'bun-out', 'bun.json'), JSON.stringify(bunJson));
+            write(path.join(dir, 'runtime.lock'), JSON.stringify(lock));
+            const run = () => spawnSync(process.execPath, [path.join(repoRoot, 'android', 'release', 'check-staged-runtime.mjs'),
+                '--runtime-lock', path.join(dir, 'runtime.lock'), '--node-out', path.join(dir, 'node-out'), '--npm-out', path.join(dir, 'npm-out'),
+                '--bun-out', path.join(dir, 'bun-out')], { encoding: 'utf8' });
+            const problemsOfRun = result => JSON.parse(/: (\{.*\})\n$/.exec(result.stderr)[1]).problems;
+
+            const passed = run();
+            expect([passed.status, passed.stderr]).toEqual([0, '']);
+            expect(JSON.parse(passed.stdout)).toMatchObject({ node: '24.22.0', bun: '1.4.5', abis: ['arm64-v8a'] });
+
+            write(path.join(dir, 'bun-out', 'x86_64', 'libbun.so'), randomBytes(10));
+            const extra = run();
+            expect(extra.status).toBe(1);
+            expect(problemsOfRun(extra)).toEqual([{ code: 'unexpected', file: 'bun-out/x86_64' }]);
+            rmSync(path.join(dir, 'bun-out', 'x86_64'), { recursive: true });
+
+            write(path.join(dir, 'bun-out', 'arm64-v8a', 'libbun.so'), Buffer.concat([bunBytes.subarray(1), Buffer.from('x')]));
+            const changed = run();
+            expect(changed.status).toBe(1);
+            expect(problemsOfRun(changed)).toMatchObject([{ code: 'mismatch', file: 'arm64-v8a/libbun.so', field: 'bytes' }]);
+
+            // A lock that pins null needs no bun-out at all.
+            rmSync(path.join(dir, 'bun-out'), { recursive: true });
+            expect(run().stderr).toContain('"file":"bun.json"');
+            write(path.join(dir, 'runtime.lock'), JSON.stringify({ ...lock, bun: null }));
+            const nodeOnly = run();
+            expect([nodeOnly.status, nodeOnly.stderr]).toEqual([0, '']);
+            expect(JSON.parse(nodeOnly.stdout).bun).toBeNull();
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -1656,6 +1794,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'android/runtime/fetch-termux.sh': logLine,
             'android/runtime/fetch-node.py': logLine,
             'android/runtime/build-npm.py': logLine,
+            'android/runtime/fetch-bun.py': logLine,
             'android/runtime/build-sources.sh': `${logLine}touch "\${@: -1}"\n`,
             'android/release/check-staged-runtime.mjs': '',
             'android/gradlew': `${logLine}[ -z "$FAIL_GRADLE" ] || exit 7\nfor abi in arm64-v8a; do mkdir -p app/build/outputs/apk/release; echo "$abi" > "app/build/outputs/apk/release/app-$abi-release-unsigned.apk"; done\n`,
@@ -1680,6 +1819,7 @@ describePosix('the Android release scripts with fake tools (POSIX)', () => {
             'fetch-node.py --abi arm64-v8a',
             `build-sources.sh --mirror-only --require-node --output ${out}/SillyBunny-android-sources.tar.zst`,
             'build-npm.py --offline',
+            'fetch-bun.py --from-lock --if-pinned --offline --abi arm64-v8a',
             `node ${root}/android/release/check-staged-runtime.mjs`,
             'gradlew --no-daemon --console=plain -PdefaultRef=release :app:assembleRelease',
         ]);

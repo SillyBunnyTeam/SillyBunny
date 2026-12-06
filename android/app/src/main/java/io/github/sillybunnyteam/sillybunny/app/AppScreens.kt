@@ -102,6 +102,7 @@ internal object AppTags {
     const val FAILED = "app_failed"
     const val FAILED_LINES = "app_failed_lines"
     const val FAILED_RESTART = "app_failed_restart"
+    const val FAILED_USE_NODE = "app_failed_use_node"
     const val FAILED_SHARE_LOGS = "app_failed_share_logs"
     const val FAILED_REPAIR = "app_failed_repair"
     const val STOPPED = "app_stopped"
@@ -214,6 +215,7 @@ private fun RouteContent(
         is AppRoute.ServerFailed -> ServerFailedScreen(
             route = route,
             onRestart = coordinator::requestStart,
+            onUseNode = coordinator::useNodeAndStart,
             onShareLogs = share::request,
             onRepair = { coordinator.open(Overlay.REPAIR) },
             onOpenSettings = openSettings,
@@ -341,11 +343,15 @@ private fun ProgressScreen(stopping: Boolean, onOpenSettings: () -> Unit) {
     }
 }
 
-/** Restart only where a start can help ([AppRoute.ServerFailed.canRestart]); Repair always. */
+/**
+ * Restart only where a start can help ([AppRoute.ServerFailed.canRestart]); Use Node.js only where [NodeFallback]
+ * offers it ([AppRoute.ServerFailed.offersNode]); Repair always.
+ */
 @Composable
 private fun ServerFailedScreen(
     route: AppRoute.ServerFailed,
     onRestart: () -> Unit,
+    onUseNode: () -> Unit,
     onShareLogs: () -> Unit,
     onRepair: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -370,6 +376,11 @@ private fun ServerFailedScreen(
             if (route.canRestart) {
                 Button(onClick = onRestart, modifier = Modifier.testTag(AppTags.FAILED_RESTART)) {
                     Text(stringResource(R.string.app_server_restart))
+                }
+            }
+            if (route.offersNode) {
+                OutlinedButton(onClick = onUseNode, modifier = Modifier.testTag(AppTags.FAILED_USE_NODE)) {
+                    Text(stringResource(R.string.app_server_use_node))
                 }
             }
             OutlinedButton(onClick = onShareLogs, modifier = Modifier.testTag(AppTags.FAILED_SHARE_LOGS)) {

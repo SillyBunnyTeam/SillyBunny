@@ -2,6 +2,8 @@
  * Performance telemetry parsers, snapshot collector, and budget evaluator for the Android smoke harness.
  * Keeps dependencies limited to Node built-ins so `run-smoke.js` can load it before `tests/` npm install.
  */
+import { parseProcesses } from './adb.js';
+import { findServerProcesses } from './smoke-config.js';
 
 export const DEFAULT_ANDROID_PERF_BUDGETS = Object.freeze({
     maxFilesMb: 800,
@@ -11,6 +13,12 @@ export const DEFAULT_ANDROID_PERF_BUDGETS = Object.freeze({
     maxCpuFrameMs: 250,
     maxWarmServerHealthyMs: 12_000,
 });
+
+/** How long the server's CPU is measured at the end of a run, with the app idle. */
+export const SERVER_IDLE_WINDOW_MS = 60_000;
+
+/** USER_HZ, the unit of the times in `/proc/<pid>/stat`: 100 ticks a second in Linux's userspace ABI. */
+export const CLOCK_TICKS_PER_SECOND = 100;
 
 function parseFirstMs(raw, pattern) {
     const match = pattern.exec(raw);
@@ -195,6 +203,64 @@ function resolveWarmServerHealthyMs(serverHealthy) {
 }
 
 /**
+ * Reads the memory lines of `/proc/<pid>/status`.
+ * @param {string} raw File contents.
+ * @returns {{vmRssKb: number|null, vmHwmKb: number|null, threads: number|null}} VmRSS and VmHWM in kB (null when the
+ *     file has no such line), and the thread count.
+ */
+export function parseProcStatus(raw) {
+    const text = String(raw ?? '');
+    const kilobytes = name => {
+        const match = new RegExp(`^${name}:\\s+(\\d+)\\s*kB`, 'm').exec(text);
+        return match ? Number(match[1]) : null;
+    };
+    const threads = /^Threads:\s+(\d+)/m.exec(text);
+    return { vmRssKb: kilobytes('VmRSS'), vmHwmKb: kilobytes('VmHWM'), threads: threads ? Number(threads[1]) : null };
+}
+
+/**
+ * Reads the CPU times of `/proc/<pid>/stat`. The process name in field 2 can hold spaces and parentheses, so the
+ * fields after it count from the last `)`.
+ * @param {string} raw File contents.
+ * @returns {{pid: number, comm: string, state: string, utimeTicks: number, stimeTicks: number, threads: number, startTicks: number}|null}
+ *     Fields 1 to 3, utime (14), stime (15), num_threads (20) and starttime (22), or null when the text is not a stat line.
+ */
+export function parseProcStat(raw) {
+    const text = String(raw ?? '').trim();
+    const open = text.indexOf('(');
+    const close = text.lastIndexOf(')');
+    if (open < 1 || close < open) {
+        return null;
+    }
+    const rest = text.slice(close + 1).trim().split(/\s+/);
+    // Field n of proc(5) is rest[n - 3].
+    const field = number => Number(rest[number - 3]);
+    const parsed = { pid: Number(text.slice(0, open).trim()), comm: text.slice(open + 1, close), state: rest[0], utimeTicks: field(14), stimeTicks: field(15), threads: field(20), startTicks: field(22) };
+    const numbers = [parsed.pid, parsed.utimeTicks, parsed.stimeTicks, parsed.threads, parsed.startTicks];
+    return rest.length >= 20 && numbers.every(Number.isSafeInteger) ? parsed : null;
+}
+
+/**
+ * The CPU use of one process between two {@link parseProcStat} reads, in percent of one core (a process with
+ * several busy threads can pass 100).
+ * @param {object|null} before Read at the start.
+ * @param {object|null} after Read at the end.
+ * @param {number} elapsedMs Time between the two reads.
+ * @param {number} [ticksPerSecond] Clock ticks a second.
+ * @returns {number|null} Percent to two decimals, or null when the two reads are not of the same process, the
+ *     counters went backwards or no time passed.
+ */
+export function cpuPercentBetween(before, after, elapsedMs, ticksPerSecond = CLOCK_TICKS_PER_SECOND) {
+    if (!before || !after || before.pid !== after.pid || before.startTicks !== after.startTicks || !(elapsedMs > 0)) {
+        return null;
+    }
+    const ticks = (after.utimeTicks + after.stimeTicks) - (before.utimeTicks + before.stimeTicks);
+    return ticks < 0 ? null : +((ticks / ticksPerSecond) / (elapsedMs / 1000) * 100).toFixed(2);
+}
+
+const toMb = kilobytes => (kilobytes === null ? null : +(kilobytes / 1024).toFixed(1));
+
+/**
  * Evaluates a collected Android performance snapshot against numeric maximum ceilings.
  * Metrics that are absent from the snapshot are skipped so partial step selections remain usable.
  * @param {object} snapshot Collected performance snapshot.
@@ -242,6 +308,16 @@ export function formatPerfSummaryMarkdown(snapshot, evaluation = null) {
     if (typeof snapshot.serverHealthy?.firstMs === 'number') {
         rows.push(`| Server healthy (first / latest) | ${snapshot.serverHealthy.firstMs} ms / ${snapshot.serverHealthy.lastMs} ms |`);
     }
+    if (snapshot.serverProcess) {
+        const server = snapshot.serverProcess;
+        rows.push(`| Server runtime | ${server.runtime === 'bun' ? 'Bun' : 'Node.js'} |`);
+        if (typeof server.vmRssMb === 'number') {
+            rows.push(`| Server memory (VmRSS of its processes) | ${server.vmRssMb} MiB |`);
+        }
+        if (typeof server.cpuPercent === 'number') {
+            rows.push(`| Server idle CPU (${Math.round(server.idleWindowMs / 1000)} s, of one core) | ${server.cpuPercent}% |`);
+        }
+    }
     if (snapshot.gfxinfo?.totalFrames > 0) {
         rows.push(`| Compose/UI frames (jank / max CPU) | ${snapshot.gfxinfo.totalFrames} frames (${snapshot.gfxinfo.jankyPct ?? '?'}% jank, ${snapshot.gfxinfo.maxCpuMs ?? '?'} ms max CPU) |`);
     }
@@ -261,16 +337,94 @@ export function formatPerfSummaryMarkdown(snapshot, evaluation = null) {
     return lines;
 }
 
+const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Reads RSS and CPU of the server's processes at the start and the end of an idle window.
+ *
+ * The processes are the app user's `server.js` processes, whichever runtime serves (the supervisor and the server
+ * it starts both count). `/proc/<pid>` is read through `run-as`, which is the app's own user and so sees its own
+ * processes whatever the device's `hidepid` setting. A metric that cannot be read is null and nothing here throws.
+ * @param {object} options Options.
+ * @param {object} options.adb Adb client exposing `shellText`.
+ * @param {string} options.pkg App package.
+ * @param {number} options.idleWindowMs Time between the two reads.
+ * @param {(ms: number) => Promise<void>} options.sleep Waits.
+ * @param {() => number} options.now Clock in milliseconds.
+ * @returns {Promise<object|null>} The server's metrics, or null when no server process runs.
+ */
+async function collectServerProcessMetrics({ adb, pkg, idleWindowMs, sleep, now }) {
+    const text = async args => {
+        try {
+            return await adb.shellText(args, { timeoutMs: 20_000 });
+        } catch {
+            return '';
+        }
+    };
+    const processes = parseProcesses(await text(['ps', '-A', '-o', 'PID,PPID,USER,NAME,ARGS']));
+    const user = processes.find(item => item.name === pkg)?.user;
+    const servers = user ? findServerProcesses(processes, user) : [];
+    if (servers.length === 0) {
+        return null;
+    }
+    const read = async (pid) => {
+        const stat = parseProcStat(await text(['run-as', pkg, 'cat', `/proc/${pid}/stat`]));
+        const status = parseProcStatus(await text(['run-as', pkg, 'cat', `/proc/${pid}/status`]));
+        return { stat, status, at: now() };
+    };
+    const first = new Map();
+    for (const server of servers) {
+        first.set(server.pid, await read(server.pid));
+    }
+    await sleep(idleWindowMs);
+    const rows = [];
+    for (const server of servers) {
+        const end = await read(server.pid);
+        if (!end.stat) {
+            continue;
+        }
+        const start = first.get(server.pid);
+        rows.push({
+            pid: server.pid,
+            name: server.name,
+            runtime: server.runtime,
+            vmRssMb: toMb(end.status.vmRssKb),
+            vmHwmMb: toMb(end.status.vmHwmKb),
+            threads: end.stat.threads,
+            cpuPercent: cpuPercentBetween(start.stat, end.stat, end.at - start.at),
+            elapsedMs: end.at - start.at,
+        });
+    }
+    if (rows.length === 0) {
+        return null;
+    }
+    const sum = values => (values.some(value => typeof value !== 'number') ? null : +values.reduce((total, value) => total + value, 0).toFixed(2));
+    return {
+        runtime: rows[0].runtime,
+        idleWindowMs,
+        elapsedMs: rows[0].elapsedMs,
+        vmRssMb: sum(rows.map(row => row.vmRssMb)),
+        cpuPercent: sum(rows.map(row => row.cpuPercent)),
+        processes: rows.map(({ elapsedMs, ...row }) => row),
+    };
+}
+
 /**
  * Collects read-only performance metrics from a running smoke emulator before teardown.
  * Failures are swallowed per probe so telemetry never masks functional smoke results.
+ *
+ * `serverProcess` records the resident memory and the CPU use over an idle window of the process that serves,
+ * Bun or Node.js, so the two can be compared. It is recorded and never gated: no budget names it.
  * @param {object} options Collector options.
  * @param {object} options.adb Adb client exposing `shellText`.
  * @param {string} options.pkg Target Android package name.
  * @param {object[]} [options.records] Completed step records.
+ * @param {number} [options.idleWindowMs] Length of the server's CPU window.
+ * @param {(ms: number) => Promise<void>} [options.sleep] Waits; injected by tests.
+ * @param {() => number} [options.now] Clock in milliseconds; injected by tests.
  * @returns {Promise<object>} Snapshot object.
  */
-export async function collectDevicePerfSnapshot({ adb, pkg, records = [] }) {
+export async function collectDevicePerfSnapshot({ adb, pkg, records = [], idleWindowMs = SERVER_IDLE_WINDOW_MS, sleep = defaultSleep, now = Date.now }) {
     const safeShell = async (args) => {
         try {
             return await adb.shellText(args, { timeoutMs: 20_000 });
@@ -286,6 +440,7 @@ export async function collectDevicePerfSnapshot({ adb, pkg, records = [] }) {
         'du -sk files files/SillyBunny files/SillyBunny/.git files/SillyBunny/node_modules files/home 2>/dev/null || true',
     ]);
     const serverLog = await safeShell(['run-as', pkg, 'sh', '-c', 'cat files/logs/server.log 2>/dev/null || true']);
+    const serverProcess = await collectServerProcessMetrics({ adb, pkg, idleWindowMs, sleep, now }).catch(() => null);
 
     return {
         collectedAt: new Date().toISOString(),
@@ -303,5 +458,6 @@ export async function collectDevicePerfSnapshot({ adb, pkg, records = [] }) {
         meminfo: parseMeminfoSummary(memRaw),
         gfxinfo: parseGfxinfoFramestats(gfxRaw),
         serverHealthy: parseHealthyAfterMs(serverLog),
+        serverProcess,
     };
 }

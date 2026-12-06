@@ -12,6 +12,7 @@ import io.github.sillybunnyteam.sillybunny.repair.RepairTags
 import io.github.sillybunnyteam.sillybunny.server.ServerManager
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.settings.SettingsTags
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -121,13 +122,23 @@ class SmokeUiTest {
         fail("the update was not installed within the timeout")
     }
 
-    /** Step 10: the error screen after the restart policy gave up, with Restart and Share logs. */
+    /**
+     * Step 10: the error screen after the restart policy gave up, with Restart and Share logs, and with Use Node.js
+     * exactly when the server that gave up ran on Bun (`expectUseNode`). The step presses Restart, not Use Node.js,
+     * because Use Node.js saves the runtime and the later steps expect the default.
+     */
     @Test
     fun errorScreen() {
         val restart = argument("restartTag")
         ui.launchApp()
         assertNotNull(restart, ui.find(restart, SCREEN_MILLIS))
         assertNotNull(argument("shareTag"), ui.find(argument("shareTag")))
+        val useNode = argument("useNodeTag")
+        if (flag("expectUseNode")) {
+            assertNotNull(useNode, ui.find(useNode))
+        } else {
+            assertFalse("$useNode on the error screen of a server that ran on Node.js", ui.present(useNode))
+        }
         if (flag("pressRestart")) {
             ui.click(restart)
             assertTrue("$restart stays", ui.gone(restart, SCREEN_MILLIS))

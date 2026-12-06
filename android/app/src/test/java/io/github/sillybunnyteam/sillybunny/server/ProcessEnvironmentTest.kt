@@ -1,5 +1,6 @@
 package io.github.sillybunnyteam.sillybunny.server
 
+import io.github.sillybunnyteam.sillybunny.runtime.BunTestBinaries
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -271,7 +272,7 @@ class ProcessEnvironmentTest {
         val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-env").toFile()
         try {
             val libDir = File(tempRoot, "lib/arm64").apply { mkdirs() }
-            val localPaths = RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir)
+            val localPaths = RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir) { 4096 }
 
             // Without libbun.so present, useBun=true falls back cleanly to Node.
             val withoutBinary = ProcessEnvironment.build(localPaths, emptyMap(), 7, autoUpdate = true, launchToken = token, useBun = true)
@@ -292,6 +293,60 @@ class ProcessEnvironmentTest {
             val nodeDefault = ProcessEnvironment.build(localPaths, emptyMap(), 7, autoUpdate = true, launchToken = token, useBun = false)
             assertEquals("1", nodeDefault["SILLYBUNNY_USE_NODE"])
             assertFalse(nodeDefault.containsKey("SILLYBUNNY_USE_BUN"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theRuntimeNamesWhatTheScriptRunsWithNotWhatWasAsked() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-runtime").toFile()
+        try {
+            val libDir = File(tempRoot, "lib/x86_64").apply { mkdirs() }
+            fun runtime(useBun: Boolean, pageSize: Long) = ProcessEnvironment.build(
+                RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir) { pageSize },
+                emptyMap(),
+                7,
+                autoUpdate = true,
+                launchToken = token,
+                useBun = useBun,
+            ).runtime
+
+            // No libbun.so in this APK: a saved choice of Bun still runs Node.js.
+            assertEquals(ServerRuntime.NODE, runtime(useBun = true, pageSize = 4096))
+            BunTestBinaries.writeX86_64(File(libDir, "libbun.so"))
+            assertEquals(ServerRuntime.BUN, runtime(useBun = true, pageSize = 4096))
+            assertEquals(ServerRuntime.NODE, runtime(useBun = false, pageSize = 4096))
+            // Bun is bundled and chosen but cannot run on 16 KB pages of an x86_64 device.
+            assertEquals(ServerRuntime.NODE, runtime(useBun = true, pageSize = 16384))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aSavedChoiceOfBunStartsNodeWhenTheDeviceCannotRunTheBundledBun() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("sb-bun-env").toFile()
+        try {
+            val libDir = File(tempRoot, "lib/x86_64").apply { mkdirs() }
+            BunTestBinaries.writeX86_64(File(libDir, "libbun.so"))
+            fun environment(pageSize: Long) = ProcessEnvironment.build(
+                RuntimePaths(File(tempRoot, "files"), File(tempRoot, "cache"), libDir) { pageSize },
+                emptyMap(),
+                7,
+                autoUpdate = true,
+                launchToken = token,
+                useBun = true,
+            )
+
+            val sixteenK = environment(16384)
+            assertEquals("1", sixteenK["SILLYBUNNY_USE_NODE"])
+            assertFalse(sixteenK.containsKey("SILLYBUNNY_USE_BUN"))
+            assertFalse(sixteenK.containsKey("SILLYBUNNY_BUN_SMOL"))
+
+            val fourK = environment(4096)
+            assertEquals("1", fourK["SILLYBUNNY_USE_BUN"])
+            assertFalse(fourK.containsKey("SILLYBUNNY_USE_NODE"))
         } finally {
             tempRoot.deleteRecursively()
         }

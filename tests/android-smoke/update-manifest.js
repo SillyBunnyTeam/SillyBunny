@@ -619,7 +619,8 @@ function canonicalJson(value) {
  * @param {string} options.signingCertSha256 Signing certificate SHA-256 (plain or colon hex).
  * @param {string} [options.inputsHash] 64-hex inputs hash; derived from the other fields when omitted.
  * @param {Record<string, {name: string, sha256: string, size: number}>} options.assets Assets by ABI.
- * @param {{node: string, git: string, bash: string, npm: string}} options.runtime Bundled runtime versions.
+ * @param {{node: string, bun?: string|null, git: string, bash: string, npm: string}} options.runtime Bundled runtime versions
+ *     (`bun` is the Bun version of an APK that bundles one, and null or absent for an APK without it).
  * @returns {{manifest: object, json: string}} Manifest object and its text.
  */
 export function createUpdateManifest({
@@ -658,7 +659,7 @@ export function createUpdateManifest({
         }])),
         runtime: {
             node: runtime?.node,
-            bun: null,
+            bun: runtime?.bun ?? null,
             git: runtime?.git,
             bash: runtime?.bash,
             npm: runtime?.npm,
@@ -700,7 +701,8 @@ function writeAtomic(file, contents) {
  * @param {number} [options.minSdk] Minimum SDK.
  * @param {string} [options.signingCertSha256] Signing certificate SHA-256; read with apksigner when omitted.
  * @param {string} [options.inputsHash] Inputs hash.
- * @param {{node: string, git: string, bash: string, npm: string}} options.runtime Bundled runtime versions.
+ * @param {{node: string, bun?: string|null, git: string, bash: string, npm: string}} options.runtime Bundled runtime versions
+ *     (`bun` is the Bun version of an APK that bundles one, and null or absent for an APK without it).
  * @param {string} [options.baseUrl] URL the device uses for `dir` (the update service's device URL), for
  *     releases.json download URLs. It must pass {@link isAllowedUpdateUrl}, so `http://127.0.0.1:<port>`.
  * @param {{command: string, args: string[]}|null} [options.apksigner] apksigner command.

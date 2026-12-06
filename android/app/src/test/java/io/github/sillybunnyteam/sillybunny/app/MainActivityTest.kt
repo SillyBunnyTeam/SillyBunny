@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Looper
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -15,7 +18,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.unit.dp
 import io.github.sillybunnyteam.sillybunny.MainActivity
+import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.app.AppFixture.Companion.OTHER_SESSION
 import io.github.sillybunnyteam.sillybunny.app.AppFixture.Companion.REF
 import io.github.sillybunnyteam.sillybunny.app.AppFixture.Companion.SESSION
@@ -24,8 +29,11 @@ import io.github.sillybunnyteam.sillybunny.repair.RepairState
 import io.github.sillybunnyteam.sillybunny.repair.RepairTags
 import io.github.sillybunnyteam.sillybunny.repair.TestCheckouts
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimeLayoutResult
+import io.github.sillybunnyteam.sillybunny.server.ServerRuntime
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import io.github.sillybunnyteam.sillybunny.settings.SettingsTags
 import io.github.sillybunnyteam.sillybunny.update.AppUpdater
 import io.github.sillybunnyteam.sillybunny.update.UpdateStore
@@ -263,6 +271,71 @@ class MainActivityTest {
         compose.onNodeWithTag(AppTags.FAILED_RESTART).assertDoesNotExist()
         compose.onNodeWithTag(AppTags.FAILED_REPAIR).performClick()
         compose.onNodeWithTag(RepairTags.CONFIRM).assertExists()
+    }
+
+    private fun gaveUp(runtime: ServerRuntime?, canRestart: Boolean = true) {
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Failed(listOf("line one"), canRestart, runtime)
+        launch()
+    }
+
+    @Test
+    fun aServerThatGaveUpOnBunOffersUseNodeAndOneTapSwitchesTheRuntimeAndStartsOnce() {
+        gaveUp(ServerRuntime.BUN)
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertTextEquals(context.getString(R.string.app_server_use_node))
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag(AppTags.FAILED_RESTART).assertHeightIsAtLeast(48.dp)
+        assertEquals("Use Node.js", context.getString(R.string.app_server_use_node))
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
+        assertEquals(0, fixture.host.starts)
+
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+
+        assertEquals(RuntimeEngine.NODE, AppSettings(context).runtimeEngine)
+        assertEquals(1, fixture.host.starts)
+        assertEquals(1, fixture.nodeRuntimeSaves)
+        // The progress screen replaces the error screen at once, so a second tap has nothing to press.
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        publish(ServerState.Starting(attempt = 1))
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        assertEquals(1, fixture.host.starts)
+        assertEquals(0, fixture.host.restarts)
+    }
+
+    @Test
+    fun aServerThatGaveUpOnNodeOffersRestartButNotUseNode() {
+        gaveUp(ServerRuntime.NODE)
+        compose.onNodeWithTag(AppTags.FAILED_RESTART).assertIsDisplayed()
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
+    }
+
+    @Test
+    fun aFailureWithoutAKnownRuntimeOrWithoutARestartOffersNoUseNode() {
+        gaveUp(null)
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        publish(ServerState.Starting(attempt = 1))
+        publish(ServerState.Failed(listOf("line one"), canRestart = false, startedWith = ServerRuntime.BUN))
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        compose.onNodeWithTag(AppTags.FAILED_REPAIR).assertIsDisplayed()
+    }
+
+    @Test
+    fun aUserStopOrAnUpdateStopShowsNoErrorScreenAndNoUseNode() {
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Stopped(userStopped = true)
+        launch()
+        compose.onNodeWithTag(AppTags.FAILED).assertDoesNotExist()
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        publish(ServerState.Stopping)
+        publish(ServerState.Stopped(userStopped = true))
+        compose.onNodeWithTag(AppTags.FAILED_USE_NODE).assertDoesNotExist()
+        assertEquals(0, fixture.nodeRuntimeSaves)
     }
 
     @Test

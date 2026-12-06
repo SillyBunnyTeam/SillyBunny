@@ -46,6 +46,7 @@ class MirrorFixture(unittest.TestCase):
     caches under self.cache, and self.blobs holding every input by SHA-256."""
 
     with_node = True
+    with_bun = False
 
     def setUp(self):
         cache = ROOT / 'cache'
@@ -115,7 +116,7 @@ class MirrorFixture(unittest.TestCase):
             'schema': 1, 'runtimeLockSha256': None,
             'termux': {'repository': sources.REPOSITORY, 'historyTip': HISTORY_TIP, 'packages': packages,
                        'buildSystems': [system]},
-            'node': None, 'npm': None,
+            'node': None, 'npm': None, 'bun': None,
         }
         if self.with_node:
             keyring = self.keep(b'fixture public keyring')
@@ -134,9 +135,41 @@ class MirrorFixture(unittest.TestCase):
             self.runtime['node'] = {'version': '1.2.3', 'binaries': {
                 abi: {'repository': REPOSITORY, 'digest': None} for abi in termux.ABI_ARCHES}}
             self.runtime['npm'] = {'version': '11.10.0', 'source': 'node'}
+        if self.with_bun:
+            self.add_bun()
         self.runtime_path = self.directory / 'runtime.lock'
         self.sources_path = self.directory / 'sources.lock'
         self.save_locks()
+
+    def add_bun(self):
+        commit, webkit = 'a' * 40, 'b' * 40
+        self.webkit_archive = b'fixture WebKit source archive\n'
+        base = f'{sources.BUN_REPOSITORY}/releases/download/bun-v1.4.5/'
+        archives = {abi: self.keep(f'fixture {abi} archive\n'.encode('ascii')) for abi in sources.BUN_ARCHIVES}
+        self.runtime['bun'] = {
+            'version': '1.4.5',
+            'source': {'repository': sources.BUN_REPOSITORY, 'tag': 'bun-v1.4.5', 'commit': commit,
+                       'webkit': {'repository': sources.BUN_WEBKIT_REPOSITORY, 'commit': webkit}},
+            'archives': {abi: {**spec, 'sha256': archives[abi], 'size': 10, 'binarySha256': 'c' * 64, 'binarySize': 20}
+                         for abi, spec in sources.BUN_ARCHIVES.items()},
+        }
+
+        def pin(url, filename):
+            return {'url': url, 'filename': filename, 'sha256': self.keep(f'fixture bun {filename}\n'.encode('ascii'))}
+
+        self.lock['bun'] = {
+            'version': '1.4.5',
+            'archives': {abi: {'url': base + spec['asset'], 'filename': spec['asset'], 'sha256': archives[abi]}
+                         for abi, spec in sources.BUN_ARCHIVES.items()},
+            'shasums': pin(base + 'SHASUMS256.txt', 'SHASUMS256.txt'),
+            'signature': pin(base + 'SHASUMS256.txt.asc', 'SHASUMS256.txt.asc'),
+            'source': pin(f'{sources.BUN_REPOSITORY}/archive/{commit}.tar.gz', f'bun-{commit}.tar.gz'),
+            'webkit': {'repository': sources.BUN_WEBKIT_REPOSITORY, 'commit': webkit,
+                       'paths': list(sources.BUN_WEBKIT_PATHS),
+                       'tree': {'sha256': 'c' * 64, 'fileCount': 3, 'totalBytes': 30},
+                       'filename': f'WebKit-{webkit}-subset.tar.gz', 'sha256': self.keep(self.webkit_archive),
+                       'size': len(self.webkit_archive)},
+        }
 
     def blob(self, contents):
         self.blobs[sha256(contents)] = contents
@@ -252,6 +285,86 @@ class TagTests(MirrorFixture):
                 runtime, lock = copy.deepcopy(self.runtime), copy.deepcopy(self.lock)
                 change(runtime, lock)
                 self.assertNotEqual(mirror.tag(runtime, lock), expected)
+
+
+class BunTagTests(MirrorFixture):
+    with_bun = True
+
+    def test_every_bun_download_is_in_the_root_set(self):
+        bun = self.lock['bun']
+        digests = {pin['sha256'] for pin in (*bun['archives'].values(), bun['shasums'], bun['signature'], bun['source'],
+                                             bun['webkit'])}
+        self.assertEqual(len(digests), 6)
+        self.assertLessEqual(digests, set(mirror.root_digests(self.runtime, self.lock)))
+
+    def test_a_null_bun_pin_leaves_the_root_set_of_a_node_only_build(self):
+        with_bun = set(mirror.root_digests(self.runtime, self.lock))
+        runtime, lock = copy.deepcopy(self.runtime), copy.deepcopy(self.lock)
+        runtime['bun'] = lock['bun'] = None
+        node_only = set(mirror.root_digests(runtime, lock))
+        self.assertEqual(len(with_bun - node_only), 6)
+        self.assertLess(node_only, with_bun)
+        self.assertNotEqual(mirror.tag(runtime, lock), self.tag())
+
+    def test_every_bun_pin_changes_the_tag(self):
+        changes = {
+            'arm64-v8a archive': lambda lock: lock['bun']['archives']['arm64-v8a'].update(sha256='a' * 64),
+            'x86_64 archive': lambda lock: lock['bun']['archives']['x86_64'].update(sha256='a' * 64),
+            'checksum list': lambda lock: lock['bun']['shasums'].update(sha256='a' * 64),
+            'signature': lambda lock: lock['bun']['signature'].update(sha256='a' * 64),
+            'source': lambda lock: lock['bun']['source'].update(sha256='a' * 64),
+            'WebKit source': lambda lock: lock['bun']['webkit'].update(sha256='a' * 64),
+        }
+        expected = self.tag()
+        for label, change in changes.items():
+            with self.subTest(change=label):
+                lock = copy.deepcopy(self.lock)
+                change(lock)
+                self.assertNotEqual(mirror.tag(self.runtime, lock), expected)
+
+    def test_stage_titles_the_bun_inputs_under_bun(self):
+        with mock.patch.object(subprocess, 'run', side_effect=FakeRegistry(self)), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            rows = mirror.stage(self.runtime, self.lock, self.directory / 'stage', self.cache)
+        commit = self.runtime['bun']['source']['commit']
+        titles = {title for title, _, _ in rows if title.startswith('bun/')}
+        self.assertEqual(titles, {'bun/bun-linux-aarch64-android.zip', 'bun/bun-linux-x64-android.zip',
+                                  'bun/SHASUMS256.txt', 'bun/SHASUMS256.txt.asc', f'bun/bun-{commit}.tar.gz',
+                                  f'bun/WebKit-{"b" * 40}-subset.tar.gz'})
+
+    def test_the_webkit_archive_is_staged_from_the_mirror_without_starting_git(self):
+        webkit = self.lock['bun']['webkit']
+        (self.store.directory / webkit['sha256']).unlink()
+        registry = FakeRegistry(self, blobs={webkit['sha256']: self.webkit_archive})
+        with mock.patch.object(subprocess, 'run', side_effect=registry), \
+                mock.patch.object(subprocess, 'Popen', side_effect=AssertionError('git started')), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            rows = mirror.stage(self.runtime, self.lock, self.directory / 'stage', self.cache)
+        self.assertIn(f'https://ghcr.io/v2/example/runtime/blobs/sha256:{webkit["sha256"]}', registry.urls())
+        self.assertIn((f'bun/{webkit["filename"]}', mirror.BLOB, webkit['sha256']), rows)
+        self.assertEqual((self.directory / 'stage' / 'bun' / webkit['filename']).read_bytes(), self.webkit_archive)
+
+    def test_a_webkit_archive_that_the_mirror_lacks_is_produced_from_git_and_staged_under_the_pinned_digest(self):
+        webkit = self.lock['bun']['webkit']
+        (self.store.directory / webkit['sha256']).unlink()
+        produced = []
+
+        def from_git(cache, url, commit, paths):
+            produced.append((url, commit, paths))
+            path = cache.directory / 'produced.part'
+            path.write_bytes(self.webkit_archive)
+            return path, webkit['tree']
+
+        with mock.patch.object(subprocess, 'run', side_effect=FakeRegistry(self)), \
+                mock.patch.object(sources, 'webkit_archive_from_origin', side_effect=from_git), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            rows = mirror.stage(self.runtime, self.lock, self.directory / 'stage', self.cache)
+        self.assertEqual(produced, [(sources.BUN_WEBKIT_REPOSITORY, webkit['commit'], webkit['paths'])])
+        self.assertIn((f'bun/{webkit["filename"]}', mirror.BLOB, webkit['sha256']), rows)
+
+    def test_locks_with_a_bun_pin_load_for_planning(self):
+        runtime, lock = mirror.load_locks(self.runtime_path, self.sources_path)
+        self.assertEqual(mirror.tag(runtime, lock), self.tag())
 
 
 class StageTests(MirrorFixture):
