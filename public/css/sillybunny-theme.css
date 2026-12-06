@@ -1233,8 +1233,8 @@ input[type="checkbox"].sb-switch.checkbox_disabled {
 
 .floating_prompt_radio_group label > span,
 .floating_prompt_radio_group label > small,
-.checkbox_label small,
-.checkbox_label span {
+.checkbox_label small:where(:not(.ds-row-subtitle)),
+.checkbox_label span:where(:not(.ds-row-subtitle)) {
     line-height: var(--sb-line-body);
     min-width: 0;
     white-space: normal;
@@ -5924,18 +5924,6 @@ dialog.popup.sb-dialog.sb-icon-picker {
     display: none !important;
 }
 
-/* The height of a dialog decides where its art stands on the device pixel grid, and the art is only even at the heights
-   its rows gave it (44px minimum, 52px with a subtitle, 16px inset, 12px gap). */
-.sb-dialog:has(.sbArtFigure) {
-    --sb-density-row-min-height: max(var(--sb-density-floor), calc(44px - 4px * var(--sb-density-t)));
-    --sb-density-row-padding-inline: 16px;
-    --sb-density-row-gap: 12px;
-}
-
-.sb-dialog:has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
-    min-height: calc(var(--sb-density-row-min-height) + 8px);
-}
-
 /* Adopted rows retain caller selectors, and the generic checkbox-label rules (control height, 8px gap on touch) match at the
    same specificity as `.ds-row`, so the row's own tokens are set again here. */
 .sb-dialog .ds-row.checkbox_label {
@@ -6446,7 +6434,7 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
 .sb-dialog__message {
     margin: 0;
     font-size: var(--sb-type-body);
-    line-height: var(--sb-line-body, 1.55);
+    line-height: var(--sb-line-body, 1.4);
 }
 
 .sb-dialog__extra {
