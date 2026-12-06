@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.8.4: Security Hotfix
+
+This is an interim bump for security reasons while we work to release version 2.0.0 in the near future, so please expect a major update soon!
+
+We recommend you update to this version as soon as you're able to, to avoid security issues.
+
+### Fixed
+- **Major dependency security updates:**
+  - Updated underlying JavaScript packages for both Bun and Node.js, plus the test suite, to newer versions, resolving 150+ security advisories, including all critical ones.
+  - Upgraded the Git library for installing/updating extensions and plugins (`simple-git` v4) to benefit from stricter command/config safety guards.
+  - Removed the unused Electron package (since it never worked in SillyBunny) to eliminate its unmaintained dependency footprint and reduce the attack surface further.
+- Ported SillyTavern v1.19.1 security fixes into SillyBunny; check PR #1018 for more information.
+- Safer character card filenames on import (cleaned imported character card filenames consistently across all formats and platforms so imports always stay inside the user's characters folder and cannot overwrite an existing card).
+- Small UI fixes that also landed on `release` since v1.8.1 (narrow mobile screen clipping and chat screenshot fixes).
+
+### Added
+- Added CI and release tooling.
+
 ## v1.8.1: Attribution Hotfix
 
 - Hotfix: corrected the fresh-install welcome screen attribution so SillyBunny issues and bug reports point to the project GitHub page.
