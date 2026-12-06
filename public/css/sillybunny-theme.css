@@ -310,6 +310,8 @@
     --sb-shadow-toast:
         0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent),
         0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent);
+    /* The scrim keeps libadwaita's neutral shade ink in every theme. Themes set their shadow colour as a text glow,
+       often in their accent colour, so a scrim mixed from it tints the page instead of dimming it. */
     --sb-dialog-backdrop-alpha: 0.5;
     --sb-dialog-backdrop: rgba(0, 0, 6, var(--sb-dialog-backdrop-alpha));
     --sb-ambient-a: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
@@ -506,7 +508,6 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
         --sb-layer-popover: rgb(from var(--sb-layer-popover-source) r g b / 1);
         --sb-layer-dialog: rgb(from var(--sb-layer-dialog-source) r g b / 1);
         --sb-layer-toast: rgb(from var(--sb-layer-toast-source) r g b / 1);
-        --sb-dialog-backdrop: rgb(from var(--SmartThemeShadowColor) r g b / var(--sb-dialog-backdrop-alpha));
         /* libadwaita's card shadow takes fixed strengths, whatever the alpha of the theme's shadow colour. */
         --sb-shadow-card:
             0 0 0 1px rgb(from var(--SmartThemeShadowColor) r g b / 3%),
