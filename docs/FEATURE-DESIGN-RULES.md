@@ -54,7 +54,7 @@ Pattern: [Boxed Lists and Rows](DESIGN.md#boxed-lists-and-rows).
 ## Colour, Type and Shape
 
 - **Content surface:** The content surface of the [Layer Ladder](DESIGN.md#layer-ladder) is the chat column, `#sheld`.
-- **Texture:** The opt-in texture of the Layer Ladder is Paper Texture, a grain over the canvas and the chat column. Chat backgrounds are its background image.
+- **Background image:** The background image of the Layer Ladder is the chat background.
 - **Composer:** The composer stack takes the Overlay radius (`--sb-radius-overlay`). While a reply is generating it keeps its accent border and progress bar and has no outer glow.
 - **Mono Font:** Logs, prompt fragments, regex, token diagnostics, and structured output use it.
 - **Display:** Home and the first-run welcome are the welcome pages whose title uses Display.
