@@ -41,7 +41,7 @@ on:
       - 'tests/package-lock.json'
       - '.github/workflows/bootstrap-smoke.yml'
       - '.github/workflows/android-smoke.yml'
-  # A push to staging runs the installer jobs again on the merged commit. The README badge reads these runs.
+  # Runs the installer jobs on merged staging commits because the README badge reads staging push runs.
   push:
     branches:
       - staging
@@ -51,13 +51,15 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR runs only, because cancelling a staging push turns the README badge to cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   posix:
     name: Bootstrap smoke (${{ matrix.os }}, ${{ matrix.runtime }}${{ matrix.fresh_bun && ', fresh bun' || '' }}${{ matrix.fresh_node && ', fresh node' || '' }})
+    if: github.event_name != 'push' || github.repository == 'SillyBunnyTeam/SillyBunny'
     strategy:
       fail-fast: false
       matrix:
@@ -493,6 +495,7 @@ jobs:
 
   windows:
     name: Bootstrap smoke (${{ matrix.runtime }})
+    if: github.event_name != 'push' || github.repository == 'SillyBunnyTeam/SillyBunny'
     strategy:
       fail-fast: false
       matrix:
@@ -760,8 +763,7 @@ jobs:
   # down whether the Android emulator leg itself needs to run.
   android-changes:
     name: Android smoke change detection
-    # A push run reports on the installers only, so it skips this job and with it the Android smoke.
-    # nightly.yml runs the Android smoke of staging.
+    # Push runs cover the installers only because nightly.yml runs the Android smoke for staging.
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
