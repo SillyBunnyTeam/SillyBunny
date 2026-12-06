@@ -465,6 +465,11 @@ describe('release-notes usage', () => {
         expect(cli(root, ...args).code).toBe(64);
     });
 
+    test('exits 64 when --root is empty', () => {
+        const result = spawnSync(process.execPath, [scriptPath, 'check', '--root', ''], { encoding: 'utf8', env: ISOLATED_ENV });
+        expect(result.status).toBe(64);
+    });
+
     test('prints usage on --help and exits 0', () => {
         const result = spawnSync(process.execPath, [scriptPath, '--help'], { encoding: 'utf8', env: ISOLATED_ENV });
         expect(result.status).toBe(0);

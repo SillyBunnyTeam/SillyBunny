@@ -17,10 +17,12 @@ export class ReleaseNotesError extends Error {
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 const UNICODE_PUNCTUATION = /[\p{P}\p{S}]/u;
 const ALPHANUMERIC = /[A-Za-z0-9]/;
-const WHITESPACE = /\s/;
-const CHARACTER_REFERENCE = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
+const ANY_WHITESPACE = /\s/;
+const COMMONMARK_WHITESPACE = /[\t\n\f\r \p{Zs}]/u;
+const CHARACTER_REFERENCE = /&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/y;
 const CHARACTER_REFERENCE_IN_TEXT = /&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
 const HTML_START = /^<[A-Za-z/!?]/;
+const EMAIL_AUTOLINK = /<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*>/y;
 const TABLE_DELIMITER_ROW = /^(?:(?::-+:?|-+:)|:?-{1,}:?[ \t]*\|(?:[ \t]*:?-{1,}:?[ \t]*\|)*[ \t]*(?::?-{1,}:?)?)$/;
 const CHANGELOG_SECTION_HEADING = /^## v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?::[ \t]*(.*))?$/;
 
@@ -34,23 +36,53 @@ function fail(message, line) {
 }
 
 /**
- * Combines adjacent text nodes and converts any remaining star delimiters into literal text.
+ * Tests a sticky (`/y`) pattern at `index` without slicing `source`.
+ * @param {RegExp} pattern
+ * @param {string} source
+ * @param {number} index
+ * @returns {boolean}
+ */
+function matchesAt(pattern, source, index) {
+    pattern.lastIndex = index;
+    return pattern.test(source);
+}
+
+/**
+ * Reads the full Unicode code point ending immediately before `index` so astral symbols and punctuation
+ * (such as emoji) are not split into lone UTF-16 surrogates.
+ * @param {string} source
+ * @param {number} index
+ * @returns {string}
+ */
+function codePointBefore(source, index) {
+    if (index <= 0) return '';
+    const last = source.charCodeAt(index - 1);
+    if (index >= 2 && last >= 0xdc00 && last <= 0xdfff) {
+        const high = source.charCodeAt(index - 2);
+        if (high >= 0xd800 && high <= 0xdbff) return source.slice(index - 2, index);
+    }
+    return source[index - 1];
+}
+
+/**
+ * Reads the full Unicode code point starting at `index` so surrogate pairs stay intact for flanking checks.
+ * @param {string} source
+ * @param {number} index
+ * @returns {string}
+ */
+function codePointAtStr(source, index) {
+    if (index >= source.length) return '';
+    return String.fromCodePoint(source.codePointAt(index));
+}
+
+/**
+ * Combines adjacent text nodes into a single text node.
  * @param {object[]} items
  * @returns {object[]}
  */
 function mergeInlineNodes(items) {
     const out = [];
     for (const item of items) {
-        if (item.type === 'star') {
-            if (item.len === 0) continue;
-            const stars = '*'.repeat(item.len);
-            if (out.length > 0 && out[out.length - 1].type === 'text') {
-                out[out.length - 1].text += stars;
-            } else {
-                out.push({ type: 'text', text: stars });
-            }
-            continue;
-        }
         if (item.type === 'text' && out.length > 0 && out[out.length - 1].type === 'text') {
             out[out.length - 1].text += item.text;
         } else {
@@ -61,47 +93,110 @@ function mergeInlineNodes(items) {
 }
 
 /**
- * Matches `*` and `**` runs with CommonMark's delimiter-stack rules so emphasis and strong nesting matches GitHub GFM,
- * and rejects any unmatched opening run instead of letting it render differently.
+ * Matches `*` and `**` runs in linear time using CommonMark's delimiter-stack rules so emphasis and strong
+ * nesting matches GitHub GFM, and rejects any unmatched opening run instead of letting it render differently.
  * @param {object[]} tokens
  * @param {number} line
  * @returns {object[]}
  */
 function resolveStars(tokens, line) {
-    const work = tokens.slice();
-    for (let closerIdx = 0; closerIdx < work.length; closerIdx++) {
-        const closer = work[closerIdx];
-        if (closer.type !== 'star' || !closer.canClose) continue;
+    const delims = [];
+    for (const token of tokens) {
+        if (token.type === 'star') delims.push(token);
+    }
+    const count = delims.length;
+    if (count === 0) return mergeInlineNodes(tokens);
+
+    const prev = new Int32Array(count);
+    const next = new Int32Array(count);
+    for (let i = 0; i < count; i++) {
+        prev[i] = i - 1;
+        next[i] = i + 1 < count ? i + 1 : -1;
+    }
+    const unlink = index => {
+        const p = prev[index];
+        const n = next[index];
+        if (p >= 0) next[p] = n;
+        if (n >= 0) prev[n] = p;
+    };
+
+    // CommonMark openers_bottom table keyed by (origLen % 3, canOpen) keeps unmatched searches O(N).
+    const openersBottom = [-1, -1, -1, -1, -1, -1];
+
+    let closerIdx = 0;
+    while (closerIdx >= 0) {
+        const closer = delims[closerIdx];
+        const nextCloser = next[closerIdx];
+        if (!closer.canClose) {
+            closerIdx = nextCloser;
+            continue;
+        }
+        const bucket = (closer.origLen % 3) * 2 + (closer.canOpen ? 1 : 0);
         while (closer.len > 0) {
-            let openerIdx = -1;
-            for (let idx = closerIdx - 1; idx >= 0; idx--) {
-                const opener = work[idx];
-                if (opener.type !== 'star' || opener.len === 0 || !opener.canOpen) continue;
-                // CommonMark Rule 9/10: an intraword opener/closer pair whose combined original length is a multiple
-                // of 3 cannot match unless both lengths are multiples of 3.
-                if ((opener.canClose || closer.canOpen) && closer.origLen % 3 !== 0 && (opener.origLen + closer.origLen) % 3 === 0) {
-                    continue;
+            let openerIdx = prev[closerIdx];
+            const bottom = openersBottom[bucket];
+            let matchedIdx = -1;
+            while (openerIdx > bottom) {
+                const opener = delims[openerIdx];
+                if (opener.canOpen && opener.len > 0) {
+                    // CommonMark Rule 9/10: an intraword opener/closer pair whose combined original length is a
+                    // multiple of 3 cannot match unless both lengths are multiples of 3.
+                    if (!((opener.canClose || closer.canOpen) && closer.origLen % 3 !== 0 && (opener.origLen + closer.origLen) % 3 === 0)) {
+                        matchedIdx = openerIdx;
+                        break;
+                    }
                 }
-                openerIdx = idx;
+                openerIdx = prev[openerIdx];
+            }
+            if (matchedIdx < 0) {
+                openersBottom[bucket] = closerIdx - 1;
+                if (!closer.canOpen) unlink(closerIdx);
                 break;
             }
-            if (openerIdx < 0) break;
-            const opener = work[openerIdx];
+            const opener = delims[matchedIdx];
             const use = opener.len >= 2 && closer.len >= 2 ? 2 : 1;
+            const type = use === 2 ? 'strong' : 'emphasis';
             opener.len -= use;
             closer.len -= use;
-            const inner = mergeInlineNodes(work.splice(openerIdx + 1, closerIdx - openerIdx - 1));
-            work.splice(openerIdx + 1, 0, { type: use === 2 ? 'strong' : 'emphasis', children: inner });
-            closerIdx = openerIdx + 2;
+            opener.opens.push(type);
+            closer.closes.push(type);
+            // CommonMark discards every delimiter strictly between a matched opener and closer so it becomes literal text.
+            for (let mid = next[matchedIdx]; mid >= 0 && mid !== closerIdx; mid = next[mid]) {
+                delims[mid].canOpen = false;
+            }
+            next[matchedIdx] = closerIdx;
+            prev[closerIdx] = matchedIdx;
+            if (opener.len === 0) unlink(matchedIdx);
+            if (closer.len === 0) unlink(closerIdx);
         }
+        closerIdx = nextCloser;
     }
-    for (const token of work) {
-        if (token.type === 'star' && token.len > 0 && token.canOpen) {
-            const marker = token.len >= 2 ? '**' : '*';
+
+    for (const delim of delims) {
+        if (delim.len > 0 && delim.canOpen) {
+            const marker = delim.len >= 2 ? '**' : '*';
             fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, line);
         }
     }
-    return mergeInlineNodes(work);
+
+    const stack = [{ type: 'root', children: [] }];
+    for (const token of tokens) {
+        if (token.type !== 'star') {
+            stack[stack.length - 1].children.push(token);
+            continue;
+        }
+        for (const type of token.closes) {
+            const frame = stack.pop();
+            stack[stack.length - 1].children.push({ type, children: mergeInlineNodes(frame.children) });
+        }
+        if (token.len > 0) {
+            stack[stack.length - 1].children.push({ type: 'text', text: '*'.repeat(token.len) });
+        }
+        for (let i = token.opens.length - 1; i >= 0; i--) {
+            stack.push({ type: token.opens[i], children: [] });
+        }
+    }
+    return mergeInlineNodes(stack[0].children);
 }
 
 /**
@@ -179,10 +274,11 @@ function parseInlines(source, line) {
                 let runEnd = pos;
                 while (runEnd < end && source[runEnd] === '*') runEnd++;
                 const len = runEnd - pos;
-                const before = pos > start ? source[pos - 1] : '';
-                const after = runEnd < end ? source[runEnd] : '';
-                const beforeSpace = !before || WHITESPACE.test(before);
-                const afterSpace = !after || WHITESPACE.test(after);
+                // Inspect the full line around link brackets so CommonMark flanking matches GitHub GFM inside links.
+                const before = codePointBefore(source, pos);
+                const after = codePointAtStr(source, runEnd);
+                const beforeSpace = !before || COMMONMARK_WHITESPACE.test(before);
+                const afterSpace = !after || COMMONMARK_WHITESPACE.test(after);
                 const beforePunct = Boolean(before) && UNICODE_PUNCTUATION.test(before);
                 const afterPunct = Boolean(after) && UNICODE_PUNCTUATION.test(after);
                 tokens.push({
@@ -191,12 +287,14 @@ function parseInlines(source, line) {
                     len,
                     canOpen: !afterSpace && (!afterPunct || beforeSpace || beforePunct),
                     canClose: !beforeSpace && (!beforePunct || afterSpace || afterPunct),
+                    opens: [],
+                    closes: [],
                 });
                 pos = runEnd;
                 continue;
             }
 
-            if (char === '_' && !(pos > start && ALPHANUMERIC.test(source[pos - 1])) && pos + 1 < end && !WHITESPACE.test(source[pos + 1])) {
+            if (char === '_' && !(pos > start && ALPHANUMERIC.test(source[pos - 1])) && pos + 1 < end && !COMMONMARK_WHITESPACE.test(codePointAtStr(source, pos + 1))) {
                 fail('Underscore emphasis is not supported. Use * for emphasis, **bold** for strong, or write \\_.', line);
             }
 
@@ -212,7 +310,11 @@ function parseInlines(source, line) {
                 fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', line);
             }
 
-            if (char === '&' && CHARACTER_REFERENCE.test(source.slice(pos))) {
+            if (char === '<' && matchesAt(EMAIL_AUTOLINK, source, pos)) {
+                fail('Autolinks are not allowed. Write \\< for a literal less-than sign.', line);
+            }
+
+            if (char === '&' && matchesAt(CHARACTER_REFERENCE, source, pos)) {
                 fail('Character references such as &amp; are not allowed. Write the character itself.', line);
             }
 
@@ -238,11 +340,13 @@ function parseInlines(source, line) {
                 for (let index = closeBracket + 1; index < end; index++) {
                     const addressChar = source[index];
                     const addressCode = addressChar.codePointAt(0);
-                    if (WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', line);
+                    if (ANY_WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', line);
                     if (addressCode < 0x20 || addressCode === 0x7f) fail('A link address cannot contain control characters.', line);
                     if (addressChar === '\\') fail('A link address cannot contain a backslash. GitHub reads it as an escape and the page does not.', line);
                     if (addressChar === '(') {
                         parenDepth++;
+                        // CommonMark caps link destination nesting at 32 inner parenthesis pairs (33 including the outer delimiter).
+                        if (parenDepth > 33) fail('A link address has too many nested parentheses.', line);
                     } else if (addressChar === ')' && --parenDepth === 0) {
                         closeParen = index;
                         break;
@@ -293,11 +397,11 @@ function refuseUnsupportedBlock(trimmed, line) {
     if (/^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(trimmed)) fail('Horizontal rules are not allowed.', line);
     // On GitHub a line of only - or = makes the line above it a heading, so no count of either is allowed.
     if (/^[-=]+$/.test(trimmed)) fail('A line of only - or = turns the line above it into a heading on GitHub. Use ### for headings, and write text on this line or remove it.', line);
-    if (/^\d{1,9}[.)](?:\s|$)/.test(trimmed)) fail('Numbered lists are not allowed. Use - for list items.', line);
-    if (/^[*+](?:\s|$)/.test(trimmed)) fail('Only - list items are allowed.', line);
+    if (/^\d{1,9}[.)](?:[ \t]|$)/.test(trimmed)) fail('Numbered lists are not allowed. Use - for list items.', line);
+    if (/^[*+](?:[ \t]|$)/.test(trimmed)) fail('Only - list items are allowed.', line);
     if (/^!\[/.test(trimmed)) fail('Images are not allowed.', line);
     if (/^<[A-Za-z/!?]/.test(trimmed)) fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', line);
-    const heading = /^(#+)(?:\s|$)/.exec(trimmed);
+    const heading = /^(#+)(?:[ \t]|$)/.exec(trimmed);
     if (heading && heading[1].length !== 3) fail(`Only ### headings are allowed, not a level ${heading[1].length} heading.`, line);
 }
 
@@ -329,7 +433,8 @@ export function parseReleaseNotes(markdown) {
 
     for (let index = 0; index < lines.length; index++) {
         const line = index + 1;
-        const content = lines[index].trimEnd();
+        // CommonMark block boundaries strip only ASCII spaces and tabs, not non-breaking spaces.
+        const content = lines[index].replace(/[ \t]+$/, '');
 
         if (content === '') {
             flushParagraph();
@@ -338,7 +443,7 @@ export function parseReleaseNotes(markdown) {
             continue;
         }
 
-        const trimmed = content.trimStart();
+        const trimmed = content.replace(/^[ \t]+/, '');
         refuseUnsupportedBlock(trimmed, line);
 
         const trailingBackslashes = /\\*$/.exec(content)[0].length;
@@ -347,7 +452,7 @@ export function parseReleaseNotes(markdown) {
         const indent = content.slice(0, content.length - trimmed.length);
         if (indent.includes('\t')) fail('Tab indentation is not allowed.', line);
 
-        const heading = /^###(?:\s+(.*))?$/.exec(trimmed);
+        const heading = /^###(?:[ \t]+(.*))?$/.exec(trimmed);
         if (heading && indent === '') {
             if (!heading[1]) fail('A heading needs text.', line);
             if (/(?:^|[ \t])#+$/.test(heading[1])) fail('A heading cannot end in closing # characters, which GitHub drops. Remove them, or write \\# for a literal hash.', line);
@@ -358,7 +463,7 @@ export function parseReleaseNotes(markdown) {
             continue;
         }
 
-        const bullet = /^-(?:(\s+)(.*))?$/.exec(trimmed);
+        const bullet = /^-(?:([ \t]+)(.*))?$/.exec(trimmed);
         if (bullet && (indent === '' || indent === '  ')) {
             if (!bullet[2]) fail('A list item needs text.', line);
             // CommonMark measures a nested item from the text after the marker, so extra spaces would turn
@@ -367,7 +472,7 @@ export function parseReleaseNotes(markdown) {
             // GitHub reads the text of a list item as blocks of its own, so a marker at its start nests a list,
             // a heading or a quote inside the item, where the page shows plain text.
             refuseUnsupportedBlock(bullet[2], line);
-            if (/^(?:-|#+)(?:\s|$)/.test(bullet[2])) fail('A list item cannot start with - or #, which GitHub reads as a nested list or a heading. Write \\- or \\# for the character.', line);
+            if (/^(?:-|#+)(?:[ \t]|$)/.test(bullet[2])) fail('A list item cannot start with - or #, which GitHub reads as a nested list or a heading. Write \\- or \\# for the character.', line);
             const item = { inlines: parseInlines(bullet[2], line), children: [] };
             if (indent === '') {
                 flushParagraph();

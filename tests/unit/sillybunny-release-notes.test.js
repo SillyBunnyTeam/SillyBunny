@@ -274,6 +274,16 @@ describe('parseReleaseNotes refusals', () => {
         ['- 1. x', 'list item that starts with a numbered list'],
         ['- * x', 'list item that starts with a * marker'],
         ['- ```', 'list item that starts with a code fence'],
+        ['**New 🚀**bar', 'astral symbol before closing strong inside word'],
+        ['*🚀*bar', 'astral symbol flanking emphasis before word'],
+        ['foo*🚀*bar', 'astral symbol inside intraword emphasis'],
+        ['[*!a**](https://example.com)', 'link-start bracket flanking rule 9/10 conflict'],
+        ['[*`x`**](https://example.com)', 'link-start bracket with code span rule 9/10 conflict'],
+        ['[**!****](https://example.com)', 'link-boundary multi-asterisk conflict'],
+        ['<123@example.com>', 'digit email autolink'],
+        ['<+a@example.com>', 'symbol email autolink'],
+        [`[a](https://example.com/${'('.repeat(33)}x${')'.repeat(33)})`, 'link address with more than 32 nested parenthesis pairs'],
+        ['_\uFEFFa_', 'underscore emphasis before BOM'],
     ])('refuses %j (%s)', markdown => {
         expect(errorOf(markdown)).toBeInstanceOf(ReleaseNotesError);
     });
@@ -300,6 +310,21 @@ describe('parseReleaseNotes refusals', () => {
         expect(parseReleaseNotes('--- | -- --')[0].inlines).toEqual([text('--- | -- --')]);
         const longRun = `-|${'-'.repeat(200)}x`;
         expect(parseReleaseNotes(longRun)[0].inlines).toEqual([text(longRun)]);
+    });
+
+    test('handles astral emoji flanking, link-boundary stars, CommonMark whitespace, paren cap, and large delimiter runs in linear time', () => {
+        expect(parseReleaseNotes('**Note!**🚀')[0].inlines).toEqual([strong(text('Note!')), text('🚀')]);
+        expect(parseReleaseNotes('foo**🚀 New**')[0].inlines).toEqual([text('foo**🚀 New**')]);
+        expect(parseReleaseNotes('[**!**](https://example.com)')[0].inlines).toEqual([link('https://example.com', strong(text('!')))]);
+        expect(parseReleaseNotes('[*`x`*](https://example.com)')[0].inlines).toEqual([link('https://example.com', emphasis(code('x')))]);
+        expect(parseReleaseNotes('###\u00A0Hello')).toEqual([{ type: 'paragraph', inlines: [text('###\u00A0Hello')] }]);
+        expect(parseReleaseNotes('a\n\u00A0\nb')).toEqual([{ type: 'paragraph', inlines: [text('a'), { type: 'break' }, text('\u00A0'), { type: 'break' }, text('b')] }]);
+        expect(parseReleaseNotes('a*\uFEFFa*')[0].inlines).toEqual([text('a'), emphasis(text('\uFEFFa'))]);
+        const maxParensUrl = `https://example.com/${'('.repeat(32)}x${')'.repeat(32)}`;
+        expect(parseReleaseNotes(`[a](${maxParensUrl})`)[0].inlines).toEqual([link(maxParensUrl, text('a'))]);
+        const unmatchedClosers = 'a* '.repeat(10_000).trimEnd();
+        expect(parseReleaseNotes(unmatchedClosers)[0].inlines).toEqual([text(unmatchedClosers)]);
+        expect(errorOf('a*a**'.repeat(10_000))).toBeInstanceOf(ReleaseNotesError);
     });
 
     test('allows a heading that ends in a hash without a space and a list marker with one space', () => {

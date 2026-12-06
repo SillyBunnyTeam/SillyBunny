@@ -101,7 +101,12 @@ function parseArguments(argv) {
         } else if (Object.hasOwn(valueOptions, arg)) {
             const value = argv[++index];
             if (value === undefined) throw new UsageError(`${arg} needs a value.`);
-            options[valueOptions[arg]] = arg === '--root' ? path.resolve(value) : value;
+            if (arg === '--root') {
+                if (!value) throw new UsageError('--root needs a non-empty path.');
+                options.root = path.resolve(value);
+            } else {
+                options[valueOptions[arg]] = value;
+            }
         } else if (arg.startsWith('-')) {
             throw new UsageError(`Unknown option ${arg}.`);
         } else if (options.command === null) {
