@@ -7,6 +7,7 @@ To find the entries for a file, search this document for its path. Every entry n
 ## Rules
 
 - Add or update an entry whenever an upstream-origin file changes for SillyBunny behaviour, and mark the change in the file with a `SillyBunny:` comment.
+- Fill in every field when you write the entry. A person or an agent writes the Divergence reason, the Rollback path and the Owner from the change itself: the `SillyBunny:` comment, the difference from upstream and the tests. Do not leave a placeholder.
 - An entry says what must survive a merge. It does not explain how a feature works inside SillyBunny's own modules.
 - Validation and Last reviewed hold the latest state only. Git keeps the history.
 - Do not use the ledger to justify broad inline fork logic. Move the behaviour behind a SillyBunny module, and keep the upstream-origin file as a thin adapter.
