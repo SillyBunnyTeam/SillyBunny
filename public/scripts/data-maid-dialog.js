@@ -150,8 +150,12 @@ export class DataMaidDialog {
             headerEnd.className = 'sb-dialog__header-end';
             header.append(headerEnd);
         }
+        const chainClose = header.querySelector(':scope > .sb-dialog__chain-close');
         if (popup.closeButton.classList.contains('sb-dialog__back')) {
             headerEnd.prepend(this.startButton);
+            if (chainClose instanceof HTMLElement) {
+                headerEnd.append(chainClose);
+            }
         } else {
             headerEnd.append(this.startButton, popup.closeButton);
         }
@@ -255,6 +259,7 @@ export class DataMaidDialog {
                 releaseRowIds(category);
                 return;
             }
+            this.container.querySelector('.dataMaidPlaceholder')?.classList.add('displayNone');
             resultsList.appendChild(category);
         }
         if (!this.isClosed) {
@@ -328,14 +333,29 @@ export class DataMaidDialog {
                 }
             });
         });
-        categoryElement.querySelectorAll('.dataMaidDeleteAll').forEach(button => {
-            let deleting = false;
+        // SillyBunny: serialize category-wide Delete All against single-item deletes in the same category so concurrent unlinks cannot collide or detach an active confirmation trigger.
+        const deleteAllButtons = Array.from(categoryElement.querySelectorAll('.dataMaidDeleteAll'));
+        const itemDeleteButtons = Array.from(categoryElement.querySelectorAll('.dataMaidItemDelete'));
+        let deletingAll = false;
+        const deletingItems = new Set();
+        const syncDeleteDisabled = () => {
+            const blockAll = deletingAll || deletingItems.size > 0;
+            for (const btn of deleteAllButtons) {
+                btn.disabled = blockAll;
+            }
+            for (const btn of itemDeleteButtons) {
+                btn.disabled = deletingAll || deletingItems.has(btn);
+            }
+        };
+        deleteAllButtons.forEach(button => {
+            let pending = false;
             button.addEventListener('click', async (event) => {
                 event.stopPropagation();
-                if (deleting || button.disabled) {
+                if (pending || deletingAll || deletingItems.size > 0 || button.disabled) {
                     return;
                 }
-                deleting = true;
+                pending = true;
+                let startedDelete = false;
                 try {
                     const confirm = await Popup.show.confirm(t`Are you sure?`, t`This will permanently delete all files in this category. THIS CANNOT BE UNDONE!`, {
                         okButton: t`Delete`,
@@ -343,11 +363,13 @@ export class DataMaidDialog {
                         defaultResult: POPUP_RESULT.NEGATIVE,
                         onOpening: popup => popup.okButton.classList.add('is-destructive'),
                     });
-                    if (!confirm || this.isClosed || !categoryElement.isConnected) {
+                    if (!confirm || this.isClosed || !categoryElement.isConnected || deletingAll || deletingItems.size > 0) {
                         return;
                     }
 
-                    button.disabled = true;
+                    startedDelete = true;
+                    deletingAll = true;
+                    syncDeleteDisabled();
                     const hashes = items.map(item => item.hash).filter(hash => hash);
                     // SillyBunny: keep the category on a failed delete instead of hiding files that remain on disk; upstream removes the row unconditionally.
                     if (!(await this.delete(hashes))) {
@@ -361,8 +383,11 @@ export class DataMaidDialog {
                         this.removeCategory(categoryElement);
                     }
                 } finally {
-                    deleting = false;
-                    button.disabled = false;
+                    pending = false;
+                    if (startedDelete) {
+                        deletingAll = false;
+                        syncDeleteDisabled();
+                    }
                     const focused = document.activeElement;
                     if (!this.isClosed && button.isConnected && (!focused || focused === document.body || focused === button.closest('dialog'))) {
                         button.focus({ preventScroll: true });
@@ -370,15 +395,16 @@ export class DataMaidDialog {
                 }
             });
         });
-        categoryElement.querySelectorAll('.dataMaidItemDelete').forEach(button => {
-            let deleting = false;
+        itemDeleteButtons.forEach(button => {
+            let pending = false;
             button.addEventListener('click', async () => {
                 const item = button.closest('.dataMaidItem');
                 const hash = item?.getAttribute('data-hash');
-                if (!hash || deleting || button.disabled) {
+                if (!hash || pending || deletingAll || deletingItems.has(button) || button.disabled) {
                     return;
                 }
-                deleting = true;
+                pending = true;
+                let startedDelete = false;
                 try {
                     const confirm = await Popup.show.confirm(t`Are you sure?`, t`This will permanently delete the file. THIS CANNOT BE UNDONE!`, {
                         okButton: t`Delete`,
@@ -386,10 +412,12 @@ export class DataMaidDialog {
                         defaultResult: POPUP_RESULT.NEGATIVE,
                         onOpening: popup => popup.okButton.classList.add('is-destructive'),
                     });
-                    if (!confirm || this.isClosed || !item.isConnected) {
+                    if (!confirm || this.isClosed || !item.isConnected || deletingAll || deletingItems.has(button)) {
                         return;
                     }
-                    button.disabled = true;
+                    startedDelete = true;
+                    deletingItems.add(button);
+                    syncDeleteDisabled();
                     if (await this.delete([hash])) {
                         if (this.isClosed || !item.isConnected) {
                             return;
@@ -415,8 +443,11 @@ export class DataMaidDialog {
                         toastr.error(t`An error has occurred. Check the console for details.`);
                     }
                 } finally {
-                    deleting = false;
-                    button.disabled = false;
+                    pending = false;
+                    if (startedDelete) {
+                        deletingItems.delete(button);
+                        syncDeleteDisabled();
+                    }
                     const focused = document.activeElement;
                     if (!this.isClosed && button.isConnected && (!focused || focused === document.body || focused === button.closest('dialog'))) {
                         button.focus({ preventScroll: true });

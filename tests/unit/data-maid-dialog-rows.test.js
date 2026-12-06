@@ -43,6 +43,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    jest.restoreAllMocks();
     document.body.innerHTML = '';
     delete global.toastr;
     delete global.fetch;
@@ -220,5 +221,81 @@ describe('Data Maid category rows', () => {
         await flush();
 
         expect(placeholder.classList.contains('displayNone')).toBe(true);
+    });
+
+    test('frameHeader adopts chainClose into header-end on pushed pages and mounts closeButton on standalone popups', async () => {
+        const { DataMaidDialog } = await import('../../public/scripts/data-maid-dialog.js');
+
+        const standalone = new DataMaidDialog();
+        await standalone.setupDialogUI();
+        const standaloneDlg = document.createElement('dialog');
+        const standaloneHeader = document.createElement('div');
+        standaloneHeader.className = 'sb-dialog__header';
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'sb-dialog__close';
+        standaloneHeader.append(closeBtn);
+        standaloneDlg.append(standaloneHeader);
+        standalone.frameHeader({ dlg: standaloneDlg, closeButton: closeBtn });
+        const standaloneEnd = standaloneHeader.querySelector(':scope > .sb-dialog__header-end');
+        expect([...standaloneEnd.children]).toEqual([standalone.startButton, closeBtn]);
+
+        const pushed = new DataMaidDialog();
+        await pushed.setupDialogUI();
+        const pushedDlg = document.createElement('dialog');
+        const pushedHeader = document.createElement('div');
+        pushedHeader.className = 'sb-dialog__header';
+        const backBtn = document.createElement('button');
+        backBtn.className = 'sb-dialog__back';
+        const chainClose = document.createElement('button');
+        chainClose.className = 'sb-dialog__close sb-dialog__chain-close';
+        pushedHeader.append(backBtn, chainClose);
+        pushedDlg.append(pushedHeader);
+        pushed.frameHeader({ dlg: pushedDlg, closeButton: backBtn });
+        const pushedEnd = pushedHeader.querySelector(':scope > .sb-dialog__header-end');
+        expect(backBtn.parentElement).toBe(pushedHeader);
+        expect([...pushedEnd.children]).toEqual([pushed.startButton, chainClose]);
+    });
+
+    test('Delete All disables item deletes while in flight, and an in-flight item delete disables Delete All', async () => {
+        const resolvers = [];
+        global.fetch = jest.fn((url, options) => {
+            deleteRequests.push({ url, body: JSON.parse(options.body) });
+            return new Promise(resolve => {
+                resolvers.push(() => resolve({ ok: true, statusText: 'OK' }));
+            });
+        });
+        const { list } = await renderDialog({ files: [file('a', 10), file('b', 20)] });
+        const category = list.firstElementChild;
+        const deleteAll = category.querySelector('.dataMaidDeleteAll');
+        const [firstDelete, secondDelete] = category.querySelectorAll('.dataMaidItemDelete');
+
+        firstDelete.click();
+        await flush();
+        expect(deleteRequests).toHaveLength(1);
+        expect(firstDelete.disabled).toBe(true);
+        expect(deleteAll.disabled).toBe(true);
+        expect(secondDelete.disabled).toBe(false);
+
+        deleteAll.click();
+        await flush();
+        expect(deleteRequests).toHaveLength(1);
+
+        resolvers.shift()();
+        await flush();
+        expect(deleteAll.disabled).toBe(false);
+
+        deleteAll.click();
+        await flush();
+        expect(deleteRequests).toHaveLength(2);
+        expect(deleteAll.disabled).toBe(true);
+        expect(secondDelete.disabled).toBe(true);
+
+        secondDelete.click();
+        await flush();
+        expect(deleteRequests).toHaveLength(2);
+
+        resolvers.shift()();
+        await flush();
+        expect(category.isConnected).toBe(false);
     });
 });
