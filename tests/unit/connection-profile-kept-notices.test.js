@@ -306,19 +306,23 @@ describe('the Reload toast', () => {
             expect(toast.cleared).toBe(false);
         });
 
-        test('when the next Reload is prepared, and its listeners go with it', async () => {
+        test('when the next Reload commits, and its listeners go with it (not during prepare alone)', async () => {
             const toast = await offer();
             await notices.prepareProfileReload();
+            expect(toast.cleared).toBe(false);
+            notices.commitProfileReload();
             expect(toast.cleared).toBe(true);
             expect([...handlers.values()].flat()).toHaveLength(0);
         });
     });
 
-    test('a Reload ends the values a script kept', async () => {
+    test('a committed Reload ends the values a script kept, while prepareProfileReload leaves them intact if Reload aborts', async () => {
         fullRead = editedModel;
         await keptValues.keepValuesOnScriptedLeave('p1', 'p2');
         expect(keptValues.getKeptValues()).not.toBeNull();
         await notices.prepareProfileReload();
+        expect(keptValues.getKeptValues()).not.toBeNull();
+        notices.commitProfileReload();
         expect(keptValues.getKeptValues()).toBeNull();
     });
 });

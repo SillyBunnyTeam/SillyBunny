@@ -28,7 +28,7 @@ import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getPro
 import { offerProfileUpdateUndo, restoreProfileRecord } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo and rolls back a failed save.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
 import { keepValuesOnScriptedLeave, noteScriptedProfileCreated, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
-import { offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
+import { commitProfileReload, offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
 import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
 
@@ -1840,7 +1840,7 @@ export async function init() {
         if (sbSequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== profile.id) {
             return;
         }
-        noteUserSwitch(); // SillyBunny: a committed user Reload claims ownership of the selected profile.
+        commitProfileReload(); // SillyBunny: a committed user Reload dismisses earlier Reload/kept state and claims ownership.
         const applySequence = ++profileApplySequence;
         const sbReport = beginProfileSwitchReport({ profile, applySequence, origin: 'user', notify: true, previousProfileId: profile.id }); // SillyBunny: Reload reports as a user switch.
         try {

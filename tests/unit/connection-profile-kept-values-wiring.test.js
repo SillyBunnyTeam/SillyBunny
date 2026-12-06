@@ -305,10 +305,10 @@ describe('Reload and the kept values', () => {
         expect(mocks.keptNotices.offerProfileReloadUndo).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), values);
         expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
     });
-    test('a committed Reload notes a user switch, and an aborted Reload does not', async () => {
+    test('a committed Reload commits reload state, and an aborted Reload does not', async () => {
         const { mocks } = await load();
         await reload();
-        expect(mocks.keptValues.noteUserSwitch).toHaveBeenCalledTimes(1);
+        expect(mocks.keptNotices.commitProfileReload).toHaveBeenCalledTimes(1);
 
         const aborted = await load({
             keptNotices: {
@@ -319,7 +319,7 @@ describe('Reload and the kept values', () => {
             },
         });
         await reload();
-        expect(aborted.mocks.keptValues.noteUserSwitch).not.toHaveBeenCalled();
+        expect(aborted.mocks.keptNotices.commitProfileReload).not.toHaveBeenCalled();
     });
 
     test('creating a profile via the UI button notes a user switch', async () => {

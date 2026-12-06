@@ -4,6 +4,7 @@
 // still selected. Nothing here is saved to disk.
 
 import { event_types, eventSource } from '../../events.js';
+import { extension_settings } from '../../extensions.js';
 import { LIVE_API_COMMANDS, getBackendTypeOfMainApi, getProfileBackendType, getProfileCommandList } from './profile-change-model.js';
 import { carryProfileEditsAgain, getCarriedProfileEdits } from './profile-dirty-state.js';
 import {
@@ -104,6 +105,19 @@ let userProfileId = null;
 /** @type {KeptValues | null} */
 let restoringValues = null;
 
+function hasSavedProfile(id) {
+    return Boolean(id) && Boolean(extension_settings?.connectionManager?.profiles?.some(profile => profile.id === id));
+}
+
+function pruneDeletedOwnership() {
+    if (scriptedProfileId && !hasSavedProfile(scriptedProfileId)) {
+        scriptedProfileId = null;
+    }
+    if (userProfileId && !hasSavedProfile(userProfileId)) {
+        userProfileId = null;
+    }
+}
+
 /**
  * A user switch (a pick in the Profile row, creating a profile, a Reload, or the pick of a Restore): the profile it selects
  * is the user's, and the set a script kept ends, unless the pick belongs to the restore of that very set.
@@ -122,6 +136,7 @@ export function noteUserSwitch() {
  * @param {string} profileId
  */
 export function noteScriptedProfileCreated(profileId) {
+    pruneDeletedOwnership();
     if (scriptedProfileId !== null || userProfileId !== null) {
         scriptedProfileId = profileId || null;
         return;
@@ -244,22 +259,33 @@ export async function applyKeptValues(values, { newApply = true } = {}) {
  * @returns {Promise<void>}
  */
 export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSequence = undefined) {
+    pruneDeletedOwnership();
     const leavingScriptedProfile = Boolean(previousId) && scriptedProfileId === previousId;
-    if (previousId !== targetId) {
-        if (!leavingScriptedProfile && previousId) {
-            userProfileId = previousId;
+    const updateOwnership = () => {
+        if (previousId !== targetId) {
+            if (!leavingScriptedProfile && previousId) {
+                userProfileId = previousId;
+            }
+            if (targetId && targetId === userProfileId) {
+                scriptedProfileId = null;
+                userProfileId = null;
+            } else {
+                scriptedProfileId = targetId || null;
+            }
         }
-        if (targetId && targetId === userProfileId) {
-            scriptedProfileId = null;
-            userProfileId = null;
-        } else {
-            scriptedProfileId = targetId || null;
-        }
-    }
+    };
     if (!previousId || leavingScriptedProfile) {
+        updateOwnership();
         return;
     }
+    const source = getProfileDirtySource();
+    const sequence = source?.getApplySequence();
+    const selectedAtStart = getSelectedProfileId();
     const values = await readKeptValuesOfSelected({ carriedSequence });
+    if (source && (source.getApplySequence() !== sequence || getSelectedProfileId() !== selectedAtStart)) {
+        return;
+    }
+    updateOwnership();
     if (values && values.profileId === previousId) {
         setKept(values);
     }

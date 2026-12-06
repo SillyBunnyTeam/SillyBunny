@@ -444,6 +444,36 @@ describe('a scripted round trip', () => {
             expect(kept.getKeptValues()?.steps[0].model).toBe('edit-p3');
         });
 
+        test('deleting a script-selected or detour-origin profile prunes stale ownership so later /profile-create stays user-owned', async () => {
+            await kept.keepValuesOnScriptedLeave('', 'p2');
+            settings.connectionManager.profiles = settings.connectionManager.profiles.filter(p => p.id !== 'p2');
+            select('');
+            kept.noteScriptedProfileCreated('p3');
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'user-after-delete' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p1');
+            expect(kept.getKeptValues()?.profileId).toBe('p3');
+        });
+
+        test('a superseded scripted leave does not leak ownership onto an overtaking scripted reload', async () => {
+            let releaseFirst;
+            source.readNext.mockImplementationOnce(() => new Promise(resolve => {
+                releaseFirst = () => resolve(editedModel(settings.connectionManager.profiles[0]));
+            }));
+            const first = kept.keepValuesOnScriptedLeave('p1', 'p2');
+            sequence += 1;
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p1');
+            releaseFirst();
+            await first;
+
+            kept.noteScriptedProfileCreated('p3');
+            select('p3');
+            fullRead = profile => ({ ...profile, model: 'clean-p3' });
+            await kept.keepValuesOnScriptedLeave('p3', 'p2');
+            expect(kept.getKeptValues()?.profileId).toBe('p3');
+        });
+
         test('<None> is a landing that no profile owns, and leaving the user\'s profile for it keeps its values', async () => {
             fullRead = editedModel;
             await kept.keepValuesOnScriptedLeave('p1', '');

@@ -289,6 +289,7 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const keptNoticesMock = {
+        commitProfileReload: jest.fn(),
         offerProfileReloadUndo: jest.fn(() => false),
         prepareProfileReload: jest.fn(async () => null),
         watchKeptValues: jest.fn(),

@@ -18,6 +18,7 @@ import {
     dropKeptValues,
     endRestoring,
     getKeptValues,
+    noteUserSwitch,
     readKeptValuesOfSelected,
     subscribeKeptValues,
 } from './profile-kept-values.js';
@@ -48,14 +49,22 @@ const SWITCH_POLL_MS = 200;
 let reloadOffer = null;
 
 /**
- * Prepares a Reload of the selected profile: ends the offer of an earlier Reload and the values a script kept, and reads the
- * unsaved values of the profile before the Reload applies it. Call it before the Reload starts its apply.
+ * Reads the unsaved values of the selected profile before Reload applies it, without mutating earlier offers or kept state
+ * so an aborted Reload leaves them untouched. Call before Reload starts its apply.
  * @returns {Promise<KeptValues | null>} The unsaved values, or null when the profile is clean (the Reload then keeps its own toast)
  */
 export async function prepareProfileReload() {
-    reloadOffer?.dismiss();
-    dropKeptValues();
     return readKeptValuesOfSelected();
+}
+
+/**
+ * Commits a Reload after its abort guard passes: dismisses any earlier Reload offer, claims user ownership of the selected
+ * profile, and unconditionally drops any kept values.
+ */
+export function commitProfileReload() {
+    reloadOffer?.dismiss();
+    noteUserSwitch();
+    dropKeptValues();
 }
 
 /**
