@@ -1,5 +1,22 @@
 # SILLYBUNNY PRODUCT
 
+## Table of Contents
+
+- [What Is SillyBunny?](#what-is-sillybunny)
+- [Vision](#vision)
+- [Project Goals](#project-goals)
+- [Design Philosophies](#design-philosophies)
+- [Core Principles](#core-principles)
+- [The Layered Shell](#the-layered-shell)
+- [Program Structure](#program-structure)
+- [Anti-patterns](#anti-patterns)
+- [Anti-references](#anti-references)
+- [Accessibility & Inclusion](#accessibility--inclusion)
+- [Non-goals](#non-goals)
+- [Direction](#direction)
+
+---
+
 ## What Is SillyBunny?
 
 SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, with an improved desktop and mobile UI and UX, dedicated human interface guidelines based on GNOME and Libadwaita, improved performance from Bun and database optimisations, and various modern features that take advantage of agentic pipelines. It is an unofficial fork of SillyTavern, and inherits upstream's features and modularity, alongside its vast extension ecosystem.

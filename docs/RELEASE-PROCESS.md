@@ -7,6 +7,18 @@ SillyBunny has two long-lived branches:
 - **`staging`** — every pull request (PR) targets this branch.
 - **`release`** — this branch holds the stable releases. It is the default branch of the repository, and git installs update from it.
 
+## Table of Contents
+
+- [Release Cadence and Version Numbers](#release-cadence-and-version-numbers)
+- [What Happens to a Merged Pull Request](#what-happens-to-a-merged-pull-request)
+- [Release Notes](#release-notes)
+- [Preparing a Release](#preparing-a-release)
+- [Hotfixes](#hotfixes)
+- [Release Candidates](#release-candidates)
+- [Rollbacks](#rollbacks)
+- [Android APK Versions](#android-apk-versions)
+- [Release Branch Rules](#release-branch-rules)
+
 ---
 
 ## Release Cadence and Version Numbers
@@ -20,9 +32,9 @@ Version numbers follow these rules:
 - **Overhaul** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances, and longer than one month dev times are expected for these.
 - **Major** (`vX.Y.0`) — a significant feature update, an improvement, or a large group of changes.
 - **Minor** (`vX.Y.Z`) — a smaller bug fix, a performance improvement, or polish with no significant new feature.
-- **Hotfix** — a critical fix that is released from `release` with a new patch version.
+- **Hotfix** — a critical fix that is released from `release` with a new minor version (`vX.Y.Z`).
 
-Between releases, `staging` carries the next minor version with the suffix `-dev` (for example `2.1.0-dev`). A release candidate has the suffix `-rc.N`.
+Between releases, `staging` carries the next major version (`vX.Y.0`) with the suffix `-dev` (for example `2.1.0-dev`). A release candidate has the suffix `-rc.N`.
 
 The script `scripts/bump-version.js` owns every copy of the version. Never edit a version string by hand. Run this command to set the version:
 
@@ -114,10 +126,31 @@ Please note that releases are immutable once published, and must be carefully ch
 9. Open the draft release. Check the notes and the files. If the draft has APKs but no `android-update.json`, do not publish it. Publish the draft when it is correct. After that, the tag and the files cannot change. You can still edit the title and the notes.
 10. Wait for the **🔁 Post-Release** run. It opens a PR named `sync: merge vX.Y.Z back into staging` from the branch `sync/release-vX.Y.Z-to-staging`. The PR also bumps `staging` to the next `-dev` version, unless `staging` is at or past that version already.
     - Merge this PR with a merge commit. Never squash it: a squash drops the `release` parent.
-    - If the automatic merge conflicts, the workflow opens a plain PR from `release` into `staging` and bumps no version.
-
-    TODO(copy)
+    - If the automatic merge conflicts, the workflow opens a plain PR from `release` into `staging` and bumps no version. Follow [Resolving a Conflicted Back-Merge](#resolving-a-conflicted-back-merge).
 11. Check that the **🐋 Publish Docker Image** run for the release passes. It publishes the image tags `X.Y.Z`, `X.Y`, `X` and `latest`.
+
+### Resolving a Conflicted Back-Merge
+
+The plain PR has `release` as its source branch. You cannot push a conflict resolution to `release`, so build the back-merge on a new branch.
+
+1. Create the branch from `staging`, and merge `release` into it:
+
+   ```
+   git fetch origin
+   git switch -c sync/release-vX.Y.Z-to-staging origin/staging
+   git merge --no-ff -m "sync: merge vX.Y.Z back into staging" origin/release
+   ```
+
+2. Resolve the conflicts. In the version files (`package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`), keep the version of `staging`. Commit the merge.
+3. Check the version of `staging`. It must be at least the next major version after the release, with the suffix `-dev`. For the release `2.1.3`, that is `2.2.0-dev`. If it is lower, bump it and commit:
+
+   ```
+   npm run version:bump -- 2.2.0-dev
+   ```
+
+4. Push the branch. Open a PR into `staging` with the title `sync: merge vX.Y.Z back into staging`.
+5. Close the plain PR that the workflow opened.
+6. Merge the new PR with a merge commit. Never squash it.
 
 ---
 
@@ -126,7 +159,7 @@ Please note that releases are immutable once published, and must be carefully ch
 Use a hotfix for a critical fix that cannot wait for the next release. A hotfix goes into `release` first. The back-merge PR then carries it into `staging`.
 
 1. Create the branch `hotfix/<name>` from `release`, and make the fix.
-2. Bump the patch version with `npm run version:bump -- X.Y.Z`. CI fails the PR when the version is not higher than the version on `release`.
+2. Bump the minor version (the last number) with `npm run version:bump -- X.Y.Z`. CI fails the PR when the version is not higher than the version on `release`.
 3. Add a section for the new version to `docs/CHANGELOG.md` from the template:
 
    ```
@@ -154,16 +187,38 @@ Never reuse an RC number. A pushed tag cannot be moved or deleted.
 
 ## Rollbacks
 
-A rollback restores an earlier version on `release`. Never rewrite `release` to do this. Git installs update with `git pull --ff-only`, and that command fails on rewritten history.
+A rollback restores the files of an earlier version on `release`. Never rewrite `release` to do this. Git installs update with `git pull --ff-only`, and that command fails on rewritten history.
 
-1. Choose the earlier version `X.Y.Z` to restore.
+A rollback needs a new release with a new version number. The tag of the earlier version exists already, and a pushed tag cannot be moved. Until the new release is published, the latest release, the Docker tag `latest` and the Android APK stay at the bad version.
 
-   TODO(copy)
-2. Name the branch `rollback/vX.Y.Z`. Check that `package.json` on the branch has the version `X.Y.Z`. On a rollback, `✅ Check Release Version` makes only this check.
-3. Open a PR from the branch into `release`. The Android version check does not run on a rollback. A rollback may restore an earlier `android/app-version.properties` on purpose.
-4. Merge the PR with a merge commit.
+1. Choose the earlier version to restore. Its tag is `vA.B.C`. Choose the new version `X.Y.Z`: the next minor version after the newest release.
+2. Create the branch from `release`, and restore the files of the earlier version:
 
-`✅ Check What's New` makes no check on a `rollback/*` branch.
+   ```
+   git fetch origin
+   git switch -c rollback/vX.Y.Z origin/release
+   git restore --source vA.B.C --staged --worktree -- .
+   ```
+
+3. Set the new version:
+
+   ```
+   npm run version:bump -- X.Y.Z
+   ```
+
+4. Compare `android/` and `scripts/bootstrap/install.sh` with the newest release. If one of them differs, set `versionCode` in `android/app-version.properties` above the highest released `versionCode`. The tag fails without this, and Android cannot install a lower `versionCode`. See "Android APK Versions".
+5. Commit, push the branch, and open a PR into `release`. These checks behave differently on a rollback:
+   - `✅ Check Release Version` checks that the version copies agree and that the branch name matches `package.json`.
+   - `✅ Check Android APK Version` does not run, so step 4 is yours to check.
+   - `✅ Check What's New` makes no check on a `rollback/*` branch.
+6. Merge the PR with a merge commit. Git installs get the restored files at their next update.
+7. Follow steps 7 to 11 of "Preparing a Release": tag, check the draft, publish, merge the back-merge PR and check the Docker image. A rollback has no section in `docs/CHANGELOG.md`, so the draft holds only the generated list. Write in the release notes what you rolled back and why.
+
+The back-merge PR also removes the rolled-back changes from `staging`. To keep them in `staging` for a later fix, revert the restore commit of step 5 in a follow-up PR into `staging`:
+
+```
+git revert <restore commit>
+```
 
 ---
 

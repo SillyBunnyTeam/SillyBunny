@@ -4,6 +4,20 @@
 > ### AI Disclaimer (Vibe Coding)
 > We liberally use LLMs in this project to implement changes to the codebase. You are more than welcome to submit a PR with AI-assistance, as long as it aligns with the following contribution guidelines and you understand the implications of the code being submitted in your own words. Code quality matters; not the source.
 
+## Table of Contents
+
+- [Before You Start](#before-you-start)
+- [Developer Environment Setup](#developer-environment-setup)
+- [Code Rules](#code-rules)
+- [Records to Keep Current](#records-to-keep-current)
+- [Branches, Commits and PR Titles](#branches-commits-and-pr-titles)
+- [Writing the Pull Request](#writing-the-pull-request)
+- [Checks Before You Open It](#checks-before-you-open-it)
+- [Review and Merge](#review-and-merge)
+- [Licence](#licence)
+
+---
+
 ## Before You Start
 
 Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.

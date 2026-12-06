@@ -4,6 +4,14 @@ This is a technical reference for the few people who merge SillyTavern, the upst
 
 The sections "Rules" to "Check the Result" are the procedure. The last section, "Record of Past Syncs", is history with dates.
 
+## Table of Contents
+
+- [Rules](#rules)
+- [Prepare](#prepare)
+- [Merge](#merge)
+- [Check the Result](#check-the-result)
+- [Record of Past Syncs](#record-of-past-syncs)
+
 ---
 
 ## Rules

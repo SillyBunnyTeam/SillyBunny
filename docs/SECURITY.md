@@ -2,6 +2,17 @@
 
 We take the security of this project seriously. If you discover any security vulnerabilities or have concerns regarding the security of this repository, please reach out to us immediately. We appreciate your efforts in responsibly disclosing the issue and will make every effort to address it promptly.
 
+## Table of Contents
+
+- [Our Commitment](#our-commitment)
+- [Reporting a Vulnerability](#reporting-a-vulnerability)
+- [Supported Versions](#supported-versions)
+- [Scope](#scope)
+- [Trusted Input](#trusted-input)
+- [Agent Guidance](#agent-guidance)
+
+---
+
 ## Our Commitment
 
 SillyBunny is designed to run on your own machine and hold private data, such as chats, character cards, settings, and API keys. We treat the protection of that data as a requirement of every change to the project.
