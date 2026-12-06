@@ -299,6 +299,30 @@ describe('the pointer that made the contextmenu event', () => {
         expect(getSelection().toString()).toBe(text().textContent.slice(4, 22));
     });
 
+    test('ignores chorded secondary release pointermove so it neither overwrites the press snapshot nor re-arms contextmenu state', () => {
+        // Windows order: chorded button-2 release before contextmenu must keep the press-time selection snapshot.
+        fire($('#prose'), 'pointerdown', { button: 0, buttons: 1 });
+        fire($('#prose'), 'pointermove', { button: 2, buttons: 3 });
+        select(text(), 4, 12);
+        fire($('#prose'), 'pointermove', { button: 2, buttons: 1 });
+        const winEvent = fire($('#prose'), 'contextmenu', { button: 2 });
+        expect(winEvent.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(1);
+        expect(getSelection().isCollapsed).toBe(true);
+
+        // Linux/macOS order: chorded button-2 release after contextmenu must not re-arm lastPointerDown for a later bare contextmenu.
+        openActionMenu.mockClear();
+        fire($('#prose'), 'pointerdown', { button: 0, buttons: 1 });
+        fire($('#prose'), 'pointermove', { button: 2, buttons: 3 });
+        fire($('#prose'), 'contextmenu', { button: 2 });
+        expect(opened()).toHaveLength(1);
+        openActionMenu.mockClear();
+        fire($('#prose'), 'pointermove', { button: 2, buttons: 1 });
+        const bareAfterRelease = fire($('#prose'), 'contextmenu', { pointerType: '' });
+        expect(bareAfterRelease.defaultPrevented).toBe(false);
+        expect(opened()).toHaveLength(0);
+    });
+
     test('ignores contextmenu events already handled by a descendant widget', () => {
         const prose = $('#prose');
         prose.addEventListener('contextmenu', e => e.preventDefault(), { once: true });

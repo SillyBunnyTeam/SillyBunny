@@ -614,8 +614,8 @@ function handlePointerMove(event) {
     }
     if (event.pointerType === 'mouse') {
         lastMousePoint = { x: event.clientX, y: event.clientY };
-        // W3C Pointer Events emits pointermove with button 2 instead of a second pointerdown during a chorded right-click.
-        if (event.button === 2) {
+        // W3C Pointer Events emits pointermove with button 2 and buttons bit 2 set instead of a second pointerdown during a chorded right-click.
+        if (event.button === 2 && (event.buttons & 2) !== 0) {
             lastPointerDown = { pointerType: 'mouse', selection: snapshotSelection() };
             keyContextMenuUntil = 0;
         }

@@ -406,9 +406,11 @@ test('Shift + right-click keeps the browser menu', async ({ page, isMobile }) =>
 test('controls keep their own right-click: the swipe controls, the reasoning header, the code copy button and the avatar', async ({ page, isMobile }) => {
     test.skip(isMobile, 'The mouse secondary click is desktop-only.');
     await seedWithSwipes(page);
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+        const context = window.SillyTavern.getContext();
+        context.chat[2].extra = { reasoning: 'Thinking it over.', reasoning_duration: 1500 };
+        await context.printMessages();
         const text = document.querySelector('#chat .mes[mesid="2"] .mes_text');
-        text.insertAdjacentHTML('beforebegin', '<details class="mes_reasoning_details"><summary class="mes_reasoning_header"><span class="mes_reasoning_header_title">Thought</span></summary><div class="mes_reasoning"><p>Reasoning text.</p></div></details>');
         text.insertAdjacentHTML('beforeend', '<pre><code>let a = 1;</code><i class="fa-solid fa-copy code-copy interactable"></i></pre>');
         window.__contextmenus = [];
         window.addEventListener('contextmenu', event => window.__contextmenus.push(event.defaultPrevented));
