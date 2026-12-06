@@ -76,7 +76,6 @@ function codePointAtStr(source, index) {
 }
 
 /**
- * Combines adjacent text nodes into a single text node.
  * @param {object[]} items
  * @returns {object[]}
  */
@@ -200,6 +199,55 @@ function resolveStars(tokens, line) {
 }
 
 /**
+ * Finds the matching closing backtick run of equal length inside `source[pos, end)` per CommonMark §6.1.
+ * @param {string} source
+ * @param {number} pos
+ * @param {number} end
+ * @returns {{ runEnd: number, runLength: number, closeAt: number }|null}
+ */
+function findCodeSpanClose(source, pos, end) {
+    let runEnd = pos;
+    while (runEnd < end && source[runEnd] === '`') runEnd++;
+    const runLength = runEnd - pos;
+    let search = runEnd;
+    while (search < end) {
+        if (source[search] !== '`') {
+            search++;
+            continue;
+        }
+        let closeEnd = search;
+        while (closeEnd < end && source[closeEnd] === '`') closeEnd++;
+        if (closeEnd - search === runLength) {
+            return { runEnd, runLength, closeAt: search };
+        }
+        search = closeEnd;
+    }
+    return null;
+}
+
+/**
+ * Strips trailing ASCII spaces and tabs in O(N) without end-anchored regex backtracking, leaving non-breaking spaces intact.
+ * @param {string} text
+ * @returns {string}
+ */
+function trimTrailingAsciiSpace(text) {
+    let end = text.length;
+    while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+    return end === text.length ? text : text.slice(0, end);
+}
+
+/**
+ * Counts consecutive trailing backslashes in O(N) without end-anchored regex backtracking.
+ * @param {string} text
+ * @returns {number}
+ */
+function countTrailingBackslashes(text) {
+    let count = 0;
+    for (let index = text.length - 1; index >= 0 && text[index] === '\\'; index--) count++;
+    return count;
+}
+
+/**
  * @param {string} source The inline text of one line.
  * @param {number} line 1-based line number in the parsed text.
  * @returns {object[]} Inline nodes.
@@ -240,32 +288,15 @@ function parseInlines(source, line) {
             }
 
             if (char === '`') {
-                let runEnd = pos;
-                while (runEnd < end && source[runEnd] === '`') runEnd++;
-                const runLength = runEnd - pos;
-                let search = runEnd;
-                let closeAt = -1;
-                while (search < end) {
-                    if (source[search] !== '`') {
-                        search++;
-                        continue;
-                    }
-                    let closeEnd = search;
-                    while (closeEnd < end && source[closeEnd] === '`') closeEnd++;
-                    if (closeEnd - search === runLength) {
-                        closeAt = search;
-                        break;
-                    }
-                    search = closeEnd;
-                }
-                if (closeAt < 0) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', line);
-                let content = source.slice(runEnd, closeAt);
+                const codeSpan = findCodeSpanClose(source, pos, end);
+                if (!codeSpan) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', line);
+                let content = source.slice(codeSpan.runEnd, codeSpan.closeAt);
                 if (content.length > 2 && content.startsWith(' ') && content.endsWith(' ') && content.replace(/ /g, '') !== '') {
                     content = content.slice(1, -1);
                 }
                 flush();
                 tokens.push({ type: 'code', text: content });
-                pos = closeAt + runLength;
+                pos = codeSpan.closeAt + codeSpan.runLength;
                 continue;
             }
 
@@ -325,6 +356,11 @@ function parseInlines(source, line) {
                 for (let index = pos; index < end; index++) {
                     if (source[index] === '\\') {
                         index++;
+                    } else if (source[index] === '`') {
+                        // Code spans take precedence over link brackets (CommonMark §6.3), so `[`/`]` inside them do not alter depth.
+                        const codeSpan = findCodeSpanClose(source, index, end);
+                        if (!codeSpan) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', line);
+                        index = codeSpan.closeAt + codeSpan.runLength - 1;
                     } else if (source[index] === '[') {
                         depth++;
                     } else if (source[index] === ']' && --depth === 0) {
@@ -433,8 +469,7 @@ export function parseReleaseNotes(markdown) {
 
     for (let index = 0; index < lines.length; index++) {
         const line = index + 1;
-        // CommonMark block boundaries strip only ASCII spaces and tabs, not non-breaking spaces.
-        const content = lines[index].replace(/[ \t]+$/, '');
+        const content = trimTrailingAsciiSpace(lines[index]);
 
         if (content === '') {
             flushParagraph();
@@ -446,8 +481,7 @@ export function parseReleaseNotes(markdown) {
         const trimmed = content.replace(/^[ \t]+/, '');
         refuseUnsupportedBlock(trimmed, line);
 
-        const trailingBackslashes = /\\*$/.exec(content)[0].length;
-        if (trailingBackslashes % 2 === 1) fail('A backslash at the end of a line makes a line break, which is not allowed.', line);
+        if (countTrailingBackslashes(content) % 2 === 1) fail('A backslash at the end of a line makes a line break, which is not allowed.', line);
 
         const indent = content.slice(0, content.length - trimmed.length);
         if (indent.includes('\t')) fail('Tab indentation is not allowed.', line);

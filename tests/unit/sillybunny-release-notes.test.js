@@ -284,6 +284,8 @@ describe('parseReleaseNotes refusals', () => {
         ['<+a@example.com>', 'symbol email autolink'],
         [`[a](https://example.com/${'('.repeat(33)}x${')'.repeat(33)})`, 'link address with more than 32 nested parenthesis pairs'],
         ['_\uFEFFa_', 'underscore emphasis before BOM'],
+        ['[a `[` b] c](https://a.example)', 'bracket inside code span in non-link text'],
+        ['[a `b](https://example.com) c`', 'code span spanning past closing bracket'],
     ])('refuses %j (%s)', markdown => {
         expect(errorOf(markdown)).toBeInstanceOf(ReleaseNotesError);
     });
@@ -325,6 +327,19 @@ describe('parseReleaseNotes refusals', () => {
         const unmatchedClosers = 'a* '.repeat(10_000).trimEnd();
         expect(parseReleaseNotes(unmatchedClosers)[0].inlines).toEqual([text(unmatchedClosers)]);
         expect(errorOf('a*a**'.repeat(10_000))).toBeInstanceOf(ReleaseNotesError);
+    });
+
+    test('skips code spans when matching link brackets per CommonMark §6.3', () => {
+        expect(parseReleaseNotes('[Fix `[` parsing](https://example.com)')[0].inlines).toEqual([
+            link('https://example.com', text('Fix '), code('['), text(' parsing')),
+        ]);
+        expect(parseReleaseNotes('[Fix `]` parsing](https://example.com)')[0].inlines).toEqual([
+            link('https://example.com', text('Fix '), code(']'), text(' parsing')),
+        ]);
+        expect(parseReleaseNotes('[a `[` b](https://a.example) c](https://b.example)')[0].inlines).toEqual([
+            link('https://a.example', text('a '), code('['), text(' b')),
+            text(' c](https://b.example)'),
+        ]);
     });
 
     test('allows a heading that ends in a hash without a space and a list marker with one space', () => {
