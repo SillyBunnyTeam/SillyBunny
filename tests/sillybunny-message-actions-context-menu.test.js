@@ -75,7 +75,7 @@ function fire(target, type, { pointerType = 'mouse', clientX = 40, clientY = 50,
     return event;
 }
 
-/** What a mouse does for a secondary click: pointerdown first, then contextmenu. `between` runs after the press, as a browser's default action does. */
+/** `between` runs after pointerdown and before contextmenu to simulate browser selection changes during the click. */
 function rightClick(target, { between = null, press = {}, menu = {} } = {}) {
     fire(target, 'pointerdown', press);
     between?.();
@@ -269,6 +269,46 @@ describe('the pointer that made the contextmenu event', () => {
         expect(event.defaultPrevented).toBe(false);
         expect(opened()).toHaveLength(0);
     });
+
+    test('does not carry over from an ordinary left-click to a later bare contextmenu event', () => {
+        fire($('#prose'), 'pointerdown', { button: 0 });
+        fire($('#prose'), 'pointerup', { button: 0 });
+        select(text(), 4, 22);
+        const event = fire($('#prose'), 'contextmenu', { pointerType: '' });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(opened()).toHaveLength(0);
+        expect(getSelection().toString()).toBe(text().textContent.slice(4, 22));
+    });
+
+    test('supports macOS Ctrl+click as a mouse secondary click on plain text', () => {
+        const event = rightClick($('#prose'), { press: { button: 0, ctrlKey: true }, menu: { button: 0, ctrlKey: true } });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(1);
+    });
+
+    test('preserves a dragged selection when a chorded secondary press fires pointermove with button 2', () => {
+        fire($('#prose'), 'pointerdown', { button: 0 });
+        select(text(), 4, 22);
+        fire($('#prose'), 'pointermove', { button: 2, buttons: 3 });
+        const event = fire($('#prose'), 'contextmenu', { button: 2 });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(opened()).toHaveLength(0);
+        expect(getSelection().toString()).toBe(text().textContent.slice(4, 22));
+    });
+
+    test('ignores contextmenu events already handled by a descendant widget', () => {
+        const prose = $('#prose');
+        prose.addEventListener('contextmenu', e => e.preventDefault(), { once: true });
+        select(text(), 4, 12);
+        const event = rightClick(prose, { between: () => select(text(), 0, 3) });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(0);
+        expect(getSelection().toString()).toBe(text().textContent.slice(0, 3));
+    });
 });
 
 describe('the selection of the user', () => {
@@ -372,6 +412,10 @@ describe('the keyboard', () => {
 
         const followUp = fire(edit, 'contextmenu', { pointerType: '' });
         expect(followUp.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(1);
+
+        const second = fire($('#prose'), 'contextmenu', { pointerType: '' });
+        expect(second.defaultPrevented).toBe(false);
         expect(opened()).toHaveLength(1);
     });
 

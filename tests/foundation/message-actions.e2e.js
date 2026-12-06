@@ -297,7 +297,6 @@ test('echo user messages anchor actions to their start edge', async ({ page }) =
 
 /* ---------- A secondary click anywhere on a message ---------- */
 
-/** Gives message 2 a link and an image, and records `defaultPrevented` of every contextmenu event after the page's own handlers. */
 async function seedRightClick(page) {
     await seedChat(page);
     await page.evaluate(() => {
@@ -409,12 +408,13 @@ test('controls keep their own right-click: the swipe controls, the reasoning hea
     await seedWithSwipes(page);
     await page.evaluate(() => {
         const text = document.querySelector('#chat .mes[mesid="2"] .mes_text');
+        text.insertAdjacentHTML('beforebegin', '<details class="mes_reasoning_details"><summary class="mes_reasoning_header"><span class="mes_reasoning_header_title">Thought</span></summary><div class="mes_reasoning"><p>Reasoning text.</p></div></details>');
         text.insertAdjacentHTML('beforeend', '<pre><code>let a = 1;</code><i class="fa-solid fa-copy code-copy interactable"></i></pre>');
         window.__contextmenus = [];
         window.addEventListener('contextmenu', event => window.__contextmenus.push(event.defaultPrevented));
     });
 
-    for (const selector of ['#chat .last_mes .swipe_left', '#chat .last_mes .swipe_right', '#chat .last_mes .swipes-counter', '#chat .mes[mesid="2"] .avatar img', '#chat .mes[mesid="2"] .code-copy']) {
+    for (const selector of ['#chat .last_mes .swipe_left', '#chat .last_mes .swipe_right', '#chat .last_mes .swipes-counter', '#chat .mes[mesid="2"] .mes_reasoning_header', '#chat .mes[mesid="2"] .avatar img', '#chat .mes[mesid="2"] .code-copy']) {
         const at = await centerOf(page.locator(selector));
         await page.mouse.click(at.x, at.y, { button: 'right' });
         expect([selector, await lastContextMenuPrevented(page)]).toEqual([selector, false]);

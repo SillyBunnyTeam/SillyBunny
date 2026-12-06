@@ -33,13 +33,11 @@ const CLICK_SUPPRESS_WINDOW = 400;
 const KEY_CONTEXTMENU_WINDOW_MS = 400;
 /** Elements that the browser's own menu has commands for (Open Link, Save Image, Copy Video Address, Cut and Paste). */
 const BROWSER_MENU_SELECTOR = 'a[href], img, video, audio, canvas, input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-/** Elements that act on a click of their own: a secondary click on them is not a click on the message. */
-const OWN_BEHAVIOUR_SELECTOR = [
+const MESSAGE_CONTROL_SELECTOR = [
     'button', 'summary', '[role="button"]', '.interactable', '.menu_button', '.right_menu_button', '.mes_button',
     '.swipe_left', '.swipe_right', '.swipes-counter', '.mes_reasoning_header', '.mes_reasoning_actions', '.code-copy',
     '.avatar', '.mes_media_container',
 ].join(', ');
-const SELECTION_ENDS = ['anchorNode', 'anchorOffset', 'focusNode', 'focusOffset'];
 
 /*
  * Menu sections, in order. Unknown buttons (extensions) fall into OTHER_SECTION, Delete is last.
@@ -77,7 +75,7 @@ let lastMousePoint = null;
  * The last pointer press, read in the capture phase before the browser handles it. Browsers change the selection
  * after the press (Chromium clears it outside the selection, Safari on a Mac selects the word under the pointer),
  * so the contextmenu event cannot tell the user's selection from the browser's.
- * @type {{ pointerType: string, selection: Record<string, Node|number|null>|null } | null}
+ * @type {{ pointerType: string, selection: { anchorNode: Node|null, anchorOffset: number, focusNode: Node|null, focusOffset: number } | null } | null}
  */
 let lastPointerDown = null;
 let keyContextMenuUntil = 0;
@@ -616,6 +614,11 @@ function handlePointerMove(event) {
     }
     if (event.pointerType === 'mouse') {
         lastMousePoint = { x: event.clientX, y: event.clientY };
+        // W3C Pointer Events emits pointermove with button 2 instead of a second pointerdown during a chorded right-click.
+        if (event.button === 2) {
+            lastPointerDown = { pointerType: 'mouse', selection: snapshotSelection() };
+            keyContextMenuUntil = 0;
+        }
         if (event.shiftKey) {
             revealHost(getHostUnderMouse(), 'pointer');
         }
@@ -642,13 +645,28 @@ function handlePointerEnd(event) {
 
 /* ---------- Event wiring ---------- */
 
-function rememberPointerDown(event) {
+function snapshotSelection() {
     const selection = window.getSelection();
-    lastPointerDown = {
-        pointerType: event.pointerType ?? '',
-        selection: selection && !selection.isCollapsed ? Object.fromEntries(SELECTION_ENDS.map(end => [end, selection[end]])) : null,
+    if (!selection || selection.isCollapsed) {
+        return null;
+    }
+    return {
+        anchorNode: selection.anchorNode,
+        anchorOffset: selection.anchorOffset,
+        focusNode: selection.focusNode,
+        focusOffset: selection.focusOffset,
     };
+}
+
+function rememberPointerDown(event) {
+    const pointerType = event.pointerType ?? '';
     keyContextMenuUntil = 0;
+    // Plain primary or auxiliary mouse clicks do not open a context menu, so clear stale press state before later non-pointer contextmenu events.
+    if (pointerType === 'mouse' && event.button !== 2 && !(event.button === 0 && event.ctrlKey)) {
+        lastPointerDown = null;
+        return;
+    }
+    lastPointerDown = { pointerType, selection: snapshotSelection() };
 }
 
 function handlePointerDownCapture(event) {
@@ -689,7 +707,7 @@ function handleClickCapture(event) {
     }
 }
 
-/** The pointerdown that belongs to this contextmenu event: the event's own type, when it has one, must agree. */
+/** Some browsers omit pointerType on contextmenu, so pointerdown establishes a mouse press and event.pointerType can only veto it. */
 function isMouseSecondaryClick(event, down) {
     return down?.pointerType === 'mouse' && (!event.pointerType || event.pointerType === 'mouse');
 }
@@ -699,16 +717,18 @@ function selectionReaches(selection, element) {
 }
 
 function isSelectionUnchanged(selection, selectionAtPress) {
-    return Boolean(selectionAtPress) && SELECTION_ENDS.every(end => selection[end] === selectionAtPress[end]);
+    return Boolean(selectionAtPress)
+        && selection.anchorNode === selectionAtPress.anchorNode
+        && selection.anchorOffset === selectionAtPress.anchorOffset
+        && selection.focusNode === selectionAtPress.focusNode
+        && selection.focusOffset === selectionAtPress.focusOffset;
 }
 
-/** True when the user's selection, made before the press, reaches into the message and is still the same. */
-function keepsUserSelection(mes, selectionAtPress) {
+function hasUnchangedUserSelection(mes, selectionAtPress) {
     const selection = window.getSelection();
     return Boolean(selection && !selection.isCollapsed && isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes));
 }
 
-/** Takes away a selection in this message that the browser made, or put in place of the user's, during the click. */
 function dropBrowserSelection(mes, selectionAtPress) {
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed && !isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes)) {
@@ -716,18 +736,14 @@ function dropBrowserSelection(mes, selectionAtPress) {
     }
 }
 
-/** Plain content of the message: not what the browser's menu serves, not a control, not text that the user selected. */
 function isPlainContent(target, mes, selectionAtPress) {
     return !isTypingTarget(target)
         && !target.closest(BROWSER_MENU_SELECTOR)
-        && !target.closest(OWN_BEHAVIOUR_SELECTOR)
-        && !keepsUserSelection(mes, selectionAtPress);
+        && !target.closest(MESSAGE_CONTROL_SELECTOR)
+        && !hasUnchangedUserSelection(mes, selectionAtPress);
 }
 
-/**
- * The name row opens the menu for any pointer, as it always did. The rest of the message is only for a mouse, so that a
- * long press with a finger or a pen selects text; selection mode has the click there.
- */
+/** The name row accepts any pointer; the message body requires a mouse so touch and pen long-press keep text selection, and yields while selection mode is active. */
 function opensMessageMenu(event, target, mes, down) {
     if (target.closest('.ch_name')) {
         return !isTypingTarget(target);
@@ -740,11 +756,15 @@ function opensMessageMenu(event, target, mes, down) {
 function handleContextMenu(event) {
     const down = lastPointerDown;
     lastPointerDown = null;
+    if (event.defaultPrevented) {
+        return;
+    }
     const target = asElement(event.target);
     if (!target) {
         return;
     }
     if (!down && performance.now() < keyContextMenuUntil) {
+        keyContextMenuUntil = 0;
         event.preventDefault();
         return;
     }
