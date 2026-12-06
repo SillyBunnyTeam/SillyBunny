@@ -753,7 +753,21 @@ describe('owned host generation flow in script.js', () => {
             hordeMocks: { horde_settings: { auto_adjust_context_length: true }, adjustHordeGenerationParams },
         });
         await script.generateRaw({ prompt: 'helper', responseLength: 512 });
-        // The preset's response length, because the Horde settings show the length that this call gets.
+        // Pass the preset response length because adjustHordeGenerationParams reflects its argument in Horde settings.
+        expect(adjustHordeGenerationParams).toHaveBeenCalledWith(32768, 8192);
+        expect(requests[0].body).toMatchObject({ max_length: 512, max_context_length: 4096 });
+    });
+
+    test('generateRaw also lowers AI Horde max_length to worker limits when responseLength is omitted and response auto-adjust is on', async () => {
+        const adjustHordeGenerationParams = jest.fn(async () => ({ maxContextLength: 4096, maxLength: 512 }));
+        const { script, requests } = await makeRuntime({
+            api: 'koboldhorde',
+            hordeMocks: {
+                horde_settings: { auto_adjust_context_length: true, auto_adjust_response_length: true },
+                adjustHordeGenerationParams,
+            },
+        });
+        await script.generateRaw({ prompt: 'helper' });
         expect(adjustHordeGenerationParams).toHaveBeenCalledWith(32768, 8192);
         expect(requests[0].body).toMatchObject({ max_length: 512, max_context_length: 4096 });
     });

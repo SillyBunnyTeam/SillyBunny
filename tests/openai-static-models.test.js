@@ -378,6 +378,28 @@ test('a preset applied without its connection keeps its context while the select
     expect(openai.oai_settings.openai_max_context).toBe(1000000);
 });
 
+test('an unbound preset that locks max_context_unlocked on OpenRouter caps the preset context to the loaded model', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 32767 })],
+        openai_setting_names: ['Locked Default'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-model', {
+        unlocked: true,
+        modelList: [{ id: 'small-model', context_length: 8192 }],
+    })).toBe(2000000);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.max_context_unlocked).toBe(false);
+    expect(openai.oai_settings.openai_max_context).toBe(8192);
+    expect(Number($('#openai_max_context').attr('max'))).toBe(8192);
+    expect(Number($('#openai_max_context').val())).toBe(8192);
+});
+
 for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {
     test(`selects Google model ${model} with unlocked context`, async () => {
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MAKERSUITE, 'model_google_select', model)).toBe(2000000);

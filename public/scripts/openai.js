@@ -8795,7 +8795,7 @@ function getNanoGptMaxContext(model, isUnlocked) {
     return max_128k;
 }
 
-/** The source, model and context unlock state that the context slider maximum was last set for. */
+// SillyBunny: tracks the (source, model, unlock) tuple the slider max belongs to so unbound presets only clamp against a matching cap.
 let contextCapState = '';
 
 function getContextCapState() {
@@ -8817,9 +8817,14 @@ function applyConfigurableContextLimit() {
     if (oai_settings.chat_completion_source === chat_completion_sources.OPENROUTER) {
         if (maxContextUnlocked) {
             applyOpenAIContextMax(unlocked_max);
+            // SillyBunny: record the cap state when a preset or unlock toggle applies a known limit so later unbound preset clamping matches.
+            contextCapState = getContextCapState();
         } else {
             const model = model_list.find(m => m.id == oai_settings.openrouter_model);
             applyOpenAIContextMax(model?.context_length || max_128k);
+            if (Array.isArray(model_list) && model_list.length > 0) {
+                contextCapState = getContextCapState();
+            }
         }
         calculateOpenRouterCost();
         return true;
@@ -8827,12 +8832,20 @@ function applyConfigurableContextLimit() {
 
     if (oai_settings.chat_completion_source === chat_completion_sources.NANOGPT) {
         applyOpenAIContextMax(getNanoGptMaxContext(oai_settings.nanogpt_model, maxContextUnlocked));
+        // SillyBunny: record the cap state when unlock is active or models are loaded so unbound presets clamp after toggling unlock.
+        if (maxContextUnlocked || (Array.isArray(model_list) && model_list.length > 0)) {
+            contextCapState = getContextCapState();
+        }
         return true;
     }
 
     // SillyBunny: KoboldCpp drops the start of a prompt longer than the context it loaded.
     if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
-        applyOpenAIContextMax(getKoboldCppChatState()?.contextSize ?? unlocked_max);
+        const koboldContext = getKoboldCppChatState()?.contextSize;
+        applyOpenAIContextMax(koboldContext ?? unlocked_max);
+        if (koboldContext != null) {
+            contextCapState = getContextCapState();
+        }
         return true;
     }
 
