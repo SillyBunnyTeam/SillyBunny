@@ -155,7 +155,12 @@ describe('sheet close guards', () => {
         expect(document.activeElement).toBe(returnFocus);
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(animateOut).toHaveBeenCalledTimes(2);
-        expect(animateOut).toHaveBeenCalledWith(sheet, expect.any(Array), expect.any(Function), { enabled: true, onEnd: expect.any(Function) });
+        expect(animateOut).toHaveBeenCalledWith(sheet, expect.any(Array), expect.any(Function), {
+            enabled: true,
+            display: expect.any(String),
+            styles: { 'will-change': 'transform' },
+            onEnd: expect.any(Function),
+        });
         expect(controller.close()).toBe(false);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -360,5 +365,30 @@ describe('sheet close guards', () => {
         await expect(closing).rejects.toThrow(error);
         expect(controller.isOpen()).toBe(true);
         expect(controller.close()).toBe(true);
+    });
+
+    test('close batches style and focus reads before hiding layers and stops clicks bubbling to document', () => {
+        const { controller, sheet, backdrop } = makeSheet();
+        controller.open();
+        const events = [];
+        const docClick = jest.fn();
+        document.addEventListener('click', docClick);
+        const origGetComputedStyle = window.getComputedStyle;
+        const styleSpy = jest.spyOn(window, 'getComputedStyle').mockImplementation((el, ...rest) => {
+            if (el === sheet || el === backdrop) events.push(`read:${el === sheet ? 'sheet' : 'backdrop'}:hidden=${el.hidden}`);
+            return origGetComputedStyle.call(window, el, ...rest);
+        });
+        try {
+            sheet.click();
+            expect(docClick).not.toHaveBeenCalled();
+
+            controller.close();
+            expect(events).toEqual(['read:sheet:hidden=false', 'read:backdrop:hidden=false']);
+            expect(sheet.hidden).toBe(true);
+            expect(backdrop.hidden).toBe(true);
+        } finally {
+            styleSpy.mockRestore();
+            document.removeEventListener('click', docClick);
+        }
     });
 });

@@ -424,6 +424,95 @@ test.describe('The phone layout does not change', () => {
     });
 });
 
+test.describe('Mobile editors fill the pane below the settings titlebar', () => {
+    /** Measures how flush a wide editor or list frame sits inside the settings pane below #sb-settings-content-header. */
+    function readMobileEditorEdges(page, frameSelector) {
+        return page.evaluate(selector => {
+            const round = value => Math.round(value * 10) / 10;
+            const frame = document.querySelector(selector);
+            const settingsPage = document.getElementById('sb-settings-page');
+            const header = document.getElementById('sb-settings-content-header');
+            const body = document.getElementById('sb-settings-body');
+            const rightNav = document.getElementById('right-nav-panel');
+            const fRect = frame.getBoundingClientRect();
+            const hRect = header.getBoundingClientRect();
+            const pRect = settingsPage.getBoundingClientRect();
+            const fStyle = getComputedStyle(frame);
+            const bStyle = getComputedStyle(body);
+            return {
+                topBelowHeader: round(fRect.top - hRect.bottom),
+                left: round(fRect.left - pRect.left),
+                right: round(pRect.right - fRect.right),
+                bottomFromPage: round(pRect.bottom - fRect.bottom),
+                bottomFromViewport: round(window.innerHeight - fRect.bottom),
+                bodyPadding: `${bStyle.paddingTop} ${bStyle.paddingRight} ${bStyle.paddingBottom} ${bStyle.paddingLeft}`,
+                borderWidth: `${fStyle.borderTopWidth} ${fStyle.borderRightWidth} ${fStyle.borderBottomWidth} ${fStyle.borderLeftWidth}`,
+                borderRadius: fStyle.borderRadius,
+                rightNavAfter: rightNav ? getComputedStyle(rightNav, '::after').content : 'none',
+            };
+        }, frameSelector);
+    }
+
+    for (const [width, height] of [[360, 780], [390, 844], [768, 1024]]) {
+        test(`at ${width}×${height} wide editors fill the pane edge to edge without outer padding while preference pages keep insets`, async ({ page }) => {
+            await boot(page, { width, height });
+            const expectedFullBleed = {
+                topBelowHeader: 0,
+                left: 0,
+                right: 0,
+                bottomFromPage: 0,
+                bottomFromViewport: 0,
+                bodyPadding: '0px 0px 0px 0px',
+                borderWidth: '0px 0px 0px 0px',
+                borderRadius: '0px',
+                rightNavAfter: 'none',
+            };
+
+            const checkWide = async (label, selector) => {
+                await expect(page.locator(selector).first()).toBeVisible();
+                expect(await readMobileEditorEdges(page, selector), label).toEqual(expectedFullBleed);
+                expect(await sidewaysScrollers(page), `${label} sideways overflow`).toEqual([]);
+            };
+
+            await openHosted(page, 'left', 'editor');
+            await checkWide('Prompt Editor list', '[data-sb-panel="editor"] .sb-prompt-editor');
+            await page.locator('[data-sb-panel="editor"] .sb-prompt-row .sb-prompt-row-name').first().click();
+            await expect(page.locator('[data-sb-panel="editor"] .sb-prompt-detail')).toBeVisible();
+            await checkWide('Prompt Editor detail', '[data-sb-panel="editor"] .sb-prompt-editor');
+
+            await openHosted(page, 'left', 'agents');
+            await checkWide('Agents list', '[data-sb-panel="agents"] .ica-agents-editor');
+
+            for (const [tab, selector] of [
+                ['characters', '#right-nav-panel .sb-character-list'],
+                ['groups', '#right-nav-panel .sb-character-list'],
+                ['world-info', '#right-nav-panel .sb-wi-editor'],
+                ['persona', '#right-nav-panel .sb-persona-editor'],
+            ]) {
+                await openCharactersTab(page, tab);
+                await checkWide(`Characters:${tab}`, selector);
+            }
+
+            await page.locator('#right-nav-panel .sb-persona-row').first().click();
+            await expect(page.locator('#right-nav-panel .sb-persona-entry')).toBeVisible();
+            await checkWide('Persona detail', '#right-nav-panel .sb-persona-editor');
+
+            await openCharacterEditor(page);
+            await checkWide('Character Editor', '#form_create');
+
+            // Preference pages keep their outer mobile body padding and scroller insets.
+            await openHosted(page, 'right', 'interface');
+            const prefBodyPadding = await page.locator('#sb-settings-body').evaluate(el => parseFloat(getComputedStyle(el).paddingTop));
+            expect(prefBodyPadding).toBeGreaterThan(0);
+
+            await openCharactersTab(page, 'import');
+            await expect(page.locator('#sb_character_import_content')).toBeVisible();
+            const importBodyPadding = await page.locator('#sb-settings-body').evaluate(el => parseFloat(getComputedStyle(el).paddingTop));
+            expect(importBodyPadding).toBeGreaterThan(0);
+        });
+    }
+});
+
 test.describe('Preset API/Sampler Linking', () => {
     test('the descriptions of the two linking switches wrap inside their rows', async ({ page }) => {
         await boot(page, { width: 1440, height: 900 });

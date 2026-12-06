@@ -15,7 +15,7 @@ await jest.unstable_mockModule('../public/scripts/mobile-send-button.js', () => 
 }));
 
 const { applyBrowserFixes } = await import('../public/scripts/browser-fixes.js');
-const { resetDefaultViewportCoordinator } = await import('../public/scripts/viewport-coordinator.js');
+const { resetDefaultViewportCoordinator, setHostKeyboardInset } = await import('../public/scripts/viewport-coordinator.js');
 
 /** The mobile viewport workaround re-lays out the page by putting the root at `position: fixed` for one frame. */
 describe('the mobile viewport re-layout workaround of browser-fixes.js', () => {
@@ -120,5 +120,83 @@ describe('the mobile viewport re-layout workaround of browser-fixes.js', () => {
         runFrame();
         expect(rootPosition()).toBe('');
         expect(frames).toHaveLength(0);
+    });
+
+    test('focusout and viewport reset do not dirty empty inline styles on html or body', () => {
+        document.documentElement.removeAttribute('style');
+        document.body.removeAttribute('style');
+        const observer = new MutationObserver(() => {});
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+        observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+        const button = document.createElement('button');
+        document.body.append(button);
+
+        button.focus();
+        button.blur();
+        window.dispatchEvent(new CustomEvent('sb-mobile-viewport-reset'));
+        runFrame();
+
+        expect(observer.takeRecords()).toHaveLength(0);
+        observer.disconnect();
+    });
+
+    test('focusout clears a stranded visualViewport offset when document scroll is zero', () => {
+        const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        field.focus();
+
+        visualViewport.height = 500;
+        visualViewport.offsetTop = 180;
+        field.blur();
+        runFrame();
+        expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    });
+
+    test('restoreScroll viewport reset clears a stranded visualViewport offset when document scroll is zero', () => {
+        const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        visualViewport.height = 500;
+        visualViewport.offsetTop = 90;
+
+        window.dispatchEvent(new CustomEvent('sb-mobile-viewport-reset', { detail: { restoreScroll: true } }));
+        runFrame();
+        expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    });
+
+    test('host-ime inset updates do not flip the root to fixed while keeping the height baseline synced', () => {
+        setHostKeyboardInset(300);
+        runFrame();
+        expect(rootPosition()).toBe('');
+
+        // A small follow-up visualViewport resize at the same effective height should not trip a spurious fix.
+        visualViewport.height = 500;
+        visualViewport.dispatchEvent(new Event('resize'));
+        runFrame();
+        expect(rootPosition()).toBe('');
+    });
+
+    test('host-ime inset keeps the document anchor from undoing a caret reveal scroll beneath the keyboard', () => {
+        const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        const field = document.createElement('textarea');
+        field.getBoundingClientRect = () => ({ top: 420, bottom: 470, left: 0, right: 300, width: 300, height: 50 });
+        document.body.append(field);
+        field.focus();
+
+        // Constant-size WebView (visualViewport.height stays 800), but Android reports a 320px IME inset -> visibleHeight = 480.
+        // With scrollY = 120, resetting scroll would shift bottom to 590 (> 472), hiding the field behind the keyboard.
+        Object.defineProperty(window, 'scrollY', { configurable: true, value: 120 });
+        setHostKeyboardInset(320);
+        runFrame();
+
+        window.dispatchEvent(new Event('scroll'));
+        runFrame();
+        expect(scrollToSpy).not.toHaveBeenCalled();
+
+        // Once the keyboard closes (host inset -> 0), the anchor resets normally.
+        setHostKeyboardInset(0);
+        runFrame();
+        window.dispatchEvent(new Event('scroll'));
+        runFrame();
+        expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
     });
 });

@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { haptic } from '../sillybunny-haptics.js';
 
 function createIcon(icon) {
     if (icon instanceof Element) {
@@ -501,9 +502,7 @@ export function createSelectionMode({
             }
             suppressNextClick = true;
             enter(keyFromRow(pending.row), pending.row);
-            if (typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-            }
+            haptic('longPress');
         }, 500);
         window.addEventListener('pointermove', handleLongPressMove, true);
         window.addEventListener('pointerup', stopLongPress, true);

@@ -9,6 +9,12 @@ import {
     normalizeMobileShellText as normalizeText,
 } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, readViewportSnapshot } from './viewport-coordinator.js';
+import {
+    isVisualViewportKeyboardOpen,
+    readFiniteViewportNumber,
+    resolveViewportBounds as resolveViewportBoundsFromSnapshot,
+} from './mobile-shell-lifecycle/viewport-bounds.js';
 import { initializeMobileBottomBar, syncMobileBottomBar } from './sillybunny-mobile-bottom-bar.js';
 import { HOME_STATE_CHANGED_EVENT, initHomeState, isHomeActive } from './sillybunny-home-state.js';
 import { CHAT_MODE_CHANGED_EVENT, getLastChatMode, initChatModeMemory, recordChatMode } from './sillybunny-chat-mode-memory.js';
@@ -33,12 +39,14 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
     animateOut,
     MOTION_FAST,
     prefersReducedMotion,
+    promoteTransitionClass,
     stopMotion,
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
@@ -811,6 +819,8 @@ const SB_STORAGE_KEYS = Object.freeze({
     mobileButtonScale: 'sb-mobile-button-scale',
     settingsDrawerAutoClose: 'sb-settings-drawer-auto-close',
     compactMode: 'sb-compact-mode',
+    // Pull to Reload: on unless the stored value is `false`.
+    pullToReload: 'sb-pull-to-reload',
     // Legacy single-key form of `desktopTopbarIconsOnly`; kept as a read-only seed so a bar
     // configured before the split keeps its look.
     topbarIconsOnly: 'sb-topbar-icons-only',
@@ -883,45 +893,45 @@ const SB_SHORTCUT_LABELS = Object.freeze({
 });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=20261204a', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=20261206a', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
         { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261204a', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=20261204a', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=20261118zv', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261204a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261204a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-import.css?v=20261118zg', id: 'deferred-character-import-css' },
     ],
@@ -930,17 +940,17 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/extensions-panel.css?v=20261120b', id: 'deferred-extensions-panel-css' },
     ],
     // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
     'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
     ],
     // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
     'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
     ],
 });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
@@ -1577,6 +1587,7 @@ const sbState = {
     paperTextureEnabled: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.paperTextureEnabled), false),
     paperTextureOpacity: normalizePaperTextureOpacity(safeGetItem(SB_STORAGE_KEYS.paperTextureOpacity)),
     compactMode: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), false),
+    pullToReload: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.pullToReload), true),
     contentClamp: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), true),
     topbarIconsOnly: {
         desktop: readTopbarIconsOnlySetting(SB_STORAGE_KEYS.desktopTopbarIconsOnly),
@@ -1587,6 +1598,7 @@ const sbState = {
     topbarFit: {
         frame: 0,
         observer: null,
+        sizeObserver: null,
     },
     topbarExtensions: {
         syncFrame: 0,
@@ -2149,6 +2161,27 @@ function setCompactMode(enabled, { persist = true } = {}) {
     updateThemePickerUi();
 }
 
+let pullToReloadRequested = false;
+
+// The gesture is its own module. A touch device loads it while the switch is on, so a desktop start makes no request for
+// it, and the module reads `data-sb-pull-to-reload` at each touch, so a change of the switch needs no call into it.
+function setPullToReload(enabled, { persist = true } = {}) {
+    sbState.pullToReload = Boolean(enabled);
+    document.documentElement.dataset.sbPullToReload = String(sbState.pullToReload);
+    if (persist) {
+        safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbState.pullToReload));
+    }
+    if (sbState.pullToReload && !pullToReloadRequested && avoidsAutoTextFocus()) {
+        pullToReloadRequested = true;
+        const load = () => import('./sillybunny-pull-to-reload.js').then(({ initPullToReload }) => initPullToReload()).catch(error => {
+            pullToReloadRequested = false;
+            console.warn('SillyBunny: Pull to Reload could not start.', error);
+        });
+        (window.requestIdleCallback?.bind(window) ?? (callback => window.setTimeout(callback, 1000)))(load, { timeout: 3000 });
+    }
+    updateThemePickerUi();
+}
+
 // SillyBunny: Limit Content Width is a desktop setting. The clamp is the default and has no attribute; the unclamped view is one
 // attribute on the root, so turning it on or off restyles no more than that write does.
 function applyContentClampPreference() {
@@ -2304,6 +2337,12 @@ function primeUniversalSearchEntityMetadata() {
 
 function focusUniversalSearchInput(input) {
     if (!(input instanceof HTMLInputElement)) {
+        return;
+    }
+
+    // A tap on Search asks to type. iOS opens the keyboard only for a focus inside the tap handler, so touch gets no frame repeat.
+    if (avoidsAutoTextFocus()) {
+        if (focusForTyping(input)) input.select();
         return;
     }
 
@@ -2532,46 +2571,6 @@ function isTouchOnlyDesktopViewport() {
     return isTouchMac || (navigator.maxTouchPoints > 0 && !hasHover && !hasFinePointer);
 }
 
-function readFiniteViewportNumber(value, fallback = 0) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : fallback;
-}
-
-function getLayoutViewportSize() {
-    const doc = document.documentElement;
-    const fallbackWidth = window.innerWidth || doc?.clientWidth || 0;
-    const fallbackHeight = window.innerHeight || doc?.clientHeight || 0;
-
-    const width = Math.max(0, Math.round(readFiniteViewportNumber(fallbackWidth, 0)));
-    const height = Math.max(0, Math.round(readFiniteViewportNumber(fallbackHeight, 0)));
-
-    return {
-        width,
-        height,
-        left: 0,
-        top: 0,
-        right: width,
-        bottom: height,
-    };
-}
-
-function getVisualViewportSize(fallbackViewport = getLayoutViewportSize()) {
-    const visualViewport = window.visualViewport;
-    const fallbackWidth = fallbackViewport.width;
-    const fallbackHeight = fallbackViewport.height;
-    const width = Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.width, fallbackWidth)));
-    const height = Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.height, fallbackHeight)));
-
-    return {
-        width,
-        height,
-        left: Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetLeft, 0))),
-        top: Math.max(0, Math.round(readFiniteViewportNumber(visualViewport?.offsetTop, 0))),
-        right: width,
-        bottom: height,
-    };
-}
-
 function isEditableElement(element) {
     return element instanceof HTMLElement
         && (['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) || element.isContentEditable);
@@ -2610,16 +2609,10 @@ function shouldUseStableIOSPanelViewport(layoutViewport, visualViewportSize) {
 
 const MOBILE_COMPOSER_KEYBOARD_PAN_EPSILON_PX = 8;
 const MOBILE_COMPOSER_KEYBOARD_PRESHIFT_WINDOW_MS = 700;
-const MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX = 80;
 
 let sbLastIOSKeyboardHeight = 0;
 let sbComposerKeyboardPreShiftDeadline = 0;
 let sbComposerKeyboardSettleTimer = 0;
-
-function isVisualViewportKeyboardOpen(layoutViewport = getLayoutViewportSize(), visualViewportSize = getVisualViewportSize(layoutViewport)) {
-    const keyboardHeight = Math.max(0, layoutViewport.height - visualViewportSize.height);
-    return keyboardHeight > MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX || visualViewportSize.top > 2;
-}
 
 /**
  * SillyBunny: old iOS versions can force-scroll the document to reveal the
@@ -2632,7 +2625,7 @@ function getComposerKeyboardInset(layoutViewport, visualViewportSize) {
     }
 
     const keyboardHeight = Math.max(0, layoutViewport.height - visualViewportSize.height);
-    if (keyboardHeight > MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX) {
+    if (keyboardHeight > KEYBOARD_OPEN_MIN_HEIGHT_PX) {
         sbLastIOSKeyboardHeight = keyboardHeight;
     }
 
@@ -2675,43 +2668,6 @@ function handleMobileKeyboardFocusOut() {
     }
 
     queueMobileViewportStateSync();
-}
-
-function resolveViewportBoundsFromSnapshot(snapshot = null) {
-    if (
-        snapshot
-        && typeof snapshot === 'object'
-        && Number.isFinite(snapshot.layoutWidth)
-        && Number.isFinite(snapshot.layoutHeight)
-        && Number.isFinite(snapshot.width)
-        && Number.isFinite(snapshot.height)
-    ) {
-        const layoutWidth = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.layoutWidth, window.innerWidth)));
-        const layoutHeight = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.layoutHeight, window.innerHeight)));
-        const layoutViewport = {
-            width: layoutWidth,
-            height: layoutHeight,
-            left: 0,
-            top: 0,
-            right: layoutWidth,
-            bottom: layoutHeight,
-        };
-        const visualWidth = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.width, layoutWidth)));
-        const visualHeight = Math.max(0, Math.round(readFiniteViewportNumber(snapshot.height, layoutHeight)));
-        const visualViewportSize = {
-            width: visualWidth,
-            height: visualHeight,
-            left: Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetLeft, 0))),
-            top: Math.max(0, Math.round(readFiniteViewportNumber(snapshot.offsetTop, 0))),
-            right: visualWidth,
-            bottom: visualHeight,
-        };
-        return { layoutViewport, visualViewportSize };
-    }
-
-    const layoutViewport = getLayoutViewportSize();
-    const visualViewportSize = getVisualViewportSize(layoutViewport);
-    return { layoutViewport, visualViewportSize };
 }
 
 function syncIOSKeyboardBottomInset(snapshot = null) {
@@ -2761,11 +2717,23 @@ function getShellViewportSize(snapshot = null) {
     return visualViewportSize;
 }
 
-function syncShellViewportBounds(snapshot = null) {
+let sbShellTopbarOffsetCache = null;
+
+// SillyBunny: a keyboard frame reuses the last offset. Measuring reads computed style and rects right after the
+// previous frame wrote the shell variables, which forces a layout. observeTopbarSize() clears the cache on a size change.
+function getShellTopbarOffset({ reuseCached = false } = {}) {
+    if (!reuseCached || sbShellTopbarOffsetCache === null) {
+        sbShellTopbarOffsetCache = Math.max(0, Math.round(getResolvedShellTopbarOffset()));
+    }
+
+    return sbShellTopbarOffsetCache;
+}
+
+function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } = {}) {
     const root = document.documentElement;
     const { layoutViewport, visualViewportSize } = resolveViewportBoundsFromSnapshot(snapshot);
     const viewportSize = getShellViewportSize(snapshot);
-    const topOffset = Math.max(0, Math.round(getResolvedShellTopbarOffset()));
+    const topOffset = getShellTopbarOffset({ reuseCached: reuseTopbarOffset });
     const setRootViewportProperty = (property, value) => {
         if (root.style.getPropertyValue(property) !== value) {
             root.style.setProperty(property, value);
@@ -2812,8 +2780,7 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
 
     // visualViewport tracks the keyboard: top grows and height shrinks as the
     // keyboard rises, so (top + height) is the bottom of the visible area.
-    const layoutViewport = getLayoutViewportSize();
-    const viewportSize = getVisualViewportSize(layoutViewport);
+    const { layoutViewport, visualViewportSize: viewportSize } = resolveViewportBoundsFromSnapshot();
 
     if (!isVisualViewportKeyboardOpen(layoutViewport, viewportSize)) {
         return;
@@ -2922,8 +2889,7 @@ function syncMobilePopupKeyboardShift() {
         return;
     }
 
-    const layoutViewport = getLayoutViewportSize();
-    const viewportSize = getVisualViewportSize(layoutViewport);
+    const { layoutViewport, visualViewportSize: viewportSize } = resolveViewportBoundsFromSnapshot();
 
     if (!isVisualViewportKeyboardOpen(layoutViewport, viewportSize)) {
         clearMobilePopupKeyboardShift(dialog);
@@ -3069,11 +3035,9 @@ function getResolvedShellTopbarOffset() {
     const topBar = document.getElementById('top-bar');
     if (topBar instanceof HTMLElement && topBar.getClientRects().length > 0) {
         const topBarRect = topBar.getBoundingClientRect();
-        if (Number.isFinite(topBarRect.bottom)) {
-            const offset = topBarRect.bottom - docTop;
-            if (offset > 0) {
-                return offset;
-            }
+        const offset = isMobileViewportLike ? topBarRect.height : topBarRect.bottom - docTop;
+        if (Number.isFinite(offset) && offset > 0) {
+            return offset;
         }
     }
 
@@ -3837,11 +3801,25 @@ function updateTopBarBrand() {
     const isActiveChat = hasActiveTopBarChat(context);
 
     bindTopBarTitle(title);
-    title.textContent = label;
-    title.title = label;
-    title.setAttribute('aria-label', `${label}. Tap to return to the chat.`);
+
+    // SillyBunny: this runs on every full viewport sync, and a rewrite of the same text would queue a fit each time.
+    const ariaLabel = `${label}. Tap to return to the chat.`;
+    const brandState = isActiveChat ? 'chat' : 'idle';
+    const changed = title.textContent !== label
+        || title.title !== label
+        || title.getAttribute('aria-label') !== ariaLabel
+        || title.classList.contains('is-chat') !== isActiveChat
+        || brand.dataset.brandState !== brandState;
+
+    if (!changed) {
+        return;
+    }
+
+    if (title.textContent !== label) title.textContent = label;
+    if (title.title !== label) title.title = label;
+    if (title.getAttribute('aria-label') !== ariaLabel) title.setAttribute('aria-label', ariaLabel);
     title.classList.toggle('is-chat', isActiveChat);
-    brand.dataset.brandState = isActiveChat ? 'chat' : 'idle';
+    if (brand.dataset.brandState !== brandState) brand.dataset.brandState = brandState;
     queueTopbarFit();
 }
 
@@ -4135,6 +4113,21 @@ function observeTopbarFit() {
     for (const target of [inner, ...inner.querySelectorAll(':scope > .sb-topbar-group > *')]) {
         sbState.topbarFit.observer.observe(target);
     }
+}
+
+// SillyBunny: a size change of the bar clears the offset that keyboard frames reuse (getShellTopbarOffset).
+function observeTopbarSize() {
+    const topBar = document.getElementById('top-bar');
+
+    if (!(topBar instanceof HTMLElement) || typeof ResizeObserver !== 'function') {
+        return;
+    }
+
+    sbState.topbarFit.sizeObserver?.disconnect();
+    sbState.topbarFit.sizeObserver ??= new ResizeObserver(() => {
+        sbShellTopbarOffsetCache = null;
+    });
+    sbState.topbarFit.sizeObserver.observe(topBar);
 }
 
 function getTopbarOverflowLabel() {
@@ -5223,10 +5216,16 @@ function syncBottomChatBarSearchState({ focusInput = false } = {}) {
     }
 
     if (focusInput && isOpen && bottomChatBarState.searchInput instanceof HTMLInputElement) {
-        window.requestAnimationFrame(() => {
-            bottomChatBarState.searchInput.focus({ preventScroll: true });
-            bottomChatBarState.searchInput.select();
-        });
+        const chatSearchInput = bottomChatBarState.searchInput;
+        if (avoidsAutoTextFocus()) {
+            // iOS opens the keyboard only for a focus inside the tap handler.
+            if (focusForTyping(chatSearchInput)) chatSearchInput.select();
+        } else {
+            window.requestAnimationFrame(() => {
+                chatSearchInput.focus({ preventScroll: true });
+                chatSearchInput.select();
+            });
+        }
     }
 }
 
@@ -6370,6 +6369,9 @@ function openCharacterPanelTab(tabId) {
 }
 
 function activateCharacterPanelTabInPlace(tabId) {
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     const normalizedTabId = normalizeCharacterPanelTab(tabId);
     sbState.characterDrawer.lastTab = normalizedTabId;
 
@@ -6997,40 +6999,31 @@ function buildUniversalSearchRow() {
         }
 
         if (event.key === 'Enter') {
-            const firstMatch = resultButtons[sbState.universalSearch.activeIndex] ?? resultButtons[0];            if (firstMatch instanceof HTMLButtonElement) {
+            const firstMatch = resultButtons[sbState.universalSearch.activeIndex] ?? resultButtons[0];
+            if (firstMatch instanceof HTMLButtonElement) {
                 event.preventDefault();
                 firstMatch.click();
             }
-        }
-
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            clearUniversalSearch({ blur: true });
         }
     });
 
     if (!sbState.universalSearch.dismissBound) {
         document.addEventListener('click', event => {
-            const searchState = getUniversalSearchState();
-
-            if (!searchState.expanded || !(searchState.root instanceof HTMLElement)) {
-                return;
-            }
-
-            const searchTrigger = event.target instanceof Element
-                ? event.target.closest('[data-sb-universal-search-trigger="true"]')
-                : null;
-            if (searchTrigger instanceof HTMLElement) {
-                return;
-            }
-
-            if (event.target instanceof Node && searchState.root.contains(event.target)) {
-                return;
-            }
-
+            const s = getUniversalSearchState();
+            if (!s.expanded || !(s.root instanceof HTMLElement)) return;
+            const target = event.target;
+            if (target instanceof Element && target.closest('[data-sb-universal-search-trigger="true"]')) return;
+            if (target instanceof Node && s.root.contains(target)) return;
             setUniversalSearchOpenState(false);
         });
-
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+            const s = getUniversalSearchState();
+            if (s.expanded || event.target === s.input) {
+                event.preventDefault();
+                clearUniversalSearch({ blur: true });
+            }
+        }, true);
         sbState.universalSearch.dismissBound = true;
     }
 
@@ -7246,6 +7239,7 @@ function buildTopBar() {
     scheduleCharacterToggleGhostSync();
     fitTopbar();
     observeTopbarFit();
+    observeTopbarSize();
 }
 
 function hideHostToggles() {
@@ -7825,7 +7819,7 @@ async function handleSillyTavernFolderImport() {
     if (!sourcePath) {
         setServerAdminMessage(refs.note, 'Paste the path to your SillyTavern folder or user data folder first.', 'warn');
         toastr.warning('Paste a SillyTavern folder path first', 'Import SillyTavern');
-        refs.pathInput.focus({ preventScroll: true });
+        focusAutoTarget(refs.pathInput);
         return;
     }
 
@@ -7875,7 +7869,7 @@ async function handleSillyTavernExtensionSync() {
     if (!sourcePath) {
         setServerAdminMessage(refs.note, 'Paste the path to your existing SillyTavern folder before syncing extensions.', 'warn');
         toastr.warning('Paste a SillyTavern folder path first', 'Sync Extensions');
-        refs.pathInput.focus({ preventScroll: true });
+        focusAutoTarget(refs.pathInput);
         return;
     }
 
@@ -8146,6 +8140,18 @@ function createCompactModeRow() {
         field: 'compact-mode',
         dataAttribute: 'data-sb-compact-mode-input',
         onChange: checked => setCompactMode(checked),
+    });
+}
+
+// One switch for the one stored value, `sb-pull-to-reload`, in the Mobile group that the phone layout shows.
+function createPullToReloadRow() {
+    return createInterfaceSwitchRow({
+        id: 'sb-pull-to-reload-input',
+        label: t`Pull to Reload`,
+        subtitle: t`Enables pull from top to reload functionality on mobile devices.`,
+        field: 'pull-to-reload',
+        dataAttribute: 'data-sb-pull-to-reload-input',
+        onChange: checked => setPullToReload(checked),
     });
 }
 
@@ -8458,7 +8464,7 @@ function injectThemePicker() {
         createCharactersPinRow(),
         createContentClampRow(),
     ]);
-    const mobileBody = createInterfaceGroupBody('sb-mobile-settings-outlet', [mobileButtonSliderGroup]);
+    const mobileBody = createInterfaceGroupBody('sb-mobile-settings-outlet', [mobileButtonSliderGroup, createPullToReloadRow()]);
     const bottomBarBody = createInterfaceGroupBody('sb-bottom-bar-settings', [
         bottomBarSliderGroup,
         createBottomChatBarRow(),
@@ -8550,6 +8556,10 @@ function updateThemePickerUi() {
         }
 
         input.checked = sbState.compactMode;
+    }
+
+    for (const input of document.querySelectorAll('[data-sb-pull-to-reload-input]')) {
+        input.checked = sbState.pullToReload;
     }
 
     for (const input of document.querySelectorAll('[data-sb-bottom-bar-visible-input]')) {
@@ -8910,6 +8920,10 @@ function setActiveTab(shellKey, tabId) {
 
     if (!shellState || !shellState.tabs.has(tabId)) {
         return;
+    }
+
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
     }
 
     preloadPanelStylesheets(shellKey, tabId);
@@ -9834,16 +9848,10 @@ function applyDefaultDrawerStates() {
     ensureInlineDrawerPersistenceObserver();
 }
 
-function syncMobileViewportState(snapshot = null) {
-    if (sbMobileViewportStateFrameId && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(sbMobileViewportStateFrameId);
-        sbMobileViewportStateFrameId = 0;
-    }
-
+function runMobileViewportSyncPlan(syncPlan, snapshot, { reuseTopbarOffset = false } = {}) {
     const viewportSyncStep = sbMobileShellLifecycle.viewportSync.step;
-    const syncPlan = sbMobileShellLifecycle.viewportSync.resolveSyncPlan();
     const stepHandlers = {
-        [viewportSyncStep.SYNC_SHELL_VIEWPORT_BOUNDS]: () => syncShellViewportBounds(snapshot),
+        [viewportSyncStep.SYNC_SHELL_VIEWPORT_BOUNDS]: () => syncShellViewportBounds(snapshot, { reuseTopbarOffset }),
         [viewportSyncStep.APPLY_TOPBAR_OFFSET]: () => applyTopbarOffset(),
         [viewportSyncStep.SYNC_CHATBAR_VISIBILITY_STATE]: () => syncChatbarVisibilityState(),
         [viewportSyncStep.UPDATE_TOP_BAR_BRAND]: () => updateTopBarBrand(),
@@ -9864,6 +9872,20 @@ function syncMobileViewportState(snapshot = null) {
     // bottom inset to move focused bottom fields above the keyboard without
     // locking the document and exposing a blank Safari background.
     syncIOSKeyboardBottomInset(snapshot);
+}
+
+function syncMobileViewportState(snapshot = null) {
+    if (sbMobileViewportStateFrameId && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(sbMobileViewportStateFrameId);
+        sbMobileViewportStateFrameId = 0;
+    }
+
+    // SillyBunny: a sync that no frame triggered (a tab switch) must still see the Android host's keyboard.
+    runMobileViewportSyncPlan(sbMobileShellLifecycle.viewportSync.resolveSyncPlan(), snapshot ?? readViewportSnapshot());
+}
+
+function syncMobileViewportKeyboardState(snapshot) {
+    runMobileViewportSyncPlan(sbMobileShellLifecycle.viewportSync.resolveKeyboardSyncPlan(), snapshot, { reuseTopbarOffset: true });
 }
 
 let sbMobileViewportStateFrameId = 0;
@@ -11202,6 +11224,7 @@ function initAll() {
     setPaperTextureEnabled(sbState.paperTextureEnabled, { persist: false });
     setPaperTextureOpacity(sbState.paperTextureOpacity, { persist: false });
     setCompactMode(sbState.compactMode, { persist: false });
+    setPullToReload(sbState.pullToReload, { persist: false });
     setContentClamp(sbState.contentClamp, { persist: false });
     setBottomBarScale(sbState.bottomBarScale, { persist: false });
     setDesktopButtonScale(sbState.desktopButtonScale, { persist: false });
@@ -11247,13 +11270,17 @@ function initAll() {
 
     // SillyBunny: coalesce window resize/orientationchange and visualViewport resize/scroll
     // (including iOS offsetTop pans without resize) through ViewportCoordinator in one frame.
-    sbMobileShellLifecycle.viewportSync.subscribe((snapshot, meta) => {
-        syncMobileViewportState(snapshot);
-
-        if (meta?.sources?.has('visualViewport')) {
-            scheduleMobileFocusedInputScroll();
-            scheduleMobilePopupKeyboardSync();
-        }
+    // A keyboard animation sends one frame each, so those frames update only the shell bounds
+    // and the full plan runs once when they stop.
+    sbMobileShellLifecycle.viewportSync.subscribeWithKeyboardPath({
+        syncFull: snapshot => syncMobileViewportState(snapshot),
+        syncKeyboard: snapshot => syncMobileViewportKeyboardState(snapshot),
+        onFrame: (snapshot, meta) => {
+            if (meta?.sources?.has('visualViewport')) {
+                scheduleMobileFocusedInputScroll();
+                scheduleMobilePopupKeyboardSync();
+            }
+        },
     });
 
     // SillyBunny: keep focused inputs in mobile settings drawers above the
@@ -11412,6 +11439,7 @@ const sbSettingsState = {
     closeGen: 0,
     pageAnimation: null,
     closeTimer: 0,
+    slideCleanup: null,
     // Mobile only: tracks whether the content pane is visible (true) or the
     // sidebar is visible (false). Always false on desktop.
     mobileContentView: false,
@@ -11422,6 +11450,7 @@ function getSettingsPage() {
 }
 
 function clearSettingsAnimationState() {
+    sbSettingsState.slideCleanup?.();
     const page = getSettingsPage();
     if (page?.classList.contains('sb-settings-page--opening') || page?.classList.contains('sb-settings-page--closing')) {
         page.classList.remove('sb-settings-page--opening', 'sb-settings-page--closing');
@@ -11537,6 +11566,10 @@ function openSettingsPage(shellKey, tabId = null) {
         return;
     }
 
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
+
     closeMobileSurfacesForSettingsPage(shellKey);
     ensureClassicScrollbarsSynced();
 
@@ -11614,6 +11647,9 @@ function closeSettingsPage() {
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     const openerId = SB_TOPBAR_SECTIONS.find(section => section.shellKey === closingShell)?.leadId;
     sbSettingsState.activeTabId = null;
     delete document.documentElement.dataset.sbSettingsOpen;
@@ -11726,7 +11762,10 @@ function buildSettingsPageFor(shellKey, tabId) {
             },
         });
         button.innerHTML = `<i class="fa-solid ${tab.icon}" aria-hidden="true"></i><span>${tab.label}</span>`;
-        button.addEventListener('click', () => activateSettingsTab(shellKey, tab.id));
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            activateSettingsTab(shellKey, tab.id);
+        });
         tabList.appendChild(button);
     }
 
@@ -11909,9 +11948,9 @@ function syncSettingsPaneInert() {
 
 function setSettingsMobileContentView(showContent) {
     const page = getSettingsPage();
-    if (!(page instanceof HTMLElement)) {
-        return;
-    }
+    if (!(page instanceof HTMLElement)) return;
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
+    const changed = page.classList.contains('sb-settings-page--content') !== showContent;
     sbSettingsState.mobileContentView = showContent;
     page.classList.toggle('sb-settings-page--content', showContent);
     syncSettingsPaneInert();
@@ -11923,13 +11962,17 @@ function setSettingsMobileContentView(showContent) {
     } else {
         cancelScheduledBackgroundGalleryMount();
     }
-
-    if (showContent) {
-        document.getElementById('sb-settings-close')?.focus({ preventScroll: true });
+    const focusTarget = () => {
+        if (!sbSettingsState.open || sbSettingsState.mobileContentView !== showContent) return;
+        const target = showContent ? document.getElementById('sb-settings-close') : document.querySelector('.sb-settings-tab[aria-selected="true"]');
+        target?.focus({ preventScroll: true });
+    };
+    if (changed && !page.hidden) {
+        const content = document.getElementById('sb-settings-content');
+        sbSettingsState.slideCleanup?.();
+        sbSettingsState.slideCleanup = promoteTransitionClass([document.getElementById('sb-settings-sidebar'), content], content, 'transform', { onFrame: focusTarget });
     } else {
-        // Return focus to the active sidebar tab when going back.
-        const activeTab = document.querySelector('.sb-settings-tab[aria-selected="true"]');
-        activeTab?.focus({ preventScroll: true });
+        focusTarget();
     }
 }
 
@@ -12005,8 +12048,13 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
     }
 
     if (isOpen && focusInput && searchInput instanceof HTMLElement) {
-        // Defer slightly so the max-height transition has started before focus shifts.
-        setTimeout(() => searchInput.focus(), 50);
+        if (avoidsAutoTextFocus()) {
+            // iOS opens the keyboard only for a focus inside the tap handler.
+            focusForTyping(searchInput);
+        } else {
+            // Defer slightly so the max-height transition has started before focus shifts.
+            setTimeout(() => searchInput.focus(), 50);
+        }
     } else if (!isOpen && searchInput instanceof HTMLInputElement) {
         searchInput.value = '';
         void filterSettingsSidebarTabs('');
@@ -12014,25 +12062,17 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
 }
 
 function initSettingsPageClose() {
-    const closeButton = document.getElementById('sb-settings-close');
-    if (closeButton instanceof HTMLButtonElement && closeButton.dataset.sbBound !== 'true') {
-        closeButton.dataset.sbBound = 'true';
-        closeButton.addEventListener('click', closeSettingsPage);
-    }
-
-    const sidebarCloseButton = document.getElementById('sb-settings-sidebar-close');
-    if (sidebarCloseButton instanceof HTMLButtonElement && sidebarCloseButton.dataset.sbBound !== 'true') {
-        sidebarCloseButton.dataset.sbBound = 'true';
-        sidebarCloseButton.addEventListener('click', closeSettingsPage);
-    }
-
-    // Back button: mobile only. It returns from content view to sidebar view.
-    const backButton = document.getElementById('sb-settings-back');
-    if (backButton instanceof HTMLButtonElement && backButton.dataset.sbBound !== 'true') {
-        backButton.dataset.sbBound = 'true';
-        backButton.addEventListener('click', () => {
-            setSettingsMobileContentView(false);
-        });
+    const actions = [
+        ['sb-settings-close', closeSettingsPage],
+        ['sb-settings-sidebar-close', closeSettingsPage],
+        ['sb-settings-back', () => setSettingsMobileContentView(false)],
+    ];
+    for (const [id, fn] of actions) {
+        const button = document.getElementById(id);
+        if (button instanceof HTMLButtonElement && button.dataset.sbBound !== 'true') {
+            button.dataset.sbBound = 'true';
+            button.addEventListener('click', event => { event.stopPropagation(); fn(); });
+        }
     }
 
     if (!settingsPaneInertBound) {

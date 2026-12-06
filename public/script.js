@@ -43,6 +43,10 @@ import {
 } from './scripts/textgen-settings.js';
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
+// SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
+import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
+// SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
+import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
@@ -343,6 +347,7 @@ import { addShowdownPatch } from './scripts/util/showdown-patch.js';
 import { applyBrowserFixes } from './scripts/browser-fixes.js';
 import { batchSortableHandleClasses } from './scripts/sortable-handle-classes.js';
 import { adoptUpstreamSortables } from './scripts/sillybunny-editor/reorder-menu.js'; // SillyBunny: keyboard moves for upstream sortable lists
+import { initKeyboardHints } from './scripts/sillybunny-keyboard-hints.js'; // SillyBunny: plain phone keyboard for key, URL and code fields that upstream markup leaves to autocorrect
 import { initServerHistory } from './scripts/server-history.js';
 import { initSettingsSearch } from './scripts/setting-search.js';
 import { initBulkEdit } from './scripts/bulk-edit.js';
@@ -369,7 +374,7 @@ import { addChatBackupsBrowser } from './scripts/chat-backups.js';
 import { onboardingExperimentalMacroEngine } from './scripts/macros/engine/MacroDiagnostics.js';
 import { compressRequest, setRequestCompressionConfig } from './scripts/request-compression.js';
 import { canJumpToSwipeForMessage, canOpenSwipePickerForMessage, initSwipePicker } from './scripts/swipe-picker.js';
-import { bindIOSFastTapSendButton, isIOSWebKitPlatform } from './scripts/mobile-send-button.js';
+import { bindIOSFastTapSendButton, isIOSWebKitPlatform, keepTextareaFocusOnPress } from './scripts/mobile-send-button.js';
 import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/sillybunny-delete-confirm.js';
 // SillyBunny: a temporary chat is never written; the narrow write seams in this file ask this flag. The module has no imports, so it adds no cycle.
 import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
@@ -1468,6 +1473,8 @@ async function firstLoadInit() {
         batchSortableHandleClasses();
         // SillyBunny: lists that upstream code makes sortable get Alt+Arrow moves; a list is reached only if this runs before its sortable is created.
         adoptUpstreamSortables();
+        // SillyBunny: key, URL and code fields get no autocapitalize, autocorrect or spellcheck when they take the focus.
+        initKeyboardHints();
         addShowdownPatch(showdown);
         addDOMPurifyHooks();
         // SillyBunny: card script detection - see #94.
@@ -3219,6 +3226,12 @@ async function applyChatMessageResizeAction(element, entry, metadata) {
 
     // SillyBunny: streaming progress owns the live message's scroll lane; skip resize scrolls for that block.
     if (isActiveStreamingMessageResizeBlock(element)) {
+        refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
+        return;
+    }
+
+    // SillyBunny: mobile inline message editing owns the edited block's scroll lane; skip anchor restores that undo keyboard framing.
+    if (shouldFrameInlineMessageEditor() && element.querySelector('.edit_textarea, .reasoning_edit_textarea')) {
         refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
         return;
     }
@@ -13130,8 +13143,8 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
 
         // Focus on the textarea if not already focused on a visible text input
         delay(debounce_timeout.short).then(() => {
-            // SillyBunny: delayed chat autofocus must not steal shell navigation or restored list focus.
-            if (document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            // SillyBunny: delayed chat autofocus must not steal shell navigation, restored list focus, or open the touch keyboard.
+            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
@@ -13179,7 +13192,8 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         delay(debounce_timeout.short).then(() => {
-            if (!isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            // SillyBunny: delayed temporary-chat autofocus must not steal shell navigation or open the touch keyboard.
+            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
@@ -14856,24 +14870,55 @@ export async function messageEdit(editMessageId) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    // SillyBunny: on desktop the message resize observer owns the edit-open layout change and focus already has preventScroll; restoring here reverts it.
-    const shouldRestoreChatScroll = shouldGuardMobileChatScroll();
-    const restoreChatScroll = () => {
-        if (shouldRestoreChatScroll) {
-            chatElement.scrollTop(chatScrollPosition);
-        }
-    };
-
     editTextArea.focus({ preventScroll: true });
 
     // Sets the cursor at the end of the text
     editTextArea.setSelectionRange(text.length, text.length);
-    restoreChatScroll();
 
-    if (shouldRestoreChatScroll) {
-        requestAnimationFrame(restoreChatScroll);
-        setTimeout(restoreChatScroll, MOBILE_SEND_SCROLL_SETTLE_MS);
-    }
+    // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
+    beginInlineMessageEdit({
+        mode: 'roleplay',
+        scroller: chatScrollElement,
+        messageElement: messageElement[0] ?? null,
+        headerElement: messageBlock[0]?.querySelector('.ch_name') ?? null,
+        textarea: editTextArea,
+        controlsPosition: 'above',
+        onDismiss: async () => {
+            if (!editTextArea.isConnected) {
+                return;
+            }
+            const currentMesId = Number(messageElement.attr('mesid'));
+            if (power_user.auto_save_msg_edits === true) {
+                const doneButton = messageBlock.find('.mes_edit_done');
+                if (doneButton.length > 0) {
+                    await messageEditDone(doneButton);
+                }
+                return;
+            }
+            const reasoningTextarea = messageElement[0]?.querySelector('.reasoning_edit_textarea');
+            const originalReasoning = String(chat[currentMesId]?.extra?.reasoning ?? '');
+            const isDirty = editTextArea.value !== text
+                || (reasoningTextarea instanceof HTMLTextAreaElement && reasoningTextarea.value !== originalReasoning);
+            if (isDirty) {
+                const confirmed = await Popup.show.confirm(
+                    t`Discard Unsaved Changes?`,
+                    t`The message being edited has changes that have not been saved`,
+                    {
+                        okButton: t`Discard`,
+                        cancelButton: t`Cancel`,
+                        defaultResult: POPUP_RESULT.NEGATIVE,
+                        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                    },
+                );
+                if (!confirmed) {
+                    return;
+                }
+            }
+            if (editTextArea.isConnected) {
+                await messageEditCancel(Number.isFinite(currentMesId) ? currentMesId : this_edit_mes_id);
+            }
+        },
+    });
 
     updateEditArrowClasses();
 }
@@ -14916,6 +14961,9 @@ async function messageEditCancel(messageId = this_edit_mes_id) {
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, messageId);
     if (messageId == this_edit_mes_id) {
@@ -15017,6 +15065,9 @@ async function messageEditDone(div) {
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, this_edit_mes_id);
     this_edit_mes_id = undefined;
@@ -15810,6 +15861,8 @@ export async function displayPastChats(hightlightNames = []) {
 
     // UX convenience: Focus the search field when the Manage Chat Files view opens.
     setTimeout(function () {
+        // SillyBunny: keep mobile keyboard closed until the user taps the search field.
+        if (avoidsAutoTextFocus()) return;
         const textSearchElement = $('#select_chat_search');
         textSearchElement.trigger('click').trigger('focus').trigger('select');
     }, 200);
@@ -16577,7 +16630,8 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
 
-    if (popup_type == 'input') {
+    // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
+    if (popup_type == 'input' && !avoidsAutoTextFocus()) {
         $dialoguePopupInput.trigger('focus');
     }
 
@@ -18741,9 +18795,8 @@ function initCharacterSearch() {
         searchForm.toggle(newVisibility);
         searchButton.toggleClass('active', newVisibility);
         accountStorage.setItem(storageKey, String(newVisibility));
-        if (newVisibility) {
-            searchInput.trigger('focus');
-        }
+        // SillyBunny: a tap on Search asks to type, so the field takes the focus on touch too; this call must stay synchronous for iOS.
+        if (newVisibility) focusForTyping(searchInput[0]);
     });
 
     eventSource.on(event_types.APP_READY, () => {
@@ -18772,7 +18825,8 @@ jQuery(async function () {
         S_TAPreviouslyFocused = true;
     });
     $('#send_but, #option_regenerate, #option_continue, #mes_continue, #mes_impersonate').on('click', () => {
-        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser) {
+        // SillyBunny: do not reopen the on-screen keyboard on touch devices after action taps.
+        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser && !avoidsAutoTextFocus()) {
             $('#send_textarea').trigger('focus');
         }
     });
@@ -18860,6 +18914,8 @@ jQuery(async function () {
         }
         await userInputGenerateMutex.update();
     }, { isIOS: isIOSFocusSensitiveBrowser });
+    // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: avoidsAutoTextFocus }));
 
     //menu buttons setup
 
@@ -19316,14 +19372,25 @@ jQuery(async function () {
 
     function showMenu() {
         showBookmarksButtons();
-        menu.fadeIn(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: mobile sheet presentation animates `#options` on the compositor via sheet-gestures.js;
+        // avoid jQuery fadeIn's 13ms opacity timer, jQuery `.show()`'s getComputedStyle flush, and Popper's forced layout pass on mobile sheets.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css({ display: 'flex', opacity: '' });
+        } else {
+            menu.fadeIn(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = true;
     }
 
     function hideMenu() {
-        menu.fadeOut(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: skip redundant Popper layout update when hidden as a mobile bottom sheet.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css('display', 'none');
+        } else {
+            menu.fadeOut(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = false;
     }
 
@@ -20047,11 +20114,27 @@ jQuery(async function () {
         if (drawerElement instanceof HTMLElement) {
             drawerElement.dispatchEvent(new CustomEvent('inline-drawer-toggle', { bubbles: true }));
         }
-        drawerContent.stop().slideToggle({
-            complete: () => {
-                $(this).css('height', '');
-            },
-        });
+        // SillyBunny: replace jQuery .slideToggle()'s 13ms inline-height timer (which forces full layout every frame
+        // and stalls mobile to <1 FPS) with an instant display switch + compositor-only reveal animation.
+        const drawerContentEl = drawerContent.get(0);
+        const isOpening = drawerContentEl instanceof HTMLElement
+            ? getComputedStyle(drawerContentEl).display === 'none'
+            : !drawerContent.is(':visible');
+        drawerContent.stop(true, true);
+        if (isOpening) {
+            drawerContent.show();
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+                || document.body?.classList.contains('reduced-motion') === true;
+            if (!reduced && drawerContentEl instanceof HTMLElement && typeof drawerContentEl.animate === 'function') {
+                drawerContentEl.animate(
+                    [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }],
+                    { duration: 180, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
+                );
+            }
+        } else {
+            drawerContent.hide();
+        }
+        $(this).css('height', '');
 
         // Set the height of "autoSetHeight" textareas within the inline-drawer to their scroll height
         if (!CSS.supports('field-sizing', 'content')) {
@@ -20136,13 +20219,19 @@ jQuery(async function () {
             const isEditVisible = $('#curEditTextarea').is(':visible') || $('.reasoning_edit_textarea').length > 0;
             if (isEditVisible && power_user.auto_save_msg_edits === false) {
                 closeMessageEditor('all');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (isEditVisible && power_user.auto_save_msg_edits === true) {
                 chatElement.find(`.mes[mesid="${this_edit_mes_id}"] .mes_edit_done`).trigger('click');
                 closeMessageEditor('reasoning');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (this_edit_mes_id === undefined && $('#mes_stop').is(':visible')) {

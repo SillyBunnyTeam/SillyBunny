@@ -106,6 +106,12 @@ export async function openMiscFixtureChat(page, { waitForAutofocus = false } = {
     });
     await page.locator('#send_textarea').waitFor({ state: 'visible', timeout: 15_000 });
     if (!waitForAutofocus) return;
+    // Coarse-pointer touch contexts intentionally skip programmatic text autofocus (908c81ab4).
+    const avoidsAutoTextFocus = await page.evaluate(() => {
+        const match = query => window.matchMedia?.(query)?.matches === true;
+        return match('(pointer: coarse)') || (Number(navigator?.maxTouchPoints ?? 0) > 0 && !match('(hover: hover)') && !match('(pointer: fine)'));
+    });
+    if (avoidsAutoTextFocus) return;
     // Opening a chat focuses the composer after a short delay, and its click closes any menu opened before it.
     await page.waitForFunction(() => document.activeElement?.id === 'send_textarea', null, { timeout: 15_000 });
 }

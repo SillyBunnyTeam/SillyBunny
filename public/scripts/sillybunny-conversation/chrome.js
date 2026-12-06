@@ -1,7 +1,8 @@
 import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
-import { isIOSWebKitPlatform } from '../mobile-send-button.js';
+import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
 import { addConversationFilesToInput, clearConversationAttachmentInput, submitConversationInput, updateConversationAttachmentPreview } from './attachments.js';
@@ -98,8 +99,8 @@ import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=20261126d';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=20261126b';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=20261202a';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=20261205a';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**
@@ -200,7 +201,7 @@ function requestConversationRuntimeStart() {
 }
 
 function focusConversationInput({ skipIOS = false } = {}) {
-    if (skipIOS && isIOSWebKitPlatform()) {
+    if (avoidsAutoTextFocus() || (skipIOS && isIOSWebKitPlatform())) {
         return;
     }
 
@@ -213,8 +214,11 @@ function focusConversationInput({ skipIOS = false } = {}) {
 // The composer is disabled until the render flush picks a thread and hidden until the lazy sheet
 // applies, so focus follows those instead of a fixed delay.
 function focusConversationInputAfterRender() {
+    if (avoidsAutoTextFocus()) {
+        return;
+    }
     afterConversationRender(() => {
-        if (!conversationState.conversationWorkspaceOpen || !conversationState.conversationSelectedAvatar) {
+        if (avoidsAutoTextFocus() || !conversationState.conversationWorkspaceOpen || !conversationState.conversationSelectedAvatar) {
             return true;
         }
         if (isConversationStylesheetLoading()) {
@@ -358,7 +362,7 @@ function openConversationOverflowMenu(trigger) {
     });
 }
 
-/** A composer too narrow for its Emoji button does not draw it (a container rule of the stylesheet), and the "+" menu offers the action instead. */
+/** When the Emoji button is hidden (for example by custom CSS), the "+" menu offers Insert Emoji instead. */
 function isComposerEmojiButtonHidden() {
     const button = document.getElementById(CHROME_IDS.emoji);
     return button instanceof HTMLElement && getComputedStyle(button).display === 'none';
@@ -429,13 +433,13 @@ async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
         kind: 'insert',
         bounds: document.getElementById(CHROME_IDS.stage),
         onPick: (emoji, { keepOpen }) => {
-            const caret = insertEmojiAtCaret(input, emoji, range, { focus: !keepOpen });
+            const caret = insertEmojiAtCaret(input, emoji, range, { focus: !keepOpen && !avoidsAutoTextFocus() });
             range = { start: caret, end: caret };
         },
         onClose: fromEntry
             // The surface gives the focus to its trigger after this callback; only a focus that is on the trigger by then is moved, so a click elsewhere keeps its own.
             ? () => setTimeout(() => {
-                if (document.activeElement === trigger) {
+                if (!avoidsAutoTextFocus() && document.activeElement === trigger) {
                     input.focus({ preventScroll: true });
                 }
             }, 0)
@@ -922,6 +926,11 @@ export function bindConversationChromeControls(sheld) {
             event.preventDefault();
             void submitConversationInput();
         });
+        form.addEventListener('mousedown', (event) => {
+            if (event.target instanceof Element && event.target.closest(`#${CHROME_IDS.send}`)) {
+                keepTextareaFocusOnPress(event, document.getElementById(CHROME_IDS.input), { isTouchDevice: avoidsAutoTextFocus });
+            }
+        });
     }
 
     const input = document.getElementById(CHROME_IDS.input);
@@ -931,7 +940,7 @@ export function bindConversationChromeControls(sheld) {
             const emojiButton = document.getElementById(CHROME_IDS.emoji);
             if (isEmojiShortcut(event) && !hasNativeEmojiPicker(navigator.userAgent) && emojiButton instanceof HTMLElement && !input.disabled) {
                 event.preventDefault();
-                // The Emoji button is not drawn in a narrow composer, and the "+" button, which always is, takes its place.
+                // Fall back to the "+" button if the Emoji button is hidden by custom styles.
                 const anchor = getComputedStyle(emojiButton).display === 'none' ? input.closest('form')?.querySelector('.sb-conversation-composer-more') : emojiButton;
                 if (anchor instanceof HTMLElement) {
                     void openComposerEmojiChooser(anchor, { fromEntry: true });
@@ -1105,6 +1114,9 @@ export function openConversationWorkspaceForAvatar(avatar, { chatId = '', groupI
         conversationState.conversationTimelineSearchQuery = '';
     }
     if (!wasWorkspaceOpen || conversationChanged) {
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         conversationState.timelineBottomScrollPending = true;
     }
     ensureConversationStylesheet();

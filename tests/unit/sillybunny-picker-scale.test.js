@@ -710,4 +710,26 @@ describe('the other callers keep their picker', () => {
         expect([...list.querySelectorAll('.sb-picker__group-heading')].map(heading => heading.textContent)).toEqual(['A', 'B']);
         expect(shownOptions(list)[0] === one).toBe(true);
     });
+
+    test('grouped lists with finite pageSize paginate with Show More and search across all groups', () => {
+        const trigger = document.createElement('button');
+        document.body.append(trigger);
+        const items = Array.from({ length: 120 }, (_, i) => ({
+            value: `m-${i}`,
+            label: `Model ${String(i).padStart(3, '0')}`,
+            group: i < 60 ? 'Group A' : 'Group B',
+        }));
+        openPicker({ trigger, title: 'Grouped Paged', items, onSelect: () => {}, pageSize: 50, searchDelay: 0 });
+        const list = document.querySelector('.sb-picker__list');
+        expect(shownOptions(list)).toHaveLength(50);
+        expect(shownMore(list)).not.toBeNull();
+
+        shownMore(list).click();
+        expect(shownOptions(list)).toHaveLength(100);
+
+        const input = document.querySelector('.sb-picker__search');
+        type(input, 'model 115');
+        expect(labels(list)).toEqual(['Model 115']);
+        expect([...list.querySelectorAll('.sb-picker__group-heading')].map(heading => heading.textContent)).toEqual(['Group B']);
+    });
 });

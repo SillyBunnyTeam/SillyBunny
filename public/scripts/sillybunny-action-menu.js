@@ -11,6 +11,8 @@ import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sh
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
+import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
+import { focusAutoTarget, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 /** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
 export const MOBILE_QUERY = MENU_SHEET_QUERY;
@@ -370,7 +372,7 @@ function createSheet() {
     const controller = createSheetController({
         sheet: element,
         backdrop,
-        getInitialFocus: () => open?.initialFocus?.() ?? (open?.keyboard ? getItems()[0] : null) ?? element,
+        getInitialFocus: () => resolveAutoFocusTarget(open?.initialFocus?.(), null) ?? (open?.keyboard ? getItems()[0] : null) ?? element,
         getReturnFocus: () => (open?.trigger?.isConnected ? open.trigger : null),
         canAnimateClose: () => isMobileLayout(),
         onClose: () => finishClose(),
@@ -388,15 +390,11 @@ function createSheet() {
  * zoomed in or an on-screen keyboard is open, and a fixed popover is placed in layout viewport coordinates.
  * Its rectangle already lies inside the layout viewport, so it is not clipped by `innerWidth` and `innerHeight`:
  * WebKit reports those as the visual size while zoomed, and clipping would collapse a panned viewport to nothing.
+ * The coordinator supplies the rectangle so that the Android app, whose WebView never shrinks for the keyboard, agrees with browsers.
  */
 function getVisibleViewport() {
-    const visual = window.visualViewport;
-    if (!visual) {
-        return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    }
-    const left = Math.max(0, visual.offsetLeft);
-    const top = Math.max(0, visual.offsetTop);
-    return { left, top, right: left + visual.width, bottom: top + visual.height };
+    const { left, top, right, bottom } = getVisibleViewportRect();
+    return { left, top, right, bottom };
 }
 
 /** True when the popover's left edge lines up with the trigger's left edge instead of its right edge. */
@@ -493,10 +491,13 @@ function watchVisualViewport() {
     };
     visual.addEventListener('resize', schedule, { passive: true });
     visual.addEventListener('scroll', schedule, { passive: true });
+    // The Android app's WebView never resizes the visual viewport for the keyboard; the host reports it instead.
+    window.addEventListener(HOST_KEYBOARD_INSET_EVENT, schedule, { passive: true });
     visualViewportWatch = {
         stop() {
             visual.removeEventListener('resize', schedule);
             visual.removeEventListener('scroll', schedule);
+            window.removeEventListener(HOST_KEYBOARD_INSET_EVENT, schedule);
             if (pending) {
                 cancelAnimationFrame(frameId);
             }
@@ -678,7 +679,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         styles: { 'transform-origin': origin },
     });
     requestAnimationFrame(() => {
-        if (open?.popover === popover) (initialFocus?.() ?? popover)?.focus({ preventScroll: true });
+        if (open?.popover === popover) focusAutoTarget(initialFocus?.(), { fallback: popover });
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
 }
@@ -702,7 +703,7 @@ export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {
     if (!motion) {
         popover.remove();
     }
-    if (restoreFocus && hadFocus && trigger?.isConnected) {
+    if (restoreFocus && hadFocus && trigger?.isConnected && !shouldSkipAutoFocus(trigger)) {
         trigger.focus({ preventScroll: true });
     }
 }
@@ -803,7 +804,7 @@ function handleEscapeFromOutside(event) {
     event.preventDefault();
     event.stopPropagation();
     closeActionMenu({ restoreFocus: true });
-    if (trigger?.isConnected) {
+    if (trigger?.isConnected && !shouldSkipAutoFocus(trigger)) {
         trigger.focus({ preventScroll: true });
     }
 }

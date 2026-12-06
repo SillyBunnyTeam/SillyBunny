@@ -818,7 +818,7 @@ async function bootRealScriptAndPowerUser({
         'scripts/macros/engine/MacroDiagnostics.js': { onboardingExperimentalMacroEngine: jest.fn() },
         'scripts/request-compression.js': { compressRequest: jest.fn(async req => req), setRequestCompressionConfig: jest.fn() },
         'scripts/swipe-picker.js': { canJumpToSwipeForMessage: jest.fn(() => false), canOpenSwipePickerForMessage: jest.fn(() => false), initSwipePicker: jest.fn() },
-        'scripts/mobile-send-button.js': { bindIOSFastTapSendButton: jest.fn(), isIOSWebKitPlatform: jest.fn(() => false), isLegacyIOSWebKitPlatform: jest.fn(() => false) },
+        'scripts/mobile-send-button.js': { bindIOSFastTapSendButton: jest.fn(), isIOSWebKitPlatform: jest.fn(() => false), isLegacyIOSWebKitPlatform: jest.fn(() => false), keepTextareaFocusOnPress: jest.fn(() => false) },
         'scripts/sillybunny-delete-confirm.js': { DELETE_CHOICE: { CANCEL: 0, CONFIRM: 1 }, confirmMessageDeletion: jest.fn(async () => 1), confirmVerb: jest.fn(async () => true) },
         'scripts/sillybunny-temporary-chat.js': {
             beginTemporaryChat: jest.fn(async () => {}), endTemporaryChat: jest.fn(async () => {}),

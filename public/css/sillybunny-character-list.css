@@ -37,11 +37,19 @@
     scrollbar-gutter: auto;
 }
 
-/* The padding of these pages is the settings page's at every desktop width; only the phone layout sets its own. */
+/* Mobile lists fill the pane edge to edge directly under the settings header. */
 @media (max-width: 768px) {
     #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(> #rm_characters_block.sb-active-right-menu .sb-character-list) {
-        padding: 14px 14px 9px !important;
-        padding-bottom: calc(var(--sb-mobile-safe-area-bottom, max(34px, env(safe-area-inset-bottom, 0px))) + 9px) !important;
+        padding: 0;
+    }
+
+    .sb-character-list {
+        border: 0;
+        border-radius: 0;
+    }
+
+    .sb-character-list__box {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 }
 

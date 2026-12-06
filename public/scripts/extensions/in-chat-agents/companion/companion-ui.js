@@ -7,6 +7,7 @@ import { Popup, POPUP_RESULT, POPUP_TYPE } from '../../../popup.js';
 import { confirmVerb } from '../../../sillybunny-delete-confirm.js';
 import { escapeHtml } from '../../../utils.js';
 import { spinnerMarkup } from '../../../sillybunny-editor/status-page.js';
+import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 import { attachTextareaFullscreen } from '../textarea-fullscreen.js';
 import {
     areAgentsGloballyEnabled,
@@ -508,7 +509,7 @@ export function insertChoiceIntoMessageInput(rawText) {
     textarea.value = current.trim() ? `${current.replace(/\s+$/, '')}\n${choice}` : choice;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     globalThis.$?.(textarea).trigger('input');
-    textarea.focus({ preventScroll: true });
+    focusAutoTarget(textarea);
     toastr.success('Added to the message box');
     return true;
 }

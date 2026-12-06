@@ -7,6 +7,7 @@
  * This module loads with the Appearance page, so the startup resource count does not grow.
  */
 import { t } from './i18n.js';
+import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
@@ -34,8 +35,8 @@ const LONG_PRESS_SLOP = 8;
 const TOUCH_GRACE_MS = 800;
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=20261204a', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-background-gallery.css?v=20261127a', id: 'deferred-background-gallery-css' },
 ];
@@ -819,7 +820,7 @@ function bindTouchAndKeyboard() {
             suppressClickUntil = performance.now() + TOUCH_GRACE_MS;
             const trigger = pending.cell.querySelector('.sb-bg-cell-menu') ?? pending.cell;
             openBackgroundMenu(trigger, pending.cell.getAttribute('bgfile'));
-            if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
+            haptic('longPress');
         }, LONG_PRESS_MS);
         window.addEventListener('pointermove', onMove, true);
         window.addEventListener('pointerup', endPress, true);

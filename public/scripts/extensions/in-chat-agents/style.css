@@ -1473,6 +1473,14 @@ body.reduced-motion :is(.ica--tpanel, .ica--companion-card) .fa-spin {
 }
 
 @media (max-width: 768px) {
+    .sb-shell-column.ica-agents-column {
+        padding-bottom: 0;
+    }
+
+    .ica-agents-body {
+        padding-bottom: calc(var(--sb-shell-space-xs) + env(safe-area-inset-bottom, 0px));
+    }
+
     .ica-agents-page-header {
         padding-inline: 4px;
     }

@@ -592,6 +592,32 @@ describe('an open popover follows the visual viewport', () => {
         expect(rect).toHaveBeenCalledTimes(2);
     });
 
+    test('follows the Android host keyboard, which never resizes the visual viewport, and stays inside the visible part', async () => {
+        const { HOST_KEYBOARD_INSET_EVENT, resetDefaultViewportCoordinator, setHostKeyboardInset } = await import('../../public/scripts/viewport-coordinator.js');
+        try {
+            openAt({ alignment: 'end' });
+            const popover = document.querySelector('.sb-action-popover');
+            expect(Number.parseInt(popover.style.maxBlockSize, 10)).toBeGreaterThan(300);
+
+            setHostKeyboardInset(560, { doc: null });
+            window.dispatchEvent(new CustomEvent(HOST_KEYBOARD_INSET_EVENT, { detail: { insetPx: 560 } }));
+            window.dispatchEvent(new CustomEvent(HOST_KEYBOARD_INSET_EVENT, { detail: { insetPx: 560 } }));
+            expect(rect).not.toHaveBeenCalled();
+            flushFrames();
+
+            expect(rect).toHaveBeenCalledTimes(1);
+            expect(Number.parseInt(popover.style.maxBlockSize, 10)).toBeLessThanOrEqual(768 - 560);
+
+            closeActionMenu({ animate: false });
+            flushFrames();
+            window.dispatchEvent(new CustomEvent(HOST_KEYBOARD_INSET_EVENT, { detail: { insetPx: 0 } }));
+            flushFrames();
+            expect(rect).toHaveBeenCalledTimes(1);
+        } finally {
+            resetDefaultViewportCoordinator();
+        }
+    });
+
     test('stops following when the menu closes, whichever way it closes', () => {
         const button = openAt();
         visual.dispatchEvent(new Event('resize'));
