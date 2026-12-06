@@ -1,49 +1,44 @@
-<!-- SillyBunny: keep the upstream drawer hooks while presenting the category as a shared boxed group. -->
-<section class="dataMaidCategory inline-drawer sb-editor-section">
-    <div class="inline-drawer-toggle inline-drawer-header sb-drawer-child-toggle">
-    <div class="dataMaidCategoryHeader ds-pref-group-header">
-        <div class="dataMaidCategoryDetails">
-            <h3 class="dataMaidCategoryName ds-pref-group-heading" data-i18n="{{name}}">{{name}}</h3>
-            <small class="dataMaidCategoryDescription ds-pref-group-subtitle">{{description}}</small>
-            <small class="dataMaidCategoryInfo ds-row-subtitle"><i class="fa-solid fa-file-alt fa-sm"></i> {{totalItems}} <span aria-hidden="true">·</span> <i class="fa-solid fa-hdd fa-sm"></i> {{totalSize}}</small>
-        </div>
-        <div class="dataMaidCategoryActions ds-row-suffix">
-            <button type="button" class="dataMaidToggleCategory right_menu_button sb-header-icon-button sb-dialog__icon-button" aria-label="Show or Hide Files" aria-expanded="true" title="Show or Hide Files" data-i18n="[aria-label]Show or Hide Files;[title]Show or Hide Files">
-                <i class="fa-solid fa-fw fa-circle-chevron-up inline-drawer-icon up" aria-hidden="true"></i>
-                <i class="fa-circle-chevron-down down" hidden aria-hidden="true"></i>
-            </button>
-            <button type="button" class="dataMaidDeleteAll right_menu_button sb-header-icon-button sb-dialog__icon-button" aria-label="Delete all items in this category" title="Delete all items in this category" data-i18n="[title]Delete all items in this category">
+<!-- SillyBunny: each category is an expander row (AdwExpanderRow) of one boxed list, so it has no drawer header and no inline-drawer toggle event. The toggle is named by its content, as createExpanderRow names it. The totals are a subtitle line, not a suffix, so the text keeps its width at 200% text on a phone. -->
+<div class="dataMaidCategory ds-row-expander">
+    <div class="dataMaidCategoryHeader ds-row ds-row-expander__header">
+        <button type="button" class="dataMaidToggleCategory ds-row-expander__toggle">
+            <span class="dataMaidCategoryDetails ds-row-text">
+                <span class="dataMaidCategoryName ds-row-label" data-i18n="{{name}}">{{name}}</span>
+                <small class="dataMaidCategoryDescription ds-row-subtitle">{{description}}</small>
+                <small class="dataMaidCategoryInfo ds-row-subtitle"><i class="fa-solid fa-file-alt fa-sm" aria-hidden="true"></i><span class="dataMaidCategoryCount">{{totalItems}}</span> <span aria-hidden="true">·</span> <i class="fa-solid fa-hdd fa-sm" aria-hidden="true"></i><span class="dataMaidCategorySize">{{totalSize}}</span></small>
+            </span>
+        </button>
+        <span class="dataMaidCategoryActions ds-row-suffix">
+            <button type="button" class="dataMaidDeleteAll right_menu_button sb-header-icon-button sb-dialog__icon-button" aria-label="Delete all items in this category" title="Delete all items in this category" data-i18n="[aria-label]Delete all items in this category;[title]Delete all items in this category">
                 <i class="fa-solid fa-fw fa-broom" aria-hidden="true"></i>
             </button>
-        </div>
+        </span>
+        <span class="ds-row-expander__arrow" aria-hidden="true"></span>
     </div>
-    </div>
-    <div class="dataMaidCategoryContent inline-drawer-content">
-        <div class="dataMaidCategoryRows flex-container ds-pref-group">
-            {{#each items}}
-            {{#with this}}
-            <div class="dataMaidItem" data-hash="{{hash}}">
-                <div class="dataMaidItemHeader ds-row">
-                    <div class="dataMaidItemName ds-row-text">
-                        {{#if parent}}<span class="dataMaidItemParent">({{parent}})</span><span>/</span>{{/if}}
-                        <span class="ds-row-label">{{name}}</span>
-                        <div class="dataMaidItemInfo ds-row-subtitle">{{#if parent}}<span class="dataMaidItemParent dataMaidItemParentVisible">{{parent}}</span> · {{/if}}<small><i class="fa-solid fa-file fa-sm"></i>{{size}}</small> <span class="dataMaidItemMetadataSeparator">&VerticalBar;</span> <small><i class="fa-solid fa-calendar fa-sm"></i>{{date}}</small></div>
-                    </div>
-                    <div class="dataMaidItemActions">
-                        <button class="dataMaidItemView menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="View item content" title="View item content" data-i18n="[title]View item content">
-                            <i class="fa-solid fa-fw fa-eye"></i>
-                        </button>
-                        <button class="dataMaidItemDownload menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="Download item" title="Download item" data-i18n="[title]Download item">
-                            <i class="fa-solid fa-fw fa-download"></i>
-                        </button>
-                        <button class="dataMaidItemDelete menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="Delete this item" title="Delete this item" data-i18n="[title]Delete this item">
-                            <i class="fa-solid fa-fw fa-trash-alt"></i>
-                        </button>
-                    </div>
+    <div class="dataMaidCategoryContent ds-row-expander-content">
+        {{#each items}}
+        {{#with this}}
+        <div class="dataMaidItem" data-hash="{{hash}}">
+            <div class="dataMaidItemHeader ds-row">
+                <div class="dataMaidItemName ds-row-text">
+                    {{#if parent}}<span class="dataMaidItemParent">({{parent}})</span><span>/</span>{{/if}}
+                    <span class="ds-row-label">{{name}}</span>
+                    <div class="dataMaidItemInfo ds-row-subtitle">{{#if parent}}<span class="dataMaidItemParent dataMaidItemParentVisible">{{parent}}</span> · {{/if}}<small><i class="fa-solid fa-file fa-sm"></i>{{size}}</small> <span class="dataMaidItemMetadataSeparator">&VerticalBar;</span> <small><i class="fa-solid fa-calendar fa-sm"></i>{{date}}</small></div>
+                </div>
+                <div class="dataMaidItemActions">
+                    <button class="dataMaidItemView menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="View item content" title="View item content" data-i18n="[title]View item content">
+                        <i class="fa-solid fa-fw fa-eye"></i>
+                    </button>
+                    <button class="dataMaidItemDownload menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="Download item" title="Download item" data-i18n="[title]Download item">
+                        <i class="fa-solid fa-fw fa-download"></i>
+                    </button>
+                    <button class="dataMaidItemDelete menu_button menu_button_icon margin0 sb-header-icon-button sb-dialog__icon-button" aria-label="Delete this item" title="Delete this item" data-i18n="[title]Delete this item">
+                        <i class="fa-solid fa-fw fa-trash-alt"></i>
+                    </button>
                 </div>
             </div>
-            {{/with}}
-            {{/each}}
         </div>
+        {{/with}}
+        {{/each}}
     </div>
-</section>
+</div>

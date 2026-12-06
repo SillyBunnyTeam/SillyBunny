@@ -7,6 +7,7 @@
  */
 
 import { closeActionMenu, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
+import { createDirtyMark } from './sillybunny-editor/chrome.js';
 import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { createButtonRow, createPrefGroup, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createProfileRow, createSelectRow } from './sillybunny-editor/select-row.js';
@@ -15,8 +16,10 @@ import { t } from './i18n.js';
 import { applyConnectionsFormPass, presentButtonRow } from './sillybunny-connections-form.js';
 import { applyConnectionsGroups } from './sillybunny-connections-groups.js';
 import { eventSource, event_types } from '../script.js';
+import { animateIn, animateOut, MOTION_EASE_OUT_QUAD, MOTION_FAST, prefersReducedMotion } from './sillybunny-motion.js';
 
 export const SB_CONNECTIONS_PANEL_CLASS = 'sb-connections-panel';
+const PROFILE_DIRTY_DESCRIPTION_ID = 'sb-connections-profile-dirty-description';
 
 const SB_BACKENDS = Object.freeze([
     { id: 'chat', api: 'openai', sourceControl: '#chat_completion_source' },
@@ -64,14 +67,94 @@ function createHelpButton() {
 }
 
 /**
+ * Mounts an unsaved-changes dot after the selected profile's name. It shows while Update would change the profile. The
+ * dot stays mounted; only its subscription follows `activate()` and `deactivate()`, so a hidden panel costs no reads.
+ * The trigger is a button, so its content is not read: the dot is hidden from assistive technology, and "Unsaved
+ * Changes" is a description of the trigger that exists only while the dot shows. An id set on the trigger itself would
+ * be lost, because the row rebuilds the trigger's `aria-describedby` from the select's on every `sync()`. The id goes
+ * through the select's attribute instead.
+ * @param {{ row: HTMLElement, sync: () => void }} profileRow The row from `createProfileRow()`
+ * @param {HTMLSelectElement} select The native profile select the row mirrors
+ * @param {(tagName: string, options?: object) => HTMLElement} createElement
+ * @param {(listener: (state: { dirty: boolean, animate: boolean }) => void) => (() => void)} subscribeProfileDirtyState
+ * @returns {{ activate: () => void, deactivate: () => void, destroy: () => void }}
+ */
+function mountProfileDirtyMark(profileRow, select, createElement, subscribeProfileDirtyState) {
+    const mark = createDirtyMark('sb-connections-profile-dirty');
+    // The mark is a named live region by default. The description carries the name here, so the dot must add nothing.
+    for (const name of ['role', 'aria-live', 'aria-label']) mark.removeAttribute(name);
+    mark.setAttribute('aria-hidden', 'true');
+    const description = createElement('span', { attrs: { id: PROFILE_DIRTY_DESCRIPTION_ID } });
+    // A hidden element is still read when `aria-describedby` points at it, so the text is only there while dirty.
+    description.hidden = true;
+    profileRow.row.querySelector('.ds-select-row__value')?.after(mark);
+    profileRow.row.append(description);
+
+    const setDescribed = dirty => {
+        const ids = (select.getAttribute('aria-describedby') ?? '').split(/\s+/)
+            .filter(id => id && id !== PROFILE_DIRTY_DESCRIPTION_ID);
+        if (dirty) ids.unshift(PROFILE_DIRTY_DESCRIPTION_ID);
+        description.textContent = dirty ? t`Unsaved Changes` : '';
+        if (ids.length) select.setAttribute('aria-describedby', ids.join(' '));
+        else select.removeAttribute('aria-describedby');
+        profileRow.sync();
+    };
+    let shown = false;
+    const show = (dirty, animate) => {
+        if (dirty === shown) return;
+        shown = dirty;
+        setDescribed(dirty);
+        if (dirty) {
+            mark.hidden = false;
+            if (animate && !prefersReducedMotion()) {
+                animateIn(mark,
+                    [{ opacity: 0, transform: 'scale(0.7)' }, { opacity: 1, transform: 'none' }],
+                    { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD },
+                );
+            }
+        } else if (!animate || prefersReducedMotion()) {
+            mark.hidden = true;
+        } else {
+            animateOut(mark, [{ opacity: 1 }, { opacity: 0 }], () => { mark.hidden = true; },
+                { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
+        }
+    };
+    /** @type {(() => void) | null} */
+    let unsubscribe = null;
+    const deactivate = () => {
+        unsubscribe?.();
+        unsubscribe = null;
+    };
+
+    return {
+        activate: () => {
+            unsubscribe ??= subscribeProfileDirtyState(({ dirty, animate }) => show(dirty, animate));
+        },
+        deactivate,
+        destroy: () => {
+            deactivate();
+            if (shown) setDescribed(false);
+            mark.remove();
+            description.remove();
+        },
+    };
+}
+
+/**
  * Creates the Connections view over upstream's existing nodes.
  * @param {object} deps
  * @param {(tagName: string, options?: object) => HTMLElement} deps.createElement
  * @param {() => string} deps.getActiveApi
  * @param {(apiId: string) => void} deps.applyPanelApiVisibility
+ * @param {(listener: (state: { dirty: boolean, animate: boolean }) => void) => (() => void)} [deps.subscribeProfileDirtyState]
+ *     Reports whether Update would change the selected profile. It is passed in so that this module imports no extension code.
+ * @param {(nextId: string) => Promise<boolean>} [deps.confirmProfileSwitch]
+ *     Asks whether a switch to another saved profile may discard unsaved changes. Passed in for the same reason.
+ * @param {(targetBackend: string) => Promise<void>} [deps.captureProfileEdits]
+ *     Keeps the selected profile's unsaved edits before the user changes the Backend Type by hand. Passed in for the same reason.
  * @returns {object}
  */
-export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false }) {
+export function createConnectionsPanel({ createElement, getActiveApi, applyPanelApiVisibility, deferMount = false, subscribeProfileDirtyState = () => () => {}, confirmProfileSwitch = async () => true, captureProfileEdits = async () => {} }) {
     const column = createElement('div', {
         className: `sb-shell-column ${SB_CONNECTIONS_PANEL_CLASS}`,
         attrs: { 'data-sb-presentation': 'manual', 'data-sb-connections-panel': '' },
@@ -83,6 +166,8 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         mounted: false,
         profileMounted: false,
         generalMounted: false,
+        active: false,
+        profileMark: null,
         otherSelect: null,
         moved: [],
         generated: [],
@@ -100,6 +185,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
     let backendGroup = null;
     let generalGroup = null;
     let backendToggle = null;
+    let backendSwitchToken = 0;
 
     function ensureScaffold() {
         if (state.scaffolded) return;
@@ -199,13 +285,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         node.setAttribute(name, value);
     }
 
-    function clearProfileSelection() {
-        const picker = document.getElementById('connection_profiles');
-        if (!(picker instanceof HTMLSelectElement) || !picker.value) return;
-        picker.value = '';
-        picker.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
     function applySelectValue(select, value) {
         if (!(select instanceof HTMLSelectElement) || select.value === value) {
             return false;
@@ -225,8 +304,40 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         if (!applySelectValue(select, apiId)) applyPanelApiVisibility(apiId);
     }
 
+    function readSelectedProfileValue() {
+        const select = document.getElementById('connection_profiles');
+        return select instanceof HTMLSelectElement ? select.value : '';
+    }
+
+    /**
+     * Changes the Backend Type. A change by hand keeps the selected profile's unsaved edits first, because with another Backend
+     * Type live a read of the profile no longer shows them, so it applies after that read and returns its promise.
+     * @param {string} backendId `chat`, `text` or `other`
+     * @param {{ apiId?: string, byHand?: boolean }} [options] `apiId`: the backend to select. `byHand`: the user picked it.
+     * @returns {Promise<void> | undefined}
+     */
     function selectBackend(backendId, options = {}) {
-        if (options.byHand) clearProfileSelection();
+        const token = ++backendSwitchToken;
+        if (!options.byHand) {
+            applyBackend(backendId, options);
+            return undefined;
+        }
+        const profileBefore = readSelectedProfileValue();
+        const apiBefore = getActiveApi();
+        return Promise.resolve()
+            .then(() => captureProfileEdits(backendId))
+            .catch(error => console.warn('[SillyBunny] Could not keep the unsaved changes of the connection profile', error))
+            .then(() => {
+                if (token !== backendSwitchToken || !state.mounted) return;
+                if (readSelectedProfileValue() !== profileBefore || getActiveApi() !== apiBefore) {
+                    syncFromApi();
+                    return;
+                }
+                applyBackend(backendId, options);
+            });
+    }
+
+    function applyBackend(backendId, options) {
         const apiId = options.apiId ?? apiForBackend(backendId);
         if (apiId) {
             applyApi(apiId);
@@ -307,8 +418,14 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             title: t`Connection Profile`,
             searchLabel: t`Search Profiles`,
             searchPlaceholder: t`Search profiles`,
+            // Upstream writes the empty choice as `<None>`. The option, its value and `/profile <None>` keep that, and only the row
+            // reads "None", dimmed like any empty choice.
+            noneLabel: t`None`,
+            mapItem: item => (item.value === '' ? { ...item, label: t`None` } : undefined),
             menuLabel: t`Profile Menu`,
             suffix: spinner ? [spinner] : [],
+            // Only a pick of another saved profile asks. Picking the already-selected profile drops the pick so the row does not dispatch `change` and reload over unsaved edits; `<None>` keeps the live settings.
+            confirmPick: next => next !== profileSelect.value && (next === '' || confirmProfileSwitch(next)),
             onMenu: menuButton => openActionMenu({
                 trigger: menuButton,
                 title: t`Connection Profile`,
@@ -322,6 +439,9 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         }
         profileGroup.append(profileRow);
         state.controllers.push(profileRow);
+        state.profileMark = mountProfileDirtyMark(profileRow, profileSelect, createElement, subscribeProfileDirtyState);
+        state.controllers.push(state.profileMark);
+        if (state.active) state.profileMark.activate();
         // Controllers are destroyed in reverse, so this closes a still-open menu before its trigger goes.
         state.controllers.push({
             destroy: () => {
@@ -369,7 +489,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
                 title: t`Source`,
                 searchLabel: t`Search Sources`,
                 searchPlaceholder: t`Search sources`,
-                onPick: clearProfileSelection,
                 onChange: backend.id === 'other'
                     ? value => {
                         applyApi(value);
@@ -621,7 +740,10 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         }
         if (!eventSource?.on || !event_types?.MAIN_API_CHANGED) return;
         const name = event_types.MAIN_API_CHANGED;
-        const handler = () => syncFromApi();
+        const handler = () => {
+            backendSwitchToken += 1;
+            syncFromApi();
+        };
         eventSource.on(name, handler);
         state.unlisten.push(() => eventSource.off?.(name, handler));
     }
@@ -635,7 +757,14 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         onActivate: () => syncFromApi(),
         syncFromApi,
         selectBackend,
+        /** The unsaved-changes mark reads live settings only while active. */
+        setActive: active => {
+            state.active = Boolean(active);
+            if (state.active) state.profileMark?.activate();
+            else state.profileMark?.deactivate();
+        },
         teardown: () => {
+            backendSwitchToken += 1;
             const selects = [...column.querySelectorAll('.ds-select-row select')];
             for (const remove of state.unlisten.splice(0)) remove();
             restoreMoved();
@@ -661,6 +790,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             state.mounted = false;
             state.profileMounted = false;
             state.generalMounted = false;
+            state.profileMark = null;
         },
         getBackend: () => state.mounted ? state.backend : backendForApi(getActiveApi()),
         isMounted: () => state.mounted,

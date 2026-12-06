@@ -1,14 +1,12 @@
-<!-- SillyBunny: retain upstream header and warning hooks in the shared responsive banner. -->
+<!-- SillyBunny: data-maid-dialog.js shows the warning as a banner under the header bar and moves Scan into the header bar. The English warning is newer than its translation keys, so the translated locales keep their wording. -->
 <div class="dataMaidDialog">
     <div class="dataMaidDialogHeader">
-        <div class="dataMaidHeaderInfo info-block warning margin0 sb-banner" role="note">
-        <span>
-            <span data-i18n="Once deleted, the files will be gone forever!">Once deleted, the files will be gone forever!</span>
-            <span data-i18n="Make sure to back up your data in advance.">Make sure to back up your data in advance.</span>
-        </span>
+        <div class="dataMaidHeaderInfo info-block warning margin0">
+            <span data-i18n="Once deleted, the files will be gone forever!">Once deleted, your files will be gone forever!</span>
+            <span data-i18n="Make sure to back up your data in advance.">Make sure to back up your data before proceeding.</span>
         </div>
         <!-- SillyBunny: Scan is a label-only button (an icon or a label, not both). -->
-        <button class="menu_button menu_button_icon dataMaidStartButton sb-header-icon-button" aria-label="Scan" title="Scan">
+        <button type="button" class="menu_button menu_button_icon dataMaidStartButton sb-dialog__response">
             <span data-i18n="Scan">Scan</span>
         </button>
     </div>
@@ -17,5 +15,6 @@
     </div>
     <!-- SillyBunny: data-maid-dialog.js fills this with the shared spinner (DESIGN.md Progress) -->
     <div class="displayNone dataMaidSpinner"></div>
-    <div class="dataMaidResultsList"></div>
+    <!-- SillyBunny: the categories are rows of this one boxed list. -->
+    <div class="dataMaidResultsList ds-pref-group" role="group"></div>
 </div>

@@ -732,6 +732,10 @@ export async function importTabsModule(options = {}) {
             openDialog: jest.fn(async () => 'cancel'),
             openAlert: jest.fn(async () => 'cancel'),
         },
+        'scripts/sillybunny-editor/leave-dialog.js': {
+            LEAVE_DISCARD_RESULT: 2,
+            askLeaveEditor: jest.fn(async () => 'cancel'),
+        },
         'scripts/sillybunny-editor/list-shell.js': {
             LIST_EDITOR_STYLESHEET: { href: '', id: '' },
             EDITOR_CHROME_STYLESHEET: { href: '', id: '' },
@@ -748,6 +752,7 @@ export async function importTabsModule(options = {}) {
                 column: document.createElement('div'),
                 sync: jest.fn(),
                 onActivate: jest.fn(),
+                setActive: jest.fn(),
             })),
         },
         'scripts/sillybunny-character-list.js': {
