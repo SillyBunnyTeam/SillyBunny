@@ -18,7 +18,7 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { chat_completion_sources, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
@@ -1047,6 +1047,22 @@ async function applyConnectionProfile(profile) {
     spinner.start();
 
     const failedCommands = [];
+    const willApplyModel = mode === 'cc' && Boolean(String(profile.model ?? '').trim() && !profile.exclude?.includes('model'));
+    let appliedModelCommand = false;
+    let deferReleased = !willApplyModel;
+    const releaseDefer = (applyFallbackCap) => {
+        if (deferReleased) {
+            return;
+        }
+        deferReleased = true;
+        endDeferUnboundPresetContextCap({ applyFallbackCap });
+    };
+    const onProfileAbort = () => releaseDefer(false);
+    if (willApplyModel) {
+        // SillyBunny: defer unbound preset context clamping until /model sets the target model's cap, releasing immediately on abort so a superseding profile sees clean depth.
+        beginDeferUnboundPresetContextCap();
+        spinner.abortController.signal.addEventListener('abort', onProfileAbort, { once: true });
+    }
 
     try {
         for (const command of commands) {
@@ -1092,6 +1108,9 @@ async function applyConnectionProfile(profile) {
                     if (command === 'secret-id') {
                         syncAppliedCustomEndpointProfileSecret(mode, result || argument);
                     }
+                    if (command === 'model' && result) {
+                        appliedModelCommand = true;
+                    }
 
                     // Validate critical commands succeeded
                     if (['api', 'model', 'preset'].includes(command)) {
@@ -1134,6 +1153,10 @@ async function applyConnectionProfile(profile) {
             );
         }
     } finally {
+        if (willApplyModel) {
+            spinner.abortController.signal.removeEventListener('abort', onProfileAbort);
+            releaseDefer(!spinner.isAborted() && !appliedModelCommand);
+        }
         spinner.stop();
     }
 }

@@ -317,7 +317,10 @@ router.post('/props', async function (request, response) {
         if (apiType === TEXTGEN_TYPES.LLAMACPP && props.chat_template && props.chat_template.endsWith('\u0000')) {
             props.chat_template = props.chat_template.slice(0, -1) + '\n';
         }
-        props.chat_template_hash = createHash('sha256').update(props.chat_template).digest('hex');
+        // SillyBunny: base models and older KoboldCpp builds can omit chat_template; keep /props succeeding so context_size_derived still reads n_ctx.
+        props.chat_template_hash = typeof props.chat_template === 'string'
+            ? createHash('sha256').update(props.chat_template).digest('hex')
+            : '';
         console.debug(`Model properties: ${JSON.stringify(props)}`);
         return response.send(props);
     } catch (error) {

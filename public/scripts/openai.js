@@ -603,8 +603,10 @@ const default_settings = {
     top_a_openai: 0,
     repetition_penalty_openai: 1,
     stream_openai: false,
-    openai_max_context: max_4k,
-    openai_max_tokens: 300,
+    // SillyBunny: upstream defaults to 4095 and 300. A reasoning model's hidden thinking counts against the reply cap,
+    // so a cap of 300 can end a reply before any text.
+    openai_max_context: max_32k,
+    openai_max_tokens: 2048,
     ...chatCompletionDefaultPrompts,
     ...promptManagerDefaultPromptOrders,
     send_if_empty: '',
@@ -8430,6 +8432,12 @@ function onSettingsPresetChange() {
                 setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
                 $('#openrouter_quantizations_chat').trigger('change');
                 updateNanoGptProviderControls();
+            } else if (deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
+                // SillyBunny: an unbound preset keeps the selected model but writes its own context size, which can be
+                // larger than that model's cap. The slider maximum is that cap only when it was set for this source,
+                // model and unlock state: a source change empties the model list, and until the list loads,
+                // onModelChange() sets no cap, so the maximum still belongs to the previous source.
+                applyOpenAIContextMax($('#openai_max_context').attr('max'));
             }
 
             rebuildOpenAIModelSelect();
@@ -8785,6 +8793,26 @@ function getNanoGptMaxContext(model, isUnlocked) {
     return max_128k;
 }
 
+// SillyBunny: tracks the (source, model, unlock) tuple the slider max belongs to so unbound presets only clamp against a matching cap.
+let contextCapState = '';
+let deferUnboundPresetContextCapDepth = 0;
+
+function getContextCapState() {
+    return JSON.stringify([oai_settings.chat_completion_source, getChatCompletionModel() ?? '', isMaxContextUnlockedForSource()]);
+}
+
+// SillyBunny: connection profiles run /preset before /model, so defer unbound preset clamping until the target model applies.
+export function beginDeferUnboundPresetContextCap() {
+    deferUnboundPresetContextCapDepth += 1;
+}
+
+export function endDeferUnboundPresetContextCap({ applyFallbackCap = false } = {}) {
+    deferUnboundPresetContextCapDepth = Math.max(0, deferUnboundPresetContextCapDepth - 1);
+    if (applyFallbackCap && deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
+        applyOpenAIContextMax($('#openai_max_context').attr('max'));
+    }
+}
+
 function applyOpenAIContextMax(maxContext) {
     const normalizedMaxContext = Number(maxContext) || max_128k;
 
@@ -8800,9 +8828,12 @@ function applyConfigurableContextLimit() {
     if (oai_settings.chat_completion_source === chat_completion_sources.OPENROUTER) {
         if (maxContextUnlocked) {
             applyOpenAIContextMax(unlocked_max);
+            // SillyBunny: record the cap state when a preset or unlock toggle applies a known limit so later unbound preset clamping matches.
+            contextCapState = getContextCapState();
         } else {
             const model = model_list.find(m => m.id == oai_settings.openrouter_model);
             applyOpenAIContextMax(model?.context_length || max_128k);
+            contextCapState = Array.isArray(model_list) && model_list.length > 0 ? getContextCapState() : '';
         }
         calculateOpenRouterCost();
         return true;
@@ -8810,12 +8841,16 @@ function applyConfigurableContextLimit() {
 
     if (oai_settings.chat_completion_source === chat_completion_sources.NANOGPT) {
         applyOpenAIContextMax(getNanoGptMaxContext(oai_settings.nanogpt_model, maxContextUnlocked));
+        // SillyBunny: record the cap state when unlock is active or models are loaded, and clear it while falling back on an unloaded list.
+        contextCapState = (maxContextUnlocked || (Array.isArray(model_list) && model_list.length > 0)) ? getContextCapState() : '';
         return true;
     }
 
     // SillyBunny: KoboldCpp drops the start of a prompt longer than the context it loaded.
     if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
-        applyOpenAIContextMax(getKoboldCppChatState()?.contextSize ?? unlocked_max);
+        const koboldContext = getKoboldCppChatState()?.contextSize;
+        applyOpenAIContextMax(koboldContext ?? unlocked_max);
+        contextCapState = koboldContext != null ? getContextCapState() : '';
         return true;
     }
 
@@ -9104,7 +9139,9 @@ async function onModelChange() {
         $('#linkapi_model_id').val(value);
     }
 
-    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
+    // SillyBunny: the Interactions source uses the AI Studio models, so it takes their context caps. Without a cap, the
+    // slider keeps the maximum of the previous source or of the page.
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
         if (maxContextUnlocked) {
             $('#openai_max_context').attr('max', max_2mil);
         } else if (value.includes('gemini-2.5-flash-image')) {
@@ -9460,6 +9497,8 @@ async function onModelChange() {
     }
 
     $('#openai_max_context_counter').attr('max', Number($('#openai_max_context').attr('max')));
+    // SillyBunny: an unbound preset caps its context at this maximum only while the state matches.
+    contextCapState = getContextCapState();
 
     saveSettingsDebounced();
     updateFeatureSupportFlags();
@@ -11361,6 +11400,8 @@ export function initOpenAI() {
         const presetName = oai_settings.preset_settings_openai;
         cancelStatusCheck('Chat Completion source changed');
         model_list = [];
+        // SillyBunny: clear cached cap state until the new source applies a real model limit.
+        contextCapState = '';
         oai_settings.chat_completion_source = String($(this).find(':selected').val());
         syncMaxContextUnlockedControl(oai_settings);
         toggleChatCompletionForms();
