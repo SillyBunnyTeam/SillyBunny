@@ -14,7 +14,7 @@ Read the docs below in full before you start; they change more often than this f
 | Adding or changing a dialog, menu or sheet | `docs/DIALOGS.md` | How to build dialogs, menus and sheets with the shared components. |
 | Changing a feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` | Design rules that apply to one feature, kept out of DESIGN.md. |
 | Server routes, file or path handling, updater or launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` | Security best practices for user safety. |
-| Fixing bugs in known hotspots, or any non-trivial change | `docs/LESSONS.md` | Dynamically edited. |
+| Fixing bugs in known hotspots, or any non-trivial change | `docs/LESSONS.md` | Index of the lessons in `docs/lessons/`: bug classes that new code can repeat. Read the files it names for the paths you change. |
 | Install, launcher or update flows, or anything else README covers | `README.md` | Primary user-facing documentation for the project description, installation procedure, credits, and so on. |
 | Install, launcher or update detail | `docs/INSTALLATION.md` | Technical reference for installing, launching, choosing a runtime and updating. |
 | Upstream SillyTavern sync | `docs/UPSTREAM-SYNC.md` | Documentation for sync behaviour. |
@@ -77,7 +77,7 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 7. Changed an upstream-origin file: `SillyBunny:` marker and ledger entry.
 8. Nothing from `data/default-user/**` or `dist/` is staged.
 9. List every placeholder you added, with its file and location.
-10. Fixed a bug, or the user corrected a mistake that could recur: update `docs/LESSONS.md` (see § Copy and docs).
+10. Fixed a bug of a class that new code can repeat, or found a limit that no test can guard: add or correct an entry in `docs/lessons/` (rules in `docs/LESSONS.md`). A fix of one place needs a test, not an entry.
 11. Added, changed or removed a user-facing feature, setting or Help topic: update the SillyBunny Lexicon and its manifest (`docs/LEXICON.md`).
 
 ## Commits, branches and PRs
@@ -93,5 +93,5 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 - When code needs text the user has not supplied, use the placeholder `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`. Report every location.
 - `lorum ipsum` marks older placeholders. Leave them for maintainers, never add new ones, and list any you find in your report.
 - Comments follow CONTRIBUTING § Code Rules. Never use comments as hidden documentation drafts.
-- Every root `*.md` file and everything in `docs/` is human-written, including this file, except `docs/LESSONS.md`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. Only make mechanical edits there (paths, command names, links, versions) when asked, unless a contributor explicitly authorises or supplies the wording.
-- Keep `docs/LESSONS.md` current. Add each new fix, guard or test to its area's section, and add a section for a new recurring bug class. Remove or correct entries the code no longer supports. Use the file's existing format, and record only facts you verified in code, tests or git history, citing files, tests, PRs or commits.
+- Every root `*.md` file and everything in `docs/` is human-written, including this file, except `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. Only make mechanical edits there (paths, command names, links, versions) when asked, unless a contributor explicitly authorises or supplies the wording.
+- Keep `docs/lessons/` true and small. An entry is a rule, its reason and its guard, for a bug class that new code can repeat or a limit that no test can guard; `docs/LESSONS.md` has the form, the budgets and when to remove an entry. Do not record a single fix, its history, or work that is not done. Record only what you verified in the code and in the guard test.

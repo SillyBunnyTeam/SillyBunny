@@ -110,7 +110,7 @@ You need these tools only for work in `android/`:
 
 - **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
-- **Lessons.** [docs/LESSONS.md](LESSONS.md) lists the bugs that recur, by area. Read the section for your area before you fix a bug or make a large change. When you fix a bug, add the fix and its guard or test to that section. Write only facts that you checked, and cite the file, test, PR or commit.
+- **Lessons.** [docs/LESSONS.md](LESSONS.md) is the index of the lessons in `docs/lessons/`: rules about bug classes that new code can repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix of one place needs a test, not an entry.
 
 ---
 
