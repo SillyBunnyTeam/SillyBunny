@@ -1,6 +1,6 @@
 # SILLYBUNNY RELEASE PROCESS
 
-This document explains how the maintainers prepare, check, tag and publish a SillyBunny release. If you are a contributor, you only need the section "What Happens to a Merged Pull Request".
+This document explains how SillyBunny's maintainers prepare, check, tag and publish a SillyBunny release. If you are a contributor, you only need to read the section "What Happens to a Merged Pull Request".
 
 SillyBunny has two long-lived branches:
 
@@ -11,15 +11,15 @@ SillyBunny has two long-lived branches:
 
 ## Release Cadence and Version Numbers
 
-We prefer short, frequent releases to long lists of commits. This keeps `staging` close to `release` and gives people an update target that is not `staging`. As a guideline, aim for one stable release a month. This is not a commitment.
+We prefer short, frequent releases to long lists of commits. This keeps `staging` close to `release` and gives people an update target that is not `staging`. As a guideline, aim for one stable release a month. This is not a commitment, but a suggestion.
 
 The nightly CI run opens an issue with the label `release-reminder` when two things are true. The latest stable release is older than 42 days. `staging` has commits that no release contains.
 
 Version numbers follow these rules:
 
-- **Major** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances.
-- **Minor** (`vX.Y.0`) — a significant feature update, an improvement, or a large group of changes.
-- **Patch** (`vX.Y.Z`) — a smaller bug fix, a performance improvement, or polish with no significant new feature.
+- **Overhaul** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances, and longer than one month dev times are expected for these.
+- **Major** (`vX.Y.0`) — a significant feature update, an improvement, or a large group of changes.
+- **Minor** (`vX.Y.Z`) — a smaller bug fix, a performance improvement, or polish with no significant new feature.
 - **Hotfix** — a critical fix that is released from `release` with a new patch version.
 
 Between releases, `staging` carries the next minor version with the suffix `-dev` (for example `2.1.0-dev`). A release candidate has the suffix `-rc.N`.
@@ -50,7 +50,7 @@ npm run version:check
 
 ## Release Notes
 
-Every release has one written text. You write it once, in `docs/CHANGELOG.md`. The draft release and the What's New page in the app both use that text. Nobody copies it by hand.
+Every release has one written release note. It must be written once, in `docs/CHANGELOG.md`. The draft release and the What's New page in the app both automatically share the changelog text.
 
 - **The section** — the text of a release is a section with the heading `## vX.Y.Z` or `## vX.Y.Z: Title`. The What's New page shows the newest section. The draft release uses the section for its own version.
 - **The template** — Prepare Release adds the section from `.github/release-notes-template.md`. The template has three headings: `### Highlights`, `### Breaking Changes and Upgrade Notes` and `### Known Issues`. Each heading starts with `TODO(copy)`.
@@ -72,7 +72,7 @@ Only the newest section is checked. Older sections stay as they are. The section
 
 ## Preparing a Release
 
-Do these steps in order. Check the result of each step before you start the next.
+Please note that releases are immutable once published, and must be carefully checked. Do these steps in order. Check the result of each step before you start the next.
 
 1. Open the **Prepare Release** workflow in GitHub Actions. Choose "Run workflow", and enter the version as `X.Y.Z`.
    - Use a plain `X.Y.Z` version. The workflow rejects a release candidate version.
@@ -208,4 +208,4 @@ Maintainers follow these rules:
 - Code owners may merge `docs` and `chore` PRs without a second review.
 - Merge release, back-merge and upstream sync PRs with a merge commit. Never squash them. The ruleset for `release` allows only merge commits. The ruleset for `staging` also allows a squash, so choose the merge commit there yourself.
 
-Both branches also require one approving review, a review from a code owner and resolved review threads. A new push dismisses earlier approvals. Two people can bypass these requirements, and only through a PR.
+Both branches also require one approving review, a review from a code owner and resolved review threads. A new push dismisses earlier approvals. Code owners can bypass these requirements under exceptional circumstances, and only through a PR.

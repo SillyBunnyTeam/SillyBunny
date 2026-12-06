@@ -319,7 +319,7 @@ A launcher automatically checks for new SillyBunny updates at each start. It upd
 
 - The installer or `git clone` made the install.
 - The installed branch follows a branch of the repository. The installer sets this up.
-- You changed no file of SillyBunny. A changed `bun.lock` alone does not count, because the launcher restores it.
+- You changed no local SillyBunny files. A changed `bun.lock` alone does not count, because the launcher restores it.
 - The update only adds new commits (a fast-forward).
 
 The launcher prints `Checking for updates on` and the name of the branch. Then it prints either `SillyBunny is already up to date.` or `Updated SillyBunny from` and two commit IDs. The launcher then installs any changed packages.
