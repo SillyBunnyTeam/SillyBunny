@@ -20,7 +20,7 @@ const WHITESPACE = /\s/;
 const CHARACTER_REFERENCE = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
 const CHARACTER_REFERENCE_IN_TEXT = /&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
 const HTML_START = /^<[A-Za-z/!?]/;
-const TABLE_DELIMITER_ROW = /^:?-{1,}:?[ \t]*\|(?:[ \t]*:?-{1,}:?(?:[ \t]*\|)?)*$/;
+const TABLE_DELIMITER_ROW = /^(?:(?::-+:?|-+:)|:?-{1,}:?[ \t]*\|(?:[ \t]*:?-{1,}:?[ \t]*\|)*[ \t]*(?::?-{1,}:?)?)$/;
 const CHANGELOG_SECTION_HEADING = /^## v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?::[ \t]*(.*))?$/;
 
 /**
@@ -64,10 +64,11 @@ function parseInlines(source, line) {
 
             // Do not close single-* emphasis on an intraword ** that opens nested strong markup (e.g. *a**b**c*).
             const opensStrong = terminator === '*'
+                && pos + 2 < end
                 && source[pos + 1] === '*'
                 && source[pos + 2] !== '*'
-                && pos + 2 < end
-                && !WHITESPACE.test(source[pos + 2]);
+                && !WHITESPACE.test(source[pos + 2])
+                && (!ASCII_PUNCTUATION.test(source[pos + 2]) || ASCII_PUNCTUATION.test(source[pos - 1]));
             if (terminator && !opensStrong && source.startsWith(terminator, pos) && pos > start && !WHITESPACE.test(source[pos - 1])) {
                 flush();
                 return { nodes, pos: pos + terminator.length };
@@ -120,8 +121,7 @@ function parseInlines(source, line) {
                 while (runEnd < end && source[runEnd] === '*') runEnd++;
                 const runLength = runEnd - pos;
                 const markerLength = runLength >= 2 ? 2 : 1;
-                const after = source[pos + markerLength];
-                if (pos + markerLength >= end || WHITESPACE.test(after)) {
+                if (runEnd >= end || WHITESPACE.test(source[runEnd])) {
                     buffer += source.slice(pos, runEnd);
                     pos = runEnd;
                     continue;

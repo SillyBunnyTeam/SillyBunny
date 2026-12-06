@@ -1888,7 +1888,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(current.locator('.sb-dialog__title')).toHaveText('What’s New');
                 await expect(current.getByRole('heading', { level: 3 })).toHaveText(`Version ${WHATS_NEW.version}`);
                 await expect(current.getByRole('heading', { level: 4 })).toHaveText(headings);
-                await expect(current.locator('.sbReleaseNotes > p')).toHaveText(paragraphs);
+                await expect(current.locator('.sbReleaseNotes > p')).toHaveText(paragraphs, { useInnerText: true });
                 await expect(current.locator('.sbReleaseNotes > ul > li')).toContainText(topItems.map(item => inlineText(item.inlines)));
                 await expect(current.locator('.sbReleaseNotes li')).toHaveCount(countItems(topItems));
                 expect(await readCopyPlaceholders(current), 'What’s New has no copy placeholder left').toEqual([]);

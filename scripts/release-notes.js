@@ -285,13 +285,15 @@ function runCheck(root, { release, baseRef }) {
 
     if (release) {
         let packageJson = null;
+        let packageParsed = false;
         try {
             packageJson = JSON.parse(readRequired(root, 'package.json'));
+            packageParsed = true;
         } catch (error) {
             if (error instanceof CommandError) throw error;
             failures.push('package.json is not valid JSON.');
         }
-        if (packageJson !== null) {
+        if (packageParsed) {
             const packageVersion = typeof packageJson?.version === 'string' ? packageJson.version : null;
             if (packageVersion === null) {
                 failures.push('package.json is missing a string version.');
@@ -302,7 +304,8 @@ function runCheck(root, { release, baseRef }) {
 
         if (newest.body === '') {
             failures.push(`${CHANGELOG_FILE}: the section for v${newest.version} is empty. Write the release notes.`);
-        } else if (PLACEHOLDER_PATTERN.test(newest.body) || PLACEHOLDER_PATTERN.test(newest.title)) {
+        }
+        if (PLACEHOLDER_PATTERN.test(newest.body) || PLACEHOLDER_PATTERN.test(newest.title)) {
             failures.push(`${CHANGELOG_FILE}: the section for v${newest.version} still holds placeholder copy (TODO(copy) or lorum ipsum). Write the release notes.`);
         }
 
@@ -346,7 +349,7 @@ export async function main(argv) {
         }
         const optionFlags = { version: '--version', release: '--release', baseRef: '--base-ref' };
         for (const [key, flag] of Object.entries(optionFlags)) {
-            if (options[key] && !allowed[options.command].includes(key)) {
+            if (options[key] !== null && options[key] !== false && !allowed[options.command].includes(key)) {
                 throw new UsageError(`${flag} does not apply to ${options.command}.`);
             }
         }

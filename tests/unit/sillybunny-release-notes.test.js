@@ -163,6 +163,10 @@ describe('parseReleaseNotes inlines', () => {
         expect(only('*foo**bar***')).toEqual([emphasis(text('foo'), strong(text('bar')))]);
         expect(only('***bold and italic***')).toEqual([strong(emphasis(text('bold and italic')))]);
         expect(only('**foo*bar***')).toEqual([strong(text('foo'), emphasis(text('bar')))]);
+        expect(only('*** a**')).toEqual([text('*** a**')]);
+        expect(only('*** a***')).toEqual([text('*** a***')]);
+        expect(only('a ***')).toEqual([text('a ***')]);
+        expect(only('*a**')).toEqual([emphasis(text('a')), text('*')]);
     });
 
     test('parses inlines in headings and list items', () => {
@@ -183,6 +187,9 @@ describe('parseReleaseNotes refusals', () => {
         ['Col A | Col B\n--- | ---\n1 | 2', 'pipe-less GFM table'],
         ['foo | bar\n:---|:---\n1 | 2', 'pipe-less aligned GFM table'],
         ['a |\n---|\n1 |', 'single-column trailing-pipe GFM table'],
+        ['foo\n:---\nbar', 'single-column left-aligned GFM table'],
+        ['foo\n---:\nbar', 'single-column right-aligned GFM table'],
+        ['foo\n:---:\nbar', 'single-column center-aligned GFM table'],
         ['![alt](https://example.com/a.png)', 'image at line start'],
         ['text ![alt](https://example.com/a.png) text', 'inline image'],
         ['<div>x</div>', 'raw HTML tag'],
@@ -279,6 +286,12 @@ describe('parseReleaseNotes refusals', () => {
         expect(parseReleaseNotes('x \\~\\~y')[0].inlines).toEqual([text('x ~~y')]);
         expect(parseReleaseNotes('`~~y~~`')[0].inlines).toEqual([code('~~y~~')]);
         expect(parseReleaseNotes('about ~20')[0].inlines).toEqual([text('about ~20')]);
+    });
+
+    test('allows non-table spaced hyphens and handles long hyphen runs without catastrophic backtracking', () => {
+        expect(parseReleaseNotes('--- | -- --')[0].inlines).toEqual([text('--- | -- --')]);
+        const longRun = `-|${'-'.repeat(200)}x`;
+        expect(parseReleaseNotes(longRun)[0].inlines).toEqual([text(longRun)]);
     });
 
     test('allows a heading that ends in a hash without a space and a list marker with one space', () => {
