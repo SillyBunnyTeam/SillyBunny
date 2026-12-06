@@ -175,18 +175,16 @@ CI runs these checks on every PR to `staging`. A PR cannot merge until they pass
 | Check ESLint on PR | Lints the root and `tests/`. | `npm run lint` in both. |
 | Check Server Types | Fails on a new type error in a server file. | `npm run check:server-types` |
 | Run Unit Tests on PR | Checks agent template versions and the coverage baseline, runs the unit tests with coverage, then checks the coverage ratchet. | `npm run test:unit` inside `tests/` |
+| Run Unit Tests on Windows | Runs the unit tests on Windows. | The same command, on Windows. |
 | Check Frontend Assets | Checks the frontend budgets, then builds the frontend. | `npm run check:frontend-budgets`, `npm run build:frontend` |
 | Check Bun Runtime | Installs with Bun, runs three Bun test files and the runtime parity checks. | Item 4 above. |
+| Check Node Runtime | Runs the runtime parity checks under Node.js. | Item 4 above. |
+| Run E2E Smoke on PR | Runs the Chromium smoke suite. It passes without a run when the PR changes only documentation, Android files, issue templates or unit tests. | `npm run test:e2e:smoke` inside `tests/` |
 | Validate PR Metadata | Checks the target branch and the title type. | See Branches, Commits and PR Titles, and Review and Merge. |
 
 The coverage ratchet fails when coverage falls below the recorded baseline. A maintainer can allow a lower baseline with the `coverage-baseline-drop` label.
 
-These checks also run on a PR, but a merge does not need them to pass. Fix what they report:
-
-- **Run Unit Tests on Windows** runs the unit tests on Windows.
-- **Check Node Runtime** runs the runtime parity checks under Node.js.
-- **Run E2E Smoke on PR** runs the Chromium smoke suite. It skips PRs that change only documentation, Android files, issue templates or unit tests.
-- **Path-based workflows** start only when your PR changes files that they cover. They are the Docker image smoke, the bootstrap installer smoke (which also starts the Android smoke test), the art derive check and the README mirror check.
+Other workflows start only when your PR changes files that they cover. They are the Docker image smoke, the bootstrap installer smoke (which also starts the Android smoke test), the art derive check and the README mirror check. A merge does not need them to pass, but fix what they report.
 
 A PR of 3,000 changed lines or more gets a size warning. Keep each PR to one subject.
 

@@ -18,7 +18,7 @@ This document explains how to install, start and update SillyBunny. It also list
 - **Internet** — The first start downloads packages from npm. The installer and the Android app also download from GitHub.
 - **Docker** — For the Docker install only: Docker with the `docker compose` command.
 - **Android** — Android 10 or later on a 64-bit ARM device (`arm64-v8a`), and about 1.34 GB of free storage.
-- **Browser** — Safari and iOS Safari 16.4 or later, and the current and previous releases of Chromium and Firefox browsers.
+- **Browser** — Safari and iOS Safari 16.4 or later, and the current releases of Chromium and Firefox browsers.
 
 ---
 
