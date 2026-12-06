@@ -236,12 +236,14 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const openaiMock = {
+        beginDeferUnboundPresetContextCap: jest.fn(),
         chat_completion_sources: {
             OPENAI: 'openai',
             CLAUDE: 'claude',
             CUSTOM: 'custom',
             OPENROUTER: 'openrouter',
         },
+        endDeferUnboundPresetContextCap: jest.fn(),
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },

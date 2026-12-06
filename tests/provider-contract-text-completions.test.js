@@ -592,4 +592,19 @@ describe('Text Completion provider contract matrix', () => {
         expect(upstream.requests).toHaveLength(1);
         expect(upstream.requests[0].pathname).toBe('/v1/completions');
     });
+
+    test('returns 200 with an empty chat_template_hash from /props when a model omits chat_template', async () => {
+        upstream.replyJson(200, { default_generation_settings: { n_ctx: 8192 } });
+
+        const response = await app.postJson('/api/backends/text-completions/props', {
+            api_type: TEXTGEN_TYPES.KOBOLDCPP,
+            api_server: upstream.url,
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.json).toEqual({
+            default_generation_settings: { n_ctx: 8192 },
+            chat_template_hash: '',
+        });
+    });
 });
