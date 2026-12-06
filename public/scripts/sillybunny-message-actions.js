@@ -716,18 +716,25 @@ function dropBrowserSelection(mes, selectionAtPress) {
     }
 }
 
-/**
- * The name row opens the menu wherever it is clicked. Elsewhere only plain content does: not what the browser's menu
- * serves, not a control, and not text that the user has selected.
- */
-function opensMessageMenu(target, mes, selectionAtPress) {
-    if (target.closest('.ch_name')) {
-        return !isTypingTarget(target);
-    }
+/** Plain content of the message: not what the browser's menu serves, not a control, not text that the user selected. */
+function isPlainContent(target, mes, selectionAtPress) {
     return !isTypingTarget(target)
         && !target.closest(BROWSER_MENU_SELECTOR)
         && !target.closest(OWN_BEHAVIOUR_SELECTOR)
         && !keepsUserSelection(mes, selectionAtPress);
+}
+
+/**
+ * The name row opens the menu for any pointer, as it always did. The rest of the message is only for a mouse, so that a
+ * long press with a finger or a pen selects text; selection mode has the click there.
+ */
+function opensMessageMenu(event, target, mes, down) {
+    if (target.closest('.ch_name')) {
+        return !isTypingTarget(target);
+    }
+    return isMouseSecondaryClick(event, down)
+        && document.getElementById('sheld')?.dataset.selectionMode !== 'true'
+        && isPlainContent(target, mes, down.selection);
 }
 
 function handleContextMenu(event) {
@@ -745,20 +752,21 @@ function handleContextMenu(event) {
         event.preventDefault();
         return;
     }
-    if (isCoarsePointer() || event.shiftKey || !isMouseSecondaryClick(event, down)) {
+    if (isCoarsePointer() || event.shiftKey) {
         return;
     }
     const mes = target.closest('#chat > .mes');
-    // In selection mode the mode's own handler has the click.
-    if (!(mes instanceof HTMLElement) || document.getElementById('sheld')?.dataset.selectionMode === 'true') {
+    if (!(mes instanceof HTMLElement) || !opensMessageMenu(event, target, mes, down)) {
         return;
     }
     const trigger = getMenuTrigger(mes);
-    if (!(trigger instanceof HTMLElement) || !opensMessageMenu(target, mes, down.selection)) {
+    if (!(trigger instanceof HTMLElement)) {
         return;
     }
     event.preventDefault();
-    dropBrowserSelection(mes, down.selection);
+    if (down) {
+        dropBrowserSelection(mes, down.selection);
+    }
     prepareTrigger(trigger);
     openMessageMenu(trigger, { point: { x: event.clientX, y: event.clientY } });
 }

@@ -180,6 +180,45 @@ describe('a secondary click with a mouse on a Roleplay message', () => {
     });
 });
 
+describe('the name row keeps the conditions that it had before: any pointer type, with or without a press', () => {
+    test.each(['pen', 'touch'])('opens the menu for a contextmenu event of a %s while the primary pointer is fine', pointerType => {
+        const event = rightClick($('.name_text'), { press: { pointerType }, menu: { pointerType } });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(1);
+    });
+
+    test('opens the menu for a contextmenu event that no pointerdown came before', () => {
+        const event = fire($('.name_text'), 'contextmenu', { pointerType: '' });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(opened()).toHaveLength(1);
+    });
+
+    test('opens nothing for a coarse primary pointer, with Shift held, or in a text field', () => {
+        coarse = true;
+        expect(rightClick($('.name_text')).defaultPrevented).toBe(false);
+        coarse = false;
+        expect(rightClick($('.name_text'), { menu: { shiftKey: true } }).defaultPrevented).toBe(false);
+        expect(opened()).toHaveLength(0);
+    });
+
+    test('opens nothing in selection mode, where the menu refuses after the click is taken, as before', () => {
+        $('#sheld').dataset.selectionMode = 'true';
+        rightClick($('.name_text'));
+
+        expect(opened()).toHaveLength(0);
+    });
+
+    test('does not extend to the text: a contextmenu event of a pen or a touch on message text still opens nothing', () => {
+        for (const pointerType of ['pen', 'touch']) {
+            const event = rightClick($('#prose'), { press: { pointerType }, menu: { pointerType } });
+            expect([pointerType, event.defaultPrevented]).toEqual([pointerType, false]);
+        }
+        expect(opened()).toHaveLength(0);
+    });
+});
+
 describe('the pointer that made the contextmenu event', () => {
     test('is a mouse when the press was a mouse and the event has no pointer type of its own, and when the contextmenu event follows the release', () => {
         rightClick($('#prose'), { menu: { pointerType: undefined } });
