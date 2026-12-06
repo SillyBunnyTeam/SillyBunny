@@ -295,6 +295,170 @@ test('echo user messages anchor actions to their start edge', async ({ page }) =
     expect(sides.hint).toBeLessThan(sides.edit);
 });
 
+/* ---------- A secondary click anywhere on a message ---------- */
+
+/** Gives message 2 a link and an image, and records `defaultPrevented` of every contextmenu event after the page's own handlers. */
+async function seedRightClick(page) {
+    await seedChat(page);
+    await page.evaluate(() => {
+        const text = document.querySelector('#chat .mes[mesid="2"] .mes_text');
+        text.insertAdjacentHTML('beforeend', '<p class="rc-extra"><a class="rc-link" href="https://example.test/">a link</a> <img class="rc-img" alt="" style="width:60px;height:24px;background:#888" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></p>');
+        window.__contextmenus = [];
+        window.addEventListener('contextmenu', event => window.__contextmenus.push(event.defaultPrevented));
+    });
+}
+
+const lastContextMenuPrevented = page => page.evaluate(() => window.__contextmenus.at(-1));
+
+async function centerOf(locator) {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test('a right-click on message text opens the message menu at the pointer', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedRightClick(page);
+
+    const message = page.locator('#chat .mes[mesid="2"]');
+    await message.locator('.mes_buttons > .extraMesButtonsHint').click();
+    const fromButton = await menuLabels(page, popover);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(popover)).toHaveCount(0);
+
+    const at = await centerOf(message.locator('.mes_text').first());
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    const menu = page.locator(popover);
+    await expect(menu).toBeVisible();
+    expect(await lastContextMenuPrevented(page)).toBe(true);
+    expect(await menuLabels(page, popover)).toEqual(fromButton);
+    // The popover opens its box beside the pointer: inside 12px of it, and it may flip above or to the left.
+    await expect.poll(async () => {
+        const box = await menu.boundingBox();
+        return Math.max(box.x - at.x, at.x - (box.x + box.width), box.y - at.y, at.y - (box.y + box.height), 0);
+    }).toBeLessThanOrEqual(12);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator(popover)).toHaveCount(0);
+    const blank = await centerOf(message.locator('.mes_block'));
+    await page.mouse.click(blank.x, blank.y + 4, { button: 'right' });
+    await expect(page.locator(popover)).toBeVisible();
+});
+
+test('a right-click on a link or an image keeps the browser menu and opens nothing', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedRightClick(page);
+
+    for (const selector of ['.rc-link', '.rc-img']) {
+        const at = await centerOf(page.locator(`#chat .mes[mesid="2"] ${selector}`));
+        await page.mouse.click(at.x, at.y, { button: 'right' });
+        expect([selector, await lastContextMenuPrevented(page)]).toEqual([selector, false]);
+        await expect(page.locator(popover)).toHaveCount(0);
+    }
+});
+
+test('a right-click inside the user\'s selection keeps the browser menu and the selection; outside the message it opens the menu', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedRightClick(page);
+
+    const words = await page.evaluate(() => {
+        const node = document.querySelector('#chat .mes[mesid="2"] .mes_text p').firstChild;
+        const rect = (start, end) => {
+            const range = document.createRange();
+            range.setStart(node, start);
+            range.setEnd(node, end);
+            return range.getBoundingClientRect();
+        };
+        const from = rect(0, 4);
+        const to = rect(24, 28);
+        const inside = rect(12, 16);
+        return { x1: from.x + 1, y: from.y + from.height / 2, x2: to.right - 1, inside: { x: inside.x + inside.width / 2, y: inside.y + inside.height / 2 } };
+    });
+    await page.mouse.move(words.x1, words.y);
+    await page.mouse.down();
+    await page.mouse.move(words.x2, words.y, { steps: 6 });
+    await page.mouse.up();
+    const selected = await page.evaluate(() => getSelection().toString());
+    expect(selected.length).toBeGreaterThan(10);
+
+    await page.mouse.click(words.inside.x, words.inside.y, { button: 'right' });
+    expect(await lastContextMenuPrevented(page)).toBe(false);
+    await expect(page.locator(popover)).toHaveCount(0);
+    expect(await page.evaluate(() => getSelection().toString())).toBe(selected);
+
+    const other = await centerOf(page.locator('#chat .mes[mesid="3"] .mes_text'));
+    await page.mouse.click(other.x, other.y, { button: 'right' });
+    await expect(page.locator(popover)).toBeVisible();
+    expect(await lastContextMenuPrevented(page)).toBe(true);
+});
+
+test('Shift + right-click keeps the browser menu', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedRightClick(page);
+
+    const at = await centerOf(page.locator('#chat .mes[mesid="2"] .mes_text p').first());
+    await page.keyboard.down('Shift');
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.keyboard.up('Shift');
+    expect(await lastContextMenuPrevented(page)).toBe(false);
+    await expect(page.locator(popover)).toHaveCount(0);
+});
+
+test('controls keep their own right-click: the swipe controls, the reasoning header, the code copy button and the avatar', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedWithSwipes(page);
+    await page.evaluate(() => {
+        const text = document.querySelector('#chat .mes[mesid="2"] .mes_text');
+        text.insertAdjacentHTML('beforeend', '<pre><code>let a = 1;</code><i class="fa-solid fa-copy code-copy interactable"></i></pre>');
+        window.__contextmenus = [];
+        window.addEventListener('contextmenu', event => window.__contextmenus.push(event.defaultPrevented));
+    });
+
+    for (const selector of ['#chat .last_mes .swipe_left', '#chat .last_mes .swipe_right', '#chat .last_mes .swipes-counter', '#chat .mes[mesid="2"] .avatar img', '#chat .mes[mesid="2"] .code-copy']) {
+        const at = await centerOf(page.locator(selector));
+        await page.mouse.click(at.x, at.y, { button: 'right' });
+        expect([selector, await lastContextMenuPrevented(page)]).toEqual([selector, false]);
+        await expect(page.locator(popover)).toHaveCount(0);
+    }
+});
+
+test('a message being edited opens the edit menu from its name row and keeps the browser menu in its text field', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The mouse secondary click is desktop-only.');
+    await seedRightClick(page);
+
+    const message = page.locator(target);
+    await message.locator('.mes_buttons .mes_edit').click();
+    await expect(message.locator('.edit_textarea')).toBeVisible();
+
+    const field = await centerOf(message.locator('.edit_textarea'));
+    await page.mouse.click(field.x, field.y, { button: 'right' });
+    expect(await lastContextMenuPrevented(page)).toBe(false);
+    await expect(page.locator(popover)).toHaveCount(0);
+
+    const name = await centerOf(message.locator('.ch_name .name_text'));
+    await page.mouse.click(name.x, name.y, { button: 'right' });
+    await expect(page.locator(popover)).toBeVisible();
+    expect((await menuLabels(page, popover))[0]).toBe('Copy this message');
+});
+
+test('a contextmenu event from a finger or a pen opens nothing and leaves text selection alone', async ({ page }) => {
+    await seedRightClick(page);
+
+    const result = await page.evaluate(() => {
+        const text = document.querySelector('#chat .mes[mesid="2"] .mes_text p');
+        const send = type => {
+            text.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: type, isPrimary: true, button: 0 }));
+            const event = new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: type, button: 2, clientX: 40, clientY: 60 });
+            text.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        return { touch: send('touch'), pen: send('pen'), bare: (() => { const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); text.dispatchEvent(event); return event.defaultPrevented; })() };
+    });
+    expect(result).toEqual({ touch: false, pen: false, bare: false });
+    await expect(page.locator(popover)).toHaveCount(0);
+    await expect(page.locator(sheet)).toHaveCount(0);
+});
+
 /* ---------- Message rows: the dimmed rest state, the edit row, the Document toolbar, the delete bar, the swipe controls ---------- */
 
 async function seedWithSwipes(page) {
