@@ -6,6 +6,7 @@ import { WELCOME_COPY } from './helpers/copy-welcome.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { PINNED_ASSISTANT_ACCOUNT } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { copiedText, trackClipboard } from './helpers/browser-neutral.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
@@ -13,6 +14,8 @@ import { ABOUT_LOGO, expectRealLogo } from './helpers/logo.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { parseReleaseNotes } from '../public/scripts/sillybunny-release-notes.js';
+import { WHATS_NEW } from '../public/scripts/sillybunny-whats-new.js';
 
 // A describe whose tests assert how many Getting Started steps are finished sets this, so the library holds only the cards that ship with SillyBunny.
 const test = base.extend({ bundledCardsOnly: [false, { option: true }] });
@@ -158,20 +161,25 @@ const ART_GAP = 16;
  * The most rows that a banner shows on a viewport of this height at 1x, written down by hand: 30% of the height, less
  * the 12px above the art, at one CSS pixel per row.
  */
-const BANNER_ROW_LIMITS = { 844: 241, 640: 180 };
+const BANNER_ROW_LIMITS = { 900: 258, 844: 241, 640: 180 };
 
 /**
  * One pixel placement of the art of a window: hidden from assistive technology, with its file loaded, as wide as its
- * art at the fixed step of the screen, and as tall as the whole figure in a panel or as its crop in a banner.
+ * art at the fixed step of the screen, and as tall as the whole figure in a panel or as its crop in a banner. The figures
+ * of a banner stand on one line, so the crop of each is the crop of the tallest figure of the group, less the rows by which
+ * the figure is shorter than that one.
+ * @param {import('@playwright/test').Locator} scope
+ * @param {string} id
+ * @param {string[]} [group] The names of all the figures of the panel, when there is more than one.
  * @returns {Promise<'panel' | 'banner'>} The mode that the art is shown in.
  */
-async function expectArt(scope, id) {
+async function expectArt(scope, id, group = [id]) {
     const figure = scope.locator(`.sbArtPanel > [data-sb-art-placeholder="${id}"]`);
     await expect(figure).toBeVisible();
     await expect(figure.locator('xpath=..')).toHaveAttribute('aria-hidden', 'true');
     await expect(figure.locator('img')).toHaveAttribute('alt', '');
     await expect.poll(() => figure.locator('img').evaluate(image => image.complete && image.naturalWidth), `the file of ${id} loads`).toBeGreaterThan(0);
-    const read = await figure.evaluate(async (node, name) => {
+    const read = await figure.evaluate(async (node, [name, names]) => {
         const { getPixelArt } = await import('/scripts/sillybunny-home/art-sources.js');
         const art = getPixelArt(name);
         const image = node.firstElementChild;
@@ -180,18 +188,21 @@ async function expectArt(scope, id) {
             box: [node.offsetWidth, node.offsetHeight],
             file: [image.naturalWidth, image.naturalHeight],
             art: [art.width, art.height],
+            tallest: Math.max(...names.map(each => getPixelArt(each).height)),
             ratio: devicePixelRatio,
             viewportHeight: innerHeight,
             rendering: getComputedStyle(image).imageRendering,
         };
-    }, id);
-    // A banner is the top 62% of the figure, and at most 30% of the viewport height with the 12px above the art.
+    }, [id, group]);
+    // A banner is the top 62% of its tallest figure, and at most 30% of the viewport height with the 12px above the art.
     const step = Math.max(1, Math.round(read.ratio));
     const bannerLimit = BANNER_ROW_LIMITS[read.viewportHeight];
     if (read.mode === 'banner') {
         expect(bannerLimit, `the table knows the banner of a ${read.viewportHeight}px viewport`).toBeDefined();
     }
-    const rows = read.mode === 'banner' ? Math.min(Math.floor(read.art[1] * 0.62), bannerLimit) : read.art[1];
+    const rows = read.mode === 'banner'
+        ? Math.max(0, Math.min(Math.floor(read.tallest * 0.62), bannerLimit) - (read.tallest - read.art[1]))
+        : read.art[1];
     const expected = [(read.art[0] * step) / read.ratio, (rows * step) / read.ratio];
     expect(read.file, `the file of ${id} is its art size`).toEqual(read.art);
     expect(Math.abs(read.box[0] - expected[0]), `${id} is ${expected[0]}px wide`).toBeLessThanOrEqual(1);
@@ -295,10 +306,27 @@ async function readAboutArt(host) {
     });
 }
 
-async function expectAboutPair(host, { rtl = false } = {}) {
+/**
+ * @param {import('@playwright/test').Locator} host
+ * @param {{ rtl?: boolean, tewi?: 'drawn' | 'left out' }} [options] Tewi is left out of a banner that has too few rows for her face
+ *   to stand above the fade, such as the 168 rows of a 360x640 phone, and Reisen is then centred.
+ */
+async function expectAboutPair(host, { rtl = false, tewi = 'drawn' } = {}) {
     await expectRealLogo(host.locator('.sbAboutLogo'), ABOUT_LOGO);
-    const mode = await expectArt(host, 'about-reisen');
-    await expectArt(host, 'about-tewi');
+    const pair = ['about-reisen', 'about-tewi'];
+    const mode = await expectArt(host, 'about-reisen', pair);
+    expect(mode, 'the art of About is a banner at every width').toBe('banner');
+    if (tewi === 'left out') {
+        await expect(host.locator('.sbArtPanel > [data-sb-art-placeholder="about-tewi"]')).toBeHidden();
+        const left = await readAboutArt(host);
+        expect(left.inPanel).toEqual(['about-reisen', 'about-tewi']);
+        expect(Math.abs(left.reisen.centre - left.panel.centre), 'Reisen is centred in the banner').toBeLessThanOrEqual(1);
+        expect(left.tewi.width, 'she takes no room').toBe(0);
+        expect(left.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(left.panel.bottom - 1);
+        expect(left.scrollsSideways).toBe(false);
+        return left;
+    }
+    await expectArt(host, 'about-tewi', pair);
     const art = await readAboutArt(host);
     const cssSize = artPixels => (artPixels * Math.max(1, Math.round(art.ratio))) / art.ratio;
 
@@ -306,17 +334,11 @@ async function expectAboutPair(host, { rtl = false } = {}) {
     expect(art.panelIsChildOfBody).toBe(true);
     expect(art.ariaHidden).toBe('true');
     expect(art.mode).toBe(mode);
-    // Both figures are drawn at one step, so Tewi is shorter than Reisen by the ratio of their pictures.
+    // Both figures are drawn at one step.
     expect(art.tewi.width / art.reisen.width).toBeCloseTo(art.native.tewi.width / art.native.reisen.width, 2);
-    if (mode === 'panel') {
-        expect(art.tewi.height / art.reisen.height).toBeCloseTo(art.native.tewi.height / art.native.reisen.height, 2);
-        expect(art.reisen.height).toBeCloseTo(cssSize(art.native.reisen.height), 0);
-        expect(Math.abs(art.reisen.bottom - art.tewi.bottom), 'they stand on one edge').toBeLessThanOrEqual(1);
-        expect(art.tewi.top, 'Tewi is shorter, so her head is lower').toBeGreaterThan(art.reisen.top + 1);
-        expect(art.header.left, 'the header is in the content column, beside the panel').toBeGreaterThanOrEqual(rtl ? art.body.left : art.panel.right);
-    } else {
-        expect(art.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(art.panel.bottom - 1);
-    }
+    expect(Math.abs(art.reisen.bottom - art.tewi.bottom), 'they stand on one line').toBeLessThanOrEqual(1);
+    expect(art.tewi.top - art.reisen.top, 'Tewi\'s head is as far below Reisen\'s as in a panel').toBeCloseTo(cssSize(art.native.reisen.height - art.native.tewi.height), 0);
+    expect(art.header.top, 'the header is below the banner').toBeGreaterThanOrEqual(art.panel.bottom - 1);
     expect(rtl ? art.tewi.centre < art.reisen.centre : art.reisen.centre < art.tewi.centre, 'Reisen is first, on the start side').toBe(true);
     expect(art.panel.left >= art.body.left - 1 && art.panel.right <= art.body.right + 1, 'the art is inside the body').toBe(true);
     expect(art.logo.top, 'the logo is in the header, above the name').toBeLessThan(art.name.top);
@@ -1715,7 +1737,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/scripts/sillybunny-about.js*', route => route.abort());
+                const aboutRoute = assetRouteRegex('/scripts/sillybunny-about.js');
+                await page.route(aboutRoute, route => route.abort());
 
                 await menuButton(page).click();
                 await page.getByRole('menuitem', { name: 'About SillyBunny', exact: true }).click();
@@ -1730,7 +1753,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await toast.locator('.toast-close-button').click();
                 await expect(toast).toHaveCount(0);
 
-                await page.unroute('**/scripts/sillybunny-about.js*');
+                await page.unroute(aboutRoute);
                 const host = await openFromMenu(page, 'About SillyBunny');
                 await expect(host).toHaveAccessibleName('About SillyBunny');
             });
@@ -1849,14 +1872,26 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 }
             });
 
-            sizeFreeTest('What’s New pushes a page with the release notes placeholder', async ({ page }) => {
+            sizeFreeTest('What’s New pushes a page with the release notes of the newest version', async ({ page }) => {
+                const blocks = parseReleaseNotes(WHATS_NEW.notes);
+                const inlineText = inlines => inlines.map(inline => (inline.type === 'break' ? '\n' : inline.text ?? inlineText(inline.children))).join('');
+                const headings = blocks.filter(block => block.type === 'heading').map(block => inlineText(block.inlines));
+                const paragraphs = blocks.filter(block => block.type === 'paragraph').map(block => inlineText(block.inlines));
+                const topItems = blocks.filter(block => block.type === 'list').flatMap(block => block.items);
+                const countItems = items => items.reduce((total, item) => total + 1 + countItems(item.children), 0);
+                expect(blocks.length, 'the notes under test have content').toBeGreaterThan(0);
                 const host = await openFromMenu(page, 'About SillyBunny');
                 const current = shownPage(host);
 
                 await host.getByRole('button', { name: 'What’s New', exact: true }).click();
 
                 await expect(current.locator('.sb-dialog__title')).toHaveText('What’s New');
-                await expectSlots(current, ['AB-RELEASE-NOTES']);
+                await expect(current.getByRole('heading', { level: 3 })).toHaveText(`Version ${WHATS_NEW.version}`);
+                await expect(current.getByRole('heading', { level: 4 })).toHaveText(headings);
+                await expect(current.locator('.sbReleaseNotes > p')).toHaveText(paragraphs, { useInnerText: true });
+                await expect(current.locator('.sbReleaseNotes > ul > li')).toContainText(topItems.map(item => inlineText(item.inlines)));
+                await expect(current.locator('.sbReleaseNotes li')).toHaveCount(countItems(topItems));
+                expect(await readCopyPlaceholders(current), 'What’s New has no copy placeholder left').toEqual([]);
                 await current.getByRole('button', { name: 'Back', exact: true }).click();
                 await expect(current.locator('.sb-dialog__title')).toHaveText('About SillyBunny');
                 await expect(host.getByRole('button', { name: 'What’s New', exact: true })).toBeFocused();
@@ -1952,7 +1987,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 expect(text).toMatch(/Enabled extensions: \d+/);
 
                 await current.getByRole('button', { name: 'Copy', exact: true }).click();
-                await expect.poll(() => copiedText(page, browserName)).toBe(text);
+                await expect.poll(async () => (await copiedText(page, browserName)).replace(/\r\n/g, '\n')).toBe(text);
                 await expect(current.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
                 await expect(current.locator('.sr-only[aria-live="polite"]')).toHaveText('Copied');
                 await expect(current.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
@@ -2258,7 +2293,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/getting-started-window.js*', route => route.abort());
+                const gettingStartedRoute = assetRouteRegex('/scripts/sillybunny-home/getting-started-window.js');
+                await page.route(gettingStartedRoute, route => route.abort());
 
                 await homeTile(page, 'getting-started').click();
 
@@ -2266,7 +2302,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Getting Started window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/getting-started-window.js*');
+                await page.unroute(gettingStartedRoute);
                 const host = await openFromTile(page, 'getting-started');
                 await expect(host).toHaveAccessibleName('Getting Started');
             });
@@ -2446,7 +2482,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/bundled-extras-window.js*', route => route.abort());
+                const extrasRoute = assetRouteRegex('/scripts/sillybunny-home/bundled-extras-window.js');
+                await page.route(extrasRoute, route => route.abort());
 
                 await homeTile(page, 'extras').click();
 
@@ -2454,7 +2491,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Bundled Extras window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/bundled-extras-window.js*');
+                await page.unroute(extrasRoute);
                 await homeTile(page, 'extras').click();
                 await expect(hosts(page)).toHaveAccessibleName('Bundled Extras');
             });
@@ -2496,7 +2533,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const errors = [];
                 page.on('console', message => message.type() === 'error' && errors.push(message.text()));
                 await showToasts(page);
-                await page.route('**/sillybunny-home/assistant-picker.js*', route => route.abort());
+                const pickerRoute = assetRouteRegex('/scripts/sillybunny-home/assistant-picker.js');
+                await page.route(pickerRoute, route => route.abort());
 
                 await chooseAssistant(page).click();
 
@@ -2504,7 +2542,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(0);
                 expect(errors.some(line => line.includes('Could not open the Choose Assistant window'))).toBe(true);
 
-                await page.unroute('**/sillybunny-home/assistant-picker.js*');
+                await page.unroute(pickerRoute);
                 await chooseAssistant(page).click();
                 await expect(hosts(page)).toHaveAccessibleName('Choose Assistant');
             });
@@ -2663,7 +2701,7 @@ test.describe('Intros with a larger type size on a desktop', () => {
 test.describe('About on a 360px phone', () => {
     test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
 
-    test('shows Reisen and Tewi as one banner above the logo, without leaving the sheet', async ({ page }) => {
+    test('shows Reisen as the banner above the logo, without leaving the sheet, where Tewi\'s face has no room above the fade', async ({ page }) => {
         await protectMaintainerServer(page);
         await openQuietChatForSmoke(page, { selectCharacter: false });
         await expectHome(page);
@@ -2671,7 +2709,7 @@ test.describe('About on a 360px phone', () => {
         const host = await openFromMenu(page, 'About SillyBunny');
 
         await expect(host).toHaveAttribute('data-presentation', 'sheet');
-        await expectAboutPair(host);
+        await expectAboutPair(host, { tewi: 'left out' });
     });
 });
 

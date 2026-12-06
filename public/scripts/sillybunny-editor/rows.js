@@ -1,6 +1,7 @@
 /** Shared boxed-list row factories. Labels arrive translated; adopted controls retain their identity. */
 
-import { animateHeightFrom, play, stopMotion, MOTION_SLOW } from '../sillybunny-motion.js';
+import { play, stopMotion, MOTION_FAST, MOTION_SLOW } from '../sillybunny-motion.js';
+import { haptic } from '../sillybunny-haptics.js';
 
 let nextRowId = 0;
 const reservedIds = new Map();
@@ -232,12 +233,18 @@ function checkboxRow(variant, { label, subtitle, field, checked, disabled, onCha
     // A check leads its row and a switch ends it, as libadwaita's check prefix and switch suffix.
     row.append(...(variant === 'ds-row-check' ? [control, text] : [text, control]));
     const notify = () => onChange?.(control.checked);
-    control.addEventListener('change', notify);
+    const handleChange = () => {
+        if (variant === 'ds-row-switch') {
+            haptic('tap');
+        }
+        notify();
+    };
+    control.addEventListener('change', handleChange);
     const controller = rowController(row, control);
     return {
         ...controller,
         destroy() {
-            control.removeEventListener('change', notify);
+            control.removeEventListener('change', handleChange);
             controller.destroy();
         },
         getValue: () => control.checked,
@@ -675,7 +682,7 @@ function floatingEntryRow({ label, subtitle, field, control, suffix, secret, cap
     title.htmlFor = control.id;
     // The key status belongs to the field, before the pencil, where AdwEntryRow keeps its indicator; the buttons after it
     // are separate targets, set apart by the separator the stylesheet draws before them.
-    const keyStatus = secret ? secretStatus(control, secret) : null;
+    const keyStatus = secret && (secret.savedText || secret.missingText) ? secretStatus(control, secret) : null;
     fieldBox.append(title, control, ...(capsLock ? [capsLock] : []), ...(keyStatus ? [keyStatus.status] : []), createEntryEditIcon());
     line.append(fieldBox);
     const trailing = [];
@@ -885,19 +892,28 @@ export function createPropertyRow({ label, value, field, id, selectable = true, 
     };
 }
 
-/** Reveals or hides an expander's content over the shared expander motion; with no motion it switches at once. */
+/** Reveals or hides an expander's content using compositor-only motion; with no motion it switches at once. */
 function revealContent(content, open) {
     stopMotion(content);
     if (open) {
         content.hidden = false;
-        animateHeightFrom(content, 0, { duration: MOTION_SLOW });
+        play(content, [
+            { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+            { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+        ], {
+            duration: MOTION_SLOW,
+            styles: { 'will-change': 'transform, opacity, clip-path' },
+        });
         return;
     }
-    play(content, [{ height: `${content.getBoundingClientRect().height}px` }, { height: '0px' }], {
-        duration: MOTION_SLOW,
+    play(content, [
+        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)' },
+        { opacity: 0, transform: 'translateY(-8px)', clipPath: 'inset(0 0 100% 0)' },
+    ], {
+        duration: MOTION_FAST,
         fill: 'forwards',
         inert: true,
-        styles: { 'box-sizing': 'border-box', overflow: 'hidden' },
+        styles: { 'will-change': 'transform, opacity, clip-path' },
         onFinish: () => { content.hidden = true; },
     });
 }
@@ -928,7 +944,8 @@ function bindExpander({ row, toggle, content, open = false, onToggle }) {
         }
         onToggle?.(expanded);
     }
-    toggle.addEventListener('click', () => {
+    toggle.addEventListener('click', event => {
+        event.stopPropagation();
         if (row.getAttribute('aria-disabled') !== 'true') setOpen(!isOpen());
     });
     return { isOpen, setOpen };

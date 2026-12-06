@@ -7,6 +7,7 @@ import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintai
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { toastWithText } from './helpers/toasts.js';
 
@@ -18,10 +19,10 @@ const READS = new Set([
     '/api/users/me', '/api/extensions/discover', '/api/worldinfo/get', '/api/worldinfo/list', '/api/themes/all',
     '/api/presets/list', '/api/in-chat-agents/groups/list', '/api/chats/search',
 ]);
-// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar.
+// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar. At 390px mobile editors fill the pane without outer gutters.
 const selectionLayout = {
     1440: { titleX: 92, descriptionRight: 1063, truncated: false },
-    390: { titleX: 92, descriptionRight: 314, truncated: true },
+    390: { titleX: 92, descriptionRight: 360, truncated: false },
 };
 
 async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}) {
@@ -40,6 +41,7 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}
             if (!fetched) return;
             const { response, body: data } = fetched;
             const settings = JSON.parse(data.settings);
+            applyWelcomeSettings(settings);
             settings.main_api = 'openai';
             data.settings = JSON.stringify(settings);
             return route.fulfill({ response, json: data });
@@ -579,7 +581,8 @@ for (const width of [1440, 390]) {
         expect(checkMetrics.radius).toBeGreaterThanOrEqual(checkMetrics.width / 2);
         expect(checkMetrics.titleX).toBeGreaterThanOrEqual(selectionLayout[width].titleX - 1);
         expect(checkMetrics.titleX).toBeLessThanOrEqual(selectionLayout[width].titleX + 1);
-        expect(checkMetrics.description.right).toBeCloseTo(selectionLayout[width].descriptionRight, 0);
+        expect(checkMetrics.description.right).toBeGreaterThanOrEqual(selectionLayout[width].descriptionRight - 1);
+        expect(checkMetrics.description.right).toBeLessThanOrEqual(selectionLayout[width].descriptionRight + 1);
         expect(checkMetrics.description.truncated).toBe(selectionLayout[width].truncated);
         const appearance = await selectionCheckAppearance(selectionCheck);
         expect(appearance.content).toBe('""');

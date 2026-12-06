@@ -2,7 +2,8 @@
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
+const openActionMenu = jest.fn();
+jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
 const { unobserveRemovedRows } = await import('../../public/scripts/sillybunny-extension-actions.js');
 
 const flushMicrotasks = async () => {
@@ -26,6 +27,7 @@ afterEach(() => {
     document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-close'));
     document.body.replaceChildren();
     window.matchMedia = originalMatchMedia;
+    openActionMenu.mockClear();
     jest.restoreAllMocks();
 });
 
@@ -105,4 +107,35 @@ test('binds to the container provided in sillybunny:extensions-manager-open deta
     await flushMicrotasks();
 
     expect(afterCloseRow.classList.contains('sb-extension-actions-collapsed')).toBe(false);
+});
+
+test('reads action labels from data-sttt--title and cleans [title] data-i18n fallbacks', () => {
+    document.body.innerHTML = `
+        <div class="extensions_info">
+            <div class="extension_block" id="ext-row-tooltips">
+                <div class="extension_actions">
+                    <button type="button" class="btn_update" data-sttt--title="Update available"><i class="fa-solid fa-download"></i></button>
+                    <button type="button" class="btn_branch" data-i18n="[title]Switch branch" data-sttt--title="Switch branch"><i class="fa-solid fa-code-branch"></i></button>
+                    <button type="button" class="btn_move" data-i18n="[title]Move" data-sttt--title="Move&#10;More detail"><i class="fa-solid fa-folder-tree"></i></button>
+                    <button type="button" class="btn_reinstall" data-i18n="[title]Reinstall"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button type="button" class="btn_delete" data-i18n="[aria-label]Delete;[title]Delete extension"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-open'));
+    document.querySelector('#ext-row-tooltips .sb-extension-actions-menu').click();
+
+    expect(openActionMenu).toHaveBeenCalledTimes(1);
+    const items = openActionMenu.mock.calls[0][0].sections[0].items;
+    expect(items.map(item => item.label)).toEqual([
+        'Update available',
+        'Switch branch',
+        'Move',
+        'Reinstall',
+        'Delete extension',
+    ]);
+    expect(items[2].title).toBe('Move\nMore detail');
+    expect(items[3].title).toBeUndefined();
 });

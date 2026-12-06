@@ -47,6 +47,8 @@ export async function bootPresetLorebookDialogs(page, viewport, { reducedMotion 
         settings.firstRun = false;
         applyWelcomeSettings(settings);
         settings.main_api = 'openai';
+        // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
+        settings.power_user.reduced_motion = false;
         settings.power_user.sb_preset_autosave = false;
         settings.oai_settings.chat_completion_source = 'openai';
         settings.oai_settings.preset_settings_openai = 'Default';

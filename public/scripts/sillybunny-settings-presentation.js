@@ -39,6 +39,7 @@ import { formatSettingsMacroExamples } from './sillybunny-settings-macros.js';
 import { t } from './i18n.js';
 import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
 
 /**
@@ -77,10 +78,10 @@ function createRowSubtitle(row, { placeholder = true } = {}) {
     const subtitle = document.createElement('small');
     subtitle.className = 'ds-row-subtitle';
     // The tooltip extension relocates title attributes before the settings panel opens.
-    const tooltipSelector = ':is([title], [data-sttt--title]):not(input, select, button, a, .menu_button, [data-cc-toggle], [data-cc-toggle] *)';
+    const tooltipSelector = `:is(${TITLE_SELECTOR}):not(input, select, button, a, .menu_button, [data-cc-toggle], [data-cc-toggle] *)`;
     const source = (row.matches(tooltipSelector) ? row : row.querySelector(tooltipSelector))
-        ?? row.querySelector('select[title], select[data-sttt--title], textarea[title], textarea[data-sttt--title]');
-    const sourceText = (source?.getAttribute('title') || source?.getAttribute('data-sttt--title'))?.trim();
+        ?? row.querySelector(`select:is(${TITLE_SELECTOR}), textarea:is(${TITLE_SELECTOR})`);
+    const sourceText = getTitleAttributeText(source);
     if (!sourceText && !placeholder) return null;
     subtitle.textContent = sourceText || SB_PLACEHOLDER_DESCRIPTION;
     if (subtitle.textContent === SB_PLACEHOLDER_DESCRIPTION) {
@@ -519,7 +520,7 @@ function createButtonRow(button) {
     const caption = button.querySelector('span, small') ?? button;
     const title = readRowTitle(caption instanceof HTMLElement ? caption : button);
     if (!title) return null;
-    const tooltip = button.getAttribute('title')?.trim();
+    const tooltip = getTitleAttributeText(button);
     const { row } = createRow({ label: title, subtitle: tooltip || undefined, field: button.id || 'button', suffix: button });
     row.classList.add('ds-row-actions');
     const key = readLabelI18nKey(caption instanceof HTMLElement ? caption : button);
@@ -1370,7 +1371,7 @@ function boxCardBody(body) {
             current = [];
             continue;
         }
-        if (child.getBoundingClientRect().height === 0) {
+        if (child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0) {
             // A hidden branch beside a shown one is usually the rest of a tab set: Extensions and the
             // OpenAI presets both draw their panels as siblings and reveal one at a time. Skipping
             // those would leave the panel a user switches to outside the pill that holds the one they
@@ -1460,7 +1461,7 @@ function readDrawerTitle(drawer) {
 function boxDetailRows(scope) {
     let container = scope;
     for (let depth = 0; depth < 8; depth++) {
-        const visible = [...container.children].filter(child => child.getBoundingClientRect().height > 0);
+        const visible = [...container.children].filter(child => !child.hidden && child.style?.display !== 'none' && child.getBoundingClientRect().height > 0);
         if (visible.length !== 1 || visible[0].matches('script, style, hr')) {
             break;
         }
@@ -1482,7 +1483,7 @@ function boxDetailRows(scope) {
  */
 function hasVisibleRow(container) {
     for (const child of container.children) {
-        if (child.getBoundingClientRect().height > 0) {
+        if (!child.hidden && child.style?.display !== 'none' && child.getBoundingClientRect().height > 0) {
             return true;
         }
     }
@@ -1963,7 +1964,7 @@ export function normalizeExtensionSettings(scope) {
             leave('beside other controls');
             continue;
         }
-        const tooltip = SB_EXT_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(control.title) : '';
+        const tooltip = SB_EXT_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(getTitleAttributeText(control)) : '';
         const found = resolveFieldLabel(control) ?? (tooltip ? { title: tooltip, nodes: [], source: 'aria-label' } : null);
         if (!found) {
             leave('no label or placeholder');

@@ -12,10 +12,10 @@ import { TOAST_CONTAINERS } from './helpers/toasts.js';
 const list = page => page.locator('.sb-character-list[data-mounted="true"]');
 const listRows = (page, view) => list(page).locator(view === 'groups' ? '.group_select' : '.character_select');
 const showMore = page => list(page).locator('.sb-list-show-more__button');
-// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar.
+// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar. At 390px mobile editors fill the pane without outer gutters.
 const selectionLayout = {
     1440: { titleX: 100, descriptionRight: 1073, truncated: false },
-    390: { titleX: 100, descriptionRight: 304, truncated: false },
+    390: { titleX: 100, descriptionRight: 360, truncated: false },
 };
 
 test.beforeEach(async ({ page }) => {
@@ -133,7 +133,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         const filterRow = page.locator('.sb-character-list__filters');
         await expect(filterRow).toBeVisible();
         const height = await filterRow.evaluate(node => node.getBoundingClientRect().height);
-        const stylesheetLinks = await page.evaluate(() => [...document.querySelectorAll('link[href*="sillybunny-character-list.css"]')].map(link => link.href));
+        const stylesheetLinks = await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
+            .map(link => link.href)
+            .filter(href => /\/(?:frontend-assets\/)?css\/sillybunny-character-list(?:-[0-9a-f]{12})?\.css(?:\?|$)/.test(href)));
 
         expect(height).toBeLessThanOrEqual(viewport.width <= 768 ? 45 : 41);
         expect(stylesheetLinks).toHaveLength(1);

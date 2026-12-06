@@ -703,7 +703,7 @@ async function bootRealScriptAndPowerUser({
         },
         'scripts/sillybunny-editor/status-page.js': { setIconBusy: jest.fn() },
         'scripts/sillybunny-editor/banner.js': { createBanner: jest.fn(() => ({ element: document.createElement('div') })) },
-        'scripts/sillybunny-custom-css-ai.js': { generateCustomCssWithAI: jest.fn(), resolveCustomCssAIProfile: jest.fn() },
+        'scripts/sillybunny-custom-css-ai.js': { generateCustomCssWithAI: jest.fn(), resolveCustomCssAIRequestProfile: jest.fn() },
         'scripts/sillybunny-fonts.js': { applyGoogleFont: jest.fn(), populateFontSelect: jest.fn(), initFonts: jest.fn() },
         'scripts/scrapers.js': { initScrapers: jest.fn() },
         'scripts/samplerSelect.js': { initCustomSelectedSamplers: jest.fn(), validateDisabledSamplers: jest.fn() },
@@ -818,7 +818,7 @@ async function bootRealScriptAndPowerUser({
         'scripts/macros/engine/MacroDiagnostics.js': { onboardingExperimentalMacroEngine: jest.fn() },
         'scripts/request-compression.js': { compressRequest: jest.fn(async req => req), setRequestCompressionConfig: jest.fn() },
         'scripts/swipe-picker.js': { canJumpToSwipeForMessage: jest.fn(() => false), canOpenSwipePickerForMessage: jest.fn(() => false), initSwipePicker: jest.fn() },
-        'scripts/mobile-send-button.js': { bindIOSFastTapSendButton: jest.fn(), isIOSWebKitPlatform: jest.fn(() => false), isLegacyIOSWebKitPlatform: jest.fn(() => false) },
+        'scripts/mobile-send-button.js': { bindIOSFastTapSendButton: jest.fn(), isIOSWebKitPlatform: jest.fn(() => false), isLegacyIOSWebKitPlatform: jest.fn(() => false), keepTextareaFocusOnPress: jest.fn(() => false) },
         'scripts/sillybunny-delete-confirm.js': { DELETE_CHOICE: { CANCEL: 0, CONFIRM: 1 }, confirmMessageDeletion: jest.fn(async () => 1), confirmVerb: jest.fn(async () => true) },
         'scripts/sillybunny-temporary-chat.js': {
             beginTemporaryChat: jest.fn(async () => {}), endTemporaryChat: jest.fn(async () => {}),

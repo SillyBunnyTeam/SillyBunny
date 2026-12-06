@@ -132,6 +132,16 @@ describe('PR 7 CSS diet regressions', () => {
         }
         expect(offenders).toEqual([]);
     });
+
+    test('ChatCompletionTabs avoids body:has() and native select mirrors skip descendant style work', () => {
+        const cctCss = readPublic('scripts', 'extensions', 'third-party', 'ChatCompletionTabs', 'style.css');
+        expect(stripComments(cctCss)).not.toMatch(/body:has\(/);
+
+        const nativeSelectRule = extractRuleBlock(tabsCss, '\\.ds-select-row\\s+\\.ds-select-row__native');
+        expect(nativeSelectRule).not.toBeNull();
+        expect(nativeSelectRule).toContain('contain: strict');
+        expect(nativeSelectRule).toContain('content-visibility: hidden');
+    });
 });
 
 describe('dynamic-styles.js deferral, batching, and hover-free skipping', () => {

@@ -8,15 +8,15 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #top-settings-holder #r
     right: 8px !important;
     width: calc(100vw - 16px) !important;
     max-width: calc(100vw - 16px) !important;
-    top: calc(var(--sb-shell-measured-top-offset, var(--sb-topbar-layout-offset)) + var(--sb-mobile-shell-gap)) !important;
+    top: calc(var(--sb-shell-measured-top-offset, var(--sb-topbar-layout-offset)) + var(--sb-mobile-shell-gap) + var(--sb-shell-viewport-top, 0px)) !important;
     height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-shell-measured-top-offset, var(--sb-topbar-layout-offset)) - var(--sb-mobile-shell-gap) - env(safe-area-inset-bottom, 0px)) !important;
     max-height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-shell-measured-top-offset, var(--sb-topbar-layout-offset)) - var(--sb-mobile-shell-gap) - env(safe-area-inset-bottom, 0px)) !important;
     margin: 0 !important;
     border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
 }
 
-/* List views: one even 12px gutter instead of the asymmetric 20px/8px scroller padding. */
-html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #right-nav-panel.openDrawer:is([data-menu-type='characters'], [data-menu-type='groups']) > .scrollableInner:not(#sb-specificity) {
+/* List views: one even 12px gutter instead of the asymmetric 20px/8px scroller padding. Wide settings pages sit edge to edge. */
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #right-nav-panel.openDrawer:not([data-sb-page-width='wide']):is([data-menu-type='characters'], [data-menu-type='groups']) > .scrollableInner:not(#sb-specificity) {
     padding-inline: 12px !important;
 }
 
@@ -203,6 +203,22 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld :is(#option
 /* Same card-radius entry as the desktop and Conversation composers. */
 html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld #send_textarea:not(#sb-specificity) {
     border-radius: var(--sb-radius-card) !important;
+    overscroll-behavior: contain;
+}
+
+/* Keep landscape phones anchored to the visual viewport when the keyboard opens or text selection pans it. */
+@media (pointer: coarse) and (max-height: 450px) {
+    #top-bar {
+        --sb-topbar-viewport-top: var(--sb-shell-viewport-top, 0px);
+    }
+
+    body:not(.movingUI) #sheld {
+        top: calc(var(--sb-topbar-layout-offset, var(--topBarBlockSize)) + var(--sb-shell-viewport-top, 0px));
+        height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)) - 1px);
+        max-height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)) - 1px);
+        overflow: hidden;
+        overflow: clip;
+    }
 }
 
 /* Extension tray: hidden until the toggle opens it; shown as before when the bar itself is hidden. */
@@ -321,4 +337,24 @@ html[data-sb-mobile-ui] .sb-dialog.sb-bottom-chat-sheet .sb-bottom-chat-sheet-ac
     grid-column: 1 / -1;
     color: var(--sb-color-danger);
     border-color: color-mix(in srgb, var(--sb-color-danger) 32%, transparent);
+}
+
+/* Mobile inline message edit: reclaim composer height above the keyboard and keep header actions + textarea visible together. */
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'] > #form_sheld {
+    display: none;
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'] #chat :is(.edit_textarea, .reasoning_edit_textarea) {
+    max-height: clamp(88px, calc(var(--sb-shell-available-height, 100dvh) - 104px), 75dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    resize: none;
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'][data-sb-message-editing-dual='true'] #chat .reasoning_edit_textarea {
+    max-height: clamp(72px, calc(var(--sb-shell-available-height, 100dvh) * 0.28), 35dvh);
+}
+
+html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-message-editing='true'][data-sb-message-editing-dual='true'] #chat .edit_textarea {
+    max-height: clamp(88px, calc(var(--sb-shell-available-height, 100dvh) - 180px), 55dvh);
 }

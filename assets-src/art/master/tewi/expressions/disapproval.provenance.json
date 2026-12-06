@@ -1,0 +1,62 @@
+{
+    "format": 1,
+    "file": "disapproval.png",
+    "sha256": "869bbaf67f01c5bd01cb2c8309196f2e96ac9f1002119e4f8dc0458c06a0abfa",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "import",
+        "compose-expression",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:e48eb32fc65f7be2ec3e3049bef1a5583e43d204c906b9fa42d35f87e3e4d07b",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

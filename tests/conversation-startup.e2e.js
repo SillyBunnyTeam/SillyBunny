@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
+import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120000 });
@@ -17,7 +18,10 @@ async function keepEveryFetch(page) {
 
 async function fetchedModules(page) {
     const paths = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname));
-    return paths.filter(path => path.startsWith(MODULES)).map(path => path.slice(MODULES.length));
+    return paths
+        .map(normalizeAssetPathname)
+        .filter(path => path.startsWith(MODULES))
+        .map(path => path.slice(MODULES.length));
 }
 
 /** Waits for the start to settle: the data module has the list of the persona, and the page asks for nothing more. */

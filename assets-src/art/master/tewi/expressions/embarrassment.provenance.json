@@ -1,0 +1,65 @@
+{
+    "format": 1,
+    "file": "embarrassment.png",
+    "sha256": "f424e00738b13cce06e931910929f4ff8e5d51b9c7ed29552c6735ebab02014a",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "pose-room",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:2ce622260c9ef19199f701dc78eeaed71e9f5cd257a0d6f2d6775a96f8ab010d",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

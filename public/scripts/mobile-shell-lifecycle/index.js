@@ -2,6 +2,7 @@ import { getViewportSnapshot, subscribeViewport } from '../viewport-coordinator.
 
 export const MOBILE_SHELL_LIFECYCLE_NAV_DRAG_THRESHOLD_PX = 6;
 export const MOBILE_SHELL_LIFECYCLE_NAV_CLICK_SUPPRESSION_MS = 350;
+export const MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS = 120;
 
 export const MOBILE_SHELL_NAV_SCROLL_BEHAVIOR = Object.freeze({
     AUTO: 'auto',
@@ -801,6 +802,98 @@ export function resolveMobileViewportSyncPlan() {
 }
 
 /**
+ * Resolves the viewport sync work that a keyboard animation frame needs. Everything else in the full plan
+ * reads or writes state that the keyboard height does not change, so it waits for `createViewportSettleTimer`.
+ * @returns {{steps: string[]}}
+ */
+export function resolveMobileViewportKeyboardSyncPlan() {
+    return {
+        steps: [MOBILE_SHELL_VIEWPORT_SYNC_STEP.SYNC_SHELL_VIEWPORT_BOUNDS],
+    };
+}
+
+/**
+ * Whether a coordinator frame came only from the visual viewport (the keyboard rising or falling, a pan, a pinch,
+ * a host IME inset) while the layout viewport kept its size. A window resize or a rotation takes the full plan.
+ * @param {object} [meta] Coordinator frame metadata.
+ * @returns {boolean}
+ */
+export function isKeyboardOnlyViewportChange(meta) {
+    const sources = meta?.sources;
+    const deltas = meta?.deltas;
+    if (!(sources instanceof Set) || sources.size === 0 || !deltas) {
+        return false;
+    }
+
+    if (deltas.layoutWidthChanged || deltas.layoutHeightChanged) {
+        return false;
+    }
+
+    return Array.from(sources).every(source => source === 'visualViewport');
+}
+
+/**
+ * Runs `run` once, `delayMs` after the last `schedule` call. Timers resolve at call time so a test can replace them.
+ * @param {(...args: any[]) => void} run
+ * @param {number} [delayMs=MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS]
+ * @returns {{schedule: (...args: any[]) => void, cancel: () => void}}
+ */
+export function createViewportSettleTimer(run, delayMs = MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS) {
+    let handle = null;
+
+    const cancel = () => {
+        if (handle === null) {
+            return;
+        }
+
+        globalThis.clearTimeout(handle);
+        handle = null;
+    };
+
+    return {
+        schedule(...args) {
+            cancel();
+            handle = globalThis.setTimeout(() => {
+                handle = null;
+                run(...args);
+            }, delayMs);
+        },
+        cancel,
+    };
+}
+
+/**
+ * Subscribes the mobile shell to the coordinator with a cheap path for keyboard frames. A frame that carries only
+ * keyboard movement runs `syncKeyboard`; any other frame runs `syncFull` at once. After the last keyboard frame,
+ * `syncFull` runs once with that frame's snapshot, so nothing the full plan does is lost.
+ * @param {object} handlers Handlers.
+ * @param {(snapshot: object) => void} handlers.syncFull Runs the whole plan.
+ * @param {(snapshot: object) => void} handlers.syncKeyboard Runs the keyboard plan.
+ * @param {(snapshot: object, meta: object) => void} [handlers.onFrame] Runs after every frame.
+ * @param {object} [options] Options for `subscribeMobileViewportSync`; `settleMs` sets the settle delay.
+ * @returns {() => void} Teardown that unsubscribes and cancels a pending settle sync.
+ */
+export function subscribeMobileViewportSyncWithKeyboardPath({ syncFull, syncKeyboard, onFrame = null }, { settleMs = MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS, ...options } = {}) {
+    const settle = createViewportSettleTimer(syncFull, settleMs);
+    const unsubscribe = subscribeMobileViewportSync((snapshot, meta) => {
+        if (isKeyboardOnlyViewportChange(meta)) {
+            syncKeyboard(snapshot);
+            settle.schedule(snapshot);
+        } else {
+            settle.cancel();
+            syncFull(snapshot);
+        }
+
+        onFrame?.(snapshot, meta);
+    }, options);
+
+    return () => {
+        unsubscribe();
+        settle.cancel();
+    };
+}
+
+/**
  * Subscribes a mobile shell viewport sync callback through the unified ViewportCoordinator.
  * @param {(snapshot: object, meta: object) => void} listener Frame-coalesced viewport callback.
  * @param {object} [options] Options.
@@ -848,7 +941,9 @@ export function createMobileShellLifecycle() {
         viewportSync: {
             step: MOBILE_SHELL_VIEWPORT_SYNC_STEP,
             resolveSyncPlan: resolveMobileViewportSyncPlan,
+            resolveKeyboardSyncPlan: resolveMobileViewportKeyboardSyncPlan,
             subscribe: subscribeMobileViewportSync,
+            subscribeWithKeyboardPath: subscribeMobileViewportSyncWithKeyboardPath,
             getSnapshot: getViewportSnapshot,
         },
         timings: {

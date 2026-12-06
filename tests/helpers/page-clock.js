@@ -10,7 +10,7 @@ export async function pauseClockSoon(page) {
             await page.clock.pauseAt(await page.evaluate(ms => Date.now() + ms, lead));
             return;
         } catch (error) {
-            if (lead >= 5120 || !/Cannot fast-forward to the past/.test(String(error))) throw error;
+            if (lead >= 81920 || !/Cannot fast-forward to the past/.test(String(error))) throw error;
         }
     }
 }

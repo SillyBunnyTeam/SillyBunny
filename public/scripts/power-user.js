@@ -1,4 +1,6 @@
 import { Fuse, Handlebars } from '../lib.js';
+// SillyBunny: avoid auto-focusing text fields in popups on touch devices.
+import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
 
 import {
     saveSettingsDebounced,
@@ -84,7 +86,7 @@ import { t } from './i18n.js';
 import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
-import { generateCustomCssWithAI, resolveCustomCssAIProfile } from './sillybunny-custom-css-ai.js';
+import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
 import { THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, getGeneratedCustomCss, getRenamedBundledThemeName, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
 // SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
@@ -1777,10 +1779,9 @@ function buildCustomCssAiPopup(currentCss) {
         </div>
     `);
 
-    const activeProfileId = resolveCustomCssAIProfile('');
     populateConnectionProfileSelect(content.find('#custom_css_ai_profile').get(0), {
         emptyLabel: 'Use active connection profile',
-        selectedValue: activeProfileId,
+        selectedValue: '', // SillyBunny: the empty option stands for the active profile, which gives way to the live connection while it has unsaved changes. A profile picked here is explicit.
     });
 
     return content;
@@ -1844,7 +1845,10 @@ async function handleCustomCssAiWandClick() {
         wide: true,
         leftAlign: true,
         allowVerticalScrolling: true,
-        onOpen: () => content.find('#custom_css_ai_instruction').trigger('focus'),
+        // SillyBunny: keep the custom CSS prompt field unfocused on touch devices until tapped.
+        onOpen: () => {
+            if (!avoidsAutoTextFocus()) content.find('#custom_css_ai_instruction').trigger('focus');
+        },
         onClosing: popup => {
             if (popup.result !== POPUP_RESULT.AFFIRMATIVE) {
                 return true;
@@ -1865,25 +1869,30 @@ async function handleCustomCssAiWandClick() {
 
     const instruction = String(content.find('#custom_css_ai_instruction').val() ?? '').trim();
     const selectedProfileId = String(content.find('#custom_css_ai_profile').val() ?? '').trim();
-    const effectiveProfileId = resolveCustomCssAIProfile(selectedProfileId);
     const applyMode = String(content.find('input[name="custom_css_ai_apply_mode"]:checked').val() ?? 'replace');
 
-    if (!effectiveProfileId && online_status === 'no_connection') {
-        globalThis.toastr?.warning?.('Connect to an API or select a usable connection profile first'); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
-
-    // SillyBunny: Custom CSS stays editable during generation, so the result is checked against the CSS the AI saw.
-    const startCss = String(power_user.custom_css ?? '');
+    // SillyBunny: mark busy before awaiting profile resolution so repeated clicks cannot re-enter.
     setCustomCssAiWandBusy(true);
-    globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0 });
-    deactivateSendButtons({ markBodyGenerating: false });
+    let sendDeactivated = false;
 
     try {
+        const requestProfileId = await resolveCustomCssAIRequestProfile(selectedProfileId); // SillyBunny: read once, for the guard below and for the request
+
+        if (!requestProfileId && online_status === 'no_connection') {
+            globalThis.toastr?.warning?.('Connect to an API or select a usable connection profile first'); // SillyBunny: no trailing period, by DESIGN.md
+            return;
+        }
+
+        // SillyBunny: Custom CSS stays editable during generation, so the result is checked against the CSS the AI saw.
+        const startCss = String(power_user.custom_css ?? '');
+        globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0 });
+        deactivateSendButtons({ markBodyGenerating: false });
+        sendDeactivated = true;
+
         const generatedCss = await generateCustomCssWithAI({
             instruction,
             currentCss: startCss,
-            profileId: effectiveProfileId,
+            requestProfileId, // SillyBunny: the profile resolved above, so the request does not read again
         });
         globalThis.toastr?.clear?.();
 
@@ -1909,7 +1918,9 @@ async function handleCustomCssAiWandClick() {
             globalThis.toastr?.error?.(`Custom CSS generation failed: ${error?.message ?? error}`);
         }
     } finally {
-        activateSendButtons();
+        if (sendDeactivated) {
+            activateSendButtons();
+        }
         setCustomCssAiWandBusy(false);
     }
 }

@@ -10,8 +10,7 @@ const buttonSelectors = [
     '.drawer-icon',
     // SillyBunny: a chevron inside its drawer header is decoration of the header, so the header takes the button role instead.
     // SillyBunny: the legacy Prompt Manager's drawer header sits in a group the prompt editor replaces and hides, so it takes no role and no Tab stop.
-    // SillyBunny: a header marked `sb-drawer-child-toggle` holds its own toggle button beside other buttons, so it takes no role: a button inside a button is nested-interactive.
-    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], .sb-drawer-child-toggle, #sb-openai-prompt-manager .inline-drawer-toggle)',
+    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)',
     '.inline-drawer-icon:not(:is(.inline-drawer-toggle, .inline-drawer-header) *)',
     '.swipe_left',
     '.swipe_right',

@@ -32,7 +32,7 @@ new base here. When a new ST release is tagged, sync to that tag in a separate
 `sync:` PR and update `ST_TAG` below.
 
 Each tagged SillyBunny release records the ST release it is based on in
-`changelog.md`, and `public/scripts/sillybunny-version-map.js` maps the SB
+`docs/CHANGELOG.md`, and `public/scripts/sillybunny-version-map.js` maps the SB
 version to that ST minor.
 
 Upstream ST tags must never reach `origin`:

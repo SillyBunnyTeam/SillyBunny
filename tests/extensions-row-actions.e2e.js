@@ -109,3 +109,27 @@ for (const viewport of [
         }
     });
 }
+
+test('extension row actions keep clean labels when tooltips relocate title to data-sttt--title', async ({ page }) => {
+    const { popup, fullRow, singleRow } = await openExtensionsManager(page, { name: 'mobile', width: 390, height: 844 });
+    // Mirror SillyTavern-Tooltips: move every `title` attribute into `data-sttt--title`.
+    await popup.evaluate(dialog => {
+        for (const element of dialog.querySelectorAll('[title]')) {
+            element.classList.add('sttt--enabled');
+            element.setAttribute('data-sttt--title', element.getAttribute('title'));
+            element.removeAttribute('title');
+        }
+    });
+
+    await fullRow.locator('.sb-extension-actions-menu').click();
+    const menu = page.getByRole('menu', { name: 'Extension Actions' });
+    await expect(menu).toBeVisible();
+    const labels = (await menu.getByRole('menuitem').allTextContents()).map(label => label.trim());
+    expect(labels).toEqual(['Update available', 'Switch branch', 'Move', 'Clean extension data', 'Reinstall', 'Delete']);
+
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+
+    await singleRow.locator('.sb-extension-actions-menu').click();
+    await expect(page.getByRole('menu', { name: 'Extension Actions' }).getByRole('menuitem', { name: 'Sync From Upstream' })).toBeVisible();
+});

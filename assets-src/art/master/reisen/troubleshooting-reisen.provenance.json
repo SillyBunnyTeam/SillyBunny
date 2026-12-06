@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "troubleshooting-reisen.png",
-    "sha256": "108fb100b365354ebfb2b4aa57e4ba5c1996988d71c440d03f78ba1faf5bc61f",
+    "sha256": "5c41ce6e72f968c3cecf86d1c50c310497c2246c3b7db6edd8fff7a029b23497",
     "characters": [
         "reisen"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-01",
+    "made": "2026-11-22",
     "models": [
         {
             "provider": "openai",
@@ -17,14 +17,39 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-01"
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-22"
         }
     ],
     "references": "own-art",
     "steps": [
         "rim-recolour",
-        "pixel-snap"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite"
     ],
     "handEdits": false,
-    "record": "sha256:79e1bcfadbfd6d289345c16c1ee843c3726b45535dc46c82e2bf0c08cce60335"
+    "record": "sha256:21ccd9bb06d0dae966815a818c7f4dc8caae11802af2d3cd70612019517aeeee",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

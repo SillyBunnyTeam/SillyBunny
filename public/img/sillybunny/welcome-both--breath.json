@@ -2,8 +2,8 @@
     "scene": "welcome-both",
     "grid": {
         "cell": 2.7675675675675677,
-        "width": 312,
-        "height": 365
+        "width": 296,
+        "height": 381
     },
     "rhythm": {
         "cycleSeconds": 3.5,
@@ -18,11 +18,11 @@
         {
             "id": "reisen",
             "z": 1,
-            "left": 2,
+            "left": 136,
             "top": 2,
-            "width": 221,
-            "height": 361,
-            "waist": 198,
+            "width": 158,
+            "height": 377,
+            "waist": 207,
             "images": {
                 "c": {
                     "base": "welcome-both--reisen--breath-c@native.webp",
@@ -39,11 +39,11 @@
         {
             "id": "tewi",
             "z": 2,
-            "left": 166,
-            "top": 63,
-            "width": 144,
-            "height": 300,
-            "waist": 164,
+            "left": 2,
+            "top": 83,
+            "width": 135,
+            "height": 288,
+            "waist": 158,
             "images": {
                 "c": {
                     "base": "welcome-both--tewi--breath-c@native.webp",

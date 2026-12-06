@@ -3,6 +3,7 @@ import { extractProfileResponseText } from '../extensions/in-chat-agents/llm-uti
 import { onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit } from '../resumable-generation.js';
 import { isAbortLikeError } from '../util/abort-error.js';
 import { extractProviderMessage } from '../sillybunny-provider-message.js';
+import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from '../sillybunny-mobile-message-edit.js';
 import {
     CONVERSATION_ERROR_DETAIL_MAX_LENGTH,
     SAFE_TOAST_OPTIONS,
@@ -292,6 +293,8 @@ export async function editConversationMessage(messageId) {
     messageElement.querySelector('.sb-conversation-message-actions')?.classList.remove('open');
     messageElement.querySelector('.sb-conversation-mobile-menu-trigger')?.setAttribute('aria-expanded', 'false');
 
+    let editSession = null;
+
     const closeEditor = () => {
         if (textElement.isConnected) {
             textElement.replaceWith(originalTextElement);
@@ -302,6 +305,9 @@ export async function editConversationMessage(messageId) {
         if (activeConversationEditor?.messageElement === messageElement) {
             activeConversationEditor = null;
         }
+        editSession?.dispose();
+        editSession = null;
+        endInlineMessageEdit('conversation');
     };
 
     // Switching editors drops whatever is in the textarea, so confirm first when it differs
@@ -343,6 +349,18 @@ export async function editConversationMessage(messageId) {
     };
 
     textarea.focus({ preventScroll: true });
+    if (shouldFrameInlineMessageEditor()) {
+        textarea.setSelectionRange?.(textarea.value.length, textarea.value.length);
+    }
+    editSession = beginInlineMessageEdit({
+        mode: 'conversation',
+        scroller: /** @type {HTMLElement|null} */ (messageElement.closest?.('.sb-conversation-timeline') ?? null),
+        messageElement,
+        headerElement: buttonContainer,
+        textarea,
+        controlsPosition: 'below',
+        onDismiss: () => requestClose(),
+    });
 }
 
 export function applyScheduleUpdateCommand(avatar, rawArgs, { personaId = getConversationPersonaId() } = {}) {

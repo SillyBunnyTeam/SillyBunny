@@ -22,6 +22,8 @@ import {
     resolvePromptManagerRenderState,
     resolvePromptManagerScrollRestore,
 } from './prompt-manager-lifecycle/index.js';
+// SillyBunny: avoid auto-focusing prompt textareas on touch devices when opening the editor pane.
+import { shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 function debouncePromise(func, delay) {
     let timeoutId;
@@ -2804,7 +2806,8 @@ class PromptManager {
                 : document.getElementById(this.configuration.prefix + 'prompt_manager_popup_' + area + '_close_button')
                     || document.getElementById(this.configuration.prefix + 'prompt_manager_popup_close_button');
 
-            if (focusTarget instanceof HTMLElement) {
+            // SillyBunny: do not auto-focus the prompt textarea on touch devices.
+            if (focusTarget instanceof HTMLElement && !shouldSkipAutoFocus(focusTarget)) {
                 focusTarget.focus({ preventScroll: true });
 
                 if (focusTarget instanceof HTMLTextAreaElement) {

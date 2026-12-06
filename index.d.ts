@@ -19,6 +19,7 @@ export interface ServerStartedEvent {
  */
 export interface ServerEventMap {
     [EVENT_NAMES.SERVER_STARTED]: [ServerStartedEvent];
+    [EVENT_NAMES.MEMORY_TRIM]: [];
 }
 
 declare global {

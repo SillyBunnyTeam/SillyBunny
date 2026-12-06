@@ -310,6 +310,8 @@
     --sb-shadow-toast:
         0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent),
         0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent);
+    /* The scrim keeps libadwaita's neutral shade ink in every theme. Themes set their shadow colour as a text glow,
+       often in their accent colour, so a scrim mixed from it tints the page instead of dimming it. */
     --sb-dialog-backdrop-alpha: 0.5;
     --sb-dialog-backdrop: rgba(0, 0, 6, var(--sb-dialog-backdrop-alpha));
     --sb-ambient-a: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
@@ -506,7 +508,6 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
         --sb-layer-popover: rgb(from var(--sb-layer-popover-source) r g b / 1);
         --sb-layer-dialog: rgb(from var(--sb-layer-dialog-source) r g b / 1);
         --sb-layer-toast: rgb(from var(--sb-layer-toast-source) r g b / 1);
-        --sb-dialog-backdrop: rgb(from var(--SmartThemeShadowColor) r g b / var(--sb-dialog-backdrop-alpha));
         /* libadwaita's card shadow takes fixed strengths, whatever the alpha of the theme's shadow colour. */
         --sb-shadow-card:
             0 0 0 1px rgb(from var(--SmartThemeShadowColor) r g b / 3%),
@@ -1233,8 +1234,8 @@ input[type="checkbox"].sb-switch.checkbox_disabled {
 
 .floating_prompt_radio_group label > span,
 .floating_prompt_radio_group label > small,
-.checkbox_label small,
-.checkbox_label span {
+.checkbox_label small:where(:not(.ds-row-subtitle)),
+.checkbox_label span:where(:not(.ds-row-subtitle)) {
     line-height: var(--sb-line-body);
     min-width: 0;
     white-space: normal;
@@ -4881,6 +4882,11 @@ body.reduced-motion *::after {
     animation: sb-menu-enter var(--sb-duration-fast) var(--sb-ease-out-cubic);
 }
 
+#options[data-sb-menu-sheet],
+#extensionsMenu[data-sb-menu-sheet] {
+    animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     #options,
     #extensionsMenu {
@@ -4901,7 +4907,7 @@ body.reduced-motion #extensionsMenu {
 @media screen and (max-width: 768px), screen and (max-height: 360px) {
     :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] {
         position: fixed !important;
-        inset: auto 0 0 0 !important;
+        inset: auto 0 var(--sb-keyboard-inset, 0px) 0 !important;
         margin: 0 !important;
         transform: none !important;
         border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
@@ -4910,7 +4916,7 @@ body.reduced-motion #extensionsMenu {
         box-sizing: border-box;
         inline-size: auto;
         max-inline-size: none;
-        max-block-size: min(80dvh, 40rem);
+        max-block-size: min(80dvh, calc(100dvh - var(--sb-keyboard-inset, 0px) - 24px), 40rem);
         padding: 6px 6px calc(12px + env(safe-area-inset-bottom, 0px));
         overflow-y: auto;
         /* The handle's cover strip reaches past the handle on both sides and the sheet must not scroll sideways to it. */
@@ -5303,13 +5309,14 @@ dialog.popup.sb-dialog--window:has(.sb-creator-notes-fullscreen) .sb-creator-not
     overflow-wrap: anywhere;
 }
 
-dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) :is(.popup-input, .popup-inputs) {
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) > .popup-body > :is(.popup-input, .popup-inputs) {
     flex: 0 0 auto;
     width: auto;
     margin: 0 16px 16px;
 }
 
-dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls {
+dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls,
+dialog.popup.sb-dialog > .sb-dialog__header > .sb-dialog__header-end > .popup-controls {
     display: contents;
 }
 
@@ -5322,8 +5329,18 @@ dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls > .sb-dialog__bott
     inset: auto 0 0;
 }
 
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-start {
+    grid-column: 1;
+    grid-row: 1;
+}
+
 dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__titles {
     grid-column: 2;
+    grid-row: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end {
+    grid-column: 3;
     grid-row: 1;
 }
 
@@ -5346,30 +5363,46 @@ dialog.popup.sb-dialog .sb-dialog__header .popup-button-ok {
     justify-self: end;
 }
 
-dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+/* Match openDialog's close button whether Close or Back sits directly in the header or inside a header slot. */
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
     position: static;
     display: grid;
     place-items: center;
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
     box-sizing: border-box;
     width: 40px;
     min-width: 40px;
+    max-width: none;
+    inline-size: 40px;
+    min-inline-size: 40px;
+    max-inline-size: none;
     height: 40px;
     min-height: 40px;
+    max-height: none;
+    block-size: 40px;
+    min-block-size: 40px;
+    max-block-size: none;
     margin: 0;
     padding: 0;
     border-radius: var(--sb-radius-pill);
-    font-size: calc(var(--mainFontSize) * 1.1);
+    font-size: var(--mainFontSize);
     opacity: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
 }
 
 /* Header end slots keep custom actions before Close, regardless of insertion order. */
 dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end > :is(.popup-button-close, .sb-dialog__close) {
     order: 999;
-    position: static;
     flex: 0 0 auto;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header :is(.popup-button-close, .sb-dialog__close):not([disabled]):active {
+    transform: none;
 }
 
 dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close.sb-dialog__back {
@@ -5892,18 +5925,6 @@ dialog.popup.sb-dialog.sb-icon-picker {
     display: none !important;
 }
 
-/* The height of a dialog decides where its art stands on the device pixel grid, and the art is only even at the heights
-   its rows gave it (44px minimum, 52px with a subtitle, 16px inset, 12px gap). */
-.sb-dialog:has(.sbArtFigure) {
-    --sb-density-row-min-height: max(var(--sb-density-floor), calc(44px - 4px * var(--sb-density-t)));
-    --sb-density-row-padding-inline: 16px;
-    --sb-density-row-gap: 12px;
-}
-
-.sb-dialog:has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
-    min-height: calc(var(--sb-density-row-min-height) + 8px);
-}
-
 /* Adopted rows retain caller selectors, and the generic checkbox-label rules (control height, 8px gap on touch) match at the
    same specificity as `.ds-row`, so the row's own tokens are set again here. */
 .sb-dialog .ds-row.checkbox_label {
@@ -5940,6 +5961,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     font-family: var(--mainFontFamily);
     overflow: hidden;
+    contain: style;
 }
 
 .sb-dialog-host::backdrop {
@@ -5954,6 +5976,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     position: absolute;
     inset: 0;
     background: var(--sb-dialog-backdrop);
+    contain: strict;
 }
 
 .sb-dialog {
@@ -5972,6 +5995,8 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     overflow: hidden;
     isolation: isolate;
+    /* Keep style containment only: `contain: layout` would trap fixed-position toasts inside dialog.popup.sb-dialog. */
+    contain: style;
 }
 
 .sb-dialog * {
@@ -6410,7 +6435,7 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
 .sb-dialog__message {
     margin: 0;
     font-size: var(--sb-type-body);
-    line-height: var(--sb-line-body, 1.55);
+    line-height: var(--sb-line-body, 1.4);
 }
 
 .sb-dialog__extra {
@@ -6542,11 +6567,16 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
     }
 
     .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close),
-    dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+    dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+    dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
         width: 44px;
         min-width: 44px;
+        inline-size: 44px;
+        min-inline-size: 44px;
         height: 44px;
         min-height: 44px;
+        block-size: 44px;
+        min-block-size: 44px;
     }
 }
 
@@ -7571,6 +7601,39 @@ body.reduced-motion .toast {
     .tooltip.bs-tooltip-auto[data-popper-placement^="right"] .arrow::before {
         border-right-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
     }
+}
+
+/* SillyTavern-Tooltips subtracts the dialog's rect offset assuming backdrop-filter makes dialog.popup
+   a fixed containing block. SillyBunny removes backdrop-filter on shell layers, so settled popups
+   anchor fixed tooltips to the viewport and need the raw cursor coordinates. */
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip {
+    left: calc(var(--left) * 1px);
+    top: calc(var(--top) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-h {
+    left: unset;
+    right: calc(var(--right) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-v {
+    top: unset;
+    bottom: calc(var(--bottom) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active {
+    max-width: min(50vw, calc(100vw - var(--left) * 1px - 10px));
+    max-height: calc(100vh - var(--top) * 1px - 10px);
+    max-height: calc(100dvh - var(--top) * 1px - 10px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-h {
+    max-width: min(50vw, calc(100vw - var(--right) * 1px - 10px));
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-v {
+    max-height: calc(100vh - var(--bottom) * 1px - 10px);
+    max-height: calc(100dvh - var(--bottom) * 1px - 10px);
 }
 
 /* Composer frame: view layer, single border, no gradient, no accent wash on focus.

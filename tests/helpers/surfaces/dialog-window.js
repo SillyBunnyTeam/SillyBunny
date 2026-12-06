@@ -271,20 +271,20 @@ export const surfaces = [
                 },
             })),
         ],
-        sources: [`${SCRIPTS}/secrets.js`],
+        sources: [`${SCRIPTS}/secrets.js`, `${ADAPTERS}/secret-key-manager-dialog.js`],
     }),
     windowEntry({
         id: 'secrets-view',
-        title: 'Secrets view (a table of the stored API keys and their values, from the API connection panel)',
-        ready: [within(WINDOW_FRAME, 'table.responsiveTable'), within(WINDOW_FRAME, 'table.responsiveTable tr')],
+        title: 'Secrets view (boxed property rows of stored API keys and their values, from the API connection panel)',
+        ready: [within(WINDOW_FRAME, '.sb-secrets-view-list'), within(WINDOW_FRAME, '.sb-secrets-view-row')],
         async open(page) {
             await closeDialogs(page);
             await stubSecrets(page);
             await clickIn(page, '#viewSecrets');
             await settleFrame(page, WINDOW_FRAME);
-            await page.locator(within(WINDOW_FRAME, 'table.responsiveTable tr')).first().waitFor({ state: 'visible' });
+            await page.locator(within(WINDOW_FRAME, '.sb-secrets-view-row')).first().waitFor({ state: 'visible' });
         },
-        sources: [`${SCRIPTS}/secrets.js`],
+        sources: [`${SCRIPTS}/secrets.js`, `${ADAPTERS}/secret-key-manager-dialog.js`],
     }),
     ...[
         ['regex-editor', 'Regex script editor (find, replace and the places the script runs)', 'open_regex_editor', '.regex_editor'],
@@ -350,7 +350,7 @@ export const surfaces = [
     }),
     windowEntry({
         id: 'data-maid',
-        title: 'Data Maid (scan button in the header; a report of categories and their files)',
+        title: 'Data Maid (Scan in the header bar; a report of categories as expander rows, the first one open on its files)',
         owner: 'C',
         ready: within(WINDOW_FRAME, '.dataMaidStartButton'),
         async open(page) {
@@ -370,10 +370,13 @@ export const surfaces = [
         },
         states: [{
             id: 'report',
-            ready: within(WINDOW_FRAME, '.dataMaidCategory'),
+            ready: within(WINDOW_FRAME, '.dataMaidItem'),
             async open(page) {
                 await page.locator(within(WINDOW_FRAME, '.dataMaidStartButton')).first().click();
                 await page.locator(within(WINDOW_FRAME, '.dataMaidCategory')).first().waitFor({ state: 'visible' });
+                // A scan shows the categories closed; the first one is opened so that its file rows are checked too.
+                await page.locator(within(WINDOW_FRAME, '.dataMaidToggleCategory')).first().click();
+                await page.locator(within(WINDOW_FRAME, '.dataMaidItem')).first().waitFor({ state: 'visible' });
                 await settle(page);
             },
         }],

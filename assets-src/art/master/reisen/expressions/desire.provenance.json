@@ -1,0 +1,68 @@
+{
+    "format": 1,
+    "file": "desire.png",
+    "sha256": "f6b0f7e7344f4968ea184ca9f6c0a8c88ef816620b384a4953760d9f7bd369f0",
+    "characters": [
+        "reisen"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "copy-composite",
+        "redraw-picture",
+        "frame-composite",
+        "patch-ref",
+        "erase-composite",
+        "transplant-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "eye-shape-composite",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:1eeda53edf262057cd8ce3b50a8b50be281d9cc1f81504dce026b2afc7f3d128",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

@@ -6,6 +6,7 @@ import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { bindHeaderLayout } from './dialog.js';
 import { returnFocusTo } from './page-chain.js';
 import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
 
 export const SIDE_PANEL_STYLESHEET = {
     href: 'css/sillybunny-side-panel.css?v=20261122h',
@@ -889,7 +890,10 @@ function observeLayoutChanges() {
 function focusPanel(entry) {
     // A field's Expand button sits before the field in its label row; opening a panel lands on the field, not on it.
     const focusable = [...entry.shell.content.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)]
-        .find(element => element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !element.matches('.editor_maximize'));
+        .find(element => element.getClientRects().length > 0
+            && !element.closest('[hidden], [inert]')
+            && !element.matches('.editor_maximize')
+            && !shouldSkipAutoFocus(element));
     const target = focusable ?? entry.shell.closeButton;
     target.focus({ preventScroll: true });
 }
@@ -1095,6 +1099,9 @@ export async function openSidePanel(id, { opener = document.activeElement } = {}
     entry.openerContainer = entry.opener?.parentElement ?? null;
     entry.openedAt = ++nextOpenOrder;
     entry.isOpen = true;
+    if (avoidsAutoTextFocus()) {
+        blurActiveTextEntry();
+    }
     entry.element.style.display = 'flex';
     entry.panel.hidden = false;
     observeLayoutChanges();

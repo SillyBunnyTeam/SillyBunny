@@ -43,8 +43,8 @@ test('list names every asset with its masters and outputs', async () => {
         id: 'gs-reisen',
         type: 'still',
         key: 'home',
-        ratio: '1',
-        grid: [189, 372],
+        ratio: '5/3',
+        grid: [177, 396],
         masters: ['reisen/gs-reisen.png'],
         outputs: ['public/img/sillybunny/gs-reisen@native.webp'],
     });

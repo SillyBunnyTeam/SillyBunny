@@ -1,7 +1,7 @@
 import { MOTION_EASE, MOTION_SLOW, animateOut, play, stopMotion } from '../sillybunny-motion.js';
 
 /** The sheet that styles `.sb-banner`. It is the editor shell's, so a banner outside an editor loads it itself. */
-const BANNER_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' };
+const BANNER_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' };
 
 // libadwaita's AdwBanner measures, in px: the title is 6 from the edge, parts are 6 apart, the button is at least 84
 // wide beside the title, and a centred title keeps 36 clear of the button on each side. CSS holds the same numbers.
@@ -27,6 +27,19 @@ function naturalWidth(node, overrides) {
     if (saved === null) node.removeAttribute('style');
     else node.setAttribute('style', saved);
     return width;
+}
+
+/**
+ * Requests the banner sheet. A surface that opens with a banner awaits it first, so the banner is styled in the first
+ * frame; a failed load resolves too.
+ * @returns {Promise<void>}
+ */
+export async function loadBannerStyles() {
+    try {
+        await globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id });
+    } catch {
+        // Callers still mount the banner cleanly if the deferred stylesheet fails to load.
+    }
 }
 
 function afterNextFrame(callback) {
@@ -63,8 +76,7 @@ export function createBanner({ title, actionLabel, onActivate, buttonStyle = 'de
     let measuredWidth = -1;
     let destroyed = false;
 
-    const loadStyles = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
-    const styled = loadStyles ? Promise.resolve(loadStyles(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id })).catch(() => {}) : null;
+    const styled = globalThis.SillyBunnyAssets?.loadStylesheetAsync ? loadBannerStyles() : null;
 
     function isShown() {
         return !element.hidden && element.isConnected;

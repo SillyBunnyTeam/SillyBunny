@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "splash-tewi--swing.png",
-    "sha256": "f9647f265d70dbae74ab6ecf0240ce9da16ac0c8d6e896f6d217a9fb918428a5",
+    "sha256": "f1a739bdc2e82a2d0a19c0bb21d0a7ad4cf897ef153c0e3c68442fbc5a5eb47d",
     "characters": [
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-04",
+    "made": "2026-11-25",
     "models": [
         {
             "provider": "openai",
@@ -17,14 +17,44 @@
                 "patch"
             ],
             "first": "2026-11-01",
-            "last": "2026-11-02"
+            "last": "2026-11-04"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
         }
     ],
     "references": "own-art",
     "steps": [
         "rim-recolour",
-        "splash-frames"
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "frame-composite",
+        "copy-composite",
+        "patch-ref"
     ],
     "handEdits": false,
-    "record": "sha256:e3b4e3a7c0d3c533e13aabf08f528085ddc60cc2787d3f2647811aa3f4c960ed"
+    "record": "sha256:f650dc9fbfb29b2ab34881a440b2d0c6268c16b4d9402c1df0a432e5cb4ba0b1",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

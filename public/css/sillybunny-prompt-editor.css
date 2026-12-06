@@ -11,18 +11,26 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     overflow: hidden !important;
 }
 
-/* Above the phone layout the padding is the settings page's, the same on every page. */
-@media (max-width: 768px) {
-    #sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
-        padding-block-start: 14px;
-        padding-inline: 14px;
-    }
+/* Match the 9px bottom inset used by the other desktop list and editor frames, overriding the settings scroller top inset. */
+#sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
+    padding-block-start: 9px;
 }
 
 #sb-settings-page .sb-editor-panel.sb-prompt-owned {
     height: 100%;
     min-height: 0;
     padding-bottom: 8px;
+}
+
+/* Mobile editors fill the pane without top or bottom gutter; the scroller rule outweighs sillybunny-tabs.css mobile padding: 0. */
+@media (max-width: 768px) {
+    #sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
+        padding-block-start: 0;
+    }
+
+    #sb-settings-page .sb-editor-panel.sb-prompt-owned {
+        padding-bottom: 0;
+    }
 }
 
 /* The list header carries the page's context: state badges after the title, and a subtitle of presets · backend · counts. */
@@ -658,8 +666,17 @@ label.sb-prompt-property {
         padding-inline: 2px;
     }
 
+    .sb-prompt-list-body {
+        padding-bottom: calc(var(--sb-shell-space-xs) + env(safe-area-inset-bottom, 0px));
+    }
+
     .sb-prompt-content {
         padding: 8px;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .sb-prompt-footer {
+        padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     }
 }
 

@@ -2,6 +2,8 @@ import { getRequestHeaders } from '../script.js';
 import { VIDEO_EXTENSIONS } from './constants.js';
 import { t } from './i18n.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { createBanner, loadBannerStyles } from './sillybunny-editor/banner.js'; // SillyBunny: the warning banner
+import { adoptExpanderRow, releaseRowIds } from './sillybunny-editor/rows.js'; // SillyBunny: categories are expander rows
 import { createSpinner } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import { renderTemplateAsync } from './templates.js';
 import { humanFileSize, timestampToMoment } from './utils.js';
@@ -20,6 +22,10 @@ export class DataMaidDialog {
         this.token = null;
         this.container = null;
         this.isScanning = false;
+        // SillyBunny: tracks header controls, banner lifecycle, and window close across async scans and deletes.
+        this.startButton = null;
+        this.banner = null;
+        this.isClosed = false;
 
         this.DATA_MAID_CATEGORIES = {
             files: {
@@ -81,14 +87,21 @@ export class DataMaidDialog {
 
     /**
      * Finalizes the Data Maid process by sending a request to the server.
+     * @param {string|null} [token=this.token]
      * @returns {Promise<void>}
      * @private
      */
-    async finalize() {
+    async finalize(token = this.token) {
+        if (!token) {
+            return;
+        }
+        if (token === this.token) {
+            this.token = null;
+        }
         const response = await fetch('/api/data-maid/finalize', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ token: this.token }),
+            body: JSON.stringify({ token }),
         });
 
         if (!response.ok) {
@@ -106,8 +119,48 @@ export class DataMaidDialog {
         this.container.classList.add('dataMaidDialogContainer');
         this.container.innerHTML = template;
 
-        const startButton = this.container.querySelector('.dataMaidStartButton');
-        startButton.addEventListener('click', () => this.handleScanClick());
+        // SillyBunny: the header holds the sources of the banner title and of Scan; frameHeader() places both in the Window frame.
+        const header = this.container.querySelector('.dataMaidDialogHeader');
+        const lines = [...header.querySelectorAll('.dataMaidHeaderInfo > [data-i18n]')].map(node => node.textContent.trim());
+        // Chinese and Japanese end a sentence with full-width punctuation and put no space after it.
+        const warning = lines.join(/[\u3000-\u303f\uff00-\uffef]$/.test(lines[0] ?? '') ? '' : ' ');
+        this.banner = createBanner({ title: warning });
+        this.banner.element.classList.add('dataMaidHeaderInfo');
+        this.startButton = header.querySelector('.dataMaidStartButton');
+        this.startButton.addEventListener('click', () => this.handleScanClick());
+        header.remove();
+    }
+
+    /**
+     * SillyBunny: Popup creates no `.sb-dialog__header-end` slot and keeps `.popup-body` scrollable, so mount
+     * Scan in a trailing header slot and place the warning banner between the header bar and `.popup-body`.
+     * @param {Popup} popup
+     * @private
+     */
+    frameHeader(popup) {
+        const header = popup.dlg.querySelector(':scope > .sb-dialog__header');
+        if (!(header instanceof HTMLElement)) {
+            this.container.querySelector('.dataMaidDialog').prepend(this.banner.element, this.startButton);
+            this.banner.measure();
+            return;
+        }
+        const existingEnd = header.querySelector(':scope > .sb-dialog__header-end');
+        const headerEnd = existingEnd instanceof HTMLElement ? existingEnd : document.createElement('div');
+        if (!existingEnd) {
+            headerEnd.className = 'sb-dialog__header-end';
+            header.append(headerEnd);
+        }
+        const chainClose = header.querySelector(':scope > .sb-dialog__chain-close');
+        if (popup.closeButton.classList.contains('sb-dialog__back')) {
+            headerEnd.prepend(this.startButton);
+            if (chainClose instanceof HTMLElement) {
+                headerEnd.append(chainClose);
+            }
+        } else {
+            headerEnd.append(this.startButton, popup.closeButton);
+        }
+        header.after(this.banner.element);
+        this.banner.measure();
     }
 
     /**
@@ -120,23 +173,48 @@ export class DataMaidDialog {
             return;
         }
 
+        // SillyBunny: Scan is insensitive while it runs. Disabling a focused button drops its focus, so it takes the focus back when nothing else took it.
+        const hadFocus = document.activeElement === this.startButton;
+        const previousToken = this.token;
+        this.token = null;
+        if (previousToken) {
+            void this.finalize(previousToken).catch(error => console.error('Error finalizing previous Data Maid report:', error));
+        }
         try {
             const resultsList = this.container.querySelector('.dataMaidResultsList');
+            // SillyBunny: the expander rows reserve the ids of their content until they are released.
+            releaseRowIds(resultsList);
             resultsList.innerHTML = '';
             this.showSpinner();
             this.isScanning = true;
+            this.startButton.disabled = true;
 
             const report = await this.getReport();
 
+            if (this.isClosed) {
+                if (report?.token) {
+                    void this.finalize(report.token).catch(error => console.error('Error finalizing closed Data Maid report:', error));
+                }
+                return;
+            }
+
+            // SillyBunny: set the active token before streaming category rows so acting on an early row uses the new token.
+            this.token = report.token;
             this.hideSpinner();
             await this.renderReport(report, resultsList);
-            this.token = report.token;
         } catch (error) {
             this.hideSpinner();
-            toastr.error(t`An error has occurred. Check the console for details.`);
+            if (!this.isClosed) {
+                toastr.error(t`An error has occurred. Check the console for details.`);
+            }
             console.error('Error generating Data Maid report:', error);
         } finally {
             this.isScanning = false;
+            this.startButton.disabled = false;
+            const focused = document.activeElement;
+            if (!this.isClosed && this.startButton.isConnected && hadFocus && (!focused || focused === document.body || focused === this.startButton.closest('dialog'))) {
+                this.startButton.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -170,13 +248,23 @@ export class DataMaidDialog {
      */
     async renderReport(report, resultsList) {
         for (const [prop, data] of Object.entries(this.DATA_MAID_CATEGORIES)) {
+            if (this.isClosed) {
+                return;
+            }
             const category = await this.renderCategory(prop, data.name, data.description, report.report[prop]);
             if (!category) {
                 continue;
             }
+            if (this.isClosed) {
+                releaseRowIds(category);
+                return;
+            }
+            this.container.querySelector('.dataMaidPlaceholder')?.classList.add('displayNone');
             resultsList.appendChild(category);
         }
-        this.displayEmptyPlaceholder();
+        if (!this.isClosed) {
+            this.displayEmptyPlaceholder();
+        }
     }
 
     /**
@@ -209,8 +297,7 @@ export class DataMaidDialog {
         const viewModel = {
             name: name,
             description: description,
-            totalSize: humanFileSize(items.reduce((sum, item) => sum + item.size, 0)),
-            totalItems: items.length,
+            ...this.getTotals(items),
             items: items.sort((a, b) => b.mtime - a.mtime).map(item => ({
                 ...item,
                 size: humanFileSize(item.size),
@@ -219,8 +306,14 @@ export class DataMaidDialog {
         };
 
         const template = await renderTemplateAsync('dataMaidCategory', viewModel);
-        const categoryElement = document.createElement('div');
-        categoryElement.innerHTML = template;
+        // SillyBunny: the category row is a direct child of the boxed list, so the list draws its separators and corners.
+        const holder = document.createElement('template');
+        holder.innerHTML = template;
+        const categoryElement = holder.content.firstElementChild;
+        if (!categoryElement) {
+            return null;
+        }
+        adoptExpanderRow(categoryElement);
         categoryElement.querySelectorAll('.dataMaidItemView').forEach(button => {
             button.addEventListener('click', async () => {
                 const item = button.closest('.dataMaidItem');
@@ -240,60 +333,156 @@ export class DataMaidDialog {
                 }
             });
         });
-        // SillyBunny: synchronize aria-expanded when the upstream drawer handler toggles this category.
-        categoryElement.querySelector('.dataMaidCategory')?.addEventListener('inline-drawer-toggle', () => {
-            const drawer = categoryElement.querySelector('.dataMaidCategory');
-            const icon = drawer?.querySelector('.inline-drawer-icon');
-            const expanded = icon?.classList.contains('up') ?? true;
-            const toggle = drawer?.querySelector('.dataMaidToggleCategory');
-            toggle?.setAttribute('aria-expanded', String(expanded));
-        });
-        categoryElement.querySelectorAll('.dataMaidDeleteAll').forEach(button => {
+        // SillyBunny: serialize category-wide Delete All against single-item deletes in the same category so concurrent unlinks cannot collide or detach an active confirmation trigger.
+        const deleteAllButtons = Array.from(categoryElement.querySelectorAll('.dataMaidDeleteAll'));
+        const itemDeleteButtons = Array.from(categoryElement.querySelectorAll('.dataMaidItemDelete'));
+        let deletingAll = false;
+        const deletingItems = new Set();
+        const syncDeleteDisabled = () => {
+            const blockAll = deletingAll || deletingItems.size > 0;
+            for (const btn of deleteAllButtons) {
+                btn.disabled = blockAll;
+            }
+            for (const btn of itemDeleteButtons) {
+                btn.disabled = deletingAll || deletingItems.has(btn);
+            }
+        };
+        deleteAllButtons.forEach(button => {
+            let pending = false;
             button.addEventListener('click', async (event) => {
                 event.stopPropagation();
-                const confirm = await Popup.show.confirm(t`Are you sure?`, t`This will permanently delete all files in this category. THIS CANNOT BE UNDONE!`, {
-                    okButton: t`Delete`,
-                    // SillyBunny: destructive cleanup must focus Cancel and never confirm on Return.
-                    defaultResult: POPUP_RESULT.NEGATIVE,
-                    onOpening: popup => popup.okButton.classList.add('is-destructive'),
-                });
-                if (!confirm) {
+                if (pending || deletingAll || deletingItems.size > 0 || button.disabled) {
                     return;
                 }
+                pending = true;
+                let startedDelete = false;
+                try {
+                    const confirm = await Popup.show.confirm(t`Are you sure?`, t`This will permanently delete all files in this category. THIS CANNOT BE UNDONE!`, {
+                        okButton: t`Delete`,
+                        // SillyBunny: destructive cleanup must focus Cancel and never confirm on Return.
+                        defaultResult: POPUP_RESULT.NEGATIVE,
+                        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                    });
+                    if (!confirm || this.isClosed || !categoryElement.isConnected || deletingAll || deletingItems.size > 0) {
+                        return;
+                    }
 
-                const hashes = items.map(item => item.hash).filter(hash => hash);
-                await this.delete(hashes);
+                    startedDelete = true;
+                    deletingAll = true;
+                    syncDeleteDisabled();
+                    const hashes = items.map(item => item.hash).filter(hash => hash);
+                    // SillyBunny: keep the category on a failed delete instead of hiding files that remain on disk; upstream removes the row unconditionally.
+                    if (!(await this.delete(hashes))) {
+                        if (!this.isClosed && categoryElement.isConnected) {
+                            toastr.error(t`An error has occurred. Check the console for details.`);
+                        }
+                        return;
+                    }
 
-                categoryElement.remove();
-                this.displayEmptyPlaceholder();
+                    if (!this.isClosed && categoryElement.isConnected) {
+                        this.removeCategory(categoryElement);
+                    }
+                } finally {
+                    pending = false;
+                    if (startedDelete) {
+                        deletingAll = false;
+                        syncDeleteDisabled();
+                    }
+                    const focused = document.activeElement;
+                    if (!this.isClosed && button.isConnected && (!focused || focused === document.body || focused === button.closest('dialog'))) {
+                        button.focus({ preventScroll: true });
+                    }
+                }
             });
         });
-        categoryElement.querySelectorAll('.dataMaidItemDelete').forEach(button => {
+        itemDeleteButtons.forEach(button => {
+            let pending = false;
             button.addEventListener('click', async () => {
                 const item = button.closest('.dataMaidItem');
                 const hash = item?.getAttribute('data-hash');
-                if (hash) {
+                if (!hash || pending || deletingAll || deletingItems.has(button) || button.disabled) {
+                    return;
+                }
+                pending = true;
+                let startedDelete = false;
+                try {
                     const confirm = await Popup.show.confirm(t`Are you sure?`, t`This will permanently delete the file. THIS CANNOT BE UNDONE!`, {
                         okButton: t`Delete`,
                         // SillyBunny: destructive cleanup must focus Cancel and never confirm on Return.
                         defaultResult: POPUP_RESULT.NEGATIVE,
                         onOpening: popup => popup.okButton.classList.add('is-destructive'),
                     });
-                    if (!confirm) {
+                    if (!confirm || this.isClosed || !item.isConnected || deletingAll || deletingItems.has(button)) {
                         return;
                     }
+                    startedDelete = true;
+                    deletingItems.add(button);
+                    syncDeleteDisabled();
                     if (await this.delete([hash])) {
-                        item.remove();
-                        items.splice(items.findIndex(i => i.hash === hash), 1);
-                        if (items.length === 0) {
-                            categoryElement.remove();
-                            this.displayEmptyPlaceholder();
+                        if (this.isClosed || !item.isConnected) {
+                            return;
                         }
+                        // SillyBunny: the removed row held the focused Delete button, so the focus moves to the Delete button of a neighbouring row.
+                        const neighbour = item.nextElementSibling ?? item.previousElementSibling;
+                        item.remove();
+                        const itemIndex = items.findIndex(i => i.hash === hash);
+                        if (itemIndex !== -1) {
+                            items.splice(itemIndex, 1);
+                        }
+                        if (items.length === 0) {
+                            this.removeCategory(categoryElement);
+                        } else {
+                            // SillyBunny: the totals are part of the toggle's name, so they follow the remaining files.
+                            const totals = this.getTotals(items);
+                            categoryElement.querySelector('.dataMaidCategoryCount').textContent = String(totals.totalItems);
+                            categoryElement.querySelector('.dataMaidCategorySize').textContent = totals.totalSize;
+                            neighbour?.querySelector('.dataMaidItemDelete')?.focus({ preventScroll: true });
+                        }
+                    } else if (!this.isClosed && item.isConnected) {
+                        // SillyBunny: surface delete failures in the UI because upstream only logs them to the console.
+                        toastr.error(t`An error has occurred. Check the console for details.`);
+                    }
+                } finally {
+                    pending = false;
+                    if (startedDelete) {
+                        deletingItems.delete(button);
+                        syncDeleteDisabled();
+                    }
+                    const focused = document.activeElement;
+                    if (!this.isClosed && button.isConnected && (!focused || focused === document.body || focused === button.closest('dialog'))) {
+                        button.focus({ preventScroll: true });
                     }
                 }
             });
         });
         return categoryElement;
+    }
+
+    /**
+     * SillyBunny: shared between initial category render and post-delete count updates.
+     * @param {{ size: number }[]} items
+     * @returns {{ totalItems: number, totalSize: string }}
+     * @private
+     */
+    getTotals(items) {
+        return {
+            totalItems: items.length,
+            totalSize: humanFileSize(items.reduce((sum, item) => sum + item.size, 0)),
+        };
+    }
+
+    /**
+     * SillyBunny: releases the expander's reserved row ids and restores focus after a deleted category drops it to `<body>`.
+     * @param {Element} categoryElement
+     * @private
+     */
+    removeCategory(categoryElement) {
+        const neighbour = categoryElement.nextElementSibling ?? categoryElement.previousElementSibling;
+        releaseRowIds(categoryElement);
+        categoryElement.remove();
+        this.displayEmptyPlaceholder();
+        const target = neighbour?.querySelector('.dataMaidToggleCategory') ?? this.startButton;
+        target?.focus({ preventScroll: true });
     }
 
     /**
@@ -406,15 +595,29 @@ export class DataMaidDialog {
      * Opens the Data Maid dialog and handles the interaction.
      */
     async open() {
+        this.isClosed = false;
         await this.setupDialogUI();
         // SillyBunny: present the cleanup report in the shared Window frame.
         const title = document.getElementById('data_maid_button')?.textContent.trim();
-        await callGenericPopup(this.container, POPUP_TYPE.TEXT, '', {
-            wide: true,
-            large: true,
-            tier: 'window',
-            title,
-        });
+        // SillyBunny: a boxed list without a heading names itself (DESIGN.md, Boxed Lists and Rows).
+        if (title) this.container.querySelector('.dataMaidResultsList').setAttribute('aria-label', title);
+        await loadBannerStyles();
+        try {
+            await callGenericPopup(this.container, POPUP_TYPE.TEXT, '', {
+                wide: true,
+                large: true,
+                tier: 'window',
+                title,
+                onOpening: popup => this.frameHeader(popup),
+                onClose: popup => {
+                    this.isClosed = true;
+                    releaseRowIds(popup.content);
+                },
+            });
+        } finally {
+            this.isClosed = true;
+            this.banner.destroy();
+        }
 
         if (this.token) {
             await this.finalize();

@@ -1,12 +1,12 @@
 {
     "format": 1,
     "file": "hero-duo--tewi--breath-b-closed.png",
-    "sha256": "f46cedb1c8fe235b8d7d2833de3944ab0d67d1fcd0bee8d2b5c25c20d6e0eb86",
+    "sha256": "487df001f8cc51942e9f0ea481653503b4d16c9124ec75e88426f40a9bccf052",
     "characters": [
         "tewi"
     ],
     "licence": "CC-BY-NC-SA-4.0",
-    "made": "2026-11-02",
+    "made": "2026-12-02",
     "models": [
         {
             "provider": "openai",
@@ -18,14 +18,46 @@
             ],
             "first": "2026-11-01",
             "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-12-02"
         }
     ],
-    "references": "own-art",
+    "references": "unknown",
     "steps": [
         "rim-recolour",
         "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "import",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "transplant-composite",
+        "copy-composite",
         "breath-frames"
     ],
     "handEdits": false,
-    "record": "sha256:f41568a422854ba0b5fa416be2e6359eaddbfe1899a75e6c262d6ab244beb091"
+    "record": "sha256:3a81f86540fed5bae92a87459bba42ef2987b57637e994a1e1013ed4676c8135",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
 }

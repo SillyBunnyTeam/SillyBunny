@@ -19,7 +19,7 @@ await jest.unstable_mockModule('../public/script.js', () => ({
 }));
 await jest.unstable_mockModule('../public/scripts/constants.js', () => ({ debounce_timeout: { short: 50 } }));
 await jest.unstable_mockModule('../public/scripts/dynamic-styles.js', () => ({ loadStylesheetAsync: jest.fn(async () => undefined) }));
-await jest.unstable_mockModule('../public/scripts/mobile-send-button.js', () => ({ isIOSWebKitPlatform: () => false }));
+await jest.unstable_mockModule('../public/scripts/mobile-send-button.js', () => ({ isIOSWebKitPlatform: () => false, keepTextareaFocusOnPress: () => false }));
 await jest.unstable_mockModule('../public/scripts/RossAscends-mods.js', () => ({ shouldSendOnEnter: () => true }));
 await jest.unstable_mockModule('../public/scripts/utils.js', () => ({ debounce: fn => fn, flashHighlight: jest.fn() }));
 await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'u.png' }));

@@ -33,13 +33,14 @@ describe('when Welcome opens at startup', () => {
         expect(account.snapshot()).toEqual({});
     });
 
-    test('naming the persona on a first run turns Show at Startup on and records the seen version', () => {
+    test('naming the persona on a first run leaves Show at Startup off and records the seen version', () => {
         const { startup, account } = boot();
         startup.decide({ firstRun: true });
 
         startup.completeFirstRun();
 
-        expect(account.snapshot()).toEqual({ [SHOW_AT_STARTUP_KEY]: 'true', [SEEN_VERSION_KEY]: VERSION });
+        expect(account.snapshot()).toEqual({ [SHOW_AT_STARTUP_KEY]: 'false', [SEEN_VERSION_KEY]: VERSION });
+        expect(startup.isShownAtStartup()).toBe(false);
     });
 
     test('Show at Startup on opens it, with the persona in its reopen form', () => {

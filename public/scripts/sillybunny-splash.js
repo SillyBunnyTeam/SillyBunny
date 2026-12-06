@@ -31,11 +31,11 @@
     // the file has loaded. tests/unit/sillybunny-splash.test.js reads the files and the art manifest and fails when a
     // size is stale. The URL is root-relative and the service worker caches /img/ by full URL, so change the key
     // whenever a file changes.
-    var ART_VERSION = '20261106e';
+    var ART_VERSION = '20261202a';
     var ART = {
-        reisen: { file: 'splash-reisen@native.webp', width: 281, height: 371 },
-        tewi: { file: 'splash-tewi@native.webp', width: 237, height: 317 },
-        both: { file: 'splash-both@native.webp', width: 295, height: 362 },
+        reisen: { file: 'splash-reisen@native.webp', width: 297, height: 371 },
+        tewi: { file: 'splash-tewi@native.webp', width: 230, height: 287 },
+        both: { file: 'splash-both@native.webp', width: 306, height: 371 },
     };
 
     // The loop of each variant, as the file that describes it. A variant with no loop stays a still. The loops are played by

@@ -3,10 +3,11 @@ import { extension_settings, extensionNames } from './extensions.js';
 import { t } from './i18n.js';
 import { readBootMarks } from './sillybunny-boot-marks.js';
 import { createArtPanel } from './sillybunny-home/art-layout.js';
-import { markCopyPlaceholder } from './sillybunny-home/copy.js';
 import { createArtIntro } from './sillybunny-home/art-intro.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
 import { createPrefGroup, createPropertyRow, createRow } from './sillybunny-editor/rows.js';
+import { parseReleaseNotes } from './sillybunny-release-notes.js';
+import { WHATS_NEW } from './sillybunny-whats-new.js';
 import { ensureWindowStyles } from './sillybunny-window-styles.js';
 import { copyText, download } from './utils.js';
 
@@ -96,10 +97,6 @@ function requestServerDetails() {
     return { details, onChange: listener => listeners.add(listener) };
 }
 
-function createCopyBlock(slot) {
-    return markCopyPlaceholder(document.createElement('p'), slot);
-}
-
 function createTextBlock(text) {
     const block = document.createElement('p');
     block.textContent = text;
@@ -154,8 +151,9 @@ function createMainContent(server, pages) {
     developer.className = 'sbAboutDeveloper';
     developer.textContent = 'SillyBunnyTeam';
     header.append(createLogo(), name, developer);
-    // Both characters share one panel at one step, so Tewi stands at her own height beside Reisen. The logo stays in the header.
-    const { panel: characters } = createArtPanel(['about-reisen', 'about-tewi']);
+    // Both characters share one panel at one step and stand on one line. The art is a banner above the header at every
+    // width, so the window keeps the width of its content and has no empty margin beside the art.
+    const { panel: characters } = createArtPanel(['about-reisen', 'about-tewi'], { placement: 'banner' });
 
     const branch = createPropertyRow({ label: t`Branch`, value: server.details.branch, field: 'about-branch', mono: true });
     const commit = createPropertyRow({ label: t`Commit`, value: server.details.commit, field: 'about-commit', mono: true });
@@ -192,8 +190,78 @@ function createMainContent(server, pages) {
     return [characters, header, details.section, whatsNew.section, links.section, troubleshooting.section, more.section];
 }
 
+const INLINE_TAGS = { strong: 'strong', emphasis: 'em' };
+
+/**
+ * @param {object[]} inlines Inline nodes from `parseReleaseNotes`.
+ * @returns {Node[]}
+ */
+function renderInlines(inlines) {
+    return inlines.map((inline) => {
+        if (inline.type === 'text') return document.createTextNode(inline.text);
+        if (inline.type === 'break') return document.createElement('br');
+        if (inline.type === 'code') {
+            const code = document.createElement('code');
+            code.textContent = inline.text;
+            return code;
+        }
+        if (inline.type === 'link') {
+            const link = document.createElement('a');
+            link.href = inline.href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.append(...renderInlines(inline.children));
+            return link;
+        }
+        const element = document.createElement(INLINE_TAGS[inline.type]);
+        element.append(...renderInlines(inline.children));
+        return element;
+    });
+}
+
+/** @param {{ inlines: object[], children: object[] }[]} items */
+function renderList(items) {
+    const list = document.createElement('ul');
+    for (const { inlines, children } of items) {
+        const item = document.createElement('li');
+        item.append(...renderInlines(inlines));
+        if (children.length > 0) item.append(renderList(children));
+        list.append(item);
+    }
+    return list;
+}
+
+/** @param {object} block A block from `parseReleaseNotes`. */
+function renderBlock(block) {
+    if (block.type === 'list') return renderList(block.items);
+    // The page title is the `h2` and the version heading is an `h3`, so the notes' own headings are `h4`.
+    const element = document.createElement(block.type === 'heading' ? 'h4' : 'p');
+    element.append(...renderInlines(block.inlines));
+    return element;
+}
+
+/**
+ * The notes are a hand-written changelog section that CI keeps inside the subset. A throw here means someone
+ * edited the generated module by hand, so the page shows the raw text instead of an empty page.
+ * @param {string} markdown The notes, as the release script stores them.
+ * @returns {HTMLElement[]}
+ */
+export function renderReleaseNotes(markdown) {
+    try {
+        return parseReleaseNotes(markdown).map(renderBlock);
+    } catch (error) {
+        console.warn('The release notes are outside the supported subset, so What’s New shows them as plain text.', error);
+        return String(markdown).replace(/\r\n?/g, '\n').split(/\n{2,}/).filter(text => text.trim()).map(text => createTextBlock(text.trim()));
+    }
+}
+
 function fillWhatsNew(body) {
-    body.append(createCopyBlock('AB-RELEASE-NOTES'));
+    const heading = document.createElement('h3');
+    heading.textContent = t`Version ${WHATS_NEW.version}`;
+    const notes = document.createElement('div');
+    notes.className = 'sbReleaseNotes';
+    notes.append(heading, ...renderReleaseNotes(WHATS_NEW.notes));
+    body.append(notes);
 }
 
 const CREDITED_NAMES = ['Geechan', 'TheLonelyDevil', 'voldomero'];
