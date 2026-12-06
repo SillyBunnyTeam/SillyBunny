@@ -8,6 +8,14 @@ const resolvePublic = (relativePath) => fileURLToPath(new URL(`../public/${relat
 const textgenStatusState = {
     onlineStatus: 'no_connection',
     refreshes: [],
+    derivedContextCalls: [],
+};
+const mockPowerUser = {
+    instruct: { enabled: false },
+    instruct_derived: false,
+    context_derived: false,
+    context_size_derived: false,
+    model_templates_mappings: {},
 };
 
 const originalLocalStorage = globalThis.localStorage;
@@ -30,7 +38,7 @@ await jest.unstable_mockModule(resolvePublic('script.js'), () => ({
     resultCheckStatus: () => {},
     saveSettings: async () => {},
     saveSettingsDebounced: () => {},
-    setGenerationParamsFromPreset: () => {},
+    setGenerationParamsFromPreset: (params) => { textgenStatusState.derivedContextCalls.push(params); },
     setOnlineStatus: (value) => { textgenStatusState.onlineStatus = value; },
     startStatusLoading: () => {},
     substituteParams: text => text,
@@ -53,7 +61,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/logit-bias.js'), () => ({
     getLogitBiasListResult: () => [],
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/power-user.js'), () => ({
-    power_user: { instruct: { enabled: false }, instruct_derived: false, context_derived: false, context_size_derived: false },
+    power_user: mockPowerUser,
     registerDebugFunction: () => {},
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/samplerSelect.js'), () => ({
@@ -180,5 +188,36 @@ describe('getStatusTextgen() hook', () => {
 
     test('leaves the switcher alone for other Text Completion types', async () => {
         await expect(runStatusChecks('ooba')).resolves.toEqual([]);
+    });
+
+    test('derives n_ctx without disconnecting when /props omits chat_template', async () => {
+        textgenStatusState.onlineStatus = 'no_connection';
+        textgenStatusState.derivedContextCalls = [];
+        mockPowerUser.context_size_derived = true;
+        globalThis.fetch = jest.fn(async (url) => {
+            if (url === '/api/backends/text-completions/props') {
+                return new Response(JSON.stringify({ default_generation_settings: { n_ctx: 8192 }, chat_template_hash: '' }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+            return new Response(JSON.stringify({ result: 'koboldcpp/base-gguf' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        });
+
+        try {
+            textgenerationwebui_settings.type = 'koboldcpp';
+            textgenerationwebui_settings.server_urls.koboldcpp = SERVER_URL;
+            textgenerationwebui_settings.bypass_status_check = false;
+
+            await getStatusTextgen();
+
+            expect(textgenStatusState.onlineStatus).toBe('koboldcpp/base-gguf');
+            expect(textgenStatusState.derivedContextCalls).toEqual([{ max_length: 8192 }]);
+        } finally {
+            mockPowerUser.context_size_derived = false;
+        }
     });
 });
