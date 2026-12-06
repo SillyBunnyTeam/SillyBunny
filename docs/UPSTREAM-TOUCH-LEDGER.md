@@ -844,18 +844,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-06-23, group chat greeting initialisation fix. |
 | Owner | Bugfix integrator. |
 
-### `public/scripts/sillybunny-tabs.js` - shell chat controls (fork seam reference)
+### `public/scripts/sillybunny-tabs.js` - shell chat controls, menu layout and character drawer (fork seam reference)
 
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/sillybunny-tabs.js` [`resolveTopbarFit()`, `fitTopbar()`, `observeTopbarFit()`; `SB_TOPBAR_GROUP_ORDER`; `createTopbarIconsOnlyRow()`; `syncSettingsPageActiveButton()`, `syncHomeButtonState()`; `buildTopBar()`, `stopProxyPointerPropagation()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `updateTopBarBrand()`, `updateShortcutButton()`, `initAll()` (calls `initRetiredKeys(...)`)]; `public/index.html` [`<script type="module" src="scripts/sillybunny-tabs.js">` and its `modulepreload` link] |
-| Area | Mobile shell, top bar, chat navigation, preset/API sync. |
-| Divergence reason | The SillyBunny shell owns top and bottom navigation, chat controls, drawers, mobile actions, search shortcut focus, viewport resets and mirrored connection-profile controls. The top bar keeps every control and the title clear at any width, and at most one destination is active. |
-| Target seam | `public/scripts/chat-render-lifecycle/` (chat scroll requests); `public/scripts/mobile-shell-lifecycle/` (drawer, nav, viewport); `public/scripts/preset-api-sync-lifecycle/` (active API and connection-profile mirror). |
-| Adapter shape | Shell code keeps DOM wiring and requests lifecycle decisions for drawer bounds, viewport sync order, overlay exclusivity, inline drawer auto-close, modal inert policy, search shortcut pre-focus, viewport reset timing, and connection-profile binding, mirror and status. The top-bar fit stays in `resolveTopbarFit()`, `fitTopbar()` and `observeTopbarFit()`; the child order in `SB_TOPBAR_GROUP_ORDER`; the desktop Icons Only switch in `createTopbarIconsOnlyRow()`; the active destination in `syncSettingsPageActiveButton()` and `syncHomeButtonState()`. |
+| Area | Mobile shell, top bar, chat navigation, Character Menu, preset/API sync. |
+| Divergence reason | The SillyBunny shell owns top and bottom navigation, chat controls, drawers and mirrored connection-profile controls. The top bar keeps every control clear at any width, with at most one active destination. Character Menu controls route through the canonical drawer. Storage keys of retired rail layouts stay for older builds and extensions. |
+| Target seam | `public/scripts/chat-render-lifecycle/` (chat scroll requests); `public/scripts/mobile-shell-lifecycle/` (drawer, nav, viewport); `public/scripts/preset-api-sync-lifecycle/` (active API and connection-profile mirror). No seam yet for Character Menu tab copy and canonical DOM targeting. |
+| Adapter shape | Shell code keeps DOM wiring and asks the lifecycle helpers for drawer bounds, viewport sync, overlay exclusivity, modal inert policy, search shortcut focus and connection-profile binding. The top-bar fit stays in `resolveTopbarFit()`, `fitTopbar()` and `observeTopbarFit()`; the child order in `SB_TOPBAR_GROUP_ORDER`; the Icons Only switch in `createTopbarIconsOnlyRow()`; the active destination in `syncSettingsPageActiveButton()` and `syncHomeButtonState()`. The Characters anchor opens the Characters settings page in every top-bar mode. `initAll()` calls `initRetiredKeys(...)`. The Interface drawer holds Splash Character, Background Visibility and Bottom Bar Size. |
 | Protecting tests | `tests/mobile-shell-lifecycle.test.js`; `tests/mobile-shell-lifecycle-viewport-sync.test.js`; `tests/mobile-shell-lifecycle-overlay-exclusion.test.js`; `tests/mobile-shell-lifecycle-inline-drawers.test.js`; `tests/mobile-shell-lifecycle-wiring.test.js`; `tests/mobile-shell-smoke.e2e.js`; `tests/topbar-label-tap-cycle.test.js`; `tests/topbar-layout.e2e.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-api-sync-lifecycle-wiring.test.js`. |
 | Validation | 2026-11-14: `node --check`, lint, `topbar-label-tap-cycle` and `mobile-shell-lifecycle-wiring` unit tests, frontend budgets, `topbar-layout.e2e.js` width sweeps, `topbar-upgrade.e2e.js`, `topbar-extension-adoption.e2e.js`, icons-only smoke. |
-| Rollback path | Keep shell calls narrow so a bad adapter route can be reverted without removing shell UI. |
+| Rollback path | Keep shell calls narrow, so a bad adapter route can be reverted without removing shell UI. Revert the nav default, the rail action filtering and the Character panel helper calls independently of the shell lifecycle helpers. |
 | Last reviewed | 2026-11-14, top-bar fit and single active destination. |
 | Owner | Refactor integrator and mobile shell owner. |
 
@@ -1113,21 +1113,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | The `@media screen and (max-width: 620px)` block of `backgrounds.css` is SillyBunny's; upstream release has no such block. Delete the marker comment, remove the `.ds-row` wrap of the Background Fitting row in `sillybunny-tabs.css`, then add a rule that stacks `.bg-header-row-1` and widens `#background_fitting`. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.9). |
 | Owner | UI overhaul integrator. |
-
-### `public/scripts/sillybunny-tabs.js` - menu layout and character drawer (fork seam reference)
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/sillybunny-tabs.js` [`buildTopBar()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `syncSettingsPageActiveButton()`; `initRetiredKeys(...)` call in `initAll()`] |
-| Area | Mobile shell and character menu. |
-| Divergence reason | Character Menu controls route through the canonical drawer when duplicate runtime nodes exist. The top bar's Characters anchor opens the base Characters page in both modes and is active only while that page shows. Storage keys of retired shell-tab rail layouts stay for older builds and extensions. |
-| Target seam | `public/scripts/mobile-shell-lifecycle/` for drawer and nav state. No separate seam yet for Character Menu tab copy and canonical DOM targeting. |
-| Adapter shape | Shell state updates and DOM routing stay in `sillybunny-tabs.js`; only viewport and nav open-state decisions go to the lifecycle helpers. The Characters anchor opens the Characters settings page in every top-bar mode and reads its active state from `syncSettingsPageActiveButton()`. `initRetiredKeys(...)` is called from `initAll()`. The Interface drawer holds Splash Character, Background Visibility and Bottom Bar Size; the Frontend Icon row is gone. |
-| Protecting tests | `tests/mobile-shell-lifecycle.test.js`, `tests/mobile-shell-lifecycle-wiring.test.js`, `tests/topbar-label-tap-cycle.test.js`, `tests/topbar-layout.e2e.js` (Characters anchor in both modes, Character Menu drawer tabs) |
-| Validation | `node --check public/scripts/sillybunny-tabs.js`, `git diff --check`, `npm run test:unit --prefix tests -- topbar-label-tap-cycle.test.js mobile-shell-lifecycle-wiring.test.js`, `topbar-layout.e2e.js`, mobile and desktop browser smoke of the icons-only and labelled Character Menu. |
-| Rollback path | Revert the nav default and rail action filtering, and the Character panel helper calls, independently of the shell lifecycle helpers. |
-| Last reviewed | 2026-11-14, top-bar fit and single active destination (first written for PR #685). |
-| Owner | Refactor integrator and mobile shell owner. |
 
 ### `public/scripts/textgen-models.js` - TabbyAPI model downloader fields
 
