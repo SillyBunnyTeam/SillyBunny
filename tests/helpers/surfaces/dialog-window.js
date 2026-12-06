@@ -350,7 +350,7 @@ export const surfaces = [
     }),
     windowEntry({
         id: 'data-maid',
-        title: 'Data Maid (scan button in the header; a report of categories and their files)',
+        title: 'Data Maid (Scan in the header bar; a report of categories as expander rows, the first one open on its files)',
         owner: 'C',
         ready: within(WINDOW_FRAME, '.dataMaidStartButton'),
         async open(page) {
@@ -370,10 +370,13 @@ export const surfaces = [
         },
         states: [{
             id: 'report',
-            ready: within(WINDOW_FRAME, '.dataMaidCategory'),
+            ready: within(WINDOW_FRAME, '.dataMaidItem'),
             async open(page) {
                 await page.locator(within(WINDOW_FRAME, '.dataMaidStartButton')).first().click();
                 await page.locator(within(WINDOW_FRAME, '.dataMaidCategory')).first().waitFor({ state: 'visible' });
+                // A scan shows the categories closed; the first one is opened so that its file rows are checked too.
+                await page.locator(within(WINDOW_FRAME, '.dataMaidToggleCategory')).first().click();
+                await page.locator(within(WINDOW_FRAME, '.dataMaidItem')).first().waitFor({ state: 'visible' });
                 await settle(page);
             },
         }],
