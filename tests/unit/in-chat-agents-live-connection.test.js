@@ -142,6 +142,15 @@ describe('a helper that falls back to the selected Connection Manager profile', 
                 store.setGlobalSettings({ companionConnectionProfile: 'companion-default' });
                 await expect(store.resolveConnectionProfileForRequest('')).resolves.toBe('');
             });
+
+            test('resolveSelectedConnectionProfileForRequest ignores the In-Chat Agents default and follows the selected Connection Manager profile', async () => {
+                store.setGlobalSettings({ connectionProfile: 'extension-default' });
+                readResult = clean;
+                await expect(store.resolveSelectedConnectionProfileForRequest('')).resolves.toBe('selected');
+                readResult = changed;
+                await expect(store.resolveSelectedConnectionProfileForRequest('')).resolves.toBe('');
+                await expect(store.resolveSelectedConnectionProfileForRequest('own')).resolves.toBe('own');
+            });
         });
     });
 

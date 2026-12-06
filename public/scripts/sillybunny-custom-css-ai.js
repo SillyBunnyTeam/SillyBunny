@@ -1,5 +1,5 @@
 import { generateRaw } from '../script.js';
-import { resolveConnectionProfileForRequest } from './extensions/in-chat-agents/agent-store.js';
+import { resolveSelectedConnectionProfileForRequest } from './extensions/in-chat-agents/agent-store.js';
 import { extractProfileResponseText } from './extensions/in-chat-agents/llm-utils.js';
 import { getConnectionManagerRequestService } from './extensions/in-chat-agents/profile-utils.js';
 import { isAbortLikeError } from './util/abort-error.js';
@@ -90,7 +90,7 @@ export function buildCustomCssAIMessages({ instruction = '', currentCss = '', pa
  * @returns {Promise<string>} The profile id, or an empty string for the live connection
  */
 export function resolveCustomCssAIRequestProfile(profileId = '') {
-    return resolveConnectionProfileForRequest(profileId);
+    return resolveSelectedConnectionProfileForRequest(profileId);
 }
 
 export async function generateCustomCssWithAI({

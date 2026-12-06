@@ -509,6 +509,12 @@ function getLiveConnectionManagerProfile() {
     return normalizeConnectionProfileId(connectionProfilesSelect.value);
 }
 
+function getSelectedConnectionManagerProfile() {
+    const id = getLiveConnectionManagerProfile()
+        || normalizeConnectionProfileId(extension_settings?.connectionManager?.selectedProfile);
+    return { id, fromSelectedProfile: id !== '' };
+}
+
 /**
  * The profile a helper without a profile of its own and without an extension default falls back to: the live select of the
  * Connection Manager, else its saved selection.
@@ -520,9 +526,7 @@ function getFallbackConnectionProfile() {
         return { id: globalProfileId, fromSelectedProfile: false };
     }
 
-    const id = getLiveConnectionManagerProfile()
-        || normalizeConnectionProfileId(extension_settings?.connectionManager?.selectedProfile);
-    return { id, fromSelectedProfile: id !== '' };
+    return getSelectedConnectionManagerProfile();
 }
 
 export function getActiveConnectionProfile() {
@@ -585,6 +589,20 @@ function chooseConnectionProfile(profileId, companion = false) {
  */
 export function resolveConnectionProfile(profileId = '') {
     return applyLastKnownLiveConnection(chooseConnectionProfile(profileId));
+}
+
+/**
+ * Resolves an explicit profile id, else the selected Connection Manager profile without consulting In-Chat Agents'
+ * default profile, giving way to the live connection while the selected profile has unsaved changes.
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
+ */
+export function resolveSelectedConnectionProfileForRequest(profileId = '') {
+    const explicitProfileId = normalizeConnectionProfileId(profileId);
+    if (explicitProfileId) {
+        return Promise.resolve(explicitProfileId);
+    }
+    return applyLiveConnectionNow(getSelectedConnectionManagerProfile());
 }
 
 /**
