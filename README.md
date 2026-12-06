@@ -8,16 +8,25 @@
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
 <!-- TODO: separate build badges for the Android app and the desktop installers. No workflow builds either of them on a branch today, so a badge would show "no status". They need a small CI change first. -->
 
-**SillyBunny is a free app for AI roleplay and story writing.** You chat with characters, write stories with them, and keep everything on your own device.
+### About SillyBunny
+
+**SillyBunny is a free and open source, BYOK (bring your own API key) application for character-based AI roleplay and story writing with a libadwaita design language.** It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
-> We liberally use LLMs in this project to implement changes to the codebase. People decide the design and the scope of the program, direct the work and test it. You are more than welcome to contribute with AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters; not the source.
+> Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the design, engineering, and the scope of the program, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters; not the source.
+
+> [!IMPORTANT]
+> SillyBunny does not come with an AI model. You are required to connect it to a model of your choice: either through an online API, or a local model that runs on your computer.
 
 ## Table of Contents
 
 - [About SillyBunny](#about-sillybunny)
 - [Features](#features)
+  - [UI/UX](#uiux)
+  - [Performance](#performance)
+  - [Additions](#additions)
+  - [Compatibility](#compatibility)
 - [Installation](#installation)
   - [Windows](#windows)
   - [Linux and macOS](#linux-and-macos)
@@ -29,20 +38,7 @@
 - [Contributing](#contributing)
 - [Credits](#credits)
 - [Community and Support](#community-and-support)
-
-## About SillyBunny
-
-SillyBunny is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). If you already use SillyTavern, your characters, chats, presets and extensions work here too.
-
-On top of that, SillyBunny gives you:
-
-- A clean screen that keeps your chat or story in the centre.
-- A layout made for both desktop and phones, and an Android app.
-- A faster engine, which helps most when you have many characters.
-- New features made for modern AI models.
-
-> [!IMPORTANT]
-> SillyBunny does not come with an AI model. You connect it to a model of your choice: an online service, or a model that runs on your own computer.
+- [Star History](#star-history)
 
 <!-- TODO(copy): screenshots are not ready yet. -->
 <!-- SCREENSHOT SLOT: Home, desktop (screenshots/sillybunny-ui-home-desktop.png) -->
@@ -55,6 +51,8 @@ On top of that, SillyBunny gives you:
 
 <!-- SCREENSHOT SLOT: one row of three phone shots (file names set at capture, Phase 4) -->
 
+<!-- SCREENSHOT SLOT: in-chat agents, prompt editor, character editor, etc. to showcase the new list editor -->
+
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-features-dark.png">
 <img src="/screenshots/sillybunny-banner-features-light.png" alt="Features and Project Philosophy" width="100%">
@@ -62,17 +60,35 @@ On top of that, SillyBunny gives you:
 
 ## Features
 
-SillyBunny is simple by default and powerful when you need it. Your chat stays in focus, and the many settings stay out of the way until you open them. Our design follows the GNOME interface guidelines.
+SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a first-class feature.
 
-To read more about our goals, see [docs/PRODUCT.md](/docs/PRODUCT.md).
+### UI/UX
 
-- **A focused screen** — One top bar leads to everything: your connection, your settings, Home, your characters and search. Nothing else competes with your chat.
-- **Home** — A start page with your recent chats and a short list that helps you get started.
-- **Built-in assistants** — Reisen and Tewi know how SillyBunny works. Ask them when you are stuck.
-- **Two ways to chat** — Roleplay mode is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders.
-- **In-chat agents** — Optional helpers that work with each reply. They can keep track of your story, add surprises, or leave notes beside the chat. Many ready-made agents are included.
-- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start at once.
-- **Works with SillyTavern** — Bring your SillyTavern data with you, and keep using SillyTavern extensions.
+- **A focused user experience** — Distractions are kept to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and the UX is designed with this in mind.
+- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience.
+- **Dedicated mobile experience** — The mobile UI has just as much attention and care put into it as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
+- **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
+- **Built-in assistants** — Assistants Reisen and Tewi are bundled with the program, and understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
+
+### Performance
+
+- **Performance through Bun** — Bun is used as the default runtime for most supported platforms (Silly + Bun. SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
+- **Database optimisation** — SillyBunny has been optimised in many ways to ensure better performance with larger character and chat libraries. A local SQLite index keeps track of your characters and conversations, so lists load without reading every file again. Chats are saved, loaded and searched with fewer disk operations. Long lists are built in batches, phones receive smaller thumbnails, and the heavier parts of the program load only when they are first needed.
+
+### Additions
+
+- **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
+- **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
+- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration.
+
+### Compatibility
+
+- **Compatible with SillyTavern** — SillyBunny strives to be backwards compatible with SillyTavern where possible. You can import your SillyTavern data directly into SillyBunny with minimal hassle. Extensions, prompts, characters, and such remain largely compliant with upstream, outside of major UI work.
+- **Upstream fast-forwarding** — We check upstream SillyTavern's open pull requests and merge the ones that we deem important, useful, or critical ahead of time. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
+
+...and much more to come!
+
+To read more about our goals in detail, see [docs/PRODUCT.md](/docs/PRODUCT.md).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-install-dark.png">
@@ -81,9 +97,9 @@ To read more about our goals, see [docs/PRODUCT.md](/docs/PRODUCT.md).
 
 ## Installation
 
-Choose your device below. Each download is on our [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest) page, under **Assets**. The release page also tells you what is new.
+Choose your device below. Each download is available on our [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest) page, under **Assets**. A changelog is also provided with each new release.
 
-For more options and for help with problems, see the full guide: [docs/INSTALLATION.md](/docs/INSTALLATION.md).
+For more installation options, flags, and for help with problems, see our full installation guide: [docs/INSTALLATION.md](/docs/INSTALLATION.md).
 
 ### Windows
 
@@ -117,25 +133,25 @@ SillyBunny then opens in your browser. To start it again later, run `./start.sh`
 4. Open **SillyBunny** and follow the setup screen.
 
 > [!NOTE]
-> The app needs Android 10 or later, about 1.34 GB of free storage, and an internet connection during setup.
+> The APK needs Android 10 or later, about 1.34 GB of free storage, and an internet connection during setup. For unsupported devices, please read the Termux section in [docs/INSTALLATION.md](/docs/INSTALLATION.md#termux-unsupported).
 
 ### Docker
 
-If you use Docker, SillyBunny has an image: `ghcr.io/sillybunnyteam/sillybunny`. The steps are in [docs/INSTALLATION.md](/docs/INSTALLATION.md#install-with-docker).
+If you use Docker, SillyBunny has an official image available: `ghcr.io/sillybunnyteam/sillybunny`. Installation steps are in [docs/INSTALLATION.md](/docs/INSTALLATION.md#install-with-docker).
 
 ### First Run
 
-1. SillyBunny opens in your browser. If it does not, open `http://127.0.0.1:4444`.
-2. A welcome window asks for your name. Your characters use this name for you.
-3. You arrive at Home. The getting started list there shows you what to do next, such as connecting an AI model.
+1. SillyBunny runs and opens in your browser. If it does not, open `http://127.0.0.1:4444`.
+2. A welcome window asks for your Persona name. Your characters use this name to refer to you.
+3. You arrive at SillyBunny's Home screen. The getting started list there shows you how to connect a model and get your first chat started.
 
 ### Moving from SillyTavern
 
-You do not need to start again. In SillyBunny, open **Customize > Data & Security** and find **Import & Restore**. You can import your SillyTavern folder, or a backup ZIP that SillyTavern made.
+SillyBunny fully supports SillyTavern backups and data transfers. In SillyBunny, open **Customize > Data & Security** and find **Import & Restore**. You can import your SillyTavern folder directly through a path, or import a SillyTavern backup ZIP.
 
 ### Updating
 
-SillyBunny checks for updates each time you start it, so you usually do not need to do anything.
+SillyBunny automatically checks for updates each time you start it, so you usually do not need to do anything.
 
 To update while SillyBunny is open, go to **Customize > Data & Security**. In **Updates & Restart**, select **Check for Updates**, and then **Update & Restart**.
 
@@ -151,9 +167,9 @@ In the Android app, open **Settings > Updates**.
 
 ## Contributing
 
-We welcome help of every size, from a small fix to a new feature. You do not need to be an expert to start.
+We welcome help of every size, from a small fix to a new feature. You do not need to be an expert to start — we are happy to look into features and fixes that align with our project philosophy.
 
-Our guide explains how to set up, what we look for, and how to send your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
+Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-credits-dark.png">
@@ -164,13 +180,13 @@ Our guide explains how to set up, what we look for, and how to send your work: [
 
 **The SillyBunny team:** Geechan, TheLonelyDevil and voldomero.
 
-**Contributors:** cspiritsong, and Platberlitz in the past.
+**Contributors:** cspiritsong.
 
 **Thank you to:**
 
-- **purachina**, who first created SillyBunny.
+- **purachina**, who first created SillyBunny and contributed to the initial parts of the program, alongside providing a lot of the in-chat agent templates.
 - **Cohee, Wolfsblvt, RossAscends** and all [SillyTavern contributors](https://github.com/SillyTavern/SillyTavern/graphs/contributors). SillyBunny would not exist without their work.
-- **ZUN**, for Reisen and Tewi from the Touhou Project.
+- **ZUN and Team Shanghai Alice**, for Reisen and Tewi from the Touhou Project.
 - **RivelleDays**, for the Moonlit Echoes chat styles.
 
 **Artwork.** All custom artwork in SillyBunny, including the logo, is AI-generated. It is shared under the [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) licence. Reisen Udongein Inaba and Tewi Inaba are characters from Touhou Project by Team Shanghai Alice. Our artwork of them is unofficial fan work, and SillyBunny is not affiliated with or endorsed by Team Shanghai Alice. For the details, see the [art notice](/assets-src/art/NOTICE.md).
@@ -179,7 +195,7 @@ Our guide explains how to set up, what we look for, and how to send your work: [
 
 **Other software.** The About window in the app lists the fonts and libraries that SillyBunny uses.
 
-**Licence.** SillyBunny is free software under the [AGPL-3.0](/LICENSE) licence.
+**Licence.** SillyBunny is free software under the [AGPL-3.0](/LICENSE) licence. It comes with NO warranty, to the extent permitted by law. You are free to fork this project as long as you retain this licence and its terms in full.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-community-dark.png">
@@ -188,11 +204,21 @@ Our guide explains how to set up, what we look for, and how to send your work: [
 
 ## Community and Support
 
-- **Found a bug, or have an idea?** Tell us in the [issue tracker](https://github.com/SillyBunnyTeam/SillyBunny/issues).
-- **Want to talk to us?** Join our Discord: TODO(copy)
-- **Does the problem also happen in SillyTavern?** Then it is best to report it to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
+- **Found a bug, or have a feature request?** Tell us in the [issue tracker](https://github.com/SillyBunnyTeam/SillyBunny/issues).
+- **Want to talk to us or the SillyBunny community?** Join our Discord: TODO(copy)
+- **Does the problem also happen in SillyTavern?** Then it is best to report it directly upstream to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
 - **Found a security problem?** Please report it in private. [docs/SECURITY.md](/docs/SECURITY.md) explains how.
 
 <!-- TODO(copy): the Discord invite link is not ready yet. -->
 
-[![Star history chart](https://api.star-history.com/chart?repos=SillyBunnyTeam/SillyBunny&type=date&legend=top-left)](https://www.star-history.com/?repos=SillyBunnyTeam%2FSillyBunny&type=date&legend=top-left)
+---
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=sillybunnyteam%2Fsillybunny&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sillybunnyteam/sillybunny&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sillybunnyteam/sillybunny&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sillybunnyteam/sillybunny&type=date&legend=top-left" />
+ </picture>
+</a>
