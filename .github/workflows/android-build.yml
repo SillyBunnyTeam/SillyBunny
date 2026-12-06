@@ -1,0 +1,96 @@
+name: Android APK Build
+
+# Builds the unsigned release APK of staging with the release recipe, android/release/build-release-apks.sh, so a
+# change that breaks the recipe fails on staging and not first at a release tag. It does not run the checks of
+# release.yml's decide job, such as the versionCode rule. The README badge reads the result of this workflow.
+# It signs nothing, publishes nothing and receives no secret.
+# update-node-digests.py --reset sets the Node digests in android/runtime.lock to null. No APK can be built from
+# such a lock, so this workflow fails until the digest PR of android-runtime.yml is merged.
+
+on:
+  push:
+    branches:
+      - staging
+    # The inputs of the APK that android/release/inputs-hash.mjs defines, and this file.
+    paths:
+      - 'android/**'
+      - 'scripts/bootstrap/install.sh'
+      - '.gitattributes'
+      - 'scripts/.gitattributes'
+      - 'scripts/bootstrap/.gitattributes'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the unsigned release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install the runtime tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends patchelf python3-pyelftools zstd
+
+      - name: Set up oras
+        uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
+        with:
+          url: https://github.com/oras-project/oras/releases/download/v1.3.5/oras_1.3.5_linux_amd64.tar.gz
+          checksum: f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
+
+      - name: Set up JDK 21 and the Android SDK packages
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' > "$RUNNER_TEMP/sdkmanager.log"
+
+      # build-release-apks.sh reads the pinned Termux debs and sources only from the mirror, so a missing mirror
+      # fails here with its own message.
+      - name: Check the input mirror
+        run: |
+          set -euo pipefail
+          if ! python3 -I -B android/runtime/runtime-mirror.py --check; then
+            echo '::error title=Input mirror check failed::runtime-mirror.py --check failed. The step log shows why, for example a missing mirror tag.'
+            exit 1
+          fi
+
+      # The channel is the only argument a release build varies. A manual run from release builds the stable channel.
+      - name: Build the unsigned APK and the sources archive
+        env:
+          DEFAULT_REF: ${{ github.ref_name == 'release' && 'release' || 'staging' }}
+        run: bash android/release/build-release-apks.sh "$DEFAULT_REF" "$RUNNER_TEMP/android-unsigned"
+
+      # Build reports only: never android/.gradle/, which holds caches.
+      - name: Upload build reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-build-reports-${{ github.run_attempt }}
+          path: |
+            android/app/build/reports/
+            android/build/reports/
+            ${{ runner.temp }}/sdkmanager.log
+          if-no-files-found: ignore
+          retention-days: 14
