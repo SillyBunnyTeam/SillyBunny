@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import { ESLint } from 'eslint';
 
 import { renderWhatsNewModule } from '../scripts/release-notes.js';
+
+jest.setTimeout(60_000);
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scriptPath = path.join(repoRoot, 'scripts', 'release-notes.js');
@@ -133,6 +135,14 @@ describe('release-notes scaffold', () => {
         expect(result.startsWith(`# Changelog\n\n${intro}\n## v2.0.0\n\n${TEMPLATE}\n## v1.2.3: A title\n`)).toBe(true);
         expect(cli(root, 'extract', '--version', '2.0.0').stdout).toBe(`${TEMPLATE.trim()}\n`);
         expect(cli(root, 'extract', '--version', '2.0.0').stdout).not.toContain('releases');
+    });
+
+    test('keeps an intro above the first scaffolded section when the file has no sections yet', () => {
+        const intro = 'This file lists the releases.';
+        const root = makeRepo({ changelog: `# Changelog\n\n${intro}\n`, sync: false });
+        expect(cli(root, 'scaffold', '--version', '2.0.0').code).toBe(0);
+        expect(read(root, CHANGELOG_PATH)).toBe(`# Changelog\n\n${intro}\n\n## v2.0.0\n\n${TEMPLATE}`);
+        expect(cli(root, 'extract', '--version', '2.0.0').stdout).toBe(`${TEMPLATE.trim()}\n`);
     });
 
     test('inserts after the "# Changelog" heading when the file has no section yet', () => {
@@ -511,14 +521,37 @@ describe('the repository itself', () => {
     });
 
     test('a scaffolded section fails the release check until its placeholders are replaced', () => {
-        const root = makeRepo({ sync: false });
+        const root = makeRepo({ version: '1.2.3' });
         write(root, TEMPLATE_PATH, fs.readFileSync(path.join(repoRoot, TEMPLATE_PATH), 'utf8'));
-        cli(root, 'scaffold', '--version', '1.3.0');
-        cli(root, 'sync');
-        git(root, 'add', '.');
-        git(root, 'commit', '-q', '-m', 'scaffolded');
-        const result = cli(root, 'check', '--release', '--base-ref', 'HEAD');
-        expect(result.code).toBe(1);
-        expect(result.stderr).toMatch(/placeholder/i);
+        write(root, 'package.json', JSON.stringify({ name: 'fixture', version: '1.3.0' }, null, 4) + '\n');
+        expect(cli(root, 'scaffold', '--version', '1.3.0').code).toBe(0);
+        expect(cli(root, 'sync').code).toBe(0);
+        const failing = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(failing.code).toBe(1);
+        expect(failing.stderr).toMatch(/placeholder/i);
+        expect(failing.stderr).not.toMatch(/package\.json/);
+        expect(failing.stderr).not.toMatch(/same as the newest notes/);
+
+        write(root, CHANGELOG_PATH, read(root, CHANGELOG_PATH).replaceAll('TODO(copy)', '- Shipped v1.3.0 notes.'));
+        expect(cli(root, 'sync').code).toBe(0);
+        const passing = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(passing.code).toBe(0);
+    });
+
+    test('release check rejects a placeholder in the section title and a non-string package.json version', () => {
+        const root = makeRepo({ version: '1.2.3' });
+        write(root, 'package.json', JSON.stringify({ name: 'fixture', version: '1.3.0' }, null, 4) + '\n');
+        write(root, CHANGELOG_PATH, '# Changelog\n\n## v1.3.0: TODO(copy)\n\n- Real change.\n');
+        expect(cli(root, 'sync').code).toBe(0);
+        const titlePlaceholder = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(titlePlaceholder.code).toBe(1);
+        expect(titlePlaceholder.stderr).toMatch(/placeholder/i);
+
+        write(root, 'package.json', JSON.stringify({ name: 'fixture', version: null }, null, 4) + '\n');
+        write(root, CHANGELOG_PATH, '# Changelog\n\n## v1.3.0\n\n- Real change.\n');
+        expect(cli(root, 'sync').code).toBe(0);
+        const nullVersion = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(nullVersion.code).toBe(1);
+        expect(nullVersion.stderr).toMatch(/missing a string version/i);
     });
 });

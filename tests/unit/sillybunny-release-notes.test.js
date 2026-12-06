@@ -158,6 +158,13 @@ describe('parseReleaseNotes inlines', () => {
         expect(only('snake_case_name')).toEqual([text('snake_case_name')]);
     });
 
+    test('nests strong inside emphasis without whitespace around **', () => {
+        expect(only('*a**b**c*')).toEqual([emphasis(text('a'), strong(text('b')), text('c'))]);
+        expect(only('*foo**bar***')).toEqual([emphasis(text('foo'), strong(text('bar')))]);
+        expect(only('***bold and italic***')).toEqual([strong(emphasis(text('bold and italic')))]);
+        expect(only('**foo*bar***')).toEqual([strong(text('foo'), emphasis(text('bar')))]);
+    });
+
     test('parses inlines in headings and list items', () => {
         expect(parseReleaseNotes('### The **end**')[0].inlines).toEqual([text('The '), strong(text('end'))]);
         expect(parseReleaseNotes('- `a` b')[0].items[0].inlines).toEqual([code('a'), text(' b')]);
@@ -173,6 +180,9 @@ describe('parseReleaseNotes refusals', () => {
         ['#', 'empty level 1 heading'],
         ['###', 'empty heading'],
         ['| a | b |\n| - | - |', 'table'],
+        ['Col A | Col B\n--- | ---\n1 | 2', 'pipe-less GFM table'],
+        ['foo | bar\n:---|:---\n1 | 2', 'pipe-less aligned GFM table'],
+        ['a |\n---|\n1 |', 'single-column trailing-pipe GFM table'],
         ['![alt](https://example.com/a.png)', 'image at line start'],
         ['text ![alt](https://example.com/a.png) text', 'inline image'],
         ['<div>x</div>', 'raw HTML tag'],
@@ -235,6 +245,12 @@ describe('parseReleaseNotes refusals', () => {
         ['- a\n  -   child', 'nested list marker with three spaces'],
         ['[x](https://example.com/a\\b)', 'backslash in a link address'],
         ['[x](https://example.com/a\\)', 'backslash before the closing parenthesis'],
+        ['[x](https://example.com/?a=1&amp;b=2)', 'HTML entity in a link address'],
+        ['[x](https://example.com/&#x61;)', 'numeric entity in a link address'],
+        ['[x](https://example.com/\u0007)', 'control character in a link address'],
+        ['[x](https://:)', 'malformed https URL'],
+        ['[x](https://[bad)', 'unparseable host in https URL'],
+        ['[x](https://)', 'empty host in https URL'],
         ['- - x', 'list item that starts with a list marker'],
         ['- a\n  - - x', 'nested list item that starts with a list marker'],
         ['- ### x', 'list item that starts with a heading'],

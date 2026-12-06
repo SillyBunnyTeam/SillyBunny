@@ -18,7 +18,9 @@ const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 const ALPHANUMERIC = /[A-Za-z0-9]/;
 const WHITESPACE = /\s/;
 const CHARACTER_REFERENCE = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
+const CHARACTER_REFERENCE_IN_TEXT = /&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
 const HTML_START = /^<[A-Za-z/!?]/;
+const TABLE_DELIMITER_ROW = /^:?-{1,}:?[ \t]*\|(?:[ \t]*:?-{1,}:?(?:[ \t]*\|)?)*$/;
 const CHANGELOG_SECTION_HEADING = /^## v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?::[ \t]*(.*))?$/;
 
 /**
@@ -31,13 +33,14 @@ function fail(message, line) {
 }
 
 /**
- * @param {string} source The inline text of one block.
- * @param {(offset: number) => number} lineAt Maps an offset in `source` to its line in the parsed text.
+ * @param {string} source The inline text of one line.
+ * @param {number} line 1-based line number in the parsed text.
  * @returns {object[]} Inline nodes.
  */
-function parseInlines(source, lineAt) {
+function parseInlines(source, line) {
     /**
      * Parses `source[start, end)` until `terminator` closes it, or until `end` when there is none.
+     * Returns `pos: -1` when `terminator` is never closed before `end`.
      * @param {number} start
      * @param {number} end
      * @param {string|null} terminator
@@ -59,7 +62,13 @@ function parseInlines(source, lineAt) {
         while (pos < end) {
             const char = source[pos];
 
-            if (terminator && source.startsWith(terminator, pos) && pos > start && !WHITESPACE.test(source[pos - 1])) {
+            // Do not close single-* emphasis on an intraword ** that opens nested strong markup (e.g. *a**b**c*).
+            const opensStrong = terminator === '*'
+                && source[pos + 1] === '*'
+                && source[pos + 2] !== '*'
+                && pos + 2 < end
+                && !WHITESPACE.test(source[pos + 2]);
+            if (terminator && !opensStrong && source.startsWith(terminator, pos) && pos > start && !WHITESPACE.test(source[pos - 1])) {
                 flush();
                 return { nodes, pos: pos + terminator.length };
             }
@@ -95,7 +104,7 @@ function parseInlines(source, lineAt) {
                     }
                     search = closeEnd;
                 }
-                if (closeAt < 0) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', lineAt(pos));
+                if (closeAt < 0) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', line);
                 let content = source.slice(runEnd, closeAt);
                 if (content.length > 2 && content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') {
                     content = content.slice(1, -1);
@@ -119,8 +128,8 @@ function parseInlines(source, lineAt) {
                 }
                 const marker = '*'.repeat(markerLength);
                 const inner = parseRange(pos + markerLength, end, marker, inLink);
-                if (inner.pos < 0) fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, lineAt(pos));
-                if (inner.nodes.length === 0) fail(`Empty ${marker} markup.`, lineAt(pos));
+                if (inner.pos < 0) fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, line);
+                if (inner.nodes.length === 0) fail(`Empty ${marker} markup.`, line);
                 flush();
                 nodes.push({ type: markerLength === 2 ? 'strong' : 'emphasis', children: inner.nodes });
                 pos = inner.pos;
@@ -128,27 +137,27 @@ function parseInlines(source, lineAt) {
             }
 
             if (char === '_' && !(pos > start && ALPHANUMERIC.test(source[pos - 1])) && pos + 1 < end && !WHITESPACE.test(source[pos + 1])) {
-                fail('Underscore emphasis is not supported. Use * for emphasis, **bold** for strong, or write \\_.', lineAt(pos));
+                fail('Underscore emphasis is not supported. Use * for emphasis, **bold** for strong, or write \\_.', line);
             }
 
             if (char === '~' && source[pos + 1] === '~') {
-                fail('~~ makes strikethrough on GitHub and Discord but not on the page. Write \\~ for a literal tilde.', lineAt(pos));
+                fail('~~ makes strikethrough on GitHub and Discord but not on the page. Write \\~ for a literal tilde.', line);
             }
 
             if (char === '!' && source[pos + 1] === '[') {
-                fail('Images are not allowed.', lineAt(pos));
+                fail('Images are not allowed.', line);
             }
 
             if (char === '<' && HTML_START.test(source.slice(pos, pos + 2))) {
-                fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', lineAt(pos));
+                fail('Raw HTML is not allowed. Write \\< for a literal less-than sign.', line);
             }
 
             if (char === '&' && CHARACTER_REFERENCE.test(source.slice(pos))) {
-                fail('Character references such as &amp; are not allowed. Write the character itself.', lineAt(pos));
+                fail('Character references such as &amp; are not allowed. Write the character itself.', line);
             }
 
             if (char === '[') {
-                if (inLink) fail('Links cannot contain links.', lineAt(pos));
+                if (inLink) fail('Links cannot contain links.', line);
                 let depth = 0;
                 let closeBracket = -1;
                 for (let index = pos; index < end; index++) {
@@ -161,15 +170,17 @@ function parseInlines(source, lineAt) {
                         break;
                     }
                 }
-                if (closeBracket < 0) fail('Unclosed [. Close the link or write \\[ for a literal bracket.', lineAt(pos));
-                if (source[closeBracket + 1] !== '(') fail('Brackets that do not start a link are not allowed. Write \\[ for a literal bracket.', lineAt(pos));
+                if (closeBracket < 0) fail('Unclosed [. Close the link or write \\[ for a literal bracket.', line);
+                if (source[closeBracket + 1] !== '(') fail('Brackets that do not start a link are not allowed. Write \\[ for a literal bracket.', line);
 
                 let parenDepth = 0;
                 let closeParen = -1;
                 for (let index = closeBracket + 1; index < end; index++) {
                     const addressChar = source[index];
-                    if (WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', lineAt(index));
-                    if (addressChar === '\\') fail('A link address cannot contain a backslash. GitHub reads it as an escape and the page does not.', lineAt(index));
+                    const addressCode = addressChar.codePointAt(0);
+                    if (WHITESPACE.test(addressChar)) fail('A link address cannot contain whitespace or a title.', line);
+                    if (addressCode < 0x20 || addressCode === 0x7f) fail('A link address cannot contain control characters.', line);
+                    if (addressChar === '\\') fail('A link address cannot contain a backslash. GitHub reads it as an escape and the page does not.', line);
                     if (addressChar === '(') {
                         parenDepth++;
                     } else if (addressChar === ')' && --parenDepth === 0) {
@@ -177,14 +188,23 @@ function parseInlines(source, lineAt) {
                         break;
                     }
                 }
-                if (closeParen < 0) fail('Unclosed link address. Close it with ).', lineAt(closeBracket));
+                if (closeParen < 0) fail('Unclosed link address. Close it with ).', line);
 
                 const href = source.slice(closeBracket + 2, closeParen);
-                if (!href.startsWith('https://') || href.length === 'https://'.length) {
-                    fail('Only https: links are allowed.', lineAt(closeBracket));
+                if (CHARACTER_REFERENCE_IN_TEXT.test(href)) {
+                    fail('A link address cannot contain character references such as &amp;. GitHub decodes them and the page does not.', line);
+                }
+                let parsedUrl = null;
+                try {
+                    parsedUrl = new URL(href);
+                } catch {
+                    parsedUrl = null;
+                }
+                if (!href.startsWith('https://') || !parsedUrl || parsedUrl.protocol !== 'https:' || !parsedUrl.hostname) {
+                    fail('Only valid https: links are allowed.', line);
                 }
                 const children = parseRange(pos + 1, closeBracket, null, true).nodes;
-                if (children.length === 0) fail('A link needs text.', lineAt(pos));
+                if (children.length === 0) fail('A link needs text.', line);
                 flush();
                 nodes.push({ type: 'link', href, children });
                 pos = closeParen + 1;
@@ -209,7 +229,7 @@ function parseInlines(source, lineAt) {
  */
 function refuseUnsupportedBlock(trimmed, line) {
     if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) fail('Code fences are not allowed.', line);
-    if (trimmed.startsWith('|')) fail('Tables are not allowed.', line);
+    if (trimmed.startsWith('|') || TABLE_DELIMITER_ROW.test(trimmed)) fail('Tables are not allowed.', line);
     if (trimmed.startsWith('>')) fail('Block quotes are not allowed.', line);
     if (/^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(trimmed)) fail('Horizontal rules are not allowed.', line);
     // On GitHub a line of only - or = makes the line above it a heading, so no count of either is allowed.
@@ -224,8 +244,8 @@ function refuseUnsupportedBlock(trimmed, line) {
 
 /**
  * @param {string} markdown
- * @returns {object[]} Blocks: `heading`, `paragraph` and `list`. Each block holds inline nodes of the types `text`,
- * `code`, `strong`, `emphasis`, `link` and `break`. A `break` is the new line between two lines of one paragraph.
+ * @returns {object[]} Blocks: `heading` and `paragraph` (each with `inlines`), and `list` (with `items: { inlines, children }[]`).
+ * Inline nodes have type `text`, `code`, `strong`, `emphasis`, `link`, or `break` (the newline between two lines of one paragraph).
  * @throws {ReleaseNotesError} For any text outside the subset.
  */
 export function parseReleaseNotes(markdown) {
@@ -242,7 +262,7 @@ export function parseReleaseNotes(markdown) {
         const inlines = [];
         for (const entry of paragraph) {
             if (inlines.length > 0) inlines.push({ type: 'break' });
-            inlines.push(...parseInlines(entry.text, () => entry.line));
+            inlines.push(...parseInlines(entry.text, entry.line));
         }
         blocks.push({ type: 'paragraph', inlines });
         paragraph = [];
@@ -275,7 +295,7 @@ export function parseReleaseNotes(markdown) {
             flushParagraph();
             list = null;
             lastParent = null;
-            blocks.push({ type: 'heading', inlines: parseInlines(heading[1], () => line) });
+            blocks.push({ type: 'heading', inlines: parseInlines(heading[1], line) });
             continue;
         }
 
@@ -289,7 +309,7 @@ export function parseReleaseNotes(markdown) {
             // a heading or a quote inside the item, where the page shows plain text.
             refuseUnsupportedBlock(bullet[2], line);
             if (/^(?:-|#+)(?:\s|$)/.test(bullet[2])) fail('A list item cannot start with - or #, which GitHub reads as a nested list or a heading. Write \\- or \\# for the character.', line);
-            const item = { inlines: parseInlines(bullet[2], () => line), children: [] };
+            const item = { inlines: parseInlines(bullet[2], line), children: [] };
             if (indent === '') {
                 flushParagraph();
                 if (!list) {

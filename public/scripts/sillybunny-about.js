@@ -251,7 +251,7 @@ export function renderReleaseNotes(markdown) {
         return parseReleaseNotes(markdown).map(renderBlock);
     } catch (error) {
         console.warn('The release notes are outside the supported subset, so What’s New shows them as plain text.', error);
-        return String(markdown).split(/\n{2,}/).filter(text => text.trim()).map(text => createTextBlock(text.trim()));
+        return String(markdown).replace(/\r\n?/g, '\n').split(/\n{2,}/).filter(text => text.trim()).map(text => createTextBlock(text.trim()));
     }
 }
 

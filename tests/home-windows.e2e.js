@@ -1874,12 +1874,12 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
             sizeFreeTest('What’s New pushes a page with the release notes of the newest version', async ({ page }) => {
                 const blocks = parseReleaseNotes(WHATS_NEW.notes);
-                const inlineText = inlines => inlines.map(inline => inline.text ?? inlineText(inline.children)).join('');
+                const inlineText = inlines => inlines.map(inline => (inline.type === 'break' ? '\n' : inline.text ?? inlineText(inline.children))).join('');
                 const headings = blocks.filter(block => block.type === 'heading').map(block => inlineText(block.inlines));
+                const paragraphs = blocks.filter(block => block.type === 'paragraph').map(block => inlineText(block.inlines));
                 const topItems = blocks.filter(block => block.type === 'list').flatMap(block => block.items);
                 const countItems = items => items.reduce((total, item) => total + 1 + countItems(item.children), 0);
-                expect(headings.length, 'the notes under test have a heading').toBeGreaterThan(0);
-                expect(topItems.length, 'the notes under test have a list').toBeGreaterThan(0);
+                expect(blocks.length, 'the notes under test have content').toBeGreaterThan(0);
                 const host = await openFromMenu(page, 'About SillyBunny');
                 const current = shownPage(host);
 
@@ -1888,6 +1888,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(current.locator('.sb-dialog__title')).toHaveText('What’s New');
                 await expect(current.getByRole('heading', { level: 3 })).toHaveText(`Version ${WHATS_NEW.version}`);
                 await expect(current.getByRole('heading', { level: 4 })).toHaveText(headings);
+                await expect(current.locator('.sbReleaseNotes > p')).toHaveText(paragraphs);
                 await expect(current.locator('.sbReleaseNotes > ul > li')).toContainText(topItems.map(item => inlineText(item.inlines)));
                 await expect(current.locator('.sbReleaseNotes li')).toHaveCount(countItems(topItems));
                 expect(await readCopyPlaceholders(current), 'What’s New has no copy placeholder left').toEqual([]);

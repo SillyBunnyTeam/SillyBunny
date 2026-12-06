@@ -201,8 +201,8 @@
 }
 
 /* The release notes of one version, as libadwaita sets them in a text view with the `body` style (Body role). The
-   blocks stand 18px apart, as the items of a subpage do. The `.sbAboutDialog` prefix outranks the rule that clears
-   the margin of every paragraph in the window. */
+   blocks stand 18px apart, as the items of a subpage do. On the spacing rules below, the `.sbAboutDialog` prefix
+   outranks the dialog rule that clears every paragraph margin. */
 .sbAboutDialog .sbReleaseNotes {
     display: flex;
     flex-direction: column;

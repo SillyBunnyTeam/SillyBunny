@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { ReleaseNotesError, parseReleaseNotes, splitChangelog } from '../public/scripts/sillybunny-release-notes.js';
 import { PLACEHOLDER_PATTERN } from './check-copy-placeholders.js';
@@ -59,7 +59,7 @@ class CommandError extends Error {
 
 /**
  * @param {string} value
- * @returns {string} The value as the inside of a single-quoted JavaScript string.
+ * @returns {string} A single-quoted JavaScript string literal.
  */
 function escapeSingleQuoted(value) {
     let escaped = '';
@@ -78,7 +78,7 @@ function escapeSingleQuoted(value) {
 
 /**
  * @param {{ version: string, title: string, notes: string }} values
- * @returns {string} The source of the generated What's New module.
+ * @returns {string}
  */
 export function renderWhatsNewModule({ version, title, notes }) {
     return `${GENERATED_HEADER}export const WHATS_NEW = Object.freeze({ version: ${escapeSingleQuoted(version)}, title: ${escapeSingleQuoted(title)}, notes: ${escapeSingleQuoted(notes)} });\n`;
@@ -139,13 +139,13 @@ function readRequired(root, file) {
 
 /**
  * @param {string} root
- * @returns {{ changelog: string, sections: ReturnType<typeof splitChangelog>, newest: ReturnType<typeof splitChangelog>[number] }}
+ * @returns {{ sections: ReturnType<typeof splitChangelog>, newest: ReturnType<typeof splitChangelog>[number] }}
  */
 function readChangelog(root) {
     const changelog = readRequired(root, CHANGELOG_FILE);
     const sections = splitChangelog(changelog);
     if (sections.length === 0) throw new CommandError(`${CHANGELOG_FILE} has no "## vX.Y.Z" section.`);
-    return { changelog, sections, newest: sections[0] };
+    return { sections, newest: sections[0] };
 }
 
 /**
@@ -178,7 +178,7 @@ function renderSection(section) {
  * @throws {CommandError} When the ref is unknown, or the changelog exists at the ref but cannot be read or holds no section.
  */
 function readNewestBodyAtRef(root, ref) {
-    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
     const reason = error => String(error.stderr || error.message).trim().split('\n')[0];
 
     try {
@@ -194,7 +194,7 @@ function readNewestBodyAtRef(root, ref) {
         throw new CommandError(`${CHANGELOG_FILE} cannot be read at ${ref}: ${reason(error)}`);
     }
     if (entry === '') return { body: null };
-    if (!/^\d+ blob /.test(entry)) throw new CommandError(`${CHANGELOG_FILE} at ${ref} is not a file, so it cannot be compared with the new notes.`);
+    if (!/^100(?:644|755) blob /.test(entry)) throw new CommandError(`${CHANGELOG_FILE} at ${ref} is not a file, so it cannot be compared with the new notes.`);
 
     let changelog;
     try {
@@ -231,9 +231,9 @@ function runScaffold(root, versionOption) {
     const template = readRequired(root, TEMPLATE_FILE).replace(/\r\n?/g, '\n').trim();
     if (template === '') throw new CommandError(`${TEMPLATE_FILE} is empty.`);
 
-    // The section goes directly above the first section, so an intro under the heading stays above it and does not
-    // become part of the new notes. A file without a section takes it after the heading.
-    const insertAt = sections.length > 0 ? sections[0].line - 1 : headingIndex + 1;
+    // The section goes directly above the first section, or at the end when none exists yet, so an intro under the
+    // heading stays above it and does not become part of the new notes.
+    const insertAt = sections.length > 0 ? sections[0].line - 1 : lines.length;
     const head = lines.slice(0, insertAt).join('\n').replace(/\n+$/, '');
     const rest = lines.slice(insertAt).join('\n').replace(/^\n+/, '');
     const result = `${head}\n\n## v${version}\n\n${template}\n\n${rest}`.replace(/\n+$/, '\n');
@@ -284,20 +284,25 @@ function runCheck(root, { release, baseRef }) {
     }
 
     if (release) {
-        let packageVersion = null;
+        let packageJson = null;
         try {
-            packageVersion = JSON.parse(readRequired(root, 'package.json')).version;
+            packageJson = JSON.parse(readRequired(root, 'package.json'));
         } catch (error) {
             if (error instanceof CommandError) throw error;
             failures.push('package.json is not valid JSON.');
         }
-        if (packageVersion !== null && packageVersion !== newest.version) {
-            failures.push(`${CHANGELOG_FILE}: the newest section is v${newest.version}, but package.json has version ${packageVersion}.`);
+        if (packageJson !== null) {
+            const packageVersion = typeof packageJson?.version === 'string' ? packageJson.version : null;
+            if (packageVersion === null) {
+                failures.push('package.json is missing a string version.');
+            } else if (packageVersion !== newest.version) {
+                failures.push(`${CHANGELOG_FILE}: the newest section is v${newest.version}, but package.json has version ${packageVersion}.`);
+            }
         }
 
         if (newest.body === '') {
             failures.push(`${CHANGELOG_FILE}: the section for v${newest.version} is empty. Write the release notes.`);
-        } else if (PLACEHOLDER_PATTERN.test(newest.body)) {
+        } else if (PLACEHOLDER_PATTERN.test(newest.body) || PLACEHOLDER_PATTERN.test(newest.title)) {
             failures.push(`${CHANGELOG_FILE}: the section for v${newest.version} still holds placeholder copy (TODO(copy) or lorum ipsum). Write the release notes.`);
         }
 
@@ -376,6 +381,29 @@ export async function main(argv) {
     }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/**
+ * True when this module is the script that the process was started with. Compares real paths so symlinks, missing `.js`
+ * extensions, or Windows drive-letter casing differences cannot make a direct CLI run exit 0 silently.
+ * @param {string | undefined} entryPath
+ * @param {string} modulePath
+ * @returns {boolean}
+ */
+function isDirectRun(entryPath = process.argv[1], modulePath = fileURLToPath(import.meta.url)) {
+    if (!entryPath) return false;
+    const canonical = filePath => {
+        const real = fs.realpathSync(filePath);
+        return process.platform === 'win32' ? real.toLowerCase() : real;
+    };
+    for (const candidate of [entryPath, `${entryPath}.js`]) {
+        try {
+            if (canonical(candidate) === canonical(modulePath)) return true;
+        } catch {
+            // A candidate that does not exist cannot be this module.
+        }
+    }
+    return false;
+}
+
+if (isDirectRun()) {
     process.exitCode = await main(process.argv.slice(2));
 }

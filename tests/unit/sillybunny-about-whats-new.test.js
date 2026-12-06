@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest contracts for a plain function. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 jest.unstable_mockModule('../../public/script.js', () => ({ displayVersion: 'SillyBunny 0.0.0' }));
@@ -11,6 +10,7 @@ jest.unstable_mockModule('../../public/scripts/sillybunny-window-styles.js', () 
 jest.unstable_mockModule('../../public/scripts/utils.js', () => ({ copyText: jest.fn(), download: jest.fn() }));
 
 const { renderReleaseNotes } = await import('../../public/scripts/sillybunny-about.js');
+const { parseReleaseNotes } = await import('../../public/scripts/sillybunny-release-notes.js');
 const { WHATS_NEW } = await import('../../public/scripts/sillybunny-whats-new.js');
 
 /** @param {string} markdown */
@@ -99,11 +99,24 @@ describe('the release notes page', () => {
         expect(warn).toHaveBeenCalledTimes(1);
     });
 
-    test('renders the notes of the generated module with a heading and a list', () => {
-        const host = render(WHATS_NEW.notes);
+    test('falls back to plain paragraphs on CRLF input too when outside the subset', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-        expect(host.querySelectorAll('h4').length).toBeGreaterThan(0);
-        expect(host.querySelectorAll('ul').length).toBeGreaterThan(0);
+        const host = render('First paragraph.\r\n\r\n| a | b |\r\n| - | - |\r\n\r\nLast paragraph.');
+
+        expect([...host.children].map(child => child.tagName)).toEqual(['P', 'P', 'P']);
+        expect(host.children[0].textContent).toBe('First paragraph.');
+        expect(host.children[2].textContent).toBe('Last paragraph.');
+        expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    test('renders every block of the generated module without leaking raw markdown markers', () => {
+        const blocks = parseReleaseNotes(WHATS_NEW.notes);
+        const host = render(WHATS_NEW.notes);
+        const expectedTags = blocks.map(block => (block.type === 'heading' ? 'H4' : block.type === 'list' ? 'UL' : 'P'));
+
+        expect(blocks.length).toBeGreaterThan(0);
+        expect([...host.children].map(child => child.tagName)).toEqual(expectedTags);
         expect(host.textContent).not.toContain('###');
         expect(host.textContent).not.toContain('**');
     });
