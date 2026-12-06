@@ -11,14 +11,23 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     overflow: hidden !important;
 }
 
+/* Match the 9px bottom inset used by the other desktop list and editor frames, overriding the settings scroller top inset. */
+#sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
+    padding-block-start: 9px;
+}
+
 #sb-settings-page .sb-editor-panel.sb-prompt-owned {
     height: 100%;
     min-height: 0;
     padding-bottom: 8px;
 }
 
-/* Mobile editors fill the pane directly under the settings header without bottom gutter. */
+/* Mobile editors fill the pane without top or bottom gutter; the scroller rule outweighs sillybunny-tabs.css mobile padding: 0. */
 @media (max-width: 768px) {
+    #sb-settings-page :is([data-sb-panel='editor']:has(.sb-prompt-owned), [data-sb-panel='agents']) .sb-shell-panel-scroller {
+        padding-block-start: 0;
+    }
+
     #sb-settings-page .sb-editor-panel.sb-prompt-owned {
         padding-bottom: 0;
     }

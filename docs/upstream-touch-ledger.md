@@ -947,7 +947,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Protecting tests | `tests/character-list.e2e.js` (`Groups filter toolbar avoids extra vertical padding` at desktop and mobile widths); `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/unit/stylesheet-cache-keys.test.js`. |
 | Validation | Focused unit tests, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, and `tests/unit/stylesheet-cache-keys.test.js`. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `public/index.html`. The stylesheet then loads only through the loader entries in `sillybunny-character-list.js` and `sillybunny-tabs.js`. Keep those two keys equal when you bump them. |
-| Last reviewed | 2026-11-26, PR #1033 (replaced `rel="preload" as="style"` with `data-sb-panel-style data-sb-href` in-place adoption). |
+| Last reviewed | 2026-12-06 (bumped `sillybunny-character-list.css` to `20261206a` for the 9 px desktop top editor inset); 2026-11-26, PR #1033 (replaced `rel="preload" as="style"` with `data-sb-panel-style data-sb-href` in-place adoption). |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates
@@ -2184,14 +2184,14 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | --- | --- |
 | File | `public/index.html` |
 | Area | Head stylesheets: `css/sillybunny-character-editor.css`, the editor chrome sheet. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | SillyBunny defers the editor chrome stylesheet until an editor or dialog needs it, reducing startup render-blocking CSS while preserving cascade order before `css/user.css`. The placeholder and every loader call site must share the same cache key so browsers never load a stale copy. |
 | Target seam | `loadListEditorStyles()`, `loadEditorChromeStyles()` and `holdEditorsUntilStyled()` in `public/scripts/sillybunny-editor/list-shell.js`; `loadStylesheetAsync()` in `public/scripts/dynamic-styles.js` adopts the `data-sb-deferred-style data-sb-panel-style data-sb-href` placeholder in place, so the sheet keeps its place in the cascade before `css/user.css`. |
 | Adapter shape | The blocking `<link rel="stylesheet">` is a `<link data-sb-deferred-style data-sb-panel-style data-sb-href="..." data-sb-media="all">` placeholder at the same place, marked `SillyBunny:`; its key matches `EDITOR_CHROME_STYLESHEET` and the loader lists. Every editor and window that uses the sheet waits for it before it shows; the static character and group editors are held invisible until it applies. |
 | Protecting tests | `tests/editor-styles-first-frame.e2e.js`; `tests/unit/sillybunny-editor-styles-gate.test.js`; `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/frontend-performance.e2e.js`; `npm run check:frontend-budgets`; `npm run check:frontend-contracts`. |
-| Validation | 2026-11-26: root and tests lint, focused unit suites, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`. |
-| Rollback path | `TODO(copy)` |
-| Last reviewed | 2026-11-26, PR #1033 (replaced `rel="preload" as="style"` with `data-sb-panel-style data-sb-href` in-place adoption). |
-| Owner | `TODO(copy)` |
+| Validation | 2026-12-06: root and tests lint, focused unit suites (`stylesheet-cache-keys`, `perf-compositor-scroll-and-preload`), `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`, and desktop/mobile settings-frame E2E specs. |
+| Rollback path | Restore the blocking `<link rel="stylesheet" type="text/css" href="css/sillybunny-character-editor.css?v=...">` tag in `public/index.html` and keep its cache key aligned with `EDITOR_CHROME_STYLESHEET` and all loader lists. |
+| Last reviewed | 2026-12-06 (bumped `sillybunny-character-editor.css` to `20261206a` for the 9 px desktop top editor inset); 2026-11-26, PR #1033 (replaced `rel="preload" as="style"` with `data-sb-panel-style data-sb-href` in-place adoption). |
+| Owner | UI overhaul integrator. |
 
 ### `public/scripts/chats.js` - Data Bank Add menu as a sheet
 | Field | Value |
