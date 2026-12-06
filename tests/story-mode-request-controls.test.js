@@ -772,6 +772,19 @@ describe('owned host generation flow in script.js', () => {
         expect(requests[0].body).toMatchObject({ max_length: 512, max_context_length: 4096 });
     });
 
+    test('generateRaw floors auto-adjusted AI Horde max_length at MIN_LENGTH', async () => {
+        const adjustHordeGenerationParams = jest.fn(async () => ({ maxContextLength: 4096, maxLength: 0 }));
+        const { script, requests } = await makeRuntime({
+            api: 'koboldhorde',
+            hordeMocks: {
+                horde_settings: { auto_adjust_context_length: true, auto_adjust_response_length: true },
+                adjustHordeGenerationParams,
+            },
+        });
+        await script.generateRaw({ prompt: 'helper' });
+        expect(requests[0].body).toMatchObject({ max_length: 16, max_context_length: 4096 });
+    });
+
     test('generateRaw keeps the AI Horde context when the workers cannot be read', async () => {
         const adjustHordeGenerationParams = jest.fn(async () => { throw new SyntaxError('Unexpected token'); });
         const { script, requests } = await makeRuntime({

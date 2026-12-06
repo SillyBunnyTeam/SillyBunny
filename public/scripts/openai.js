@@ -7798,8 +7798,6 @@ async function getStatusOpen() {
             return;
         }
         applyConfigurableContextLimit();
-        // SillyBunny: the cap is the context of the loaded model, which an unbound preset may then use.
-        contextCapState = getContextCapState();
     }
 
     updateFeatureSupportFlags();
@@ -8434,7 +8432,7 @@ function onSettingsPresetChange() {
                 setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
                 $('#openrouter_quantizations_chat').trigger('change');
                 updateNanoGptProviderControls();
-            } else if (contextCapState === getContextCapState()) {
+            } else if (deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
                 // SillyBunny: an unbound preset keeps the selected model but writes its own context size, which can be
                 // larger than that model's cap. The slider maximum is that cap only when it was set for this source,
                 // model and unlock state: a source change empties the model list, and until the list loads,
@@ -8797,9 +8795,22 @@ function getNanoGptMaxContext(model, isUnlocked) {
 
 // SillyBunny: tracks the (source, model, unlock) tuple the slider max belongs to so unbound presets only clamp against a matching cap.
 let contextCapState = '';
+let deferUnboundPresetContextCapDepth = 0;
 
 function getContextCapState() {
     return JSON.stringify([oai_settings.chat_completion_source, getChatCompletionModel() ?? '', isMaxContextUnlockedForSource()]);
+}
+
+// SillyBunny: connection profiles run /preset before /model, so defer unbound preset clamping until the target model applies.
+export function beginDeferUnboundPresetContextCap() {
+    deferUnboundPresetContextCapDepth += 1;
+}
+
+export function endDeferUnboundPresetContextCap({ applyFallbackCap = false } = {}) {
+    deferUnboundPresetContextCapDepth = Math.max(0, deferUnboundPresetContextCapDepth - 1);
+    if (applyFallbackCap && deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
+        applyOpenAIContextMax($('#openai_max_context').attr('max'));
+    }
 }
 
 function applyOpenAIContextMax(maxContext) {
@@ -8822,9 +8833,7 @@ function applyConfigurableContextLimit() {
         } else {
             const model = model_list.find(m => m.id == oai_settings.openrouter_model);
             applyOpenAIContextMax(model?.context_length || max_128k);
-            if (Array.isArray(model_list) && model_list.length > 0) {
-                contextCapState = getContextCapState();
-            }
+            contextCapState = Array.isArray(model_list) && model_list.length > 0 ? getContextCapState() : '';
         }
         calculateOpenRouterCost();
         return true;
@@ -8832,10 +8841,8 @@ function applyConfigurableContextLimit() {
 
     if (oai_settings.chat_completion_source === chat_completion_sources.NANOGPT) {
         applyOpenAIContextMax(getNanoGptMaxContext(oai_settings.nanogpt_model, maxContextUnlocked));
-        // SillyBunny: record the cap state when unlock is active or models are loaded so unbound presets clamp after toggling unlock.
-        if (maxContextUnlocked || (Array.isArray(model_list) && model_list.length > 0)) {
-            contextCapState = getContextCapState();
-        }
+        // SillyBunny: record the cap state when unlock is active or models are loaded, and clear it while falling back on an unloaded list.
+        contextCapState = (maxContextUnlocked || (Array.isArray(model_list) && model_list.length > 0)) ? getContextCapState() : '';
         return true;
     }
 
@@ -8843,9 +8850,7 @@ function applyConfigurableContextLimit() {
     if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
         const koboldContext = getKoboldCppChatState()?.contextSize;
         applyOpenAIContextMax(koboldContext ?? unlocked_max);
-        if (koboldContext != null) {
-            contextCapState = getContextCapState();
-        }
+        contextCapState = koboldContext != null ? getContextCapState() : '';
         return true;
     }
 
@@ -11395,6 +11400,7 @@ export function initOpenAI() {
         const presetName = oai_settings.preset_settings_openai;
         cancelStatusCheck('Chat Completion source changed');
         model_list = [];
+        contextCapState = '';
         oai_settings.chat_completion_source = String($(this).find(':selected').val());
         syncMaxContextUnlockedControl(oai_settings);
         toggleChatCompletionForms();

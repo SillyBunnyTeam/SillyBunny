@@ -18,7 +18,7 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { chat_completion_sources, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
@@ -1047,6 +1047,12 @@ async function applyConnectionProfile(profile) {
     spinner.start();
 
     const failedCommands = [];
+    const willApplyModel = mode === 'cc' && Boolean(profile.model && !profile.exclude?.includes('model'));
+    let appliedModelCommand = false;
+    if (willApplyModel) {
+        // SillyBunny: defer unbound preset context clamping until /model sets the target model's cap.
+        beginDeferUnboundPresetContextCap();
+    }
 
     try {
         for (const command of commands) {
@@ -1092,6 +1098,9 @@ async function applyConnectionProfile(profile) {
                     if (command === 'secret-id') {
                         syncAppliedCustomEndpointProfileSecret(mode, result || argument);
                     }
+                    if (command === 'model' && result) {
+                        appliedModelCommand = true;
+                    }
 
                     // Validate critical commands succeeded
                     if (['api', 'model', 'preset'].includes(command)) {
@@ -1134,6 +1143,9 @@ async function applyConnectionProfile(profile) {
             );
         }
     } finally {
+        if (willApplyModel) {
+            endDeferUnboundPresetContextCap({ applyFallbackCap: !spinner.isAborted() && !appliedModelCommand });
+        }
         spinner.stop();
     }
 }

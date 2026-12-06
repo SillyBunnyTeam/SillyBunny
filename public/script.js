@@ -8123,11 +8123,11 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         if (shouldAdjustHordeContext || shouldAdjustHordeResponse) {
             try {
                 const adjustedParams = await adjustHordeGenerationParams(max_context, amount_gen);
-                if (shouldAdjustHordeContext) {
+                if (shouldAdjustHordeContext && Number.isFinite(adjustedParams?.maxContextLength)) {
                     rawMaxContext = adjustedParams.maxContextLength;
                 }
-                if (shouldAdjustHordeResponse) {
-                    adjustedHordeMaxLength = adjustedParams.maxLength;
+                if (shouldAdjustHordeResponse && Number.isFinite(adjustedParams?.maxLength)) {
+                    adjustedHordeMaxLength = Math.max(Math.min(Number(amount_gen), adjustedParams.maxLength), MIN_LENGTH);
                 }
             } catch (error) {
                 console.warn('[Horde] Could not read the workers, so the raw request keeps the configured lengths.', error);

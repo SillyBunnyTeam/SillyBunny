@@ -429,4 +429,36 @@ describe('connection manager profile save behaviour', () => {
             setPending(false);
         }
     });
+
+    test('defers unbound preset context capping until model applies and falls back when model fails', async () => {
+        const order = [];
+        const beginDeferUnboundPresetContextCap = jest.fn(() => order.push('begin'));
+        const endDeferUnboundPresetContextCap = jest.fn(opts => order.push(`end:${opts?.applyFallbackCap ? 'fallback' : 'ok'}`));
+        const okProfile = { id: 'p-ok', name: 'OK', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'big-200k', exclude: [] };
+        const failProfile = { id: 'p-fail', name: 'Fail', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'missing', exclude: [] };
+
+        await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: { selectedProfile: '', profiles: [okProfile, failProfile], folders: [], favorites: [] },
+            },
+            openai: { beginDeferUnboundPresetContextCap, endDeferUnboundPresetContextCap },
+            commands: {
+                api: async (_a, v) => { order.push(`api:${v}`); return v; },
+                preset: async (_a, v) => { order.push(`preset:${v}`); return v; },
+                model: async (_a, v) => { order.push(`model:${v}`); return v === 'missing' ? '' : v; },
+            },
+        });
+
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p-ok';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
+
+        order.length = 0;
+        select.value = 'p-fail';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
+    });
 });

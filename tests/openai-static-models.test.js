@@ -119,6 +119,7 @@ document.body.innerHTML = `
     <input id="openai_max_context" type="range" max="4095" value="4095" />
     <input id="openai_max_context_counter" type="number" max="4095" value="4095" />
     <div id="oai_max_context_unlocked_block"><input id="oai_max_context_unlocked" type="checkbox" /></div>
+    <select id="chat_completion_source"><option value="openrouter">openrouter</option></select>
     <select id="model_openai_select"></select>
     <select id="model_claude_select"></select>
     <select id="model_google_select"></select>
@@ -398,6 +399,72 @@ test('an unbound preset that locks max_context_unlocked on OpenRouter caps the p
     expect(openai.oai_settings.openai_max_context).toBe(8192);
     expect(Number($('#openai_max_context').attr('max'))).toBe(8192);
     expect(Number($('#openai_max_context').val())).toBe(8192);
+});
+
+test('re-selecting a locked OpenRouter source with an unloaded model list clears contextCapState before an unbound preset', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 200000 })],
+        openai_setting_names: ['Large Locked'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'big-200k', {
+        unlocked: false,
+        modelList: [{ id: 'big-200k', context_length: 200000 }],
+    })).toBe(200000);
+
+    // Re-triggering source change empties model_list and falls back to 128k until models reload.
+    $('#chat_completion_source').val(CHAT_COMPLETION_SOURCES.OPENROUTER).trigger('change');
+    expect(Number($('#openai_max_context').attr('max'))).toBe(128000);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(200000);
+});
+
+test('deferring unbound preset capping lets a connection profile switch from a smaller model to a larger model without premature truncation', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 128000 })],
+        openai_setting_names: ['Long Context'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    const openRouterModels = [
+        { id: 'small-8k', context_length: 8192 },
+        { id: 'big-200k', context_length: 200000 },
+    ];
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-8k', {
+        unlocked: false,
+        modelList: openRouterModels,
+    })).toBe(8192);
+
+    openai.beginDeferUnboundPresetContextCap();
+    try {
+        $('#settings_preset_openai').val('0').trigger('change');
+        await openai.getPresetApplicationPromise();
+        expect(openai.oai_settings.openai_max_context).toBe(128000);
+
+        $('#model_openrouter_select').append(new Option('big-200k', 'big-200k')).val('big-200k').trigger('change');
+    } finally {
+        openai.endDeferUnboundPresetContextCap({ applyFallbackCap: false });
+    }
+    expect(openai.oai_settings.openai_max_context).toBe(128000);
+    expect(Number($('#openai_max_context').attr('max'))).toBe(200000);
+
+    // If /model fails during a profile switch, ending deferral applies the fallback cap for the active model.
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-8k', {
+        unlocked: false,
+        modelList: openRouterModels,
+    })).toBe(8192);
+    openai.beginDeferUnboundPresetContextCap();
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+    expect(openai.oai_settings.openai_max_context).toBe(128000);
+    openai.endDeferUnboundPresetContextCap({ applyFallbackCap: true });
+    expect(openai.oai_settings.openai_max_context).toBe(8192);
 });
 
 for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {
