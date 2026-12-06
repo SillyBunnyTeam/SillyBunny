@@ -3721,6 +3721,21 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Last reviewed | 2026-12-01. |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `Update-Instructions.txt` - removed
+
+| Field | Value |
+| --- | --- |
+| File | `Update-Instructions.txt` (deleted). `.dockerignore` still lists the name, as upstream does. |
+| Area | Repository documentation for users. |
+| Divergence reason | `docs/INSTALLATION.md` owns the update instructions, and the file repeated them. The maintainer decided on 2026-12-06 to remove it. |
+| Target seam | `docs/INSTALLATION.md`, section "Updating". |
+| Adapter shape | None: the file is absent. At an upstream sync that changes it, keep the deletion. |
+| Protecting tests | None. |
+| Validation | 2026-12-06: `grep -rn "Update-Instructions"` over the repository finds only `.dockerignore`; the link check of the documents passes. |
+| Rollback path | Restore the file from the commit before its removal with `git checkout <commit>^ -- Update-Instructions.txt`. |
+| Last reviewed | 2026-12-06. |
+| Owner | Documentation maintainer. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

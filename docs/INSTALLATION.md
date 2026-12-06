@@ -1,86 +1,122 @@
 # SILLYBUNNY INSTALLATION
 
-This document explains how to install, start and update SillyBunny. It also lists every launcher and the runtime that each platform uses.
+This document explains in greater detail how to install, start and update SillyBunny. It also lists every launcher and the runtime that each platform uses.
 
-- **Git checkout** — a folder that git manages. SillyBunny can update itself only in a git checkout.
-- **Installer** — a script that downloads SillyBunny as a git checkout and then starts it.
+## Table of Contents
+
+- [Application Requirements](#application-requirements)
+- [Install SillyBunny with an installer file](#install-sillybunny-with-an-installer-file)
+- [Install with Docker](#install-with-docker)
+- [Install on Android](#install-on-android)
+- [Install from a Git Clone](#install-from-a-git-clone)
+- [Choosing the Runtime](#choosing-the-runtime)
+- [Low-memory Mode](#low-memory-mode)
+- [Updating](#updating)
+- [The Staging Branch](#the-staging-branch)
+- [Moving from SillyTavern](#moving-from-sillytavern)
+- [Termux (Unsupported)](#termux-unsupported)
+- [Troubleshooting](#troubleshooting)
+
+## Glossary
+
+- **Installer** — a file that downloads SillyBunny, prepares it for updates, and then starts it.
 - **Launcher** — a script in the install folder that starts SillyBunny. By default, it checks for updates first.
 - **Runtime** — the program that runs the server. SillyBunny runs on Bun or on Node.js.
 
 ---
 
-## Requirements
+## Application Requirements
 
-- **Git** — Every install except Docker and the Android app needs Git, because updates use it. The installer and the launchers install Git when it is missing.
-- **Bun** — Version 1.3.14 or later. The launchers install Bun when it is missing.
-- **Node.js** — Version 22.13 or later, with npm. You need it when you choose Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers install it when it is missing. On Windows, install it yourself from `https://nodejs.org/`.
-- **Version checks** — The launchers check that the runtime runs. They do not check its version. Node.js older than 22.13 turns off the character cache and the conversation index.
-- **Internet** — The first start downloads packages from npm. The installer and the Android app also download from GitHub.
+The following is required to install SillyBunny:
+
+- **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
+- **Bun** — Version 1.3.14 or later. The launchers automatically install Bun when it is missing.
+- **Node.js** — Version 22.13 or later, with npm. It is required when choosing Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from `https://nodejs.org/`. Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
+- **Internet** — The first start downloads packages from npm. The installer and the Android app also download directly from GitHub.
 - **Docker** — For the Docker install only: Docker with the `docker compose` command.
 - **Android** — Android 10 or later on a 64-bit ARM device (`arm64-v8a`), and about 1.34 GB of free storage.
 - **Browser** — Safari and iOS Safari 16.4 or later, and the current releases of Chromium and Firefox browsers.
 
 ---
 
-## Install with the Installer
+## Install SillyBunny with an installer file
+
+The installer downloads SillyBunny, sets up git for updates, and starts SillyBunny. We recommend that you download the installer from the release page. The release page also shows what is new in that release.
 
 ### Windows
 
-1. Open PowerShell.
-2. Run this command:
-
-   ```
-   irm https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.ps1 | iex
-   ```
-
-3. Answer the questions of the setup wizard, or press Enter to accept each default.
-4. Press Enter when the wizard asks you to begin.
-5. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `%USERPROFILE%\SillyBunny`.
-6. Wait until the console prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
+1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
+2. Under **Assets**, download `Install-SillyBunny.cmd` and `Install-SillyBunny.ps1` into the same folder. Do not use the folder that you want to install into.
+3. Double-click `Install-SillyBunny.cmd`.
+4. Answer the questions of the setup wizard, or press Enter to accept each default.
+5. Press Enter when the wizard asks you to begin.
+6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `%USERPROFILE%\SillyBunny`.
+7. Wait until the console prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
 
 To start SillyBunny again, run `Start.bat` in the install folder.
 
 If Git is missing, the installer installs it with winget, Chocolatey or Scoop. If none of them exists, the installer downloads a portable Git (MinGit 2.56.0) and checks its SHA-256 checksum.
 
-You can also use the installer without PowerShell commands. Download `Install-SillyBunny.cmd` and `Install-SillyBunny.ps1` from the release page into one folder. Do not use the folder that you want to install into. Then double-click `Install-SillyBunny.cmd`.
-
 ### Linux and macOS
 
-1. Open a terminal.
-2. Run this command:
-
-   ```
-   curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash
-   ```
-
-3. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
-4. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
+1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
+2. Under **Assets**, download `install.sh`.
+3. Open a terminal in the folder that holds the file.
+4. Run `bash install.sh`.
+5. Answer the questions of the setup wizard, or press Enter to accept each default.
+6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
+7. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
 
 To start SillyBunny again, run `./start.sh` in the install folder.
 
-If Git is missing, the installer installs it. On Linux, it uses `apt-get`, `dnf`, `yum`, `pacman`, `zypper` or `apk`, and needs root access or `sudo`. On macOS, it opens the Command Line Tools installer. When that installer finishes, run the command again.
-
-A piped installer does not ask questions. To use the setup wizard, download the installer and run it from a terminal:
-
-```
-curl -fsSLO https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh
-bash install.sh
-```
+If Git is missing, the installer installs it. On Linux, it uses `apt-get`, `dnf`, `yum`, `pacman`, `zypper` or `apk`, and needs root access or `sudo`. On macOS, it opens the Command Line Tools installer. When that installer finishes, run the SillyBunny installer again.
 
 The installer also detects Termux. See [Termux (Unsupported)](#termux-unsupported).
 
+### Install from the Command Line
+
+If you cannot download the files, one command can download and run the installer.
+
+On Windows, run this command in PowerShell. The setup wizard runs as in the steps above.
+
+```
+irm https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.ps1 | iex
+```
+
+On Linux and macOS, run this command in a terminal. An installer that runs through a pipe does not ask questions. It uses the defaults.
+
+```
+curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash
+```
+
 ### Installer Options
+
+The setup wizard asks for the install folder, the runtime and whether to start SillyBunny. It also asks for an older SillyBunny folder to copy data from, which is optional. On macOS, it does not ask for the runtime.
+
+After the install, change the branch or update SillyBunny in the app. See [Updating](#updating) and [The Staging Branch](#the-staging-branch).
+
+You need the options below only when you run the installer from the command line. The wizard does not run when you give an option, or when the installer runs through a pipe. On Windows, only `-Dir`, `-MigrateFrom` and `-NoStart` turn the wizard off.
 
 | Linux, macOS, Termux | Windows | What it does |
 |----------------------|---------|--------------|
 | `--dir <path>` | `-Dir` | Sets the install folder. The default is `~/SillyBunny` (`%USERPROFILE%\SillyBunny` on Windows). The folder must be empty or not exist. |
 | `--ref <branch-or-tag>` | `-Ref` | Sets the branch or tag to install. The default is `release`. A tag turns automatic updates off. The installer ignores this option for an existing install. |
-| `--repo <url-or-path>` | `-Repo` | Sets the repository to clone. The default is the official repository. |
-| `--migrate-from <path>` | `-MigrateFrom` | Copies data from an older SillyBunny folder that is not a git checkout. See below. |
+| `--repo <url-or-path>` | `-Repo` | Sets the repository to download from. The default is the official repository. |
+| `--migrate-from <path>` | `-MigrateFrom` | Copies data from an old ZIP install of SillyBunny. See below. |
 | `--use-bun` | `-Runtime bun` | Starts SillyBunny with Bun. This applies to the start that the installer makes. |
 | `--use-node` | `-Runtime node` | Starts SillyBunny with Node.js. This applies to the start that the installer makes. |
 | `--no-start` | `-NoStart` | Installs only. SillyBunny does not start. |
 | `-h`, `--help` | none | Prints the options. |
+
+Give the options after the file name:
+
+```
+bash install.sh --no-start --use-node
+```
+
+```
+Install-SillyBunny.cmd -Dir "D:\SillyBunny" -NoStart
+```
 
 To pass options through a pipe, use `bash -s --`:
 
@@ -88,15 +124,7 @@ To pass options through a pipe, use `bash -s --`:
 curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash -s -- --no-start --use-node
 ```
 
-On Windows, give the options to `Install-SillyBunny.cmd`:
-
-```
-Install-SillyBunny.cmd -Dir "D:\SillyBunny" -NoStart
-```
-
-The wizard asks for the install folder, an optional folder to migrate from, the runtime and whether to start SillyBunny. On macOS, it does not ask for the runtime. It runs when you give no option and the installer reads from a terminal. On Windows, it runs when you give none of `-Dir`, `-MigrateFrom` and `-NoStart`.
-
-`--migrate-from` copies `config.yaml`, the data folder, `secrets.json`, `certs` and your plugins and extensions that git does not track. It does not change the old folder. The old folder must be a SillyBunny folder, not a SillyTavern folder. See [Moving from SillyTavern](#moving-from-sillytavern).
+`--migrate-from` exists only for backwards compatibility with old ZIP installs of SillyBunny. It copies `config.yaml`, the data folder, `secrets.json`, `certs`, and your plugins and extensions. It does not change the old folder. It does not read SillyTavern folders. See [Moving from SillyTavern](#moving-from-sillytavern).
 
 If the install folder already holds SillyBunny, the installer updates it instead of installing again.
 
@@ -148,7 +176,7 @@ To use the low-memory mode, see [Low-memory Mode](#low-memory-mode).
 
 ## Install on Android
 
-The Android app is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
+The Android APK is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
 
 ### Install the App
 
@@ -166,11 +194,11 @@ The Android app is the supported way to run SillyBunny on Android. It needs Andr
 
 ### Runtime
 
-The APK bundles Node.js, npm and Bun. Bun is the default. To change the runtime, open **Settings > Runtime** and use the **Use Bun runtime** switch. The switch appears only when Bun can run on your device. After a change, the app installs the packages again when the server restarts.
+The APK bundles Node.js, npm and Bun. Bun is the default for performance reasons. To change the runtime, open **Settings > Runtime** and use the **Use Bun runtime** switch. The switch appears only when Bun can run on your device. After a change, the app installs the packages again when the server restarts.
 
 ### Data and Recovery
 
-- **Where your files are** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config`.
+- **Files location** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config`.
 - **Backup** — Open **Customize > Data & Security**. In **Export**, select **Download Backup**. Android does not back up this storage, and does not copy it to a new device.
 - **Uninstall** — Uninstalling the app deletes its private storage. Download a backup first.
 - **Repair** — If an install or update breaks SillyBunny, open **Settings > Maintenance > Repair installation…**. Repair moves the current install aside, downloads a fresh copy, and copies your data, settings, extensions and plugins into it. Repair deletes nothing. The old folder stays under **Leftover folders** until you delete it.
@@ -182,6 +210,8 @@ The APK bundles Node.js, npm and Bun. Bun is the default. To change the runtime,
 - **An update that needs a newer app** — The SillyBunny update waits, and the app shows **App update required**. Update the app first.
 
 ## Install from a Git Clone
+
+You may also choose to manually install SillyBunny using `git`. Our installer files automatically handle git installation and set up this procedure for you. To manually install using git:
 
 1. Clone the repository. The default branch is `release`.
 
@@ -207,7 +237,7 @@ The launchers pass other arguments to the server. For example, `./start.sh --por
 
 ## Choosing the Runtime
 
-The default launcher picks the runtime for your platform. Bun uses a lot of CPU time while idle on macOS and on ARM devices, so those platforms use Node.js when they can.
+The default launcher picks a suitable runtime for your platform. Bun has been reported to use a lot of CPU time while idle on macOS and on ARM devices, so those platforms use Node.js when they can.
 
 | Platform | Default runtime |
 |----------|-----------------|
@@ -272,14 +302,31 @@ Start-Bun.bat
 
 ## Updating
 
-A launcher checks for updates at each start. It updates only when all of these are true:
+An install made with the installer or with `git clone` updates itself. A launcher checks for a new version at each start, and you can also update in the app. Docker and the Android app update in another way. See [Install with Docker](#install-with-docker) and [Updates](#updates) in the Android section.
 
-- The folder is a git checkout.
-- The branch has an upstream.
-- The working tree is clean. A changed `bun.lock` alone does not count, because the launcher restores it.
-- The update is a fast-forward.
+### Update in the App
 
-The launcher prints `Checking for updates on` and the upstream branch. Then it prints either `SillyBunny is already up to date.` or `Updated SillyBunny from` and two commit IDs. The launcher then installs any changed packages.
+1. Open **Customize > Data & Security**.
+2. In **Export**, select **Download Backup**. Make a backup before each update.
+3. In **Updates & Restart**, select **Check for Updates**.
+4. Select **Update & Restart**. SillyBunny updates and then restarts.
+
+Only admin accounts can update. If you changed files of SillyBunny, the update stops unless **Auto-Stash Local Changes Before Pulling** is on.
+
+### Update at Start
+
+A launcher automatically checks for new SillyBunny updates at each start. It updates only when all of these are true:
+
+- The installer or `git clone` made the install.
+- The installed branch follows a branch of the repository. The installer sets this up.
+- You changed no file of SillyBunny. A changed `bun.lock` alone does not count, because the launcher restores it.
+- The update only adds new commits (a fast-forward).
+
+The launcher prints `Checking for updates on` and the name of the branch. Then it prints either `SillyBunny is already up to date.` or `Updated SillyBunny from` and two commit IDs. The launcher then installs any changed packages.
+
+### Update from the Command Line
+
+Use these options only when the app and the automatic check do not fit your setup.
 
 | What you want | Linux, macOS, Termux | Windows |
 |---------------|----------------------|---------|
@@ -291,35 +338,28 @@ The launcher prints `Checking for updates on` and the upstream branch. Then it p
 
 On macOS, the `.command` files accept the same options. `SILLYBUNNY_AUTO_UPDATE=0` applies to one start. To keep it off, set the variable in your environment.
 
-Other ways to update:
-
-- **In the app** — Open **Customize > Data & Security**. In **Updates & Restart**, select **Check for Updates**, then **Update & Restart**. Only admin accounts can do this, and only for git installs. A local change blocks the update unless **Auto-Stash Local Changes Before Pulling** is on.
-- **Installer** — Run the installer again. It updates the existing install.
-- **Docker** — See [Install with Docker](#install-with-docker).
-- **Android** — See [Updates](#updates) in the Android section.
-
-Before an update, make a backup. Open **Customize > Data & Security**. In **Export**, select **Download Backup**.
+You can also run the installer again. It updates the existing install.
 
 ## The Staging Branch
 
-The `staging` branch gets changes before the `release` branch. It can be less stable and can include breaking changes. Use it at your own risk.
+The `staging` branch gets rapid changes before the `release` branch, and is intended for development and testing purposes. It is considered less stable and may include breaking changes. Use it at your own risk.
 
-To switch an existing checkout to `staging`:
+To switch to `staging` in the app:
 
-1. Run `git fetch origin staging`.
-2. Run `git switch --track origin/staging`. If you already have a local `staging` branch, run `git switch staging` instead.
+1. Open **Customize > Data & Security**.
+2. In **App Status**, choose `staging` in the **Branch** list. SillyBunny switches the branch and then restarts.
 
-The launcher then updates `staging` like any other branch. To go back, run `git switch release`.
+To go back, choose `release` in the same list. Updates then follow the branch that you chose.
 
 You can also choose `staging` in these places:
 
-- **New install** — Use the option `--ref staging` (`-Ref staging` on Windows).
-- **In the app** — Use the **Branch** list under **Customize > Data & Security**.
+- **New install** — Give the installer the option `--ref staging` (`-Ref staging` on Windows).
 - **Docker** — Use the image tag `staging`.
+- **git** — In the install folder, run `git fetch origin staging`, and then `git switch --track origin/staging`. If you already have a local `staging` branch, run `git switch staging` instead. To go back, run `git switch release`.
 
 ## Moving from SillyTavern
 
-SillyBunny reads SillyTavern data. You import it from inside SillyBunny.
+SillyBunny directly reads SillyTavern's data structure. You can import it from inside SillyBunny.
 
 1. Install SillyBunny and start it.
 2. Open **Customize > Data & Security**, and find **Import & Restore**.
@@ -337,7 +377,7 @@ If the `data` folder holds several users and none is `default-user`, point to th
 
 ## Termux (Unsupported)
 
-We do not support Termux. The Android app is the supported way to run SillyBunny on Android. The Termux scripts still work as a fallback.
+We do not officially support Termux. The Android app is the supported way to run SillyBunny on Android. The Termux scripts still work as a fallback for older or unsupported Android devices, but we cannot guarantee proper support.
 
 1. Run `pkg update && pkg upgrade -y`.
 2. Run `pkg install -y git curl`.
@@ -368,7 +408,7 @@ If your glibc is not in `$PREFIX/glibc`, set `GLIBC_ROOT` to its folder. Node.js
 
 - **The installer says the folder is not empty** — The install folder must be empty or not exist. Choose another folder with `--dir` (`-Dir` on Windows). If the message names an old ZIP install, add `--migrate-from` with the old folder. If the message says that the folder holds the installer, install into a subfolder.
 - **The installer warns that the folder is inside OneDrive** — Syncing can lock or corrupt files while SillyBunny runs. Install in a folder outside OneDrive.
-- **A launcher says that the folder is not a git checkout** — This is an old ZIP install, and it cannot update. Install again with the installer into a new folder. Use `--migrate-from` (`-MigrateFrom` on Windows) to copy your data.
+- **A launcher says that the folder is not a Git checkout** — This is an old ZIP install, and it cannot update. Install again with the installer into a new folder. Use `--migrate-from` (`-MigrateFrom` on Windows) to copy your data.
 - **The update says that the working tree is not clean** — Local changes block the update. Commit, stash or remove them, and start again.
 - **The update says that a detached HEAD cannot be updated** — You installed a tag. Run `git -C <install folder> checkout release` to follow the stable releases.
 - **macOS opens an installer window when you start** — Git is missing. Finish the Command Line Tools installer, then run the launcher again.
