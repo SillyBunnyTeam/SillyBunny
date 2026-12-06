@@ -245,6 +245,24 @@ describe('the Reload toast', () => {
         expect(lastToast().cleared).toBe(true);
     });
 
+    test('Undo does nothing when another switch starts during the dirty check', async () => {
+        fullRead = editedModel;
+        const values = await notices.prepareProfileReload();
+        notices.offerProfileReloadUndo(profileOne(), values);
+        let releaseRead;
+        source.readNext.mockImplementationOnce(() => new Promise(resolve => {
+            releaseRead = () => resolve(clean(profileOne()));
+        }));
+        lastToast().message.querySelector('button').click();
+        await jest.advanceTimersByTimeAsync(0);
+        sequence += 1;
+        settings.connectionManager.selectedProfile = 'p2';
+        releaseRead();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(applied).toHaveLength(0);
+        expect(lastToast().cleared).toBe(true);
+    });
+
     test('a rename of the profile keeps the toast and its Undo', async () => {
         fullRead = editedModel;
         notices.offerProfileReloadUndo(profileOne(), await notices.prepareProfileReload());
@@ -409,6 +427,44 @@ describe('the Restore notification', () => {
             await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
             expect(toasts).toHaveLength(1);
         });
+
+        test('overlapping starts from group chat, tool calls, or slash-command generations clear on one end event', async () => {
+            await leaveWithUnsavedValues();
+            await generationStarted(new AbortController().signal);
+            await generationStarted(new AbortController().signal);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(0);
+            await emit(EVENTS.GENERATION_ENDED);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 100);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('an already-aborted signal is not counted as an active generation', async () => {
+            await leaveWithUnsavedValues();
+            const controller = new AbortController();
+            controller.abort();
+            await generationStarted(controller.signal);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 100);
+            expect(toasts).toHaveLength(1);
+        });
+    });
+
+    test('a fading older notification onHidden does not clear a newer notification reference', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        const firstToast = lastToast();
+        // A newer scripted switch replaces the kept set; simulate delayed fadeOut of the first toast.
+        fullRead = profile => ({ ...profile, model: 'gpt-6' });
+        keptValues.noteUserSwitch();
+        settings.connectionManager.selectedProfile = 'p1';
+        await keptValues.keepValuesOnScriptedLeave('p1', 'p2');
+        settings.connectionManager.selectedProfile = 'p2';
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        const secondToast = lastToast();
+        expect(secondToast).not.toBe(firstToast);
+        firstToast.options.onHidden();
+        keptValues.dropKeptValues();
+        expect(secondToast.cleared).toBe(true);
     });
 
     test('a preset change holds it back too, because the backend reconnects and nothing tells when it is done', async () => {

@@ -185,6 +185,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
     let backendGroup = null;
     let generalGroup = null;
     let backendToggle = null;
+    let backendSwitchToken = 0;
 
     function ensureScaffold() {
         if (state.scaffolded) return;
@@ -311,14 +312,20 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
      * @returns {Promise<void> | undefined}
      */
     function selectBackend(backendId, options = {}) {
+        const token = ++backendSwitchToken;
         if (!options.byHand) {
             applyBackend(backendId, options);
             return undefined;
         }
+        const profileBefore = document.getElementById('connection_profiles')?.value ?? '';
         return Promise.resolve()
             .then(() => captureProfileEdits(backendId))
             .catch(error => console.warn('[SillyBunny] Could not keep the unsaved changes of the connection profile', error))
-            .then(() => applyBackend(backendId, options));
+            .then(() => {
+                if (token !== backendSwitchToken || !state.mounted) return;
+                if ((document.getElementById('connection_profiles')?.value ?? '') !== profileBefore) return;
+                applyBackend(backendId, options);
+            });
     }
 
     function applyBackend(backendId, options) {
@@ -408,8 +415,8 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             mapItem: item => (item.value === '' ? { ...item, label: t`None` } : undefined),
             menuLabel: t`Profile Menu`,
             suffix: spinner ? [spinner] : [],
-            // Only a pick in this row asks. `<None>` keeps the live settings, so it discards nothing, and the same profile is no switch.
-            confirmPick: next => next === '' || next === profileSelect.value || confirmProfileSwitch(next),
+            // Only a pick of another saved profile asks. Picking the already-selected profile drops the pick so `select-row` does not dispatch `change` and reload over unsaved edits; `<None>` keeps the live settings.
+            confirmPick: next => next !== profileSelect.value && (next === '' || confirmProfileSwitch(next)),
             onMenu: menuButton => openActionMenu({
                 trigger: menuButton,
                 title: t`Connection Profile`,
@@ -745,6 +752,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             else state.profileMark?.deactivate();
         },
         teardown: () => {
+            backendSwitchToken += 1;
             const selects = [...column.querySelectorAll('.ds-select-row select')];
             for (const remove of state.unlisten.splice(0)) remove();
             restoreMoved();

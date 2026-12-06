@@ -127,10 +127,10 @@ export function offerProfileReloadUndo(profile, values) {
         if (button) {
             button.disabled = true;
         }
-        const stillThere = getSelectedProfileId() === profile.id && source?.getApplySequence() === sequence && !source.isApplying();
+        const isStillThere = () => !finished && getSelectedProfileId() === profile.id && source?.getApplySequence() === sequence && !source.isApplying();
         try {
             // Settings changed by hand since the Reload are unsaved changes of their own, and applying the old values would overwrite them.
-            if (stillThere && !(await isSelectedProfileDirtyNow())) {
+            if (isStillThere() && !(await isSelectedProfileDirtyNow()) && isStillThere()) {
                 await applyKeptValues(values, { newApply: true });
             }
         } finally {
@@ -157,14 +157,13 @@ let notification = null;
 // A notification shows once for a set, so Dismiss is final for it while the values stay kept.
 /** @type {WeakSet<KeptValues>} */
 const notifiedSets = new WeakSet();
-// Generations between `GENERATION_STARTED` and their end, by the signal of their request. A generation runs a while before
-// the app counts it as one (`isGenerating()` turns true after the interceptors), so the events are what tell.
-/** @type {Set<object>} */
-const generationsInFlight = new Set();
+// Only one non-auxiliary generation runs at a time (`activeGenerationRun` in script.js); a group dispatch, tool-call
+// follow-up, or slash-command generation supersedes the outer run without emitting an end event for it.
+/** @type {object | null} */
+let activeGeneration = null;
 let presetHoldUntil = 0;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let quietTimer = null;
-/** @type {(() => void) | null} */
 let watching = false;
 
 function dismissNotification() {
@@ -271,20 +270,23 @@ function showNotification(values) {
     const title = document.createElement('span');
     title.textContent = values.name;
 
-    notification = toastr.info(message, title, {
+    const shown = toastr.info(message, title, {
         timeOut: 0,
         extendedTimeOut: 0,
         escapeHtml: false,
         onHidden: () => {
-            notification = null;
+            if (notification === shown) {
+                notification = null;
+            }
             // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
             fixToastrForDialogs();
         },
     });
+    notification = shown;
 }
 
 function isBusy() {
-    return generationsInFlight.size > 0 || isGenerating() || Date.now() < presetHoldUntil || Boolean(getProfileDirtySource()?.isApplying());
+    return activeGeneration !== null || isGenerating() || Date.now() < presetHoldUntil || Boolean(getProfileDirtySource()?.isApplying());
 }
 
 function armQuietTimer() {
@@ -316,24 +318,23 @@ function armQuietTimer() {
  * @param {boolean} [dryRun] Whether it only builds the prompt
  */
 function onGenerationStarted(type, params, dryRun) {
-    if (dryRun || params?.isAuxiliaryGeneration) {
+    if (dryRun || params?.isAuxiliaryGeneration || params?.signal?.aborted) {
         return;
     }
     const token = params?.signal ?? {};
-    generationsInFlight.add(token);
+    activeGeneration = token;
     // A generation that is aborted (a chat change, say) sends no end event, so the abort ends it too.
     params?.signal?.addEventListener('abort', () => {
-        generationsInFlight.delete(token);
+        if (activeGeneration === token) {
+            activeGeneration = null;
+        }
         armQuietTimer();
     }, { once: true });
     armQuietTimer();
 }
 
 function onGenerationEnded() {
-    const [oldest] = generationsInFlight;
-    if (oldest !== undefined) {
-        generationsInFlight.delete(oldest);
-    }
+    activeGeneration = null;
     armQuietTimer();
 }
 
@@ -370,6 +371,7 @@ export function watchKeptValues() {
         [event_types.GENERATION_STARTED, onGenerationStarted],
         [event_types.GENERATION_ENDED, onGenerationEnded],
         [event_types.GENERATION_STOPPED, onGenerationEnded],
+        [event_types.GROUP_WRAPPER_FINISHED, onGenerationEnded],
         [event_types.PRESET_CHANGED, onPresetChanged],
         [event_types.OAI_PRESET_CHANGED_AFTER, onPresetChanged],
     ]);

@@ -315,7 +315,7 @@ describe('a scripted round trip', () => {
         await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4)).resolves.toBe(true);
     });
 
-    describe('only the profile the user selected is kept (decision 22)', () => {
+    describe('only the profile the user selected is kept', () => {
         const select = id => { settings.connectionManager.selectedProfile = id; };
 
         test('a profile a script switched to is not kept when a script leaves it, even with unsaved changes', async () => {
@@ -375,7 +375,7 @@ describe('a scripted round trip', () => {
         });
     });
 
-    describe('a scripted switch to the profile that is already selected (decision 23)', () => {
+    describe('a scripted switch to the profile that is already selected', () => {
         test('keeps its unsaved values, and the apply of the switch does not put them back by itself', async () => {
             fullRead = editedModel;
             await kept.keepValuesOnScriptedLeave('p1', 'p1');
@@ -407,6 +407,9 @@ describe('a scripted round trip', () => {
             const values = kept.getKeptValues();
             kept.beginRestoring(values);
             kept.noteUserSwitch();
+            expect(kept.getKeptValues()).toBe(values);
+            await expect(kept.restoreKeptValuesOnReturn(settings.connectionManager.profiles[0], 4, 'p2')).resolves.toBe(true);
+            expect(applied).toHaveLength(0);
             expect(kept.getKeptValues()).toBe(values);
             kept.endRestoring(values);
             expect(kept.getKeptValues()).toBe(values);

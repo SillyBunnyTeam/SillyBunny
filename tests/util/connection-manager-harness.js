@@ -263,6 +263,14 @@ export async function importConnectionManagerModule(options = {}) {
 
     const undoMock = {
         offerProfileUpdateUndo: jest.fn(),
+        restoreProfileRecord: jest.fn((profile, saved) => {
+            for (const key of Object.keys(profile)) {
+                delete profile[key];
+            }
+            for (const [key, value] of Object.entries(saved)) {
+                profile[key] = structuredClone(value);
+            }
+        }),
         ...(options.undo ?? {}),
     };
 

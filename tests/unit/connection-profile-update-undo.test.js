@@ -363,5 +363,20 @@ describe('offerProfileUpdateUndo', () => {
         expect(listenerCount()).toBe(0);
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
+
+    test('a failed saveSettings during Undo puts the updated record back in memory', async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const profile = makeProfile();
+        const before = updateProfile(profile, { model: 'gpt-5' });
+        const onRestored = jest.fn();
+        saveSettings.mockRejectedValueOnce(new Error('save failed'));
+
+        undoModule.offerProfileUpdateUndo({ profile, before, onRestored });
+        await pressUndo();
+
+        expect(profile.model).toBe('gpt-5');
+        expect(emitted).toHaveLength(0);
+        expect(errorSpy).toHaveBeenCalled();
+    });
 });
 

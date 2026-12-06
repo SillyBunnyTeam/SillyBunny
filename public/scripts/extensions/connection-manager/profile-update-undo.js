@@ -178,7 +178,17 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
             } catch (error) {
                 console.error('[SillyBunny] Could not refresh the profile details after Undo', error);
             }
-            await saveSettings();
+            try {
+                await saveSettings();
+            } catch (error) {
+                restoreProfileRecord(profile, after);
+                try {
+                    await onRestored?.();
+                } catch {
+                    // Best-effort UI rollback after failed save.
+                }
+                throw error;
+            }
             await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, updated, profile);
         } finally {
             restoring = false;

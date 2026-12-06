@@ -239,6 +239,7 @@ async function recompute() {
 let carriedEdits = null;
 /** @type {(() => void) | null} */
 let unbindCarriedEvents = null;
+let captureToken = 0;
 
 /**
  * Keeps or drops the carried edits. The events that end them are listened to only while some are kept: the profile is
@@ -247,6 +248,7 @@ let unbindCarriedEvents = null;
  * @param {{ profileId: string, sequence: number, ids: string[], values: object } | null} next The edits to keep, or null to drop them
  */
 function setCarriedEdits(next) {
+    captureToken += 1;
     carriedEdits = next;
     if (next === null) {
         unbindCarriedEvents?.();
@@ -346,8 +348,9 @@ export async function captureProfileEdits(targetBackend) {
         return;
     }
     const sequence = source.getApplySequence();
+    const token = ++captureToken;
     const found = await readSelectedProfileChangesNow();
-    if (found === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
+    if (token !== captureToken || found === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
         return;
     }
     setCarriedEdits(found.ids.length > 0 ? { profileId: profile.id, sequence, ids: found.ids, values: found.next } : null);
@@ -398,6 +401,9 @@ export async function confirmProfileSwitch(nextId) {
     }
     if (answer === 'discard') {
         return true;
+    }
+    if (getBackendTypeOfMainApi(source.getMainApi()) !== ownBackend) {
+        return false;
     }
     try {
         await source.saveSelected();

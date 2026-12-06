@@ -198,6 +198,19 @@ describe('a profile switch and the kept values', () => {
         expect(restoreKeptValuesOnReturn).toHaveBeenCalledWith(state.extension_settings.connectionManager.profiles[0], sequenceBefore + 1, 'p2');
     });
 
+    test('a user switch does not run scripted restore on return', async () => {
+        const restoreKeptValuesOnReturn = jest.fn(async () => true);
+        await load({
+            notice: { takeProfileSwitchStart: jest.fn(() => user('p2')) },
+            keptValues: { restoreKeptValuesOnReturn },
+        });
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(restoreKeptValuesOnReturn).not.toHaveBeenCalled();
+    });
+
     test('a restore that finds another apply took over ends the switch without LOADED', async () => {
         const { eventSource, event_types } = await load({
             notice: { takeProfileSwitchStart: jest.fn(() => scripted('p2')) },

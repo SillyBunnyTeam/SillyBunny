@@ -61,4 +61,22 @@ describe('profile update undo wiring', () => {
         await onRestored();
         expect(mocks.notice.refreshProfileSetsLine).toHaveBeenCalledTimes(1);
     });
+
+    test('a failed saveSettings rolls the profile back in memory and offers no Undo toast', async () => {
+        const profile = { id: 'p1', name: 'Updatable', mode: 'cc', api: 'openai', model: 'gpt-4o', exclude: [] };
+        const { state, mocks } = await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: { selectedProfile: 'p1', profiles: [profile], folders: [], favorites: [] },
+            },
+            oai_settings: { chat_completion_source: 'openai' },
+            commandValues: { api: 'openai', model: 'gpt-5' },
+        });
+        const recordBefore = structuredClone(profile);
+        mocks.script.saveSettings.mockRejectedValueOnce(new Error('disk full'));
+        const [source] = mocks.dirtyState.registerProfileDirtySource.mock.calls[0];
+
+        await expect(source.saveSelected()).rejects.toThrow('disk full');
+        expect(state.extension_settings.connectionManager.profiles[0]).toEqual(recordBefore);
+        expect(mocks.undo.offerProfileUpdateUndo).not.toHaveBeenCalled();
+    });
 });

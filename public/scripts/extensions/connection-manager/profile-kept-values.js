@@ -257,7 +257,7 @@ export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSeq
  */
 export async function restoreKeptValuesOnReturn(profile, applySequence, previousId) {
     const source = getProfileDirtySource();
-    if (!kept || kept.profileId !== profile.id || !source || previousId === profile.id) {
+    if (!kept || kept === restoringValues || kept.profileId !== profile.id || !source || previousId === profile.id) {
         return true;
     }
     const taken = kept;

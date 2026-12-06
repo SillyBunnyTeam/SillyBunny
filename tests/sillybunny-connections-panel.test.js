@@ -554,16 +554,21 @@ describe('SillyBunny Connections panel', () => {
             expect(changes).toHaveBeenCalledTimes(1);
         });
 
-        test('<None> and the profile that is already selected never ask', async () => {
+        test('<None> and the profile that is already selected never ask, and picking the active profile dispatches no change', async () => {
             const guard = jest.fn(async () => false);
             const panel = mountWithGuard(guard);
+            const changes = jest.fn();
             profileSelect().value = 'prof-1';
+            profileSelect().addEventListener('change', changes);
 
             await pick(panel, 'My Profile');
             expect(guard).not.toHaveBeenCalled();
+            expect(changes).not.toHaveBeenCalled();
+            expect(profileSelect().value).toBe('prof-1');
 
             await pick(panel, 'None');
             expect(guard).not.toHaveBeenCalled();
+            expect(changes).toHaveBeenCalledTimes(1);
             expect(profileSelect().value).toBe('');
         });
 
@@ -704,6 +709,29 @@ describe('SillyBunny Connections panel', () => {
             release();
             await flushTasks();
             expect(mainApiSelect.value).toBe('textgenerationwebui');
+        });
+
+        test('a slower earlier Backend Type capture cannot snap the backend back after a newer click', async () => {
+            let releaseFirst;
+            let calls = 0;
+            const captureProfileEdits = jest.fn(() => {
+                calls += 1;
+                if (calls === 1) {
+                    return new Promise(resolve => { releaseFirst = resolve; });
+                }
+                return Promise.resolve();
+            });
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+
+            radios(panel)[1].click();
+            radios(panel)[2].click();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('novel');
+
+            releaseFirst();
+            await flushTasks();
+            expect(mainApiSelect.value).toBe('novel');
         });
 
         test('a capture that fails still lets the change through, and warns in the console', async () => {

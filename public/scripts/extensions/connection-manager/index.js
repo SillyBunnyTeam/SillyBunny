@@ -25,7 +25,7 @@ import { ConnectionManagerRequestService, getProfileServiceTier } from '../share
 import { formatReasoning } from '/scripts/reasoning.js';
 import { abandonProfileSwitchReport, beginProfileSwitchReport, clearProfileSwitchOrigin, finishProfileSwitchReport, initProfileChangeNotice, markScriptedProfileSwitch, refreshProfileSetsLine, takeProfileSwitchStart } from './profile-change-notice.js';
 import { PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
-import { offerProfileUpdateUndo } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo.
+import { offerProfileUpdateUndo, restoreProfileRecord } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo and rolls back a failed save.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
 import { keepValuesOnScriptedLeave, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
 import { offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
@@ -1547,7 +1547,7 @@ export async function init() {
     toggleProfileSpecificButtons();
     initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
     // SillyBunny: lends Update's own read (on a clone, so nothing is saved), the same read in a given mode, the apply state, the
-    // live backend with the map from a profile's api to its backend, and the Update action itself.
+    // live backend with the map from a profile's api to its backend, the Update action itself, and kept-value application (`applyValues`).
     registerProfileDirtySource({
         readNext: async profile => {
             const next = structuredClone(profile);
@@ -1814,7 +1814,7 @@ export async function init() {
         }
 
         // SillyBunny: a script that comes back to a profile gets its unsaved values again before LOADED, so `/profile await=true` resumes after the restore.
-        if (!await restoreKeptValuesOnReturn(profile, applySequence, sbSwitchStart.previousProfileId)) {
+        if (sbSwitchStart.origin === 'scripted' && !await restoreKeptValuesOnReturn(profile, applySequence, sbSwitchStart.previousProfileId)) {
             return;
         }
         await saveSettings();
@@ -1834,10 +1834,11 @@ export async function init() {
             console.debug('No profile selected');
             return;
         }
+        // SillyBunny: keeps the unsaved values for Undo before the apply overwrites them, and aborts the reload if a switch took over during the read.
         const sbSequence = profileApplySequence;
-        const sbKept = await prepareProfileReload(); // SillyBunny: keeps the unsaved values for Undo, before the apply overwrites them.
+        const sbKept = await prepareProfileReload();
         if (sbSequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== profile.id) {
-            return; // SillyBunny: a switch took over while the values were read, so there is nothing to reload.
+            return;
         }
         const applySequence = ++profileApplySequence;
         const sbReport = beginProfileSwitchReport({ profile, applySequence, origin: 'user', notify: true, previousProfileId: profile.id }); // SillyBunny: Reload reports as a user switch.
@@ -1876,21 +1877,38 @@ export async function init() {
     });
 
     // SillyBunny: the Update action is a named function, so the Update button and the switch guard's Save run the same code.
+    let isUpdatingSelectedProfile = false;
     async function updateSelectedProfile() {
+        if (isUpdatingSelectedProfile) {
+            return;
+        }
         const selectedProfile = extension_settings.connectionManager.selectedProfile;
         const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
         if (!profile) {
             console.debug('No profile selected');
             return;
         }
+        isUpdatingSelectedProfile = true;
         const oldProfile = structuredClone(profile);
-        await updateConnectionProfile(profile);
-        await renderDetailsContent(detailsContent);
-        await saveSettings();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, oldProfile, profile);
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
-        // SillyBunny: Undo in the Update toast. It takes the default toast timing, because a fixed timeOut would hide it too soon to press.
-        offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
+        let saved = false;
+        try {
+            await updateConnectionProfile(profile);
+            await renderDetailsContent(detailsContent);
+            await saveSettings();
+            saved = true;
+            await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, oldProfile, profile);
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+            // SillyBunny: Undo in the Update toast. It takes the default toast timing, because a fixed timeOut would hide it too soon to press.
+            offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
+        } catch (error) {
+            if (!saved) {
+                restoreProfileRecord(profile, oldProfile);
+                await renderDetailsContent(detailsContent).catch(() => {});
+            }
+            throw error;
+        } finally {
+            isUpdatingSelectedProfile = false;
+        }
     }
 
     const updateButton = document.getElementById('update_connection_profile');
@@ -2109,6 +2127,7 @@ export async function init() {
                 profiles.selectedIndex = 0;
                 markScriptedProfileSwitch({ notify: false }); // SillyBunny: a script's switch to None keeps the unsaved values of the profile it leaves.
                 profiles.dispatchEvent(new Event('change'));
+                clearProfileSwitchOrigin(); // SillyBunny: drop the mark if no listener took it.
                 return NONE;
             }
 
