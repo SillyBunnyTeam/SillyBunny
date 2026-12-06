@@ -25,6 +25,8 @@ import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import io.github.sillybunnyteam.sillybunny.update.ServerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +116,7 @@ internal class AppFixture(root: File, val context: Context = ApplicationProvider
     var activityStarts = 0
     var activityStops = 0
     var rootsChanged = 0
+    var nodeRuntimeSaves = 0
     var webContent: @Composable (LaunchSession, Modifier) -> Unit = { _, _ -> }
 
     val repair = RepairController(
@@ -150,6 +153,10 @@ internal class AppFixture(root: File, val context: Context = ApplicationProvider
             repairStartDeferred = repairStartDeferred,
             firstRunDependencies = ::firstRunDependencies,
             notifyRootsChanged = { rootsChanged++ },
+            useNodeRuntime = {
+                nodeRuntimeSaves++
+                AppSettings(context).runtimeEngine = RuntimeEngine.NODE
+            },
             defaultRef = REF,
             io = Dispatchers.Unconfined,
             webContent = { session, modifier -> webContent(session, modifier) },

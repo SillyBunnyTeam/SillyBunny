@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.ServerService
+import io.github.sillybunnyteam.sillybunny.runtime.BunTestBinaries
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -115,6 +116,7 @@ class ServerManagerTest {
         },
         trimMemory: (Int, String) -> Boolean = ServerManager::sendTrimMemoryRequest,
         setupPaths: () -> RuntimePaths = { paths },
+        useBun: () -> Boolean = { false },
     ): ServerManager {
         val dependencies = ServerDependencies(
             paths = { paths },
@@ -147,6 +149,7 @@ class ServerManagerTest {
             },
             trimMemory = trimMemory,
             setupPaths = setupPaths,
+            useBun = useBun,
         )
         return ServerManager(context, dependencies).also {
             ServerManager.replaceForTest(it)
@@ -398,6 +401,106 @@ class ServerManagerTest {
 
         awaitRunning(5)
         assertEquals(PolicyState(RunIntent.RUN, emptyList()), policy())
+    }
+
+    /** Crashes every start until the restart policy gives up, and returns the failure. */
+    private fun crashUntilGaveUp(): ServerState.Failed {
+        manager.start(context)
+        awaitRunning(1)
+        for (count in 1..3) {
+            servers[count - 1].exit(1)
+            awaitRunning(count + 1)
+        }
+        servers[3].exit(1)
+        return awaitState("failed") { it is ServerState.Failed } as ServerState.Failed
+    }
+
+    private fun bundleBun(page: Long = 4096, writeBinary: (File) -> Unit = BunTestBinaries::writeArm64) {
+        val lib = File(temporary.root, "lib").apply { mkdirs() }
+        writeBinary(File(lib, "libbun.so"))
+        paths = RuntimePaths(File(temporary.root, "files"), File(temporary.root, "cache"), lib) { page }
+    }
+
+    @Test
+    fun aServerThatGaveUpOnBunNamesBunAndKeepsTheNameAcrossAProcessDeath() {
+        bundleBun()
+        build(useBun = { true })
+
+        val failed = crashUntilGaveUp()
+
+        assertEquals(ServerRuntime.BUN, failed.startedWith)
+        assertTrue(manager.recentLogLines().any { it.startsWith("${ServerManager.MARKER} start attempt=") && it.endsWith("runtime=bun") })
+        assertTrue(manager.recentLogLines().contains("${ServerManager.MARKER} gave-up"))
+        // A new process starts from the persisted intent and still knows which runtime failed.
+        val restored = build(useBun = { true }).state.value
+        assertTrue(restored is ServerState.Failed)
+        assertEquals(ServerRuntime.BUN, (restored as ServerState.Failed).startedWith)
+    }
+
+    @Test
+    fun aServerThatGaveUpOnNodeNamesNode() {
+        bundleBun()
+        build(useBun = { false })
+
+        assertEquals(ServerRuntime.NODE, crashUntilGaveUp().startedWith)
+        assertTrue(manager.recentLogLines().any { it.startsWith("${ServerManager.MARKER} start attempt=") && it.endsWith("runtime=node") })
+    }
+
+    @Test
+    fun aBundledBunThatTheDeviceCannotRunGivesUpAsNode() {
+        bundleBun(page = 16384, writeBinary = BunTestBinaries::writeX86_64)
+        build(useBun = { true })
+
+        assertEquals(ServerRuntime.NODE, crashUntilGaveUp().startedWith)
+    }
+
+    @Test
+    fun theRuntimeOfTheFailedStartIsReadOncePerLaunchSoALaterSettingChangeCannotRename() {
+        bundleBun()
+        var useBun = true
+        build(useBun = { useBun })
+        manager.start(context)
+        awaitRunning(1)
+        useBun = false
+        servers[0].exit(1)
+        awaitRunning(2)
+        servers[1].exit(1)
+        awaitRunning(3)
+        servers[2].exit(1)
+        awaitRunning(4)
+        servers[3].exit(1)
+
+        // The first start ran Bun; the three restarts read the changed setting and ran Node.js, so the last run names Node.js.
+        val failed = awaitState("failed") { it is ServerState.Failed } as ServerState.Failed
+        assertEquals(ServerRuntime.NODE, failed.startedWith)
+        assertEquals("1", servers[0].spec.environment["SILLYBUNNY_USE_BUN"])
+        assertEquals("1", servers[3].spec.environment["SILLYBUNNY_USE_NODE"])
+    }
+
+    @Test
+    fun aStartThatNeverBecomesHealthyOnBunNamesBun() {
+        bundleBun()
+        healthy = false
+        build(startupTimeoutMillis = 200, useBun = { true }).start(context)
+
+        val failed = awaitState("failed") { it is ServerState.Failed } as ServerState.Failed
+
+        assertEquals(ServerRuntime.BUN, failed.startedWith)
+    }
+
+    @Test
+    fun aFailureThatNoStartCausedNamesNoRuntimeEvenAfterABunFailure() {
+        bundleBun()
+        build(useBun = { true })
+        assertEquals(ServerRuntime.BUN, crashUntilGaveUp().startedWith)
+
+        refuseServiceStarts = true
+        manager.restart(context)
+
+        val refused = awaitState("refused start") { it is ServerState.Failed && it.startedWith == null } as ServerState.Failed
+        assertTrue(refused.canRestart)
+        assertTrue(manager.recentLogLines().contains("${ServerManager.MARKER} start-refused reason=foreground-service"))
+        assertNull(ServerStateStore(context).launchRuntime)
     }
 
     @Test

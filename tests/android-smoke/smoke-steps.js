@@ -26,6 +26,7 @@ import {
     CHECKOUT_DIR,
     DATA_DIR,
     DEFAULT_PACKAGE,
+    errorScreenOffersNode,
     findServerProcess,
     guestUrls,
     inspectApkBun,
@@ -1073,7 +1074,14 @@ async function stepCrashPolicy(ctx, signal) {
         }
     }
     await waitForServerState(ctx, 'Failed', { signal });
-    await runUi(ctx, 'errorScreen', { restartTag: tags.failedRestart, shareTag: tags.failedShareLogs, pressRestart: 'true' }, { timeoutMs: 5 * 60_000, signal });
+    // The server that was killed ran on `first.runtime`, so it is also the runtime that the app gave up on.
+    await runUi(ctx, 'errorScreen', {
+        restartTag: tags.failedRestart,
+        shareTag: tags.failedShareLogs,
+        useNodeTag: tags.failedUseNode,
+        expectUseNode: String(errorScreenOffersNode(first.runtime)),
+        pressRestart: 'true',
+    }, { timeoutMs: 5 * 60_000, signal });
     if (!ctx.state.noRestart) {
         await launchApp(ctx, signal);
     }
