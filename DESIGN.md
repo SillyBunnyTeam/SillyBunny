@@ -323,7 +323,7 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 - **Trough:** 15%, 20% on hover, 25% pressed; under `prefers-contrast: more`, 30%, 40% and 50%. The outline of a checkbox or radio is a `2px` ring at the trough strength; under `prefers-contrast: more` it takes the border strength.
 - **Window outline:** a dialog or sheet edge is a `1px` ring of white at 7%; under `prefers-contrast: more`, 30%.
 - **Shadow Ink** (`#000006`): Shade and shadow tint only. Never a text colour.
-- **Texture:** An opt-in texture or background image over the canvas and content surface. It takes its colours from the active theme and never overrides border or message tints. Deviation: the HIG advises against text over textures or graphical backgrounds; SillyBunny allows an opt-in texture or background image, because the user chooses it and it must still meet the Contrast Rule. Review when the HIG changes this advice.
+- **Background image:** An opt-in background image behind the content surface. It never overrides border or message tints. **Deviation:** the HIG advises against text over textures or graphical backgrounds; SillyBunny allows an opt-in background image, because the user chooses it and it must still meet the Contrast Rule. Review when the HIG changes this advice.
 
 ### Named Rules
 **The Signal Scarcity Rule.** Accent appears for action, selection, focus, or meaningful state. If removing it does not reduce comprehension, remove it.

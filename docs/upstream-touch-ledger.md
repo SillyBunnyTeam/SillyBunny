@@ -933,7 +933,7 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Protecting tests | `tests/script-module-identity.test.js`, `tests/frontend-assets.test.js`, `tests/ooc-blocks.test.js`, `tests/core-message-transparency.test.js`, `tests/mobile-css-budgets.test.js`, `tests/header-icon-button-parity.e2e.js`, `tests/in-chat-agents-list.e2e.js`, `tests/mobile-character-toggle-and-panels.e2e.js`. `tests/sillybunny-conversation-favicon-badge.test.js` (the unread badge starts from the 32 px link), `tests/frontend-contract-audit.test.js`, `tests/frontend-asset-middleware.test.js`. |
 | Validation | Unit tests for script identity and frontend assets, the focused status-page and mobile Characters E2E cases, `npm run check:frontend-budgets`, and browser smoke at desktop and mobile widths. |
 | Rollback path | Restore versioned `script.js` references, previous settings copy, and remove core transparency slider markup if cache behavior or settings semantics regress. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-02 (bumped the `sillybunny-paper-theme.css` cache key to `20261202a` after excluding Conversation textareas from its mobile radius override; earlier 2026-11-05, PR #870). |
+| Last reviewed | 2026-12-06 (bumped the `sillybunny-paper-theme.css` cache key to `20261206a` after its Paper Texture rules were removed; the link and its marker stay, because the sheet still holds the phone layout rules; earlier 2026-12-02, the key `20261202a` after excluding Conversation textareas from its mobile radius override, and 2026-11-05, PR #870). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
@@ -2172,11 +2172,11 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
 | Divergence reason | `TODO(copy)` |
 | Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js` and the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
-| Adapter shape | The two drawers and the label are removed, each under a `<!-- SillyBunny: … -->` marker; the page builds the Interface, Desktop, Mobile and Paper Texture groups itself (the Mobile Quick Actions group was removed on 2026-11-16, UI polish sweep task 7.6), and the two parser flag switches are rows of STscript Settings. The setting ids and stored keys are unchanged. |
+| Adapter shape | The two drawers and the label are removed, each under a `<!-- SillyBunny: … -->` marker; the page builds the Interface, Desktop, Mobile and Bottom Bar groups itself (the Mobile Quick Actions group was removed on 2026-11-16, UI polish sweep task 7.6, and the Paper Texture group on 2026-12-06, with its two stored keys left unread in browser storage), and the two parser flag switches are rows of STscript Settings. The setting ids and stored keys are unchanged. |
 | Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; the settings inventory (`tests/audit/settings-inventory.e2e.js`). |
 | Validation | 2026-11-14: root and tests lint, the full unit run, the related e2e specs, the settings inventory, parity and axe of the page. |
 | Rollback path | `TODO(copy)` |
-| Last reviewed | 2026-11-14, UI polish sweep (task 4.4). |
+| Last reviewed | 2026-12-06 (the Paper Texture group removed; earlier 2026-11-14, UI polish sweep, task 4.4). |
 | Owner | `TODO(copy)` |
 
 ### `public/index.html` - editor chrome stylesheet loads on demand
