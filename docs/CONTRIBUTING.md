@@ -1,9 +1,5 @@
 # SILLYBUNNY CONTRIBUTING
 
-> [!NOTE]
-> ### AI Disclaimer (Vibe Coding)
-> We liberally use LLMs in this project to implement changes to the codebase. You are more than welcome to submit a PR with AI-assistance, as long as it aligns with the following contribution guidelines and you understand the implications of the code being submitted in your own words. Code quality matters; not the source.
-
 ## Table of Contents
 
 - [Before You Start](#before-you-start)
@@ -21,6 +17,8 @@
 ## Before You Start
 
 Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.
+
+We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters; not the source. The [README](/README.md) has our AI disclaimer.
 
 [docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
 
