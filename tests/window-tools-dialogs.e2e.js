@@ -289,21 +289,84 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
         const manager = await currentToolPopup(page, '.dataMaidDialog');
         await expectToolWindow(manager, viewport);
         await expectPopupSingleScroller(manager);
-        await manager.locator('.dataMaidStartButton').click();
+
+        const scan = manager.locator('.sb-dialog__header > .sb-dialog__header-end > .dataMaidStartButton');
+        await expect(scan).toBeVisible();
+        await expect(scan).toHaveText('Scan');
+        expect(await manager.evaluate(dialog => {
+            const header = dialog.querySelector(':scope > .sb-dialog__header');
+            const end = header.querySelector(':scope > .sb-dialog__header-end');
+            const banner = dialog.querySelector(':scope > .sb-banner.dataMaidHeaderInfo');
+            const title = banner?.querySelector('.sb-banner__title');
+            return {
+                closeLast: end.lastElementChild.matches('.sb-dialog__close'),
+                bannerAfterHeader: header.nextElementSibling === banner,
+                bannerOutsideBody: !dialog.querySelector('.popup-content').contains(banner),
+                bannerText: title?.textContent,
+                bannerWhole: title ? title.scrollHeight <= title.clientHeight + 1 && title.scrollWidth <= title.clientWidth + 1 : false,
+                sourceGone: !dialog.querySelector('.dataMaidDialogHeader'),
+            };
+        })).toEqual({
+            closeLast: true,
+            bannerAfterHeader: true,
+            bannerOutsideBody: true,
+            bannerText: 'Once deleted, your files will be gone forever! Make sure to back up your data before proceeding.',
+            bannerWhole: true,
+            sourceGone: true,
+        });
+
+        let releaseReport;
+        const reportHeld = new Promise(resolve => { releaseReport = resolve; });
+        await page.route('**/api/data-maid/report', async route => {
+            await reportHeld;
+            await route.fallback();
+        });
+        await scan.focus();
+        await page.keyboard.press('Enter');
+        await expect(scan).toBeDisabled();
+        releaseReport();
         const items = manager.locator('.dataMaidItem');
         await expect(items).toHaveCount(24);
+        await expect(scan).toBeEnabled();
+        await expect(scan).toBeFocused();
+
+        // The toggle's accessible name includes all its visible content (WCAG 2.5.3).
+        const list = manager.locator('.dataMaidResultsList');
+        await expect(list).toHaveClass(/ds-pref-group/);
+        await expect(list).toHaveAttribute('aria-label', 'Clean-Up');
+        await expect(list).not.toHaveCSS('overflow-y', /^(auto|scroll)$/);
+        await expect(list.locator(':scope > .dataMaidCategory.ds-row-expander')).toHaveCount(1);
         const category = manager.locator('.dataMaidCategory').first();
-        await expect(category.locator('.dataMaidCategoryContent')).toBeVisible();
-        await expect(category.locator('.dataMaidToggleCategory')).toHaveAttribute('aria-expanded', 'true');
-        await expect(category.getByRole('button', { name: 'Show or Hide Files', exact: true })).toHaveAttribute('title', 'Show or Hide Files');
-        await category.locator('.dataMaidToggleCategory').click();
+        const toggle = category.locator('.dataMaidToggleCategory');
+        await expect(toggle).toHaveAccessibleName(/^Files Files that are not associated with chat messages or Data Bank\. WILL DELETE MANUAL UPLOADS!\s+24\s+[\d.]+\s(?:B|KiB)$/);
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(category.locator('.dataMaidCategoryContent')).toBeHidden();
-        await expect(category.locator('.dataMaidToggleCategory')).toHaveAttribute('aria-expanded', 'false');
-        await category.locator('.dataMaidToggleCategory').click();
-        await expect(category.locator('.dataMaidCategoryContent')).toBeVisible();
-        await expect(category.locator('.dataMaidDeleteAll')).toHaveClass(/sb-header-icon-button/);
-        await expect(category.locator('.dataMaidCategoryName')).toHaveClass(/ds-pref-group-heading/);
         await expect(category.locator('.dataMaidCategoryInfo')).toContainText('·');
+        await expect(category.locator('.dataMaidDeleteAll')).toHaveClass(/sb-header-icon-button/);
+        const headerButtons = await category.locator('.dataMaidCategoryHeader').evaluate(header => {
+            const deleteAll = header.querySelector('.dataMaidDeleteAll').getBoundingClientRect();
+            const arrow = header.querySelector('.ds-row-expander__arrow').getBoundingClientRect();
+            const text = header.querySelector('.dataMaidCategoryDetails').getBoundingClientRect();
+            return { suffixAfterText: deleteAll.left >= text.right, arrowLast: arrow.left >= deleteAll.right, sameRow: Math.abs((deleteAll.top + deleteAll.bottom) / 2 - (arrow.top + arrow.bottom) / 2) <= 2 };
+        });
+        expect(headerButtons).toEqual({ suffixAfterText: true, arrowLast: true, sameRow: true });
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(toggle).toBeFocused();
+        const toggleFocusRings = await toggle.evaluate(button => ({
+            buttonShadow: getComputedStyle(button).boxShadow,
+            rowRingShadow: getComputedStyle(button, '::after').boxShadow,
+        }));
+        expect(toggleFocusRings.buttonShadow).toBe('none');
+        expect(toggleFocusRings.rowRingShadow).not.toBe('none');
+        await toggle.click();
+        await expect(category.locator('.dataMaidCategoryContent')).toBeVisible();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await toggle.click();
+        await expect(category.locator('.dataMaidCategoryContent')).toBeHidden();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+        await expect(category.locator('.dataMaidCategoryContent')).toBeVisible();
         const rowChecks = await category.locator('.dataMaidItem').evaluateAll(rows => rows.map(row => {
             const title = row.querySelector('.dataMaidItemName > .ds-row-label');
             const info = row.querySelector('.dataMaidItemInfo');
@@ -320,6 +383,9 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
                 upstreamFileIcon: Boolean(info.querySelector('.fa-file')),
                 upstreamCalendarIcon: Boolean(info.querySelector('.fa-calendar')),
                 infoEllipsizes: infoStyle.whiteSpace === 'nowrap' && infoStyle.overflow === 'hidden',
+                metadataOneSize: [...info.querySelectorAll('small, .dataMaidItemParentVisible')].every(node => getComputedStyle(node).fontSize === infoStyle.fontSize),
+                metadataFullOpacity: [...info.querySelectorAll('small')].every(node => getComputedStyle(node).opacity === '1' && getComputedStyle(node).color === infoStyle.color),
+                oneSeparator: getComputedStyle(row.querySelector('.dataMaidItemHeader')).borderBottomWidth === '0px',
             };
         }));
         expect(rowChecks).toHaveLength(24);
@@ -332,7 +398,6 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
         await body.evaluate(node => { node.scrollTop = node.scrollHeight; });
         await expect(items.last()).toBeInViewport();
         await expect(manager.locator('.sb-dialog__close')).toBeInViewport();
-        await expect(manager.locator('.dataMaidResultsList')).toHaveCSS('overflow-y', 'visible');
         await captureWindowToolsSurface(page, viewport, 'data-maid-scanned');
 
         await items.first().locator('.dataMaidItemView').click();
@@ -378,6 +443,9 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
             token: 'window-tools-data-maid-token',
         }]);
         await expect(category).toHaveCount(0);
+        await expect(manager.locator('.dataMaidPlaceholder')).toHaveText('No items found to clean up. Come back later!');
+        await expect(list).toBeHidden();
+        await expect(scan).toBeFocused();
         await captureWindowToolsSurface(page, viewport, 'data-maid-parent-restored');
         await manager.locator('.sb-dialog__close').click();
         await expect.poll(() => state.dataMaidFinalizes.length).toBe(1);

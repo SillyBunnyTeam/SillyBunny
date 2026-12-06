@@ -66,7 +66,7 @@
 
 /* Same gutters as the Persona, World Info and Characters list panels. */
 #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(> :is(#rm_ch_create_block, #rm_group_chats_block).sb-active-right-menu) {
-    padding-block: var(--sb-settings-inset-top) 9px;
+    padding-block: 9px;
     overflow: hidden !important;
     scrollbar-gutter: auto;
 }
