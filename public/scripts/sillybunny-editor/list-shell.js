@@ -2,12 +2,13 @@ import { play, stopMotion, prefersReducedMotion, SPRING_NAVIGATION, MOTION_FAST 
 import { t } from '../i18n.js';
 import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { askLeaveEditor } from './leave-dialog.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './touch-focus.js';
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261130b', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
-export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261123a', id: 'deferred-editor-chrome-css' };
+export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' };
 
 /**
  * Loads the editor chrome stylesheet on its own, for the editors that have no list shell.
@@ -236,16 +237,16 @@ export function createListEditor(config) {
     let busy = false;
     const mobile = matchMedia(LAYOUT_MOBILE_QUERY);
     const clampWidth = value => Math.max(minWidth, Math.min(maxWidth, value));
-    const listWidth = () => clampWidth(sidebarWidth || root.clientWidth * defaultWidth);
+    const listWidth = (containerWidth = root.clientWidth) => clampWidth(sidebarWidth || containerWidth * defaultWidth);
 
     // --- Layout ---
 
-    function layout() {
+    function layout(knownWidth = null) {
         if (transition) return;
-        const width = root.clientWidth;
+        const width = knownWidth ?? root.clientWidth;
         if (!width) return;
         const nextCollapsed = isListEditorCollapsed({ viewportMobile: mobile.matches, width, collapseAt });
-        const nextListWidth = listWidth();
+        const nextListWidth = listWidth(width);
         const info = { width, collapsed: nextCollapsed, open: isOpen, listWidth: nextListWidth, collapseChanged: nextCollapsed !== collapsed };
         const measurement = measureLayout?.(info);
         if (info.collapseChanged) onCollapseChange?.(nextCollapsed);
@@ -306,14 +307,16 @@ export function createListEditor(config) {
         flushRefresh();
     }
 
-    function navigate(opening, startListWidth) {
+    function navigate(opening, startListWidth, knownWidth = null) {
         const frame = { handles: [], remaining: 2, startFrame: 0 };
         transition = frame;
+        const containerWidth = knownWidth ?? root.clientWidth;
+        const targetListWidth = listWidth(containerWidth);
         detail.hidden = false;
         detail.inert = !opening;
         detail.classList.add('sb-list-editor__detail--travelling');
         // The list reflows to its target width; the detail keeps its settled width and slides over it.
-        detail.style.width = `${collapsed ? root.clientWidth : root.clientWidth - listWidth() - 1}px`;
+        detail.style.width = `${collapsed ? containerWidth : containerWidth - targetListWidth - 1}px`;
         detail.style.transform = opening ? 'translateX(100%)' : 'none';
         sidebar.style.width = `${startListWidth}px`;
         if (collapsed) {
@@ -332,16 +335,21 @@ export function createListEditor(config) {
             frame.handles.push(play(detail, opening
                 ? [{ transform: 'translateX(100%)' }, { transform: 'none' }]
                 : [{ transform: 'none' }, { transform: 'translateX(100%)' }],
-            { ...SPRING_NAVIGATION, fill: 'both', onEnd: finish }));
+            { ...SPRING_NAVIGATION, fill: 'both', styles: { 'will-change': 'transform' }, onEnd: finish }));
             frame.handles.push(play(sidebar, collapsed
                 ? opening
                     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-26%)', opacity: 0.42 }]
                     : [{ transform: 'translateX(-26%)', opacity: 0.42 }, { transform: 'none', opacity: 1 }]
-                : [{ width: `${startListWidth}px` }, { width: `${opening ? listWidth() : root.clientWidth}px` }],
-            { ...SPRING_NAVIGATION, fill: 'both', onEnd: finish }));
+                : [{ width: `${startListWidth}px` }, { width: `${opening ? targetListWidth : containerWidth}px` }],
+            {
+                ...SPRING_NAVIGATION,
+                fill: 'both',
+                styles: collapsed ? { 'will-change': 'transform, opacity' } : undefined,
+                onEnd: finish,
+            }));
         };
         // Settle the new detail DOM and its container-query layout before the first animation frame.
-        detail.getBoundingClientRect();
+        if (opening) detail.getBoundingClientRect();
         if (prefersReducedMotion()) start();
         else frame.startFrame = requestAnimationFrame(start);
     }
@@ -391,6 +399,7 @@ export function createListEditor(config) {
         cancelTransition();
         const wasOpen = isOpen;
         const startWidth = sidebar.getBoundingClientRect().width;
+        const startRootWidth = root.clientWidth;
         const token = ++renderToken;
         isOpen = true;
         selectedItem = item;
@@ -407,15 +416,22 @@ export function createListEditor(config) {
             throw error;
         }
         if (!isCurrent()) return false;
-        layout();
-        if (!wasOpen) navigate(true, startWidth);
+        layout(startRootWidth || null);
+        if (!wasOpen) navigate(true, startWidth, startRootWidth || null);
         else {
             const target = fadeTarget?.(detail) ?? detail;
             if (transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
         }
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         onSelect?.(item);
-        const focus = focusTarget ? focusTarget(detail) : detail.querySelector('[autofocus], input, button');
-        focus?.focus({ preventScroll: true });
+        const preferred = focusTarget ? focusTarget(detail) : detail.querySelector('[autofocus], input, button');
+        const fallback = detail.querySelector('button:not(:disabled)') ?? detail;
+        if (fallback === detail && !detail.hasAttribute?.('tabindex')) {
+            detail.tabIndex = -1;
+        }
+        focusAutoTarget(preferred, { fallback });
         return true;
     }
 
@@ -428,14 +444,18 @@ export function createListEditor(config) {
         if (guard && !(await allowLeave())) return false;
         cancelTransition();
         const startWidth = sidebar.getBoundingClientRect().width;
+        const startRootWidth = root.clientWidth;
         renderToken++;
         isOpen = false;
         selectedItem = null;
         selectedKey = null;
         sidebar.inert = false;
         root.dataset.open = 'false';
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         onDeselect?.();
-        navigate(false, startWidth);
+        navigate(false, startWidth, startRootWidth || null);
         const row = findRow
             ? findRow(returnKey)
             : sidebar.querySelector(`[data-sb-list-key="${cssEscape(returnKey)}"]`);

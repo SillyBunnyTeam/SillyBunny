@@ -1,6 +1,7 @@
 import { t } from '../../i18n.js';
 import { createCheckRow, createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../../sillybunny-editor/rows.js';
 import { createSelectRow } from '../../sillybunny-editor/select-row.js';
+import { focusAutoTarget } from '../../sillybunny-editor/touch-focus.js';
 
 /** The profile properties whose values are identifiers, which a property row shows in the Mono role. */
 const PROFILE_IDENTIFIER_LABELS = new Set(['Server URL', 'Model']);
@@ -81,7 +82,7 @@ export function profileDialogOptions(root, { edit = false } = {}) {
             const name = createEntryRow({ label: '', field: 'profile-name', input: popup.mainInput });
             adoptCaption(name.row, nameCaption);
             identity.group.prepend(name.row);
-            popup.mainInput.focus({ preventScroll: true });
+            focusAutoTarget(popup.mainInput);
         },
         onClose() { releaseRowIds(root); },
     };

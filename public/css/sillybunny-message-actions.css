@@ -620,24 +620,26 @@ body.reduced-motion :is(.sb-action-menu-item, .sb-action-menu-reaction) {
     padding: 0;
     border: 0;
     background: var(--sb-dialog-backdrop);
+    contain: strict;
     cursor: default;
 }
 
 .sb-action-sheet {
     position: fixed;
-    inset: auto 0 0 0;
+    inset: auto 0 var(--sb-keyboard-inset, 0px) 0;
     z-index: var(--sb-z-modal, 3000);
     text-shadow: none;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-block-size: min(80dvh, 40rem);
+    max-block-size: min(80dvh, calc(100dvh - var(--sb-keyboard-inset, 0px) - 24px), 40rem);
     padding: 6px max(6px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
     box-sizing: border-box;
     border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0;
     background: var(--sb-layer-drawer);
     color: var(--SmartThemeBodyColor);
     box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight);
+    contain: layout style;
 }
 
 .sb-action-sheet-header {

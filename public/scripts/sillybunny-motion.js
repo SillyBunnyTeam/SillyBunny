@@ -217,12 +217,16 @@ export function animateIn(element, keyframes, options = {}) {
 /**
  * Exit animation for an element hidden by `hide()` (usually `element.hidden = true`). The element
  * keeps its display and becomes inert while it animates out; its logical state changes at once.
+ * Callers closing several elements together may pre-read `display` before any hide write so
+ * consecutive calls do not interleave style reads and writes.
  */
-export function animateOut(element, keyframes, hide, { enabled = true, ...options } = {}) {
+export function animateOut(element, keyframes, hide, { enabled = true, display = null, ...options } = {}) {
     stopMotion(element);
-    const display = enabled && canAnimate(element) ? getComputedStyle(element).display : 'none';
+    const resolvedDisplay = enabled && canAnimate(element)
+        ? (display ?? getComputedStyle(element).display)
+        : 'none';
     hide();
-    if (display === 'none') {
+    if (resolvedDisplay === 'none') {
         return null;
     }
     return play(element, keyframes, {
@@ -231,7 +235,7 @@ export function animateOut(element, keyframes, hide, { enabled = true, ...option
         ...options,
         fill: 'forwards',
         inert: true,
-        styles: { display, 'pointer-events': 'none', ...options.styles },
+        styles: { display: resolvedDisplay, 'pointer-events': 'none', ...options.styles },
     });
 }
 
@@ -414,4 +418,52 @@ export function animateListChange(container, mutate, options = {}) {
     }
     applyListChange(snapshot, options);
     return result;
+}
+
+/**
+ * Temporarily promotes `elements` onto compositor layers with inline `will-change` for the
+ * duration of a CSS transition on `target`, restoring them on `transitionend`/`transitioncancel`
+ * or a fallback timeout.
+ *
+ * @param {HTMLElement|Array<HTMLElement|null>} elements Element(s) to promote.
+ * @param {HTMLElement|null} target Transitioning element to listen on.
+ * @param {string} willChange CSS `will-change` value (e.g. `'transform'` or `'transform, opacity'`).
+ * @param {{property?: string, timeout?: number, onFrame?: (() => void)|null}} [options]
+ * @returns {() => void} Cleanup callback to restore `will-change` early.
+ */
+export function promoteTransitionClass(elements, target, willChange, { property = 'transform', timeout = 350, onFrame = null } = {}) {
+    const nodes = (Array.isArray(elements) ? elements : [elements]).filter(node => node instanceof HTMLElement);
+    if (!nodes.length || prefersReducedMotion()) {
+        onFrame?.();
+        return () => {};
+    }
+    const previous = nodes.map(node => {
+        const prev = node.style.getPropertyValue('will-change');
+        node.style.setProperty('will-change', willChange);
+        return [node, prev];
+    });
+    let active = true;
+    let frame = onFrame ? window.requestAnimationFrame(() => {
+        frame = 0;
+        if (active) onFrame();
+    }) : 0;
+    const onEnd = event => {
+        if (event.target === target && event.propertyName === property) cleanup();
+    };
+    const cleanup = () => {
+        if (!active) return;
+        active = false;
+        if (frame) window.cancelAnimationFrame(frame);
+        window.clearTimeout(timer);
+        target?.removeEventListener('transitionend', onEnd);
+        target?.removeEventListener('transitioncancel', onEnd);
+        for (const [node, prev] of previous) {
+            if (prev) node.style.setProperty('will-change', prev);
+            else node.style.removeProperty('will-change');
+        }
+    };
+    target?.addEventListener('transitionend', onEnd);
+    target?.addEventListener('transitioncancel', onEnd);
+    const timer = window.setTimeout(cleanup, timeout);
+    return cleanup;
 }

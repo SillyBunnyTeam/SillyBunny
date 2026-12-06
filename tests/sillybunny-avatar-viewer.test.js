@@ -180,7 +180,7 @@ describe('the two modes', () => {
         const mocks = [
             ['scripts/constants.js', { debounce_timeout: { quick: 0, normal: 0, relaxed: 0 } }],
             ['scripts/dynamic-styles.js', { loadStylesheetAsync: noopAsync }],
-            ['scripts/mobile-send-button.js', { isIOSWebKitPlatform: () => false }],
+            ['scripts/mobile-send-button.js', { isIOSWebKitPlatform: () => false, keepTextareaFocusOnPress: noop }],
             ['scripts/RossAscends-mods.js', { shouldSendOnEnter: () => true, dragElement }],
             ['scripts/utils.js', { debounce: fn => fn, flashHighlight: noop }],
             ['scripts/sillybunny-delete-confirm.js', { confirmMessageDeletion: noopAsync }],

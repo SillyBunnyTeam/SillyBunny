@@ -164,7 +164,7 @@ describe('iOS overscroll blanking and keyboard composer displacement (#438)', ()
         expect(
             sheldBlocks.some(block => (
                 !/(^|[^:])\/\//.test(block)
-                && /\btop\s*:\s*calc\([^;]*var\(--sb-shell-measured-top-offset[^;]*\+\s*var\(--sb-shell-viewport-top,\s*0px\)[^;]*\)\s*!important/.test(block)
+                && /\btop\s*:\s*calc\([^;]*var\(--(?:sb-topbar-layout-offset|sb-shell-measured-top-offset)[^;]*\+\s*var\(--sb-shell-viewport-top,\s*0px\)[^;]*\)\s*!important/.test(block)
             )),
         ).toBe(true);
     });

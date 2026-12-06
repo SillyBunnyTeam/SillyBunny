@@ -458,6 +458,7 @@
 
     .sb-persona-entry-body {
         padding: 8px;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     }
 }
 

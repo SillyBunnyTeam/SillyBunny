@@ -124,6 +124,7 @@ export class TabManager {
         // Remove tab buttons container
         const tabButtons = document.querySelectorAll(`.${this.config.className}-buttons`);
         tabButtons.forEach(el => el.remove());
+        document.querySelector(this.config.containerSelector)?.classList.remove(`${this.config.className}-active`);
 
         this.tabButtonsContainer = null;
         this.isTabsCreated = false;
@@ -186,6 +187,7 @@ export class TabManager {
         `);
 
         this.tabButtonsContainer = document.querySelector(`.${this.config.className}-buttons`);
+        document.querySelector(this.config.containerSelector)?.classList.add(`${this.config.className}-active`);
         this.organizeContent();
         this.bindEvents();
         this.setInitialState();
@@ -283,6 +285,7 @@ export class TabManager {
         }
 
         const originalContainer = document.querySelector(this.config.containerSelector);
+        originalContainer?.classList.remove(`${this.config.className}-active`);
 
         if (this.config.useContainerForContent && originalContainer) {
             // For user settings: collect all content from tab containers and restore original structure

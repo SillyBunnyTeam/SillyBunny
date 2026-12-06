@@ -141,9 +141,8 @@ export function buildHeaderMenuSections({ muted, hasMessages, hasChat, hasPinned
 }
 
 /**
- * The "+" menu of the composer: what the user can add to the conversation besides a message. Attach is a button of its
- * own beside the field, so it is not here. Neither is Emoji, except in a composer too narrow for that button, where the
- * button is not drawn and the menu holds its action.
+ * The "+" menu of the composer: what the user can add to the conversation besides a message. Attach and Emoji have
+ * buttons of their own; Insert Emoji is included here only when the Emoji button is hidden.
  * @param {{ enabled: boolean, showEmoji?: boolean }} state Whether a conversation is open, and whether the menu offers Insert Emoji.
  */
 export function buildComposerMenuSections({ enabled, showEmoji = false }, { selfie, remind, summarize, forceReply, insertEmoji }) {
