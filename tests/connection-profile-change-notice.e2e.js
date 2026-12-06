@@ -859,9 +859,16 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
         await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
         await expect(trigger).toHaveText(/CC_B/);
 
-        // A profile with unsaved changes (the mark shows) picks <None> without a question: the live settings stay.
+        // A profile with unsaved changes (the mark shows): picking the same profile is a no-op and keeps unsaved edits.
         await sleep(page, MARK_SETTLE_MS);
         await makeLiveChange(page, 'high', CC_B.id);
+        await pickProfileInRow(page, 'CC_B');
+        await sleep(page, 400);
+        await expect(dialogs).toHaveCount(0);
+        await expect(page.locator('#connection_profiles')).toHaveValue(CC_B.id);
+        expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort)).toBe('high');
+
+        // Picking <None> asks nothing and keeps the live settings.
         loaded = waitForProfileLoaded(page, '<None>');
         await pickProfileInRow(page, 'None');
         await loaded;
