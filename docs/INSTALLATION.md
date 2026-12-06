@@ -176,7 +176,7 @@ To use the low-memory mode, see [Low-memory Mode](#low-memory-mode).
 
 ## Install on Android
 
-The Android APK is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
+The signed Android APK is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
 
 ### Install the App
 
