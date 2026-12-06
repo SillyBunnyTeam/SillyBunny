@@ -703,7 +703,7 @@ async function bootRealScriptAndPowerUser({
         },
         'scripts/sillybunny-editor/status-page.js': { setIconBusy: jest.fn() },
         'scripts/sillybunny-editor/banner.js': { createBanner: jest.fn(() => ({ element: document.createElement('div') })) },
-        'scripts/sillybunny-custom-css-ai.js': { generateCustomCssWithAI: jest.fn(), resolveCustomCssAIProfile: jest.fn() },
+        'scripts/sillybunny-custom-css-ai.js': { generateCustomCssWithAI: jest.fn(), resolveCustomCssAIRequestProfile: jest.fn() },
         'scripts/sillybunny-fonts.js': { applyGoogleFont: jest.fn(), populateFontSelect: jest.fn(), initFonts: jest.fn() },
         'scripts/scrapers.js': { initScrapers: jest.fn() },
         'scripts/samplerSelect.js': { initCustomSelectedSamplers: jest.fn(), validateDisabledSamplers: jest.fn() },

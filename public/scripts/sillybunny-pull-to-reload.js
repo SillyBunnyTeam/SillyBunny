@@ -78,8 +78,8 @@ const BLOCKING_LAYER_KINDS = new Set([
 const INLINE_EDIT_SELECTOR = '#curEditTextarea, #chat .edit_textarea, #chat .reasoning_edit_textarea, .sb-conversation-message.is-editing';
 const COMPOSER_INPUT_IDS = ['send_textarea', 'sb_conversation_input'];
 const PENDING_COMPOSER_ITEM_SELECTOR = '#sb_conversation_attachment_preview:not([hidden]), #sb_conversation_reply_preview:not([hidden])';
-// Every explicit-save editor shows this mark while it has changes. The server config editor has its own state line.
-const UNSAVED_EDITOR_SELECTOR = '.sb-editor-dirty:not([hidden]), .sb-server-inline-state[data-state="dirty"]';
+// Every explicit-save editor shows `.sb-editor-dirty` while it has changes; exclude the connection profile dot because live connection settings already save on change.
+const UNSAVED_EDITOR_SELECTOR = '.sb-editor-dirty:not([hidden]):not(.sb-connections-profile-dirty), .sb-server-inline-state[data-state="dirty"]';
 const PENDING_REPLY_SELECTOR = '.sb-conversation-typing-indicator, .sb-conversation-image-pending';
 
 /**
