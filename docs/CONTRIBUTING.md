@@ -6,199 +6,211 @@
 
 ## Before You Start
 
-Thanks for wanting to contribute to SillyBunny! We are more than happy to accept PR submissions. Before submitting a pull request, please keep the following project goals and best practices in mind:
+Thank you for wanting to contribute to SillyBunny. We welcome pull requests (PRs), including small fixes.
 
-<!-- PROPOSED CUT: the goals leave CONTRIBUTING: PRODUCT is the single home (decision-log.md Q6; contributor-docs-facts.md § 4, row lines 11–19); line 13 "summarise PRODUCT.md and README.md" is wrong: PRODUCT has no goals list (contributor-docs-facts.md § 1, line 13); line 15 contradicts PRODUCT.md and DESIGN.md, which cite the GNOME HIG only (contributor-docs-facts.md § 1, line 15; § 7). The block keeps its old "####" heading -->
-#### Project Goals
+[docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, also read [docs/DESIGN.md](DESIGN.md).
 
-The following goals summarise `PRODUCT.md` and `README.md`; `PRODUCT.md` is authoritative for SillyBunny's direction. `DESIGN.md` details the graphical user interface's direction.
+The sections of this document follow the order of the work. A small fix needs these steps:
 
-1) **Simple by default; powerful when needed.** Directly inspired by KDE Plasma's main driving philosophy and GNOME's Libadwaita HIG visuals, SillyBunny is aimed to be simple to understand and intuitive to use by default, with most of the complex settings hidden away from the default workspace. Sane defaults are implemented while all the extra complexity is hidden behind the shell. Our graphical shell best embodies this philosophy.
-2) **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose compared to upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed for that use case. We facilitate this with pre-bundled tutorials/add-ons/presets designed to get you started with LLM creative writing in fun ways.
-3) **Modernised features.** We aim to implement new features that can greatly take advantage of modern models and their strong, agentic capabilities while leveraging upstream SillyTavern's ecosystem. If it's an idea that helps people interact with models in creative and interesting ways, it can be considered.
-4) **Better performance & UX.** SillyBunny uses a Bun runtime to increase general performance and startup times, while optimising for lower power devices like smartphones. Node.js is supported as a compatibility fallback. The user experience is heavily centred on maintaining focus on the main chat window while tucking away settings until they're actually required. Mobile development gets equal attention to desktop development, so the program remains easy to use regardless of your platform of choice.
-5) **Compatibility**. We remain as closely backwards compatible with upstream SillyTavern as possible. This facilitates easy synchronising with upstream. We aim to not remove any pre-existing features, unless replacing with a direct alternative. The backend is already very solid, so primary work is done in the frontend space. In addition, we aim to make all our new features compatible with models of all sizes, not just the frontier, SOTA ones.
-<!-- /PROPOSED CUT -->
+1. Set up your machine and your fork (see [Setting Up](#setting-up)).
+2. Follow the [Code Rules](#code-rules) while you change the code.
+3. Name your branch and your PR title as described in [Branches, Commits and PR Titles](#branches-commits-and-pr-titles).
+4. Run the checks in [Checks Before You Open It](#checks-before-you-open-it).
+5. Open the PR against `staging`, and write its description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
+6. Wait for review (see [Review and Merge](#review-and-merge)).
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 4 (one sentence that names docs/PRODUCT.md as the statement of direction; DESIGN.md for UI work); decision-log.md Q6, Q22 -->
+Some work has its own document. Read it only when your work is of that kind:
+
+- **Releases, hotfixes and rollbacks** — [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
+- **Upstream sync** — [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
+- **Installers, launchers, runtimes and updates** — [docs/INSTALLATION.md](INSTALLATION.md).
+- **Security** — [docs/SECURITY.md](SECURITY.md). Report a vulnerability privately, never in a PR or an issue.
+- **Dialogs, menus and sheets** — [docs/DIALOGS.md](DIALOGS.md).
+- **The frontend production build** — [docs/FRONTEND-BUILD.md](FRONTEND-BUILD.md).
+- **Features and help topics that users can see** — [docs/LEXICON.md](LEXICON.md).
 
 ---
 
 ## Setting Up
 
-<!-- PROPOSED CUT: stale: "matching CI behaviour" is wrong, CI uses Node 24 and 22.13 is the floor for the node:sqlite caches (contributor-docs-facts.md § 1, line 151) -->
-1. Required software: git and Bun (≥ 1.3.14) for normal local development. Node.js (≥ 22.13) and npm are also required when testing Node.js compatibility or matching CI behaviour.
-<!-- /PROPOSED CUT -->
+1. Install the tools:
+   - **git.**
+   - **Bun 1.3.14 or later.** Bun is the main runtime.
+   - **Node.js 22.13 or later, with npm.** You need it for the `npm` commands below and for Node.js tests. CI runs Node.js 24.
+   - **A Chromium, a Firefox and a WebKit browser,** to check your change in each engine.
+2. Fork the repository on GitHub, and clone your fork. Create your branch from `staging`.
+3. Install the dependencies. `.npmrc` turns off install scripts, so `npm ci` does not prepare the server. Run these three commands in the repository root:
 
-<!-- PROPOSED CUT: not needed to open a PR: editor suggestion (contributor-docs-facts.md § 4, row 152) -->
-2. An IDE or editor of your choice. Visual Studio Code is a safe default.
-<!-- /PROPOSED CUT -->
+   ```
+   npm ci
+   npm ci --prefix tests
+   npm run init
+   ```
 
-3. A Chromium, Gecko (Firefox), and WebKit browser for compatibility checks.
-4. For the Android app in `android/`: JDK 21, plus the Android SDK and NDK versions pinned in `android/app/build.gradle.kts`. The Gradle wrapper is committed, so run `./gradlew` from `android/`.
+4. Start the server with one of these commands. The server listens on `http://127.0.0.1:4444` by default.
 
-Native Termux contributors should use `bash start-termux-node.sh` for Node.js + npm unless specifically testing Bun behaviour; use `bash start-termux-bun.sh` when checking Bun-specific behaviour.
+   ```
+   bun run start
+   npm run start:node
+   ```
 
-- **Build the APK locally:** Install JDK 21 along with the Android SDK and NDK versions listed in `android/app/build.gradle.kts`. The Gradle wrapper is already included in the repo, so run `./gradlew assembleDebug` from inside the `android/` folder.
-- **Run the smoke test locally:** Boot an x86_64 Android emulator, then run `node tests/android-smoke/run-smoke.js` (`preflight`, then `run` against the built test APKs). Full setup and flag details are in `AGENTS.md`.
+5. To run end-to-end tests, install a Playwright browser. Run `npx playwright install chromium` inside `tests/`.
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.1 (root npm ci and npm run init) -->
+The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtime that each platform gets, and how to force a runtime.
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.4 and § 1 line 151 (which runtime a launcher picks, start.sh:86-99; the Node.js 22.13 floor) -->
+### Android app
 
-<!-- PROPOSED CUT: not needed to open a PR: generic git steps (contributor-docs-facts.md § 4, row 160–167) -->
-1. Register a GitHub account.
-2. Fork this repository under your account.
-3. Clone the fork onto your machine.
-4. Open the cloned repository in the code editor.
-5. Create a git branch (recommended), review the [git book](https://git-scm.com/book/en/v2/Getting-Started-About-Version-Control) if you haven't.
-6. Make your changes and test them locally.
-7. Commit the changes and push the branch to the remote repo.
-8. Go to GitHub, and open a pull request, targeting the appropriate upstream branch.
-<!-- /PROPOSED CUT -->
+You need these tools only for work in `android/`:
+
+- JDK 21, and the Android SDK and NDK versions that `android/app/build.gradle.kts` sets.
+- To build a debug APK, run `./gradlew assembleDebug` inside `android/`. The Gradle wrapper is in the repository.
+- To run the smoke test, boot an x86_64 Android emulator. Then run `node tests/android-smoke/run-smoke.js preflight`, and `run` with your APKs. The `AGENTS.md` file lists the flags.
 
 ---
 
 ## Code Rules
 
-- SillyBunny is a successive fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Sustainability to upstream is critical: keep SillyBunny's general code compatibility as close to upstream as possible.
-- Backwards compatibility with SillyTavern is a key design goal of the project. A user should be able to open SillyBunny, import their pre-existing SillyTavern settings, and feel right at home with SillyTavern's pre-existing featureset.
-- A solution to a problem should not have any excess overreach. Use small, focused PRs to address bug fixes. A new feature or design decision should be delegated to one larger PR for easier tracking and development.
-- Prefer reusable logic that other files can easily import, whenever that logic applies in multiple locations. Reuse existing metadata/state formats where possible instead of inventing new persistent structures.
-- SillyBunny exclusive changes should be self-contained in their own files where possible. With the exception of UI modifications, try to minimise actual changes to base SillyTavern code unless it is completely necessary.
-- Code comments should be explicit and direct in ASD-STE100 Simplified Technical English - verbose comments are difficult to read and are heavily discouraged. Comments are only necessary to help explain the *why* of complex logic in isolation that the code cannot explain alone. Comments should not reference other parts of the code. Match the existing comment style of the file you're working on.
-- When modifying base SillyTavern files, leave clear inline comments indicating where and why SillyBunny code diverges from upstream. This aids maintainers during future upstream merge conflict resolutions. Start these comments with `SillyBunny:` (`// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS, `<!-- SillyBunny: <why> -->` in HTML), and add or update the file's entry in `docs/UPSTREAM-TOUCH-LEDGER.md`.
-- While Bun is the default runtime, Node.js backwards compatibility is required. Do not use Bun-exclusive APIs (such as Bun.file() or Bun.serve()) unless a standard Node.js fallback is included. Test all structural changes in both runtime environments.
-- Make sure new features work elegantly with parity on both mobile and desktop environments. SillyBunny must support Chromium, Gecko, and WebKit browsers: Safari and iOS Safari 16.4 or later, plus the current and previous releases of Chromium and Firefox. UI changes should not break the other platform - this is very important!
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.6 (.npmrc hardening, .npmrc:1-5; AGENTS.md says allow-*=none but .npmrc:6-8 has allow-remote commented out) -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.7 (never hand-edit version strings) -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.11 (TODO(copy) and data-sb-copy-placeholder="true") -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.12 (the default/ change rule) -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.5 (ZIP installs are unsupported; git or Docker only) -->
+- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This keeps upstream sync possible.
+- **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as before.
+- **Keep the change small.** Fix one problem in one small PR. Put a new feature or a design decision in one larger PR, so we can track it.
+- **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Do not add a new persistent structure when an existing format fits.
+- **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception.
+- **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
+  1. Put a comment on the divergence that starts with `SillyBunny:` and gives the reason. Use `// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS and `<!-- SillyBunny: <why> -->` in HTML.
+  2. Add or update the file's entry in [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), the table of every upstream file we changed. Fill in every field of the entry.
+- **Write short comments.** Write comments in ASD-STE100 Simplified Technical English. A comment explains why complex code does what it does, when the code cannot say it. Do not refer to other parts of the code. Match the comment style of the file.
+- **Keep Node.js working.** Bun is the main runtime, and Node.js must work too. Do not use a Bun-only API, such as `Bun.file()` or `Bun.serve()`, unless you add a standard Node.js fallback. Test structural changes in both runtimes.
+- **Support desktop and mobile.** A new feature must work on both. A UI change must not break the other platform. We support:
+  - Safari and iOS Safari 16.4 or later.
+  - The current and the previous release of Chromium and Firefox.
+- **Add `-webkit-` companions.** Write a `-webkit-` companion for `backdrop-filter` and `user-select`. Write only the `-webkit-` form of `line-clamp`, `text-size-adjust` and `text-stroke`. Do not remove an existing companion, because tests check some of them.
+- **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
+- **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
+- **Use `TODO(copy)` for text you do not have.** Do not write project text that the maintainers have not supplied, such as help text, descriptions or documentation. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
+- **Change `default/` with care.** It holds the bundled presets, agents, templates and characters that a new install receives. A change there reaches fresh installs and existing users, so test both.
+- **Do not add a ZIP install path.** Installs are git checkouts or Docker. ZIP installs are not supported from v2.0.0.
 
 ---
 
 ## Records to Keep Current
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.8 (the touch ledger field rule) -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.9 (Lexicon upkeep, docs/LEXICON.md) -->
-
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 3.10 (LESSONS upkeep) -->
+- **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
+- **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
+- **Lessons.** [docs/LESSONS.md](LESSONS.md) lists the bugs that recur, by area. Read the section for your area before you fix a bug or make a large change. When you fix a bug, add the fix and its guard or test to that section. Write only facts that you checked, and cite the file, test, PR or commit.
 
 ---
 
 ## Branches, Commits and PR Titles
 
-Pull requests should use the following [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) PR prefixes before the title, with an optional scope such as `fix(ui):`:
-- `fix` - a direct bug fix.
-- `hotfix` - a critical fix that must ship from `release` ahead of the next release. Hotfixes are on a per-case basis, and can be merged as an exception to favour speed over thoroughness by maintainers/code owners.
-- `chore` - a simple maintenance change.
-- `feat` - a new feature implementation.
-- `sync` - synchronising with upstream.
-- `docs` - new documentation or modifications to documentation.
-- `refactor` - a code change that neither fixes a bug nor adds a feature.
-- `perf` - a code change that improves performance.
-- `test` - new tests or corrections to existing tests.
-- `ci` - changes to CI configuration and workflows, such as GitHub Actions.
-- `build` - changes to the build system or dependencies.
-- `style` - code formatting changes that do not change behaviour, such as whitespace or semicolons. Use `fix` or `feat` for CSS and UI changes.
-- `revert` - reverts an earlier change.
+Start the title of your PR with a type from the table, an optional scope in brackets, a colon and a space. For example: `fix(ui): keep the menu open`. The "Validate PR Metadata" check rejects other titles. A `!` before the colon marks a breaking change.
 
-Commits follow Conventional Commits as well: `type(scope): summary`, using any type the specification allows (for example `refactor`, `perf`, `test`, `ci`, `build`, `revert`). Mark breaking changes with `!` after the type or scope, or with a `BREAKING CHANGE:` footer. Upstream SillyTavern commits brought in by a sync are exempt.
+| Type | Use it for |
+|---|---|
+| `fix` | A bug fix. |
+| `hotfix` | A critical fix that ships from `release` before the next release. Maintainers decide each case. |
+| `chore` | Maintenance. |
+| `feat` | A new feature. |
+| `sync` | A sync with upstream SillyTavern. |
+| `docs` | New or changed documentation. |
+| `refactor` | A code change that neither fixes a bug nor adds a feature. |
+| `perf` | A code change that improves performance. |
+| `test` | New or corrected tests. |
+| `ci` | Changes to CI configuration and workflows, such as GitHub Actions. |
+| `build` | Changes to the build system or to dependencies. |
+| `style` | Formatting that does not change behaviour, such as whitespace. Use `fix` or `feat` for CSS and UI changes. |
+| `revert` | A revert of an earlier change. |
 
-Name branches `<type>/<short-slug>` with the same types (for example `fix/group-rename`). Pull requests into `release` must come from `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` or `actions/<name>` branches in this repository.
+Write your commits in [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) form: `type(scope): summary`. You can use any type that the specification allows. Mark a breaking change with `!` after the type or scope, or with a `BREAKING CHANGE:` footer. Commits that a sync brings in from upstream SillyTavern are exempt.
+
+Name your branch `<type>/<short-slug>`, with the same types. For example: `fix/group-rename`.
 
 ---
 
 ## Writing the Pull Request
 
-When submitting a PR, follow this template:
-- Write a paragraph denoting what the PR wants to achieve.
-- Write a paragraph denoting how the PR achieves its goal.
-- Include steps that designate how to use the feature, so it's easier for us to test.
-- Include before and after screenshots for both desktop and mobile when making changes to the user interface.
+Write the description yourself, without AI help. The PR template has three headings. Answer each one:
 
-All PRs must have their descriptions *manually* written, without AI assistance. Any PR that has an LLM genned description will be asked to change to a manual description, or be closed. This is to ensure the following:
-1) Better describes the actual intention behind a PR, instead of having a model interpret it, leaving less room for error.
-2) Reduces model verbosity that clutters up PR tracking and introduces completely unnecessary information.
-3) Makes it easier to backtrack on a PR and pinpoint exactly what causes a regression.
-4) Ensures PRs and their code are understood by submitters, regardless of AI assistance.
+1. **What is this PR's goal?** Write a paragraph.
+2. **How is this PR implemented?** Write a paragraph, and include the steps to test it.
+3. **Screenshots.** For a change to the user interface, show before and after, on desktop and on mobile.
 
-Project maintainers will test and can change your code before merging. To keep our workflow smooth, please ensure the following:
-- The "Allow edits from maintainers" option is checked.
-- That you submit your PR as a draft if it is currently being worked on. Otherwise, we will assume it is ready to merge.
-- Undraft your PR when it is actually ready to be merged.
+We ask for a description in your own words for these reasons:
+
+- It shows what you intend, with less room for error than a model's reading of your change.
+- It is short, and it has no extra detail.
+- It helps us find the cause of a regression later.
+- It shows that you understand your code.
+
+We ask the author to change a description that an LLM wrote. If the author does not change it, we close the PR.
+
+Maintainers can test your code and change it before they merge. To help us:
+
+- Check the "Allow edits from maintainers" option.
+- Open the PR as a draft while you work on it. We assume that a PR that is not a draft is ready to merge.
+- Undraft the PR when the work is ready to merge.
 
 ---
 
 ## Checks Before You Open It
 
-Run the checks that CI runs, plus the ones that apply to your change:
+Run these checks on your machine before you open the PR. CI runs them again. Items 3 to 7 apply only when your change touches that area.
 
-- `npm run lint` in the repository root. If you changed `tests/`, also run `npm run lint` inside `tests/`.
-- `npm run test:unit` inside `tests/` (run `npm ci` there first).
+1. Run `npm run lint` in the repository root. If you changed `tests/`, also run `npm run lint` inside `tests/`.
+2. Run the unit tests inside `tests/`. To run one file, use `npm run test:unit -- <file>`. Then run `npm run test:unit` for all files.
+3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root.
+4. If you changed the backend, the startup or the structure, start the server with both `bun run start` and `npm run start:node`.
+5. If you changed the UI, run the affected end-to-end spec with `npm run test:e2e -- <spec>` inside `tests/`. The command starts its own test server. Check desktop and mobile widths, and take before and after screenshots.
+6. If you changed a bundled in-chat agent template, run `npm run agents:bump-template-versions`.
+7. If you changed an upstream-origin file, add the `SillyBunny:` comment and update the touch ledger.
 
-<!-- PROPOSED CUT: stale: CI runs the budgets on every PR (contributor-docs-facts.md § 1, line 103; pr-checks.yml:239-240) -->
-- `npm run check:frontend-budgets` if you changed anything in `public/`.
-<!-- /PROPOSED CUT -->
+Do not commit `data/default-user/` or `dist/`. CI fails when git tracks a file under `data/default-user/`. `dist/` is in `.gitignore`.
 
-- For backend, startup, or structural changes, boot with both `bun run start` and `npm run start:node`.
-- For UI changes, run the affected end-to-end spec (`npm run test:e2e -- <spec>` inside `tests/`, which starts its own test server), check desktop and mobile widths, and take before and after screenshots.
-- If you changed an existing bundled in-chat agent template, run `npm run agents:bump-template-versions`.
-- If you changed an upstream SillyTavern file, mark the divergence with a `SillyBunny:` comment and update `docs/UPSTREAM-TOUCH-LEDGER.md`.
-- Never commit `data/default-user/` or `dist/`.
+### What CI runs
 
-<!-- facts: contributor-docs-facts.md § 1 (line 108: "Never commit data/default-user/ or dist/" is partly enforced; CI blocks data/default-user only, /dist is in .gitignore) -->
+CI runs these checks on every PR to `staging`. A PR cannot merge until they pass. Each name is the name that GitHub shows.
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 2 (CI jobs with no line here: server typecheck, coverage ratchet and its coverage-baseline-drop label, Windows tests, Bun-only tests and runtime parity, Node parity, build:frontend, smoke e2e on every code PR, the 3,000-line PR warning); § 3.2, 3.13, 3.14, 3.15; one unit test file: npm run test:unit -- <file> -->
+| Check | What it does | Run it yourself |
+|---|---|---|
+| Block tracked default-user state | Fails when git tracks a file under `data/default-user/`. | `git ls-files 'data/default-user/**'` prints nothing. |
+| Check ESLint on PR | Lints the root and `tests/`. | `npm run lint` in both. |
+| Check Server Types | Fails on a new type error in a server file. | `npm run check:server-types` |
+| Run Unit Tests on PR | Checks agent template versions and the coverage baseline, runs the unit tests with coverage, then checks the coverage ratchet. | `npm run test:unit` inside `tests/` |
+| Check Frontend Assets | Checks the frontend budgets, then builds the frontend. | `npm run check:frontend-budgets`, `npm run build:frontend` |
+| Check Bun Runtime | Installs with Bun, runs three Bun test files and the runtime parity checks. | Item 4 above. |
+| Validate PR Metadata | Checks the target branch and the title type. | See Branches, Commits and PR Titles, and Review and Merge. |
+
+The coverage ratchet fails when coverage falls below the recorded baseline. A maintainer can allow a lower baseline with the `coverage-baseline-drop` label.
+
+These checks also run on a PR, but a merge does not need them to pass. Fix what they report:
+
+- **Run Unit Tests on Windows** runs the unit tests on Windows.
+- **Check Node Runtime** runs the runtime parity checks under Node.js.
+- **Run E2E Smoke on PR** runs the Chromium smoke suite. It skips PRs that change only documentation, Android files, issue templates or unit tests.
+- **Path-based workflows** start only when your PR changes files that they cover. They are the Docker image smoke, the bootstrap installer smoke (which also starts the Android smoke test), the art derive check and the README mirror check.
+
+A PR of 3,000 changed lines or more gets a size warning. Keep each PR to one subject.
 
 ---
 
 ## Review and Merge
 
-Always create pull requests using the `staging` branch; 99% of contributions should go there. This way, we can ensure stability before a proper release version.
+Open every PR against the `staging` branch. We test changes there before a release. Documentation goes to `staging` like everything else.
 
-Documentation goes to `staging` like everything else.
+Only these branches from this repository can target `release`: `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) explains each one.
 
-TODO(copy)
-<!-- facts: contributor-docs-facts.md § 4 (short form of the release-branch sources, :37-41, and the maintainer review rule, :45); § 1 (verified: review rule); AGENTS.md "Hard rules" point here for target branch, no direct commits, no self-merge -->
+Nobody commits directly to `staging` or `release`. Every change goes through a PR. Do not merge your own PR.
 
-[docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md)
+Before a PR can merge into `staging`:
 
-[docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md)
+- A maintainer who is a code owner must approve it. One approval is the minimum.
+- Every review conversation must be resolved.
+- Your branch must be up to date with `staging`.
+- The required checks in [What CI runs](#what-ci-runs) must pass.
 
-<!-- MOVED TO docs/RELEASE-PROCESS.md (Release Branch Rules: "You can still send a pull request for `release`…" and "**Maintainers: Never commit directly…**") -->
-
-<!-- MOVED TO docs/RELEASE-PROCESS.md (Release Cadence and Version Numbers: "We prefer release synchronisations…") -->
-
-<!-- MOVED TO docs/RELEASE-PROCESS.md (Release Notes: "If you're helping ship a SillyBunny release…") -->
-
-<!-- MOVED TO docs/RELEASE-PROCESS.md (Preparing a Release, Hotfixes, Release Candidates: "1. A maintainer runs the **Prepare Release** workflow…") -->
-
-<!-- MOVED TO docs/RELEASE-PROCESS.md (Android APK Versions: "**Android APK:**…", "- **Keep versions and runtime pins in sync:**…", "- **Source archives and GPL/LGPL rules:**…") -->
-
-<!-- MOVED TO docs/UPSTREAM-SYNC.md (Upstream sync: "When upstream SillyTavern publishes a new release tag:" and its nine bullets) -->
+A new push dismisses earlier approvals. For upstream syncs, see [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
 
 ---
 
 ## Licence
 
-This program is licensed as free software under the [AGPL 3.0](https://www.gnu.org/licenses/agpl-3.0.html). This implies NO warranty, and due diligence to maintain adherence to the copyleft structure of the license. Any derivatives or modifications of this program must be released under the same license.
+SillyBunny is free software under the [GNU Affero General Public License version 3](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0). It comes with NO warranty. Keep to the copyleft terms. You must release any derivative or modification of this program under the same licence.
