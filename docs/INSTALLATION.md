@@ -62,7 +62,7 @@ If Git is missing, the installer installs it with winget, Chocolatey or Scoop. I
 1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
 2. Under **Assets**, download `install.sh`.
 3. Open a terminal in the folder that holds the file.
-4. Run `bash install.sh`.
+4. Run `chmod +x install.sh` to make the installer executable, then run `bash install.sh`.
 5. Answer the questions of the setup wizard, or press Enter to accept each default.
 6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
 7. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
