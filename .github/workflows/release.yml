@@ -177,7 +177,11 @@ jobs:
             rc=0
             node scripts/release-notes.js extract --version "$version" > "$notes_file" || rc=$?
             if [ "$rc" -eq 0 ]; then
-              has_notes=true
+              if [ -n "$(tr -d '[:space:]' < "$notes_file")" ]; then
+                has_notes=true
+              else
+                echo "::warning title=Release notes skipped::docs/CHANGELOG.md section for $version is empty; the draft has generated notes only."
+              fi
             elif [ "$rc" -eq 2 ]; then
               echo "::warning title=Release notes skipped::docs/CHANGELOG.md has no section for $version; the draft has generated notes only."
             else
@@ -189,6 +193,7 @@ jobs:
           fi
           echo "has-notes=$has_notes" >> "$GITHUB_OUTPUT"
 
+      # draft-release downloads this after the android-signing approval, which can wait as long as the unsigned APKs are kept.
       - name: Upload release notes
         if: steps.notes.outputs.has-notes == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,7 +201,8 @@ jobs:
           name: release-notes
           path: ${{ runner.temp }}/release-notes/notes.md
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
+          overwrite: true
 
   build-assets:
     # Keep npm ci and bundler execution in a contents:read job so build dependencies never receive release or attestation tokens.
@@ -676,6 +682,7 @@ jobs:
 
       - name: Download release notes
         if: needs.release-notes.result == 'success' && needs.release-notes.outputs.has-notes == 'true'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
@@ -763,7 +770,7 @@ jobs:
           set -euo pipefail
           args=(release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG")
           # gh puts the text of --notes-file above the generated notes, so the written text leads the list of merged PRs.
-          if [ "$HAS_NOTES" = "true" ]; then
+          if [ "$HAS_NOTES" = "true" ] && [ -s "$RUNNER_TEMP/release-notes/notes.md" ]; then
             args+=(--notes-file "$RUNNER_TEMP/release-notes/notes.md")
           fi
           if [ "$PRERELEASE" = "true" ]; then

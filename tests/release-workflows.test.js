@@ -147,8 +147,7 @@ describe('release pipeline workflows', () => {
         const workflow = parse(readWorkflow('release.yml'));
         const { decide, 'release-notes': releaseNotes, 'build-assets': buildAssets, 'draft-release': draftRelease } = workflow.jobs;
 
-        // Reading the notes must not grant anything: the job that runs the changelog script has read access only,
-        // and neither job that can write gained a permission or a step that runs it.
+        // Reading the notes requires only contents: read, and write-capable jobs never run scripts/release-notes.js.
         expect(workflow.permissions).toEqual({ contents: 'read' });
         expect(releaseNotes.permissions).toEqual({ contents: 'read' });
         expect(releaseNotes.needs).toBeUndefined();
@@ -177,14 +176,18 @@ describe('release pipeline workflows', () => {
         expect(releaseNotes.steps[notesIndex].run).toContain('node scripts/release-notes.js extract --version "$version" > "$notes_file"');
 
         const buildUpload = buildAssets.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+        const unsignedApks = workflow.jobs['android-build'].steps.find(step => step.with?.name === 'android-unsigned-apks');
         const notesUpload = releaseNotes.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
         expect(notesUpload.uses).toBe(buildUpload.uses);
         expect(notesUpload.if).toBe('steps.notes.outputs.has-notes == \'true\'');
         expect(notesUpload.with.name).toBe('release-notes');
         expect(notesUpload.with.path).toBe('${{ runner.temp }}/release-notes/notes.md');
+        expect(notesUpload.with['if-no-files-found']).toBe('error');
+        expect(notesUpload.with['retention-days']).toBe(unsignedApks.with['retention-days']);
+        expect(notesUpload.with.overwrite).toBe(true);
 
-        // A notes job that failed must not block the draft: the draft's own condition does not name it, and the
-        // download and the flag read its output only after it succeeded.
+        // A notes failure must not block the draft: draft-release omits release-notes from its job condition, and the
+        // download fails open so the draft degrades to generated notes.
         expect(needsOf(draftRelease)).toContain('release-notes');
         expect(draftRelease.if).toBe('${{ !cancelled() && needs.decide.result == \'success\' && needs.build-assets.result == \'success\' }}');
         expect(draftRelease.if).not.toContain('release-notes');
@@ -193,14 +196,15 @@ describe('release pipeline workflows', () => {
         const notesDownload = draftRelease.steps.find(step => step.with?.name === 'release-notes');
         expect(notesDownload.uses).toBe(tarballDownload.uses);
         expect(notesDownload.if).toBe('needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes == \'true\'');
+        expect(notesDownload['continue-on-error']).toBe(true);
         expect(notesDownload.with.path).toBe('${{ runner.temp }}/release-notes');
 
         const createStep = draftRelease.steps.find(step => step.name === 'Create draft release');
         expect(createStep.env.HAS_NOTES).toBe('${{ needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes || \'false\' }}');
-        // The generated PR list stays below the written text, and --notes-file is added only when the text exists.
+        // Keep --generate-notes so the generated PR list stays below the written text.
         expect(createStep.run).toContain('--draft --verify-tag --generate-notes');
         expect(createStep.run.match(/args\+=\(--notes-file/g)).toHaveLength(1);
-        expect(createStep.run).toMatch(/if \[ "\$HAS_NOTES" = "true" \]; then\n\s+args\+=\(--notes-file "\$RUNNER_TEMP\/release-notes\/notes\.md"\)\nfi/);
+        expect(createStep.run).toMatch(/if \[ "\$HAS_NOTES" = "true" \] && \[ -s "\$RUNNER_TEMP\/release-notes\/notes\.md" \]; then\n\s+args\+=\(--notes-file "\$RUNNER_TEMP\/release-notes\/notes\.md"\)\nfi/);
     });
 
     const describePosix = process.platform === 'win32' ? describe.skip : describe;
@@ -355,6 +359,14 @@ describe('release pipeline workflows', () => {
             expect(result.stdout).toContain('::warning title=Release notes skipped::docs/CHANGELOG.md has no section for 2.0.0-rc.1');
         });
 
+        test('never fails the job and leaves no file when the extracted section is blank', () => {
+            const { result, outputs, notes } = runNotesStep({ stdout: '   ' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=false\n');
+            expect(notes).toBeNull();
+            expect(result.stdout).toContain('::warning title=Release notes skipped::docs/CHANGELOG.md section for 2.0.0 is empty');
+        });
+
         test('never fails the job and removes the partial file on any other failure (exit 1)', () => {
             const { result, outputs, notes } = runNotesStep({ exitCode: 1, stdout: 'partial' });
             expect(result.status).toBe(0);
@@ -487,6 +499,7 @@ describe('release pipeline workflows', () => {
         const steps = parse(source).jobs['prepare-release'].steps;
         const bump = steps.find(step => step.name === 'Bump version and scaffold release notes');
         expect(bump).toBeDefined();
+        expect(bump.env).not.toHaveProperty('GH_TOKEN');
         const scaffold = bump.run.indexOf('node scripts/release-notes.js scaffold --version "$VERSION"');
         const sync = bump.run.indexOf('node scripts/release-notes.js sync');
         expect(scaffold).toBeGreaterThan(bump.run.indexOf('node scripts/bump-version.js "$VERSION"'));
@@ -495,7 +508,7 @@ describe('release pipeline workflows', () => {
         const commit = steps.find(step => step.name === 'Commit and push release branch');
         expect(commit.run).toContain('git add package.json package-lock.json public/script.js src/endpoints/horde.js docs/CHANGELOG.md public/scripts/sillybunny-whats-new.js\n');
 
-        // PREVIOUS_TAG still names the previous release in the PR body, so its computation stays.
+        // PREVIOUS_TAG names the previous stable release in the PR body.
         expect(source.match(/PREVIOUS_TAG/g)).toHaveLength(2);
         expect(source).not.toContain('update-changelog-merged-prs');
         expect(source).not.toMatch(/(^|[^/])changelog\.md/m);
@@ -1722,12 +1735,15 @@ describePosix('release.yml step scripts (POSIX)', () => {
             ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
-        // The written notes lead the generated list, and only when the notes job produced them.
-        const withNotes = create({ HAS_NOTES: 'true' });
+        const notesRunner = path.join(dir, 'runner');
+        mkdirSync(path.join(notesRunner, 'release-notes'), { recursive: true });
+        writeFileSync(path.join(notesRunner, 'release-notes', 'notes.md'), '### Highlights\nText\n');
+        const withNotes = create({ HAS_NOTES: 'true', RUNNER_TEMP: notesRunner });
         expect(withNotes.code).toBe(0);
         expect(withNotes.args.slice(0, 10)).toEqual([
-            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--notes-file', '/runner/release-notes/notes.md',
+            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--notes-file', path.join(notesRunner, 'release-notes', 'notes.md'),
         ]);
+        expect(create({ HAS_NOTES: 'true', RUNNER_TEMP: path.join(dir, 'missing-runner') }).args).toEqual(stable.args);
         expect(create({ HAS_NOTES: '' }).args).toEqual(stable.args);
         // Without a usable URL the manifest step fails; drafting itself stays as before.
         const odd = create({ GH_PRINTS: 'created' });

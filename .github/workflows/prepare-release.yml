@@ -77,7 +77,6 @@ jobs:
 
       - name: Bump version and scaffold release notes
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
           VERSION: ${{ steps.version.outputs.version }}
           BRANCH: ${{ steps.version.outputs.branch }}
         run: |
