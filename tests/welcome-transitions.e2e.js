@@ -604,6 +604,7 @@ test.describe('Page transition shade', () => {
         for (const css of [edge.opaque, opaqueColour(sliding.dimColour)]) {
             const { r, g, b } = await paintedChannels(page, css);
             expect(Math.max(r, g), `the shade keeps the neutral ink, not the red of the theme shadow colour: ${css}`).toBeLessThanOrEqual(3);
+            expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeGreaterThanOrEqual(4);
             expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeLessThanOrEqual(10);
         }
     });

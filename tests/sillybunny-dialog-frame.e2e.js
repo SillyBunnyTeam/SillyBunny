@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForQuietFrames } from './helpers/quiet-frames.js';
+import { parseComputedColor } from './helpers/selection-forms.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The viewport matrix switches between floating and sheet assertions. */
 
@@ -166,9 +167,8 @@ test('the dim behind a frame and a Popup is rgb(0, 0, 6) under a coloured theme 
     await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeShadowColor', 'rgba(224, 112, 30, 0.4)'));
 
     const channelsOf = color => {
-        const numbers = color.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
-        const scale = color.startsWith('color(') ? 255 : 1;
-        return { rgb: numbers.slice(0, 3).map(channel => Math.round(channel * scale)), alpha: numbers[3] ?? 1 };
+        const { r, g, b, a } = parseComputedColor(color);
+        return { rgb: [Math.round(r), Math.round(g), Math.round(b)], alpha: a };
     };
     const dims = {
         frame: page.locator('.sb-dialog-host[open] .sb-dialog-scrim'),
