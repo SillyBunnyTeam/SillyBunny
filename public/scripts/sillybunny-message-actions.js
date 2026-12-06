@@ -29,6 +29,17 @@ const LONG_PRESS_MS = 450;
 const PRESS_MOVE_TOLERANCE = 10;
 const TOOLTIP_HIDE_DELAY = 1500;
 const CLICK_SUPPRESS_WINDOW = 400;
+/** Windows Chromium sends a contextmenu event after the keydown of the Menu key; it must not open the menu a second time. */
+const KEY_CONTEXTMENU_WINDOW_MS = 400;
+/** Elements that the browser's own menu has commands for (Open Link, Save Image, Copy Video Address, Cut and Paste). */
+const BROWSER_MENU_SELECTOR = 'a[href], img, video, audio, canvas, input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+/** Elements that act on a click of their own: a secondary click on them is not a click on the message. */
+const OWN_BEHAVIOUR_SELECTOR = [
+    'button', 'summary', '[role="button"]', '.interactable', '.menu_button', '.right_menu_button', '.mes_button',
+    '.swipe_left', '.swipe_right', '.swipes-counter', '.mes_reasoning_header', '.mes_reasoning_actions', '.code-copy',
+    '.avatar', '.mes_media_container',
+].join(', ');
+const SELECTION_ENDS = ['anchorNode', 'anchorOffset', 'focusNode', 'focusOffset'];
 
 /*
  * Menu sections, in order. Unknown buttons (extensions) fall into OTHER_SECTION, Delete is last.
@@ -62,6 +73,14 @@ let tooltipHideTimer = 0;
 let hoverHost = null;
 /** @type {{ x: number, y: number } | null} */
 let lastMousePoint = null;
+/**
+ * The last pointer press, read in the capture phase before the browser handles it. Browsers change the selection
+ * after the press (Chromium clears it outside the selection, Safari on a Mac selects the word under the pointer),
+ * so the contextmenu event cannot tell the user's selection from the browser's.
+ * @type {{ pointerType: string, selection: Record<string, Node|number|null>|null } | null}
+ */
+let lastPointerDown = null;
+let keyContextMenuUntil = 0;
 /** @type {{ host: HTMLElement, source: 'pointer'|'focus' } | null} */
 let reveal = null;
 let layoutFrame = 0;
@@ -623,7 +642,17 @@ function handlePointerEnd(event) {
 
 /* ---------- Event wiring ---------- */
 
+function rememberPointerDown(event) {
+    const selection = window.getSelection();
+    lastPointerDown = {
+        pointerType: event.pointerType ?? '',
+        selection: selection && !selection.isCollapsed ? Object.fromEntries(SELECTION_ENDS.map(end => [end, selection[end]])) : null,
+    };
+    keyContextMenuUntil = 0;
+}
+
 function handlePointerDownCapture(event) {
+    rememberPointerDown(event);
     hideTooltip();
     prepareTrigger(event.target);
     startPress(event);
@@ -660,20 +689,61 @@ function handleClickCapture(event) {
     }
 }
 
+/** The pointerdown that belongs to this contextmenu event: the event's own type, when it has one, must agree. */
+function isMouseSecondaryClick(event, down) {
+    return down?.pointerType === 'mouse' && (!event.pointerType || event.pointerType === 'mouse');
+}
+
+function selectionReaches(selection, element) {
+    return Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)).some(range => range.intersectsNode(element));
+}
+
+/** True when the user's selection, made before the press, reaches into the message and is still the same. */
+function keepsUserSelection(mes, selectionAtPress) {
+    const selection = window.getSelection();
+    return Boolean(selectionAtPress && selection && !selection.isCollapsed
+        && SELECTION_ENDS.every(end => selection[end] === selectionAtPress[end])
+        && selectionReaches(selection, mes));
+}
+
+/** Takes away a selection that the browser made, or put in place of the user's, during the click in this message. */
+function dropBrowserSelection(mes) {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selectionReaches(selection, mes)) {
+        selection.removeAllRanges();
+    }
+}
+
+/** Plain content of the message: no control, nothing that the browser's menu serves. */
+function isPlainContent(target) {
+    return !isTypingTarget(target) && !target.closest(BROWSER_MENU_SELECTOR) && !target.closest(OWN_BEHAVIOUR_SELECTOR);
+}
+
 function handleContextMenu(event) {
+    const down = lastPointerDown;
+    lastPointerDown = null;
     const target = asElement(event.target);
     if (!target) {
+        return;
+    }
+    if (!down && performance.now() < keyContextMenuUntil) {
+        event.preventDefault();
         return;
     }
     if (target.closest(PRESSABLE_SELECTOR) && (isCoarsePointer() || press)) {
         event.preventDefault();
         return;
     }
-    if (isCoarsePointer() || event.shiftKey) {
+    if (isCoarsePointer() || event.shiftKey || !isMouseSecondaryClick(event, down)) {
         return;
     }
     const mes = target.closest('#chat > .mes');
-    if (!(mes instanceof HTMLElement) || !target.closest('.ch_name') || isTypingTarget(target)) {
+    // In selection mode the mode's own handler has the click.
+    if (!(mes instanceof HTMLElement) || document.getElementById('sheld')?.dataset.selectionMode === 'true') {
+        return;
+    }
+    const onNameRow = Boolean(target.closest('.ch_name'));
+    if (onNameRow ? isTypingTarget(target) : !isPlainContent(target) || keepsUserSelection(mes, down.selection)) {
         return;
     }
     const trigger = getMenuTrigger(mes);
@@ -681,11 +751,16 @@ function handleContextMenu(event) {
         return;
     }
     event.preventDefault();
+    if (!onNameRow) {
+        dropBrowserSelection(mes);
+    }
     prepareTrigger(trigger);
     openMessageMenu(trigger, { point: { x: event.clientX, y: event.clientY } });
 }
 
 function handleMenuKey(event) {
+    // A contextmenu event after a key is the key's, not a click's.
+    lastPointerDown = null;
     const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
     if (!isMenuKey || isTypingTarget(document.activeElement)) {
         return;
@@ -699,6 +774,7 @@ function handleMenuKey(event) {
     event.stopPropagation();
     prepareTrigger(trigger);
     openMessageMenu(trigger, { keyboard: true });
+    keyContextMenuUntil = performance.now() + KEY_CONTEXTMENU_WINDOW_MS;
 }
 
 function handleLayoutChange() {
