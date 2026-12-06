@@ -200,6 +200,57 @@
     text-decoration: none;
 }
 
+/* The release notes of one version, as libadwaita sets them in a text view with the `body` style (Body role). The
+   blocks stand 18px apart, as the items of a subpage do. On the spacing rules below, the `.sbAboutDialog` prefix
+   outranks the dialog rule that clears every paragraph margin. */
+.sbAboutDialog .sbReleaseNotes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    min-width: 0;
+}
+
+/* The version and the headings of the notes are group headings, so they take the Title role (libadwaita's `.heading`,
+   and the `heading` tag of its release notes) and the plain look of `.ds-pref-group-heading`. Themes style a bare
+   `h3` with a bar, a rule or a colour, and a group heading in a window keeps none of them. A heading sits 6px above
+   what it heads, so the gap is cut by the difference. */
+.sbAboutDialog .sbReleaseNotes :is(h3, h4) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+    font-size: var(--sb-type-title);
+    font-weight: 700;
+    line-height: 1.18;
+    text-wrap: balance;
+}
+
+.sbAboutDialog .sbReleaseNotes :is(h3, h4) + :is(p, ul) {
+    margin-block-start: calc(var(--spacing-xs) - var(--spacing-lg));
+}
+
+/* libadwaita's `bullet` tag: 24px of margin and 6px above each item. */
+.sbAboutDialog .sbReleaseNotes ul {
+    margin: 0;
+    padding-inline-start: var(--spacing-xl);
+}
+
+.sbAboutDialog .sbReleaseNotes li + li,
+.sbAboutDialog .sbReleaseNotes li > ul {
+    margin-block-start: var(--spacing-xs);
+}
+
+/* Inline code takes the Mono role, at the strength of the text around it. Its chip comes from the global `code`
+   rule in sillybunny-theme.css, which keeps the ink on a surface in every theme. Links need no rule here, because
+   the global link rule matches these class-less anchors. */
+.sbAboutDialog .sbReleaseNotes code {
+    color: inherit;
+    font-family: var(--monoFontFamily);
+    font-size: calc(var(--mainFontSize) * 0.84);
+}
+
 .sbDebugInfo {
     box-sizing: border-box;
     width: 100%;

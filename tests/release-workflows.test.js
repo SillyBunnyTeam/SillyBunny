@@ -22,6 +22,23 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readWorkflow = name => readFileSync(path.join(repoRoot, '.github', 'workflows', name), 'utf8');
 const readRepoFile = name => readFileSync(path.join(repoRoot, ...name.split('/')), 'utf8');
 
+/** Creates fake executables that log their arguments, so a workflow script runs without the real tools. */
+function makeFakeBin(workDir, names) {
+    const binDir = path.join(workDir, 'fake-bin');
+    const log = path.join(workDir, 'calls.log');
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(log, '');
+    for (const name of names) {
+        const file = path.join(binDir, name);
+        const exitVariable = `\${FAKE_EXIT_${name.toUpperCase()}:-0}`;
+        fs.writeFileSync(file, `#!/bin/sh\necho "${name} $*" >> "$FAKE_LOG"\nprintf '%s\\n' "$FAKE_STDOUT"\nexit "${exitVariable}"\n`);
+        fs.chmodSync(file, 0o755);
+    }
+    return { binDir, log };
+}
+
+const readCalls = log => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean);
+
 describe('release pipeline workflows', () => {
     test('calls the reusable shard workflow without a staging SHA, so it tests the pull request merge ref', () => {
         const caller = parse(readWorkflow('release-e2e.yml')).jobs['e2e-shards'];
@@ -126,6 +143,70 @@ describe('release pipeline workflows', () => {
         expect(createStep?.env?.PRERELEASE).toBe('${{ needs.decide.outputs.prerelease }}');
     });
 
+    test('release.yml carries the changelog section to the draft without widening any permission', () => {
+        const workflow = parse(readWorkflow('release.yml'));
+        const { decide, 'release-notes': releaseNotes, 'build-assets': buildAssets, 'draft-release': draftRelease } = workflow.jobs;
+
+        // Reading the notes requires only contents: read, and write-capable jobs never run scripts/release-notes.js.
+        expect(workflow.permissions).toEqual({ contents: 'read' });
+        expect(releaseNotes.permissions).toEqual({ contents: 'read' });
+        expect(releaseNotes.needs).toBeUndefined();
+        expect(releaseNotes.if).toBeUndefined();
+        expect(releaseNotes.environment).toBeUndefined();
+        expect(releaseNotes['timeout-minutes']).toBeGreaterThan(0);
+        expect(decide.permissions).toEqual({ contents: 'write' });
+        expect(buildAssets.permissions).toEqual({ contents: 'read' });
+        expect(draftRelease.permissions).toEqual({ contents: 'write', 'id-token': 'write', attestations: 'write' });
+        expect(decide.outputs).not.toHaveProperty('has-notes');
+        for (const job of [decide, draftRelease]) {
+            expect(job.steps.map(step => step.run || '').join('\n')).not.toContain('scripts/release-notes.js');
+        }
+
+        const checkout = releaseNotes.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+        expect(checkout.with).toEqual({ 'ref': '${{ github.sha }}', 'fetch-depth': 1, 'persist-credentials': false });
+        expect(checkout.uses).toBe(decide.steps.find(step => step.uses?.startsWith('actions/checkout@')).uses);
+        expect(releaseNotes.steps.find(step => step.uses?.startsWith('actions/setup-node@')).uses)
+            .toBe(decide.steps.find(step => step.uses?.startsWith('actions/setup-node@')).uses);
+
+        expect(releaseNotes.outputs).toEqual({ 'has-notes': '${{ steps.notes.outputs.has-notes }}' });
+        const notesIndex = releaseNotes.steps.findIndex(step => step.id === 'notes');
+        expect(notesIndex).toBeGreaterThan(-1);
+        expect(releaseNotes.steps[notesIndex].env).toEqual({ TAG: '${{ github.ref_name }}' });
+        expect(releaseNotes.steps[notesIndex].run).toContain('version="${TAG#v}"');
+        expect(releaseNotes.steps[notesIndex].run).toContain('node scripts/release-notes.js extract --version "$version" > "$notes_file"');
+
+        const buildUpload = buildAssets.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+        const unsignedApks = workflow.jobs['android-build'].steps.find(step => step.with?.name === 'android-unsigned-apks');
+        const notesUpload = releaseNotes.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+        expect(notesUpload.uses).toBe(buildUpload.uses);
+        expect(notesUpload.if).toBe('steps.notes.outputs.has-notes == \'true\'');
+        expect(notesUpload.with.name).toBe('release-notes');
+        expect(notesUpload.with.path).toBe('${{ runner.temp }}/release-notes/notes.md');
+        expect(notesUpload.with['if-no-files-found']).toBe('error');
+        expect(notesUpload.with['retention-days']).toBe(unsignedApks.with['retention-days']);
+        expect(notesUpload.with.overwrite).toBe(true);
+
+        // A notes failure must not block the draft: draft-release omits release-notes from its job condition, and the
+        // download fails open so the draft degrades to generated notes.
+        expect(needsOf(draftRelease)).toContain('release-notes');
+        expect(draftRelease.if).toBe('${{ !cancelled() && needs.decide.result == \'success\' && needs.build-assets.result == \'success\' }}');
+        expect(draftRelease.if).not.toContain('release-notes');
+
+        const tarballDownload = draftRelease.steps.find(step => step.with?.name === 'release-tarballs');
+        const notesDownload = draftRelease.steps.find(step => step.with?.name === 'release-notes');
+        expect(notesDownload.uses).toBe(tarballDownload.uses);
+        expect(notesDownload.if).toBe('needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes == \'true\'');
+        expect(notesDownload['continue-on-error']).toBe(true);
+        expect(notesDownload.with.path).toBe('${{ runner.temp }}/release-notes');
+
+        const createStep = draftRelease.steps.find(step => step.name === 'Create draft release');
+        expect(createStep.env.HAS_NOTES).toBe('${{ needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes || \'false\' }}');
+        // Keep --generate-notes so the generated PR list stays below the written text.
+        expect(createStep.run).toContain('--draft --verify-tag --generate-notes');
+        expect(createStep.run.match(/args\+=\(--notes-file/g)).toHaveLength(1);
+        expect(createStep.run).toMatch(/if \[ "\$HAS_NOTES" = "true" \] && \[ -s "\$RUNNER_TEMP\/release-notes\/notes\.md" \]; then\n\s+args\+=\(--notes-file "\$RUNNER_TEMP\/release-notes\/notes\.md"\)\nfi/);
+    });
+
     const describePosix = process.platform === 'win32' ? describe.skip : describe;
     describePosix('release.yml Collect release assets allowlist behavior', () => {
         function runCollectStep(setupBuiltTarballs) {
@@ -209,6 +290,186 @@ describe('release pipeline workflows', () => {
         });
     });
 
+    describePosix('release.yml Extract release notes behavior', () => {
+        function runNotesStep({ scriptExists = true, tag = 'v2.0.0', exitCode = 0, stdout = '' }) {
+            const workflow = parse(readWorkflow('release.yml'));
+            const step = workflow.jobs['release-notes'].steps.find(candidate => candidate.id === 'notes');
+            expect(step?.run).toBeDefined();
+
+            const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-release-notes-'));
+            try {
+                const { binDir, log } = makeFakeBin(workDir, ['node']);
+                const runnerTemp = path.join(workDir, 'runner-temp');
+                const repoDir = path.join(workDir, 'repo');
+                const githubOutput = path.join(workDir, 'github-output');
+                fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+                fs.mkdirSync(runnerTemp, { recursive: true });
+                if (scriptExists) fs.writeFileSync(path.join(repoDir, 'scripts', 'release-notes.js'), '');
+                fs.writeFileSync(githubOutput, '');
+
+                const result = spawnSync('bash', ['-c', step.run], {
+                    cwd: repoDir,
+                    env: {
+                        ...process.env,
+                        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+                        TAG: tag,
+                        RUNNER_TEMP: runnerTemp,
+                        GITHUB_OUTPUT: githubOutput,
+                        FAKE_LOG: log,
+                        FAKE_EXIT_NODE: String(exitCode),
+                        FAKE_STDOUT: stdout,
+                    },
+                    encoding: 'utf8',
+                });
+                const notesFile = path.join(runnerTemp, 'release-notes', 'notes.md');
+                return {
+                    result,
+                    outputs: fs.readFileSync(githubOutput, 'utf8'),
+                    notes: fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8') : null,
+                    calls: readCalls(log),
+                };
+            } finally {
+                fs.rmSync(workDir, { recursive: true, force: true });
+            }
+        }
+
+        test('writes the section and reports has-notes=true when the script succeeds', () => {
+            const { result, outputs, notes, calls } = runNotesStep({ stdout: '### Highlights\nText' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=true\n');
+            expect(notes).toBe('### Highlights\nText\n');
+            expect(result.stdout).not.toContain('::warning');
+            expect(calls).toEqual(['node scripts/release-notes.js extract --version 2.0.0']);
+        });
+
+        test('never fails the job and leaves no file when the script does not exist at the tag', () => {
+            const { result, outputs, notes, calls } = runNotesStep({ scriptExists: false, stdout: 'ignored' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=false\n');
+            expect(notes).toBeNull();
+            expect(calls).toEqual([]);
+            expect(result.stdout).toContain('::warning title=Release notes skipped::scripts/release-notes.js does not exist at v2.0.0');
+        });
+
+        test('never fails the job and removes the partial file when the section does not exist (exit 2)', () => {
+            const { result, outputs, notes } = runNotesStep({ tag: 'v2.0.0-rc.1', exitCode: 2, stdout: 'partial' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=false\n');
+            expect(notes).toBeNull();
+            expect(result.stdout).toContain('::warning title=Release notes skipped::docs/CHANGELOG.md has no section for 2.0.0-rc.1');
+        });
+
+        test('never fails the job and leaves no file when the extracted section is blank', () => {
+            const { result, outputs, notes } = runNotesStep({ stdout: '   ' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=false\n');
+            expect(notes).toBeNull();
+            expect(result.stdout).toContain('::warning title=Release notes skipped::docs/CHANGELOG.md section for 2.0.0 is empty');
+        });
+
+        test('never fails the job and removes the partial file on any other failure (exit 1)', () => {
+            const { result, outputs, notes } = runNotesStep({ exitCode: 1, stdout: 'partial' });
+            expect(result.status).toBe(0);
+            expect(outputs).toBe('has-notes=false\n');
+            expect(notes).toBeNull();
+            expect(result.stdout).toContain('::warning title=Release notes skipped::release-notes extract failed with exit code 1');
+        });
+    });
+
+    test('release-checks.yml adds the What\'s New check as a job that checks release/v* and hotfix/* branches only', () => {
+        const workflow = parse(readWorkflow('release-checks.yml'));
+        const jobIds = Object.keys(workflow.jobs);
+        expect(jobIds.indexOf('check-whats-new')).toBeGreaterThan(jobIds.indexOf('check-copy-placeholders'));
+
+        const job = workflow.jobs['check-whats-new'];
+        // Branch protection requires the check by this exact name.
+        expect(job.name).toBe('\u2705 Check What\'s New');
+        expect(job.steps[0].with.ref).toBe('${{ github.event.pull_request.head.sha }}');
+        expect(job.steps[1].uses).toBe(workflow.jobs['check-copy-placeholders'].steps[1].uses);
+        expect(job.steps[1].with['node-version']).toBe(24);
+
+        const step = job.steps.find(candidate => candidate.run);
+        expect(step.env).toEqual({
+            HEAD_REF: '${{ github.head_ref }}',
+            BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+        });
+        // An expression inside run: would let a branch name inject shell code.
+        for (const candidate of job.steps) {
+            expect(candidate.run || '').not.toContain('${{');
+        }
+
+        const run = step.run;
+        const checkedArm = 'release/v* | hotfix/*)';
+        const releaseArm = run.indexOf(checkedArm);
+        const checkCall = run.indexOf('node scripts/release-notes.js check --release --base-ref FETCH_HEAD');
+        const otherArm = run.indexOf('*)', releaseArm + checkedArm.length);
+        expect(releaseArm).toBeGreaterThan(-1);
+        // Rollbacks and actions/* PRs carry no new release notes, so they take the arm that exits 0.
+        expect(run).not.toMatch(/rollback|actions\//);
+        expect(checkCall).toBeGreaterThan(releaseArm);
+        expect(otherArm).toBeGreaterThan(checkCall);
+        expect(run.match(/release-notes\.js/g)).toHaveLength(1);
+        expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE_SHA"');
+    });
+
+    describePosix('release-checks.yml Check What\'s New behavior', () => {
+        function runCheckStep(headRef, exitCode = 0) {
+            const workflow = parse(readWorkflow('release-checks.yml'));
+            const step = workflow.jobs['check-whats-new'].steps.find(candidate => candidate.run);
+
+            const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-whats-new-check-'));
+            try {
+                const { binDir, log } = makeFakeBin(workDir, ['node', 'git']);
+                const result = spawnSync('bash', ['-c', step.run], {
+                    cwd: workDir,
+                    env: {
+                        ...process.env,
+                        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+                        HEAD_REF: headRef,
+                        BASE_SHA: 'b'.repeat(40),
+                        FAKE_LOG: log,
+                        FAKE_EXIT_NODE: String(exitCode),
+                        FAKE_STDOUT: '',
+                    },
+                    encoding: 'utf8',
+                });
+                return { result, calls: readCalls(log) };
+            } finally {
+                fs.rmSync(workDir, { recursive: true, force: true });
+            }
+        }
+
+        test.each(['release/v2.0.0', 'hotfix/x'])('fetches the base commit and runs the release check on %s', (headRef) => {
+            const { result, calls } = runCheckStep(headRef);
+            expect(result.status).toBe(0);
+            expect(calls).toEqual([
+                `git fetch --no-tags --depth=1 origin ${'b'.repeat(40)}`,
+                'node scripts/release-notes.js check --release --base-ref FETCH_HEAD',
+            ]);
+        });
+
+        test.each(['release/v2.0.0', 'hotfix/x'])('fails the job on %s with the exit code of the release check', (headRef) => {
+            const { result, calls } = runCheckStep(headRef, 1);
+            expect(result.status).toBe(1);
+            expect(calls).toHaveLength(2);
+        });
+
+        test.each(['rollback/v1.2.3', 'actions/x', 'feature/release/v2.0.0', 'feature/hotfix/x', 'staging'])('reports success without a check on %s', (headRef) => {
+            const { result, calls } = runCheckStep(headRef, 1);
+            expect(result.status).toBe(0);
+            expect(calls).toEqual([]);
+            expect(result.stdout.trim().split('\n')).toHaveLength(1);
+            expect(result.stdout).toContain(headRef);
+        });
+
+        test('does not run a branch name as shell code', () => {
+            const marker = path.join(os.tmpdir(), `sb-injection-${process.pid}`);
+            const { result } = runCheckStep(`x"; touch ${marker}; "`);
+            expect(result.status).toBe(0);
+            expect(fs.existsSync(marker)).toBe(false);
+        });
+    });
+
     test('release-checks makes the stable Android decision on every PR into release except a rollback', () => {
         const job = parse(readWorkflow('release-checks.yml')).jobs['check-android-version'];
         expect(job.if).toBe('${{ !startsWith(github.head_ref, \'rollback/\') }}');
@@ -231,6 +492,50 @@ describe('release pipeline workflows', () => {
         expect(source).toContain('--base release');
         expect(source).toContain('--title "chore: release v$VERSION"');
         expect(prMetadata).toContain('release/v* | hotfix/* | rollback/v*');
+    });
+
+    test('prepare-release scaffolds and syncs the release notes and stages exactly the files they write', () => {
+        const source = readWorkflow('prepare-release.yml');
+        const steps = parse(source).jobs['prepare-release'].steps;
+        const bump = steps.find(step => step.name === 'Bump version and scaffold release notes');
+        expect(bump).toBeDefined();
+        expect(bump.env).not.toHaveProperty('GH_TOKEN');
+        const scaffold = bump.run.indexOf('node scripts/release-notes.js scaffold --version "$VERSION"');
+        const sync = bump.run.indexOf('node scripts/release-notes.js sync');
+        expect(scaffold).toBeGreaterThan(bump.run.indexOf('node scripts/bump-version.js "$VERSION"'));
+        expect(sync).toBeGreaterThan(scaffold);
+
+        const commit = steps.find(step => step.name === 'Commit and push release branch');
+        expect(commit.run).toContain('git add package.json package-lock.json public/script.js src/endpoints/horde.js docs/CHANGELOG.md public/scripts/sillybunny-whats-new.js\n');
+
+        // PREVIOUS_TAG names the previous stable release in the PR body.
+        expect(source.match(/PREVIOUS_TAG/g)).toHaveLength(2);
+        expect(source).not.toContain('update-changelog-merged-prs');
+        expect(source).not.toMatch(/(^|[^/])changelog\.md/m);
+        expect(source).not.toContain('Latest Release');
+    });
+
+    test('prepare-release checklist starts with the release notes steps and keeps the other four', () => {
+        const open = parse(readWorkflow('prepare-release.yml')).jobs['prepare-release'].steps.find(step => step.name === 'Open release PR');
+        const checklist = open.run.split('\n').filter(line => line.includes('echo "- [ ]')).map(line => line.trim());
+        expect(checklist).toEqual([
+            'echo "- [ ] Write the release notes for v$VERSION in \\`docs/CHANGELOG.md\\`"',
+            'echo "- [ ] Run \\`npm run release-notes:sync\\` to update What\'s New"',
+            'echo "- [ ] Record the SillyTavern base release in the changelog"',
+            'echo "- [ ] Required checks green, including Release E2E"',
+            'echo "- [ ] Merge with **Create a merge commit**"',
+            'echo "- [ ] After merge: tag \\`v$VERSION\\` on \\`release\\` and push only that tag"',
+        ]);
+    });
+
+    test('pr-metadata lets actions/* branches change the release notes script and not the page that parses them', () => {
+        const source = readWorkflow('pr-metadata.yml');
+        expect(source).toContain('or . == "scripts/release-notes.js";');
+        expect(source).toContain('scripts/check-copy-placeholders.js and scripts/release-notes.js."');
+        expect(source).not.toContain('update-changelog-merged-prs');
+        // The parser is shipped app code, which reaches release only through release PRs.
+        expect(source).not.toContain('startswith("public/');
+        expect(source).not.toContain('public/scripts/sillybunny');
     });
 
     test('post-release stacks the -dev bump on the back-merge and skips prereleases', () => {
@@ -324,18 +629,20 @@ const stepIndex = (job, name) => job.steps.findIndex(step => step.name === name)
 
 describe('Android APK release jobs', () => {
     test('the job graph decides, builds or re-attaches, runs the smoke, signs, then drafts', () => {
-        expect(Object.keys(jobs)).toEqual(['decide', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach', 'draft-release']);
+        expect(Object.keys(jobs)).toEqual(['decide', 'release-notes', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach', 'draft-release']);
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, needsOf(job)]))).toEqual({
             'decide': [],
+            'release-notes': [],
             'build-assets': ['decide'],
             'android-build': ['decide'],
             'android-smoke': ['decide'],
             'android-sign': ['decide', 'android-build', 'android-smoke'],
             'android-reattach': ['decide', 'android-smoke'],
-            'draft-release': ['decide', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach'],
+            'draft-release': ['decide', 'release-notes', 'build-assets', 'android-build', 'android-smoke', 'android-sign', 'android-reattach'],
         });
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.if]))).toEqual({
             'decide': undefined,
+            'release-notes': undefined,
             'build-assets': undefined,
             'android-build': 'needs.decide.outputs.android == \'build\'',
             'android-smoke': 'needs.decide.outputs.android == \'build\' || needs.decide.outputs.android == \'reattach\'',
@@ -362,6 +669,8 @@ describe('Android APK release jobs', () => {
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.permissions]))).toEqual({
             // Draft releases are listed only to a token with push access, and the versionCode rule counts them.
             'decide': { 'contents': 'write' },
+            // The job that reads the changelog never holds write access.
+            'release-notes': { 'contents': 'read' },
             'build-assets': { 'contents': 'read' },
             'android-build': { 'contents': 'read' },
             'android-smoke': { 'contents': 'read' },
@@ -374,6 +683,7 @@ describe('Android APK release jobs', () => {
     test('every job has a realistic timeout except the reusable-workflow call, where GitHub forbids one', () => {
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job['timeout-minutes']]))).toEqual({
             'decide': 15,
+            'release-notes': 10,
             'build-assets': 15,
             'android-build': 120,
             'android-smoke': undefined,
@@ -491,6 +801,7 @@ describe('Android APK release jobs', () => {
             'Check the APKs against android-update.json',
             'Check the Android decision again',
             'Download built tarballs',
+            'Download release notes',
             'Collect release assets',
             'Attest release assets',
             'Stage attestation bundle',
@@ -1413,7 +1724,7 @@ describePosix('release.yml step scripts (POSIX)', () => {
         }
         const bin = makeBin(dir, { gh: 'printf \'%s\\n\' "$@" > "$GH_ARGS"\nprintf \'%s\\n\' "$GH_PRINTS"\n' });
         const create = (env = {}) => {
-            const result = runStep(step.run, { bin, env: { GH_ARGS: path.join(dir, 'args'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', ASSET_DIR: assets, ...env } });
+            const result = runStep(step.run, { bin, env: { GH_ARGS: path.join(dir, 'args'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', HAS_NOTES: 'false', RUNNER_TEMP: '/runner', ASSET_DIR: assets, ...env } });
             return { ...result, args: readFileSync(path.join(dir, 'args'), 'utf8').trim().split('\n') };
         };
         const stable = create();
@@ -1424,6 +1735,16 @@ describePosix('release.yml step scripts (POSIX)', () => {
             ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
+        const notesRunner = path.join(dir, 'runner');
+        mkdirSync(path.join(notesRunner, 'release-notes'), { recursive: true });
+        writeFileSync(path.join(notesRunner, 'release-notes', 'notes.md'), '### Highlights\nText\n');
+        const withNotes = create({ HAS_NOTES: 'true', RUNNER_TEMP: notesRunner });
+        expect(withNotes.code).toBe(0);
+        expect(withNotes.args.slice(0, 10)).toEqual([
+            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--notes-file', path.join(notesRunner, 'release-notes', 'notes.md'),
+        ]);
+        expect(create({ HAS_NOTES: 'true', RUNNER_TEMP: path.join(dir, 'missing-runner') }).args).toEqual(stable.args);
+        expect(create({ HAS_NOTES: '' }).args).toEqual(stable.args);
         // Without a usable URL the manifest step fails; drafting itself stays as before.
         const odd = create({ GH_PRINTS: 'created' });
         expect([odd.code, odd.outputs]).toEqual([0, {}]);
