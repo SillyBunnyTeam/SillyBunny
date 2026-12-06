@@ -109,9 +109,31 @@ function applyBundledRegexPostDefaults(template, bundledScripts) {
     };
 }
 
+function applyBundledPathfinderToolStates(template) {
+    if (String(template?.id ?? '').trim() !== 'tpl-pathfinder') return template;
+    const tools = Array.isArray(template?.tools) ? template.tools : [];
+    if (tools.length === 0) return template;
+    const existingSettings = template?.settings && typeof template.settings === 'object' ? template.settings : {};
+    const toolStates = {
+        ...(existingSettings.toolStates && typeof existingSettings.toolStates === 'object' ? existingSettings.toolStates : {}),
+    };
+    for (const tool of tools) {
+        if (!tool?.name || Object.hasOwn(toolStates, tool.name)) continue;
+        toolStates[tool.name] = tool.enabled !== false;
+    }
+    return {
+        ...template,
+        settings: {
+            ...existingSettings,
+            toolStates,
+        },
+    };
+}
+
 export function mergeTemplateDefaults(template, { regexBundles = {} } = {}) {
     const normalizedTemplate = { ...template, category: normalizeAgentCategory(template?.category, template?.id, template?.name) };
-    const templateWithPromptPass = applyBundledTrackerPromptPass(normalizedTemplate);
+    const templateWithPathfinderToolStates = applyBundledPathfinderToolStates(normalizedTemplate);
+    const templateWithPromptPass = applyBundledTrackerPromptPass(templateWithPathfinderToolStates);
     const bundledScripts = getBundledRegexScriptsForTemplate(templateWithPromptPass?.id, regexBundles);
     const templateWithRegexPostDefaults = applyBundledRegexPostDefaults(templateWithPromptPass, bundledScripts);
     return {

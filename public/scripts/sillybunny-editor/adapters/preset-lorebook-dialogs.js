@@ -1,6 +1,7 @@
 import { t } from '../../i18n.js';
 import { createCheckRow, createPrefGroup, createSpinRow, createSwitchRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
+import { focusAutoTarget } from '../touch-focus.js';
 
 function checkChoice(label) {
     const input = label.querySelector('input[type="checkbox"]');
@@ -87,7 +88,7 @@ export function lorebookSortingOptions(root, definitions) {
             root.classList.add('sb-dialog-rows');
             warning.before(createPrefGroup({ field: 'sorting', rows }).section);
             popup.inputControls.replaceChildren();
-            rows[0].control.focus({ preventScroll: true });
+            focusAutoTarget(rows[0]?.control);
         },
         onClose() { releaseRowIds(root); },
     };

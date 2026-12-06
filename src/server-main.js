@@ -56,12 +56,15 @@ import {
     FRONTEND_ASSET_PREFIX,
     FRONTEND_DIST_ROOT,
     applyFrontendAssetHeaders,
+    clearFrontendManifestCache,
     isRawFrontendRequested,
     readRewrittenFrontendHtml,
 } from './frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders, shouldServeFrontendAssets } from './middleware/frontend-assets.js';
 // SillyBunny: dynamic compression with loopback bypass plus bounded static compressed LRU.
-import getResponseCompressionMiddleware, { createCompressedStaticMiddleware } from './middleware/response-compression.js';
+import getResponseCompressionMiddleware, { createCompressedStaticMiddleware, getDefaultStaticCompressionCache } from './middleware/response-compression.js';
+// SillyBunny: opt-in Android localhost authentication, separate from account sessions.
+import createLaunchTokenMiddleware, { LAUNCH_COOKIE_NAME } from './middleware/launchToken.js';
 import basicAuthMiddleware from './middleware/basicAuth.js';
 import requireHttpsMiddleware from './middleware/requireHttps.js';
 import { isSessionAuthEnabled, registerSessionAuthRoutes } from './middleware/sessionAuth.js';
@@ -133,8 +136,49 @@ const app = express();
 app.use(helmet({
     contentSecurityPolicy: false,
 }));
+// SillyBunny: reject other local apps before parsing bodies, logging, authentication or static files.
+const launchTokenMiddleware = createLaunchTokenMiddleware();
+if (launchTokenMiddleware) {
+    app.use(launchTokenMiddleware);
+    // SillyBunny: the gate holds its own copy. Git, npm and plugin child processes inherit process.env and have no use for the token.
+    delete process.env.SILLYBUNNY_LAUNCH_TOKEN;
+}
 app.use(getResponseCompressionMiddleware());
 app.use(responseTime());
+
+const MEMORY_TRIM_LOG_LIMIT = 200;
+
+if (launchTokenMiddleware) {
+    // SillyBunny: Android memory-pressure trim hint, protected by launchTokenMiddleware above.
+    app.post('/__sillybunny/trim', (request, response) => {
+        if (request.headers.origin) {
+            return response.sendStatus(403);
+        }
+
+        try {
+            flushNodeCompileCache();
+            const logBuffer = globalThis.__sillyBunnyServerLogBuffer;
+            if (Array.isArray(logBuffer?.entries) && logBuffer.entries.length > MEMORY_TRIM_LOG_LIMIT) {
+                logBuffer.entries.splice(0, logBuffer.entries.length - MEMORY_TRIM_LOG_LIMIT);
+            }
+            serverEvents.emit('memory_trim');
+            if (typeof globalThis.gc === 'function') {
+                globalThis.gc();
+            }
+        } catch {
+            // Trim is best-effort and must never disrupt active requests.
+        }
+
+        response.set('Cache-Control', 'no-store');
+        return response.sendStatus(204);
+    });
+
+    // SillyBunny: drop in-memory static/HTML caches when Android signals memory pressure.
+    serverEvents.on('memory_trim', () => {
+        getDefaultStaticCompressionCache().clear();
+        clearFrontendManifestCache();
+    });
+}
 
 app.use(express.json({ limit: '500mb' }));
 app.use(express.urlencoded({ extended: true, limit: '500mb' }));
@@ -285,6 +329,10 @@ app.post('/api/cookies/clear', express.json(), (request, response) => {
         'session',
         'session.sig',
     ]);
+    // SillyBunny: clearing the launch cookie would lock the Android browser out of the server.
+    if (launchTokenMiddleware) {
+        cookieNames.delete(LAUNCH_COOKIE_NAME);
+    }
     const domains = getServerCookieClearDomains(request.hostname);
     const paths = getServerCookieClearPaths(request.path);
     const secure = isSecureCookieRequest(request);
@@ -573,6 +621,8 @@ async function preSetupTasks() {
         characterIndex.close();
         // SillyBunny: close the conversation index database file the same way.
         conversationIndex.close();
+        // SillyBunny: persist Node's bytecode compile cache before exit.
+        flushNodeCompileCache();
         setWindowTitle(consoleTitle);
         process.exit(exitCode);
     };

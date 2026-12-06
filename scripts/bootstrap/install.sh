@@ -17,6 +17,8 @@ ref="$DEFAULT_REF"
 ref_overridden=0
 repo="$DEFAULT_REPO"
 migrate_from=''
+# Repair can opt in to copying user state from an existing Git checkout.
+allow_git_source=0
 start_after=1
 runtime_override=''
 migrated_items=()
@@ -51,6 +53,7 @@ Options:
   --repo <url-or-path>    Repository to clone (default: the official repository)
   --migrate-from <path>   Copy data, settings, plugins and extensions from an
                           old non-Git (ZIP) install. The old folder is not changed.
+  --allow-git-source      Allow --migrate-from to copy from a Git install
   --use-bun               Force Bun as the runtime (default on Linux/Windows)
   --use-node              Force Node.js as the runtime (default on macOS,
                           where it is installed automatically if missing)
@@ -63,7 +66,17 @@ have_command() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# The Android APK supplies its own runtimes instead of using host prerequisites.
+is_android_app() {
+    [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]
+}
+
 is_termux() {
+    # The APK is not Termux, even if its environment contains Termux variables.
+    if is_android_app; then
+        return 1
+    fi
+
     [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == /data/data/com.termux/files/usr ]]
 }
 
@@ -99,6 +112,10 @@ parse_args() {
                 require_value "$1" "${2-}"
                 migrate_from="$2"
                 shift
+                ;;
+            --allow-git-source)
+                # Repair opts out of only the Git-source refusal, on any platform.
+                allow_git_source=1
                 ;;
             --use-bun)
                 runtime_override='bun'
@@ -197,6 +214,11 @@ have_working_git() {
 }
 
 install_git() {
+    # APK mode already supplies Git and cannot use desktop package managers.
+    if is_android_app; then
+        return 0
+    fi
+
     if have_working_git; then
         return
     fi
@@ -246,6 +268,11 @@ install_git() {
 # are already done, and clones of older refs (e.g. a pinned tag) whose prerequisites
 # script cannot install Node.js on macOS exit non-zero here.
 install_macos_node() {
+    # The APK bundles Node.js; do not run the clone's desktop prerequisites.
+    if is_android_app; then
+        return 0
+    fi
+
     [[ "$(uname -s 2>/dev/null)" == Darwin ]] || return 0
     if [[ "$runtime_override" == bun ]]; then
         return 0
@@ -286,9 +313,13 @@ validate_migration_source() {
         # .git. Old ZIP releases that were packaged from a git clone also contain .git
         # but do not have the self-update script, so migration from them is allowed.
         if [[ -f "$migrate_from/scripts/self-update.sh" ]]; then
-            die "$migrate_from is already a Git install and updates itself. Run its start.sh instead of migrating."
+            # Repair preserves the old checkout; all other migration checks still apply.
+            if (( ! allow_git_source )); then
+                die "$migrate_from is already a Git install and updates itself. Run its start.sh instead of migrating."
+            fi
+        else
+            log "Note: $migrate_from contains a .git folder but no self-update script; treating it as a ZIP release."
         fi
-        log "Note: $migrate_from contains a .git folder but no self-update script; treating it as a ZIP release."
     fi
 
     if [[ "$migrate_from" == "$install_dir" ]]; then
@@ -302,10 +333,19 @@ validate_migration_source() {
     local data_root
     data_root="$(read_data_root "$migrate_from")"
     if [[ "$data_root" != /* ]]; then
-        data_root="${data_root#./}"
-        case "/$data_root/" in
-            */../*|//) die "The old config.yaml has a dataRoot outside its folder ($data_root). Set an absolute dataRoot there, then rerun." ;;
-        esac
+        local seg has_real_segment=0
+        local IFS='/'
+        for seg in $data_root; do
+            if [[ "$seg" == '..' ]]; then
+                has_real_segment=-1
+                break
+            elif [[ -n "$seg" && "$seg" != '.' ]]; then
+                has_real_segment=1
+            fi
+        done
+        if (( has_real_segment <= 0 )); then
+            die "The old config.yaml has a dataRoot outside its folder ($data_root). Set an absolute dataRoot there, then rerun."
+        fi
     fi
 }
 
@@ -377,12 +417,101 @@ migrate_old_install() {
 clone_install() {
     log "Downloading SillyBunny ($ref) into $install_dir..."
     mkdir -p "$(dirname "$install_dir")"
-    git -c advice.detachedHead=false clone --filter=blob:none --branch "$ref" -- "$repo" "$install_dir"
+    if is_android_app; then
+        # Android only runs the Node server. Exclude non-runtime folders and historical tags to save storage and download time.
+        # Git 2.54+ ignores --no-tags during initial clone when combined with --no-single-branch, so clone single-branch first
+        # and then fetch the remaining remote branch tips with --no-tags.
+        git -c advice.detachedHead=false clone --single-branch --no-tags --depth 1 --filter=blob:none --no-checkout --branch "$ref" -- "$repo" "$install_dir"
+        git -C "$install_dir" remote set-branches origin '*'
+        git -C "$install_dir" fetch --quiet --no-tags --depth 1 --filter=blob:none origin
+        git -C "$install_dir" sparse-checkout init --no-cone
+        git -C "$install_dir" sparse-checkout set --no-cone '/*' '!/.github/' '!/android/' '!/assets-src/' '!/docs/' '!/output/' '!/screenshots/' '!/tests/'
+        git -C "$install_dir" checkout --quiet
+        # Pre-fetch the min-app-version blob while online so offline gate checks succeed without
+        # materializing android/ in the working tree.
+        git -C "$install_dir" show 'HEAD:android/min-app-version' >/dev/null 2>&1 || true
+    else
+        git -c advice.detachedHead=false clone --filter=blob:none --branch "$ref" -- "$repo" "$install_dir"
+    fi
 
     if ! git -C "$install_dir" symbolic-ref --quiet HEAD >/dev/null 2>&1; then
         log "Installed tag $ref. Automatic updates are off for a pinned tag."
         log "To follow stable releases later, run: git -C \"$install_dir\" checkout release"
     fi
+}
+
+is_official_repo() {
+    local normalized="${repo%/}"
+    normalized="${normalized%.git}"
+    [[ "$normalized" == 'https://github.com/SillyBunnyTeam/SillyBunny' ]]
+}
+
+# Best-effort seeding of prebuilt dist/lib and dist/frontend from GitHub Release
+# tarballs during fresh installs (including Android APK first run and Repair).
+# Falls back silently to raw public/ when the ref has no release assets or the
+# network is unavailable.
+seed_release_assets() {
+    case "$(printf '%s' "${SILLYBUNNY_SKIP_RELEASE_ASSETS:-}" | tr '[:upper:]' '[:lower:]')" in
+        1|true|yes|on) return 0 ;;
+    esac
+
+    # Avoid hitting github.com when installing from a local fixture or third-party fork
+    # unless a custom release-asset base URL is explicitly configured.
+    if [[ -z "${SILLYBUNNY_RELEASE_ASSET_BASE_URL:-}" ]] && ! is_official_repo; then
+        return 0
+    fi
+
+    local seed_script="$install_dir/scripts/seed-release-assets.js"
+    [[ -f "$seed_script" ]] || return 0
+
+    local runtime_bin=''
+    if [[ "$runtime_override" == bun ]]; then
+        if have_command bun; then
+            runtime_bin='bun'
+        elif have_command node; then
+            runtime_bin='node'
+        fi
+    elif is_android_app || [[ "$runtime_override" == node ]]; then
+        if have_command node; then
+            runtime_bin='node'
+        elif have_command bun; then
+            runtime_bin='bun'
+        fi
+    elif have_command bun; then
+        runtime_bin='bun'
+    elif have_command node; then
+        runtime_bin='node'
+    fi
+    [[ -n "$runtime_bin" ]] || return 0
+
+    local release_tag=''
+    release_tag="$(git -C "$install_dir" describe --tags --exact-match HEAD 2>/dev/null || true)"
+    if [[ ! "$release_tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+        release_tag=''
+        local current_branch=''
+        current_branch="$(git -C "$install_dir" symbolic-ref --short -q HEAD 2>/dev/null || true)"
+        if [[ -z "$current_branch" && "$ref" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            # Shallow --no-tags clones of a release tag land on detached HEAD without local tags.
+            release_tag="$ref"
+        elif [[ "$current_branch" == 'release' && -f "$install_dir/package.json" ]]; then
+            local pkg_version=''
+            pkg_version="$("$runtime_bin" -e 'try{const v=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version||"";if(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v))process.stdout.write("v"+v);}catch{}' "$install_dir/package.json" 2>/dev/null || true)"
+            if [[ "$pkg_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                release_tag="$pkg_version"
+            fi
+        fi
+    fi
+    [[ -n "$release_tag" ]] || return 0
+
+    # seed-release-assets.js writes this file when the release publishes no tarballs.
+    local no_assets_tag=''
+    if [[ -f "$install_dir/dist/.release-assets-none" ]]; then
+        IFS= read -r no_assets_tag < "$install_dir/dist/.release-assets-none" || true
+        no_assets_tag="${no_assets_tag%$'\r'}"
+        [[ "$no_assets_tag" != "$release_tag" ]] || return 0
+    fi
+
+    "$runtime_bin" "$seed_script" --optional --repo "$install_dir" --tag "$release_tag" || true
 }
 
 update_install() {
@@ -577,6 +706,7 @@ main() {
     fi
 
     install_macos_node
+    seed_release_assets
 
     start_install
 }

@@ -1214,14 +1214,29 @@ export function getNotificationPosition() {
 export function placeToastContainers() {
     adoptOrphans();
     const dialog = getTopmostDialog();
+    const overlay = getOverlay();
+    const notifications = document.getElementById(NOTIFICATION_CONTAINER_ID);
+    if (!overlay && !notifications) {
+        return;
+    }
     moveContainersInto(dialog ?? document.body);
     if (!dialog) {
         removeOverlayIfEmpty();
         removeEmptyNotificationContainer();
     }
+    const liveOverlay = getOverlay();
+    const liveNotifications = document.getElementById(NOTIFICATION_CONTAINER_ID);
+    const hasVisibleMessages = Boolean(
+        (liveOverlay && holdsToasts(liveOverlay))
+        || (liveNotifications && holdsToasts(liveNotifications)),
+    );
+    // Avoid synchronous style resolution and hit-test placement passes when no toast is on screen.
+    if (!hasVisibleMessages) {
+        return;
+    }
     // A container that moved to another parent has no computed style until it is resolved, so it would have nothing to ease
     // from: the place that the dialog gives it is reached by a glide only if the old one is resolved first.
-    for (const container of [getOverlay(), document.getElementById(NOTIFICATION_CONTAINER_ID)]) {
+    for (const container of [liveOverlay, liveNotifications]) {
         if (container) {
             void getComputedStyle(container).bottom;
         }

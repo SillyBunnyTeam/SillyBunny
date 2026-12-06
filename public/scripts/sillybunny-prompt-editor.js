@@ -23,6 +23,7 @@ import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { createCheckRow, releaseRowIds } from './sillybunny-editor/rows.js';
 import { accountStorage } from './util/AccountStorage.js';
 
@@ -1155,7 +1156,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     function cancelEdits() {
         if (!draft || !dirty()) return;
         discardDraft();
-        editor.querySelector('.sb-prompt-title')?.focus({ preventScroll: true });
+        focusAutoTarget(editor.querySelector('.sb-prompt-title'));
     }
 
     function save() {
@@ -1882,7 +1883,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     Promise.all([
         loadListEditorStyles(),
         window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=20261118zza', { id: 'deferred-entity-list-css' }),
-        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=20261122j', { id: 'deferred-prompt-editor-css' }),
+        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=20261130a', { id: 'deferred-prompt-editor-css' }),
     ])
         .then(() => { stylesReady = true; synchronize(); })
         .catch(error => toastr.error(error.message));

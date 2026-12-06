@@ -2,6 +2,7 @@ import {
     bindIOSFastTapSendButton,
     isIOSWebKitPlatform,
     isLegacyIOSWebKitPlatform,
+    keepTextareaFocusOnPress,
     touchEndedInsideElement,
 } from '../public/scripts/mobile-send-button.js';
 
@@ -135,5 +136,44 @@ describe('mobile send button helpers', () => {
         button.dispatchEvent(createTouchEvent('touchend'));
 
         expect(calls).toBe(0);
+    });
+});
+
+describe('keeping the composer focus when a control is pressed', () => {
+    const textarea = { id: 'send_textarea' };
+    const press = () => new Event('mousedown', { cancelable: true });
+
+    test('cancels the mousedown of a touch tap while the textarea has the focus, so the button does not take it', () => {
+        const event = press();
+
+        const kept = keepTextareaFocusOnPress(event, textarea, { isTouchDevice: () => true, documentRef: { activeElement: textarea } });
+
+        expect(kept).toBe(true);
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    test('leaves the mousedown alone while the textarea has no focus, so a tap never opens the keyboard', () => {
+        const event = press();
+
+        const kept = keepTextareaFocusOnPress(event, textarea, { isTouchDevice: () => true, documentRef: { activeElement: { id: 'other' } } });
+
+        expect(kept).toBe(false);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    test('leaves the mousedown alone on a fine pointer', () => {
+        const event = press();
+
+        const kept = keepTextareaFocusOnPress(event, textarea, { isTouchDevice: () => false, documentRef: { activeElement: textarea } });
+
+        expect(kept).toBe(false);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    test('ignores a missing textarea', () => {
+        const event = press();
+
+        expect(keepTextareaFocusOnPress(event, null, { isTouchDevice: () => true, documentRef: { activeElement: null } })).toBe(false);
+        expect(event.defaultPrevented).toBe(false);
     });
 });

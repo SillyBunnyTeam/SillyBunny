@@ -429,10 +429,9 @@ test.describe('the header', () => {
     });
 });
 
-// The Emoji button is not drawn in a composer narrower than a 360px page gives it, and "Insert Emoji" is the first item of the "+"
-// menu then (the container query of `.sb-conversation-composer-emoji` in sillybunny-conversation.css). The projects are 1440, 768,
-// 390 and 320px wide, so the narrow one folds it and the others do not.
-const EMOJI_FOLDS_BELOW_WIDTH = 360;
+// Narrow composers (450px wide in the pages layout, matching Roleplay's phone breakpoint) stack the entry
+// across row 1 and split [Attach] [+] and [Emoji] [Send] onto row 2, so Emoji stays visible at every width.
+const TWO_ROW_MAX_WIDTH = 450;
 const QUICK_ACTIONS = ['Send a Selfie', 'Remind Me', 'Summarize Memory', 'Force a Reply'];
 
 test.describe('the composer', () => {
@@ -453,22 +452,55 @@ test.describe('the composer', () => {
         }
     });
 
-    test('draws the Emoji button unless the composer is narrower than a 360px page', async ({ page }) => {
+    test('draws the Emoji button at every width and stacks the entry above split controls when narrow', async ({ page }) => {
         await seedConversation(page);
 
-        const folded = page.viewportSize().width < EMOJI_FOLDS_BELOW_WIDTH;
+        const narrow = page.viewportSize().width <= TWO_ROW_MAX_WIDTH;
         const emoji = page.locator('#sb_conversation_form [data-sb-conversation-action="open-emoji-chooser"]');
-        await expect(emoji).toBeVisible({ visible: !folded });
-        // A button that is not drawn has no accessible name, so the label is read from its attribute.
+        await expect(emoji).toBeVisible();
         await expect(emoji).toHaveAttribute('aria-label', 'Insert Emoji');
+
+        const layout = await page.evaluate(() => {
+            const rect = selector => {
+                const element = document.querySelector(selector);
+                const box = element.getBoundingClientRect();
+                return {
+                    left: box.left,
+                    right: box.right,
+                    top: box.top,
+                    bottom: box.bottom,
+                    width: box.width,
+                    height: box.height,
+                    radius: getComputedStyle(element).borderTopLeftRadius,
+                };
+            };
+            const row = rect('.sb-conversation-composer-row');
+            const input = rect('#sb_conversation_input');
+            const attach = rect('#sb_conversation_attach');
+            const more = rect('.sb-conversation-composer-more');
+            const emojiRect = rect('#sb_conversation_emoji');
+            const send = rect('#sb_conversation_send');
+            return {
+                fullWidthInput: input.width >= row.width - 2,
+                cardRadius: input.radius === '12px',
+                controlsBelowInput: [attach, more, emojiRect, send].every(control => control.top >= input.bottom + 5),
+                splitOrder: attach.left < more.left && more.right < emojiRect.left && emojiRect.right < send.left
+                    && Math.abs(attach.left - row.left) <= 1 && Math.abs(send.right - row.right) <= 1,
+                singleRowOrder: more.right <= input.left + 1 && input.right <= emojiRect.left + 1
+                    && Math.abs(input.bottom - send.bottom) <= 2,
+            };
+        });
+
+        expect(layout).toEqual(narrow
+            ? { fullWidthInput: true, cardRadius: true, controlsBelowInput: true, splitOrder: true, singleRowOrder: false }
+            : { fullWidthInput: false, cardRadius: false, controlsBelowInput: false, splitOrder: true, singleRowOrder: true });
     });
 
-    test('the "+" menu holds Selfie, Remind, Summarize and Force Reply, and Insert Emoji first where the button is folded', async ({ page }) => {
+    test('the "+" menu holds Selfie, Remind, Summarize and Force Reply without repeating Insert Emoji', async ({ page }) => {
         await seedConversation(page);
 
-        const folded = page.viewportSize().width < EMOJI_FOLDS_BELOW_WIDTH;
         await page.locator('#sb_conversation_form [data-sb-conversation-action="open-composer-menu"]').click();
-        await expect(page.getByRole('menuitem')).toHaveText(folded ? ['Insert Emoji', ...QUICK_ACTIONS] : QUICK_ACTIONS);
+        await expect(page.getByRole('menuitem')).toHaveText(QUICK_ACTIONS);
     });
 });
 

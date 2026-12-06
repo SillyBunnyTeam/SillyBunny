@@ -23,6 +23,7 @@ import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { bindListKeyboard, reconcileRows, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
 import { hostOverlayLayer } from './sillybunny-editor/overlay-host.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
@@ -397,7 +398,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         draft.appendices.push({ id, name: noteName, description: source?.descriptor?.description ?? '' });
         reconcileNotes();
         noteViews.get(id).expander.setOpen(true);
-        noteViews.get(id).name.control.focus({ preventScroll: true });
+        focusAutoTarget(noteViews.get(id).name.control);
         session.changed({ immediate: true });
         refreshStates();
     }

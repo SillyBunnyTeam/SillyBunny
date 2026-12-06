@@ -496,6 +496,10 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             const dialogStub = new vm.SyntheticModule(['openDialog'], function () {
                 this.setExport('openDialog', jest.fn());
             }, { context });
+            const viewportStub = new vm.SyntheticModule(['getVisibleViewportRect', 'subscribeViewport'], function () {
+                this.setExport('getVisibleViewportRect', () => ({ left: 0, top: 0, right: winStub.innerWidth, bottom: winStub.innerHeight }));
+                this.setExport('subscribeViewport', jest.fn());
+            }, { context });
 
             await module.link((specifier) => {
                 if (specifier === './sillybunny-motion.js') return motionStub;
@@ -503,6 +507,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 if (specifier === './sillybunny-editor/breakpoints.js') return bpStub;
                 if (specifier === './sillybunny-editor/overlay-host.js') return overlayStub;
                 if (specifier === './sillybunny-editor/dialog.js') return dialogStub;
+                if (specifier === './viewport-coordinator.js') return viewportStub;
                 throw new Error(`Unexpected import: ${specifier}`);
             });
             await module.evaluate();
@@ -603,7 +608,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 'data-sb-deferred-style': '',
                 'data-sb-panel-style': '',
                 'data-sb-href': '/frontend-assets/css/sillybunny-character-list-abcdef123456.css',
-                'data-sb-source-href': 'css/sillybunny-character-list.css?v=20261122g',
+                'data-sb-source-href': 'css/sillybunny-character-list.css?v=20261130a',
                 'data-sb-media': 'all',
             });
             const userCss = new FakeLinkElement({ rel: 'stylesheet', href: 'css/user.css' });
@@ -651,7 +656,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(entityPlaceholder.dataset.sbStyleState).toBe('loaded');
 
             // Compatible with data-sb-source-href (rewritten frontend-assets URLs) too.
-            const listPromise = loadStylesheetAsync('css/sillybunny-character-list.css?v=20261122g', { id: 'deferred-character-list-css' });
+            const listPromise = loadStylesheetAsync('css/sillybunny-character-list.css?v=20261130a', { id: 'deferred-character-list-css' });
             expect(headChildren).toEqual([entityPlaceholder, hashedPlaceholder, userCss]);
             expect(hashedPlaceholder.getAttribute('href')).toBe('/frontend-assets/css/sillybunny-character-list-abcdef123456.css');
             expect(hashedPlaceholder.rel).toBe('stylesheet');

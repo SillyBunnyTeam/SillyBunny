@@ -2,6 +2,7 @@ import { NOVELAI_IMAGE_MODELS, isNovelAIV5Model, normalizeNovelAIImageParameters
 // SillyBunny divergence: NovelAI Precise Reference shares its request checks and editor with Image Generation.
 import { normalizeNovelAIPreciseReferencePath, resolveNovelAIPreciseReferences } from "../../novelai-precise-reference.js";
 import { deleteNovelAIPreciseReferenceFile, mountNovelAIPreciseReferenceEditor } from "../../novelai-precise-reference-ui.js";
+import { focusAutoTarget } from "../../sillybunny-editor/touch-focus.js";
 import { createModelCatalogRefresher, fetchModelCatalog, getModelCatalogRequest, getRoutewayModelSizes, LIVE_MODEL_PROVIDERS, modelSuggestions, QIG_MODEL_INPUTS } from "./lib/model-catalogs.js";
 import {
     MAX_IMAGE_BYTES,
@@ -257,6 +258,8 @@ let checkWorldInfo, hostScriptModule, hostWorldInfoModule;
 let createGenerationParameters, getChatCompletionModel;
 let saveBase64AsFile, getSanitizedFilename, humanizedDateTime;
 let nativePopupModule = null;
+// SillyBunny divergence: track the active server user handle to scope unconfirmed localStorage claims.
+let getCurrentUserHandle = null;
 
 // Dialogs route through SillyTavern's Popup API once `popup.js` is imported during
 // init. Until then — and if that import fails — the browser dialogs stand in, so a
@@ -1369,6 +1372,10 @@ const BACKUP_KEYS = {
     [CONTEXT_MEDIA_STORE_KEY]: "_backupContextMedia",
 };
 const SYNC_CACHE_ID_KEY = "qig_sync_cache_id";
+// SillyBunny divergence: { id, user } for a sync id that the server has not confirmed yet.
+// Do not merge it into SYNC_CACHE_ID_KEY: a confirmed id that the server does not have means
+// that the server lost its settings, and loadSettings() must then ask about the browser data.
+const UNCONFIRMED_SYNC_CACHE_ID_KEY = "qig_sync_cache_id_unconfirmed";
 function writeBackupToSettings(localKey, data) {
     const backupKey = BACKUP_KEYS[localKey];
     if (!backupKey) return false;
@@ -1413,6 +1420,31 @@ async function confirmSyncCacheIdSaved(expectedId) {
     });
 }
 
+let unconfirmedClaimLifecycle = null;
+let deferredInitialSyncLifecycle = null;
+let deferredInitialSyncInFlight = false;
+let deferredInitialSyncGeneration = 0;
+
+function disposeUnconfirmedClaimListener() {
+    unconfirmedClaimLifecycle?.dispose();
+    unconfirmedClaimLifecycle = null;
+}
+
+function disposeDeferredInitialSyncListener({ invalidate = false } = {}) {
+    if (invalidate) {
+        deferredInitialSyncGeneration += 1;
+    }
+    deferredInitialSyncLifecycle?.dispose();
+    deferredInitialSyncLifecycle = null;
+}
+
+function clearConfirmedUnconfirmedClaim(id) {
+    if (safeParse(UNCONFIRMED_SYNC_CACHE_ID_KEY, null)?.id === id) {
+        localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY);
+    }
+    disposeUnconfirmedClaimListener();
+}
+
 async function retrySyncCacheIdClaim() {
     if (syncCacheIdClaimed || syncCacheIdClaimInFlight) return syncCacheIdClaimed;
     const id = getSettings()?._syncCacheId;
@@ -1423,6 +1455,7 @@ async function retrySyncCacheIdClaim() {
         if (confirmed) {
             syncCacheIdClaimed = true;
             safeSetStorage(SYNC_CACHE_ID_KEY, id);
+            try { clearConfirmedUnconfirmedClaim(id); } catch { /* next settings save retries claim cleanup */ }
             accountStorageScope = createAccountStorageScope(id);
             promptHistory = accountStorageScope
                 ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
@@ -1434,6 +1467,97 @@ async function retrySyncCacheIdClaim() {
     } finally {
         syncCacheIdClaimInFlight = false;
     }
+}
+
+// SillyBunny divergence: the host's next successful settings save, for example the one after the
+// user answers its Welcome prompt, also stores the claimed id, but QIG confirms the id only after
+// its own store saves. A claim that outlives that save gives this browser's caches and the id to
+// the next server on this origin with the same user handle, or to this server after it loses its
+// settings, without the import question.
+function removeUnconfirmedClaimWhenSaved(id) {
+    disposeUnconfirmedClaimListener();
+    const lifecycle = createLifecycleScope();
+    unconfirmedClaimLifecycle = lifecycle;
+    lifecycle.subscribe(hostScriptModule?.eventSource, hostScriptModule?.event_types?.SETTINGS_UPDATED, () => {
+        if (deferredInitialSyncInFlight) return;
+        // SETTINGS_UPDATED has no payload and can belong to a save that started before the claim.
+        void confirmSyncCacheIdSaved(id).then((confirmed) => {
+            if (!confirmed) return;
+            clearConfirmedUnconfirmedClaim(id);
+        }).catch(() => { /* the next settings save checks again */ });
+    });
+}
+
+// SillyBunny divergence: while the host skips settings saves during first-run onboarding
+// (settingsReady === false), defer the initial flush until SETTINGS_LOADED so boot does not
+// fail or warn before Welcome finishes, and still claims account storage once saves unlock.
+function scheduleDeferredInitialSync({
+    syncCacheId,
+    canWriteSyncCacheId = false,
+    hasUnconfirmedClaim = false,
+    shouldCleanupLegacyReplacements = false,
+    localCacheWritesAllowed = false,
+    quarantinedLegacyCacheKeys = new Set(),
+    restoreTargets = [],
+}) {
+    disposeDeferredInitialSyncListener({ invalidate: true });
+    const generation = deferredInitialSyncGeneration;
+    const eventSource = hostScriptModule?.eventSource;
+    const eventType = hostScriptModule?.event_types?.SETTINGS_LOADED;
+    if (!eventSource || typeof eventSource.on !== "function" || !eventType) {
+        saveSettingsDebounced?.();
+        return;
+    }
+    const lifecycle = createLifecycleScope();
+    deferredInitialSyncLifecycle = lifecycle;
+    lifecycle.subscribe(eventSource, eventType, () => {
+        disposeDeferredInitialSyncListener();
+        if (generation !== deferredInitialSyncGeneration || deferredInitialSyncInFlight || syncCacheIdClaimed) return;
+        if (getSettings()?._syncCacheId !== syncCacheId) return;
+        deferredInitialSyncInFlight = true;
+        void (async () => {
+            try {
+                await flushSettingsBackup();
+                if (generation !== deferredInitialSyncGeneration) return;
+                clearPendingSyncMarkers();
+                if (shouldCleanupLegacyReplacements) {
+                    cleanupLegacyReplacementLocalStores();
+                }
+                let localCachesRefreshed = true;
+                if (localCacheWritesAllowed) {
+                    for (const { localKey, getter, readOnly } of restoreTargets) {
+                        if (readOnly) continue;
+                        if (quarantinedLegacyCacheKeys.has(localKey)) continue;
+                        if (localKey === CONTEXT_MEDIA_STORE_KEY && contextMediaQuarantined) continue;
+                        localCachesRefreshed = safeSetStorage(localKey, JSON.stringify(getter())) && localCachesRefreshed;
+                    }
+                }
+                if (getSettings()?._syncCacheId === syncCacheId) {
+                    syncCacheIdClaimed = true;
+                    if (canWriteSyncCacheId && localCachesRefreshed) {
+                        safeSetStorage(SYNC_CACHE_ID_KEY, syncCacheId);
+                    }
+                    try {
+                        clearConfirmedUnconfirmedClaim(syncCacheId);
+                    } catch {
+                        if (hasUnconfirmedClaim) removeUnconfirmedClaimWhenSaved(syncCacheId);
+                    }
+                    accountStorageScope = createAccountStorageScope(syncCacheId);
+                    promptHistory = accountStorageScope
+                        ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
+                        : [];
+                    galleryInitializationPromise = initializeGalleryRepository();
+                    await galleryInitializationPromise;
+                    log("Deferred initial settings synchronization completed");
+                }
+            } catch (error) {
+                log(`Deferred initial settings synchronization failed: ${error.message}`);
+                saveSettingsDebounced?.();
+            } finally {
+                deferredInitialSyncInFlight = false;
+            }
+        })();
+    });
 }
 
 function confirmSettingsSaveEvent(expectedValues = getSettings(), timeoutMs = 2500) {
@@ -4643,6 +4767,22 @@ async function loadSettings() {
     const savedCacheId = typeof saved?._syncCacheId === "string" ? saved._syncCacheId : "";
     let localCacheId = "";
     try { localCacheId = localStorage.getItem(SYNC_CACHE_ID_KEY) || ""; } catch { /* server state remains usable */ }
+    // SillyBunny divergence: a boot writes these caches even when its settings saves fail, for
+    // example while the host skips every save until the user answers its Welcome prompt. The
+    // server then does not get the new sync id, and without an unconfirmed claim the next boot
+    // shows the caches as legacy data. A claim counts only for the server user that wrote it,
+    // so that another user of this browser still gets the import question.
+    const userHandle = String(getCurrentUserHandle?.() || "").trim();
+    let unconfirmedCacheId = "";
+    try {
+        const claim = JSON.parse(localStorage.getItem(UNCONFIRMED_SYNC_CACHE_ID_KEY));
+        if (!savedCacheId && !localCacheId && userHandle.length > 0 && claim?.user === userHandle && typeof claim.id === "string" && claim.id.length > 0) {
+            unconfirmedCacheId = claim.id;
+        }
+    } catch { /* an unreadable claim is no claim */ }
+    if (!unconfirmedCacheId) {
+        try { localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY); } catch { /* checked again on the next boot */ }
+    }
     let localCacheWritesAllowed = true;
     if (localCacheId && localCacheId !== savedCacheId) {
         try {
@@ -4666,7 +4806,7 @@ async function loadSettings() {
         || injectInsertModeNeedsMigration
         || reviewBeforeGenerateNeedsMigration;
     if (!savedCacheId) {
-        s._syncCacheId = generateUUID();
+        s._syncCacheId = unconfirmedCacheId || generateUUID();
         serverSettingsNeedSave = true;
     }
     const restoreTargets = [
@@ -4712,10 +4852,19 @@ async function loadSettings() {
         && localLegacyReplacementRules.length > 0;
     const hasUnownedLegacyData = !savedCacheId
         && !localCacheId
+        && !unconfirmedCacheId
         && (hasUnownedSynchronizedData || hasUnownedLegacyReplacementData);
     const legacySeedApproved = hasUnownedLegacyData && await qigConfirm("Quick Image Gen found legacy browser-only settings that are not linked to a SillyTavern account. Import them into the current server user? They may include API keys and private reference images. Choose Cancel if this browser data belongs to another user.", { okButton: "Import", wide: true });
     const legacySeedDeclined = hasUnownedLegacyData && !legacySeedApproved;
-    const maySeedFromLocal = cacheOwnerMatches || legacySeedApproved;
+    const maySeedFromLocal = cacheOwnerMatches || legacySeedApproved || Boolean(unconfirmedCacheId);
+    // SillyBunny divergence: write the claim before the cache writes below, because the page can
+    // close before the server confirms the id. Declined legacy data or an unknown user handle gets
+    // no claim, so that another user's data is never claimed silently.
+    const wroteUnconfirmedClaim = !savedCacheId
+        && !legacySeedDeclined
+        && localCacheWritesAllowed
+        && userHandle.length > 0
+        && safeSetStorage(UNCONFIRMED_SYNC_CACHE_ID_KEY, JSON.stringify({ id: s._syncCacheId, user: userHandle }));
     const quarantinedLegacyCacheKeys = new Set();
     let synchronizedFromServer = 0;
     let serverStoresSeeded = 0;
@@ -4829,6 +4978,9 @@ async function loadSettings() {
     if (legacyReplacementMigrationPending) serverSettingsNeedSave = true;
     syncCacheIdClaimed = Boolean(savedCacheId);
     let initialServerSaveSucceeded = !serverSettingsNeedSave;
+    // SillyBunny divergence: the host keeps settingsReady false until first-run Welcome ends, so
+    // an immediate flush always fails and pops a warning over Welcome; defer until SETTINGS_LOADED.
+    const hostSettingsDeferred = hostScriptModule?.settingsReady === false;
     if (serverSettingsNeedSave) {
         if (localCacheWritesAllowed && !quarantinedLegacyCacheKeys.has("qig_configurations")) {
             const cacheSaved = safeSetStorage("qig_configurations", JSON.stringify(configurations), "Failed to cache configurations. Keep this tab open and retry.");
@@ -4837,13 +4989,26 @@ async function loadSettings() {
                 localCachesRefreshed = safeSetStorage(`${PENDING_SYNC_MARKER_PREFIX}qig_configurations`, "1") && localCachesRefreshed;
             }
         }
-        try {
-            await flushSettingsBackup();
-            initialServerSaveSucceeded = true;
-        } catch (error) {
-            log(`Initial settings synchronization failed: ${error.message}`);
-            qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
-            saveSettingsDebounced?.();
+        if (hostSettingsDeferred) {
+            log("Deferring initial settings synchronization until host settings are ready");
+            scheduleDeferredInitialSync({
+                syncCacheId: s._syncCacheId,
+                canWriteSyncCacheId: localCacheWritesAllowed && !legacySeedDeclined,
+                hasUnconfirmedClaim: Boolean(wroteUnconfirmedClaim || unconfirmedCacheId),
+                shouldCleanupLegacyReplacements: maySeedFromLocal && legacyReplacementMigrationPending,
+                localCacheWritesAllowed,
+                quarantinedLegacyCacheKeys,
+                restoreTargets,
+            });
+        } else {
+            try {
+                await flushSettingsBackup();
+                initialServerSaveSucceeded = true;
+            } catch (error) {
+                log(`Initial settings synchronization failed: ${error.message}`);
+                qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
+                saveSettingsDebounced?.();
+            }
         }
     } else {
         saveSettingsDebounced?.();
@@ -4872,8 +5037,22 @@ async function loadSettings() {
     }
     if (initialServerSaveSucceeded && syncCacheIdClaimed && localCachesRefreshed && !legacySeedDeclined) {
         safeSetStorage(SYNC_CACHE_ID_KEY, s._syncCacheId);
-    } else if (!localCachesRefreshed) {
-        log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        // SillyBunny divergence: remove the unconfirmed claim once the server has confirmed this id.
+        try {
+            clearConfirmedUnconfirmedClaim(s._syncCacheId);
+        } catch {
+            if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+                removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+            }
+        }
+    } else {
+        if (!localCachesRefreshed) {
+            log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        }
+        // SillyBunny divergence: subscribe for later host saves only when initial boot did not confirm the id.
+        if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+            removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+        }
     }
 }
 
@@ -12194,8 +12373,15 @@ function warnGalleryEviction(event) {
 
 async function initializeGalleryRepository() {
     let repository = null;
+    // SillyBunny divergence: leave the gallery session-only without a toast when the server has
+    // not confirmed accountStorageScope yet or storage fails at boot before any image exists.
+    if (!accountStorageScope) {
+        galleryRepository = null;
+        sessionGallery = [];
+        renderOpenGallery();
+        return;
+    }
     try {
-        if (!accountStorageScope) throw new Error("Account storage identity is unavailable");
         repository = new GalleryRepository({
             createId: generateUUID,
             dbName: accountStorageScope.galleryDbName,
@@ -12213,7 +12399,6 @@ async function initializeGalleryRepository() {
         await repository?.close().catch(() => {});
         sessionGallery = [];
         log(`Gallery storage unavailable: ${error.message}`);
-        warnGalleryPersistence({ ephemeral: true });
     }
     renderOpenGallery();
 }
@@ -12272,6 +12457,8 @@ export function teardownQuickImageGen() {
     pageLifecycleScope = null;
     lifecycleCleanupInstalled = false;
     lifecycle?.dispose();
+    disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
 }
 
 function installLifecycleCleanup() {
@@ -17113,7 +17300,7 @@ function revealProviderSettings() {
         target.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
         const firstField = section?.querySelector("input:not([type=hidden]), select, textarea");
         if (firstField) setTimeout(() => {
-            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) firstField.focus({ preventScroll: true });
+            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) focusAutoTarget(firstField);
         }, 350);
     }, 260);
 }
@@ -23237,6 +23424,15 @@ function initializeQuickImageGen() {
                 console.warn("[ImageGen] Could not import popup module, using browser dialogs:", e.message);
             }
 
+            // SillyBunny divergence: imported before loadSettings(), which binds an unconfirmed
+            // claim to the current server user.
+            try {
+                const userModule = await import("../../user.js");
+                getCurrentUserHandle = userModule.getCurrentUserHandle;
+            } catch (e) {
+                console.warn("[ImageGen] Could not import user module:", e.message);
+            }
+
             await loadSettings();
             accountStorageScope = syncCacheIdClaimed
                 ? createAccountStorageScope(getSettings()?._syncCacheId)
@@ -23847,6 +24043,8 @@ unregisterQuickImageGenCapability = registerExtensionCapability(extensionName, q
 
 export function deactivate() {
     abortExternalGenerationRun(activeExternalGenerationRun);
+    disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
     unregisterQuickImageGenCapability?.();
     unregisterQuickImageGenCapability = null;
 }

@@ -365,6 +365,28 @@ describe('moved agent builders and restore', () => {
         expect(chatroom.postProcess.promptTransformEnabled).not.toBe(true);
     });
 
+    test('populates Pathfinder default toolStates from template tools without mutating the source template', async () => {
+        const catalogue = await importCatalogue();
+        const source = template({
+            id: 'tpl-pathfinder',
+            category: 'tool',
+            tools: [
+                { name: 'Pathfinder_Search', enabled: true },
+                { name: 'Pathfinder_Forget', enabled: false },
+            ],
+            settings: { searchMode: 'traversal' },
+        });
+        const before = structuredClone(source);
+
+        const built = catalogue.buildAgentFromTemplate(source);
+
+        expect(built.settings.toolStates).toEqual({
+            Pathfinder_Search: true,
+            Pathfinder_Forget: false,
+        });
+        expect(source).toEqual(before);
+    });
+
     test('does not infer bundled-regex post defaults from inline scripts when there is no external regex bundle', async () => {
         const catalogue = await importCatalogue();
         const result = catalogue.buildAgentFromTemplate(template({ regexScripts: [{ id: 'inline', findRegex: '/x/g' }] }));

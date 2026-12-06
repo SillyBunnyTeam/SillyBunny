@@ -36,10 +36,20 @@ function mirrorChain(node, block) {
     return chain;
 }
 
-function hasDisplayedContent(node) {
-    if (getComputedStyle(node).display === 'none') return false;
+function isElementHidden(node, displayCache) {
+    if (node instanceof HTMLElement && (node.hidden || node.style.display === 'none' || node.classList.contains('displayNone'))) {
+        return true;
+    }
+    if (displayCache?.has(node)) return displayCache.get(node);
+    const hidden = getComputedStyle(node).display === 'none';
+    displayCache?.set(node, hidden);
+    return hidden;
+}
+
+function hasDisplayedContent(node, displayCache) {
+    if (isElementHidden(node, displayCache)) return false;
     if (node.matches('input, select, button, a, .ds-row, .checkbox_label, .inline-drawer, .sb-connections-connect')) return true;
-    return [...node.childNodes].some(child => child instanceof Element ? hasDisplayedContent(child) : child.nodeType === Node.TEXT_NODE && Boolean(child.textContent.trim()));
+    return [...node.childNodes].some(child => child instanceof Element ? hasDisplayedContent(child, displayCache) : child.nodeType === Node.TEXT_NODE && Boolean(child.textContent.trim()));
 }
 
 /** Regroups adopted rows, retaining every upstream node and all non-document-wide visibility gates. */
@@ -153,15 +163,17 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
     snapshotAttributes(body);
     addLegacyClass(body, 'sb-connections-legacy');
 
-    const isDisplayedWithin = (node, root) => {
+    const isDisplayedWithin = (node, root, displayCache) => {
         for (let element = node; element && element !== root; element = element.parentElement) {
-            if (getComputedStyle(element).display === 'none') return false;
+            if (isElementHidden(element, displayCache)) return false;
         }
         return true;
     };
     let frame = null;
     const sync = () => {
         frame = null;
+        if (!block.isConnected || block.hidden) return;
+        const displayCache = new WeakMap();
         const updates = [];
         for (const group of groups.values()) {
             let first = true;
@@ -170,16 +182,16 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
                 const displayed = nodes.some(node => {
                     for (let parent = node.parentElement; parent && parent !== group.group; parent = parent.parentElement) {
                         if (parent === unit) continue;
-                        if (getComputedStyle(parent).display === 'none') return false;
+                        if (isElementHidden(parent, displayCache)) return false;
                     }
-                    return hasDisplayedContent(node);
+                    return hasDisplayedContent(node, displayCache);
                 });
                 const firstUnit = first && displayed;
                 if (displayed) first = false;
                 // Rows nested at different depths inside one unit (#vertexai_form) cannot be separated by a sibling selector.
                 let firstRow = true;
                 const rows = [...unit.querySelectorAll('.ds-row')].map(row => {
-                    const shown = isDisplayedWithin(row, unit);
+                    const shown = isDisplayedWithin(row, unit, displayCache);
                     const separator = shown && !firstRow;
                     if (shown) firstRow = false;
                     return { row, separator };
@@ -192,14 +204,26 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
         for (const { section, hidden, units } of updates) {
             for (const { unit, displayed, firstUnit, rows } of units) {
                 if (unit.hidden === displayed) unit.hidden = !displayed;
-                unit.toggleAttribute('data-sb-connections-first', firstUnit);
-                for (const { row, separator } of rows) row.toggleAttribute('data-sb-connections-row-separator', separator);
+                if (unit.hasAttribute('data-sb-connections-first') !== firstUnit) {
+                    unit.toggleAttribute('data-sb-connections-first', firstUnit);
+                }
+                for (const { row, separator } of rows) {
+                    if (row.hasAttribute('data-sb-connections-row-separator') !== separator) {
+                        row.toggleAttribute('data-sb-connections-row-separator', separator);
+                    }
+                }
             }
             if (section.hidden !== hidden) section.hidden = hidden;
         }
     };
     const schedule = () => { frame ??= requestAnimationFrame(sync); };
-    const observer = new MutationObserver(schedule);
+    const observer = new MutationObserver(records => {
+        // Ignore pure chevron/toggle icon class swaps and our own group attribute syncs.
+        if (records.every(record => record.target instanceof Element && record.target.classList.contains('inline-drawer-icon'))) {
+            return;
+        }
+        schedule();
+    });
     observer.observe(block, { subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'], childList: true });
     controllers.push({ destroy() { observer.disconnect(); if (frame !== null) cancelAnimationFrame(frame); } });
     sync();

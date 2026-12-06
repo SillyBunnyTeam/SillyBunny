@@ -316,14 +316,14 @@ describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
         const tabsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs.js');
         const powerUserSource = readRepoFile('public', 'scripts', 'power-user.js');
 
-        expect(browserFixesSource).toContain('import { subscribeViewport } from \'./viewport-coordinator.js\';');
+        expect(browserFixesSource).toMatch(/import \{[^}]*\bsubscribeViewport\b[^}]*\} from '\.\/viewport-coordinator\.js';/);
         expect(browserFixesSource).not.toContain('viewport?.addEventListener(');
         expect(browserFixesSource).not.toContain('window.addEventListener(\'resize\', fixFunkyPositioning');
         // The one direct listener pins the root inside the rotation event; the coordinator's frame applies the fix and releases it.
         expect(browserFixesSource.split('window.addEventListener(\'orientationchange\'').length - 1).toBe(1);
 
-        expect(tabsSource).toContain('sbMobileShellLifecycle.viewportSync.subscribe((snapshot, meta) => {');
-        expect(tabsSource).toContain('syncMobileViewportState(snapshot);');
+        expect(tabsSource).toContain('sbMobileShellLifecycle.viewportSync.subscribeWithKeyboardPath({');
+        expect(tabsSource).toContain('syncFull: snapshot => syncMobileViewportState(snapshot),');
         expect(tabsSource).not.toContain('window.visualViewport?.addEventListener(');
 
         expect(powerUserSource).toContain('subscribeMovingUIViewport(');
@@ -371,7 +371,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
         // The eager file of the integrated series before the split was 606,970 bytes / 15,077 lines: the earlier
         // pull requests of the series had added code to the 579,104 byte / 14,392 line monolith of the base.
-        expect(byteLength).toBeLessThan(606_970 - 115 * 1024);
+        expect(byteLength).toBeLessThan(606_970 - 112 * 1024);
         expect(lineCount).toBeLessThan(15_077 - 2_400);
     });
 

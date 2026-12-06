@@ -951,4 +951,23 @@ describe('openAlert', () => {
         void openAlert({ heading: 'H', responses: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'OK' }] });
         expect(getTopmostDialog().querySelector('.sb-dialog__responses').classList.contains('is-stacked')).toBe(true);
     });
+
+    test('openDialog skips auto-focusing text fields on coarse pointers while keeping them manual', async () => {
+        window.matchMedia = query => (query === OVERLAY_SHEET_QUERY ? sheet : { matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+        const content = document.createElement('div');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.setAttribute('autofocus', '');
+        content.append(input);
+
+        const dialog = openDialog({ title: 'Edit', content, initialFocus: () => input });
+        expect(document.activeElement).not.toBe(input);
+        expect(dialog.surface.contains(document.activeElement)).toBe(true);
+
+        input.focus();
+        expect(document.activeElement).toBe(input);
+
+        dialog.forceClose();
+        await dialog.closed;
+    });
 });

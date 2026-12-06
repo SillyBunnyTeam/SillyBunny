@@ -18,12 +18,23 @@ async function setupTemporaryNavRuntime({
     fetchImpl = null,
     bootReady = false,
     settingsOpen = false,
+    coarsePointer = false,
 } = {}) {
     if (settingsOpen) {
         document.documentElement.dataset.sbSettingsOpen = 'true';
     } else {
         delete document.documentElement.dataset.sbSettingsOpen;
     }
+    Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: jest.fn(query => ({
+            matches: query === '(pointer: coarse)' ? coarsePointer : false,
+            media: query,
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+        })),
+    });
 
     let isTemp = temporary;
     let isTempWith = temporaryWith;
@@ -340,6 +351,20 @@ describe('opening a chat and opening a temporary chat', () => {
 
         const tempSettings = await setupTemporaryNavRuntime({ temporary: false, settingsOpen: true });
         await tempSettings.script.selectCharacterById(0, { temporary: true, switchMenu: false });
+        await settle();
+        expect(document.activeElement).not.toBe(document.getElementById('send_textarea'));
+    });
+
+    test('neither opens the keyboard by auto-focusing the message box on touch devices', async () => {
+        const saved = await setupTemporaryNavRuntime({ temporary: false, coarsePointer: true });
+        await saved.script.getChat();
+        await settle();
+        expect(document.activeElement).not.toBe(document.getElementById('send_textarea'));
+        saved.cleanup();
+        loaded = null;
+
+        const temporary = await setupTemporaryNavRuntime({ temporary: false, coarsePointer: true });
+        await temporary.script.selectCharacterById(0, { temporary: true, switchMenu: false });
         await settle();
         expect(document.activeElement).not.toBe(document.getElementById('send_textarea'));
     });

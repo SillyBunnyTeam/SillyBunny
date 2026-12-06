@@ -110,6 +110,10 @@ describe('Characters tab shell', () => {
                     endTransitionMark: jest.fn(),
                     play: jest.fn(),
                     prefersReducedMotion: jest.fn(() => false),
+                    promoteTransitionClass: jest.fn((_elements, _target, _willChange, options) => {
+                        options?.onFrame?.();
+                        return jest.fn();
+                    }),
                     stopMotion: jest.fn(),
                     transitionChange: jest.fn((_el, fn) => fn?.()),
                     MOTION_FAST: 200,

@@ -1,0 +1,286 @@
+/** @jest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import {
+    createViewportCoordinator,
+    getVisibleViewportRect,
+    isKeyboardOpen,
+    isTextEntryElement,
+    resetDefaultViewportCoordinator,
+    setHostKeyboardInset,
+} from '../public/scripts/viewport-coordinator.js';
+
+const LAYOUT = { innerWidth: 390, innerHeight: 844 };
+
+function fakeViewport(overrides = {}) {
+    return Object.assign(new EventTarget(), { width: 390, height: 844, offsetTop: 0, offsetLeft: 0, scale: 1 }, overrides);
+}
+
+describe('getVisibleViewportRect', () => {
+    test('with only the host inset, the keyboard shortens the rectangle from the bottom', () => {
+        const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 300 });
+        expect(rect).toMatchObject({ left: 0, top: 0, width: 390, height: 544, right: 390, bottom: 544, keyboardInset: 300, layoutHeight: 844 });
+    });
+
+    test('with only visualViewport, the rectangle is the visual viewport and the inset is what lies below it', () => {
+        const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: fakeViewport({ height: 544 }), hostKeyboardInset: 0 });
+        expect(rect).toMatchObject({ left: 0, top: 0, width: 390, height: 544, bottom: 544, keyboardInset: 300 });
+    });
+
+    test('a pan moves the rectangle down and leaves the inset below it', () => {
+        const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: fakeViewport({ height: 500, offsetTop: 40, offsetLeft: 6 }), hostKeyboardInset: 0 });
+        expect(rect).toMatchObject({ left: 6, top: 40, height: 500, bottom: 540, keyboardInset: 304 });
+    });
+
+    test('with neither, the rectangle is the layout viewport', () => {
+        const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 0 });
+        expect(rect).toMatchObject({ left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844, keyboardInset: 0, scale: 1 });
+    });
+
+    test('a browser that reports the keyboard and a host that reports it too do not add up', () => {
+        const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: fakeViewport({ height: 544 }), hostKeyboardInset: 300 });
+        expect(rect).toMatchObject({ height: 544, bottom: 544, keyboardInset: 300 });
+    });
+
+    test('values are clamped: no negative offsets or sizes, a host inset taller than the page, a huge inset', () => {
+        const negative = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: fakeViewport({ offsetTop: -12, offsetLeft: -3 }), hostKeyboardInset: 0 });
+        expect(negative).toMatchObject({ left: 0, top: 0 });
+
+        const taller = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 900 });
+        expect(taller.height).toBe(0);
+        expect(taller.bottom).toBe(0);
+
+        const huge = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 99999 });
+        expect(huge.keyboardInset).toBe(4096);
+        expect(huge.height).toBe(0);
+    });
+
+    test('reads the host inset that setHostKeyboardInset stored', () => {
+        try {
+            setHostKeyboardInset(250, { doc: null });
+            expect(getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null }).height).toBe(594);
+        } finally {
+            resetDefaultViewportCoordinator();
+        }
+    });
+});
+
+describe('isKeyboardOpen', () => {
+    test.each([
+        [{ layoutHeight: 844, height: 844, top: 0 }, false],
+        [{ layoutHeight: 844, height: 780, top: 0 }, false],
+        [{ layoutHeight: 844, height: 764, top: 0 }, false],
+        [{ layoutHeight: 844, height: 763, top: 0 }, true],
+        [{ layoutHeight: 844, height: 844, top: 3 }, true],
+        [{ layoutHeight: 844, height: 844, top: 2 }, false],
+    ])('%j is %s', (rect, expected) => {
+        expect(isKeyboardOpen(rect)).toBe(expected);
+    });
+
+    test('defaults to the current rectangle', () => {
+        try {
+            setHostKeyboardInset(300, { doc: null });
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+            expect(isKeyboardOpen()).toBe(true);
+            setHostKeyboardInset(0, { doc: null });
+            expect(isKeyboardOpen()).toBe(false);
+        } finally {
+            resetDefaultViewportCoordinator();
+        }
+    });
+});
+
+describe('isTextEntryElement', () => {
+    const make = (html) => {
+        document.body.innerHTML = html;
+        return document.body.firstElementChild;
+    };
+
+    test.each([
+        ['<input>', true],
+        ['<input type="search">', true],
+        ['<input type="number">', true],
+        ['<textarea></textarea>', true],
+        ['<div contenteditable="true"></div>', true],
+        ['<input type="checkbox">', false],
+        ['<input type="range">', false],
+        ['<input readonly>', false],
+        ['<textarea disabled></textarea>', false],
+        ['<select></select>', false],
+        ['<button></button>', false],
+    ])('%s is %s', (html, expected) => {
+        const element = make(html);
+        if (html.includes('contenteditable')) {
+            // jsdom has no layout engine for isContentEditable.
+            Object.defineProperty(element, 'isContentEditable', { value: true });
+        }
+        expect(isTextEntryElement(element)).toBe(expected);
+    });
+
+    test('null and plain objects are not text entry', () => {
+        expect(isTextEntryElement(null)).toBe(false);
+        expect(isTextEntryElement({})).toBe(false);
+    });
+});
+
+describe('--sb-keyboard-inset in a browser', () => {
+    let visualViewport;
+    let frames;
+    let coordinator;
+    let unsubscribe;
+    const root = () => document.documentElement;
+    const inset = () => root().style.getPropertyValue('--sb-keyboard-inset');
+
+    function runFrames() {
+        const due = frames.splice(0);
+        for (const callback of due) callback(0);
+    }
+
+    function setKeyboard(height, offsetTop = 0) {
+        Object.assign(visualViewport, { height, offsetTop });
+        visualViewport.dispatchEvent(new Event('resize'));
+        runFrames();
+    }
+
+    function focusField(tag = 'input') {
+        const field = document.createElement(tag);
+        document.body.append(field);
+        field.focus();
+        return field;
+    }
+
+    beforeEach(() => {
+        frames = [];
+        visualViewport = fakeViewport();
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+        document.body.replaceChildren();
+        root().style.removeProperty('--sb-keyboard-inset');
+        coordinator = createViewportCoordinator({
+            win: window,
+            doc: document,
+            visualViewport,
+            requestAnimationFrameRef: callback => frames.push(callback),
+            cancelAnimationFrameRef: () => {},
+        });
+        unsubscribe = coordinator.subscribe(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        unsubscribe();
+        coordinator.dispose();
+        resetDefaultViewportCoordinator();
+        delete window[Symbol.for('sillybunny.androidHost')];
+        root().style.removeProperty('--sb-keyboard-inset');
+    });
+
+    test('rises to the keyboard while a text field has focus and returns to zero when it is gone', () => {
+        const field = focusField();
+        setKeyboard(544);
+        expect(inset()).toBe('300px');
+
+        setKeyboard(844);
+        expect(inset()).toBe('0px');
+
+        setKeyboard(544);
+        field.blur();
+        expect(inset()).toBe('0px');
+    });
+
+    test('a field that takes focus after the keyboard moved lifts the sheets at once', () => {
+        setKeyboard(544);
+        expect(inset()).toBe('');
+        focusField();
+        expect(inset()).toBe('300px');
+    });
+
+    test('moving focus from one field to another keeps the inset', () => {
+        const first = focusField();
+        setKeyboard(544);
+        const second = focusField('textarea');
+        expect(inset()).toBe('300px');
+        first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: second }));
+        expect(inset()).toBe('300px');
+    });
+
+    test('a pinch-zoom without a text field never lifts a sheet', () => {
+        Object.assign(visualViewport, { height: 422, width: 195, scale: 2 });
+        visualViewport.dispatchEvent(new Event('resize'));
+        runFrames();
+        expect(inset()).toBe('');
+    });
+
+    test('a pinch-zoom with a text field focused does not lift a sheet either', () => {
+        focusField();
+        Object.assign(visualViewport, { height: 422, width: 195, scale: 2 });
+        visualViewport.dispatchEvent(new Event('resize'));
+        runFrames();
+        expect(inset()).toBe('');
+    });
+
+    test('a button or checkbox with focus is not a keyboard', () => {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        document.body.append(checkbox);
+        checkbox.focus();
+        setKeyboard(544);
+        expect(inset()).toBe('');
+    });
+
+    test('a browser bar that is shorter than a keyboard is not one', () => {
+        focusField();
+        setKeyboard(800);
+        expect(inset()).toBe('');
+    });
+
+    test('a pan of the visual viewport lowers the inset, and the value is rounded', () => {
+        focusField();
+        setKeyboard(544.4, 40.2);
+        expect(inset()).toBe('259px');
+    });
+
+    test('writes only when the value changes', () => {
+        focusField();
+        setKeyboard(544);
+        const setProperty = jest.spyOn(root().style, 'setProperty');
+        setKeyboard(544);
+        visualViewport.dispatchEvent(new Event('scroll'));
+        runFrames();
+        expect(setProperty).not.toHaveBeenCalled();
+        setKeyboard(500);
+        expect(setProperty).toHaveBeenCalledTimes(1);
+        expect(setProperty).toHaveBeenCalledWith('--sb-keyboard-inset', '344px');
+    });
+
+    test('writes nothing at all when no keyboard was ever shown', () => {
+        const setProperty = jest.spyOn(root().style, 'setProperty');
+        focusField();
+        visualViewport.dispatchEvent(new Event('resize'));
+        runFrames();
+        expect(setProperty).not.toHaveBeenCalled();
+    });
+
+    test('the Android host stays the only source when its symbol is present', () => {
+        Object.defineProperty(window, Symbol.for('sillybunny.androidHost'), { configurable: true, value: {} });
+        focusField();
+        setKeyboard(544);
+        expect(inset()).toBe('');
+    });
+
+    test('the Android host stays the only source while its inset is above zero', () => {
+        focusField();
+        setHostKeyboardInset(200);
+        expect(inset()).toBe('200px');
+        setKeyboard(544);
+        expect(inset()).toBe('200px');
+    });
+
+    test('stopping the coordinator removes a value it published', () => {
+        focusField();
+        setKeyboard(544);
+        expect(inset()).toBe('300px');
+        unsubscribe();
+        expect(inset()).toBe('');
+        unsubscribe = coordinator.subscribe(() => {});
+    });
+});
