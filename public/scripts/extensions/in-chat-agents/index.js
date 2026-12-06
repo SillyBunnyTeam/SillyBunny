@@ -36,7 +36,7 @@ import {
     getBundledAgentLatestTemplatePlan,
     getRedundantBundledAgentDuplicateIds,
     reconcileScopedEnabledAgentIdsFromLegacyFlags,
-    resolveConnectionProfile,
+    resolveConnectionProfileForRequest,
     setAgentEnabledForCurrentScope,
     setGlobalSettings,
     setPathfinderSubmoduleEnabled,
@@ -3370,7 +3370,7 @@ function populateGlobalHelperPrefillField() {
  * @returns {Promise<string>}
  */
 async function refineLLMCall(systemPrompt, userPrompt, connectionProfile = '') {
-    const profileId = resolveConnectionProfile(connectionProfile);
+    const profileId = await resolveConnectionProfileForRequest(connectionProfile);
     const messages = appendHelperPrefillMessages([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
-import { createBanner } from '../../public/scripts/sillybunny-editor/banner.js';
+import { createBanner, loadBannerStyles } from '../../public/scripts/sillybunny-editor/banner.js';
 
 const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
@@ -329,5 +329,29 @@ describe('createBanner layout', () => {
         banner.measure();
         expect(banner.element.firstElementChild.getAttribute('style')).toBeNull();
         expect(banner.element.lastElementChild.getAttribute('style')).toBeNull();
+    });
+});
+
+describe('loadBannerStyles', () => {
+    test('resolves when SillyBunnyAssets is absent, forwards the banner sheet, and swallows rejections and synchronous throws', async () => {
+        const originalAssets = window.SillyBunnyAssets;
+        try {
+            delete window.SillyBunnyAssets;
+            await expect(loadBannerStyles()).resolves.toBeUndefined();
+
+            const loadStylesheetAsync = jest.fn().mockResolvedValueOnce(undefined);
+            window.SillyBunnyAssets = { loadStylesheetAsync };
+            await expect(loadBannerStyles()).resolves.toBeUndefined();
+            expect(loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261205a', { id: 'deferred-editor-shell-css' });
+
+            loadStylesheetAsync.mockRejectedValueOnce(new Error('network error'));
+            await expect(loadBannerStyles()).resolves.toBeUndefined();
+
+            loadStylesheetAsync.mockImplementationOnce(() => { throw new Error('sync failure'); });
+            await expect(loadBannerStyles()).resolves.toBeUndefined();
+        } finally {
+            if (originalAssets === undefined) delete window.SillyBunnyAssets;
+            else window.SillyBunnyAssets = originalAssets;
+        }
     });
 });
