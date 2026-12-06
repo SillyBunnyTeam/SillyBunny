@@ -35,6 +35,12 @@ class UpdateUiInstrumentedTest {
     private val store = UpdateStore(context)
     private val blocked = File(context.filesDir, "status/update-blocked.json")
 
+    // A requirement that the build already meets is cleared on load, so each test derives its own from this value.
+    private val installed = checkNotNull(ApkVerifier.installedVersionCode(context))
+
+    private fun newerRequirement(above: Long) =
+        """{"required":${installed + above},"installed":$installed,"reason":"newer"}"""
+
     @Before
     fun prepare() {
         context.getSharedPreferences("app_updates", 0).edit().clear().commit()
@@ -64,7 +70,7 @@ class UpdateUiInstrumentedTest {
 
     @Test
     fun requiredPromptAndDisabledPreferenceSurviveRecreation() {
-        blocked.writeText("""{"required":2,"installed":1,"reason":"newer"}""")
+        blocked.writeText(newerRequirement(above = 1))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertTrue(device.wait(Until.hasObject(By.res("update_required")), 10_000))
             scenario.recreate()
@@ -72,7 +78,7 @@ class UpdateUiInstrumentedTest {
             scenario.onActivity {
                 val updater = AppUpdater.forActivity(it)
                 assertFalse(updater.enabled)
-                assertEquals(2L, updater.state.blocked!!.requiredVersionCode)
+                assertEquals(installed + 1, updater.state.blocked!!.requiredVersionCode)
             }
         }
     }
@@ -87,7 +93,7 @@ class UpdateUiInstrumentedTest {
                 if (!initialized) Thread.sleep(20)
             }
             assertTrue(initialized)
-            blocked.writeText("""{"required":3,"installed":1,"reason":"newer"}""")
+            blocked.writeText(newerRequirement(above = 2))
             assertTrue(device.wait(Until.hasObject(By.res("update_required")), 10_000))
             blocked.delete()
             assertTrue(device.wait(Until.gone(By.res("update_required")), 10_000))
@@ -160,7 +166,7 @@ class UpdateUiInstrumentedTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertTrue(device.wait(Until.hasObject(By.res("update_title")), 10_000))
             scenario.onActivity {
-                assertEquals(1L, AppUpdater.forActivity(it).state.updatedVersionCode)
+                assertEquals(installed, AppUpdater.forActivity(it).state.updatedVersionCode)
                 assertEquals(UpdatePhase.UPDATED, AppUpdater.forActivity(it).state.phase)
             }
             assertNull(store.consumeReplacement())
@@ -188,7 +194,7 @@ class UpdateUiInstrumentedTest {
             },
         )
         try {
-            assertTrue(store.beginInstall(sessionId, "interrupted-fixture", apk, 3))
+            assertTrue(store.beginInstall(sessionId, "interrupted-fixture", apk, installed + 1))
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTrue(device.wait(Until.hasObject(By.res("update_error")), 10_000))
                 assertTrue(device.hasObject(By.res("update_retry")))

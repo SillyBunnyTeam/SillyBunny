@@ -7,8 +7,11 @@
  *               a ::notice:: and a job-summary line; anything else fails (exit 1).
  *   gradle-args [--format json|args]
  *               The test APK's fixture URL overrides (fixed guest ports, see smoke-config.js GUEST_PORTS).
- *   apk-check   --apk FILE...
- *               Step 13's APK half: no Bun binary or link in any APK (exit 1 if one has).
+ *   apk-check   --apk FILE... [--runtime-lock FILE]
+ *               Step 13's APK half. An APK has Bun or it has none, and its parts agree: Bun entries are exactly
+ *               lib/<abi>/libbun.so of the APK's ABIs, and assets/runtime-manifest.json names versions.bun exactly
+ *               when they exist. With --runtime-lock, an APK that has Bun must also match the lock's pin. An APK
+ *               without Bun passes: the check never asks for one. Exit 1 on a problem.
  *   preflight   [--serial S] [--api-level L --avd NAME [--avd-home DIR]] [--emulator FILE] [--emulator-build ID]
  *               [--ui-timeout-seconds 300] [--dns-timeout-seconds 90] [--dns-host registry.npmjs.org] [--out DIR]
  *               Emulator checks before any step: hardware acceleration (-accel-check), the emulator build, the
@@ -18,7 +21,7 @@
  *   run         --apk FILE --test-apk FILE [--update-apk FILE] [--extra-apk FILE]... [--serial S] [--steps all|1-3,9,14]
  *               [--default-ref staging|release] [--idle-wait-minutes 10] [--out DIR] [--scratch DIR]
  *               [--source DIR] [--ref REV] [--package ID] [--summary FILE] [--open-settings-tag T]
- *               [--failed-restart-tag T] [--failed-share-tag T]
+ *               [--failed-restart-tag T] [--failed-use-node-tag T] [--failed-share-tag T]
  *               Starts the fixtures in a new or empty --scratch folder (default: a new temporary one), maps
  *               them into the guest with adb reverse, runs the steps, checks the seeded data/ and the crash log
  *               after every step, collects logs and removes every port rule it added.
@@ -49,16 +52,15 @@ import {
     runCommand,
 } from './adb.js';
 import {
-    bunEntries,
     DEFAULT_PACKAGE,
     DEFAULT_UI_TAGS,
     GUEST_PORTS,
     gradleProperties,
+    inspectApkBun,
     MAIN_ACTIVITY,
     readRepositoryFacts,
     REPO_ROOT,
     SMOKE_TEST_CLASS,
-    zipEntryNames,
 } from './smoke-config.js';
 import { appendOutputs, appendSummary, evaluateRuntimeLockFile, guardReport } from './smoke-guard.js';
 import { collectDevicePerfSnapshot, DEFAULT_ANDROID_PERF_BUDGETS, evaluateAndroidPerfBudgets, formatPerfSummaryMarkdown } from './perf-metrics.js';
@@ -102,6 +104,7 @@ export const OPTIONS = Object.freeze({
     'summary': { type: 'string' },
     'open-settings-tag': { type: 'string' },
     'failed-restart-tag': { type: 'string' },
+    'failed-use-node-tag': { type: 'string' },
     'failed-share-tag': { type: 'string' },
     'api-level': { type: 'string' },
     'avd': { type: 'string' },
@@ -221,6 +224,7 @@ export function parseRunOptions(values, env = process.env) {
         uiTags: {
             openSettings: values['open-settings-tag'] ?? DEFAULT_UI_TAGS.openSettings,
             failedRestart: values['failed-restart-tag'] ?? DEFAULT_UI_TAGS.failedRestart,
+            failedUseNode: values['failed-use-node-tag'] ?? DEFAULT_UI_TAGS.failedUseNode,
             failedShareLogs: values['failed-share-tag'] ?? DEFAULT_UI_TAGS.failedShareLogs,
         },
     };
@@ -268,7 +272,7 @@ async function commandGuard(values) {
     for (const command of report.commands) {
         process.stdout.write(`${command}\n`);
     }
-    print({ ok: decision.ok, run: decision.run, code: decision.code, abis: decision.abis, ...(decision.detail ? { detail: decision.detail } : {}) });
+    print({ ok: decision.ok, run: decision.run, code: decision.code, abis: decision.abis, ...(decision.bun !== undefined ? { bun: decision.bun } : {}), ...(decision.detail ? { detail: decision.detail } : {}) });
     if (!decision.ok) {
         process.exitCode = 1;
     }
@@ -289,10 +293,22 @@ async function commandGradleArgs(values) {
 
 async function commandApkCheck(values) {
     const files = required(values, 'apk').map(file => existingFile({ apk: file }, 'apk'));
-    const results = files.map(file => ({ apk: file, bun: bunEntries(zipEntryNames(fs.readFileSync(file))) }));
-    const ok = results.every(result => result.bun.length === 0);
-    print({ ok, results, ...(ok ? {} : { error: MESSAGE, code: 'bun-in-apk' }) });
-    if (!ok) {
+    let lock = null;
+    if (values['runtime-lock'] !== undefined) {
+        const lockFile = existingFile(values, 'runtime-lock');
+        try {
+            lock = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+        } catch {
+            throw new UsageError('invalid-runtime-lock', { option: 'runtime-lock' });
+        }
+    }
+    const results = files.map((file) => {
+        const { abis, entries, version, problems } = inspectApkBun(fs.readFileSync(file), { lock });
+        return { apk: file, abis, bun: entries, version, problems };
+    });
+    const first = results.flatMap(result => result.problems)[0];
+    print({ ok: !first, results, ...(first ? { error: MESSAGE, code: first.code } : {}) });
+    if (first) {
         process.exitCode = 1;
     }
 }

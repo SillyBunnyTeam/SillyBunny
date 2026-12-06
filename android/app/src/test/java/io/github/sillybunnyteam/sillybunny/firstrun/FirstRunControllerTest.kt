@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import io.github.sillybunnyteam.sillybunny.BuildConfig
+import io.github.sillybunnyteam.sillybunny.runtime.BunTestBinaries
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
@@ -796,5 +797,38 @@ class FirstRunControllerTest {
         )
         assertTrue(nodeJob.args.contains("--use-node"))
         assertTrue(FirstRunInstall.isFirstRunJob(nodeJob, fixture.paths, FirstRunFixture.REF))
+    }
+
+    @Test
+    fun bunThatTheDeviceCannotRunOffersNoChoiceAndInstallsWithNode() = runTest {
+        BunTestBinaries.writeX86_64(fixture.paths.bun)
+        fixture.pageSize = 16384
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // A saved choice of Bun, which is also the default, must not reach the install.
+        AppSettings(context).runtimeEngine = RuntimeEngine.BUN
+        assertTrue(fixture.paths.hasBun)
+
+        val controller = controller()
+        assertFalse(controller.state.value.runtimeSelectionAvailable)
+        assertEquals(RuntimeEngine.NODE, controller.state.value.selectedRuntime)
+        controller.selectRuntime(RuntimeEngine.BUN)
+        assertEquals(RuntimeEngine.NODE, controller.state.value.selectedRuntime)
+
+        controller.continueFromWelcome()
+        runCurrent()
+        val job = fixture.host.jobs.single()
+        assertEquals(FirstRunInstall.args(fixture.paths, FirstRunFixture.REF, RuntimeEngine.NODE), job.args)
+        assertTrue(job.args.contains("--use-node"))
+        assertFalse(job.args.contains("--use-bun"))
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
+    }
+
+    @Test
+    fun bunThatTheDeviceCanRunStaysOfferedOnSixteenKilobytePages() = runTest {
+        BunTestBinaries.writeArm64(fixture.paths.bun)
+        fixture.pageSize = 16384
+        val controller = controller()
+        assertTrue(controller.state.value.runtimeSelectionAvailable)
+        assertEquals(RuntimeEngine.BUN, controller.state.value.selectedRuntime)
     }
 }

@@ -5,6 +5,11 @@ plugins {
 
 dependencies {
     compileOnly(libs.android.gradle.api)
+    testImplementation(libs.junit)
+}
+
+tasks.test {
+    useJUnit()
 }
 
 gradlePlugin {

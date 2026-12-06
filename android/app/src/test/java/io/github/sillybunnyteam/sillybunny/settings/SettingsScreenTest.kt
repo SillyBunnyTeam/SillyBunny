@@ -25,11 +25,13 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
+import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
@@ -561,6 +563,24 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun afterUseNodeOnTheErrorScreenTheSwitchIsOffAndBunCanBeTurnedOnAgain() {
+        AppSettings(context).runtimeEngine = RuntimeEngine.NODE
+        show(
+            fakeDependencies(
+                context,
+                versions = RuntimeVersionsSource {
+                    listOf(RuntimeVersion("node", "26.13.0"), RuntimeVersion("bun", "1.4.5"))
+                },
+            ),
+        )
+        compose.waitUntil(5_000) { exists(SettingsTags.RUNTIME_USE_BUN) }
+        entry(SettingsTags.RUNTIME_USE_BUN).assertIsOff()
+        entry(SettingsTags.RUNTIME_USE_BUN).performClick()
+        entry(SettingsTags.RUNTIME_USE_BUN).assertIsOn()
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
+    }
+
+    @Test
     fun bunRuntimeToggleIsHiddenWhenBunIsNotBundled() {
         show(
             fakeDependencies(
@@ -572,5 +592,26 @@ class SettingsScreenTest {
         )
         compose.waitForIdle()
         assertFalse(exists(SettingsTags.RUNTIME_USE_BUN))
+    }
+
+    @Test
+    fun bunThatTheDeviceCannotRunShowsNodeWithoutTheToggleButStillListsTheBundledVersion() {
+        AppSettings(context).runtimeEngine = RuntimeEngine.BUN
+        show(
+            fakeDependencies(
+                context,
+                versions = RuntimeVersionsSource {
+                    listOf(RuntimeVersion("node", "26.13.0"), RuntimeVersion("bun", "1.4.5"))
+                },
+                bunUsable = { false },
+            ),
+        )
+        compose.waitUntil(5_000) {
+            value(SettingsTags.RUNTIME, SettingsSemantics.RuntimeVersions) == listOf("node=26.13.0", "bun=1.4.5")
+        }
+        assertFalse(exists(SettingsTags.RUNTIME_USE_BUN))
+        compose.onNodeWithText(context.getString(R.string.settings_runtime_node)).assertExists()
+        assertTrue(compose.onAllNodesWithText(context.getString(R.string.settings_runtime_bun)).fetchSemanticsNodes().isEmpty())
+        assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
     }
 }

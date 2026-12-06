@@ -141,6 +141,7 @@ fun fakeDependencies(
     leftovers: LeftoverFolderCounter = FakeLeftovers(),
     notices: NoticesSource = NoticesSource { null },
     versions: RuntimeVersionsSource = RuntimeVersionsSource { emptyList() },
+    bunUsable: () -> Boolean = { true },
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) = SettingsDependencies(
     serverHost = host,
@@ -150,6 +151,7 @@ fun fakeDependencies(
     leftoverFolders = leftovers,
     notices = notices,
     runtimeVersions = versions,
+    bunUsable = bunUsable,
     ioDispatcher = ioDispatcher,
 )
 

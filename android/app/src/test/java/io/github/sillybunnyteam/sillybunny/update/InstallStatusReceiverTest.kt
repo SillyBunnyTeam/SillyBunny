@@ -41,6 +41,7 @@ class InstallStatusReceiverTest {
         UpdateInstaller.resetForTest()
         context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("app_updates", Context.MODE_PRIVATE).edit().clear().commit()
+        CoreTestFixtures.pinInstalledVersion(context)
         store = UpdateStore(context)
         val updates = File(context.cacheDir, "updates").apply { mkdirs() }
         apk = File(updates, "candidate.apk").apply { writeText("apk") }

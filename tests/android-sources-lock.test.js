@@ -16,6 +16,16 @@ const NODE_KEYRING = {
     sha256: '140f2ad5260fd62773b6243ce8e1d3009645d558f121b8262c55e383dc285932',
     filename: 'node-release-keys.kbx',
 };
+const BUN_REPOSITORY = 'https://github.com/oven-sh/bun';
+const BUN_WEBKIT_REPOSITORY = 'https://github.com/oven-sh/WebKit';
+const BUN_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+const BUN_ARCHIVES = {
+    'arm64-v8a': { asset: 'bun-linux-aarch64-android.zip', member: 'bun-linux-aarch64-android/bun' },
+    'x86_64': { asset: 'bun-linux-x64-android.zip', member: 'bun-linux-x64-android/bun' },
+};
+const BUN_MAX_BINARY_BYTES = 256 * 1024 * 1024;
+// Must equal BUN_WEBKIT_PATHS in android/runtime/sources.py; a test below compares the two.
+const BUN_WEBKIT_PATHS = ['CMakeLists.txt', 'CMakePresets.json', 'Configurations', 'Source', 'Tools', 'WebKitLibraries', 'icu', 'scripts'];
 const FOOT_SOURCE_SHA256 = '2213a78b773c1f87bc503fcc2914d1f3474e9aaa2cb7fc92ec5dba4867ab71e0';
 const FOOT_RECOVERY = {
     url: 'https://codeberg.org/api/v1/repos/dnkl/foot/archive/fd187167ccfef3f4538976c353f5798c247cd0d8.tar.gz?rev=fd187167ccfef3f4538976c353f5798c247cd0d8',
@@ -69,6 +79,65 @@ function rawUrl(commit, path) {
 function validatePin(pin) {
     assert.ok(isObject(pin) && matches(pin.sha256, HASH), 'invalid-pin');
     validateHttpsUrl(pin.url);
+}
+
+function hasExactKeys(value, keys) {
+    return isObject(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
+}
+
+function isCount(value) {
+    return Number.isInteger(value) && value > 0;
+}
+
+function validateBunPin(bun) {
+    assert.ok(hasExactKeys(bun, ['version', 'source', 'archives']), 'bun-pin-fields');
+    assert.ok(matches(bun.version, BUN_VERSION), 'bun-version');
+    const source = bun.source;
+    assert.ok(hasExactKeys(source, ['repository', 'tag', 'commit', 'webkit']) && source.repository === BUN_REPOSITORY
+        && source.tag === `bun-v${bun.version}` && matches(source.commit, COMMIT), 'bun-source-pin');
+    assert.ok(hasExactKeys(source.webkit, ['repository', 'commit']) && source.webkit.repository === BUN_WEBKIT_REPOSITORY
+        && matches(source.webkit.commit, COMMIT), 'bun-webkit-pin');
+    assert.ok(hasExactKeys(bun.archives, Object.keys(BUN_ARCHIVES)), 'bun-archive-abis');
+    for (const [abi, archive] of Object.entries(bun.archives)) {
+        assert.ok(hasExactKeys(archive, ['asset', 'member', 'sha256', 'size', 'binarySha256', 'binarySize']), 'bun-archive-pin');
+        assert.ok(archive.asset === BUN_ARCHIVES[abi].asset && archive.member === BUN_ARCHIVES[abi].member
+            && matches(archive.sha256, HASH) && matches(archive.binarySha256, HASH)
+            && isCount(archive.size) && isCount(archive.binarySize) && archive.binarySize <= BUN_MAX_BINARY_BYTES, 'bun-archive-pin');
+    }
+}
+
+function validateOfficialPin(pin, filename, url) {
+    validatePin(pin);
+    assert.ok(hasExactKeys(pin, ['url', 'sha256', 'filename']) && pin.filename === filename && pin.url === url, 'bun-official-origin');
+}
+
+function validateBunSources(section, pin) {
+    assert.ok(hasExactKeys(section, ['version', 'archives', 'shasums', 'signature', 'source', 'webkit']), 'bun-section-fields');
+    const base = `${BUN_REPOSITORY}/releases/download/${pin.source.tag}/`;
+    assert.ok(hasExactKeys(section.archives, Object.keys(BUN_ARCHIVES)), 'bun-archive-abis');
+    for (const [abi, archive] of Object.entries(section.archives)) {
+        validateOfficialPin(archive, pin.archives[abi].asset, base + pin.archives[abi].asset);
+        assert.equal(archive.sha256, pin.archives[abi].sha256, 'bun-archive-pin');
+    }
+    validateOfficialPin(section.shasums, 'SHASUMS256.txt', `${base}SHASUMS256.txt`);
+    validateOfficialPin(section.signature, 'SHASUMS256.txt.asc', `${base}SHASUMS256.txt.asc`);
+    const commit = pin.source.commit;
+    validateOfficialPin(section.source, `bun-${commit}.tar.gz`, `${BUN_REPOSITORY}/archive/${commit}.tar.gz`);
+    validateWebkitSource(section.webkit, pin.source.webkit);
+}
+
+function validateWebkitSource(webkit, expected) {
+    assert.ok(webkit !== null, 'bun-webkit-source-missing');
+    assert.ok(hasExactKeys(webkit, ['repository', 'commit', 'paths', 'tree', 'filename', 'sha256', 'size']), 'bun-webkit-source-pin:fields');
+    assert.equal(webkit.repository, expected.repository, 'bun-webkit-source-pin:repository');
+    assert.equal(webkit.commit, expected.commit, 'bun-webkit-source-pin:commit');
+    assert.deepEqual(webkit.paths, BUN_WEBKIT_PATHS, 'bun-webkit-source-pin:paths');
+    assert.equal(webkit.filename, `WebKit-${webkit.commit}-subset.tar.gz`, 'bun-webkit-source-pin:filename');
+    assert.ok(matches(webkit.sha256, HASH), 'bun-webkit-source-pin:sha256');
+    assert.ok(isCount(webkit.size), 'bun-webkit-source-pin:size');
+    const tree = webkit.tree;
+    assert.ok(hasExactKeys(tree, ['sha256', 'fileCount', 'totalBytes']) && matches(tree.sha256, HASH) && isCount(tree.fileCount)
+        && Number.isInteger(tree.totalBytes) && tree.totalBytes >= 0, 'bun-webkit-source-pin:tree');
 }
 
 function validateFiles(files, commit, prefix) {
@@ -182,7 +251,9 @@ function validateSourcesLock(lock, runtimeBytes) {
     for (const key of ['node', 'npm', 'bun']) {
         assert.ok(runtime[key] === null || isObject(runtime[key]), 'runtime-section');
     }
-    assert.equal(runtime.bun, null, 'unsupported-runtime');
+    if (runtime.bun !== null) {
+        validateBunPin(runtime.bun);
+    }
     assert.ok(isObject(lock) && lock.schema === 1, 'sources-schema');
     assert.equal(lock.runtimeLockSha256, sha256(runtimeBytes), 'runtime-lock-sha256');
     const termux = lock.termux;
@@ -236,7 +307,7 @@ function validateSourcesLock(lock, runtimeBytes) {
     }
     assert.deepEqual(systems.map(system => system.commit), [...seen].sort(), 'unsorted-build-systems');
     validateSourceEvidence(lock);
-    for (const key of ['node', 'npm']) {
+    for (const key of ['node', 'npm', 'bun']) {
         assert.ok(Object.hasOwn(lock, key), 'missing-runtime-section');
         const section = lock[key];
         assert.ok(section === null || isObject(section), 'runtime-section-mismatch');
@@ -272,6 +343,9 @@ function validateSourcesLock(lock, runtimeBytes) {
         assert.deepEqual(node.patches.map(patch => patch.path), [...patches].sort(byCodePoint), 'unsorted-node-patches');
     }
     assert.ok(lock.npm === null || (lock.node !== null && lock.npm.source === 'node'), 'npm-source-mismatch');
+    if (lock.bun !== null) {
+        validateBunSources(lock.bun, runtime.bun);
+    }
 }
 
 function filePin(commit, path, metadata = {}) {
@@ -382,6 +456,7 @@ function createFixture() {
             },
             node: null,
             npm: null,
+            bun: null,
         },
     };
 }
@@ -420,6 +495,49 @@ function addNodeFixture(fixture) {
         fixture.lock.node[key] = { filename, url: `https://nodejs.org/dist/v1.2.3/${filename}`, sha256: sha256(filename) };
     }
     fixture.lock.npm = { version: '4.5.6', source: 'node' };
+    fixture.lock.runtimeLockSha256 = sha256(JSON.stringify(fixture.runtime));
+}
+
+function addBunFixture(fixture) {
+    const commit = 'a'.repeat(40);
+    const webkit = 'b'.repeat(40);
+    const base = `${BUN_REPOSITORY}/releases/download/bun-v1.4.5/`;
+    fixture.runtime.bun = {
+        version: '1.4.5',
+        source: {
+            repository: BUN_REPOSITORY,
+            tag: 'bun-v1.4.5',
+            commit,
+            webkit: { repository: BUN_WEBKIT_REPOSITORY, commit: webkit },
+        },
+        archives: Object.fromEntries(Object.entries(BUN_ARCHIVES).map(([abi, spec]) => [abi, {
+            ...spec,
+            sha256: sha256(`${abi} archive`),
+            size: 10,
+            binarySha256: sha256(`${abi} binary`),
+            binarySize: 20,
+        }])),
+    };
+    const pin = (url, filename) => ({ url, filename, sha256: sha256(filename) });
+    fixture.lock.bun = {
+        version: '1.4.5',
+        archives: Object.fromEntries(Object.entries(BUN_ARCHIVES).map(([abi, spec]) => [abi, {
+            ...pin(base + spec.asset, spec.asset),
+            sha256: fixture.runtime.bun.archives[abi].sha256,
+        }])),
+        shasums: pin(`${base}SHASUMS256.txt`, 'SHASUMS256.txt'),
+        signature: pin(`${base}SHASUMS256.txt.asc`, 'SHASUMS256.txt.asc'),
+        source: pin(`${BUN_REPOSITORY}/archive/${commit}.tar.gz`, `bun-${commit}.tar.gz`),
+        webkit: {
+            repository: BUN_WEBKIT_REPOSITORY,
+            commit: webkit,
+            paths: [...BUN_WEBKIT_PATHS],
+            tree: { sha256: sha256('webkit tree'), fileCount: 3, totalBytes: 30 },
+            filename: `WebKit-${webkit}-subset.tar.gz`,
+            sha256: sha256('webkit archive'),
+            size: 1000,
+        },
+    };
     fixture.lock.runtimeLockSha256 = sha256(JSON.stringify(fixture.runtime));
 }
 
@@ -873,5 +991,103 @@ describe('Android sources lock', () => {
         const bytes = Buffer.from(JSON.stringify(fixture.runtime));
         fixture.lock.runtimeLockSha256 = sha256(bytes);
         expect(() => validateSourcesLock(fixture.lock, bytes)).toThrow(code);
+    });
+
+    test('pins the Bun release that android/runtime.lock names, with the downloads that follow from it', () => {
+        const runtime = JSON.parse(readFileSync(new URL('../android/runtime.lock', import.meta.url), 'utf8'));
+        const lock = JSON.parse(readFileSync(new URL('../android/runtime/sources.lock', import.meta.url), 'utf8'));
+        const base = `${BUN_REPOSITORY}/releases/download/${runtime.bun.source.tag}/`;
+        expect(lock.bun.version).toBe(runtime.bun.version);
+        for (const [abi, archive] of Object.entries(runtime.bun.archives)) {
+            expect(lock.bun.archives[abi]).toEqual({ filename: archive.asset, url: base + archive.asset, sha256: archive.sha256 });
+        }
+        expect(lock.bun.source.url).toBe(`${BUN_REPOSITORY}/archive/${runtime.bun.source.commit}.tar.gz`);
+    });
+
+    test('keeps the WebKit path set of this validator equal to the one in sources.py, and leaves no escape hatch there', () => {
+        const python = readFileSync(new URL('../android/runtime/sources.py', import.meta.url), 'utf8');
+        const line = /^BUN_WEBKIT_PATHS = \[(.*)\]$/m.exec(python)?.[1];
+        expect([...line.matchAll(/'([^']+)'/g)].map(match => match[1])).toEqual(BUN_WEBKIT_PATHS);
+        expect(python).not.toContain('BUN_WEBKIT_SOURCE_OPTIONAL');
+    });
+
+    test('pins the WebKit commit that android/runtime.lock names, with the reviewed path set and archive name', () => {
+        const runtime = JSON.parse(readFileSync(new URL('../android/runtime.lock', import.meta.url), 'utf8'));
+        const lock = JSON.parse(readFileSync(new URL('../android/runtime/sources.lock', import.meta.url), 'utf8'));
+        const webkit = lock.bun.webkit;
+        expect(webkit.repository).toBe(runtime.bun.source.webkit.repository);
+        expect(webkit.commit).toBe(runtime.bun.source.webkit.commit);
+        expect(webkit.paths).toEqual(BUN_WEBKIT_PATHS);
+        expect(webkit.filename).toBe(`WebKit-${webkit.commit}-subset.tar.gz`);
+    });
+
+    test('accepts a coherent Bun pin, and a null pin as the rollback to a Node-only build', () => {
+        const fixture = createFixture();
+        addBunFixture(fixture);
+        expect(() => validateSourcesLock(fixture.lock, Buffer.from(JSON.stringify(fixture.runtime)))).not.toThrow();
+        fixture.runtime.bun = null;
+        fixture.lock.bun = null;
+        fixture.lock.runtimeLockSha256 = sha256(JSON.stringify(fixture.runtime));
+        expect(() => validateSourcesLock(fixture.lock, Buffer.from(JSON.stringify(fixture.runtime)))).not.toThrow();
+    });
+
+    test.each([
+        ['bun pin that is not an object', fixture => fixture.runtime.bun = '1.4.5', 'runtime-section'],
+        ['extra pin field', fixture => fixture.runtime.bun.extra = 1, 'bun-pin-fields'],
+        ['version with a prefix', fixture => fixture.runtime.bun.version = 'v1.4.5', 'bun-version'],
+        ['tag of another version', fixture => fixture.runtime.bun.source.tag = 'bun-v1.4.4', 'bun-source-pin'],
+        ['other repository', fixture => fixture.runtime.bun.source.repository = 'https://example.invalid/bun', 'bun-source-pin'],
+        ['abbreviated commit', fixture => fixture.runtime.bun.source.commit = 'a7733435', 'bun-source-pin'],
+        ['missing WebKit pin', fixture => fixture.runtime.bun.source.webkit = null, 'bun-webkit-pin'],
+        ['short WebKit commit', fixture => fixture.runtime.bun.source.webkit.commit = 'b'.repeat(39), 'bun-webkit-pin'],
+        ['one ABI only', fixture => delete fixture.runtime.bun.archives['x86_64'], 'bun-archive-abis'],
+        ['other asset', fixture => fixture.runtime.bun.archives['arm64-v8a'].asset = 'bun-linux-x64-android.zip', 'bun-archive-pin'],
+        ['uppercase digest', fixture => fixture.runtime.bun.archives['arm64-v8a'].sha256 = 'A'.repeat(64), 'bun-archive-pin'],
+        ['zero size', fixture => fixture.runtime.bun.archives['arm64-v8a'].size = 0, 'bun-archive-pin'],
+        ['size as text', fixture => fixture.runtime.bun.archives['arm64-v8a'].size = '10', 'bun-archive-pin'],
+        ['oversized binary', fixture => fixture.runtime.bun.archives['x86_64'].binarySize = BUN_MAX_BINARY_BYTES + 1, 'bun-archive-pin'],
+        ['missing Bun section', fixture => delete fixture.lock.bun, 'missing-runtime-section'],
+        ['Bun section for a null pin', fixture => fixture.runtime.bun = null, 'runtime-section-mismatch'],
+        ['null Bun section for a pin', fixture => fixture.lock.bun = null, 'runtime-section-mismatch'],
+        ['different Bun version', fixture => fixture.lock.bun.version = '1.4.6', 'runtime-section-mismatch'],
+        ['extra section field', fixture => fixture.lock.bun.extra = 1, 'bun-section-fields'],
+        ['archive digest that differs from the pin', fixture => fixture.lock.bun.archives['x86_64'].sha256 = 'c'.repeat(64), 'bun-archive-pin'],
+        ['archive from another host', fixture => fixture.lock.bun.archives['x86_64'].url = 'https://example.invalid/bun.zip', 'bun-official-origin'],
+        ['checksum list under another name', fixture => fixture.lock.bun.shasums.filename = 'sums.txt', 'bun-official-origin'],
+        ['signature from another release', fixture => fixture.lock.bun.signature.url = fixture.lock.bun.signature.url.replace('1.4.5', '1.4.4'), 'bun-official-origin'],
+        ['source named by tag', fixture => fixture.lock.bun.source.url = `${BUN_REPOSITORY}/archive/refs/tags/bun-v1.4.5.tar.gz`, 'bun-official-origin'],
+        ['invalid source digest', fixture => fixture.lock.bun.source.sha256 = 'x', 'invalid-pin'],
+        ['missing WebKit source pin', fixture => fixture.lock.bun.webkit = null, 'bun-webkit-source-missing'],
+        ['WebKit source in the shape of the other downloads', fixture => fixture.lock.bun.webkit = { url: 'https://example.invalid/w.tar.gz', filename: `WebKit-${'b'.repeat(40)}.tar.gz`, sha256: 'd'.repeat(64) }, 'bun-webkit-source-pin:fields'],
+        ['WebKit source with an extra field', fixture => fixture.lock.bun.webkit.url = 'https://example.invalid/w.tar.gz', 'bun-webkit-source-pin:fields'],
+        ['WebKit source of another repository', fixture => fixture.lock.bun.webkit.repository = 'https://example.invalid/WebKit', 'bun-webkit-source-pin:repository'],
+        ['WebKit source of another commit', fixture => fixture.lock.bun.webkit.commit = 'c'.repeat(40), 'bun-webkit-source-pin:commit'],
+        ['WebKit path set with an extra path', fixture => fixture.lock.bun.webkit.paths.push('LayoutTests'), 'bun-webkit-source-pin:paths'],
+        ['WebKit path set without a path', fixture => fixture.lock.bun.webkit.paths.pop(), 'bun-webkit-source-pin:paths'],
+        ['WebKit archive of the whole tree', fixture => fixture.lock.bun.webkit.filename = `WebKit-${'b'.repeat(40)}.tar.gz`, 'bun-webkit-source-pin:filename'],
+        ['WebKit archive digest in uppercase', fixture => fixture.lock.bun.webkit.sha256 = 'A'.repeat(64), 'bun-webkit-source-pin:sha256'],
+        ['WebKit archive of no bytes', fixture => fixture.lock.bun.webkit.size = 0, 'bun-webkit-source-pin:size'],
+        ['WebKit archive size as text', fixture => fixture.lock.bun.webkit.size = '1000', 'bun-webkit-source-pin:size'],
+        ['WebKit tree that is not an object', fixture => fixture.lock.bun.webkit.tree = null, 'bun-webkit-source-pin:tree'],
+        ['WebKit tree with a short digest', fixture => fixture.lock.bun.webkit.tree.sha256 = 'a'.repeat(63), 'bun-webkit-source-pin:tree'],
+        ['WebKit tree without files', fixture => fixture.lock.bun.webkit.tree.fileCount = 0, 'bun-webkit-source-pin:tree'],
+        ['WebKit tree with negative bytes', fixture => fixture.lock.bun.webkit.tree.totalBytes = -1, 'bun-webkit-source-pin:tree'],
+        ['WebKit tree with an extra field', fixture => fixture.lock.bun.webkit.tree.extra = 1, 'bun-webkit-source-pin:tree'],
+    ])('rejects incoherent Bun metadata: %s', (label, mutate, code) => {
+        const fixture = createFixture();
+        addBunFixture(fixture);
+        mutate(fixture);
+        const bytes = Buffer.from(JSON.stringify(fixture.runtime));
+        fixture.lock.runtimeLockSha256 = sha256(bytes);
+        expect(() => validateSourcesLock(fixture.lock, bytes)).toThrow(code);
+    });
+
+    test('needs no WebKit source pin for a null Bun pin', () => {
+        const fixture = createFixture();
+        addBunFixture(fixture);
+        fixture.runtime.bun = null;
+        fixture.lock.bun = null;
+        fixture.lock.runtimeLockSha256 = sha256(JSON.stringify(fixture.runtime));
+        expect(() => validateSourcesLock(fixture.lock, Buffer.from(JSON.stringify(fixture.runtime)))).not.toThrow();
     });
 });

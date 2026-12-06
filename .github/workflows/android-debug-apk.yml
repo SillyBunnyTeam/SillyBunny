@@ -26,20 +26,10 @@ on:
           - arm64-v8a
           - arm64-v8a+x86_64
       require_runtime:
-        description: Require the full bundled Node/npm/Termux runtime from GHCR (fails if runtime.lock Node digests are unpinned)
+        description: Require the full bundled Node/npm/Termux runtime from GHCR, and Bun where runtime.lock pins it (fails if runtime.lock Node digests are unpinned)
         type: boolean
         required: false
         default: true
-      with_bun:
-        description: Also bundle the optional dedicated Android Bun runtime alongside Node.js
-        type: boolean
-        required: false
-        default: false
-      bun_version:
-        description: Bun release version to stage when with_bun is enabled (e.g. 1.4.5)
-        type: string
-        required: false
-        default: '1.4.5'
 
 permissions: {}
 
@@ -60,8 +50,6 @@ jobs:
         env:
           DEFAULT_REF: ${{ inputs.default_ref }}
           TARGET_ABI: ${{ inputs.abi }}
-          WITH_BUN: ${{ inputs.with_bun }}
-          BUN_VERSION: ${{ inputs.bun_version }}
         run: |
           set -euo pipefail
           if [ -z "$DEFAULT_REF" ] || [ "$DEFAULT_REF" = "HEAD" ] || [[ "$DEFAULT_REF" == -* ]] || [[ "$DEFAULT_REF" == *. ]] || [[ "$DEFAULT_REF" == *".."* ]] || [[ "$DEFAULT_REF" == *"@{"* ]]; then
@@ -84,17 +72,6 @@ jobs:
               exit 1
               ;;
           esac
-          if [ "$WITH_BUN" = "true" ]; then
-            if ! printf '%s' "$BUN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-              echo '::error title=Invalid bun_version::bun_version must be a semantic version such as 1.4.5.'
-              exit 1
-            fi
-            echo "bun_version=$BUN_VERSION" >> "$GITHUB_OUTPUT"
-            echo 'artifact_suffix=-bun' >> "$GITHUB_OUTPUT"
-          else
-            echo 'bun_version=' >> "$GITHUB_OUTPUT"
-            echo 'artifact_suffix=' >> "$GITHUB_OUTPUT"
-          fi
           echo "default_ref=$DEFAULT_REF" >> "$GITHUB_OUTPUT"
 
       - name: Checkout Repository
@@ -139,17 +116,13 @@ jobs:
         if: steps.pins.outputs.runtime_pinned == 'true'
         env:
           INCLUDE_X86_64: ${{ steps.inputs.outputs.include_x86_64 }}
-          WITH_BUN: ${{ inputs.with_bun }}
-          BUN_VERSION: ${{ steps.inputs.outputs.bun_version }}
         run: |
           set -euo pipefail
           args=(--abi arm64-v8a)
           if [ "$INCLUDE_X86_64" = "true" ]; then
             args+=(--abi x86_64)
           fi
-          if [ "$WITH_BUN" = "true" ]; then
-            args+=(--with-bun "$BUN_VERSION")
-          fi
+          # fetch-prebuilt.sh stages the Bun that android/runtime.lock pins, and none when the lock pins null.
           bash android/runtime/fetch-prebuilt.sh "${args[@]}"
 
       - name: Set up JDK 21 and Android SDK packages
@@ -183,7 +156,7 @@ jobs:
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sillybunny-debug-apk-${{ inputs.abi }}${{ steps.inputs.outputs.artifact_suffix }}-${{ github.run_id }}
+          name: sillybunny-debug-apk-${{ inputs.abi }}-${{ github.run_id }}
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

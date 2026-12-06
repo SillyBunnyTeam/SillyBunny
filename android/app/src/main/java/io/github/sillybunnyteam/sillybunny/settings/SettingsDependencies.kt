@@ -70,6 +70,11 @@ class SettingsDependencies(
     val leftoverFolders: LeftoverFolderCounter,
     val notices: NoticesSource,
     val runtimeVersions: RuntimeVersionsSource,
+    /**
+     * Whether this device can run the bundled Bun, which `RuntimePaths.canRunBun` decides. Blocking; Settings calls
+     * it off the main thread. The versions list shows a bundled Bun either way; this only gates the runtime switch.
+     */
+    val bunUsable: () -> Boolean,
     /** Null hides the Local network row, as it is hidden below API 37. */
     val localNetwork: LocalNetworkAccess? = null,
     /** Null never shows the notice that the data lives outside the folder the Files app shows. */
@@ -102,6 +107,7 @@ class SettingsDependencies(
                     ?: LeftoverFolderCounter { BrokenCheckouts.list(RuntimePaths(context)).size },
                 notices = AssetNoticesSource(context.assets),
                 runtimeVersions = AssetRuntimeVersions(context.assets),
+                bunUsable = { RuntimePaths(context).canRunBun },
                 localNetwork = AndroidLocalNetworkAccess(context),
                 dataRoot = DataRootCheck { DataDocumentsProvider.dataRootElsewhere(context) },
             )
