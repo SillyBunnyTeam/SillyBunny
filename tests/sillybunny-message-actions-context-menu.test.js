@@ -301,12 +301,21 @@ describe('the selection of the user', () => {
         expect(opened()).toHaveLength(1);
     });
 
-    test('does not test the selection on the name row, which opens the menu as it did before', () => {
+    test('does not test the selection on the name row, which opens the menu as it did before and leaves the user\'s selection', () => {
         select(text(), 4, 22);
         const event = rightClick($('.name_text'));
 
         expect(event.defaultPrevented).toBe(true);
         expect(opened()).toHaveLength(1);
+        expect(getSelection().toString()).toBe(text().textContent.slice(4, 22));
+    });
+
+    test('takes away a word that the browser selected on the name row', () => {
+        const name = $('.name_text').firstChild;
+        rightClick($('.name_text'), { between: () => select(name, 0, 4) });
+
+        expect(opened()).toHaveLength(1);
+        expect(getSelection().isCollapsed).toBe(true);
     });
 });
 

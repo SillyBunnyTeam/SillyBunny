@@ -698,25 +698,36 @@ function selectionReaches(selection, element) {
     return Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)).some(range => range.intersectsNode(element));
 }
 
+function isSelectionUnchanged(selection, selectionAtPress) {
+    return Boolean(selectionAtPress) && SELECTION_ENDS.every(end => selection[end] === selectionAtPress[end]);
+}
+
 /** True when the user's selection, made before the press, reaches into the message and is still the same. */
 function keepsUserSelection(mes, selectionAtPress) {
     const selection = window.getSelection();
-    return Boolean(selectionAtPress && selection && !selection.isCollapsed
-        && SELECTION_ENDS.every(end => selection[end] === selectionAtPress[end])
-        && selectionReaches(selection, mes));
+    return Boolean(selection && !selection.isCollapsed && isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes));
 }
 
-/** Takes away a selection that the browser made, or put in place of the user's, during the click in this message. */
-function dropBrowserSelection(mes) {
+/** Takes away a selection in this message that the browser made, or put in place of the user's, during the click. */
+function dropBrowserSelection(mes, selectionAtPress) {
     const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selectionReaches(selection, mes)) {
+    if (selection && !selection.isCollapsed && !isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes)) {
         selection.removeAllRanges();
     }
 }
 
-/** Plain content of the message: no control, nothing that the browser's menu serves. */
-function isPlainContent(target) {
-    return !isTypingTarget(target) && !target.closest(BROWSER_MENU_SELECTOR) && !target.closest(OWN_BEHAVIOUR_SELECTOR);
+/**
+ * The name row opens the menu wherever it is clicked. Elsewhere only plain content does: not what the browser's menu
+ * serves, not a control, and not text that the user has selected.
+ */
+function opensMessageMenu(target, mes, selectionAtPress) {
+    if (target.closest('.ch_name')) {
+        return !isTypingTarget(target);
+    }
+    return !isTypingTarget(target)
+        && !target.closest(BROWSER_MENU_SELECTOR)
+        && !target.closest(OWN_BEHAVIOUR_SELECTOR)
+        && !keepsUserSelection(mes, selectionAtPress);
 }
 
 function handleContextMenu(event) {
@@ -742,18 +753,12 @@ function handleContextMenu(event) {
     if (!(mes instanceof HTMLElement) || document.getElementById('sheld')?.dataset.selectionMode === 'true') {
         return;
     }
-    const onNameRow = Boolean(target.closest('.ch_name'));
-    if (onNameRow ? isTypingTarget(target) : !isPlainContent(target) || keepsUserSelection(mes, down.selection)) {
-        return;
-    }
     const trigger = getMenuTrigger(mes);
-    if (!(trigger instanceof HTMLElement)) {
+    if (!(trigger instanceof HTMLElement) || !opensMessageMenu(target, mes, down.selection)) {
         return;
     }
     event.preventDefault();
-    if (!onNameRow) {
-        dropBrowserSelection(mes);
-    }
+    dropBrowserSelection(mes, down.selection);
     prepareTrigger(trigger);
     openMessageMenu(trigger, { point: { x: event.clientX, y: event.clientY } });
 }
