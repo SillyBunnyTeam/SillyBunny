@@ -1,0 +1,149 @@
+# SillyBunny Lessons
+
+This file is the index of the lessons in `docs/lessons/`. A lesson is a rule about a class of bug that new code can repeat, or about a limit that no test can guard. Find the files for the paths you change in the tables below, and read only those files.
+
+## What Goes Into a Lesson
+
+Add an entry only when all of these are true:
+
+- New code in another place can make the same mistake, or nothing can test the rule.
+- No project document and no comment at the place already states the rule.
+- You verified the rule in the code, and you read the body of the test you name as its guard.
+
+Do not add these:
+
+- **A fix of one place that a test guards** — the test is the guard. Write the test.
+- **History** — the story of a fix, commit hashes, pull request numbers, dates and measurements. Git keeps them.
+- **Work that is not done** — an untested path or a known defect goes into an issue, not into a lesson.
+
+## Form of an Entry
+
+```
+## <The bug class, as a short noun phrase>
+
+- **Rule:** <what must stay true, or what to do, in one or two sentences>
+- **Why:** <what breaks otherwise, in one sentence>
+- **Guard:** `tests/path.test.js` | partial: `tests/path.test.js`, <what it does not cover> | none: <why nothing guards it>
+```
+
+Each file starts with its title and a line `**Read this when you change:**` that lists the paths the file covers. A file of traps in writing tests is named `testing-<topic>.md`.
+
+## Budgets
+
+- A file holds at most 2,000 words.
+- An entry holds at most 110 words. Rule and Why together hold at most 70.
+- A Guard line names at most three tests, without line numbers.
+
+`tests/unit/lessons-format.test.js` checks the form, the budgets, that every path an entry names exists, and that this index lists every file. When a file is full, merge two entries or remove one before you add another.
+
+## When to Remove an Entry
+
+- Its guard test now covers the rule fully, and the rule concerns one place.
+- The code it names is gone, or the code no longer behaves as the entry says.
+- A project document now states the rule.
+
+## Find the Lessons for Your Change
+
+| If you change | Read |
+|---|---|
+| `src/endpoints/**`, `src/route-errors.js`, `src/endpoints/data-maid.js`, `src/middleware/validateFileName.js` | [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) |
+| `src/endpoints/characters.js`, `src/external-media-import.js`, `src/png/extract.js`, `src/jimp-safe.js`, `src/provider-image-download.js` | [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) |
+| Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
+| `src/file-stamp.js`, `src/chat-file-lock.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
+| `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
+| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
+| `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
+| `src/endpoints/backends/**`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-request-errors.js`, `src/util.js` | [Provider connections and requests](lessons/provider-connections.md) |
+| `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
+| `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/extensions/**` | [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) |
+| `public/css/**`, `public/style.css` | [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md)<br>[CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md)<br>[UI hot paths, long lists and containment](lessons/ui-performance.md) |
+| `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-home/header-fit.js` | [Bars and fit decisions](lessons/bars-and-fit-decisions.md) |
+| `public/scripts/sillybunny-home/**`, `public/css/sillybunny-home.css`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-login-art.js` | [Home page and art in the app](lessons/home-and-art-in-the-app.md) |
+| `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, any toastr call | [Toasts and in-app notifications](lessons/toasts-and-notifications.md) |
+| Any visible label or caption, `public/locales/*.json`, an accessible name or a row role | [Label, copy and button-form checks](lessons/copy-and-label-checks.md)<br>[Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) |
+| `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/popup.js`, `public/css/sillybunny-windows.css` | [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) |
+| `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, a menu that opens on a key | [Menus, popovers and pickers](lessons/menus-and-pickers.md) |
+| `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js` | [Lists, row handlers and editors](lessons/lists-and-editors.md) |
+| `src/generation-commit.js`, `public/scripts/server-generations.js`, `public/scripts/sillybunny-temporary-chat*.js`, `src/chat-io-fastpath.js` | [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) |
+| `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
+| `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
+| `public/scripts/sillybunny-conversation/conversation-data.js`, `auto-engine.js`, `reply-finalizer.js` in the same folder | [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) |
+| `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
+| `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
+| `public/scripts/sillybunny-conversation/conversation-list-view.js`, `message-menu.js`, `timeline-render.js`, `composer-draft.js` in the same folder | [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) |
+| `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-editor/side-panel.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
+| `public/sw.js`, `public/index.html` (`?v=` keys), `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
+| A new start-up import, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
+| `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
+| `start.sh`, `Start.bat`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
+| `package.json`, `bun.lock`, `.npmrc`, `android/runtime.lock`, `android/runtime/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
+| `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json` | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
+| `assets-src/art/**`, `scripts/art/**`, `default/content/sillybunny-managed.json` | [Derived art files](lessons/art-pipeline.md) |
+
+## When You Write or Change a Test
+
+| If you | Read |
+|---|---|
+| Start servers, pick a config, use the size matrix or a performance budget: `tests/e2e-servers.js`, `tests/playwright*.config.js`, `tests/helpers/matrix.js` | [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) |
+| Stub or save settings, chats, a Welcome flag or the data root: `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
+| Wait, poll, use timers, the Playwright clock or animation: `tests/helpers/app-ready.js`, `tests/helpers/settled-read.js`, `tests/helpers/page-clock.js` | [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) |
+| Run in WebKit or Firefox, emulate a phone, a keyboard or forced colours: `tests/helpers/browser-neutral.js`, `tests/mobile-*.e2e.js` | [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) |
+| Write a locator, a `page.route()` stub or an assertion on a record: `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js` | [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) |
+| Test a browser module with Jest, a module mock, jsdom or a VM context: `tests/util/script-harness.js`, `tests/util/tabs-harness.js` | [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) |
+| Test a server route, a file cache, git, a started server, Windows or Android: `tests/util/character-router-harness.js`, `tests/util/platform-capabilities.js` | [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) |
+| Add an audit surface, change a baseline or a parity rule: `tests/audit/**`, `tests/helpers/surfaces/**`, `tests/fixtures/axe-baseline.json`, `tests/helpers/parity/**` | [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md)<br>[Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) |
+| Test Conversation mode: `tests/helpers/conversation-seed.js`, `tests/conversation-startup.e2e.js` | [Testing Conversation mode](lessons/testing-conversation-mode.md) |
+| Test a dialog, a toast, a page slide or a reduced-motion rule: `tests/helpers/dialog-pages.js`, `tests/welcome-transitions.e2e.js` | [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) |
+| Test Home, chat layout, pictures or art: `tests/home-layout.e2e.js`, `tests/art-*.e2e.js` | [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) |
+| Test a label or a button form: `tests/helpers/capitalisation.js`, `tests/helpers/button-forms.js` | [Label, copy and button-form checks](lessons/copy-and-label-checks.md) |
+
+## All Files
+
+- [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (14): request fields, paths, route errors, limits, Data Maid scans
+- [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (6): upload bytes, image decode, URLs from imports and providers
+- [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
+- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (8): stat stamps, file locks, derived indexes, thumbnails
+- [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (5): chat saves, temporary chats, server-written replies
+- [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
+- [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
+- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (5): migration markers, retired keys, boot-time state
+- [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
+- [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (7): golden prompts, cache markers, macros, parser errors
+- [Provider connections and requests](lessons/provider-connections.md) (8): status checks, provider errors, reasoning effort, keep-alive
+- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (5): dry runs, response length, streamed blocks, auto-continue
+- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (12): launchers, Bun and Node.js differences, Windows files
+- [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (11): lock files, version floors, Termux pins, Bun in the APK
+- [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
+- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
+- [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
+- [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (14): specificity, `[hidden]`, upstream rules, dead rules
+- [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
+- [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
+- [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
+- [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (10): Popup adapters, dialog pages, Window rows
+- [Menus, popovers and pickers](lessons/menus-and-pickers.md) (5): popovers, pickers, glyph boxes, context-menu key
+- [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
+- [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
+- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (14): adopted controls, hover text, extension rows, sprites
+- [Lists, row handlers and editors](lessons/lists-and-editors.md) (12): row handlers, keyboard moves, editor headers
+- [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
+- [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (7): label checker, locale keys, placeholders, button forms
+- [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (12): patches, landing replies, deleted targets, automatic messages
+- [Conversation details window](lessons/conversation-details-window.md) (6): row writer, signatures, bulk actions, icons
+- [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) (11): list redraws, switch guard, drafts, message menu
+- [Derived art files](lessons/art-pipeline.md) (5): masters, derive, managed versions, cache keys
+- [Home page and art in the app](lessons/home-and-art-in-the-app.md) (5): Home render, thumbnails, pixel art, login art
+- [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
+- [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (11): shared data root, save stubs, seen flags
+- [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (14): polling, timers, clocks, animation waits
+- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (15): WebKit, Firefox, phone and keyboard emulation
+- [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
+- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (13): harnesses, module mocks, jsdom, coverage
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
+- [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (9): baselines, parity rules, allow-lists
+- [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (14): opt-in audits, surface registry, probes
+- [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
+- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (9): page slides, toasts, reduced motion
+- [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (14): fit helpers, scale, art pictures, chat specs

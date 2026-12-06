@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const prerequisitesSource = readFileSync(path.join(repoRoot, 'scripts', 'install-prerequisites.sh'), 'utf8');
 const startShSource = readFileSync(path.join(repoRoot, 'start.sh'), 'utf8');
-const readmeSource = readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
+const installationSource = readFileSync(path.join(repoRoot, 'docs', 'INSTALLATION.md'), 'utf8');
 
 /**
  * Lifts a top-level shell function out of install-prerequisites.sh so it can be
@@ -255,8 +255,8 @@ describe('install-prerequisites.sh Termux Bun bootstrap wiring', () => {
     });
 
     test('documents the repository and runner installs as separate transactions', () => {
-        expect(readmeSource).toContain('pkg update && pkg install -y glibc-repo && pkg install -y glibc-runner');
-        expect(readmeSource).not.toContain('pkg install glibc-repo glibc-runner');
+        expect(installationSource).toContain('pkg update && pkg install -y glibc-repo && pkg install -y glibc-runner');
+        expect(installationSource).not.toContain('pkg install glibc-repo glibc-runner');
     });
 
     // install_bun's is_termux branch always returns or exits, so any further

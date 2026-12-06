@@ -1,0 +1,66 @@
+# Feature-Specific Design Rules
+
+Design rules that apply to one named feature of SillyBunny. [DESIGN.md](DESIGN.md) states the patterns and [PRODUCT.md](PRODUCT.md) describes the shell; this page adds only what is particular to a feature, so a rule that a pattern already gives is not repeated here. Where a rule here differs from `DESIGN.md`, `DESIGN.md` is right.
+
+## Roleplay Transcript
+
+Pattern: [Chat Transcript](DESIGN.md#chat-transcript).
+
+- **Action row:** A coarse pointer shows Edit, then the menu button; a fine pointer shows Copy, Edit, then the menu button. Targets, the swipe arrows included, use `--sb-message-hit-size`, and icons use `--sb-message-glyph-size`; both derive from `--sb-message-icon-size`. Every chat style keeps the contract of the pattern; the mirrored user rows of Echo and Tide anchor the actions and menu to their start edge.
+- **Expanded row (fine pointer):** Holding Shift while the pointer or focus is in a message expands its row to every menu action as icons, in menu section order. It stays expanded until the pointer or focus leaves the message or Escape is pressed; Shift does nothing while focus is in a text field. The menu button tooltip carries the hint "Hold shift to expand." The Expand Message Actions setting keeps every row expanded and drops the hint.
+- **Message menu:** Every action that is not in the row, extension buttons included, is a menu item under the action's existing title. Sections, in order: reply actions (Delete + Add Swipe, swipe history, Narrate, Translate, image generation), copy (Copy, Screenshot), chat structure (branch, checkpoint, hide or include), tools (Prompt, agent changes, trackers, companions, card scripts, Embed, media display), other extension buttons, then Delete alone.
+- **Menu surface:** The popover stays inside the chat width. Besides the triggers of the pattern, the menu closes when a generation starts and when the chat changes.
+- **Edit row:** The edit actions, in sections: Copy this message and Add a reasoning block; Move up and Move down; then Delete this message alone. Of the actions that the pattern colours with Accent, Add a reasoning block takes the soft accent (`--sb-accent-soft`), and Move up and Move down take the body colour mixed with Accent.
+- **Sprite slot:** In Echo, Whisper and Ripple, the large picture slot of a character's message shows an expression sprite of the character: the current expression, or else the fallback expression, or else `neutral`. It shows the profile picture when none of the three has a sprite. The small round avatar in the name row stays the profile picture, and user, system and narrator messages keep theirs.
+- **Reasoning:** The header is a libadwaita expander row: neutral raised fill, the Control radius, no border, inset focus ring. The body keeps the upstream thin left rule in the reasoning ink colour.
+
+## Conversation Mode
+
+Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DESIGN.md#pages-and-sidebars) and [Chips](DESIGN.md#chips).
+
+- **Layout:** A Fractal-style split view of two columns: the conversation list, an opaque sidebar (`220–280px`, `--sb-conv-sidebar-bg`: `#2e2e32` in Libadwaita dark, `#ebebed` in light), and a content column of header bar, search bar, full-width timeline (`20px` gutters) on `--sb-layer-view`, and composer on `--sb-layer-bottombar`. The list and the chat share `#sheld` from `670px` of its width. Below that, or in the mobile layout, they are full pages (`data-sb-conversation-layout="pages"`), and the list is the first page.
+- **Conversation list:** Its header bar has the persona button at the start, then New and the primary menu at the end, with no title; a search bar sits below it. Its rows sit in sections: Favorites (hidden while empty, collapsible), the folders of the persona (collapsible, each remembering whether it is open), and Conversations.
+- **Conversation header and Details:** The header bar holds the avatar stack and a title button, which opens Details, then search and one menu. Details is a modal window at the Dialog tier (`640px` wide, content height) that pushes its pages (Details, Members, Chats, Media, Files, Pinned, Behaviour, Advanced, and the character profile); in the mobile layout it is a bottom sheet with the same pages. Preferences is the same window with one page. The timeline has no filter tabs: Media, Files and Pinned are pages of Details, and search is in the header bar.
+- **Messages:** A group breaks on a 20-minute gap. A member of a group shows its own avatar and name. Own bubbles have no avatar (`--sb-conv-bubble-own-bg`); others have a reserved `36px` avatar slot (`--sb-conv-bubble-other-bg`). Outer corners are `18px`, attached corners `6px`. Receipts sit under the last own message of a group.
+- **Pins:** A pinned message carries the Pinned mark, and the event line "You pinned a message." has Show Message and See All Pinned, which opens Details on the Pinned page. A pin made before the time was kept has the mark and no line; unpinning takes both away.
+- **Reactions:** A chip shows its count from two reactions. A secondary click, Shift+F10, the Menu key or a long press on a chip lists who reacted, the user first. A message holds up to `20` distinct emoji; the user may add several, and a character adds one.
+- **Toolbar:** With a pointer that can hover, a toolbar on the OSD fill (`--sb-osd-bg`) with the Control radius appears on hover or `:focus-within`, overlapping the top-end corner of every bubble, own or not: quick reactions (the user's two latest reactions, topped up from the default six, then More Reactions, which opens the emoji chooser for the message), a divider, Reply, Edit, Copy, and the menu button. It hides the name and time it would reach. In a timeline narrower than `512px` its secondary actions leave it for the menu, and below `340px` the reactions too. Shift and Expand Message Actions expand it to every menu action. On a coarse pointer, a vertical-ellipsis trigger beside that corner (`44px` hit area) opens the menu. Compact mode shrinks the toolbar's icons on a fine pointer; its targets keep their floor.
+- **Message menu:** Sections, in order: quick reactions (six, then More Reactions; the row in a bottom sheet never wraps, so it drops emoji from the end while a cell would be under `40px`); Reply, Edit Conversation Message, and Polish Character Message (only with the prose polisher on, and never on a user message); Copy Message, Select Message, Pin Message or Unpin Message, and Branch From Here; Speak and Regenerate Message (on a character's message); then Delete Message alone.
+- **Other menus:** A row of the list opens its own menu with a right-click, a long press, Shift+F10, or the Menu key (Mark as Read or Unread, Add to or Remove From Favorites, Move to Folder, Mute or Unmute, Details, then Delete alone), and the heading of a folder opens its own with Rename, Colour and Delete. The header menu holds Details, Pinned Messages (only while the open chat has a pinned message; it opens Details on the Pinned page), New Chat, Add Member, Mute or Unmute, Select Messages, then Delete Chat and Delete Conversation.
+- **Selection mode:** Select Message and Select Messages start it. It replaces the header bar with the selection header and the composer with the action bar, and turns the toolbar and the message menu off. Every message row takes a `44px` gutter for its check, the whole row is the target, and the text of a row cannot be selected, so that a Shift-click extends a range of messages and not of text. Its one action is Delete, and Select to End takes the place of a Shift-click on a touch screen.
+- **Deleting:** Delete Chat keeps the user in the conversation, and Delete Conversation returns to the list.
+
+## Shell
+
+The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#the-layered-shell); the patterns are in [Shell](DESIGN.md#shell).
+
+- **Settings pages:** The backend chosen in Connections decides which controls Sampling, Presets, and Formatting show. This is the case behind the deviation that the Settings pattern states: upstream SillyTavern behaviour depends on it.
+- **Optional bars:** The bottom chat bar and the Guided Generations bar are the optional bars. The user hides each with its switch (Show Bottom Chat Bar, Show Guided Generations Bar).
+- **The Single Shell Rule:** There is no Shell Style picker, and stored legacy `sb-theme` values are ignored.
+
+## Side Panels
+
+Pattern: [Side Panels](DESIGN.md#side-panels).
+
+- **Layering:** Docked panels sit over expression sprites and zoomed avatars. While a panel is docked, the sprite area takes the position and width of the chat column; in Visual Novel mode it keeps the `60dvh` above the chat.
+
+## Prompt List
+
+Pattern: [Boxed Lists and Rows](DESIGN.md#boxed-lists-and-rows).
+
+- **Upstream list:** The prompt editor replaces upstream's Prompt Manager list. The upstream list is built and kept hidden, because code and extensions read it, so what an extension draws into it (Bunny Preset Tools' prompt sections, extra row buttons) does not show. The maintainer accepted this compromise on 2026-11-20: do not show the upstream list to bring that content back.
+- **Rows:** A prompt row has a grip, a switch and a ⋮. It is the row behind the three-control deviation that the List rows pattern states. Its menu offers Move Up, Move Down, Move to Top and Move to Bottom.
+
+## Colour, Type and Shape
+
+- **Content surface:** The content surface of the [Layer Ladder](DESIGN.md#layer-ladder) is the chat column, `#sheld`.
+- **Background image:** The background image of the Layer Ladder is the chat background.
+- **Composer:** The composer stack takes the Overlay radius (`--sb-radius-overlay`). While a reply is generating it keeps its accent border and progress bar and has no outer glow.
+- **Mono Font:** Logs, prompt fragments, regex, token diagnostics, and structured output use it.
+- **Display:** Home and the first-run welcome are the welcome pages whose title uses Display.
+- **Radius:** The welcome surface may use `20px`.
+
+## Menus and Chips
+
+- **Menu names:** The menu button of a message is named "Message Actions".
+- **Chips:** In-chat agent controls and metadata are chips; do not turn the bottom bar into a chip collection.

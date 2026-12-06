@@ -34,9 +34,9 @@ const WHOLE_DOCUMENT_ELEMENTS = 300;
 const MAX_MEDIAN_RESTYLES_PER_SLIDE = 4;
 const CYCLES = 2;
 const TRACE_CATEGORIES = 'devtools.timeline,blink.user_timing';
-// The one `:has()` rule that is rooted at the body sits in a `max-width: 768px` block (sillybunny-mobile-shell.css), so
-// at a wider window a write restyles little more than its own element and the count stays near zero whatever a slide
-// writes. This copy applies at every width and gives the body the same subject, so a write costs what it costs on a phone.
+// No stylesheet roots a `:has()` rule at the body (tests/css-has-scope.test.js), so a write restyles little more than its
+// own element and the count stays near zero whatever a slide writes. This probe gives the body such a rule at every
+// width, so a write that reaches the whole document costs what it would cost under one.
 const BODY_HAS_PROBE = 'body:has([data-slide-toggle="shown"]) #send_form { --sb-restyle-probe: 1; }';
 
 const VIEWPORTS = [

@@ -28,13 +28,14 @@ describe('check-copy-placeholders', () => {
             'tests/foo.test.js',
             'android/app/src/test/java/io/github/sillybunnyteam/sillybunny/runtime/NpmArchiveTest.kt',
             'android/app/src/androidTest/java/io/github/sillybunnyteam/sillybunny/SmokeTest.kt',
-            'docs/upstream-touch-ledger.md',
+            'docs/UPSTREAM-TOUCH-LEDGER.md',
             'scripts/copy-strings.js',
             '.github/workflows/release-checks.yml',
-            'assets-src/branding/README.md',
+            'assets-src/art/NOTICE.md',
             'AGENTS.md',
-            'LESSONS.md',
-            'DESIGN.json',
+            'README.md',
+            'docs/LESSONS.md',
+            'docs/DESIGN.json',
         ]) {
             expect([file, isExcluded(file)]).toEqual([file, true]);
         }

@@ -54,7 +54,7 @@ describe('sentenceCase', () => {
     });
 });
 
-describe('question headings (DESIGN.md line 372)', () => {
+describe('question headings (DESIGN.md, The Capitalisation Rule)', () => {
     test.each([
         ['Replace File?', 'heading'],
         ['Save Changes?', 'heading'],

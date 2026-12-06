@@ -336,7 +336,7 @@ describe('the rules of the two forms use theme aliases only', () => {
         const uses = declarationsOf(FORM_SHEETS).filter(({ value }) => ALLOWED_LITERALS.some(({ literal }) => value.includes(literal)));
 
         expect(uses.map(({ name }) => name)).toEqual(['--sb-layer-toast-fg']);
-        expect(readFileSync(new URL('../DESIGN.md', import.meta.url), 'utf8')).toMatch(/libadwaita OSD tooltip: shadow ink at 80%, white text/);
+        expect(readFileSync(new URL('../docs/DESIGN.md', import.meta.url), 'utf8')).toMatch(/libadwaita OSD tooltip: shadow ink at 80%, white text/);
     });
 });
 

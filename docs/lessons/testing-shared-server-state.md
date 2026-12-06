@@ -1,0 +1,69 @@
+# Testing: state that specs share through one server
+
+**Read this when you change:** `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/app-ready.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
+
+## A spec must not save into the shared data root
+
+- **Rule:** A spec that changes settings, presets, keys or chats uses `protectMaintainerServer()` and lets through only the one real route that it needs. `keepSavesInPage()` replays the spec's own saves on the next read, so a save, reload and check spec still works.
+- **Why:** A saved fake connection, key or option reaches every later boot on that server, and real saves at the same time meet the settings conflict prompt.
+- **Guard:** none: a spec that skips the helpers passes alone. `SILLYBUNNY_SETTINGS_AUDIT` makes `protectMaintainerServer()` log each settings save.
+
+## Pages that write one chat file
+
+- **Rule:** A spec that writes a real chat opens a new chat on each page (`tests/server-generation-commit.e2e.js`).
+- **Why:** Pages that write one chat file at the same time fail each other's chat integrity check.
+- **Guard:** none: no test covers it.
+
+## Saved reduced motion and font scale
+
+- **Rule:** A boot whose tests depend on a setting sets it in its `/api/settings/get` answer: `reduced_motion: false` for a motion test and `font_scale: 1` where size matters, as `bootMiscDialogs()` does (`tests/helpers/misc-dialogs.js`). A stub cannot stop a save.
+- **Why:** `switchReducedMotion()` saves `reduced_motion: true` under emulated reduced motion, and a save queued late in a test reaches the server after the stubs are gone. Later motion tests then fail.
+- **Guard:** none: each boot helper sets the value itself.
+
+## A save stub answers like the server
+
+- **Rule:** Answer `/api/settings/save` with a `version` above the `_version` that the page sent, as `keepSavesInPage()` and `protectMaintainerServer()` do. A plain stub answers `{ version: ++settingsVersion }`.
+- **Why:** An answer of `{}` makes `saveSettingsInner()` throw "Settings save returned an invalid version token". The error toast stays until dismissed and covers the control that a touch test presses.
+- **Guard:** none: `public/script.js` is the throw. A spec with its own `{}` stub fails only under load.
+
+## A stubbed save never stores a "seen" flag
+
+- **Rule:** Where a spec stubs the settings save, serve the flag in the `/api/settings/get` answer: `power_user.world_import_dialog = false` for a bundled character with a lorebook, `applyWelcomeSettings()` or `keepWelcomeClosed()` for Welcome. A fresh-root boot uses `testSetup.waitForAppReady({ page })`, which answers first-run Welcome. `waitForAppReady()` of `tests/helpers/app-ready.js` does not.
+- **Why:** The prompt returns on every boot and covers the editor or the page.
+- **Guard:** partial: `tests/unit/welcome-helper-coverage.test.js` fails a file that serves `firstRun: false` without a Welcome helper. Other flags have no guard.
+
+## State that the app derives from live data
+
+- **Rule:** A spec of Getting Started or the Home counts calls `stubGettingStarted()` or `applyGettingStartedSettings()` (`tests/helpers/getting-started-state.js`). A spec that needs chats uses `installFixtureChats()` and `pickFixtureCharacters()`, not `character.chat`.
+- **Why:** Live signals (a connection that reports a status, a card in the library) mark steps done. A character has a chat only where an earlier spec saved one.
+- **Guard:** none: a spec that skips them passes on one data root and fails on another.
+
+## Backend and selected character differ between data roots
+
+- **Rule:** A spec that opens Chat Completion prompt rows forces `main_api: 'openai'` in the settings answer (`tests/in-chat-agents-list.e2e.js`). A spec that names the selected character reads it from the page, as `tests/sillybunny-overlays.e2e.js` does.
+- **Why:** Prompt rows render only for the Chat Completion backend, and the saved character differs between data roots.
+- **Guard:** none: no test covers it.
+
+## A step that expects a row on the first page
+
+- **Rule:** A step pages to its row (`openPersonaEditorEntry()` in `tests/helpers/surfaces/panel-steps.js`). The audit global setup seeds every fixture for every run, so a narrowed run sees the same data.
+- **Why:** The persona list shows a batch behind Show More and Home hides older chats, so a row can sit off the first page once other fixtures add data.
+- **Guard:** none: no test covers it.
+
+## Removing a dialog leaves its popup waiting
+
+- **Rule:** A helper that clears dialogs completes each popup in `Popup.util.popups` with `completeCancelled()` and removes only the other dialogs (`dismissOpenDialogIfPresent()` in `tests/chat-scroll-regression-helpers.js`).
+- **Why:** A popup settles only through `complete()`. `saveSettings()` chains saves on one queue, so a removed conflict prompt holds every later save of the page until the test times out.
+- **Guard:** none: the helper is the guard.
+
+## Specs that share one server
+
+- **Rule:** All specs of a run share one server. Use `protectMaintainerServer()`, which installs `isolateConversations()`. A spec that answers `/api/settings/get` itself sets `uniquePersona()` as `settings.user_avatar`. Seed through the routes (`seedConversation()`). Call `conversationData.flush()` before a spec counts writes.
+- **Why:** Another spec's conversations change a count (Recent Chats on Home), and a debounced write lands in a count of writes.
+- **Guard:** none: the helpers apply the rule, and no test fails when a spec skips them.
+
+## A test helper that serves `firstRun: false`
+
+- **Rule:** Do not leave `firstRun: false` in a non-test file under `tests/` that imports no Welcome helper.
+- **Why:** `tests/unit/welcome-helper-coverage.test.js` reads such a file as a browser fixture and fails.
+- **Guard:** `tests/unit/welcome-helper-coverage.test.js`.

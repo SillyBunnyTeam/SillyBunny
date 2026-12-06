@@ -37,8 +37,8 @@ const BINARY_PROBE_BYTES = 8000;
 export function isExcluded(file) {
     if (INCLUDED_TOOLING.some(prefix => file.startsWith(prefix))) return false;
     if (EXCLUDED_FOLDERS.some(prefix => file.startsWith(prefix))) return true;
-    // Root documents (AGENTS.md, DESIGN.md, LESSONS.md and the others) describe the rule; NOTICE is shipped text.
-    return !file.includes('/') && (file.endsWith('.md') || file === 'DESIGN.json');
+    // Root documents (README.md and AGENTS.md) describe the rule; NOTICE is shipped text.
+    return !file.includes('/') && file.endsWith('.md');
 }
 
 /**

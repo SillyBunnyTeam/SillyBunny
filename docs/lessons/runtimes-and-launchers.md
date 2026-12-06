@@ -1,0 +1,75 @@
+# Runtimes, launchers and Bun differences
+
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+
+## Launcher twins
+
+- **Rule:** `Start.bat`, `Start-Node.bat` and `start.sh` each hold their own copy of the start, update, install and warm-boot logic. The `.command`, `start-bun.sh`, `start-node.sh` and `start-termux-*.sh` files only set `SILLYBUNNY_USE_*` variables and call another launcher. Change behaviour in all three launchers, not in a wrapper.
+- **Why:** A change on one platform alone makes the other platforms start, update or install in a different way.
+- **Guard:** partial: `tests/perf-cross-platform-launchers.test.js` runs `start.sh` on Linux and the batch files on `win32` (CI job "Run Unit Tests on Windows"); no test compares the three launchers with each other.
+
+## Warm-boot stamp inputs
+
+- **Rule:** Put every input that decides whether `dependency-state.js check` or `server-init.js` must run into the boot stamp (`node_modules/.cache/.sillybunny-boot-stamp`) of all three launchers. It holds the runtime, the HEAD commit, config.yaml, `default/config.yaml` and both `mime` copies under `node_modules`.
+- **Why:** A missing input skips `init` after a restored config, or skips the dependency check on a half-updated `node_modules`.
+- **Guard:** partial: `tests/perf-cross-platform-launchers.test.js` (`start.sh`: a config.yaml change and missing `mime` run the steps again; `Start-Node.bat`, `win32` only: missing nested `mime` and a changed `default/config.yaml`); no test changes the root config.yaml for a batch launcher, and a new input has no test.
+
+## Spawning npm on Windows
+
+- **Rule:** Start npm from Node.js code through `getNpmCommand()` in `src/npm-launcher.js`, or `runNpm()` in `scripts/lib/npm-launcher.js`. Do not call `spawn('npm')`. On Windows the helper runs `npm-cli.js` with `node` and passes the arguments without a shell.
+- **Why:** Node.js on Windows cannot start `npm.cmd` without a shell, and a shell breaks argument quoting.
+- **Guard:** partial: `tests/frontend-foundation-launcher.test.js`, `tests/server-plugin-manager.test.js` and `tests/server-admin-update-install.test.js` test the helper and two callers; no test finds a new direct `spawn('npm')`.
+
+## Batch launchers: parentheses and paths
+
+- **Rule:** In a parenthesised `if`, `else` or `for` block of a batch file, escape `)` in `echo` text and in `::` comments (`^)`). Keep every launcher working from a folder with spaces and parentheses, such as `Silly Bunny (test)`.
+- **Why:** An unescaped `)` closes the block early and `cmd.exe` stops the launcher with a syntax error.
+- **Guard:** partial: `tests/start-node-bat-syntax.test.js` (a block linter over `Start-Node.bat`, `Start.bat` and `Start-Bun.bat` only), `tests/launcher-path-legs.test.js` (the smoke workflow installs into such a folder).
+
+## Client disconnect under Bun
+
+- **Rule:** Under Bun 1.3.x an Express response emits no `close` when the client leaves; the request socket does. A streamed route watches the socket too. Use `whenClientGone()` in `src/resumable-generations.js`, which runs its cleanup once, or `abortOnRequestClose()` in `src/util.js`.
+- **Why:** A route that listens to `response.on('close')` only keeps its upstream request open after the client left.
+- **Guard:** partial: `tests/server-generation-commit.test.js` (socket-only close under Bun, response-inside-socket close under Node.js); `src/endpoints/chat-archive.js`, `src/endpoints/server-admin.js` and `src/server-listen.js` still listen to the response only, and the parity check `cancelled-generation` covers generation routes alone.
+
+## Fetch idle timeout under Bun
+
+- **Rule:** Pass `timeout: 0` in the options of a `node-fetch` call to a provider that can stay silent for minutes, such as long thinking or a slow prompt pass. The Mistral, Cohere, generateContent, Interactions and KoboldCpp generation requests in `src/endpoints/backends/chat-completions.js` do.
+- **Why:** Bun ends a fetch with `TimeoutError` after a fixed time without bytes, also in the middle of a stream. Node.js has no such limit.
+- **Guard:** partial: `tests/google-model-request.test.js`, `tests/gemini-interactions.test.js`, `tests/koboldcpp-chat.test.js`; Mistral and Cohere have no test.
+
+## Stopping a fetch under Bun
+
+- **Rule:** Stop a fetch with `AbortController.abort()`. Cancelling the body reader or leaving a `for await` loop does not close the connection.
+- **Why:** `node-fetch` is a shim over the native fetch under Bun, and an endless hostile body stays open upstream.
+- **Guard:** partial: `tests/unit/sillybunny-bundled-themes.test.js` (the request signal is aborted after the size cap); it covers one route.
+
+## Child processes that keep the listen port
+
+- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while `engines.bun` allows Bun before 1.4.0.
+- **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
+- **Guard:** partial: `tests/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`); no test covers `GIT_OPTIONS`.
+
+## Git environment in simple-git
+
+- **Rule:** Every `simpleGit()` call in `src/` takes `...getAndroidAppGitOptions()` from `src/android-app-gate.js`. Write git long options in full (`--depth`, not `--dep`), and pass only `-c` keys that simple-git accepts (`GIT_OPTIONS` sets `gc.auto` and `maintenance.auto`).
+- **Why:** simple-git 4 removes inherited `GIT_*` variables that `allowEnvironment` does not name, so the app's git loses its exec path and CA bundle without the options. It also sets `GIT_TEST_DISALLOW_ABBREVIATED_OPTIONS` and refuses unsafe `-c` keys such as `core.sshCommand`.
+- **Guard:** partial: `tests/android-app-git-environment.test.js` checks ten fixed call sites in and outside the app; a new `simpleGit()` call is not found, and no test covers the option spelling or the `-c` keys.
+
+## Runtime parity checks
+
+- **Rule:** Add a check to `tests/util/runtime-parity-harness.js` when a server feature can behave differently under Bun and Node.js (request bodies, streaming, cancellation, uploads). Import only `node:*` built-ins there and in `tests/runtime-parity.js`. A Bun-run Jest file imports `@jest/globals`, which Bun maps to its own test API.
+- **Why:** `run-bun-checks` and `run-node-checks` do not install `tests/`, so any other import fails both runtime jobs.
+- **Guard:** none: no unit test reads the imports of the two parity files, and the two CI jobs fail when one is added.
+
+## File identity across stat and fstat on Windows
+
+- **Rule:** Compare a path `stat` or `lstat` with a descriptor `fstat` through `sameFileDev()` or `sameFileIdentity()` in `src/file-identity.js`. Do not compare `dev` with `===`.
+- **Why:** On Windows with libuv before 1.51 (Node.js 22.13 ships 1.49.2), path stats report `dev` 0, so a direct comparison fails every chat save with `ESTALE` and skips files in backups.
+- **Guard:** partial: `tests/file-identity.test.js` (helpers, with libuv `1.50.0` and `1.51.0`); no test finds a new raw `dev` comparison.
+
+## Hard links on storage that refuses them
+
+- **Rule:** Publish a new file with `publishNewFile()` (`src/sillybunny-publish-file.js`), or fall back to a copy when `fs.linkSync` fails with `EPERM`, `ENOTSUP`, `EXDEV` or `ENOSYS`, as `HARDLINK_FALLBACK_ERROR_CODES` does in `src/chat-io-fastpath.js`.
+- **Why:** exFAT and some Android storage refuse hard links, and a bare `linkSync` then throws and the write fails.
+- **Guard:** partial: `tests/unit/sillybunny-publish-file.test.js` (the helper); `src/util.js` links with only an `EEXIST` branch.

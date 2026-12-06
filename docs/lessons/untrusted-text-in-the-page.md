@@ -1,0 +1,27 @@
+# Untrusted text in the page
+
+**Read this when you change:** `public/scripts/**`, `public/script.js`, `public/scripts/utils.js`, `public/scripts/sillybunny-fonts.js`, `public/scripts/sillybunny-conversation/safe-url.js`.
+
+## Untrusted text goes into the DOM as text
+
+- **Rule:** Text from a model, a card, a provider, a Horde worker or an imported chat is untrusted. Set it with `textContent` or `createElement({ text })`, never with `innerHTML` or a string that jQuery parses.
+- **Why:** A greeting such as `<img src=x onerror=…>` becomes an element and runs.
+- **Guard:** `tests/chat-sidebar-preview-escape.test.js`, `tests/unit/select2-model-templates.test.js`
+
+## A model field in an HTML template is escaped
+
+- **Rule:** A select2 template that builds an HTML string passes every interpolated field through `escapeHtml()` from `public/scripts/utils.js`, numbers too. Do not use `DOMPurify.sanitize()` for this: it keeps allowed markup and leaves `"` in an attribute. Reduce a Horde field with `plainText()` first, and link only an `http(s)` address.
+- **Why:** A model ID or description breaks out of its attribute or loads an image.
+- **Guard:** `tests/unit/select2-model-templates.test.js`
+
+## User text in a font stylesheet
+
+- **Rule:** Pass every font family name that reaches CSS through `cssString()` in `public/scripts/sillybunny-fonts.js`, and build `--mainFontFamily` with `buildFontStack()`. `normalizeFonts()` drops a saved entry whose file is not `/user/files/sb-font-<12 hex>.<ext>`, so a hand-edited settings file cannot reach a stylesheet or a delete request.
+- **Why:** A family name with a quote or a brace closes the string or the rule and injects CSS.
+- **Guard:** partial: `tests/unit/sillybunny-fonts.test.js` (`a hostile family cannot end its string…`, `anything that is not a list of well-formed entries is dropped`) covers this module only.
+
+## Attachment URLs
+
+- **Rule:** Pass an attachment or image URL from a chat record through `toSafeAttachmentUrl()` before it reaches `href` or `src`. Keep `safe-url.js` free of imports.
+- **Why:** A record can hold `javascript:`, `vbscript:` or `data:` links. An import there breaks prompt tests that mock `constants.js`.
+- **Guard:** partial: `tests/sillybunny-conversation-details-logic.test.js` (the function and its callers in the details logic). Render sites are not all covered.

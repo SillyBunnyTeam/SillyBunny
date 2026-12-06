@@ -1,0 +1,87 @@
+# Server routes: input, paths, errors, limits and scans
+
+**Read this when you change:** `src/endpoints/**`, `src/route-errors.js`, `src/server-main.js`, `src/middleware/validateFileName.js`, `src/util.js` (`isPathUnderParent`), `src/conversation-*.js`, `src/endpoints/data-maid.js`, `src/external-media-import.js`, `tests/util/hostile-file-names-routes.js`.
+
+## A request field is checked before it is used
+
+- **Rule:** Check the type of every body, query and form field before it reaches `sanitize()`, `path.join()`, `String()`, a template literal, `Number()` or `===`, and answer 400 for the wrong type. A JSON body or an `a[b]=c` query can send an object with no working `toString`. Use `Object.hasOwn(table, key)` for a lookup by request value.
+- **Why:** The route throws outside its `try` and answers a bare 500, or a list becomes a path.
+- **Guard:** partial: `tests/route-guards-scenarios.test.js`, `tests/character-route-inputs.test.js`, `tests/users-request-fields.test.js` test each route. No test finds a new route.
+
+## A name that sanitizes to nothing
+
+- **Rule:** Reject an empty result of `sanitize()`: `.`, `..` and Windows device names (`CON`) become an empty name. Build a character file name with `getPngName()` and `resolveCharacterAvatarPath()`. Name a CHARX or BYAF asset folder after the card file name when the sanitized card name is empty (`getCardAssetFolder()`). Answer 400 and write nothing.
+- **Why:** An empty name makes the parent folder the target, and a cut name loses its extension.
+- **Guard:** `tests/hostile-file-names-characters.test.js`, `tests/route-guards-scenarios.test.js`, `tests/character-archive-assets.test.js`
+
+## A path stays inside its folder
+
+- **Rule:** Test containment with `isPathUnderParent()` from `src/util.js` (a `path.relative` check), never a string prefix. A new route that takes a name or path adds a row to `ROUTE_TABLE` in `tests/util/hostile-file-names-routes.js`. Account purge and backup also need `isUserRootInsideDataRoot()`.
+- **Why:** A prefix test accepts a sibling folder whose name starts with the same text, such as `files-old`.
+- **Guard:** partial: `tests/route-guards-scenarios.test.js`, `tests/users-folder-guards.test.js`. No test checks that each route has a row.
+
+## An archive entry name is checked before anything is written
+
+- **Rule:** Before a ZIP import writes, refuse an entry name that sanitize-filename would change: a NUL or control character, `:`, a device name, a trailing dot or space (`hasPortableNames()`). Write backup names through `getZipEntryName()`.
+- **Why:** A NUL byte makes `createWriteStream()` throw in a callback no route reaches, and a bad name makes the restore refuse the archive.
+- **Guard:** `tests/users-backup-zip-failures.test.js`, `tests/zip-native-deflate.test.js`, `tests/users-backup-restore-names.test.js`
+
+## Ids from a request that become paths
+
+- **Rule:** Test an id with `isConversationId()` or `isChatId()`, which accept only strings. Build every path with `getConversationDirectory()`, `getChatFilePath()` or `getCharactersJsonPath()`. Add each new route to the hostile-id lists of the route test.
+- **Why:** A JSON body can carry an object whose `toString` returns a valid id, and a link inside `conversations/` can lead out of it.
+- **Guard:** partial: `tests/conversation-paths.test.js` (refuses lists, links), `tests/conversation-routes.test.js` (`HOSTILE_IDS`). A route that is not in that list has no test.
+
+## An async handler's rejection needs an answer
+
+- **Rule:** Express 4 ignores a returned promise. `forwardAsyncRouteErrors()` sends a rejection of a handler that the server's copy of Express runs to `next()`. Mount `handleRouteError()` after every route, plugin routes included. Code with no route on the stack (stream, readline and timer callbacks, a router made from another Express copy) needs its own `catch`.
+- **Why:** One uncaught throw ends the server.
+- **Guard:** partial: `tests/route-errors.test.js` (a real Express app that calls `forwardAsyncRouteErrors()` itself). No test checks that `src/server-main.js` mounts the handler last, or the exit code of a crash.
+
+## A stream or readline error needs its own handler
+
+- **Rule:** Listen for `error` on every stream and on `readline`, which re-emits input errors. Use `pipeline()`, not `pipe()`. In a `catch`, answer only when nothing was sent. Give every stream that you hand to `archiver` its own `error` listener, and abort the archive and destroy the response while an entry is in flight.
+- **Why:** An `error` event with no listener throws outside every route, and the request never gets an answer.
+- **Guard:** `tests/route-guards-scenarios.test.js`, `tests/perf-prebuilt-lib-and-zip.test.js` (a backup that fails midway). A new stream has no test.
+
+## A route that reads untrusted input has a ceiling
+
+- **Rule:** Give each route that reads or fetches untrusted input a ceiling on bytes and on time, as the existing ones do: the import budget and download cap of `src/external-media-import.js`, the ZIP32 limits of a backup in `src/users.js`, `MAX_ACCEPT_ENCODING_LENGTH`, and `MAX_SAFE_COVER_DIMENSION`.
+- **Why:** One request holds the single server thread or fills memory, and the server stops.
+- **Guard:** none: each ceiling has its own test, and nothing checks that a new route has one.
+
+## A pattern that scans untrusted text is linear
+
+- **Rule:** A regex or parser that runs on request data, above all before authentication (`parseAcceptEncoding()`), must read each character in one way. Do not let two parts of a pattern split a run of digits. Make an open-ended class exclude the character that starts the next candidate (`[`, `<`, `(` in `extractExternalMediaSpans()`).
+- **Why:** A 16 KiB header or a 0.2 MB card field holds the server thread for seconds.
+- **Guard:** partial: `tests/perf-memory-media-platform.test.js`, `tests/external-media-import.test.js`. A new pattern has no guard.
+
+## Patterns over long text
+
+- **Rule:** Run no regular expression with an unbounded scan over request text or message text. Check base64 with `isBase64Text()`, a loop. Strip tags with `/<[^<>]*>/g`, never `/<[^>]*>/g`.
+- **Why:** A picture of several MiB overflowed the stack of a regular expression and answered 500. A message of many `<` took seconds for each list.
+- **Guard:** `tests/conversation-routes.test.js` (`upload checks a picture of several MiB…`), `tests/sillybunny-conversation-tag-strip.test.js` (four strippers).
+
+## Untrusted text in a log line
+
+- **Rule:** Quote a URL, a host error text or a card name in a log line with `quoteForLog()`, which escapes C0 and C1 controls, DEL and direction marks. `src/external-media-import.js` and `src/endpoints/sillybunny-managed-content.js` each hold a copy.
+- **Why:** A control character in a name rewrites the terminal or hides a log line.
+- **Guard:** partial: `tests/external-media-import.test.js` (the external media copy only)
+
+## A scan that offers deletion fails closed
+
+- **Rule:** A scan whose result allows deletion (Data Maid) treats only `ENOENT` as empty, through `readDirectoryOrEmpty()` and `readTextFileOrNull()`. Any other read error rejects the report, so `POST /report` answers 500 and gives no deletion token.
+- **Why:** An unreadable folder hides references, and files that are in use are offered as loose.
+- **Guard:** `tests/perf-secrets-encryption-datamaid.test.js`
+
+## A path that a feature stores is known to Data Maid
+
+- **Rule:** When a feature stores a path to an image or file in settings, a chat or a group, add that place to the Data Maid reference scan in `src/endpoints/data-maid.js` (for Conversation Mode: `collectConversationModeReferences()`), and list its thumbnail folders.
+- **Why:** Data Maid offers a file that is in use for deletion as loose.
+- **Guard:** partial: `tests/data-maid-precise-reference.test.js` (image generation references), `tests/data-maid-external-media.test.js` (external media). Nothing covers the Conversation Mode references.
+
+## Uploads that a new chat store names
+
+- **Rule:** Data Maid reads only the roleplay chat folders. A store that names uploads must feed `#parseAllChats()`. A scan that lists loose files passes `{ strict: true }`.
+- **Why:** The uploads of the new chats show as loose files. A swallowed read error also makes every roleplay upload loose.
+- **Guard:** partial: `tests/data-maid-conversations.test.js` (named files stay; loose ones are listed). `strict` has no test.

@@ -1,0 +1,45 @@
+# Toasts and in-app notifications
+
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/toast-sheet-css.test.js`, `tests/toast-theme-contrast.test.js`.
+
+## Toast rules keyed on the form marker
+
+- **Rule:** Key every toast rule on `#sb-toast-overlay > .sb-form-toast` or `#toast-container > .sb-form-notification`, never on `.toast`. Style a toast, or a button inside one, in no surface sheet.
+- **Why:** A call can replace `toastClass` (`/echo cssClass=foo`), and the toast then loses its style and shows toastr's PNG icon.
+- **Guard:** partial: `tests/toast-sheet-css.test.js` (`are keyed on the marker of the form…` scans `sillybunny-theme.css`; `no surface styles a toast or a button inside one` scans the Home and Tabs sheets only).
+
+## Properties that the toast measure reads
+
+- **Rule:** No toast rule puts `!important` on `width`, `min-width`, `max-width`, `position` or `white-space`. `classifyToast()` measures the one-line width in a hidden `.sb-toast-measure` clone under the toast's own CSS.
+- **Why:** The clone's rule stops winning, and one message takes a different form in different windows.
+- **Guard:** partial: `tests/toast-sheet-css.test.js` (`no toast rule is important on what the measuring rule sets…`) scans `sillybunny-theme.css` only.
+
+## Notification that stays until dismissed
+
+- **Rule:** To keep an in-app notification until the user dismisses it, pass `timeOut: 0` and `extendedTimeOut: 0` in the call. A global `toastr.options.timeOut` is not the call's own value.
+- **Why:** toastr's `mouseleave` handler starts a hide timer when either value is above 0, so a hover and leave ends a message that only `timeOut: 0` kept.
+- **Guard:** partial: `tests/unit/sillybunny-toast-queue.test.js` (an error stays after a hover and leave; a global timeout is not the call's); no test hovers a notification that has only `timeOut: 0`.
+
+## Relative colours behind a matching `@supports`
+
+- **Rule:** Put each relative colour (`oklab(from …)`, `hsl(from …)`) in an `@supports` whose condition uses the same colour function and the same maths functions (`calc()`, `min()`). Give a custom property that holds one a declaration outside any guard.
+- **Why:** An engine can accept the colour function and still reject maths on its channels, as Safari 16.4 may. A custom property it cannot read turns the background that uses it transparent.
+- **Guard:** partial: `tests/toast-theme-contrast.test.js` (`every relative colour of the two forms sits behind a guard…`) scans toast rules only, and no real Safari 16.4 has run it.
+
+## A self-closing notice clears itself with force
+
+- **Rule:** A notice that closes itself from its own link calls `toastr.clear(toast, { force: true })`, as `showLostReplyNotice()` does.
+- **Why:** `toastr.clear()` leaves a toast that holds the focused element, and a clicked link has the focus.
+- **Guard:** partial: `tests/sillybunny-conversation-reply-events-page.test.js`, `tests/sillybunny-connection-notices.test.js`. A new notice has no test.
+
+## A toast message is a string
+
+- **Rule:** Pass `toastr.error()` and its siblings a string, as `getFileAttachment()` does with `String(error?.message ?? error)`, never an `Error`. A function that returns fetched text can return `undefined` after its toast, so each caller checks `typeof text === 'string'`, not truthiness.
+- **Why:** A non-string message makes toastr throw out of the caller. `new File([undefined])` holds the text "undefined".
+- **Guard:** `tests/attachment-fetch-resilience.test.js` (a new fetch caller has no test)
+
+## Per-toast onHidden replaces the global hook
+
+- **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function.
+- **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs.
+- **Guard:** partial: `tests/sillybunny-connection-notices.test.js` covers one toast. `public/scripts/sillybunny-prompt-editor.js` passes its own `onHidden` without the call; whether a dialog can be open then is not verified.
