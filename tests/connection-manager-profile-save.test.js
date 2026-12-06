@@ -429,4 +429,108 @@ describe('connection manager profile save behaviour', () => {
             setPending(false);
         }
     });
+
+    test('defers unbound preset context capping until model applies and falls back when model fails', async () => {
+        const order = [];
+        const beginDeferUnboundPresetContextCap = jest.fn(() => order.push('begin'));
+        const endDeferUnboundPresetContextCap = jest.fn(opts => order.push(`end:${opts?.applyFallbackCap ? 'fallback' : 'ok'}`));
+        const okProfile = { id: 'p-ok', name: 'OK', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'big-200k', exclude: [] };
+        const failProfile = { id: 'p-fail', name: 'Fail', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'missing', exclude: [] };
+
+        await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: { selectedProfile: '', profiles: [okProfile, failProfile], folders: [], favorites: [] },
+            },
+            openai: { beginDeferUnboundPresetContextCap, endDeferUnboundPresetContextCap },
+            commands: {
+                api: async (_a, v) => { order.push(`api:${v}`); return v; },
+                preset: async (_a, v) => { order.push(`preset:${v}`); return v; },
+                model: async (_a, v) => { order.push(`model:${v}`); return v === 'missing' ? '' : v; },
+            },
+        });
+
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p-ok';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
+
+        order.length = 0;
+        select.value = 'p-fail';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
+    });
+
+    test('releases unbound preset deferral synchronously on abort before a superseding profile runs', async () => {
+        let depth = 0;
+        const events = [];
+        let resolveStalledApi;
+        const beginDeferUnboundPresetContextCap = jest.fn(() => {
+            depth += 1;
+            events.push(`begin:${depth}`);
+        });
+        const endDeferUnboundPresetContextCap = jest.fn(opts => {
+            depth = Math.max(0, depth - 1);
+            events.push(`end:${depth}:${opts?.applyFallbackCap ? 'fallback' : 'ok'}`);
+        });
+        const stalledProfile = { id: 'p-stalled', name: 'Stalled', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'big-200k', exclude: [] };
+        const presetOnlyProfile = { id: 'p-preset-only', name: 'Preset Only', mode: 'cc', api: 'minimax', preset: 'Short', model: '', exclude: [] };
+        const failingModelProfile = { id: 'p-fail-2', name: 'Fail 2', mode: 'cc', api: 'openrouter', preset: 'Long', model: 'missing', exclude: [] };
+
+        await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: {
+                    selectedProfile: '',
+                    profiles: [stalledProfile, presetOnlyProfile, failingModelProfile],
+                    folders: [],
+                    favorites: [],
+                },
+            },
+            openai: { beginDeferUnboundPresetContextCap, endDeferUnboundPresetContextCap },
+            commands: {
+                api: async (_a, v) => {
+                    events.push(`api:${v}:depth=${depth}`);
+                    if (v === 'openrouter' && !resolveStalledApi) {
+                        await new Promise(resolve => { resolveStalledApi = resolve; });
+                    }
+                    return v;
+                },
+                preset: async (_a, v) => { events.push(`preset:${v}:depth=${depth}`); return v; },
+                model: async (_a, v) => { events.push(`model:${v}:depth=${depth}`); return v === 'missing' ? '' : v; },
+            },
+        });
+
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p-stalled';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(depth).toBe(1);
+
+        // Superseding with a model-less profile releases the aborted profile's deferral synchronously before /preset runs.
+        select.value = 'p-preset-only';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(events).toContain('end:0:ok');
+        expect(events).toContain('preset:Short:depth=0');
+
+        // Superseding again with a failing-model profile sees depth 0 on exit so its fallback cap applies, and settling the old stalled /api does not double-release.
+        resolveStalledApi = undefined;
+        events.length = 0;
+        select.value = 'p-stalled';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(depth).toBe(1);
+
+        select.value = 'p-fail-2';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(depth).toBe(0);
+        expect(events).toContain('end:0:fallback');
+
+        resolveStalledApi();
+        await settle();
+        expect(depth).toBe(0);
+        expect(events.filter(e => e.startsWith('end:'))).toHaveLength(2);
+    });
 });

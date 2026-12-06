@@ -676,11 +676,12 @@
                                     </div>
                                     <small class="ds-row-subtitle" data-i18n="Set how many tokens are available for instructions, chat history, and the AI's reply">Set how many tokens are available for instructions, chat history, and the AI's reply</small>
                                     <div class="range-block-range-and-counter">
+                                        <!-- SillyBunny: match the 32767 Chat Completion default so dynamic-list sources do not clamp the slider to 4095 before models load. -->
                                         <div class="range-block-range">
-                                            <input type="range" id="openai_max_context" name="volume" min="512" max="4095" step="1">
+                                            <input type="range" id="openai_max_context" name="volume" min="512" max="32767" step="1">
                                         </div>
                                         <div class="range-block-counter" data-randomization-disabled="true">
-                                            <input type="number" min="512" max="4095" step="1" data-for="openai_max_context" id="openai_max_context_counter">
+                                            <input type="number" min="512" max="32767" step="1" data-for="openai_max_context" id="openai_max_context_counter">
                                         </div>
                                     </div>
                                 </div>
