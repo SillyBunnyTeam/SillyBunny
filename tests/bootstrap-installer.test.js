@@ -87,6 +87,17 @@ describe('bootstrap installer sources', () => {
         expect(smokeWorkflow).toContain('windows-latest');
     });
 
+    test('bootstrap-smoke runs on staging pushes that touch the same paths, and skips the Android jobs there', () => {
+        const workflow = parseYaml(smokeWorkflow);
+        expect(Object.keys(workflow.on)).toEqual(['pull_request', 'push', 'workflow_dispatch']);
+        expect(workflow.on.push.branches).toEqual(['staging']);
+        expect(workflow.on.push.paths).toEqual(workflow.on.pull_request.paths);
+        expect(workflow.jobs['android-changes'].if).toBe('github.event_name != \'push\'');
+        expect(workflow.jobs.android.needs).toBe('android-changes');
+        expect(workflow.jobs.posix.if).toBeUndefined();
+        expect(workflow.jobs.windows.if).toBeUndefined();
+    });
+
     test('bootstrap-smoke covers Linux arm64, where the launcher switches to Node.js on its own', () => {
         const matrix = parseYaml(smokeWorkflow).jobs.posix.strategy.matrix.include;
         const armLegs = matrix.filter(entry => entry.os === 'ubuntu-24.04-arm');

@@ -7,7 +7,7 @@ on:
       - release
     # The workflow installs and boots a checkout, so it only needs to run when a change can alter the installer,
     # a launcher, the files a launcher runs, the server's startup path or the dependency set.
-    paths:
+    paths: &smoke-paths
       - 'scripts/bootstrap/**'
       - 'start.sh'
       - 'start-bun.sh'
@@ -41,6 +41,11 @@ on:
       - 'tests/package-lock.json'
       - '.github/workflows/bootstrap-smoke.yml'
       - '.github/workflows/android-smoke.yml'
+  # A push to staging runs the installer jobs again on the merged commit. The README badge reads these runs.
+  push:
+    branches:
+      - staging
+    paths: *smoke-paths
   workflow_dispatch:
 
 permissions:
@@ -755,6 +760,9 @@ jobs:
   # down whether the Android emulator leg itself needs to run.
   android-changes:
     name: Android smoke change detection
+    # A push run reports on the installers only, so it skips this job and with it the Android smoke.
+    # nightly.yml runs the Android smoke of staging.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
