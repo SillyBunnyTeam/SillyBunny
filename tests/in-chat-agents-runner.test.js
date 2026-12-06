@@ -455,7 +455,10 @@ describe('in-chat agent post-processing runner', () => {
             normalizePreProcessMaxTokens: jest.fn(value => Number.isFinite(Number(value)) ? Math.max(16, Math.min(16000, Number(value))) : 8192),
             normalizePromptTransformMaxTokens: jest.fn(value => Number.isFinite(Number(value)) ? Math.max(16, Math.min(16000, Number(value))) : 8192),
             resolveCompanionConnectionProfile: jest.fn(value => value ?? ''),
+            describeCompanionConnectionProfile: jest.fn(value => ({ id: value ?? '', fromSelectedProfile: false })),
             resolveConnectionProfile: jest.fn(value => value ?? ''),
+            resolveCompanionConnectionProfileForRequest: jest.fn(async value => value ?? ''),
+            resolveConnectionProfileForRequest: jest.fn(async value => value ?? ''),
         }));
 
         await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/tool-action-registry.js', () => ({

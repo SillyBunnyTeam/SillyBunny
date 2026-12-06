@@ -666,7 +666,7 @@ for (const width of [1440, 768, 390, 360]) {
     });
 }
 
-test('manual backend and source picks clear the profile while external changes only resync', async ({ page }) => {
+test('manual backend and source picks keep the profile, and so do external changes', async ({ page }) => {
     await mountConnections(page);
     const profile = page.locator('#connection_profiles');
     const source = id => page.locator(`[data-sb-backend-source="${id}"]`);
@@ -677,31 +677,26 @@ test('manual backend and source picks clear the profile while external changes o
 
     await profile.selectOption('fixture');
     await chooseSource('chat', 'Custom (OpenAI-compatible)');
-    await expect(profile).toHaveValue('');
+    await expect(profile).toHaveValue('fixture');
     await expect(page.locator('#chat_completion_source')).toHaveValue('custom');
 
-    await profile.selectOption('fixture');
     await page.evaluate(() => window.jQuery('#chat_completion_source').val('openrouter').trigger('change'));
     await expect(source('chat').locator('.ds-select-row__value')).toHaveText('OpenRouter');
     await expect(profile).toHaveValue('fixture');
 
     await page.locator('.ds-toggle-row input[value="text"]').check();
-    await expect(profile).toHaveValue('');
-    await profile.selectOption('fixture');
+    await expect(profile).toHaveValue('fixture');
     await chooseSource('text', 'KoboldCpp');
-    await expect(profile).toHaveValue('');
+    await expect(profile).toHaveValue('fixture');
     await expect(page.locator('#textgen_type')).toHaveValue('koboldcpp');
 
-    await profile.selectOption('fixture');
     await page.locator('.ds-toggle-row input[value="other"]').check();
-    await expect(profile).toHaveValue('');
-    await profile.selectOption('fixture');
+    await expect(profile).toHaveValue('fixture');
     await chooseSource('other', 'AI Horde');
-    await expect(profile).toHaveValue('');
+    await expect(profile).toHaveValue('fixture');
     await expect(page.locator('#main_api')).toHaveValue('koboldhorde');
     await expect(source('other').locator('.ds-select-row__value')).toHaveText('AI Horde');
 
-    await profile.selectOption('fixture');
     await page.evaluate(() => window.jQuery('#main_api').val('kobold').trigger('change'));
     await expect(source('other').locator('.ds-select-row__value')).toHaveText('KoboldAI Classic');
     await expect(profile).toHaveValue('fixture');
