@@ -1,16 +1,21 @@
+<h1 id="about-sillybunny">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-main-dark.png">
 <img src="/screenshots/sillybunny-banner-main-light.png" alt="SillyBunny" width="100%">
 </picture>
+</h1>
 
 [![Latest release](https://img.shields.io/github/v/release/SillyBunnyTeam/SillyBunny?label=latest%20release)](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest)
 [![Release build](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml/badge.svg)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml)
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
-<!-- TODO: separate build badges for the Android app and the desktop installers. No workflow builds either of them on a branch today, so a badge would show "no status". They need a small CI change first. -->
+<!-- TODO: uncomment these two badges after the ci/build-badges PR is merged into staging and both workflows have run there once. Before that they show "no status".
+[![Android build](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/android-build.yml?branch=staging&label=Android%20build)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/android-build.yml)
+[![Installers](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/bootstrap-smoke.yml?branch=staging&event=push&label=installers)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/bootstrap-smoke.yml)
+-->
 
-## About SillyBunny
+**SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 
-**SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.** It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
+It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
@@ -56,12 +61,12 @@
 
 <!-- SCREENSHOT SLOT: in-chat agents, prompt editor, character editor, etc. to showcase the new list editor -->
 
+<h2 id="features">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-features-dark.png">
 <img src="/screenshots/sillybunny-banner-features-light.png" alt="Features and Project Philosophy" width="100%">
 </picture>
-
-## Features
+</h2>
 
 SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a first-class feature.
 
@@ -101,12 +106,12 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 
 To read more about our goals in detail, see [docs/PRODUCT.md](/docs/PRODUCT.md).
 
+<h2 id="installation">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-install-dark.png">
 <img src="/screenshots/sillybunny-banner-install-light.png" alt="Installation and Getting Started" width="100%">
 </picture>
-
-## Installation
+</h2>
 
 Choose your device below. Each download is available on our [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest) page, under **Assets**. A changelog is also provided with each new release.
 
@@ -171,23 +176,23 @@ In the Android app, open **Settings > Updates**.
 > [!TIP]
 > Make a backup before an update. Open **Customize > Data & Security**, and select **Download Backup** in **Export**.
 
+<h2 id="contributing">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-contributing-dark.png">
 <img src="/screenshots/sillybunny-banner-contributing-light.png" alt="Contributing" width="100%">
 </picture>
-
-## Contributing
+</h2>
 
 We welcome help of every size, from a small fix to a new feature. You do not need to be an expert to start — we are happy to look into features and fixes that align with our project philosophy.
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
 
+<h2 id="credits">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-credits-dark.png">
 <img src="/screenshots/sillybunny-banner-credits-light.png" alt="Credits" width="100%">
 </picture>
-
-## Credits
+</h2>
 
 **The SillyBunny team:** Geechan, TheLonelyDevil and voldomero.
 
@@ -208,12 +213,12 @@ Please refer to our contributing guide on how to set up a developer environment,
 
 **Licence.** SillyBunny is free software under the [AGPL-3.0](/LICENSE) licence. It comes with NO warranty, to the extent permitted by law. You are free to fork this project as long as you retain this licence and its terms in full.
 
+<h2 id="community-and-support">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-community-dark.png">
 <img src="/screenshots/sillybunny-banner-community-light.png" alt="Community and Support" width="100%">
 </picture>
-
-## Community and Support
+</h2>
 
 - **Found a bug, or have a feature request?** Tell us in the [issue tracker](https://github.com/SillyBunnyTeam/SillyBunny/issues).
 - **Want to talk to us or the SillyBunny community?** Join our Discord: TODO(copy)
