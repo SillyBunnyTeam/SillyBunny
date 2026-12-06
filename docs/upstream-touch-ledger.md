@@ -2170,14 +2170,14 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 | --- | --- |
 | File | `public/index.html` |
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
-| Divergence reason | `TODO(copy)` |
+| Divergence reason | Customize ▸ Interface presents flat Libadwaita boxed groups built by the settings presenter instead of upstream's nested Desktop/Mobile drawers and standalone Parser Flags label, and retires the Mobile Quick Actions and Paper Texture controls while keeping upstream setting ids and storage keys unchanged. |
 | Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js` and the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
 | Adapter shape | The two drawers and the label are removed, each under a `<!-- SillyBunny: … -->` marker; the page builds the Interface, Desktop, Mobile and Bottom Bar groups itself (the Mobile Quick Actions group was removed on 2026-11-16, UI polish sweep task 7.6, and the Paper Texture group on 2026-12-06, with its two stored keys left unread in browser storage), and the two parser flag switches are rows of STscript Settings. The setting ids and stored keys are unchanged. |
-| Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; the settings inventory (`tests/audit/settings-inventory.e2e.js`). |
-| Validation | 2026-11-14: root and tests lint, the full unit run, the related e2e specs, the settings inventory, parity and axe of the page. |
-| Rollback path | `TODO(copy)` |
+| Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/unit/sillybunny-settings-content.test.js`; `tests/paper-texture-retired.test.js`; the settings inventory (`tests/unit/settings-inventory.test.js`, `tests/audit/settings-inventory.e2e.js`). |
+| Validation | 2026-12-06: root and tests lint, design rules, frontend budgets/contracts, targeted unit suites (including `paper-texture-retired.test.js`, `sillybunny-settings-content.test.js`, `settings-inventory.test.js`), foundation message-actions E2E, and Customize ▸ Interface settings inventory E2E. |
+| Rollback path | Restore the `#DesktopSection` and `#MobileSection` drawer wrappers and Parser Flags label in `public/index.html`, and revert the Interface group wiring in `public/scripts/sillybunny-tabs.js` and `public/scripts/sillybunny-settings-content.js`. |
 | Last reviewed | 2026-12-06 (the Paper Texture group removed; earlier 2026-11-14, UI polish sweep, task 4.4). |
-| Owner | `TODO(copy)` |
+| Owner | UI overhaul integrator. |
 
 ### `public/index.html` - editor chrome stylesheet loads on demand
 | Field | Value |
