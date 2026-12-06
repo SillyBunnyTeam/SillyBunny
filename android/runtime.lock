@@ -1,0 +1,319 @@
+{
+    "schema": 1,
+    "abis": [
+        "arm64-v8a",
+        "x86_64"
+    ],
+    "termux": {
+        "repository": "https://packages-cf.termux.dev/apt/termux-main",
+        "suite": "stable",
+        "component": "main",
+        "packages": [
+            {
+                "name": "bash",
+                "version": "5.3.20",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/b/bash/bash_5.3.20_aarch64.deb",
+                        "sha256": "26b5b3ab5b0ac0e3b372ac1e7ddd89270519c1eb25b88fe4175485c2de8086b2"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/b/bash/bash_5.3.20_x86_64.deb",
+                        "sha256": "f8c984e68269df3df2efae9f2835a9d9af381a8f80d08b34160772bc16cd0910"
+                    }
+                }
+            },
+            {
+                "name": "ca-certificates",
+                "version": "1:2026.12.03",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+                        "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+                        "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540"
+                    }
+                }
+            },
+            {
+                "name": "git",
+                "version": "2.56.1-1",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/g/git/git_2.56.1-1_aarch64.deb",
+                        "sha256": "511a3bc1ea4798601cfe486a72fb92c05b02554a8934d8aac9f541563d3c4f56"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/g/git/git_2.56.1-1_x86_64.deb",
+                        "sha256": "d2eb508418a0f8089cf5bfcd525950d242974aadc89d7c69258530a476c14456"
+                    }
+                }
+            },
+            {
+                "name": "libandroid-support",
+                "version": "29-1",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+                        "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/liba/libandroid-support/libandroid-support_29-1_x86_64.deb",
+                        "sha256": "665900760c05959ec076082a0941f05bd452f301e5a70bdfa7383fd3404d44d5"
+                    }
+                }
+            },
+            {
+                "name": "libcurl",
+                "version": "8.23.0",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libc/libcurl/libcurl_8.23.0_aarch64.deb",
+                        "sha256": "2011bb9709261bb3d5ecaa6672faa333be14cf48ad4af37031e3e365309557ac"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libc/libcurl/libcurl_8.23.0_x86_64.deb",
+                        "sha256": "fa71ce8eca3d0aa48a748fc60e4519351fc9c4d51b20cac5722190cb002cfd1c"
+                    }
+                }
+            },
+            {
+                "name": "libiconv",
+                "version": "1.19.1",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+                        "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libi/libiconv/libiconv_1.19.1_x86_64.deb",
+                        "sha256": "3eb0c454676ad24d26c79601721b2eb3f9485c611ad0179fb86b17229344f46d"
+                    }
+                }
+            },
+            {
+                "name": "libnghttp2",
+                "version": "1.71.0",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_aarch64.deb",
+                        "sha256": "ae33e7b21e0636be8686b9b13a20e31267f047f69cb26b4befd70c9a9bae221e"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_x86_64.deb",
+                        "sha256": "9bc1791438de6380038835cbd10c9cede716212cc32e37eb54407cd24f6605d6"
+                    }
+                }
+            },
+            {
+                "name": "libnghttp3",
+                "version": "1.19.0",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_aarch64.deb",
+                        "sha256": "8bb6fa31f9281cd48047ec9a571cadf153538f5b38f0203ad7a4e221344b14a6"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_x86_64.deb",
+                        "sha256": "b3fa3f6117a8d2c1e5c6535f733282c077d39760b79bd08eac4ffba8da7bc0e6"
+                    }
+                }
+            },
+            {
+                "name": "libngtcp2",
+                "version": "1.26.0",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_aarch64.deb",
+                        "sha256": "8225ecde58104ef5aa234fa54a1bea5051a8a9ef2937e5ba996b3e8dda68c8eb"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_x86_64.deb",
+                        "sha256": "9a4ba347834cf4593cd80df9c9ad4caaf0486946ac0e1a812d10f0d712b5eae2"
+                    }
+                }
+            },
+            {
+                "name": "libssh2",
+                "version": "1.11.1-2",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/libs/libssh2/libssh2_1.11.1-2_aarch64.deb",
+                        "sha256": "1add4e0a926b848814e7e2f1817ea28b123c54cabd5bbc4e5cfd65291cbad84e"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/libs/libssh2/libssh2_1.11.1-2_x86_64.deb",
+                        "sha256": "00db1c1497e8703281efded7f1f2a63824b145c980d9ec309ae0ab7ccb9ce1c5"
+                    }
+                }
+            },
+            {
+                "name": "ncurses",
+                "version": "6.6.20260307+really6.5.20250830",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+                        "sha256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_x86_64.deb",
+                        "sha256": "3f30f53c6a41c8450d146d4d42611a44be6ba0a8de1e8bb4dc903109a5fc3ff1"
+                    }
+                }
+            },
+            {
+                "name": "openssl",
+                "version": "1:3.6.5",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb",
+                        "sha256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/o/openssl/openssl_1:3.6.5_x86_64.deb",
+                        "sha256": "540f144592d23d35672976e175ede1b5d8cf464f153f646df5d4e6dcd8491a15"
+                    }
+                }
+            },
+            {
+                "name": "pcre2",
+                "version": "10.49",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/p/pcre2/pcre2_10.49_aarch64.deb",
+                        "sha256": "c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/p/pcre2/pcre2_10.49_x86_64.deb",
+                        "sha256": "4a6f66ac12565342897ce9b5cd11ba8ce6fce1fd1a91ae679c3468d7fc2ee541"
+                    }
+                }
+            },
+            {
+                "name": "readline",
+                "version": "8.3.6",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/r/readline/readline_8.3.6_aarch64.deb",
+                        "sha256": "616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/r/readline/readline_8.3.6_x86_64.deb",
+                        "sha256": "e9684798d13ede05f785315f68d3ff739563db2abef0e73db4dc9b8e17ded368"
+                    }
+                }
+            },
+            {
+                "name": "termux-licenses",
+                "version": "2.2",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/t/termux-licenses/termux-licenses_2.2_all.deb",
+                        "sha256": "a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/t/termux-licenses/termux-licenses_2.2_all.deb",
+                        "sha256": "a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9"
+                    }
+                }
+            },
+            {
+                "name": "zlib",
+                "version": "1.4",
+                "debs": {
+                    "arm64-v8a": {
+                        "filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+                        "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e"
+                    },
+                    "x86_64": {
+                        "filename": "pool/main/z/zlib/zlib_1.4_x86_64.deb",
+                        "sha256": "55ab8f16e492d6ed03c2e2bf701af52cf54a313442dd7adedd3d6f3e3eba2e4f"
+                    }
+                }
+            }
+        ]
+    },
+    "node": {
+        "version": "26.13.0",
+        "source": {
+            "repository": "https://github.com/nodejs/node.git",
+            "tag": "v26.13.0",
+            "commit": "18b32a3b1552e199a01f1a8d9fd64aa756d3b75b",
+            "tarball": "node-v26.13.0.tar.xz",
+            "tarballSha256": "263f639ecfa7a17b49438d76cdbf9aff73179e3c7cb789da69b900718427fa2e"
+        },
+        "ndk": {
+            "revision": "30.0.16248370",
+            "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+            "size": 738633529,
+            "sha1": "5107f898313790e449e87eee2183d9a20602dee9",
+            "sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2"
+        },
+        "api": 29,
+        "icu": "full-icu",
+        "patchSet": {
+            "directory": "android/runtime/patches/node",
+            "sha256": "06a14ab3ed10610064aee2d8367e0b68c5dd142ea8751345abc2c8e92c0f61be",
+            "series": [
+                "0001-v8-x64-posix-trap-sources.patch",
+                "0002-zlib-android-getauxval.patch",
+                "0003-v8-arm64-host-trap-sources.patch"
+            ]
+        },
+        "binaries": {
+            "arm64-v8a": {
+                "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
+                "tag": "node-26.13.0-06a14ab3ed10-arm64-v8a",
+                "digest": "sha256:aaae90eba3c98405147318e90e369829def6aa3664b5a3f0be917ec6f619bf63",
+                "sha256": "7eeef889b6dea3289d1049575c11ae3c628ad37b8c8a92bc30c26662abe0913c",
+                "size": 97431328
+            },
+            "x86_64": {
+                "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
+                "tag": "node-26.13.0-06a14ab3ed10-x86_64",
+                "digest": "sha256:ee4050b29f34a8b4eae4ed1caf5557e7d64304a05885848a578f754c26de8416",
+                "sha256": "415e8cdd56b4efc78526fc63e18d019da92f8d4119fcef468f94d3e324b5ca28",
+                "size": 99708904
+            }
+        }
+    },
+    "bun": {
+        "version": "1.4.5",
+        "source": {
+            "repository": "https://github.com/oven-sh/bun",
+            "tag": "bun-v1.4.5",
+            "commit": "a7733435cf40429e3b35c36072769df2052b80f1",
+            "webkit": {
+                "repository": "https://github.com/oven-sh/WebKit",
+                "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5"
+            }
+        },
+        "archives": {
+            "arm64-v8a": {
+                "asset": "bun-linux-aarch64-android.zip",
+                "member": "bun-linux-aarch64-android/bun",
+                "sha256": "587471d26c8cc685debc5655cd5bf6d95d052a3b4a4956bdc922f8c6f1779396",
+                "size": 48952305,
+                "binarySha256": "1a0f8ebfc8c348bc3b9b00b515fd2247f9974dcf21b4337fbcd214fef595864e",
+                "binarySize": 112897128
+            },
+            "x86_64": {
+                "asset": "bun-linux-x64-android.zip",
+                "member": "bun-linux-x64-android/bun",
+                "sha256": "73e963d3e332ac261ef3fad48735bc1b0b7e719142e4484ff7fc0f377412c281",
+                "size": 51286933,
+                "binarySha256": "d00d4879b4547ba5dc9d105d3b11d21759d26c73d65c50978ef709f5c6ec0feb",
+                "binarySize": 118401376
+            }
+        }
+    },
+    "npm": {
+        "version": "11.20.0",
+        "source": "node"
+    },
+    "mirror": {
+        "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime"
+    }
+}

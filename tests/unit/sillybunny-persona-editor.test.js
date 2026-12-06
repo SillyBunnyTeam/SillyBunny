@@ -119,11 +119,11 @@ const { eventSource, event_types } = await import('../../public/scripts/events.j
 const folderStore = await import('../../public/scripts/sillybunny-folders.js');
 const { loadStylesheetAsync } = await import('../../public/scripts/dynamic-styles.js');
 const personaStylesheets = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=20261123a', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-persona-editor.css?v=20261122g', id: 'deferred-persona-editor-css' },
-    { href: 'css/sillybunny-persona-detail.css?v=20261118zv', id: 'deferred-persona-detail-css' },
+    { href: 'css/sillybunny-persona-editor.css?v=20261130a', id: 'deferred-persona-editor-css' },
+    { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
 ];
 let container;
 let mounted;

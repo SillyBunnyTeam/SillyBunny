@@ -12,10 +12,10 @@ import { TOAST_CONTAINERS } from './helpers/toasts.js';
 const list = page => page.locator('.sb-character-list[data-mounted="true"]');
 const listRows = (page, view) => list(page).locator(view === 'groups' ? '.group_select' : '.character_select');
 const showMore = page => list(page).locator('.sb-list-show-more__button');
-// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar.
+// At 1440px the list is a wide settings page: its frame is an AdwClamp of the room between the page insets, in a pane that is the window less the sidebar. At 390px mobile editors fill the pane without outer gutters.
 const selectionLayout = {
     1440: { titleX: 100, descriptionRight: 1073, truncated: false },
-    390: { titleX: 100, descriptionRight: 304, truncated: false },
+    390: { titleX: 100, descriptionRight: 360, truncated: false },
 };
 
 test.beforeEach(async ({ page }) => {

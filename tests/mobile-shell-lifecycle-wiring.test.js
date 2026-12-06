@@ -388,9 +388,23 @@ describe('mobile shell lifecycle wiring', () => {
         const resetEvents = [];
         window.addEventListener('sb-mobile-viewport-reset', evt => resetEvents.push(evt.detail));
 
-        loaded.shell.openGlobalSearch({ focusInput: true });
-        expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
-        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        // On touch the search input takes the focus only inside a user activation (a tap on Search).
+        const activation = { isActive: false };
+        Object.defineProperty(window.navigator, 'userActivation', { configurable: true, value: activation });
+        try {
+            loaded.shell.openGlobalSearch({ focusInput: true });
+            expect(document.getElementById('sb-universal-search')?.classList.contains('is-open')).toBe(true);
+            expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+            activation.isActive = true;
+            loaded.shell.openGlobalSearch({ focusInput: true });
+            expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
+        } finally {
+            delete window.navigator.userActivation;
+        }
+        // Escape on the document still closes search.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         expect(resetEvents.some(d => d?.restoreScroll === true)).toBe(true);
 
         resetEvents.length = 0;

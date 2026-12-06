@@ -2,6 +2,7 @@ import { getGreetingArtAlt } from './assistant-copy.js';
 import { createOpeningHold } from './greeting-art-opening.js';
 import { pixelCssSize, pixelStep, largestStepThatFits } from './pixel-art.js';
 import { GREETING_ART_HEIGHT_SHARE, GREETING_ART_MIN_FIT, findGreetingArt, pickPixelStep, sourceFor } from './greeting-art-rules.js';
+import { getVisibleViewportRect } from '../viewport-coordinator.js';
 
 const FIGURE_CLASS = 'sbGreetingArt';
 const GREETING_SELECTOR = ':scope > .mes[mesid="0"]';
@@ -135,7 +136,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
      * tell it from the tray opening.
      */
     function keyboardIsOpen() {
-        const height = Math.min(win.innerHeight, win.visualViewport?.height ?? Infinity);
+        const height = getVisibleViewportRect({ win, doc }).height;
         const typing = doc.activeElement instanceof HTMLElement && doc.activeElement.closest('#form_sheld') !== null
             && (doc.activeElement.isContentEditable || /^(INPUT|TEXTAREA)$/.test(doc.activeElement.tagName));
         if (!typing) stableViewportHeight = height;

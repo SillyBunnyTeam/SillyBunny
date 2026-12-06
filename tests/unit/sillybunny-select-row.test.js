@@ -837,4 +837,28 @@ describe('createProfileRow', () => {
         expect([...suffix.children].indexOf(spinner)).toBeLessThan([...suffix.children].indexOf(result.menuButton));
         expect(suffix.querySelectorAll('button')).toHaveLength(2);
     });
+
+    test('createSelectRow paginates large selects by default and keeps clicks from bubbling to document', () => {
+        const select = document.createElement('select');
+        for (let i = 0; i < 120; i++) {
+            const option = document.createElement('option');
+            option.value = `opt-${i}`;
+            option.textContent = `Option ${i}`;
+            select.append(option);
+        }
+        document.body.append(select);
+        const docClick = jest.fn();
+        document.addEventListener('click', docClick);
+        try {
+            const { row, trigger } = createSelectRow({ label: 'Model', field: 'large-model', select });
+            document.body.append(row);
+            trigger.click();
+            expect(docClick).not.toHaveBeenCalled();
+            expect(document.querySelectorAll('.sb-picker__option:not(.sb-picker__more)')).toHaveLength(50);
+            expect(document.querySelector('.sb-picker__more')).not.toBeNull();
+            closePicker({ animate: false });
+        } finally {
+            document.removeEventListener('click', docClick);
+        }
+    });
 });

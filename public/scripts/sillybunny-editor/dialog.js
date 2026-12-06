@@ -12,6 +12,7 @@ import {
 } from '../sillybunny-motion.js';
 import { blockUpstreamDrawerClose } from '../sillybunny-sheet.js';
 import { closeActionMenu, openActionMenu } from '../sillybunny-action-menu.js';
+import { HOST_KEYBOARD_INSET_EVENT, getHostKeyboardInset } from '../viewport-coordinator.js';
 import { closePicker } from './picker.js';
 import { createListSearch } from './list-search.js';
 import { bindSheetGestures } from './sheet-gestures.js';
@@ -20,6 +21,13 @@ import { MODAL_ATTRIBUTE, getTopmostDialog, hostOverlayLayer, releaseOverlayLaye
 import { FOCUSABLE_SELECTOR, closeChain, coverSurface, findCoveredSurface, registerChainLevel, returnFocusTo, unregisterChainLevel } from './page-chain.js';
 import { PAGING_CLASS, afterPageMotion } from './page-motion.js';
 import { installSlideShade } from './slide-shade.js';
+import {
+    avoidsAutoTextFocus,
+    blurActiveTextEntry,
+    resolveAutoFocusTarget,
+    shouldSkipAutoFocus,
+    showModalWithoutTextAutoFocus,
+} from './touch-focus.js';
 
 /*
  * Shared dialog frame.
@@ -174,9 +182,17 @@ function isVisible(node) {
     return node instanceof HTMLElement && node.getClientRects().length > 0;
 }
 
-function firstFocusable(root) {
-    const all = [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.closest('[hidden], [inert]'));
+function firstFocusable(root, { skipTextOnTouch = false } = {}) {
+    const all = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
+        .filter(node => !node.closest('[hidden], [inert]') && (!skipTextOnTouch || !shouldSkipAutoFocus(node)));
     return all.find(isVisible) ?? all[0] ?? null;
+}
+
+function focusFallbackContainer(container) {
+    if (!container) return null;
+    if (!container.hasAttribute('tabindex')) container.tabIndex = -1;
+    container.focus({ preventScroll: true });
+    return container;
 }
 
 /** Keep titles centred when they fit, then let unequal header controls provide the spare space. */
@@ -201,22 +217,36 @@ export function bindHeaderLayout(header) {
         const sides = [...header.querySelectorAll(sideSelector)];
         const width = Math.max(0, ...sides.map(measuredWidth));
         const side = `${width}px`;
-        const measured = titles && title ? measureTitle(width) : null;
+        const available = Math.max(0, header.clientWidth - inlinePadding(header) - 12);
+        const measured = titles && title
+            ? measureTitle(width, available)
+            : { loose: symmetricOverflows(width, available), stacked: false };
         if (header.style.getPropertyValue('--sb-dialog-header-side') !== side) header.style.setProperty('--sb-dialog-header-side', side);
-        if (!measured) return;
         header.toggleAttribute('data-header-centering-loose', measured.loose);
         header.toggleAttribute('data-header-stacked', measured.stacked);
     };
-    const measureTitle = (width) => {
-        const start = measuredWidth(header.querySelector(':scope > .sb-dialog__header-start'));
-        const end = measuredWidth(header.querySelector(':scope > .sb-dialog__header-end'));
-        const controls = measuredWidth(header.querySelector(':scope > .popup-controls'));
-        const trailing = Math.max(end, controls);
-        const inlinePadding = node => {
-            const style = getComputedStyle(node);
-            return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
-        };
-        const available = Math.max(0, header.clientWidth - inlinePadding(header) - 12);
+    const inlinePadding = node => {
+        const style = getComputedStyle(node);
+        return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
+    };
+    // Two side tracks as wide as the wider side can be wider than the header (long labels at 200% text on a phone).
+    // The dialog then overflows sideways, even when the title has no width left, so the sides keep their own widths.
+    const symmetricOverflows = (width, available) => available > 0 && width * 2 > available;
+    const measureTitle = (width, available) => {
+        // A Popup header lays out the children of `.popup-controls` (`display: contents`) as its own. The CSS puts
+        // Cancel and Back on the start track, OK and Close on the end track, and the bottom bar outside the row, so
+        // each control counts for its own track and the bottom bar for none.
+        const start = Math.max(
+            measuredWidth(header.querySelector(':scope > .sb-dialog__header-start')),
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-cancel')),
+            measuredWidth(header.querySelector(':scope > .popup-button-close.sb-dialog__back')),
+        );
+        const trailing = Math.max(
+            measuredWidth(header.querySelector(':scope > .sb-dialog__header-end')),
+            measuredWidth(header.querySelector(':scope > .popup-controls > .popup-button-ok')),
+            measuredWidth(header.querySelector(':scope > .popup-button-close:not(.sb-dialog__back)')),
+            measuredWidth(header.querySelector(':scope > .sb-dialog__chain-close')),
+        );
         // The title wrapper pads its inline edges, which the text cannot use.
         const titleWidth = title.scrollWidth + inlinePadding(titles);
         const centeredCapacity = Math.max(0, available - (width * 2));
@@ -230,7 +260,8 @@ export function bindHeaderLayout(header) {
         // clip, and flip again on every pass.
         const isClipped = title.clientWidth > 0 && title.scrollWidth > title.clientWidth;
         const slack = header.hasAttribute('data-header-centering-loose') ? -1 : 1;
-        const needsLooseCentering = (isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1;
+        const needsLooseCentering = symmetricOverflows(width, available)
+            || ((isClipped || titleWidth > centeredCapacity + slack) && titleWidth <= looseCapacity + 1);
         // The selection count is the one title that must stay readable. When it cannot share the row
         // with Cancel, Select All and Close, the CSS moves it to a second row, and the side columns
         // then only need their own width.
@@ -273,7 +304,8 @@ export function bindKeyboardInset(host, { onInsetChange = null } = {}) {
     let previousInset = null;
     function sync() {
         frame = 0;
-        const inset = viewport ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
+        const visualInset = viewport ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
+        const inset = Math.max(visualInset, getHostKeyboardInset());
         host.style.setProperty('--sb-dialog-keyboard-inset', `${inset}px`);
         if (inset !== previousInset) onInsetChange?.(inset);
         previousInset = inset;
@@ -287,12 +319,14 @@ export function bindKeyboardInset(host, { onInsetChange = null } = {}) {
     };
     viewport?.addEventListener('resize', schedule, { passive: true });
     viewport?.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener(HOST_KEYBOARD_INSET_EVENT, schedule, { passive: true });
     host.addEventListener('focusin', schedule);
     sync();
     return () => {
         if (frame) cancelAnimationFrame(frame);
         viewport?.removeEventListener('resize', schedule);
         viewport?.removeEventListener('scroll', schedule);
+        window.removeEventListener(HOST_KEYBOARD_INSET_EVENT, schedule);
         host.removeEventListener('focusin', schedule);
         host.style.removeProperty('--sb-dialog-keyboard-inset');
     };
@@ -444,16 +478,16 @@ export function createDialogFrame({ tier, className = '', size = 'fill', page = 
 function openMotion(frame) {
     const { surface, scrim, isSheet, host, page } = frame;
     if (page) {
-        animateIn(surface, [{ transform: 'translateX(100%)' }, { transform: 'none' }], SPRING_NAVIGATION);
+        animateIn(surface, [{ transform: 'translateX(100%)' }, { transform: 'none' }], { ...SPRING_NAVIGATION, styles: { 'will-change': 'transform' } });
         return;
     }
-    animateIn(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
+    animateIn(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
     if (isSheet()) {
-        animateIn(surface, [{ transform: 'translateY(100%)' }, { transform: 'none' }], SPRING_SHEET);
+        animateIn(surface, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
     } else if (host.dataset.tier === 'window') {
-        animateIn(surface, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], SPRING_SHEET);
+        animateIn(surface, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform, opacity' } });
     } else {
-        animateIn(surface, [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'none' }], SPRING_DIALOG);
+        animateIn(surface, [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'none' }], { ...SPRING_DIALOG, styles: { 'will-change': 'transform, opacity' } });
     }
 }
 
@@ -463,15 +497,25 @@ function closeMotion(frame, offset, done) {
     surface.style.removeProperty('transform');
     scrim.style.removeProperty('opacity');
     const options = { duration: MOTION_FAST, easing: MOTION_EASE_OUT_CUBIC, fill: 'forwards' };
-    if (!page) play(scrim, [{ opacity: 1 }, { opacity: 0 }], options);
+    if (!page) play(scrim, [{ opacity: 1 }, { opacity: 0 }], { ...options, styles: { 'will-change': 'opacity' } });
     let keyframes;
+    let willChange = 'transform, opacity';
     // A page over a sheet leaves downward after a swipe, and sideways after Back.
-    if (page && surface.hasAttribute('data-covers-sheet') && offset > 0) keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
-    else if (page) keyframes = [{ transform: 'none' }, { transform: 'translateX(100%)' }];
-    else if (isSheet()) keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
-    else if (host.dataset.tier === 'window') keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.98)' }];
-    else keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }];
-    play(surface, keyframes, { ...options, inert: true, onEnd: done });
+    if (page && surface.hasAttribute('data-covers-sheet') && offset > 0) {
+        keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
+        willChange = 'transform';
+    } else if (page) {
+        keyframes = [{ transform: 'none' }, { transform: 'translateX(100%)' }];
+        willChange = 'transform';
+    } else if (isSheet()) {
+        keyframes = [{ transform: from }, { transform: 'translateY(100%)' }];
+        willChange = 'transform';
+    } else if (host.dataset.tier === 'window') {
+        keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.98)' }];
+    } else {
+        keyframes = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }];
+    }
+    play(surface, keyframes, { ...options, inert: true, styles: { 'will-change': willChange }, onEnd: done });
 }
 
 function wrapTab(host, event) {
@@ -517,7 +561,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     if (responses) {
         const cancel = responseButton({ id: 'cancel', label: responses.cancel?.label ?? t`Cancel` });
         cancel.classList.add('sb-dialog__cancel');
-        cancel.addEventListener('click', () => onResponse('cancel', 'cancel'));
+        cancel.addEventListener('click', event => { event.stopPropagation(); onResponse('cancel', 'cancel'); });
         start.append(cancel);
         buttons.set('cancel', cancel);
         const affirmative = responses.affirmative;
@@ -525,13 +569,13 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
             const id = affirmative.id ?? 'affirmative';
             const node = responseButton({ ...affirmative, id, appearance: affirmative.appearance ?? 'suggested' });
             node.classList.add('sb-dialog__affirmative');
-            node.addEventListener('click', () => onResponse('affirmative', id));
+            node.addEventListener('click', event => { event.stopPropagation(); onResponse('affirmative', id); });
             end.append(node);
             buttons.set(id, node);
         }
     } else if (nested) {
         const back = createIconButton(t`Back`, 'arrow-left', 'sb-dialog__back');
-        back.addEventListener('click', () => onBack());
+        back.addEventListener('click', event => { event.stopPropagation(); onBack(); });
         start.append(back);
     }
     if (menu) {
@@ -542,7 +586,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     }
     if (!responses) {
         closeButton = createIconButton(t`Close`, 'xmark', 'sb-dialog__close');
-        closeButton.addEventListener('click', () => onResponse('close', 'close'));
+        closeButton.addEventListener('click', event => { event.stopPropagation(); onResponse('close', 'close'); });
         end.append(closeButton);
     }
 
@@ -853,7 +897,8 @@ export function openDialog({
         // Where animations cannot run, the height motion does not run either, and nothing needs to hold a height.
         if (typeof page.animate !== 'function') return;
         const hold = page.animate({ height: [`${height}px`, `${height}px`], flexShrink: [0, 0] }, { duration: 1, fill: 'both' });
-        hold.persist();
+        hold.finish?.();
+        hold.persist?.();
         pinnedPages.set(page, hold);
     }
 
@@ -967,13 +1012,41 @@ export function openDialog({
         const border = height => ({ top: `${offset(height) - borderTop}px`, bottom: bottomEdge(height), ...sides });
         // Pages of a document window are on the View colour and the surface is on the Window colour, so the strip takes the colour of the page.
         const pageColour = getComputedStyle(topPage()?.view.page ?? pagesNode).backgroundColor;
-        const floor = height => ({ bottom: bottomEdge(height), height: `${paddingBottom + borderBottom}px`, backgroundColor: pageColour, ...sides });
-        clipped.push(
-            surface.animate([shows(start), shows(end)], options),
-            surface.animate([border(start), border(end)], { ...options, pseudoElement: '::after' }),
-            surface.animate([floor(start), floor(end)], { ...options, pseudoElement: '::before' }),
-            pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
-        );
+        const floorHeight = `${paddingBottom + borderBottom}px`;
+        if (sheet) {
+            // Bottom sheets rest on the bottom edge (bottomEdge is fixed), so translating `::after` moves its top border
+            // and top corners on the compositor with zero per-frame layouts, and `::before` stays fixed at the bottom.
+            const sheetBorder = height => ({
+                top: `${-borderTop}px`,
+                bottom: `${-borderBottom}px`,
+                ...sides,
+                transform: `translateY(${offset(height)}px)`,
+            });
+            const staticFloor = { bottom: `${-borderBottom}px`, height: floorHeight, backgroundColor: pageColour, ...sides };
+            const floorHold = surface.animate([staticFloor, staticFloor], { duration: 1, fill: 'both', pseudoElement: '::before' });
+            floorHold.finish?.();
+            clipped.push(
+                surface.animate([shows(start), shows(end)], options),
+                surface.animate([sheetBorder(start), sheetBorder(end)], { ...options, pseudoElement: '::after' }),
+                floorHold,
+                pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
+            );
+        } else {
+            // Floating dialogs keep `::before` at fixed bottom and translate it upward to avoid per-frame layout.
+            const floor = height => ({
+                bottom: `${-borderBottom}px`,
+                height: floorHeight,
+                backgroundColor: pageColour,
+                ...sides,
+                transform: `translateY(${-(full - height - offset(height))}px)`,
+            });
+            clipped.push(
+                surface.animate([shows(start), shows(end)], options),
+                surface.animate([border(start), border(end)], { ...options, pseudoElement: '::after' }),
+                surface.animate([floor(start), floor(end)], { ...options, pseudoElement: '::before' }),
+                pagesNode.animate([{ transform: `translateY(${offset(start)}px)` }, { transform: `translateY(${offset(end)}px)` }], options),
+            );
+        }
         const handle = surface.querySelector(':scope > .sb-dialog__handle');
         if (sheet && handle) clipped.push(handle.animate([{ translate: `50% ${offset(start)}px` }, { translate: `50% ${offset(end)}px` }], options));
         if (elapsed > 0) for (const animation of clipped) animation.currentTime = elapsed;
@@ -1171,9 +1244,16 @@ export function openDialog({
                 entry.view.destroy();
                 leaving.remove();
             };
+            if (avoidsAutoTextFocus()) blurActiveTextEntry();
             if (prefersReducedMotion()) remove();
             else slidePage(leaving, ['none', `translateX(${offset})`], [SLIDE_DIM, 0], { fill: 'forwards', onEnd: remove });
-            (entry.returnFocus?.isConnected ? entry.returnFocus : firstFocusable(previous.view.page))?.focus({ preventScroll: true });
+            const returnFocusTarget = resolveAutoFocusTarget([
+                entry.returnFocus?.isConnected ? entry.returnFocus : null,
+                firstFocusable(previous.view.page, { skipTextOnTouch: true }),
+                firstFocusable(previous.view.header, { skipTextOnTouch: true }),
+            ]);
+            if (returnFocusTarget) returnFocusTarget.focus({ preventScroll: true });
+            else focusFallbackContainer(previous.view.page);
             heightLock?.refresh();
             entry.resolve({ response });
             return true;
@@ -1218,11 +1298,19 @@ export function openDialog({
             // once that synchronous code has run. Resolving it now would see a page that is still empty.
             // This runs before the height motion starts: focusing needs the page laid out, and the layout is
             // forced once here instead of again after the motion has written its pins.
+            if (avoidsAutoTextFocus()) blurActiveTextEntry();
             queueMicrotask(() => {
                 if (topPage() !== entry || view.page.contains(document.activeElement)) return;
                 const requested = spec.initialFocus?.();
                 const target = requested?.isConnected ? requested : null;
-                (target ?? (view.search?.isOpen ? view.searchInput : view.searchToggle) ?? firstFocusable(view.body) ?? firstFocusable(view.header))?.focus({ preventScroll: true });
+                const nextFocus = resolveAutoFocusTarget([
+                    target,
+                    view.search?.isOpen ? view.searchInput : view.searchToggle,
+                    firstFocusable(view.body, { skipTextOnTouch: true }),
+                    firstFocusable(view.header, { skipTextOnTouch: true }),
+                ]);
+                if (nextFocus) nextFocus.focus({ preventScroll: true });
+                else focusFallbackContainer(view.page);
             });
             swapPages(mount);
         } else mount();
@@ -1341,14 +1429,25 @@ export function openDialog({
         cover = coverSurface(coveredSurface, surface);
         level.onOrphan = cover.standalone;
     }
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
     document.body.append(host);
-    host.showModal();
+    const modalFallback = root.buttons.get('cancel') ?? root.closeButton ?? firstFocusable(root.header, { skipTextOnTouch: true }) ?? surface;
+    showModalWithoutTextAutoFocus(host, { fallback: modalFallback });
     // A page gets its minimum height from the covered surface instead of a measured height lock.
     if (host.dataset.tier === 'window' && !isPage) {
         heightLock = bindWindowHeightLock(surface, { isFill: () => surface.classList.contains('sb-dialog--fill') });
     }
     openMotion(frame);
-    (initialFocus?.() ?? (root.search?.isOpen ? root.searchInput : root.searchToggle) ?? firstFocusable(root.body) ?? root.buttons.get('cancel') ?? root.closeButton)?.focus({ preventScroll: true });
+    const initialTarget = resolveAutoFocusTarget([
+        initialFocus?.(),
+        root.search?.isOpen ? root.searchInput : root.searchToggle,
+        firstFocusable(root.body, { skipTextOnTouch: true }),
+        root.buttons.get('cancel'),
+        root.closeButton,
+        firstFocusable(root.header, { skipTextOnTouch: true }),
+    ]);
+    if (initialTarget) initialTarget.focus({ preventScroll: true });
+    else focusFallbackContainer(surface);
 
     return {
         root: host,
@@ -1493,11 +1592,19 @@ export function openAlert({ heading, body = '', bodyNode = null, extra = null, r
     query.addEventListener('change', layoutChanged);
     window.addEventListener('resize', layoutResponses, { passive: true });
 
+    if (avoidsAutoTextFocus()) blurActiveTextEntry();
     document.body.append(host);
-    host.showModal();
+    const alertFallback = buttons.get(defaultResponse) ?? buttons.get(closeResponse) ?? buttons.values().next().value ?? surface;
+    showModalWithoutTextAutoFocus(host, { fallback: alertFallback });
     layoutResponses();
     openMotion(frame);
-    const focusTarget = buttons.get(defaultResponse) ?? buttons.get(closeResponse) ?? firstFocusable(content) ?? buttons.values().next().value;
-    focusTarget?.focus({ preventScroll: true });
+    const focusTarget = resolveAutoFocusTarget([
+        buttons.get(defaultResponse),
+        buttons.get(closeResponse),
+        firstFocusable(content, { skipTextOnTouch: true }),
+        buttons.values().next().value,
+    ]);
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+    else focusFallbackContainer(surface);
     return result;
 }

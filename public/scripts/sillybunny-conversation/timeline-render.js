@@ -10,6 +10,7 @@ import {
     SELFIE_COMMAND_RE,
 } from './constants.js';
 import { truncateConversationReplyPreview } from './preview-utils.js';
+import { avoidsAutoTextFocus } from '../sillybunny-editor/touch-focus.js';
 import {
     getActiveConversationChat,
     getConversationChats,
@@ -1270,8 +1271,10 @@ export function replyToConversationMessage(messageId) {
         personaId: context.personaId,
     };
     renderConversationComposerReplyPreview();
-    input.focus({ preventScroll: true });
-    input.setSelectionRange(input.value.length, input.value.length);
+    if (!avoidsAutoTextFocus()) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
 }
 
 export async function copyConversationMessage(messageId) {

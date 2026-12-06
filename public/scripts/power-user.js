@@ -1,4 +1,6 @@
 import { Fuse, Handlebars } from '../lib.js';
+// SillyBunny: avoid auto-focusing text fields in popups on touch devices.
+import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
 
 import {
     saveSettingsDebounced,
@@ -1843,7 +1845,10 @@ async function handleCustomCssAiWandClick() {
         wide: true,
         leftAlign: true,
         allowVerticalScrolling: true,
-        onOpen: () => content.find('#custom_css_ai_instruction').trigger('focus'),
+        // SillyBunny: keep the custom CSS prompt field unfocused on touch devices until tapped.
+        onOpen: () => {
+            if (!avoidsAutoTextFocus()) content.find('#custom_css_ai_instruction').trigger('focus');
+        },
         onClosing: popup => {
             if (popup.result !== POPUP_RESULT.AFFIRMATIVE) {
                 return true;
