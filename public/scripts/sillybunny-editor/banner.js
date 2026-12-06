@@ -35,7 +35,11 @@ function naturalWidth(node, overrides) {
  * @returns {Promise<void>}
  */
 export async function loadBannerStyles() {
-    await Promise.resolve(globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id })).catch(() => {});
+    try {
+        await globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id });
+    } catch {
+        // Callers still mount the banner cleanly if the deferred stylesheet fails to load.
+    }
 }
 
 function afterNextFrame(callback) {

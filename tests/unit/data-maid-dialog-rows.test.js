@@ -51,7 +51,7 @@ afterEach(() => {
 const file = (hash, size) => ({ hash, name: `${hash}.txt`, size, mtime: size });
 const emptyReport = { files: [], images: [], chats: [], groupChats: [], avatarThumbnails: [], backgroundThumbnails: [], personaThumbnails: [], chatBackups: [], settingsBackups: [] };
 
-/** The dialog with its report rendered, and Scan in the document where the header bar would hold it. */
+// setupDialogUI() detaches startButton for frameHeader(), so connect it to test focus restoration.
 async function renderDialog(report) {
     const { DataMaidDialog } = await import('../../public/scripts/data-maid-dialog.js');
     const dialog = new DataMaidDialog();
@@ -125,5 +125,100 @@ describe('Data Maid category rows', () => {
         expect(category.querySelector('.dataMaidCategoryCount').textContent).toBe('2');
         expect(global.toastr.error).toHaveBeenCalledTimes(2);
         expect(placeholder.textContent).not.toContain('No items found');
+    });
+
+    test('deleting the last item or last category focuses the preceding sibling', async () => {
+        const { list } = await renderDialog({
+            files: [file('a', 10), file('b', 20)],
+            images: [file('c', 30)],
+        });
+        const [files, images] = list.children;
+        const [firstItem, lastItem] = files.querySelectorAll('.dataMaidItem');
+
+        lastItem.querySelector('.dataMaidItemDelete').click();
+        await flush();
+        expect(document.activeElement).toBe(firstItem.querySelector('.dataMaidItemDelete'));
+
+        images.querySelector('.dataMaidDeleteAll').click();
+        await flush();
+        expect(images.isConnected).toBe(false);
+        expect(document.activeElement).toBe(files.querySelector('.dataMaidToggleCategory'));
+    });
+
+    test('duplicate clicks during an in-flight delete send one request and never splice an unrelated item', async () => {
+        let resolveDelete;
+        global.fetch = jest.fn((url, options) => {
+            deleteRequests.push({ url, body: JSON.parse(options.body) });
+            return new Promise(resolve => {
+                resolveDelete = () => resolve({ ok: true, statusText: 'OK' });
+            });
+        });
+        const { list } = await renderDialog({ files: [file('a', 10), file('b', 20)] });
+        const category = list.firstElementChild;
+        const [first, second] = category.querySelectorAll('.dataMaidItem');
+        const deleteButton = first.querySelector('.dataMaidItemDelete');
+
+        deleteButton.click();
+        deleteButton.click();
+        await flush();
+        expect(deleteRequests).toHaveLength(1);
+        expect(deleteButton.disabled).toBe(true);
+
+        resolveDelete();
+        await flush();
+        expect(category.querySelectorAll('.dataMaidItem')).toHaveLength(1);
+        expect(category.querySelector('.dataMaidItem')).toBe(second);
+        expect(category.querySelector('.dataMaidCategoryCount').textContent).toBe('1');
+    });
+
+    test('closing mid-scan finalizes the late token without appending categories or leaking row ids', async () => {
+        const calls = [];
+        let resolveReport;
+        global.fetch = jest.fn((url, options) => {
+            calls.push({ url, body: options.body ? JSON.parse(options.body) : null });
+            if (url === '/api/data-maid/report') {
+                return new Promise(resolve => {
+                    resolveReport = () => resolve({
+                        ok: true,
+                        json: async () => ({ token: 'late-token', report: { ...emptyReport, files: [file('a', 10)] } }),
+                    });
+                });
+            }
+            return Promise.resolve({ ok: true, statusText: 'OK' });
+        });
+        const { dialog, list } = await renderDialog({});
+        const scanPromise = dialog.handleScanClick();
+        dialog.isClosed = true;
+        resolveReport();
+        await scanPromise;
+
+        expect(list.children).toHaveLength(0);
+        expect(dialog.token).toBeNull();
+        expect(calls.some(call => call.url === '/api/data-maid/finalize' && call.body?.token === 'late-token')).toBe(true);
+    });
+
+    test('a stale delete resolving after a rescan starts does not show the empty placeholder beside the spinner', async () => {
+        let resolveDelete;
+        global.fetch = jest.fn(url => {
+            if (url === '/api/data-maid/delete') {
+                return new Promise(resolve => {
+                    resolveDelete = () => resolve({ ok: true, statusText: 'OK' });
+                });
+            }
+            if (url === '/api/data-maid/report') {
+                return new Promise(() => {});
+            }
+            return Promise.resolve({ ok: true, statusText: 'OK' });
+        });
+        const { dialog, list, placeholder } = await renderDialog({ files: [file('a', 10)] });
+        const category = list.firstElementChild;
+
+        category.querySelector('.dataMaidDeleteAll').click();
+        await flush();
+        void dialog.handleScanClick();
+        resolveDelete();
+        await flush();
+
+        expect(placeholder.classList.contains('displayNone')).toBe(true);
     });
 });

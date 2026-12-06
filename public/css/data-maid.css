@@ -21,7 +21,7 @@
 .sb-banner.dataMaidHeaderInfo > .sb-banner__title {
     display: block;
     overflow: visible;
-    -webkit-line-clamp: none;
+    -webkit-line-clamp: unset;
 }
 
 .dataMaidTextView {
@@ -53,7 +53,7 @@
     min-height: 52px;
     padding: 6px 16px;
     font-size: 1.05em;
-    color: var(--sb-muted-fg, var(--SmartThemeBodyColor));
+    color: var(--sb-input-placeholder, var(--SmartThemeBodyColor));
     text-align: start;
 }
 
@@ -66,8 +66,7 @@
     text-align: start;
 }
 
-/* SillyBunny: the totals are a subtitle line of the category row. The count and size change as files are deleted, so they
-   take tabular figures, and the margin replaces the space that followed each icon. */
+/* SillyBunny: count and size update as files are deleted, so they use tabular figures and separate each icon from its value. */
 .dataMaidCategoryInfo {
     font-variant-numeric: tabular-nums;
 }
@@ -122,9 +121,11 @@
     display: none;
 }
 
-/* SillyBunny: the size and date take the subtitle's size, as the parent name beside them does. */
+/* SillyBunny: inherit subtitle size, color, and full opacity so size and date match the parent name beside them on opaque grounds. */
 .dataMaidItemInfo small {
     font-size: inherit;
+    color: inherit;
+    opacity: 1;
 }
 
 .dataMaidItemInfo > .dataMaidItemMetadataSeparator {

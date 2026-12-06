@@ -290,7 +290,6 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
         await expectToolWindow(manager, viewport);
         await expectPopupSingleScroller(manager);
 
-        // Scan is a header bar action before Close, and the warning is a banner between the header bar and the scrolling body.
         const scan = manager.locator('.sb-dialog__header > .sb-dialog__header-end > .dataMaidStartButton');
         await expect(scan).toBeVisible();
         await expect(scan).toHaveText('Scan');
@@ -316,7 +315,6 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
             sourceGone: true,
         });
 
-        // Scan is insensitive while the report loads, and a scan started from the keyboard leaves the focus on Scan.
         let releaseReport;
         const reportHeld = new Promise(resolve => { releaseReport = resolve; });
         await page.route('**/api/data-maid/report', async route => {
@@ -332,8 +330,7 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
         await expect(scan).toBeEnabled();
         await expect(scan).toBeFocused();
 
-        // A category is an expander row of one boxed list, closed after a scan. Its toggle holds the name, the description and the
-        // totals, and is named by all of them, so the visible text is in the name (WCAG 2.5.3).
+        // The toggle's accessible name includes all its visible content (WCAG 2.5.3).
         const list = manager.locator('.dataMaidResultsList');
         await expect(list).toHaveClass(/ds-pref-group/);
         await expect(list).toHaveAttribute('aria-label', 'Clean-Up');
@@ -353,6 +350,15 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
             return { suffixAfterText: deleteAll.left >= text.right, arrowLast: arrow.left >= deleteAll.right, sameRow: Math.abs((deleteAll.top + deleteAll.bottom) / 2 - (arrow.top + arrow.bottom) / 2) <= 2 };
         });
         expect(headerButtons).toEqual({ suffixAfterText: true, arrowLast: true, sameRow: true });
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(toggle).toBeFocused();
+        const toggleFocusRings = await toggle.evaluate(button => ({
+            buttonShadow: getComputedStyle(button).boxShadow,
+            rowRingShadow: getComputedStyle(button, '::after').boxShadow,
+        }));
+        expect(toggleFocusRings.buttonShadow).toBe('none');
+        expect(toggleFocusRings.rowRingShadow).not.toBe('none');
         await toggle.click();
         await expect(category.locator('.dataMaidCategoryContent')).toBeVisible();
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -378,6 +384,7 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
                 upstreamCalendarIcon: Boolean(info.querySelector('.fa-calendar')),
                 infoEllipsizes: infoStyle.whiteSpace === 'nowrap' && infoStyle.overflow === 'hidden',
                 metadataOneSize: [...info.querySelectorAll('small, .dataMaidItemParentVisible')].every(node => getComputedStyle(node).fontSize === infoStyle.fontSize),
+                metadataFullOpacity: [...info.querySelectorAll('small')].every(node => getComputedStyle(node).opacity === '1' && getComputedStyle(node).color === infoStyle.color),
                 oneSeparator: getComputedStyle(row.querySelector('.dataMaidItemHeader')).borderBottomWidth === '0px',
             };
         }));

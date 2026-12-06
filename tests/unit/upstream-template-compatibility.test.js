@@ -16,7 +16,7 @@ const templates = [
 // data-maid-dialog.js builds, so the spinning glyph and its classes are gone too. Scan sits in the header bar as a raised
 // button, and data-maid-dialog.js builds the warning banner, so the flat button class and the banner class are gone.
 // A Data Maid category is an expander row of one boxed list: the drawer classes, its chevron glyphs, the group header
-// classes and the row wrapper are gone, and the toggle is named by the category name, so its own label is gone. No
+// classes and the row wrapper are gone, and the toggle is named by all its visible content, so its own label is gone. No
 // upstream code reads the drawer of a category; the global drawer handler was the only reader.
 const REMOVED_ON_PURPOSE = {
     'public/scripts/templates/dataMaidDialog.html': { classes: ['fa', 'fa-cog', 'fa-solid', 'fa-spinner', 'fa-spin', 'fa-3x', 'sb-header-icon-button', 'sb-banner'] },
