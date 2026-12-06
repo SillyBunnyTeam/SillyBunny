@@ -11400,6 +11400,7 @@ export function initOpenAI() {
         const presetName = oai_settings.preset_settings_openai;
         cancelStatusCheck('Chat Completion source changed');
         model_list = [];
+        // SillyBunny: clear cached cap state until the new source applies a real model limit.
         contextCapState = '';
         oai_settings.chat_completion_source = String($(this).find(':selected').val());
         syncMaxContextUnlockedControl(oai_settings);

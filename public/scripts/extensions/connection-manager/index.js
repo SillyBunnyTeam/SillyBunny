@@ -1047,11 +1047,21 @@ async function applyConnectionProfile(profile) {
     spinner.start();
 
     const failedCommands = [];
-    const willApplyModel = mode === 'cc' && Boolean(profile.model && !profile.exclude?.includes('model'));
+    const willApplyModel = mode === 'cc' && Boolean(String(profile.model ?? '').trim() && !profile.exclude?.includes('model'));
     let appliedModelCommand = false;
+    let deferReleased = !willApplyModel;
+    const releaseDefer = (applyFallbackCap) => {
+        if (deferReleased) {
+            return;
+        }
+        deferReleased = true;
+        endDeferUnboundPresetContextCap({ applyFallbackCap });
+    };
+    const onProfileAbort = () => releaseDefer(false);
     if (willApplyModel) {
-        // SillyBunny: defer unbound preset context clamping until /model sets the target model's cap.
+        // SillyBunny: defer unbound preset context clamping until /model sets the target model's cap, releasing immediately on abort so a superseding profile sees clean depth.
         beginDeferUnboundPresetContextCap();
+        spinner.abortController.signal.addEventListener('abort', onProfileAbort, { once: true });
     }
 
     try {
@@ -1144,7 +1154,8 @@ async function applyConnectionProfile(profile) {
         }
     } finally {
         if (willApplyModel) {
-            endDeferUnboundPresetContextCap({ applyFallbackCap: !spinner.isAborted() && !appliedModelCommand });
+            spinner.abortController.signal.removeEventListener('abort', onProfileAbort);
+            releaseDefer(!spinner.isAborted() && !appliedModelCommand);
         }
         spinner.stop();
     }
