@@ -79,4 +79,26 @@ describe('profile update undo wiring', () => {
         expect(state.extension_settings.connectionManager.profiles[0]).toEqual(recordBefore);
         expect(mocks.undo.offerProfileUpdateUndo).not.toHaveBeenCalled();
     });
+
+    test('an overlapping saveSelected returns false while an Update is already running', async () => {
+        const profile = { id: 'p1', name: 'Updatable', mode: 'cc', api: 'openai', model: 'gpt-4o', exclude: [] };
+        let releaseSave;
+        const { mocks } = await importConnectionManagerModule({
+            extension_settings: {
+                connectionManager: { selectedProfile: 'p1', profiles: [profile], folders: [], favorites: [] },
+            },
+            oai_settings: { chat_completion_source: 'openai' },
+            commandValues: { api: 'openai', model: 'gpt-5' },
+        });
+        mocks.script.saveSettings.mockImplementationOnce(() => new Promise(resolve => { releaseSave = resolve; }));
+        const [source] = mocks.dirtyState.registerProfileDirtySource.mock.calls[0];
+
+        const first = source.saveSelected();
+        await settle();
+        await expect(source.saveSelected()).resolves.toBe(false);
+
+        releaseSave();
+        await expect(first).resolves.toBe(true);
+        expect(mocks.undo.offerProfileUpdateUndo).toHaveBeenCalledTimes(1);
+    });
 });

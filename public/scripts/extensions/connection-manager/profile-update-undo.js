@@ -184,7 +184,7 @@ export function offerProfileUpdateUndo({ profile, before, onRestored }) {
                 try {
                     await onRestored?.();
                 } catch {
-                    // Best-effort UI rollback after failed save.
+                    // Swallow re-render errors so the original save failure is still rethrown.
                 }
                 throw error;
             }

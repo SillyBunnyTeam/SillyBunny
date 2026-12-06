@@ -452,4 +452,16 @@ describe('while the live Backend Type is the profile\'s own', () => {
         expect(ask).toHaveBeenCalledWith();
         expect(source.readNextInMode).not.toHaveBeenCalled();
     });
+
+    test('a stale captureProfileEdits resolving after returning to ownBackend does not restore carried edits', async () => {
+        let releaseRead;
+        source.readNext.mockImplementationOnce(() => new Promise(resolve => {
+            releaseRead = () => resolve(carriedOnOwnBackend(settings.connectionManager.profiles[0]));
+        }));
+        const pending = controller.captureProfileEdits('text');
+        await controller.captureProfileEdits('chat');
+        releaseRead();
+        await pending;
+        expect(controller.getCarriedProfileEdits('p1')).toBeNull();
+    });
 });

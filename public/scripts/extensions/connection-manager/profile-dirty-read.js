@@ -16,7 +16,7 @@ import { getProfileDirtyCommands, getProfileEditsOutsideLiveApi } from './profil
  * @property {() => number} getApplySequence Counts the applies started, so a result read across one can be dropped.
  * @property {() => string} getMainApi The live `main_api`.
  * @property {(api: string) => string | undefined} resolveMainApi The `main_api` that a profile's `api` name selects.
- * @property {() => Promise<void>} saveSelected Runs the Update action on the selected profile, as the Update button does.
+ * @property {() => Promise<boolean | void>} saveSelected Runs the Update action on the selected profile; returns false when skipped.
  * @property {(profiles: object[], options: { newApply: boolean }) => Promise<boolean>} applyValues Applies profile objects one
  * after the other with the profile apply, keeping the selection as it is. With `newApply` it counts as an apply of its own
  * (a new apply sequence, and the settings are saved afterwards); without it, it runs inside the switch that called it.

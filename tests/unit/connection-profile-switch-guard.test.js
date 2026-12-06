@@ -321,6 +321,30 @@ describe('confirmProfileSwitch', () => {
             });
         });
 
+        test('Save returns false without saving when the live Backend Type changes while the dialog is open', async () => {
+            ask.mockImplementation(async () => {
+                liveApi = 'textgenerationwebui';
+                return 'save';
+            });
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+            expect(source.saveSelected).not.toHaveBeenCalled();
+        });
+
+        test('Save returns false when saveSelected reports it was skipped', async () => {
+            ask.mockResolvedValue('save');
+            source.saveSelected.mockResolvedValueOnce(false);
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        });
+
+        test('Save returns false when another switch takes over during saveSelected', async () => {
+            ask.mockResolvedValue('save');
+            source.saveSelected.mockImplementationOnce(async () => {
+                sequence += 1;
+                return true;
+            });
+            await expect(controller.confirmProfileSwitch('p2')).resolves.toBe(false);
+        });
+
         describe('when the fresh read fails', () => {
             beforeEach(() => {
                 jest.spyOn(console, 'warn').mockImplementation(() => {});

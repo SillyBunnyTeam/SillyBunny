@@ -24,6 +24,7 @@ const EVENTS = {
     GENERATION_STARTED: 'generation_started',
     GENERATION_ENDED: 'generation_ended',
     GENERATION_STOPPED: 'generation_stopped',
+    GROUP_WRAPPER_FINISHED: 'group_wrapper_finished',
     ONLINE_STATUS_CHANGED: 'online_status_changed',
     PRESET_CHANGED: 'preset_changed',
     OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after',
@@ -145,6 +146,7 @@ beforeEach(async () => {
         GENERATION_STARTED: EVENTS.GENERATION_STARTED,
         GENERATION_ENDED: EVENTS.GENERATION_ENDED,
         GENERATION_STOPPED: EVENTS.GENERATION_STOPPED,
+        GROUP_WRAPPER_FINISHED: EVENTS.GROUP_WRAPPER_FINISHED,
         ONLINE_STATUS_CHANGED: EVENTS.ONLINE_STATUS_CHANGED,
         PRESET_CHANGED: EVENTS.PRESET_CHANGED,
         OAI_PRESET_CHANGED_AFTER: EVENTS.OAI_PRESET_CHANGED_AFTER,
@@ -444,6 +446,16 @@ describe('the Restore notification', () => {
             const controller = new AbortController();
             controller.abort();
             await generationStarted(controller.signal);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 100);
+            expect(toasts).toHaveLength(1);
+        });
+
+        test('GROUP_WRAPPER_FINISHED clears an active generation when a group turn ends', async () => {
+            await leaveWithUnsavedValues();
+            await generationStarted(new AbortController().signal);
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS * 2);
+            expect(toasts).toHaveLength(0);
+            await emit(EVENTS.GROUP_WRAPPER_FINISHED);
             await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS + 100);
             expect(toasts).toHaveLength(1);
         });

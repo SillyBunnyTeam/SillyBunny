@@ -304,6 +304,11 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         if (!applySelectValue(select, apiId)) applyPanelApiVisibility(apiId);
     }
 
+    function readSelectedProfileValue() {
+        const select = document.getElementById('connection_profiles');
+        return select instanceof HTMLSelectElement ? select.value : '';
+    }
+
     /**
      * Changes the Backend Type. A change by hand keeps the selected profile's unsaved edits first, because with another Backend
      * Type live a read of the profile no longer shows them, so it applies after that read and returns its promise.
@@ -311,11 +316,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
      * @param {{ apiId?: string, byHand?: boolean }} [options] `apiId`: the backend to select. `byHand`: the user picked it.
      * @returns {Promise<void> | undefined}
      */
-    function readSelectedProfileValue() {
-        const select = document.getElementById('connection_profiles');
-        return select instanceof HTMLSelectElement ? select.value : '';
-    }
-
     function selectBackend(backendId, options = {}) {
         const token = ++backendSwitchToken;
         if (!options.byHand) {
@@ -323,12 +323,16 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             return undefined;
         }
         const profileBefore = readSelectedProfileValue();
+        const apiBefore = getActiveApi();
         return Promise.resolve()
             .then(() => captureProfileEdits(backendId))
             .catch(error => console.warn('[SillyBunny] Could not keep the unsaved changes of the connection profile', error))
             .then(() => {
                 if (token !== backendSwitchToken || !state.mounted) return;
-                if (readSelectedProfileValue() !== profileBefore) return;
+                if (readSelectedProfileValue() !== profileBefore || getActiveApi() !== apiBefore) {
+                    syncFromApi();
+                    return;
+                }
                 applyBackend(backendId, options);
             });
     }
@@ -420,7 +424,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             mapItem: item => (item.value === '' ? { ...item, label: t`None` } : undefined),
             menuLabel: t`Profile Menu`,
             suffix: spinner ? [spinner] : [],
-            // Only a pick of another saved profile asks. Picking the already-selected profile drops the pick so `select-row` does not dispatch `change` and reload over unsaved edits; `<None>` keeps the live settings.
+            // Only a pick of another saved profile asks. Picking the already-selected profile drops the pick so the row does not dispatch `change` and reload over unsaved edits; `<None>` keeps the live settings.
             confirmPick: next => next !== profileSelect.value && (next === '' || confirmProfileSwitch(next)),
             onMenu: menuButton => openActionMenu({
                 trigger: menuButton,
@@ -736,7 +740,10 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         }
         if (!eventSource?.on || !event_types?.MAIN_API_CHANGED) return;
         const name = event_types.MAIN_API_CHANGED;
-        const handler = () => syncFromApi();
+        const handler = () => {
+            backendSwitchToken += 1;
+            syncFromApi();
+        };
         eventSource.on(name, handler);
         state.unlisten.push(() => eventSource.off?.(name, handler));
     }

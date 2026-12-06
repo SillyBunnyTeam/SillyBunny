@@ -734,6 +734,40 @@ describe('SillyBunny Connections panel', () => {
             expect(mainApiSelect.value).toBe('novel');
         });
 
+        test('a profile change during capture aborts the backend switch and snaps the Backend Type radio back', async () => {
+            let release;
+            const captureProfileEdits = jest.fn(() => new Promise(resolve => { release = resolve; }));
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+            activePanel = panel;
+            const profileSelect = document.getElementById('connection_profiles');
+            profileSelect.value = 'prof-1';
+
+            radios(panel)[1].click();
+            expect(radios(panel)[1].checked).toBe(true);
+            await flushTasks();
+            profileSelect.value = '';
+            release();
+            await flushTasks();
+
+            expect(mainApiSelect.value).toBe('openai');
+            expect(radios(panel)[0].checked).toBe(true);
+            expect(radios(panel)[1].checked).toBe(false);
+        });
+
+        test('teardown during capture prevents applying the backend switch', async () => {
+            let release;
+            const captureProfileEdits = jest.fn(() => new Promise(resolve => { release = resolve; }));
+            const { panel, mainApiSelect } = mountPanel('openai', { captureProfileEdits });
+
+            radios(panel)[1].click();
+            await flushTasks();
+            panel.teardown();
+            release();
+            await flushTasks();
+
+            expect(mainApiSelect.value).toBe('openai');
+        });
+
         test('a capture that fails still lets the change through, and warns in the console', async () => {
             const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
             const captureProfileEdits = jest.fn(async () => { throw new Error('read'); });

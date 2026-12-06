@@ -151,8 +151,8 @@ let notification = null;
 // A notification shows once for a set, so Dismiss is final for it while the values stay kept.
 /** @type {WeakSet<KeptValues>} */
 const notifiedSets = new WeakSet();
-// Only one non-auxiliary generation runs at a time (`activeGenerationRun` in script.js); a group dispatch, tool-call
-// follow-up, or slash-command generation supersedes the outer run without emitting an end event for it.
+// Only one non-auxiliary generation runs at a time; a group dispatch, tool-call follow-up, or slash-command generation
+// supersedes the outer run without emitting an end event for it.
 /** @type {object | null} */
 let activeGeneration = null;
 let presetHoldUntil = 0;
@@ -232,7 +232,9 @@ async function restoreProfile(values) {
         if (getSelectedProfileId() !== values.profileId || source.isApplying() || !(await applyKeptValues(values, { newApply: true }))) {
             return false;
         }
-        dropKeptValues();
+        if (getKeptValues() === values) {
+            dropKeptValues();
+        }
         return true;
     } finally {
         endRestoring(values);

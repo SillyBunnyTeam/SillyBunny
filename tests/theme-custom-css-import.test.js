@@ -379,6 +379,29 @@ describe('theme custom CSS import, actions, and guards', () => {
             expect(second.request.requestProfileId).toBe('sel');
             expect(global.toastr.warning).not.toHaveBeenCalled();
         });
+
+        test('marks the wand busy during profile resolution and clears busy without re-enabling send buttons on no_connection', async () => {
+            let releaseResolve;
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockImplementationOnce(() => new Promise(resolve => {
+                releaseResolve = resolve;
+            }));
+            mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
+                content.find('#custom_css_ai_instruction').val('Make buttons rounded');
+                return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
+            });
+            mocks.script.activateSendButtons.mockClear();
+            mocks.script.deactivateSendButtons.mockClear();
+
+            $('#custom_css_ai_wand').trigger('click');
+            await flushMicrotasks();
+            expect($('#custom_css_ai_wand').hasClass('is-busy')).toBe(true);
+
+            releaseResolve('');
+            await flushMicrotasks();
+            expect($('#custom_css_ai_wand').hasClass('is-busy')).toBe(false);
+            expect(mocks.script.deactivateSendButtons).not.toHaveBeenCalled();
+            expect(mocks.script.activateSendButtons).not.toHaveBeenCalled();
+        });
     });
 
     test('Custom CSS AI wand detects edits made during generation and asks with Append default and Replace last', async () => {
@@ -394,6 +417,7 @@ describe('theme custom CSS import, actions, and guards', () => {
             return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
         });
 
+        mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValueOnce('active-profile');
         mocks.customCssAi.generateCustomCssWithAI.mockImplementationOnce(async ({ currentCss }) => {
             expect(currentCss).toBe('.initial {}');
             powerUser.power_user.custom_css = '.user-mid-flight-edit {}';

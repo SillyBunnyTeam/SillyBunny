@@ -1880,13 +1880,13 @@ export async function init() {
     let isUpdatingSelectedProfile = false;
     async function updateSelectedProfile() {
         if (isUpdatingSelectedProfile) {
-            return;
+            return false;
         }
         const selectedProfile = extension_settings.connectionManager.selectedProfile;
         const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
         if (!profile) {
             console.debug('No profile selected');
-            return;
+            return false;
         }
         isUpdatingSelectedProfile = true;
         const oldProfile = structuredClone(profile);
@@ -1900,6 +1900,7 @@ export async function init() {
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
             // SillyBunny: Undo in the Update toast. It takes the default toast timing, because a fixed timeOut would hide it too soon to press.
             offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
+            return true;
         } catch (error) {
             if (!saved) {
                 restoreProfileRecord(profile, oldProfile);

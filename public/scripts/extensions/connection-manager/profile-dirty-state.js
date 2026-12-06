@@ -342,7 +342,7 @@ export async function captureProfileEdits(targetBackend) {
     const sequence = source.getApplySequence();
     const token = ++captureToken;
     const found = await readSelectedProfileChangesNow();
-    if (token !== captureToken || found === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {
+    if (token !== captureToken || found === null || getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence || getBackendTypeOfMainApi(source.getMainApi()) !== ownBackend) {
         return;
     }
     setCarriedEdits(found.ids.length > 0 ? { profileId: profile.id, sequence, ids: found.ids, values: found.next } : null);
@@ -392,8 +392,10 @@ export async function confirmProfileSwitch(nextId) {
         return false;
     }
     try {
-        await source.saveSelected();
-        return true;
+        if ((await source.saveSelected()) === false) {
+            return false;
+        }
+        return isSettled();
     } catch (error) {
         console.error('[SillyBunny] Could not update the connection profile before switching', error);
         return false;
