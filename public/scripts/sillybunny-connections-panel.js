@@ -311,19 +311,24 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
      * @param {{ apiId?: string, byHand?: boolean }} [options] `apiId`: the backend to select. `byHand`: the user picked it.
      * @returns {Promise<void> | undefined}
      */
+    function readSelectedProfileValue() {
+        const select = document.getElementById('connection_profiles');
+        return select instanceof HTMLSelectElement ? select.value : '';
+    }
+
     function selectBackend(backendId, options = {}) {
         const token = ++backendSwitchToken;
         if (!options.byHand) {
             applyBackend(backendId, options);
             return undefined;
         }
-        const profileBefore = document.getElementById('connection_profiles')?.value ?? '';
+        const profileBefore = readSelectedProfileValue();
         return Promise.resolve()
             .then(() => captureProfileEdits(backendId))
             .catch(error => console.warn('[SillyBunny] Could not keep the unsaved changes of the connection profile', error))
             .then(() => {
                 if (token !== backendSwitchToken || !state.mounted) return;
-                if ((document.getElementById('connection_profiles')?.value ?? '') !== profileBefore) return;
+                if (readSelectedProfileValue() !== profileBefore) return;
                 applyBackend(backendId, options);
             });
     }
