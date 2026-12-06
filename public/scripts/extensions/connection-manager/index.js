@@ -1762,11 +1762,12 @@ export async function init() {
     profiles.addEventListener('change', async function () {
         const sbSwitchStart = takeProfileSwitchStart(); // SillyBunny: read the switch origin before the first await.
         const sbSequenceBefore = profileApplySequence; // SillyBunny: the carried edits of the profile belong to the sequence from before this switch.
+        const sbSelectedBefore = extension_settings.connectionManager.selectedProfile; // SillyBunny: detect out-of-band create or delete during the keep read.
         const applySequence = ++profileApplySequence;
-        // SillyBunny: a user pick ends the values a script kept. A scripted switch keeps the unsaved values of the profile it leaves, before the apply writes over them, and a newer switch that started meanwhile wins.
+        // SillyBunny: a user pick ends the values a script kept. A scripted switch keeps the unsaved values of the profile it leaves, before the apply writes over them, and a newer switch or selection change that started meanwhile wins.
         if (sbSwitchStart.origin === 'scripted') {
             await keepValuesOnScriptedLeave(sbSwitchStart.previousProfileId, profiles.value, sbSequenceBefore);
-            if (applySequence !== profileApplySequence) {
+            if (applySequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== sbSelectedBefore) {
                 return;
             }
         } else {

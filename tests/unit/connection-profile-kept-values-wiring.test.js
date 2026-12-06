@@ -142,6 +142,25 @@ describe('a profile switch and the kept values', () => {
         expect(document.getElementById('connection_profiles').value).toBe('p1');
     });
 
+    test('a scripted switch ends when an out-of-band selection change happens during its keep read', async () => {
+        const timeline = [];
+        const loaded = await load({
+            timeline,
+            notice: { takeProfileSwitchStart: jest.fn(() => scripted('p1')) },
+            keptValues: {
+                keepValuesOnScriptedLeave: jest.fn(async () => {
+                    loaded.state.extension_settings.connectionManager.selectedProfile = 'p3';
+                }),
+            },
+        });
+        const select = document.getElementById('connection_profiles');
+        select.value = 'p2';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+        expect(timeline.filter(entry => entry.startsWith('apply:'))).toEqual([]);
+        expect(loaded.state.extension_settings.connectionManager.selectedProfile).toBe('p3');
+    });
+
     test('a user pick is noted as the user\'s, and keeps nothing', async () => {
         const { mocks } = await load({ notice: { takeProfileSwitchStart: jest.fn(() => user('p1')) } });
         const select = document.getElementById('connection_profiles');
