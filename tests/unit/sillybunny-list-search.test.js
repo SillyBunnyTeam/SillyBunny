@@ -641,6 +641,56 @@ describe('createListSearch', () => {
         expect(mockAnimateOut).toHaveBeenCalledTimes(1);
     });
 
+    describe('on a touch device', () => {
+        function useTouch({ activation = true } = {}) {
+            window.matchMedia = query => ({ matches: query === '(pointer: coarse)' });
+            Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: activation } });
+            cleanups.push(() => {
+                delete window.matchMedia;
+                delete navigator.userActivation;
+            });
+        }
+
+        test('a tap on the toggle focuses the field, because the tap asks to search', () => {
+            useTouch();
+            const { search, input } = makeSearch();
+
+            search.toggle();
+
+            expect(document.activeElement).toBe(input);
+        });
+
+        test('Ctrl+F focuses the field', () => {
+            useTouch();
+            const { input, row } = makeSearch();
+            row.focus();
+
+            row.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+
+            expect(document.activeElement).toBe(input);
+        });
+
+        test('a call that restores the field leaves the keyboard closed', () => {
+            useTouch();
+            const { search, input } = makeSearch();
+
+            search.open();
+
+            expect(search.isOpen).toBe(true);
+            expect(document.activeElement).not.toBe(input);
+        });
+
+        test('a toggle without a live user activation leaves the keyboard closed', () => {
+            useTouch({ activation: false });
+            const { search, input } = makeSearch();
+
+            search.toggle();
+
+            expect(search.isOpen).toBe(true);
+            expect(document.activeElement).not.toBe(input);
+        });
+    });
+
     test('destroy cancels a pending debounced notification', () => {
         jest.useFakeTimers();
         const { search, input, onChange } = makeSearch({ debounce: 300 });

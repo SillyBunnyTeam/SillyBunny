@@ -123,6 +123,10 @@ for (const kind of ['chat', 'text']) {
             // eslint-disable-next-line playwright/no-wait-for-timeout -- Pace the actual touch gesture, not an application state wait.
             await page.waitForTimeout(20);
         }
+        // Hold briefly at the final touch position before lifting so Chromium finishes the drag-scroll
+        // cleanly instead of launching a long compositor fling that swallows the next tap as fling-cancel.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- End-of-drag dwell to avoid fling velocity.
+        await page.waitForTimeout(120);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await cdp.detach();
         // eslint-disable-next-line playwright/prefer-web-first-assertions -- Assert the captured contact-time state, including transient opening.
@@ -212,8 +216,10 @@ test('mobile picker row keeps mouse and keyboard activation', async ({ page, bas
     for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
         await trigger.press(key);
         await expect(menu).toBeVisible();
-        await expect(menu.getByRole('combobox')).toBeFocused();
-        await menu.getByRole('combobox').press('Escape');
+        // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
+        await expect(menu.getByRole('combobox')).not.toBeFocused();
+        await expect(menu.getByRole('heading')).toBeFocused();
+        await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
         await expect(trigger).toBeFocused();
         await expect(select).toHaveValues(['fp16']);

@@ -905,3 +905,23 @@ describe('picker opened from inside a menu layer', () => {
         expect(surface.dataset.sbParentLayer).toBeUndefined();
     });
 });
+
+describe('picker touch focus policy', () => {
+    test('does not auto-focus the search input when opening a sheet or popover on a coarse pointer', () => {
+        window.matchMedia.mockImplementation(query => ({
+            matches: query === '(pointer: coarse)' || query === '(max-width: 768px)',
+        }));
+
+        const sheetPicker = makePicker();
+        expect(document.activeElement).not.toBe(sheetPicker.input);
+        expect(sheetPicker.surface.contains(document.activeElement)).toBe(true);
+        sheetPicker.picker.close({ animate: false, restoreFocus: false });
+
+        window.matchMedia.mockImplementation(query => ({
+            matches: query === '(pointer: coarse)',
+        }));
+        const popoverPicker = makePicker();
+        expect(document.activeElement).not.toBe(popoverPicker.input);
+        expect(document.activeElement).toBe(popoverPicker.surface);
+    });
+});

@@ -317,13 +317,41 @@ describe('Conversation mobile controls', () => {
         expect(getDeclarations(contrast, '.sb-conversation-message-actions')).toEqual({ 'box-shadow': 'var(--sb-osd-contrast-ring)' });
     });
 
-    test('the composer is a container, and its Emoji button is not drawn in a row that is narrower than a 360px composer', () => {
+    test('a narrow composer uses a two-row grid with full-width entry above split controls, keeping Emoji visible', () => {
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer')).toMatchObject({ container: 'sb-conv-composer / inline-size' });
-        // 360px less the 8px of padding on each side in the pages layout: the entry keeps 144px beside four buttons.
-        const folded = findContainerRule('sb-conv-composer (max-width: 343px)');
-        // The selector has to outrank the flat-button rule that sets display: inline-grid.
-        expect(getDeclarations(folded, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-emoji')).toEqual({ display: 'none' });
+        // 450px less the 8px of padding on each side in the pages layout, matching Roleplay's 450px phone breakpoint.
+        const stacked = findContainerRule('sb-conv-composer (max-width: 434px)');
+        expect(stacked).toBeDefined();
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-row')).toMatchObject({
+            display: 'grid',
+            'grid-template-columns': 'auto auto minmax(0, 1fr) auto auto',
+            'grid-template-rows': 'auto auto',
+            'align-items': 'center',
+            'column-gap': '6px',
+            'row-gap': '6px',
+        });
+        expect(getDeclarations(stacked, ':root[data-sb-compact-mode=\'true\'] #sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-row')).toEqual({
+            'row-gap': '3px',
+        });
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer textarea')).toMatchObject({
+            'grid-column': '1 / -1',
+            'grid-row': '1',
+            'inline-size': '100%',
+            'padding-inline': '12px',
+            'border-radius': 'var(--sb-radius-card)',
+        });
+        expect(getDeclarations(stacked, ':root[data-sb-compact-mode=\'true\'] #sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer textarea')).toEqual({
+            'border-radius': 'var(--sb-radius-control)',
+        });
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-attach')).toEqual({ 'grid-column': '1', 'grid-row': '2' });
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-more')).toEqual({ 'grid-column': '2', 'grid-row': '2' });
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer-emoji')).toEqual({ 'grid-column': '4', 'grid-row': '2' });
+        expect(getDeclarations(stacked, '#sheld[data-sb-conversation-mode=\'on\'] #sb_conversation_send')).toEqual({ 'grid-column': '5', 'grid-row': '2' });
+        expect(findContainerRule('sb-conv-composer (max-width: 343px)')).toBeUndefined();
         expect(findContainerRule('sb-conv-composer (max-width: 359px)')).toBeUndefined();
+
+        const paperTheme = readFileSync(fileURLToPath(new URL('../public/css/sillybunny-paper-theme.css', import.meta.url)), 'utf8');
+        expect(paperTheme).toContain('textarea:not(.sb-dialog__entry):not(#sheld[data-sb-conversation-mode=\'on\'] *),');
     });
 
     test('the drop hint is an accent ring inside a tonal fill, without a dashed border or an outer shadow', () => {

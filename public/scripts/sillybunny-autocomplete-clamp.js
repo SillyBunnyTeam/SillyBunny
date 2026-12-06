@@ -5,6 +5,8 @@
  * and shortens it; it never flips it above the field.
  */
 
+import { getVisibleViewportRect } from './viewport-coordinator.js';
+
 const MARGIN = 8;
 /** Two rows. Below this, a shorter list would be a sliver, so the list keeps this height and reaches past the window. */
 const MIN_HEIGHT = 64;
@@ -16,11 +18,7 @@ let installed = false;
  */
 export function clampAutocompleteList(list) {
     if (!(list instanceof HTMLElement) || !list.getClientRects().length) return;
-    const view = window.visualViewport;
-    const width = view?.width ?? window.innerWidth;
-    const height = view?.height ?? window.innerHeight;
-    const originX = view?.offsetLeft ?? 0;
-    const originY = view?.offsetTop ?? 0;
+    const { width, height, left: originX, top: originY } = getVisibleViewportRect();
 
     // An earlier open set these for another position; measure the list as the widget placed it.
     list.style.removeProperty('max-width');

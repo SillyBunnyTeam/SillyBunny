@@ -59,9 +59,9 @@ export function createWelcomeStartup({ account, local, version }) {
             return { open: false, reason: 'not-needed' };
         },
 
-        /** A first run ends once the persona has a name. From then on Welcome shows at every startup until the user turns it off. */
+        /** A first run ends once the persona has a name. Welcome then opens at startup only if the user turns Show at Startup on. */
         completeFirstRun() {
-            account.setItem(SHOW_AT_STARTUP_KEY, 'true');
+            account.setItem(SHOW_AT_STARTUP_KEY, 'false');
             recordSeen();
         },
 

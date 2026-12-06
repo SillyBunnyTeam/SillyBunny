@@ -7,13 +7,13 @@
  * order: the caller highlights the row that moved.
  */
 
+import { haptic } from '../sillybunny-haptics.js';
 import { createRowGesture } from './conversation-list-gesture.js';
 
 const HOLD_EXPAND_MS = 500;
 const AUTOSCROLL_EDGE_PX = 40;
 const AUTOSCROLL_DIVISOR = 4;
 const CLICK_SWALLOW_MS = 600;
-const LIFT_VIBRATION_MS = 10;
 
 /**
  * @param {HTMLElement} list The scroller that holds the sections and their rows.
@@ -115,7 +115,7 @@ export function bindRowDrag(list, { rowSelector, sectionSelector, canDrag, getSe
     const callbacks = {
         lift() {
             session.row.classList.add('is-lifted');
-            navigator.vibrate?.(LIFT_VIBRATION_MS);
+            haptic('longPress');
         },
         dragStart(x, y) {
             const { row, pointerId } = session;

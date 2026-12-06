@@ -330,8 +330,8 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
             },
         });
         chrome = { handle, scrim, unbind, saved, mirrored: false };
-        play(node, [{ translate: '0 100%' }, { translate: '0 0' }], SPRING_SHEET);
-        play(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
+        play(node, [{ translate: '0 100%' }, { translate: '0 0' }], { ...SPRING_SHEET, styles: { 'will-change': 'translate' } });
+        play(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
     }
 
     function dismissChrome() {

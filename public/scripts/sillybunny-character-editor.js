@@ -23,6 +23,7 @@ import { Popup, POPUP_TYPE, POPUP_RESULT } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { power_user, setCharacterEditorQuickEdit } from './power-user.js';
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { groups } from './group-chats.js';
 import { world_info, world_names } from './world-info.js';
 import { eventSource, event_types } from './events.js';
@@ -603,8 +604,13 @@ function _bindDefinitionsReveal() {
         sheet,
         button,
         getEntityId: () => session.context?.entityId ?? null,
-        // The pressed button leaves the layout, so focus would be lost; move it to the first revealed field.
-        onReveal: () => sheet.querySelector('[data-sb-section="character-fields"] :is(textarea, input)')?.focus({ preventScroll: true }),
+        // The pressed button leaves the layout, so focus would be lost; move it to the first revealed field on fine pointers.
+        onReveal: () => {
+            const firstField = sheet.querySelector('[data-sb-section="character-fields"] :is(textarea, input)');
+            const fallback = sheet.querySelector('button:not(:disabled)') ?? sheet;
+            if (fallback === sheet && !sheet.hasAttribute('tabindex')) sheet.tabIndex = -1;
+            focusAutoTarget(firstField, { fallback });
+        },
     });
 }
 
@@ -1354,7 +1360,7 @@ function _moveGreeting(kind, index, delta) {
         expander.setOpen(true);
         const button = row.querySelector(`.sb-greeting-row__btn[aria-label="${CSS.escape(delta < 0 ? t`Move Up` : t`Move Down`)}"]`);
         const fallback = row.querySelector('textarea');
-        (button instanceof HTMLButtonElement && !button.disabled ? button : fallback)?.focus({ preventScroll: true });
+        focusAutoTarget(button instanceof HTMLButtonElement && !button.disabled ? button : fallback);
     }
 }
 
@@ -1370,7 +1376,7 @@ function _focusGreetingRow(listSelector, index) {
         if (!expander) return;
         expander.setOpen(true);
         row.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-        row.querySelector('textarea')?.focus({ preventScroll: true });
+        focusAutoTarget(row.querySelector('textarea'));
     });
 }
 

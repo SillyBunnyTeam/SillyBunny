@@ -26,6 +26,7 @@ English | [Deutsch](readme-de_de.md) | [中文](readme-zh_cn.md) | [繁體中文
 * [Installation](#installation)
     * [Staging Branch](#staging-branch)
     * [macOS Notes](#macos-notes)
+    * [Android app (APK)](#android-app-apk)
     * [Termux (Android) Notes](#termux-android-notes)
     * [How to Update](#how-to-update)
 * [Project Goals](#project-goals-aka-why-we-made-this-fork)
@@ -149,6 +150,33 @@ If you already have a local `staging` branch, run `git switch staging` instead. 
 - If Git is missing, the launcher triggers `xcode-select --install` automatically
 - Quarantine metadata from ZIP downloads: `xattr -dr com.apple.quarantine /path/to/SillyBunny`
 - Stripped permissions from unzip: `chmod +x Start*.command start*.sh scripts/*.sh`
+
+### Android app (APK)
+
+The Android APK is the recommended way to run SillyBunny on 64-bit Android 10 and later. Installation instructions are below:
+
+1. Download the latest stable APK from GitHub Releases: [`SillyBunny-android-arm64-v8a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-arm64-v8a.apk)
+2. Open the downloaded APK and choose **Package Installer** if prompted. Allow installing unknown apps if Android asks, then confirm installing the app.
+   - On some devices (such as Play Protect prompts), you may also see an extra scan warning; choose **Install without scanning** to proceed.
+   - On devices that require Android developer verification for sideloaded apps, follow the system prompt to finish installation.
+3. Open **SillyBunny**, review the permission prompts, and continue:
+   - **Notifications:** shows setup progress and keeps the local server status visible.
+   - **Background use:** keeps Android from pausing/killing the local server when you switch apps.
+   - **Local network access (optional, Android 17+):** only needed if you connect to a local LLM server (Ollama/KCPP/LCPP/LM Studio, etc.) on your Wi-Fi network.
+4. Stay connected to the internet while first-run setup runs. SillyBunny automatically downloads itself and its npm packages (about 180 to 190 MB total) and checks for at least 1.34 GB of free storage.
+5. Once setup finishes, the local server starts automatically and SillyBunny opens inside the app. From there, using it works the same as on desktop.
+
+**Data and recovery:**
+
+- SillyBunny keeps its install and `data/` inside the app's private storage.
+- Please back up your data through SillyBunny's built-in backup download, or browse `data/` in your file manager (Android Files app).
+- If an update or install breaks, open **Settings > Repair installation** inside the app. Repair sidelines your current install, downloads a fresh copy, and migrates your data without deleting the previous folder (it stays under **Leftover folders** until you delete it).
+- Uninstalling the app wipes private app storage unless you choose Android's keep-data option when prompted. Please export a backup before uninstalling.
+
+**Runtime notes:**
+
+- The APK bundles both Bun and Node.js. Bun is the default runtime; you can choose Node.js during first-run setup, or switch later with **Settings > Use Bun runtime** inside the app.
+- Termux stays documented and supported below for Android 9 and older, 32-bit-only phones, and terminal/power-user setups.
 
 ### Termux (Android) notes
 

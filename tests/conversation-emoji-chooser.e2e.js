@@ -295,36 +295,60 @@ test.describe('with the keyboard at 1440x900', () => {
 });
 
 test.describe('the Emoji button in a narrow composer', () => {
-    for (const width of [320, 343, 359]) {
-        test(`is folded into the + menu at ${width}px`, async ({ page, baseURL }) => {
-            test.setTimeout(90_000);
-            await openComposer(page, baseURL, { width, height: 740 });
-            await expect(page.locator(EMOJI_BUTTON)).toBeHidden();
-            await page.getByRole('button', { name: 'Add to Message' }).click();
-            const menu = page.getByRole('menu');
-            expect((await menu.getByRole('menuitem').allTextContents())[0]).toBe('Insert Emoji');
-            await menu.getByRole('menuitem', { name: 'Insert Emoji' }).click();
-            await expect(page.locator(`${POPOVER}, ${SHEET}`)).toBeVisible();
-            // Without the fourth button the entry is 154px at 320px.
-            expect((await page.locator(ENTRY).boundingBox()).width).toBeGreaterThanOrEqual(100);
-        });
-    }
-
-    for (const width of [360, 390]) {
-        test(`is drawn beside the entry at ${width}px, and the + menu does not repeat it`, async ({ page, baseURL }) => {
+    for (const width of [320, 359, 390, 450]) {
+        test(`stays visible on row 2 below the full-width entry at ${width}px, and the + menu does not repeat it`, async ({ page, baseURL }) => {
             test.setTimeout(90_000);
             await openComposer(page, baseURL, { width, height: 740 });
             await expect(page.locator(EMOJI_BUTTON)).toBeVisible();
             await page.getByRole('button', { name: 'Add to Message' }).click();
             expect(await page.getByRole('menu').getByRole('menuitem').allTextContents()).not.toContain('Insert Emoji');
-            // The entry keeps 144px beside four buttons at 360px.
-            expect((await page.locator(ENTRY).boundingBox()).width).toBeGreaterThanOrEqual(140);
+            await page.keyboard.press('Escape');
+
+            const [rowBox, entryBox, attachBox, moreBox, emojiBox, sendBox] = await Promise.all([
+                page.locator('.sb-conversation-composer-row').boundingBox(),
+                page.locator(ENTRY).boundingBox(),
+                page.locator('#sb_conversation_attach').boundingBox(),
+                page.locator('.sb-conversation-composer-more').boundingBox(),
+                page.locator(EMOJI_BUTTON).boundingBox(),
+                page.locator('#sb_conversation_send').boundingBox(),
+            ]);
+            expect(entryBox.width).toBeGreaterThanOrEqual(rowBox.width - 2);
+            expect(entryBox.width).toBeGreaterThanOrEqual(width - 20);
+            for (const box of [attachBox, moreBox, emojiBox, sendBox]) {
+                expect(box.y).toBeGreaterThanOrEqual(entryBox.y + entryBox.height + 5);
+            }
+            expect(moreBox.x + moreBox.width).toBeLessThan(emojiBox.x);
         });
     }
 
-    test('the shortcut opens the chooser from the "+" button when the Emoji button is folded', async ({ page, baseURL }) => {
+    test('returns to a single row at 451px just above the 450px threshold', async ({ page, baseURL }) => {
+        test.setTimeout(90_000);
+        await openComposer(page, baseURL, { width: 451, height: 740 });
+        await expect(page.locator(EMOJI_BUTTON)).toBeVisible();
+
+        const [entryBox, moreBox, emojiBox] = await Promise.all([
+            page.locator(ENTRY).boundingBox(),
+            page.locator('.sb-conversation-composer-more').boundingBox(),
+            page.locator(EMOJI_BUTTON).boundingBox(),
+        ]);
+        expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(entryBox.x + 1);
+        expect(entryBox.x + entryBox.width).toBeLessThanOrEqual(emojiBox.x + 1);
+        expect(Math.abs(entryBox.y - emojiBox.y)).toBeLessThanOrEqual(2);
+    });
+
+    test('falls back to the "+" menu and shortcut anchor when custom CSS hides the Emoji button', async ({ page, baseURL }) => {
         test.setTimeout(90_000);
         await openComposer(page, baseURL, { width: 320, height: 740 });
+        await page.addStyleTag({ content: '#sb_conversation_emoji { display: none !important; }' });
+        await expect(page.locator(EMOJI_BUTTON)).toBeHidden();
+
+        await page.getByRole('button', { name: 'Add to Message' }).click();
+        const menu = page.getByRole('menu');
+        expect((await menu.getByRole('menuitem').allTextContents())[0]).toBe('Insert Emoji');
+        await menu.getByRole('menuitem', { name: 'Insert Emoji' }).click();
+        await expect(page.locator(`${POPOVER}, ${SHEET}`)).toBeVisible();
+        await page.keyboard.press('Escape');
+
         test.skip(await hasNativePicker(page), 'the browser opens its own emoji chooser on this key');
         await page.locator(ENTRY).focus();
         await page.keyboard.press('Control+Period');

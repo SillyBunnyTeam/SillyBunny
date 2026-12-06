@@ -9,9 +9,10 @@ import { announceReorder, LONG_LIST, reorderMenuItems } from './sillybunny-edito
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { openActionMenu, openPopover } from './sillybunny-action-menu.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261126b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=20261117h', id: 'deferred-tag-manager-css' },
 ];
@@ -658,7 +659,8 @@ export function createTagManager(adapter) {
         revealId = tag.id;
         refresh();
         popover.close();
-        controls.get(tag.id)?.input.focus({ preventScroll: false });
+        const entry = controls.get(tag.id);
+        focusAutoTarget(entry?.input, { fallback: entry?.entity?.row, preventScroll: false });
     }
 
     function openCreatePopover(trigger) {
@@ -727,7 +729,7 @@ export function createTagManager(adapter) {
         get root() { return frame?.surface ?? null; },
         get host() { return frame?.root ?? null; },
         closed, refresh, close, canClose,
-        focus: () => (frame?.search?.isOpen ? searchInput() : frame?.searchToggle)?.focus({ preventScroll: true }),
+        focus: () => focusAutoTarget(frame?.search?.isOpen ? searchInput() : frame?.searchToggle, { fallback: frame?.searchToggle }),
         show() {
             if (frame) return;
             frame = openDialog({

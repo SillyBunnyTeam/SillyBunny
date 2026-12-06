@@ -4,6 +4,8 @@
  */
 
 import { MOTION_FAST, SPRING_SHEET, animateIn, animateOut, stopMotion } from './sillybunny-motion.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { haptic } from './sillybunny-haptics.js';
 
 const FOCUSABLE_SELECTOR = 'button, select, input, textarea, [href], [tabindex]:not([tabindex="-1"])';
 
@@ -63,12 +65,23 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         activeSheet = controller;
         stopMotion(sheet);
         stopMotion(backdrop);
+        if (avoidsAutoTextFocus()) {
+            blurActiveTextEntry();
+        }
         sheet.hidden = false;
         backdrop.hidden = false;
+        document.dispatchEvent(new Event('sb-host-back-state-dirty'));
+        haptic('tap');
         // AdwBottomSheet: rises from the bottom edge over a fading scrim.
-        animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], SPRING_SHEET);
-        animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
-        requestAnimationFrame(() => getInitialFocus()?.focus({ preventScroll: true }));
+        animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
+        animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
+        requestAnimationFrame(() => {
+            const target = resolveAutoFocusTarget(getInitialFocus(), sheet);
+            if (target === sheet && !sheet.hasAttribute('tabindex')) {
+                sheet.tabIndex = -1;
+            }
+            target?.focus({ preventScroll: true });
+        });
     }
 
     function close({ animate = true, restoreFocus = true, force = false, reason = 'programmatic' } = {}) {
@@ -104,8 +117,18 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         const hadFocus = sheet.contains(activeElement) || activeElement === backdrop;
         const enabled = animate && canAnimateClose();
         // A swipe leaves its drag offset inline. The exit starts from there so the sheet does not jump back.
+        // Read computed display and focus-return geometry before any DOM write so hiding the
+        // sheet does not force synchronous layout passes on the backdrop and return target.
         const sheetFrom = sheet.style.transform || 'none';
         const backdropFrom = backdrop.style.opacity || '1';
+        const sheetDisplay = enabled ? getComputedStyle(sheet).display : 'none';
+        const backdropDisplay = enabled ? getComputedStyle(backdrop).display : 'none';
+        // WebKit blurs the sheet to body on pointer down, before the click that closes it arrives,
+        // so focus resting on body after the close counts as focus the sheet held.
+        const returnTarget = restoreFocus && (hadFocus || isFocusOnBody()) ? getReturnFocus() : null;
+        if (returnTarget?.isConnected && isVisible(returnTarget) && !shouldSkipAutoFocus(returnTarget)) {
+            returnTarget.focus({ preventScroll: true });
+        }
         sheet.style.removeProperty('transform');
         backdrop.style.removeProperty('opacity');
         // animateOut returns null when nothing animates, and `onEnd` only runs for a real motion, so a null result counts as a finished exit.
@@ -113,21 +136,19 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         const exitDone = () => {
             if (--exitsLeft === 0) onHidden();
         };
-        const exit = (element, keyframes, hide) => {
-            if (!animateOut(element, keyframes, hide, { enabled, onEnd: exitDone })) exitDone();
+        const exit = (element, keyframes, hide, display, willChange) => {
+            const options = enabled
+                ? { enabled, display, styles: { 'will-change': willChange }, onEnd: exitDone }
+                : { enabled, onEnd: exitDone };
+            if (!animateOut(element, keyframes, hide, options)) exitDone();
         };
         exit(sheet, [{ transform: sheetFrom }, { transform: 'translateY(100%)' }], () => {
             sheet.hidden = true;
-        });
+            document.dispatchEvent(new Event('sb-host-back-state-dirty'));
+        }, sheetDisplay, 'transform');
         exit(backdrop, [{ opacity: backdropFrom }, { opacity: 0 }], () => {
             backdrop.hidden = true;
-        });
-        // WebKit blurs the sheet to body on pointer down, before the click that closes it arrives,
-        // so focus resting on body after the close counts as focus the sheet held.
-        const returnTarget = restoreFocus && (hadFocus || isFocusOnBody()) ? getReturnFocus() : null;
-        if (returnTarget?.isConnected && isVisible(returnTarget)) {
-            returnTarget.focus({ preventScroll: true });
-        }
+        }, backdropDisplay, 'opacity');
         onClose();
         return true;
     }
@@ -169,7 +190,12 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
     }
 
     sheet.addEventListener('keydown', handleKeydown);
-    backdrop.addEventListener('click', () => { void closeFromEvent('scrim'); });
+    // Keep modal sheet taps from bubbling into upstream's 100+ delegated document click selectors.
+    sheet.addEventListener('click', event => event.stopPropagation());
+    backdrop.addEventListener('click', event => {
+        event.stopPropagation();
+        void closeFromEvent('scrim');
+    });
     blockUpstreamDrawerClose(backdrop);
     blockUpstreamDrawerClose(sheet);
 

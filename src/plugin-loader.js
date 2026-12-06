@@ -4,6 +4,8 @@ import url from 'node:url';
 
 import express from 'express';
 import { getConfig, getConfigValue, color } from './util.js';
+// SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
+import { getAndroidAppGitOptions } from './android-app-gate.js';
 
 // SillyBunny: inline the three reserved directory/marker names so default installs with
 // enableServerPlugins: false skip eagerly loading simple-git, command-exists, and server-plugin-manager.
@@ -392,7 +394,8 @@ async function updatePlugins(pluginsPath) {
                 continue;
             }
 
-            const pluginRepo = git(pluginPath);
+            // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
+            const pluginRepo = git(pluginPath, getAndroidAppGitOptions());
 
             const isRepo = await pluginRepo.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
             if (!isRepo) {
