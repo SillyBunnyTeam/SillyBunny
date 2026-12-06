@@ -5,7 +5,7 @@ import androidx.core.content.edit
 
 /**
  * The server state that must survive process death: the chosen port, an origin change not reported yet,
- * the run intent and the restart history. Writes commit synchronously, so a user Stop is on disk before
+ * the run intent, the restart history and the runtime of the last start. Writes commit synchronously, so a user Stop is on disk before
  * the stop begins.
  */
 internal class ServerStateStore(context: Context) : PortStore {
@@ -27,6 +27,16 @@ internal class ServerStateStore(context: Context) : PortStore {
         putBoolean(ORIGIN_CHANGE_PENDING, true)
     }
 
+    /**
+     * The runtime of the most recent start that can have failed, so a failure that outlives the process still
+     * names it. Cleared by a failure that no start caused.
+     */
+    var launchRuntime: ServerRuntime?
+        get() = ServerRuntime.entries.firstOrNull { it.name == preferences.getString(LAUNCH_RUNTIME, null) }
+        set(value) = preferences.edit(commit = true) {
+            if (value == null) remove(LAUNCH_RUNTIME) else putString(LAUNCH_RUNTIME, value.name)
+        }
+
     fun loadPolicy(): PolicyState {
         val name = preferences.getString(INTENT, null)
         val intent = RunIntent.entries.firstOrNull { it.name == name } ?: RunIntent.CLEAN_STOPPED
@@ -45,5 +55,6 @@ internal class ServerStateStore(context: Context) : PortStore {
         const val ORIGIN_CHANGE_PENDING = "origin_change_pending"
         const val INTENT = "run_intent"
         const val RESTARTS = "restart_times"
+        const val LAUNCH_RUNTIME = "launch_runtime"
     }
 }

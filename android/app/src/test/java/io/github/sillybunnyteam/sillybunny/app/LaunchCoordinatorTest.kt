@@ -12,9 +12,12 @@ import io.github.sillybunnyteam.sillybunny.repair.RepairRecord
 import io.github.sillybunnyteam.sillybunny.repair.TestCheckouts
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimeLayoutException
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimeLayoutResult
+import io.github.sillybunnyteam.sillybunny.server.ServerRuntime
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
+import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,6 +101,90 @@ class LaunchCoordinatorTest {
         // The host never reports the start, as when a setup job refuses it: the error screen comes back.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LaunchCoordinator.START_SETTLE_MILLIS))
         assertEquals(AppRoute.ServerFailed(listOf("boom"), canRestart = true), coordinator.route.value)
+    }
+
+    private fun gaveUp(runtime: ServerRuntime?): LaunchCoordinator {
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Failed(listOf("boom"), canRestart = true, startedWith = runtime)
+        return launch()
+    }
+
+    private fun savedEngine() = AppSettings(fixture.context).runtimeEngine
+
+    @Test
+    fun useNodeAfterBunGaveUpSavesNodeAndAsksForOneStart() {
+        val coordinator = gaveUp(ServerRuntime.BUN)
+        assertEquals(AppRoute.ServerFailed(listOf("boom"), canRestart = true, offersNode = true), coordinator.route.value)
+        assertEquals(RuntimeEngine.BUN, savedEngine())
+        assertFalse(coordinator.startRequest.value)
+
+        coordinator.useNodeAndStart()
+
+        assertEquals(RuntimeEngine.NODE, savedEngine())
+        assertEquals(1, fixture.nodeRuntimeSaves)
+        assertEquals(AppRoute.Progress(stopping = false), coordinator.route.value)
+        assertTrue(coordinator.takeStartRequest())
+        assertFalse(coordinator.takeStartRequest())
+    }
+
+    @Test
+    fun aSecondTapOrATapDuringTheRestartStartsNothingAgain() {
+        val coordinator = gaveUp(ServerRuntime.BUN)
+        coordinator.useNodeAndStart()
+        coordinator.useNodeAndStart()
+        assertEquals(1, fixture.nodeRuntimeSaves)
+        assertTrue(coordinator.takeStartRequest())
+
+        publish(ServerState.Starting(attempt = 1))
+        coordinator.useNodeAndStart()
+        assertEquals(1, fixture.nodeRuntimeSaves)
+        assertFalse(coordinator.startRequest.value)
+    }
+
+    @Test
+    fun useNodeDoesNothingAfterNodeGaveUp() {
+        val coordinator = gaveUp(ServerRuntime.NODE)
+        coordinator.useNodeAndStart()
+        assertEquals(0, fixture.nodeRuntimeSaves)
+        assertFalse(coordinator.startRequest.value)
+        assertEquals(AppRoute.ServerFailed(listOf("boom"), canRestart = true), coordinator.route.value)
+    }
+
+    @Test
+    fun useNodeDoesNothingForAFailureThatNoStartCaused() {
+        val coordinator = gaveUp(null)
+        coordinator.useNodeAndStart()
+        assertEquals(0, fixture.nodeRuntimeSaves)
+        assertFalse(coordinator.startRequest.value)
+    }
+
+    @Test
+    fun useNodeDoesNothingAfterAUserStopOrWhileTheServerRuns() {
+        fixture.writeInstalledCheckout()
+        fixture.host.state.value = ServerState.Stopped(userStopped = true)
+        val coordinator = launch()
+        assertTrue(coordinator.takeStartRequest())
+        publish(ServerState.Stopped(userStopped = true))
+        coordinator.useNodeAndStart()
+        publish(ServerState.Running(SESSION, originChanged = false))
+        coordinator.useNodeAndStart()
+        publish(ServerState.Stopping)
+        coordinator.useNodeAndStart()
+        assertEquals(0, fixture.nodeRuntimeSaves)
+        assertEquals(RuntimeEngine.BUN, savedEngine())
+    }
+
+    @Test
+    fun theOfferFollowsTheRuntimeOfTheFailedRunNotTheSavedChoice() {
+        // The user turned Bun off while the error screen showed: the failed run was still Bun's.
+        AppSettings(fixture.context).runtimeEngine = RuntimeEngine.NODE
+        val coordinator = gaveUp(ServerRuntime.BUN)
+        assertEquals(AppRoute.ServerFailed(listOf("boom"), canRestart = true, offersNode = true), coordinator.route.value)
+        // And the other way round: Bun turned on while Node.js failed does not offer it.
+        publish(ServerState.Starting(attempt = 1))
+        AppSettings(fixture.context).runtimeEngine = RuntimeEngine.BUN
+        publish(ServerState.Failed(listOf("boom"), canRestart = true, startedWith = ServerRuntime.NODE))
+        assertEquals(AppRoute.ServerFailed(listOf("boom"), canRestart = true, offersNode = false), coordinator.route.value)
     }
 
     @Test

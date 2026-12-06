@@ -41,6 +41,7 @@ import {
     bunRunsOn,
     DEFAULT_PACKAGE,
     DEFAULT_UI_TAGS,
+    errorScreenOffersNode,
     findServerProcess,
     findServerProcesses,
     GUEST_PORTS,
@@ -1178,6 +1179,35 @@ describe('adb.js device facts that decide whether Bun can run (step 13)', () => 
     });
 });
 
+describe('the error screen of the crash-policy step (step 10)', () => {
+    const read = relative => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
+
+    test('expects Use Node.js exactly when the server that was killed ran on Bun', () => {
+        expect(errorScreenOffersNode('bun')).toBe(true);
+        expect(errorScreenOffersNode('node')).toBe(false);
+    });
+
+    test('the default UI tags are the tags of the app screens', () => {
+        const screens = read('../android/app/src/main/java/io/github/sillybunnyteam/sillybunny/app/AppScreens.kt');
+        const tag = name => screens.match(new RegExp(`const val ${name} = "([^"]+)"`))?.[1];
+        expect(DEFAULT_UI_TAGS.failedRestart).toBe(tag('FAILED_RESTART'));
+        expect(DEFAULT_UI_TAGS.failedUseNode).toBe(tag('FAILED_USE_NODE'));
+        expect(DEFAULT_UI_TAGS.failedShareLogs).toBe(tag('FAILED_SHARE_LOGS'));
+        expect(DEFAULT_UI_TAGS.openSettings).toBe(tag('OPEN_SETTINGS'));
+    });
+
+    test('the step hands the device test the tag and what to expect, and still presses Restart', () => {
+        const steps = read('./android-smoke/smoke-steps.js');
+        const step = steps.match(/async function stepCrashPolicy\(ctx, signal\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+        expect(step).toContain('useNodeTag: tags.failedUseNode');
+        expect(step).toContain('expectUseNode: String(errorScreenOffersNode(first.runtime))');
+        expect(step).toContain('pressRestart: \'true\'');
+        const device = read('../android/app/src/androidTest/java/io/github/sillybunnyteam/sillybunny/smoke/SmokeUiTest.kt');
+        expect(device).toContain('argument("useNodeTag")');
+        expect(device).toContain('flag("expectUseNode")');
+    });
+});
+
 describe('the rule for which devices can run the bundled Bun', () => {
     test('arm64 runs Bun on 4 KB and 16 KB pages', () => {
         expect(bunRunsOn('arm64-v8a', 4096)).toBe(true);
@@ -1917,11 +1947,11 @@ describe('run-smoke.js options', () => {
         });
         const custom = parseRunOptions({
             apk: [apk], 'test-apk': testApk, 'update-apk': apk, serial: 'emulator-5628', steps: '1-3,9,14', 'default-ref': 'release',
-            'idle-wait-minutes': '0', 'open-settings-tag': 'settings_open', 'failed-restart-tag': 'restart', 'failed-share-tag': 'share',
+            'idle-wait-minutes': '0', 'open-settings-tag': 'settings_open', 'failed-restart-tag': 'restart', 'failed-use-node-tag': 'use_node', 'failed-share-tag': 'share',
         }, { ANDROID_SERIAL: 'emulator-5554', GITHUB_STEP_SUMMARY: 'summary.md' });
         expect(custom).toMatchObject({
             updateApk: apk, serial: 'emulator-5628', steps: [1, 2, 3, 9, 14], defaultRef: 'release', idleWaitMinutes: 0, summary: 'summary.md',
-            uiTags: { openSettings: 'settings_open', failedRestart: 'restart', failedShareLogs: 'share' },
+            uiTags: { openSettings: 'settings_open', failedRestart: 'restart', failedUseNode: 'use_node', failedShareLogs: 'share' },
         });
     });
 

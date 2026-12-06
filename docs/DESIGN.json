@@ -29,11 +29,11 @@
       "display": {"displayName": "Display", "token": "--sb-type-display", "libadwaita": ".title-1", "purpose": "The one large heading of a first-run, welcome, or placeholder page; never a control label."},
       "headline": {"displayName": "Headline", "token": "--sb-type-headline", "libadwaita": ".title-2", "purpose": "Major page and opened-panel headings."},
       "title": {"displayName": "Title", "token": "--sb-type-title", "libadwaita": ".heading", "purpose": "Group headings, shell titles, and header bar titles."},
-      "body": {"displayName": "Body", "token": "--sb-type-body", "libadwaita": ".body", "purpose": "Long-form and settings prose, and the titles of rows in boxed lists at regular weight. Line height 1.55 instead of 1.4 for long-form reading."},
+      "body": {"displayName": "Body", "token": "--sb-type-body", "libadwaita": ".body", "purpose": "Long-form and settings prose, and the titles of rows in boxed lists at regular weight."},
       "label": {"displayName": "Label", "token": "--sb-type-caption", "libadwaita": ".caption-heading", "purpose": "Compact metadata and state labels; capitalisation follows the Capitalisation Rule. Dimmed 55% on the dark tone, 74% on the light tone."},
       "caption": {"displayName": "Caption", "token": "--sb-type-caption", "libadwaita": ".caption", "purpose": "Row subtitles and help captions; sentence capitalisation. Shares the size token of Label."},
       "mono": {"displayName": "Mono", "token": "--monoFontFamily", "libadwaita": ".monospace", "purpose": "Code-like, structured, or machine-readable text."},
-      "document": {"displayName": "Document", "token": "--mainFontSize", "libadwaita": ".document (document font, larger size, line height 140%)", "purpose": "The main content of a view, such as the text of an article or a book. In SillyBunny it is Body at the user's text size; the Body line height applies."},
+      "document": {"displayName": "Document", "token": "--mainFontSize", "libadwaita": ".document (document font, larger size, line height 140%)", "purpose": "The main content of a view, such as the text of an article or a book. In SillyBunny it is Body at the user's text size."},
       "numeric": {"displayName": "Numeric", "token": "font-variant-numeric: tabular-nums", "libadwaita": ".numeric", "purpose": "Numbers that change or line up in a column: counts, times, progress text, columns of values."}
     },
     "shadows": [
@@ -175,7 +175,7 @@
       {"name": "scale", "token": "--sb-density-scale", "value": "1; compact 0.88 (--sb-density-compact-scale)", "purpose": "The one input of compact mode. It reduces row heights, padding and targets without changing hierarchy, and never goes under the target floors."},
       {"name": "floor", "token": "--sb-density-floor", "value": "32px with a fine pointer; 44px with a coarse pointer", "purpose": "The smallest size of any target, in compact mode too."},
       {"name": "control-height", "token": "--sb-control-min-height", "value": "38px; compact 32px; 44px on a coarse pointer", "purpose": "Minimum height of a button."},
-      {"name": "field-height", "token": "--sb-field-min-height", "value": "46px; compact 40px; 44px on a coarse pointer", "purpose": "Height of a standalone text field. An entry row is as tall as a row."},
+      {"name": "field-height", "token": "--sb-field-min-height", "value": "46px; compact 40px; 44px on a coarse pointer", "purpose": "Height of a standalone text field. An entry row is as tall as a row. No field takes its height from the line height of its text."},
       {"name": "row-height", "token": "--sb-density-row-min-height", "value": "50px; compact 46px (never under the floor)", "purpose": "Minimum height of a row."},
       {"name": "container-padding", "token": "--sb-density-container-padding", "value": "12px; compact 9px", "purpose": "Padding of a container."}
     ],

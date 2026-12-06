@@ -646,7 +646,7 @@
     padding: 12px 16px;
     border-block-end: 1px solid var(--sbca-hairline);
     font-size: var(--sb-type-body);
-    line-height: 1.55;
+    line-height: var(--sb-line-body);
 }
 
 .sbca-msg:focus {

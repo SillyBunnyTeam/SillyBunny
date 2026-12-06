@@ -21,7 +21,7 @@
  *   run         --apk FILE --test-apk FILE [--update-apk FILE] [--extra-apk FILE]... [--serial S] [--steps all|1-3,9,14]
  *               [--default-ref staging|release] [--idle-wait-minutes 10] [--out DIR] [--scratch DIR]
  *               [--source DIR] [--ref REV] [--package ID] [--summary FILE] [--open-settings-tag T]
- *               [--failed-restart-tag T] [--failed-share-tag T]
+ *               [--failed-restart-tag T] [--failed-use-node-tag T] [--failed-share-tag T]
  *               Starts the fixtures in a new or empty --scratch folder (default: a new temporary one), maps
  *               them into the guest with adb reverse, runs the steps, checks the seeded data/ and the crash log
  *               after every step, collects logs and removes every port rule it added.
@@ -104,6 +104,7 @@ export const OPTIONS = Object.freeze({
     'summary': { type: 'string' },
     'open-settings-tag': { type: 'string' },
     'failed-restart-tag': { type: 'string' },
+    'failed-use-node-tag': { type: 'string' },
     'failed-share-tag': { type: 'string' },
     'api-level': { type: 'string' },
     'avd': { type: 'string' },
@@ -223,6 +224,7 @@ export function parseRunOptions(values, env = process.env) {
         uiTags: {
             openSettings: values['open-settings-tag'] ?? DEFAULT_UI_TAGS.openSettings,
             failedRestart: values['failed-restart-tag'] ?? DEFAULT_UI_TAGS.failedRestart,
+            failedUseNode: values['failed-use-node-tag'] ?? DEFAULT_UI_TAGS.failedUseNode,
             failedShareLogs: values['failed-share-tag'] ?? DEFAULT_UI_TAGS.failedShareLogs,
         },
     };
