@@ -1,5 +1,5 @@
 import { generateRaw } from '../script.js';
-import { resolveConnectionProfile } from './extensions/in-chat-agents/agent-store.js';
+import { resolveSelectedConnectionProfileForRequest } from './extensions/in-chat-agents/agent-store.js';
 import { extractProfileResponseText } from './extensions/in-chat-agents/llm-utils.js';
 import { getConnectionManagerRequestService } from './extensions/in-chat-agents/profile-utils.js';
 import { isAbortLikeError } from './util/abort-error.js';
@@ -82,14 +82,22 @@ export function buildCustomCssAIMessages({ instruction = '', currentCss = '', pa
     ];
 }
 
-export function resolveCustomCssAIProfile(profileId = '') {
-    return resolveConnectionProfile(profileId);
+/**
+ * Resolves the profile a request goes through: the choice, else the selected Connection Manager profile, which gives way to the
+ * live connection while it has unsaved changes. It reads the live settings, so a caller that checks the result before it asks
+ * for the request hands the result to `generateCustomCssWithAI()` and does not resolve twice.
+ * @param {string} [profileId] The profile the user chose; empty for the active one
+ * @returns {Promise<string>} The profile id, or an empty string for the live connection
+ */
+export function resolveCustomCssAIRequestProfile(profileId = '') {
+    return resolveSelectedConnectionProfileForRequest(profileId);
 }
 
 export async function generateCustomCssWithAI({
     instruction = '',
     currentCss = '',
     profileId = '',
+    requestProfileId = null,
     maxTokens = CUSTOM_CSS_AI_MAX_TOKENS,
     signal = null,
     paletteSnapshot = getCustomCssPaletteSnapshot(),
@@ -99,7 +107,7 @@ export async function generateCustomCssWithAI({
     }
 
     const messages = buildCustomCssAIMessages({ instruction, currentCss, paletteSnapshot });
-    const resolvedProfileId = resolveCustomCssAIProfile(profileId);
+    const resolvedProfileId = typeof requestProfileId === 'string' ? requestProfileId : await resolveCustomCssAIRequestProfile(profileId);
     const CMRS = getConnectionManagerRequestService();
 
     if (resolvedProfileId && CMRS && typeof CMRS.sendRequest === 'function') {
