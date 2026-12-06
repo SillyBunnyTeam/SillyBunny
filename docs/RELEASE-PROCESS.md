@@ -1,107 +1,211 @@
 # SILLYBUNNY RELEASE PROCESS
 
+This document explains how the maintainers prepare, check, tag and publish a SillyBunny release. If you are a contributor, you only need the section "What Happens to a Merged Pull Request".
+
+SillyBunny has two long-lived branches:
+
+- **`staging`** — every pull request (PR) targets this branch.
+- **`release`** — this branch holds the stable releases. It is the default branch of the repository, and git installs update from it.
+
+---
+
 ## Release Cadence and Version Numbers
 
-<!-- MOVED FROM CONTRIBUTING.md (We prefer release synchronisations in short, frequent updates…) -->
-We prefer release synchronisations in short, frequent updates vs. long commit lists. This is to ensure that `staging` does not drift too far from `release` and to give people a frequent update target without relying on the `staging` branch. The `staging` branch should not accumulate a large backlog before synchronisation. As a guideline, aim for roughly one stable release a month so features have time to bake; this is not a commitment. Nightly CI opens a `release-reminder` issue when the latest stable release is over six weeks old and `staging` has unreleased commits.
+We prefer short, frequent releases to long lists of commits. This keeps `staging` close to `release` and gives people an update target that is not `staging`. As a guideline, aim for one stable release a month. This is not a commitment.
 
-Major releases (vX.0.0) are reserved for complete program redesigns or overhauls. In practice, this should only happen in very special circumstances.
+The nightly CI run opens an issue with the label `release-reminder` when two things are true. The latest stable release is older than 42 days. `staging` has commits that no release contains.
 
-Minor releases (vX.Y.0) are reserved for significant feature updates, improvements, or a large group of individual changes.
+Version numbers follow these rules:
 
-Patch releases (vX.Y.Z) are reserved for smaller bug fixes, performance improvements, and polish that do not introduce any significant new features.
+- **Major** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances.
+- **Minor** (`vX.Y.0`) — a significant feature update, an improvement, or a large group of changes.
+- **Patch** (`vX.Y.Z`) — a smaller bug fix, a performance improvement, or polish with no significant new feature.
+- **Hotfix** — a critical fix that is released from `release` with a new patch version.
 
-Critical hotfixes may be released from `release` with a patch version bump, with the fix backported to `staging`.
+Between releases, `staging` carries the next minor version with the suffix `-dev` (for example `2.1.0-dev`). A release candidate has the suffix `-rc.N`.
+
+The script `scripts/bump-version.js` owns every copy of the version. Never edit a version string by hand. Run this command to set the version:
+
+```
+npm run version:bump -- X.Y.Z
+```
+
+Run this command to check that all copies agree with `package.json`:
+
+```
+npm run version:check
+```
+
+---
+
+## What Happens to a Merged Pull Request
+
+1. A maintainer merges your PR into `staging`.
+2. The push refreshes the Docker image tag `staging`. It does not when the push changes only Markdown files, `.github/`, `tests/` or `docs/`. Markdown files under `public/` and `default/` count as code.
+3. The nightly CI run tests `staging`.
+4. A maintainer starts the **Prepare Release** workflow. It cuts a `release/vX.Y.Z` branch from `staging`, so your change joins that release.
+5. After the maintainers publish the release, your change is in a stable version. The release body lists your PR in GitHub's generated list of merged PRs.
 
 ---
 
 ## Release Notes
 
-<!-- MOVED FROM CONTRIBUTING.md (If you're helping ship a SillyBunny release…) -->
-<!-- PROPOSED CUT: wrong or not produced under the single-source flow: "README changelog" does not exist, README has no changelog section (contributor-docs-facts.md § 1, lines 114, 121); the "full list of merged PRs" for hotfixes was never produced (contributor-docs-facts.md § 1, line 116); hotfixes skipping the changelog is why v1.8.2 to v1.8.4 are missing (release-notes.md § 4); the merged-PR list is retired (decision-log.md Q12); replaced by the slot below -->
-If you're helping ship a SillyBunny release, keep the release copy in sync with the code:
+Every release has one written text. You write it once, in `docs/CHANGELOG.md`. The draft release and the What's New page in the app both use that text. Nobody copies it by hand.
 
-- Update the root `README.md` changelog, replacing the existing changelog with the most recent, then sync `.github/readme.md` by running `bash scripts/sync-readme-mirror.sh`. The GitHub README is a mirror, so do not edit it by hand.
-- Hotfixes are an exception: bump only the patch version, and skip the README updates and changelog pass. Just include a short bulleted list of exactly what was hotfixed in the release notes.
-- Every release, hotfixes included, needs a human-written update summary alongside the full list of merged PRs. The draft release's generated notes list the merged PRs; add the summary before publishing.
-<!-- /PROPOSED CUT -->
+- **The section** — the text of a release is a section with the heading `## vX.Y.Z` or `## vX.Y.Z: Title`. The What's New page shows the newest section. The draft release uses the section for its own version.
+- **The template** — Prepare Release adds the section from `.github/release-notes-template.md`. The template has three headings: `### Highlights`, `### Breaking Changes and Upgrade Notes` and `### Known Issues`. Each heading starts with `TODO(copy)`.
+- **The What's New module** — `public/scripts/sillybunny-whats-new.js` holds the newest section for the app. Never edit it by hand. After each edit of the newest section, run `npm run release-notes:sync`.
+- **The release body** — the draft release starts with the section for its version. GitHub's generated list of merged PRs follows it. `.github/release.yml` sets the categories of that list.
 
-TODO(copy)
-<!-- facts: release-notes.md §§ 1, 2, 4, 7; ci-pr.md § Design; decision-log.md rounds 4 and 5 (A1 template headings, A2 checklist, A5 Prepare Release from staging, A6 the check also runs on hotfix/*) and 6 (R6-2). Cover: the single source docs/CHANGELOG.md (PR #1093 moves the changelog there); npm run release-notes:sync; the three template headings (Highlights, Breaking Changes and Upgrade Notes, Known Issues); the subset that GitHub, Discord and What's New all show; the ✅ Check What's New job on release/v* and hotfix/*; Prepare Release for v2.0.0 runs with "Use workflow from: staging"; release immutability is on (round 6) -->
+The text uses a small subset of Markdown. GitHub and the What's New page show the subset in the same way. The subset allows:
+
+- paragraphs;
+- `###` headings, and no other heading level;
+- lists with `-`, with one level of nesting of two spaces;
+- inline code, `*emphasis*`, `**strong**` and links that start with `https:`.
+
+The subset does not allow raw HTML, images, tables, code blocks, block quotes, numbered lists, horizontal rules, `_` emphasis or `~~`. The check names the line of the first problem.
+
+Only the newest section is checked. Older sections stay as they are. The section of a hotfix is short: a list of what the hotfix fixed.
 
 ---
 
 ## Preparing a Release
 
-<!-- MOVED FROM CONTRIBUTING.md (1. A maintainer runs the **Prepare Release** workflow…) -->
-1. A maintainer runs the **Prepare Release** workflow with the version (`X.Y.Z`). It opens a `release/vX.Y.Z` pull request into `release` that bumps every version reference (`npm run version:bump`) and records merged PRs in `changelog.md`. `npm run version:check` verifies that every version copy agrees.
+Do these steps in order. Check the result of each step before you start the next.
 
-<!-- PROPOSED CUT: wrong: README has no changelog section (contributor-docs-facts.md § 1, lines 114, 121); the README "Latest Release" line is retired (decision-log.md Q12) -->
-2. On that branch, a human writes the README changelog and the changelog summary, then runs `bash scripts/sync-readme-mirror.sh`.
-<!-- /PROPOSED CUT -->
+1. Open the **Prepare Release** workflow in GitHub Actions. Choose "Run workflow", and enter the version as `X.Y.Z`.
+   - Use a plain `X.Y.Z` version. The workflow rejects a release candidate version.
+   - The workflow stops when the tag `vX.Y.Z` or the branch `release/vX.Y.Z` exists already.
+   - For v2.0.0 only, choose "Use workflow from: `staging`". The copy on `release` is older. It still calls a script that PR #1093 removes. Delete this note after v2.0.0 is on `release`.
+2. Wait for the workflow to finish. Check that it opened a PR named `chore: release vX.Y.Z` from `release/vX.Y.Z` into `release`.
+   - The workflow cuts the branch from `staging`.
+   - The commit sets the version in `package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`.
+   - The commit also adds the section to `docs/CHANGELOG.md` and writes `public/scripts/sillybunny-whats-new.js`.
+   - The PR body is a checklist. Use it.
+3. Check out `release/vX.Y.Z`. In the new section of `docs/CHANGELOG.md`, replace each `TODO(copy)` with the release notes. Also name the SillyTavern release that this version is based on. See [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
+4. Run this command, and commit both files:
 
-TODO(copy)
-<!-- facts: release-notes.md § 1, § 4 (the human writes the notes once, in docs/CHANGELOG.md); ci-pr.md § Design; replaces step 2 -->
+   ```
+   npm run release-notes:sync
+   ```
 
-3. Merge with a merge commit. Never squash release, back-merge or upstream sync pull requests.
-4. Tag `vX.Y.Z` on `release` and push only that tag (`git push origin vX.Y.Z`). Never use `git push --tags`, which also pushes upstream SillyTavern tags. Tags cannot be moved or deleted once pushed.
-5. The tag creates a draft GitHub release with generated notes that list the merged PRs. Add the human-written update summary, then publish.
-6. Publishing opens a `sync: merge vX.Y.Z back into staging` pull request with the next minor `-dev` bump. Merge it with a merge commit.
+   The command fails when the text is outside the subset. The message names the line.
+5. Push the branch. Wait for the checks on the PR. These checks run only on PRs into `release`:
+   - `✅ Check Release Version` — the branch name matches `package.json`, and all version copies agree.
+   - `✅ Check What's New` — the section has the version of `package.json`, holds text and no placeholder, and differs from the newest notes on `release`. The check also fails when the What's New module is not current.
+   - `✅ Check Placeholder Copy` — no `TODO(copy)` or `lorum ipsum` remains in shipped files.
+   - `✅ Check README Mirror` — `.github/readme.md` matches `README.md`. If you changed `README.md`, run `bash scripts/sync-readme-mirror.sh`.
+   - `✅ Check Android APK Version` — see "Android APK Versions".
+   - `Run Chromium E2E suite` — the browser tests pass.
+6. Get a review from another maintainer. Make sure that the branch is up to date with `release`. Merge the PR with a merge commit. Never squash it. The ruleset for `release` allows merge commits only.
+7. Tag the merge commit, and push only that tag:
 
-<!-- facts: release-notes.md § 1 (step 1 says Prepare Release records merged PRs in changelog.md; scripts/update-changelog-merged-prs.js is removed by the CI PR #1093); contributor-docs-facts.md § 1 (verified: Prepare Release steps, draft release, back-merge PR) -->
+   ```
+   git fetch origin
+   git tag vX.Y.Z origin/release
+   git push origin vX.Y.Z
+   ```
+
+   Never run `git push --tags`. It pushes every local tag, and this includes upstream SillyTavern tags. Push one tag at a time. A pushed tag cannot be moved or deleted.
+8. Open the **🏷️ Draft Release** run for the tag in GitHub Actions. Wait for it to pass.
+   - The run fails when the tag does not match `package.json`, or when `release` does not contain the tagged commit.
+   - The run creates a draft release. It attaches the release tarballs, the bootstrap installers, `SHA256SUMS` and `release-attestations.jsonl`. It also attaches the APKs, `android-update.json` and the sources archive, when the Android decision requires them.
+9. Open the draft release. Check the notes and the files. If the draft has APKs but no `android-update.json`, do not publish it. Publish the draft when it is correct. After that, the tag and the files cannot change. You can still edit the title and the notes.
+10. Wait for the **🔁 Post-Release** run. It opens a PR named `sync: merge vX.Y.Z back into staging` from the branch `sync/release-vX.Y.Z-to-staging`. The PR also bumps `staging` to the next `-dev` version, unless `staging` is at or past that version already.
+    - Merge this PR with a merge commit. Never squash it: a squash drops the `release` parent.
+    - If the automatic merge conflicts, the workflow opens a plain PR from `release` into `staging` and bumps no version.
+
+    TODO(copy)
+11. Check that the **🐋 Publish Docker Image** run for the release passes. It publishes the image tags `X.Y.Z`, `X.Y`, `X` and `latest`.
 
 ---
 
 ## Hotfixes
 
-<!-- MOVED FROM CONTRIBUTING.md (**Hotfixes:** branch `hotfix/<name>` from `release`…) -->
-**Hotfixes:** branch `hotfix/<name>` from `release`, bump the patch version, and follow steps 3–6.
+Use a hotfix for a critical fix that cannot wait for the next release. A hotfix goes into `release` first. The back-merge PR then carries it into `staging`.
 
-TODO(copy)
-<!-- facts: decision-log.md Q12 (hotfixes write a short section), round 5 A6 (the check runs on hotfix/*); release-notes.md § 4 (hotfixes skipped the changelog) -->
+1. Create the branch `hotfix/<name>` from `release`, and make the fix.
+2. Bump the patch version with `npm run version:bump -- X.Y.Z`. CI fails the PR when the version is not higher than the version on `release`.
+3. Add a section for the new version to `docs/CHANGELOG.md` from the template:
+
+   ```
+   node scripts/release-notes.js scaffold --version X.Y.Z
+   ```
+
+4. Replace each `TODO(copy)` with a short list of what the hotfix fixed. Run `npm run release-notes:sync`, and commit both files. `✅ Check What's New` runs on `hotfix/*` branches, and it fails without this section.
+5. Open a PR from the branch into `release`, and wait for the checks. A hotfix that changes no APK input re-attaches the previous APKs.
+6. Merge the PR with a merge commit. We decide each hotfix case by case. A maintainer or code owner may merge a hotfix with less review when speed matters.
+7. Follow steps 7 to 11 of "Preparing a Release": tag, check the draft, publish, merge the back-merge PR and check the Docker image.
+
+---
 
 ## Release Candidates
 
-<!-- MOVED FROM CONTRIBUTING.md (**Release candidates:** bump `staging`…) -->
-**Release candidates:** bump `staging` in a `chore:` pull request (`npm run version:bump -- X.Y.Z-rc.N`), then tag `vX.Y.Z-rc.N` on `staging` or `release`. The draft is marked as a prerelease. Never reuse an RC number.
+A release candidate (RC) is a prerelease for testing. It opens no back-merge PR, and it gets no `latest` image tag.
+
+1. Open a PR with the type `chore:` that bumps `staging` with `npm run version:bump -- X.Y.Z-rc.N`. Merge it.
+2. Tag the commit as `vX.Y.Z-rc.N`, and push only that tag. The commit must be on `staging` or on `release`.
+3. Check the **🏷️ Draft Release** run. The draft is marked as a prerelease. Publish it when it is correct.
+
+Never reuse an RC number. A pushed tag cannot be moved or deleted.
+
+---
 
 ## Rollbacks
 
-TODO(copy)
-<!-- facts: release-notes.md § 2 (release-checks.yml: rollback/v* must match the package version and then exits 0; rollbacks and actions/* stay exempt from the What's New check, decision-log.md round 5) -->
+A rollback restores an earlier version on `release`. Never rewrite `release` to do this. Git installs update with `git pull --ff-only`, and that command fails on rewritten history.
+
+1. Choose the earlier version `X.Y.Z` to restore.
+
+   TODO(copy)
+2. Name the branch `rollback/vX.Y.Z`. Check that `package.json` on the branch has the version `X.Y.Z`. On a rollback, `✅ Check Release Version` makes only this check.
+3. Open a PR from the branch into `release`. The Android version check does not run on a rollback. A rollback may restore an earlier `android/app-version.properties` on purpose.
+4. Merge the PR with a merge commit.
+
+`✅ Check What's New` makes no check on a `rollback/*` branch.
 
 ---
 
 ## Android APK Versions
 
-<!-- MOVED FROM CONTRIBUTING.md (**Android APK:** the APK has its own version…) -->
-**Android APK:** the APK has its own version in `android/app-version.properties`, independent of SillyBunny's. Bump `versionCode` whenever an APK input changes (listed in `android/release/inputs-hash.mjs`). Android cannot install a lower `versionCode`, so a bad APK is replaced by shipping a higher one. `android/min-app-version` must never exceed the `versionCode` shipped in the same release.
+The Android APK has its own version in `android/app-version.properties`. It is separate from the SillyBunny version. The tag of a release starts the APK build. These rules apply:
 
-<!-- MOVED FROM CONTRIBUTING.md (- **Keep versions and runtime pins in sync:**…) -->
-- **Keep versions and runtime pins in sync:**
-  - The APK tracks its own version in `android/app-version.properties`, separate from SillyBunny's main version. Bump `versionCode` whenever any APK input changes (tracked in `android/release/inputs-hash.mjs`), since Android won't downgrade to a lower `versionCode` and our release check requires a higher number for every new APK build.
-  - Never set `android/min-app-version` higher than the `versionCode` shipping in the same release, or the update check will block users even on the newest APK.
-  - Bundled Node.js, Bun, and Termux packages are pinned in `android/runtime.lock`. After changing the Node.js pin on `staging`, the runtime workflow rebuilds the Node.js binaries and opens a pull request to update the checksums in `android/runtime.lock` and `android/runtime/sources.lock`. Bun is not built here: the lock pins Bun's own release archives by their checksums.
+- **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, and `scripts/bootstrap/install.sh`. Android cannot install a lower `versionCode`, so a bad APK is replaced by one with a higher number.
+- **`android/min-app-version`** — never set it above the `versionCode` of the same release. The update check on Android would block users who run the newest APK.
+- **Unchanged inputs** — when no input changed since the previous release of the same channel, the release re-attaches the previous APKs. When an input changed, it builds and signs new APKs.
 
-<!-- MOVED FROM CONTRIBUTING.md (- **Source archives and GPL/LGPL rules:**…) -->
-- **Source archives and GPL/LGPL rules:** Because the APK ships GPL and LGPL binaries (including `git` and `bash`), we have to provide the matching source code alongside them. Every release that builds new APKs attaches `SillyBunny-android-sources.tar.zst`, which also holds the source of Bun and of the WebKit code Bun links, and the GHCR input mirror keeps copies of the pinned Termux packages and Bun archives together with their source files.
+`✅ Check Android APK Version` makes the same decision that the tag would make. It runs on every PR into `release` except a rollback. A missed `versionCode` bump fails the PR, and not the tag.
 
-<!-- facts: decision-log.md R6-3 (#918 merged on 2026-12-05; these lines came with it); plan.md § Open tasks of the #921 plan (old tasks 8.5, 8.7: recheck the APK steps); the "Android APK" line and the "Keep versions and runtime pins in sync" bullet say the same about versionCode and android/min-app-version -->
+Bundled Node.js, Bun and Termux packages are pinned in `android/runtime.lock`. After you change the Node.js pin on `staging`, the **Android Node Runtime** workflow builds the Node.js binaries. It opens a PR that records their checksums in `android/runtime.lock` and the hash of that lock in `android/runtime/sources.lock`. Bun is not built in this repository: the lock pins the checksums of Bun's own release archives.
+
+A release build reads the pinned Termux packages and Bun archives only from a mirror in the GitHub container registry. The same workflow fills the mirror. The release fails when the mirror lacks them.
+
+The APK contains GPL and LGPL software, including `git` and `bash`. We must provide the matching source code. Every release that builds new APKs attaches `SillyBunny-android-sources.tar.zst`. It also holds the source of Bun and of the WebKit code that Bun links.
 
 ---
 
 ## Release Branch Rules
 
-<!-- MOVED FROM CONTRIBUTING.md (You can still send a pull request for `release`…) -->
-You can still send a pull request for `release` in the following scenarios, from a branch in this repository:
-- Preparing a release (`release/vX.Y.Z`, opened by the Prepare Release workflow).
-- Hotfixing a critical bug (`hotfix/<name>`). (Note: Hotfixes merged into release must also be backported to staging to prevent regression in the next update)
-- Rolling back a release (`rollback/vX.Y.Z`).
-- Changing GitHub Actions only (`actions/<name>`, limited to `.github/`, `tests/` and the release scripts).
+You can open a PR into `release` from a branch in this repository, in these cases:
 
-<!-- facts: contributor-docs-facts.md § 1 (line 41: actions/* is limited to .github/, tests/ and three named scripts, pr-metadata.yml:54-60; the CI PR replaces the third name) -->
+- **`release/vX.Y.Z`** — preparing a release. The Prepare Release workflow opens it.
+- **`hotfix/<name>`** — fixing a critical bug.
+- **`rollback/vX.Y.Z`** — rolling back a release.
+- **`actions/<name>`** — changing GitHub Actions only. The PR may change only `.github/`, `tests/`, `scripts/bump-version.js`, `scripts/check-copy-placeholders.js` and `scripts/release-notes.js`.
+- **Any branch name** — a PR that changes only `.github/CODEOWNERS`, and optionally `.github/workflows/pr-metadata.yml`.
 
-<!-- MOVED FROM CONTRIBUTING.md (**Maintainers: Never commit directly…) -->
-**Maintainers: Never commit directly to the `staging` or `release` branches; every change goes through a PR. Do not merge your own PR. Another maintainer must review it, except for `docs` and `chore` PRs, which code owners may merge without a second review. Hotfixes are on a per-case basis, and can be merged as an exception to favour speed over thoroughness by maintainers/code owners.**
+The check `✅ Validate PR Metadata` rejects every other PR into `release`. All other PRs target `staging`.
 
-<!-- facts: contributor-docs-facts.md § 1 (Verified by the main session: both rulesets need 1 approving review and a code-owner review; two users have bypass_mode: pull_request) -->
+A workflow change also needs an `actions/<name>` PR into `release`. GitHub runs a scheduled workflow only from the default branch. It shows the "Run workflow" button only for a file on that branch. A `pull_request_target` workflow runs in the context of that branch. The default branch is `release`.
+
+Never rewrite `release`. The rulesets block force pushes and deletion on `release` and on `staging`.
+
+Maintainers follow these rules:
+
+- Never commit directly to `staging` or `release`. Every change goes through a PR.
+- Do not merge your own PR. Another maintainer reviews it.
+- Code owners may merge `docs` and `chore` PRs without a second review.
+- Merge release, back-merge and upstream sync PRs with a merge commit. Never squash them. The ruleset for `release` allows only merge commits. The ruleset for `staging` also allows a squash, so choose the merge commit there yourself.
+
+Both branches also require one approving review, a review from a code owner and resolved review threads. A new push dismisses earlier approvals. Two people can bypass these requirements, and only through a PR.

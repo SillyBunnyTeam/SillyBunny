@@ -1,125 +1,121 @@
-# Upstream Sync Runbook
+# SILLYBUNNY UPSTREAM SYNC
 
-SillyBunny keeps fork-specific feature work separate from upstream synchronization work.
-Use this runbook when checking or preparing an upstream SillyTavern sync.
+This is a technical reference for the few people who merge SillyTavern, the upstream project, into SillyBunny. If you send a normal PR, you only need to know that a sync is always a separate PR.
 
-## Upstream Ancestry Anchor
+The sections "Rules" to "Check the Result" are the procedure. The last section, "Record of Past Syncs", is history with dates.
 
-SillyBunny's public history was re-rooted before the SillyTavern 1.18 migration,
-so older SillyBunny commits do not share Git ancestry with upstream even though the
-1.18 code was manually ported.
+---
 
-The branch that anchors upstream ancestry must be merged with a normal merge
-commit. Do not squash or rebase that PR: either option drops the upstream parent
-and restores the unrelated-history failure.
+## Rules
 
-The historical anchor records upstream `SillyTavern/SillyTavern` `release` at commit
-`51ad27fb86d39a3daca3adaa970375c9670c12df` (tag `1.18.0`) as already ported into SillyBunny.
-This is an ancestry reference, not the current synchronization target.
+- **Sync from a release tag.** Sync from the latest upstream release tag, not from upstream `staging`.
+- **Do the sync first.** When upstream publishes a new release tag, a sync has priority over new features and bug fixes.
+- **One sync, one PR.** A sync is a standalone pull request (PR) with a `sync:` title. It targets `staging`. Never mix feature or fix work into it. Make follow-up fixes in later PRs.
+- **Use a merge commit.** Merge the sync PR with a merge commit. A squash or a rebase drops the upstream parent. Then the tag commit is not in the history of `staging`, and the next sync sees the same upstream changes again.
+- **Keep upstream tags out of `origin`.** Never run `git push --tags`. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
+- **Protect every divergence.** Each change to an upstream-origin file needs a `SillyBunny:` comment and an entry in the touch ledger. The touch ledger, [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), is a table of every upstream file we changed. Conflicts must fall only in files that the ledger and its tests already protect.
 
-The ST staging parity sync (#843) later moved the merge base with upstream to
-`c0a417b240c640037bab69529aa1e0c466c69397`, an ST `staging` commit contained in
-`1.19.0`. The next tag sync should merge the target tag with a merge commit so
-the merge base becomes the tag itself.
+---
 
-## Sync Target
+## Prepare
 
-SillyBunny syncs from the latest upstream SillyTavern release tag, not upstream
-`staging`. `staging` currently sits on the #843 parity base above (between ST
-`1.18.0` and `1.19.0`); the next sync target is ST `1.19.0`
-(`7e8663cd9c184a550b37238218bdd32c6efc68e9`). After each tag sync, record the
-new base here. When a new ST release is tagged, sync to that tag in a separate
-`sync:` PR and update `ST_TAG` below.
+1. Find the newest upstream release tag on [github.com/SillyTavern/SillyTavern/releases](https://github.com/SillyTavern/SillyTavern/releases).
+2. Fetch the tag into `refs/remotes/upstream/`, and not into `refs/tags/`. Then `git push --tags` cannot push it by accident.
 
-Each tagged SillyBunny release records the ST release it is based on in
-`changelog.md`, and `public/scripts/sillybunny-version-map.js` maps the SB
-version to that ST minor.
+   ```
+   ST_TAG=X.Y.Z
+   git fetch origin
+   git fetch --no-tags https://github.com/SillyTavern/SillyTavern.git \
+     "refs/tags/$ST_TAG:refs/remotes/upstream/st-$ST_TAG"
+   ```
 
-Upstream ST tags must never reach `origin`:
+3. Optional: if you add a git remote named `upstream`, stop it from fetching tags.
 
-```sh
-git config remote.upstream.tagOpt --no-tags
-```
+   ```
+   git config remote.upstream.tagOpt --no-tags
+   ```
 
-Never run `git push --tags`. Push SillyBunny tags one at a time
-(`git push origin vX.Y.Z`); bare upstream tags such as `1.19.0` would otherwise
-be published to the SillyBunny repository.
-The anchor merge must not import upstream runtime or application-code changes.
-Any same-PR documentation changes should be explicit and reviewable in the file
-diff.
+4. Print the current merge base. It is the upstream commit that `staging` contains now.
 
-## Refresh Upstream Refs
+   ```
+   git merge-base origin/staging "refs/remotes/upstream/st-$ST_TAG"
+   ```
 
-```sh
-ST_TAG=1.19.0
-git fetch --no-tags https://github.com/SillyTavern/SillyTavern.git \
-  "refs/tags/$ST_TAG:refs/remotes/upstream/st-$ST_TAG"
-```
+5. Try the merge, and change no branch. Exit status 0 means that the merge is clean. A non-zero status means conflicts. The paths after the tree ID are the conflicted files.
 
-Tags are fetched into `refs/remotes/upstream/` rather than `refs/tags/` so they
-are never pushed by accident.
+   ```
+   git merge-tree --write-tree --name-only origin/staging "refs/remotes/upstream/st-$ST_TAG"
+   ```
 
-## Upstream-Origin File List
+   Do not add `--quiet`. With it, the command crashes (verified with git 2.53.0).
+6. List the change set since the previous base. Use the merge base from step 4.
 
-`tests/fixtures/upstream-origin-public-files.json` lists the CSS, JavaScript and HTML files under `public/` that come from upstream SillyTavern. `tests/webkit-prefix-companions.test.js` skips these files. In each tag sync PR, regenerate the list from the new tag:
+   ```
+   PREV_BASE=$(git merge-base origin/staging "refs/remotes/upstream/st-$ST_TAG")
+   git diff --stat "$PREV_BASE" "refs/remotes/upstream/st-$ST_TAG"
+   ```
 
-```sh
-ST_TAG=1.19.0
-git ls-tree -r --name-only "refs/remotes/upstream/st-$ST_TAG" -- public \
-  | grep -E '\.(css|js|html)$' | grep -v '^public/lib/' \
-  | node -e 'const lines = require("node:fs").readFileSync(0, "utf8").trim().split("\n"); process.stdout.write(`${JSON.stringify(lines, null, 4)}\n`);' \
-  > tests/fixtures/upstream-origin-public-files.json
-```
+   Find the fork-sensitive files in the list. Check that the touch ledger and its tests protect each divergence in them.
+7. Read the upstream changelog. Look for new dependencies and for changes to metadata or state formats.
 
-## Phase-Gate Drill
+---
 
-Run this before starting a new refactor phase and before an actual upstream sync.
-When reviewing an ancestry-anchor PR before it merges, substitute `HEAD` for
-`origin/staging`.
+## Merge
 
-```sh
-ST_TAG=1.19.0
-git fetch origin
-git fetch --no-tags https://github.com/SillyTavern/SillyTavern.git \
-  "refs/tags/$ST_TAG:refs/remotes/upstream/st-$ST_TAG"
+1. Create a branch from `staging`, and merge the tag into it with a merge commit.
 
-git merge-base --is-ancestor 51ad27fb86d39a3daca3adaa970375c9670c12df origin/staging
-git merge-base origin/staging "refs/remotes/upstream/st-$ST_TAG"
-git merge-tree --write-tree --name-only origin/staging "refs/remotes/upstream/st-$ST_TAG"
-```
+   ```
+   git switch -c sync/st-$ST_TAG origin/staging
+   git merge "refs/remotes/upstream/st-$ST_TAG"
+   ```
 
-The first command must pass: the historical anchor stays in `staging` history.
-The second prints the current merge base with the target tag; after a tag sync
-it equals the tag commit. For `merge-tree`, a zero exit status means the merge
-is clean; a nonzero status means conflicts need review, and the listed paths
-after the tree ID are the conflicted files. Avoid `--quiet` here: it crashes on
-git 2.55.
+2. Resolve each conflict with care. Keep every `SillyBunny:` divergence, and check its ledger entry. Do not let an upstream change overwrite a custom UI change, a Bun-specific optimisation or a SillyBunny feature.
+3. Remove a SillyBunny feature or patch, or migrate it to the upstream version, when upstream now implements it properly.
+4. Check each new upstream UI element, such as a setting, menu or button. It must fit the fork's changed DOM structure.
+5. Regenerate the list of upstream-origin files. It names the CSS, JavaScript and HTML files under `public/` that come from upstream. `tests/webkit-prefix-companions.test.js` skips these files.
 
-Conflicts must be confined to expected upstream-origin files and already
-protected by `docs/UPSTREAM-TOUCH-LEDGER.md` entries and tests.
+   ```
+   git ls-tree -r --name-only "refs/remotes/upstream/st-$ST_TAG" -- public \
+     | grep -E '\.(css|js|html)$' | grep -v '^public/lib/' \
+     | node -e 'const lines = require("node:fs").readFileSync(0, "utf8").trim().split("\n"); process.stdout.write(`${JSON.stringify(lines, null, 4)}\n`);' \
+     > tests/fixtures/upstream-origin-public-files.json
+   ```
 
-For an upstream sync PR, review the complete change set since the previous ST base:
+6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js`, under the SillyBunny major that ships it. Update `tests/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
+7. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
+8. Commit the merge. In the message, say which side you kept for each conflicted file.
+9. Open the PR into `staging` with a `sync:` title.
 
-```sh
-PREV_ST_TAG=1.18.0
-git fetch --no-tags https://github.com/SillyTavern/SillyTavern.git \
-  "refs/tags/$PREV_ST_TAG:refs/remotes/upstream/st-$PREV_ST_TAG"
-git diff --stat "refs/remotes/upstream/st-$PREV_ST_TAG" "refs/remotes/upstream/st-$ST_TAG"
-```
+---
 
-Use the output to identify fork-sensitive files and confirm that each divergence
-is protected by the touch ledger and tests. Do not mix upstream sync
-changes into unrelated feature or refactor PRs.
+## Check the Result
 
-<!-- MOVED FROM CONTRIBUTING.md (When upstream SillyTavern publishes a new release tag:…) -->
-When upstream SillyTavern publishes a new release tag:
+1. Run `npm run lint`. In `tests/`, run `npm run test:unit`.
+2. Run `npm run check:frontend-budgets`.
+3. Start SillyBunny with `bun run start`, and then with `npm run start:node`. Both runtimes must work.
+4. Run the end-to-end specs that your conflicts touched.
+5. After the merge, run the command in "Prepare" step 4 again. It must print the tag commit.
 
-- Follow the upstream sync runbook in `docs/UPSTREAM-SYNC.md` before preparing a sync PR.
-- Prioritise synchronising to `staging` over new features and bug fixes.
-- Check for code compatibility with the latest upstream release tag.
-- Remove and migrate any SillyBunny features or patches if they have been properly implemented upstream.
-- Resolve merge conflicts carefully, ensuring that upstream changes do not overwrite SillyBunny's custom UI modifications, Bun-specific optimisations, or additional features.
-- Verify that any new upstream UI elements (such as new settings, menus, or buttons) integrate correctly into the fork's modified DOM structure.
-- Review the upstream changelog to identify any newly added dependencies or modifications to metadata/state formats.
-- Test the synchronised code in both Bun and Node.js environments to confirm that runtime parity is maintained.
-- Complete the synchronisation as a standalone pull request; mixing upstream code updates with SillyBunny feature logic complicates the review process. Apply any follow-up fixes in separate, subsequent pull requests.
+These tests protect behaviour that a sync can break:
+
+- `tests/webkit-prefix-companions.test.js` — the `-webkit-` companions in fork files.
+- `tests/sillybunny-version-map.test.js` — the version map.
+- `tests/upstream-provider-parity.test.js` — provider requests.
+- `tests/reasoning-effort-none.test.js` — the reasoning effort `none`.
+
+[docs/LESSONS.md](LESSONS.md), in the section "Upstream compatibility and sync", lists known traps in a merge.
+
+Each tagged SillyBunny release records the SillyTavern release that it is based on. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
+
+---
+
+## Record of Past Syncs
+
+This section is history. You do not need it for the procedure. The facts in it are dated.
+
+- **2026-06-11, PR #406 (`398e2087c`)** — SillyBunny's public history was re-rooted before the SillyTavern 1.18 migration, so older SillyBunny commits share no ancestry with upstream. This PR joined the histories with a merge commit at tag 1.18.0 (`51ad27fb86d39a3daca3adaa970375c9670c12df`). The 1.18 code was ported by hand.
+- **2026-09-13, PR #843 (`1cb50e8b0`)** — the merge base moved to `c0a417b240c640037bab69529aa1e0c466c69397`, an upstream `staging` commit that tag 1.19.0 contains.
+- **2026-11-09, PR #958 (`4df25e977`)** — a merge of upstream `staging` at `ad29cbda6`.
+- **2026-11-23, PR #1017 (`b97b0a882`)** — a merge of tag 1.19.1 (`82b64a45c34facbc98ff4b9f33c067d3ccab6a17`) on the branch `sync/st-1.19.1`. The merge base moved from `ad29cbda6` to `82b64a45c`. In this merge, SillyBunny kept its own `package.json`, `package-lock.json` and `src/endpoints/` checks, and the deleted `.github/workflows/npm-publish.yml`. It took upstream's changes in `public/scripts/chats.js` and `src/charx.js`.
+
+As of 2026-12-06, the newest upstream release tag is 1.19.1, and `staging` contains it.

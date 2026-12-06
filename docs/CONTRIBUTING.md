@@ -167,7 +167,7 @@ Do not commit `data/default-user/` or `dist/`. CI fails when git tracks a file u
 
 ### What CI runs
 
-CI runs these checks on every PR to `staging`. A PR cannot merge until they pass. Each name is the name that GitHub shows.
+CI runs these checks on every PR to `staging`. A PR cannot merge until they pass. GitHub shows each name with a ✅ before it.
 
 | Check | What it does | Run it yourself |
 |---|---|---|
