@@ -196,6 +196,8 @@ The Android APK is the supported way to run SillyBunny on Android. It needs Andr
 
 The APK bundles Node.js, npm and Bun. Bun is the default for performance reasons. To change the runtime, open **Settings > Runtime** and use the **Use Bun runtime** switch. The switch appears only when Bun can run on your device. After a change, the app installs the packages again when the server restarts.
 
+If the server fails to start with Bun, the error screen shows **Use Node.js**. Select it to switch to Node.js and start again.
+
 ### Data and Recovery
 
 - **Files location** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config`.
