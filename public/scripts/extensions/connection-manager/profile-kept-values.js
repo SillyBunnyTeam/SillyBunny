@@ -95,19 +95,22 @@ export function dropKeptValues() {
     setKept(null);
 }
 
-// The profile a script switched to, while it stays selected. Its unsaved changes are the script's own (a preset it selected
-// after the switch, say), so a script that leaves it keeps nothing, and the set of the user's profile stays.
+// The profile a script switched to while it stays selected, and the user-owned profile the script left. Tracking the user's
+// profile separately from `kept` lets a clean scripted round trip restore user ownership when the script returns.
 /** @type {string | null} */
 let scriptedProfileId = null;
+/** @type {string | null} */
+let userProfileId = null;
 /** @type {KeptValues | null} */
 let restoringValues = null;
 
 /**
- * A user switch (a pick in the Profile row, or the pick of a Restore): the profile it selects is the user's, and the set a
- * script kept ends, unless the pick belongs to the restore of that very set.
+ * A user switch (a pick in the Profile row, a Reload, or the pick of a Restore): the profile it selects is the user's, and
+ * the set a script kept ends, unless the pick belongs to the restore of that very set.
  */
 export function noteUserSwitch() {
     scriptedProfileId = null;
+    userProfileId = null;
     if (kept !== restoringValues) {
         dropKeptValues();
     }
@@ -230,7 +233,15 @@ export async function applyKeptValues(values, { newApply = true } = {}) {
 export async function keepValuesOnScriptedLeave(previousId, targetId, carriedSequence = undefined) {
     const leavingScriptedProfile = Boolean(previousId) && scriptedProfileId === previousId;
     if (previousId !== targetId) {
-        scriptedProfileId = kept?.profileId === targetId ? null : (targetId || null);
+        if (!leavingScriptedProfile && previousId) {
+            userProfileId = previousId;
+        }
+        if (targetId && (targetId === userProfileId || targetId === kept?.profileId)) {
+            scriptedProfileId = null;
+            userProfileId = null;
+        } else {
+            scriptedProfileId = targetId || null;
+        }
     }
     if (!previousId || leavingScriptedProfile) {
         return;

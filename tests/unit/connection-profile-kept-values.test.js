@@ -368,6 +368,42 @@ describe('a scripted round trip', () => {
             expect(kept.getKeptValues().profileId).toBe('p1');
         });
 
+        test('after a clean scripted round trip the profile is the user\'s again, so later edits are kept', async () => {
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues()).toBeNull();
+            select('p2');
+            await kept.keepValuesOnScriptedLeave('p2', 'p1');
+            select('p1');
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues()?.profileId).toBe('p1');
+            expect(kept.getKeptValues()?.steps[0].model).toBe('gpt-5');
+        });
+
+        test('after a clean scripted round trip through <None> the profile is the user\'s again', async () => {
+            await kept.keepValuesOnScriptedLeave('p1', '');
+            select('');
+            await kept.keepValuesOnScriptedLeave('', 'p2');
+            select('p2');
+            await kept.keepValuesOnScriptedLeave('p2', 'p1');
+            select('p1');
+            fullRead = editedModel;
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues()?.profileId).toBe('p1');
+        });
+
+        test('if kept values are cleared before the script returns, returning still restores user ownership', async () => {
+            await keepA();
+            select('p2');
+            kept.dropKeptValues();
+            await kept.keepValuesOnScriptedLeave('p2', 'p1');
+            select('p1');
+            fullRead = profile => ({ ...profile, model: 'after-clear' });
+            await kept.keepValuesOnScriptedLeave('p1', 'p2');
+            expect(kept.getKeptValues()?.profileId).toBe('p1');
+            expect(kept.getKeptValues()?.steps[0].model).toBe('after-clear');
+        });
+
         test('<None> is a landing that no profile owns, and leaving the user\'s profile for it keeps its values', async () => {
             fullRead = editedModel;
             await kept.keepValuesOnScriptedLeave('p1', '');

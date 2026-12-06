@@ -18,6 +18,7 @@ import {
     dropKeptValues,
     endRestoring,
     getKeptValues,
+    noteUserSwitch,
     readKeptValuesOfSelected,
     subscribeKeptValues,
 } from './profile-kept-values.js';
@@ -54,6 +55,7 @@ let reloadOffer = null;
  */
 export async function prepareProfileReload() {
     reloadOffer?.dismiss();
+    noteUserSwitch();
     dropKeptValues();
     return readKeptValuesOfSelected();
 }
@@ -229,7 +231,7 @@ async function restoreProfile(values) {
         if (needsPick && !(await pickProfileAsUser(select, source, values.profileId))) {
             return false;
         }
-        if (getSelectedProfileId() !== values.profileId || source.isApplying() || !(await applyKeptValues(values, { newApply: true }))) {
+        if (getKeptValues() !== values || getSelectedProfileId() !== values.profileId || source.isApplying() || !(await applyKeptValues(values, { newApply: true }))) {
             return false;
         }
         if (getKeptValues() === values) {

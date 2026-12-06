@@ -509,6 +509,10 @@ function getLiveConnectionManagerProfile() {
     return normalizeConnectionProfileId(connectionProfilesSelect.value);
 }
 
+/**
+ * The selected Connection Manager profile: the live select if present, else the saved selection.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it names the selected Connection Manager profile
+ */
 function getSelectedConnectionManagerProfile() {
     const id = getLiveConnectionManagerProfile()
         || normalizeConnectionProfileId(extension_settings?.connectionManager?.selectedProfile);
@@ -516,9 +520,9 @@ function getSelectedConnectionManagerProfile() {
 }
 
 /**
- * The profile a helper without a profile of its own and without an extension default falls back to: the live select of the
- * Connection Manager, else its saved selection.
- * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it names the selected Connection Manager profile
+ * The profile a helper without a profile of its own falls back to: the In-Chat Agents extension default if set, else the
+ * selected Connection Manager profile.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it came from the selected Connection Manager profile
  */
 function getFallbackConnectionProfile() {
     const globalProfileId = normalizeConnectionProfileId(globalSettings.connectionProfile);

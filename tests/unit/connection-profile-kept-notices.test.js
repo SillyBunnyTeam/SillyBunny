@@ -642,5 +642,30 @@ describe('the Restore notification', () => {
             await press();
             expect(applied).toHaveLength(0);
         });
+
+        test('does not apply stale values if the kept set is cleared while the switch is in flight', async () => {
+            await leaveWithUnsavedValues();
+            await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+            ask.mockResolvedValue('discard');
+            const dispatch = select.dispatchEvent.bind(select);
+            select.dispatchEvent = event => {
+                const result = dispatch(event);
+                if (event.type === 'change') {
+                    keptValues.dropKeptValues();
+                }
+                return result;
+            };
+            await press();
+            expect(applied).toHaveLength(0);
+        });
+
+        test('a user Reload on a script-selected profile gives the profile to the user so later scripted leaves keep edits', async () => {
+            await keptValues.keepValuesOnScriptedLeave('p1', 'p2');
+            settings.connectionManager.selectedProfile = 'p2';
+            await notices.prepareProfileReload();
+            fullRead = profile => ({ ...profile, model: 'edited-p2' });
+            await keptValues.keepValuesOnScriptedLeave('p2', 'p1');
+            expect(keptValues.getKeptValues()?.profileId).toBe('p2');
+        });
     });
 });
