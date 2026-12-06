@@ -15,6 +15,7 @@ export class ReleaseNotesError extends Error {
 }
 
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
+const UNICODE_PUNCTUATION = /[\p{P}\p{S}]/u;
 const ALPHANUMERIC = /[A-Za-z0-9]/;
 const WHITESPACE = /\s/;
 const CHARACTER_REFERENCE = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
@@ -33,46 +34,103 @@ function fail(message, line) {
 }
 
 /**
+ * Combines adjacent text nodes and converts any remaining star delimiters into literal text.
+ * @param {object[]} items
+ * @returns {object[]}
+ */
+function mergeInlineNodes(items) {
+    const out = [];
+    for (const item of items) {
+        if (item.type === 'star') {
+            if (item.len === 0) continue;
+            const stars = '*'.repeat(item.len);
+            if (out.length > 0 && out[out.length - 1].type === 'text') {
+                out[out.length - 1].text += stars;
+            } else {
+                out.push({ type: 'text', text: stars });
+            }
+            continue;
+        }
+        if (item.type === 'text' && out.length > 0 && out[out.length - 1].type === 'text') {
+            out[out.length - 1].text += item.text;
+        } else {
+            out.push(item);
+        }
+    }
+    return out;
+}
+
+/**
+ * Matches `*` and `**` runs with CommonMark's delimiter-stack rules so emphasis and strong nesting matches GitHub GFM,
+ * and rejects any unmatched opening run instead of letting it render differently.
+ * @param {object[]} tokens
+ * @param {number} line
+ * @returns {object[]}
+ */
+function resolveStars(tokens, line) {
+    const work = tokens.slice();
+    for (let closerIdx = 0; closerIdx < work.length; closerIdx++) {
+        const closer = work[closerIdx];
+        if (closer.type !== 'star' || !closer.canClose) continue;
+        while (closer.len > 0) {
+            let openerIdx = -1;
+            for (let idx = closerIdx - 1; idx >= 0; idx--) {
+                const opener = work[idx];
+                if (opener.type !== 'star' || opener.len === 0 || !opener.canOpen) continue;
+                // CommonMark Rule 9/10: an intraword opener/closer pair whose combined original length is a multiple
+                // of 3 cannot match unless both lengths are multiples of 3.
+                if ((opener.canClose || closer.canOpen) && closer.origLen % 3 !== 0 && (opener.origLen + closer.origLen) % 3 === 0) {
+                    continue;
+                }
+                openerIdx = idx;
+                break;
+            }
+            if (openerIdx < 0) break;
+            const opener = work[openerIdx];
+            const use = opener.len >= 2 && closer.len >= 2 ? 2 : 1;
+            opener.len -= use;
+            closer.len -= use;
+            const inner = mergeInlineNodes(work.splice(openerIdx + 1, closerIdx - openerIdx - 1));
+            work.splice(openerIdx + 1, 0, { type: use === 2 ? 'strong' : 'emphasis', children: inner });
+            closerIdx = openerIdx + 2;
+        }
+    }
+    for (const token of work) {
+        if (token.type === 'star' && token.len > 0 && token.canOpen) {
+            const marker = token.len >= 2 ? '**' : '*';
+            fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, line);
+        }
+    }
+    return mergeInlineNodes(work);
+}
+
+/**
  * @param {string} source The inline text of one line.
  * @param {number} line 1-based line number in the parsed text.
  * @returns {object[]} Inline nodes.
  */
 function parseInlines(source, line) {
     /**
-     * Parses `source[start, end)` until `terminator` closes it, or until `end` when there is none.
-     * Returns `pos: -1` when `terminator` is never closed before `end`.
+     * Parses `source[start, end)` into inline nodes.
      * @param {number} start
      * @param {number} end
-     * @param {string|null} terminator
      * @param {boolean} inLink
-     * @returns {{ nodes: object[], pos: number }}
+     * @returns {object[]}
      */
-    function parseRange(start, end, terminator, inLink) {
-        const nodes = [];
+    function parseRange(start, end, inLink) {
+        const tokens = [];
         let buffer = '';
         let pos = start;
 
         const flush = () => {
             if (buffer) {
-                nodes.push({ type: 'text', text: buffer });
+                tokens.push({ type: 'text', text: buffer });
                 buffer = '';
             }
         };
 
         while (pos < end) {
             const char = source[pos];
-
-            // Do not close single-* emphasis on an intraword ** that opens nested strong markup (e.g. *a**b**c*).
-            const opensStrong = terminator === '*'
-                && pos + 2 < end
-                && source[pos + 1] === '*'
-                && source[pos + 2] !== '*'
-                && !WHITESPACE.test(source[pos + 2])
-                && (!ASCII_PUNCTUATION.test(source[pos + 2]) || ASCII_PUNCTUATION.test(source[pos - 1]));
-            if (terminator && !opensStrong && source.startsWith(terminator, pos) && pos > start && !WHITESPACE.test(source[pos - 1])) {
-                flush();
-                return { nodes, pos: pos + terminator.length };
-            }
 
             if (char === '\\') {
                 const next = source[pos + 1];
@@ -107,32 +165,34 @@ function parseInlines(source, line) {
                 }
                 if (closeAt < 0) fail('Unclosed `. Close the code span or write \\` for a literal backtick.', line);
                 let content = source.slice(runEnd, closeAt);
-                if (content.length > 2 && content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') {
+                if (content.length > 2 && content.startsWith(' ') && content.endsWith(' ') && content.replace(/ /g, '') !== '') {
                     content = content.slice(1, -1);
                 }
                 flush();
-                nodes.push({ type: 'code', text: content });
+                tokens.push({ type: 'code', text: content });
                 pos = closeAt + runLength;
                 continue;
             }
 
             if (char === '*') {
+                flush();
                 let runEnd = pos;
                 while (runEnd < end && source[runEnd] === '*') runEnd++;
-                const runLength = runEnd - pos;
-                const markerLength = runLength >= 2 ? 2 : 1;
-                if (runEnd >= end || WHITESPACE.test(source[runEnd])) {
-                    buffer += source.slice(pos, runEnd);
-                    pos = runEnd;
-                    continue;
-                }
-                const marker = '*'.repeat(markerLength);
-                const inner = parseRange(pos + markerLength, end, marker, inLink);
-                if (inner.pos < 0) fail(`Unclosed ${marker}. Close it or write \\* for a literal asterisk.`, line);
-                if (inner.nodes.length === 0) fail(`Empty ${marker} markup.`, line);
-                flush();
-                nodes.push({ type: markerLength === 2 ? 'strong' : 'emphasis', children: inner.nodes });
-                pos = inner.pos;
+                const len = runEnd - pos;
+                const before = pos > start ? source[pos - 1] : '';
+                const after = runEnd < end ? source[runEnd] : '';
+                const beforeSpace = !before || WHITESPACE.test(before);
+                const afterSpace = !after || WHITESPACE.test(after);
+                const beforePunct = Boolean(before) && UNICODE_PUNCTUATION.test(before);
+                const afterPunct = Boolean(after) && UNICODE_PUNCTUATION.test(after);
+                tokens.push({
+                    type: 'star',
+                    origLen: len,
+                    len,
+                    canOpen: !afterSpace && (!afterPunct || beforeSpace || beforePunct),
+                    canClose: !beforeSpace && (!beforePunct || afterSpace || afterPunct),
+                });
+                pos = runEnd;
                 continue;
             }
 
@@ -203,10 +263,10 @@ function parseInlines(source, line) {
                 if (!href.startsWith('https://') || !parsedUrl || parsedUrl.protocol !== 'https:' || !parsedUrl.hostname) {
                     fail('Only valid https: links are allowed.', line);
                 }
-                const children = parseRange(pos + 1, closeBracket, null, true).nodes;
+                const children = parseRange(pos + 1, closeBracket, true);
                 if (children.length === 0) fail('A link needs text.', line);
                 flush();
-                nodes.push({ type: 'link', href, children });
+                tokens.push({ type: 'link', href, children });
                 pos = closeParen + 1;
                 continue;
             }
@@ -215,12 +275,11 @@ function parseInlines(source, line) {
             pos += 1;
         }
 
-        if (terminator) return { nodes, pos: -1 };
         flush();
-        return { nodes, pos };
+        return resolveStars(tokens, line);
     }
 
-    return parseRange(0, source.length, null, false).nodes;
+    return parseRange(0, source.length, false);
 }
 
 /**

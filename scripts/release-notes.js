@@ -366,7 +366,7 @@ export async function main(argv) {
                 break;
             case 'check':
                 if (options.release !== (options.baseRef !== null)) throw new UsageError('--release and --base-ref must be given together.');
-                if (options.baseRef !== null && options.baseRef.startsWith('-')) throw new UsageError(`--base-ref must be a git ref, got ${options.baseRef}.`);
+                if (options.baseRef !== null && (!options.baseRef || options.baseRef.startsWith('-'))) throw new UsageError(`--base-ref must be a git ref, got ${options.baseRef}.`);
                 runCheck(options.root, options);
                 break;
         }

@@ -118,7 +118,7 @@ describe('parseReleaseNotes inlines', () => {
     test('nests emphasis in strong and strong in emphasis', () => {
         expect(only('**a *b* c**')).toEqual([strong(text('a '), emphasis(text('b')), text(' c'))]);
         expect(only('*a **b** c*')).toEqual([emphasis(text('a '), strong(text('b')), text(' c'))]);
-        expect(only('***both***')).toEqual([strong(emphasis(text('both')))]);
+        expect(only('***both***')).toEqual([emphasis(strong(text('both')))]);
     });
 
     test('keeps markup characters inside a code span literal', () => {
@@ -158,15 +158,20 @@ describe('parseReleaseNotes inlines', () => {
         expect(only('snake_case_name')).toEqual([text('snake_case_name')]);
     });
 
-    test('nests strong inside emphasis without whitespace around **', () => {
+    test('matches CommonMark delimiter-stack rules on nested, intraword, and punctuation-flanked asterisks', () => {
         expect(only('*a**b**c*')).toEqual([emphasis(text('a'), strong(text('b')), text('c'))]);
         expect(only('*foo**bar***')).toEqual([emphasis(text('foo'), strong(text('bar')))]);
-        expect(only('***bold and italic***')).toEqual([strong(emphasis(text('bold and italic')))]);
+        expect(only('***bold and italic***')).toEqual([emphasis(strong(text('bold and italic')))]);
         expect(only('**foo*bar***')).toEqual([strong(text('foo'), emphasis(text('bar')))]);
         expect(only('*** a**')).toEqual([text('*** a**')]);
         expect(only('*** a***')).toEqual([text('*** a***')]);
         expect(only('a ***')).toEqual([text('a ***')]);
         expect(only('*a**')).toEqual([emphasis(text('a')), text('*')]);
+        expect(only('*a**!b*')).toEqual([emphasis(text('a')), text('*!b*')]);
+        expect(only('*a**,*')).toEqual([emphasis(text('a')), text('*,*')]);
+        expect(only('*a**(**b**)*')).toEqual([emphasis(text('a')), text('*('), strong(text('b')), text(')*')]);
+        expect(only('**a* b**')).toEqual([emphasis(emphasis(text('a')), text(' b')), text('*')]);
+        expect(only('**a****b**')).toEqual([strong(text('a****b'))]);
     });
 
     test('parses inlines in headings and list items', () => {
@@ -223,6 +228,9 @@ describe('parseReleaseNotes refusals', () => {
         ['[[a](https://a.example)](https://b.example)', 'nested link'],
         ['**open', 'unclosed strong'],
         ['*open', 'unclosed emphasis'],
+        ['**Note:**text', 'non-right-flanking strong close before text'],
+        ['foo**"bar"**baz', 'non-flanking punctuation-adjacent strong'],
+        ['foo*(bar)*baz', 'non-flanking punctuation-adjacent emphasis'],
         ['`open', 'unclosed code'],
         ['[open', 'unclosed bracket'],
         ['[open](https://example.com', 'unclosed link address'],

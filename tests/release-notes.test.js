@@ -553,5 +553,13 @@ describe('the repository itself', () => {
         const nullVersion = cli(root, 'check', '--release', '--base-ref', 'HEAD');
         expect(nullVersion.code).toBe(1);
         expect(nullVersion.stderr).toMatch(/missing a string version/i);
+
+        write(root, 'package.json', 'null\n');
+        const literalNullPkg = cli(root, 'check', '--release', '--base-ref', 'HEAD');
+        expect(literalNullPkg.code).toBe(1);
+        expect(literalNullPkg.stderr).toMatch(/missing a string version/i);
+
+        expect(cli(root, 'sync', '--version', '').code).toBe(64);
+        expect(cli(root, 'check', '--release', '--base-ref', '').code).toBe(64);
     });
 });
