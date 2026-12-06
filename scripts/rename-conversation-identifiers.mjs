@@ -42,7 +42,7 @@ const PRIMARY_PATTERNS = [
 
 // Places that may refer to the names of the primary files. Whether a file in them is in scope
 // depends on its content, see `collectScope`.
-const SECONDARY_ROOTS = [/^public\//, /^tests\//, /^scripts\//, /^docs\/LESSONS\.md$/, /^docs\/UPSTREAM-TOUCH-LEDGER\.md$/];
+const SECONDARY_ROOTS = [/^public\//, /^tests\//, /^scripts\//, /^docs\/LESSONS\.md$/, /^docs\/lessons\//, /^docs\/UPSTREAM-TOUCH-LEDGER\.md$/];
 
 // Vendored code is out of scope by the brief; the locale files hold no identifier of this mode.
 const OUT_OF_SCOPE_PATTERNS = [
@@ -459,7 +459,7 @@ function isPrimaryFile(file) {
 /**
  * @typedef {'primary'|'secondary'|'doc'|'mixed'|'importer'} FileRole
  * `primary` files are the module, its entry and its stylesheet. `secondary` files refer to their
- * names. `doc` files are LESSONS.md and the ledger. `mixed` files refer to the client and to the
+ * names. `doc` files are LESSONS.md, the lesson files and the ledger. `mixed` files refer to the client and to the
  * server routes, `importer` files are server files that import client modules.
  */
 
@@ -501,7 +501,7 @@ function collectScope(surfacePattern = null, excludes = []) {
             }
             continue;
         }
-        if (file === 'docs/LESSONS.md' || file === 'docs/UPSTREAM-TOUCH-LEDGER.md') {
+        if (file === 'docs/LESSONS.md' || file.startsWith('docs/lessons/') || file === 'docs/UPSTREAM-TOUCH-LEDGER.md') {
             files.push({ file, text, role: 'doc' });
             continue;
         }

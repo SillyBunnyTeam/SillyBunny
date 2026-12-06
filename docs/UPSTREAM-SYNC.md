@@ -111,7 +111,7 @@ These tests protect behaviour that a sync can break:
 - `tests/upstream-provider-parity.test.js` — provider requests.
 - `tests/reasoning-effort-none.test.js` — the reasoning effort `none`.
 
-[docs/LESSONS.md](LESSONS.md), in the section "Upstream compatibility and sync", lists known traps in a merge.
+[docs/lessons/provider-connections.md](lessons/provider-connections.md) and [docs/lessons/upstream-adapters-and-extensions.md](lessons/upstream-adapters-and-extensions.md) list known traps in a merge.
 
 Each tagged SillyBunny release records the SillyTavern release that it is based on. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 

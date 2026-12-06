@@ -1,0 +1,33 @@
+# Menus, popovers and pickers
+
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+
+## Wide glyphs in action-menu icon boxes
+
+- **Rule:** The icon box of `.sb-action-menu-item` is 14px wide, and `fa-fw` cannot widen it. Scale a wide glyph in the menu that uses it, as `sbHomeMenuIconFit` (0.8em) does. Do not widen the shared box.
+- **Why:** A 1.25em glyph spills about 2px on each side and touches its label. A wider shared box moves every menu label in the app.
+- **Guard:** partial: `tests/action-menu-viewport.e2e.js` (`the Assistant Menu item keeps the same gap between its icon and its label as the main menu`, popover and sheet) covers Home's menu only.
+
+## Row menu in a short Window
+
+- **Rule:** A row menu in a content-sized Window (`size: 'content'`) passes no `bounds` to `openActionMenu`, although `docs/DIALOGS.md` says to pass the dialog surface. `positionPopover()` keeps a menu inside `bounds`, down to `POPOVER_MIN_HEIGHT`.
+- **Why:** A short Window leaves less room than the menu needs, so the items scroll inside it.
+- **Guard:** partial: `tests/window-content-dialogs.e2e.js` (`A short Window leaves room for the action menu of its rows`) covers the Admin Window only.
+
+## Two pickers on one trigger
+
+- **Rule:** Open the solo and the group start pickers through `openStartPicker()` in `pickers.js`. It calls `hideConversationPickers()` first. The shared `openPicker()` toggles shut when it is opened again from its own trigger.
+- **Why:** Without the first close, a switch from one start picker to the other closes both.
+- **Guard:** none: `tests/conversation-start-picker.e2e.js` opens each picker alone, and no test switches from one to the other.
+
+## Picker count line
+
+- **Rule:** A `multiple` picker takes `selectionCount: () => string`. It shows in a `role="status"` line, and `syncSelectionCount()` in `picker.js` writes the text only when it has changed.
+- **Why:** A write on every redraw makes a screen reader read the count again when nothing was picked.
+- **Guard:** partial: `tests/foundation/conversation-mode.e2e.js` and `tests/unit/sillybunny-picker-scale.test.js` check the text and the live attributes. No test checks that equal text leaves the node alone.
+
+## A keydown that opens a menu also gets a `contextmenu` event
+
+- **Rule:** A handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown and also listens for `contextmenu` ignores the follow-up `contextmenu` event for a short window (`KEY_CONTEXTMENU_WINDOW_MS` in `conversation-list-controls.js`, `CLICK_SWALLOW_MS` in `reactions-ui.js`). A mouse `pointerdown` clears the window.
+- **Why:** On Windows the browser sends `contextmenu` after the keydown. The menu then reopens without keyboard focus, or a popover that the keydown opened closes at once.
+- **Guard:** partial: `tests/sillybunny-conversation-focus-and-popovers.test.js` covers the reaction chips only. No test runs on Windows.

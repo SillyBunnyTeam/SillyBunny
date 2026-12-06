@@ -1,0 +1,33 @@
+# Settings, stored keys and boot-time state
+
+**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`.
+
+## Version of a migration marker
+
+- **Rule:** Raise `GROUPS_MIGRATION_VERSION` in `src/endpoints/groups.js` when `migrateGroupChatsMetadataFormat()` gains or changes a step. A pass that skips a group that still needs migration sets `migrationClean = false` and writes no marker.
+- **Why:** The marker is `v<version>:` plus each group file's name, size and mtime. Without a new version, a user with unchanged files never runs the changed migration.
+- **Guard:** partial: `tests/perf-caching-compression-markers.test.js` (no marker after a skipped group; a marker once the group is fixed; a marker of an older version runs the migration again and is rewritten with the current version); nothing notices a changed migration with the old version
+
+## Retired setting keys
+
+- **Rule:** When a setting is retired, keep the public shell methods that took it: `setTopbarScale()` does nothing, `getTopbarScale()` returns 100, and `setTopbarIconsOnly('mobile', …)` returns at once. Nothing reads or writes the stored key. Do not list it in `public/scripts/sillybunny-retired-keys.js`, which deletes keys at every start.
+- **Why:** A public method that goes away breaks extensions that call it.
+- **Guard:** `tests/topbar-scale-retired.test.js`, `tests/sillybunny-settings-consistency.e2e.js` (`Interface has no Quick Actions group and leaves the old saved lists alone`)
+
+## A folder scope in `power_user.sb_folders`
+
+- **Rule:** A new folder scope stays lazy: `normalizeFoldersData()` keeps it only when the saved data has it, and writers create it on first write. Never prune members at load. Count only the entities a list still holds (`liveMemberCount()`).
+- **Why:** Settings saved before the scope existed must load and save back unchanged, and pruning at load rewrites other scopes.
+- **Guard:** `tests/unit/sillybunny-folders.test.js` (a scope the source lacks stays absent and saves byte for byte; `creates the scope on the first write…`; `loading keeps a membership whose persona no longer exists…`), `tests/unit/sillybunny-folder-manager.test.js` (`the %s folder count leaves out members that no longer exist`)
+
+## Account storage before it is initialised
+
+- **Rule:** Do not rely on `accountStorage.setItem()` before `getSettings()` has run, because `accountStorage.init(state)` merges the saved settings over the current state. Keep an early value in memory and write it again on `SETTINGS_LOADED`, as `sillybunny-chat-mode-memory.js` does.
+- **Why:** The saved value replaces the early write.
+- **Guard:** partial: `tests/unit/sillybunny-chat-mode-memory.test.js` ("keeps a mode recorded before the account storage loads"; it covers that module only)
+
+## Boot code that runs before settings
+
+- **Rule:** The inline boot script and the splash read `localStorage` only, because they run before modules and settings. Mirror each value that they need into `localStorage` when settings load and on each save (`sillybunny-splash-preferences.js`, `rememberBootSurface()` in `public/script.js`).
+- **Why:** A value that sits only in account settings is not there for the first paint.
+- **Guard:** partial: `tests/unit/sillybunny-splash-preferences.test.js`, `tests/splash.e2e.js` (the boot surface is stored and painted)
