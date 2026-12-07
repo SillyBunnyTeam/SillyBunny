@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Questions and Support
+  - name: Ask a Question
+    url: https://github.com/SillyBunnyTeam/SillyBunny/discussions/new?category=q-a
+    about: Ask how to use SillyBunny in our Discussions.
+  - name: Support Guide
     url: https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/SUPPORT.md
-    about: Find out where to ask a question and how to get help.
+    about: Find out how to get help.
   - name: Security Vulnerability
     url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
     about: Report a security problem in private, not in a public issue.

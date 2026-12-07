@@ -221,6 +221,7 @@ Please refer to our contributing guide on how to set up a developer environment,
 </h2>
 
 - **Found a bug, or have a feature request?** Tell us in the [issue tracker](https://github.com/SillyBunnyTeam/SillyBunny/issues).
+- **Have a question?** Ask it in our [Discussions](https://github.com/SillyBunnyTeam/SillyBunny/discussions).
 - **Want to talk to us or the SillyBunny community?** Join our Discord: TODO(copy)
 - **Does the problem also happen in SillyTavern?** Then it is best to report it directly upstream to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
 - **Found a security problem?** Please report it in private. [docs/SECURITY.md](/docs/SECURITY.md) explains how.
