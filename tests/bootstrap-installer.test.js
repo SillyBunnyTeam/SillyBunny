@@ -87,6 +87,23 @@ describe('bootstrap installer sources', () => {
         expect(smokeWorkflow).toContain('windows-latest');
     });
 
+    test('bootstrap-smoke runs on staging pushes that touch the same paths, guards fork pushes, keeps push runs uncancelled, and skips the Android jobs there', () => {
+        const workflow = parseYaml(smokeWorkflow);
+        const forkPushGuard = 'github.event_name != \'push\' || github.repository == \'SillyBunnyTeam/SillyBunny\'';
+        expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
+        expect(workflow.on.push.branches).toEqual(['staging']);
+        expect(workflow.on.push.paths).toEqual(workflow.on.pull_request.paths);
+        expect(workflow.concurrency).toEqual({
+            group: '${{ github.workflow }}-${{ github.event.pull_request.number || format(\'{0}-{1}\', github.event_name, github.ref) }}',
+            'cancel-in-progress': '${{ github.event_name == \'pull_request\' }}',
+        });
+        expect(workflow.jobs['android-changes'].if).toBe('github.event_name != \'push\'');
+        expect(workflow.jobs.android.needs).toBe('android-changes');
+        expect(workflow.jobs.android.if).toBe('needs.android-changes.outputs.run == \'true\'');
+        expect(workflow.jobs.posix.if).toBe(forkPushGuard);
+        expect(workflow.jobs.windows.if).toBe(forkPushGuard);
+    });
+
     test('bootstrap-smoke covers Linux arm64, where the launcher switches to Node.js on its own', () => {
         const matrix = parseYaml(smokeWorkflow).jobs.posix.strategy.matrix.include;
         const armLegs = matrix.filter(entry => entry.os === 'ubuntu-24.04-arm');
