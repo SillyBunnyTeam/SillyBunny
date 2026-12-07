@@ -720,6 +720,7 @@ describe('bootstrap-smoke.yml Android jobs', () => {
     test('detects changes with a script step over the file list of the smoke', () => {
         const changes = bootstrapJobs['android-changes'];
         expect(changes).toMatchObject({
+            if: 'github.event_name != \'push\'',
             'runs-on': 'ubuntu-24.04',
             'timeout-minutes': 5,
             permissions: { contents: 'read' },

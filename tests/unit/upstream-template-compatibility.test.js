@@ -13,9 +13,21 @@ const templates = [
 
 // Classes that a template drops on purpose. Scan is a label-only button (DESIGN.md, Buttons, Content), so its cog icon and
 // the classes of that icon are gone; no upstream code reads the icon. The scan wait draws the shared spinner, which
-// data-maid-dialog.js builds, so the spinning glyph and its classes are gone too.
+// data-maid-dialog.js builds, so the spinning glyph and its classes are gone too. Scan sits in the header bar as a raised
+// button, and data-maid-dialog.js builds the warning banner, so the flat button class and the banner class are gone.
+// A Data Maid category is an expander row of one boxed list: the drawer classes, its chevron glyphs, the group header
+// classes and the row wrapper are gone, and the toggle is named by all its visible content, so its own label is gone. No
+// upstream code reads the drawer of a category; the global drawer handler was the only reader.
 const REMOVED_ON_PURPOSE = {
-    'public/scripts/templates/dataMaidDialog.html': { classes: ['fa', 'fa-cog', 'fa-solid', 'fa-spinner', 'fa-spin', 'fa-3x'] },
+    'public/scripts/templates/dataMaidDialog.html': { classes: ['fa', 'fa-cog', 'fa-solid', 'fa-spinner', 'fa-spin', 'fa-3x', 'sb-header-icon-button', 'sb-banner'] },
+    'public/scripts/templates/dataMaidCategory.html': {
+        classes: [
+            'inline-drawer', 'inline-drawer-toggle', 'inline-drawer-header', 'inline-drawer-icon', 'inline-drawer-content', 'up', 'down',
+            'fa-circle-chevron-up', 'fa-circle-chevron-down', 'flex-container', 'sb-editor-section', 'sb-drawer-child-toggle',
+            'ds-pref-group', 'ds-pref-group-header', 'ds-pref-group-heading', 'ds-pref-group-subtitle', 'dataMaidCategoryRows',
+        ],
+        i18n: ['[aria-label]Show or Hide Files', '[title]Show or Hide Files'],
+    },
 };
 
 function templateAttributes(html) {

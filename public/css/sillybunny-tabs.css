@@ -1455,8 +1455,8 @@ body:not(.movingUI) .drawer-content.maximized {
 
 /* The page class (data-sb-page-width) picks the maximum of a page. A page with none, such as an extension's, is a
    preference page. Every page has the same side padding, --sb-settings-inset, at every desktop width, as the margins of an
-   AdwClamp are constant, and so is the top padding: a list or editor frame starts --sb-settings-inset-top under the content
-   bar, as every page does. */
+   AdwClamp are constant. The top padding does not change with the width either: a preference page starts its content
+   --sb-settings-inset-top under the content bar, and a list or editor frame has the same space above it as below it. */
 #sb-settings-page [data-sb-page-width='wide'] {
     --sb-page-max: var(--sb-measure-wide);
 }
@@ -5071,6 +5071,11 @@ body.reduced-motion :is(.ds-select-row__trigger, .ds-select-row__menu) {
 
 .ds-row-expander__toggle:focus-visible {
     outline: none;
+}
+
+/* Override .sb-dialog's generic focus-visible box-shadow because ::after draws the full-row expander ring. */
+.sb-dialog button.ds-row-expander__toggle:focus-visible {
+    box-shadow: none;
 }
 
 .ds-row-expander__toggle:focus-visible::after {

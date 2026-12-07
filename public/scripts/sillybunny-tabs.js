@@ -95,6 +95,7 @@ import { createSubpageStack, SB_SUBPAGE_DURATION, SB_SUBPAGE_STORE_CLASS } from 
 import { buildExtensionsLead, SB_SUBPAGE_BUILDERS } from './sillybunny-settings-subpage-descriptors.js';
 import { watchStrayExtensionDrawers } from './sillybunny-settings-stray-drawers.js';
 import { createConnectionsPanel } from './sillybunny-connections-panel.js';
+import { captureProfileEdits, confirmProfileSwitch, subscribeProfileDirtyState } from './extensions/connection-manager/profile-dirty-state.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 // SillyBunny: the Agents shell mounts independently of extension initialization.
 import { mountAgentsPanel, getAgentsPanelSearchEntries } from './extensions/in-chat-agents/ui/agent-list.js';
@@ -829,8 +830,6 @@ const SB_STORAGE_KEYS = Object.freeze({
     desktopContentClamp: 'sb-desktop-content-clamp',
 
     bottomChatBarVisible: 'sb-bottom-chat-bar-visible',
-    paperTextureEnabled: 'sb-paper-texture-enabled',
-    paperTextureOpacity: 'sb-paper-texture-opacity',
 });
 
 // An older shell-tab rail wrote these transient presentation attributes to <html>, and they can
@@ -894,9 +893,9 @@ const SB_SHORTCUT_LABELS = Object.freeze({
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
         { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=20261130a', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=20261206a', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
@@ -907,28 +906,28 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
         { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261130a', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
         { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=20261130a', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
         { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261130a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261130a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261130a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
         { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
@@ -1196,12 +1195,6 @@ const SB_TOPBAR_SCALE = Object.freeze({
     max: 150,
     step: 5,
     defaultValue: 100,
-});
-const SB_PAPER_TEXTURE_OPACITY = Object.freeze({
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 20,
 });
 const SB_TOPBAR_LABEL_PARTS = Object.freeze([
     {
@@ -1584,8 +1577,6 @@ const sbState = {
     inlineDrawerAutoClose: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.settingsDrawerAutoClose), false),
     theme: SB_SHELL_THEME,
     surfaceTransparency: normalizeSurfaceTransparency(safeGetItem(SB_STORAGE_KEYS.surfaceTransparency)),
-    paperTextureEnabled: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.paperTextureEnabled), false),
-    paperTextureOpacity: normalizePaperTextureOpacity(safeGetItem(SB_STORAGE_KEYS.paperTextureOpacity)),
     compactMode: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), false),
     pullToReload: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.pullToReload), true),
     contentClamp: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), true),
@@ -1822,21 +1813,6 @@ function normalizeSurfaceTransparency(value) {
 
 function formatSurfaceTransparency(value) {
     return `${normalizeSurfaceTransparency(value)}%`;
-}
-
-function normalizePaperTextureOpacity(value) {
-    const numericValue = Number(value);
-
-    if (!Number.isFinite(numericValue)) {
-        return SB_PAPER_TEXTURE_OPACITY.defaultValue;
-    }
-
-    const snappedValue = Math.round(numericValue / SB_PAPER_TEXTURE_OPACITY.step) * SB_PAPER_TEXTURE_OPACITY.step;
-    return Math.min(SB_PAPER_TEXTURE_OPACITY.max, Math.max(SB_PAPER_TEXTURE_OPACITY.min, snappedValue));
-}
-
-function formatPaperTextureOpacity(value) {
-    return `${normalizePaperTextureOpacity(value)}%`;
 }
 
 function clampNumber(value, min, max) {
@@ -3264,37 +3240,6 @@ function setSurfaceTransparency(value, { persist = true } = {}) {
 
     if (persist) {
         safeSetItem(SB_STORAGE_KEYS.surfaceTransparency, String(nextTransparency));
-    }
-
-    updateThemePickerUi();
-}
-
-function applyPaperTextureOpacity() {
-    const enabled = sbState.paperTextureEnabled;
-    const opacity = enabled ? normalizePaperTextureOpacity(sbState.paperTextureOpacity) / 100 : 0;
-    document.documentElement.style.setProperty('--sb-paper-texture-opacity', opacity.toFixed(2));
-    document.documentElement.dataset.sbPaperTexture = (enabled && opacity > 0) ? 'on' : 'off';
-}
-
-function setPaperTextureEnabled(enabled, { persist = true } = {}) {
-    const nextEnabled = normalizeStoredBoolean(enabled, false);
-    sbState.paperTextureEnabled = nextEnabled;
-    applyPaperTextureOpacity();
-
-    if (persist) {
-        safeSetItem(SB_STORAGE_KEYS.paperTextureEnabled, String(nextEnabled));
-    }
-
-    updateThemePickerUi();
-}
-
-function setPaperTextureOpacity(value, { persist = true } = {}) {
-    const nextOpacity = normalizePaperTextureOpacity(value);
-    sbState.paperTextureOpacity = nextOpacity;
-    applyPaperTextureOpacity();
-
-    if (persist) {
-        safeSetItem(SB_STORAGE_KEYS.paperTextureOpacity, String(nextOpacity));
     }
 
     updateThemePickerUi();
@@ -8119,13 +8064,9 @@ function createInterfaceSwitchRow({ id, label, subtitle, field, dataAttribute, d
  * A boxed list of the Interface page, with the id that the page's section order names. The order puts it under its heading.
  * @param {string} id
  * @param {HTMLElement[]} rows
- * @param {string} [enabledBy] Selector of the switch that the rows after it depend on.
  */
-function createInterfaceGroupBody(id, rows, enabledBy = '') {
+function createInterfaceGroupBody(id, rows) {
     const body = createElement('div', { id, className: 'ds-pref-group sb-settings-category-body' });
-    if (enabledBy) {
-        body.dataset.sbEnabledBy = enabledBy;
-    }
     body.append(...rows);
     return body;
 }
@@ -8242,30 +8183,6 @@ function createContentClampRow() {
         field: 'content-clamp',
         onChange: checked => setContentClamp(checked),
     });
-}
-
-function createPaperTextureBody() {
-    const toggleRow = createInterfaceSwitchRow({
-        id: 'sb-paper-texture-enabled-input',
-        label: 'Enable Paper Texture',
-        subtitle: 'Add a paper texture across the mobile interface',
-        field: 'paper-texture',
-        onChange: checked => setPaperTextureEnabled(checked),
-    });
-    const opacitySliderGroup = createThemeSliderGroup({
-        title: 'Texture Opacity',
-        valueId: 'sb-paper-texture-opacity-value',
-        inputId: 'sb-paper-texture-opacity-input',
-        value: sbState.paperTextureOpacity,
-        min: SB_PAPER_TEXTURE_OPACITY.min,
-        max: SB_PAPER_TEXTURE_OPACITY.max,
-        step: SB_PAPER_TEXTURE_OPACITY.step,
-        ariaLabel: 'Paper Texture Opacity',
-        caption: 'Higher values make the paper grain and wash more visible',
-        onInput: nextValue => setPaperTextureOpacity(nextValue),
-    });
-
-    return createInterfaceGroupBody('sb-paper-texture-settings', [toggleRow, opacitySliderGroup], '#sb-paper-texture-enabled-input');
 }
 
 let splashPreferences = null;
@@ -8470,7 +8387,6 @@ function injectThemePicker() {
         createBottomChatBarRow(),
         createGuidedGenerationsBarRow(),
     ]);
-    const paperTextureBody = createPaperTextureBody();
 
     getMessageStyleSelect()?.addEventListener('change', updateThemePickerUi);
     document.addEventListener('sb:chat-style-updated', updateThemePickerUi);
@@ -8481,7 +8397,7 @@ function injectThemePicker() {
     themeBlock.append(card);
     // SillyBunny: keep the shared injection path, then mount Interface controls in their own tab.
     const interfaceRoot = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface);
-    (interfaceRoot instanceof HTMLElement ? interfaceRoot : card).prepend(interfaceBody, desktopBody, mobileBody, bottomBarBody, paperTextureBody);
+    (interfaceRoot instanceof HTMLElement ? interfaceRoot : card).prepend(interfaceBody, desktopBody, mobileBody, bottomBarBody);
     updateThemePickerUi();
 }
 
@@ -8497,9 +8413,6 @@ function updateThemePickerUi() {
     const mobileButtonScaleInput = document.getElementById('sb-mobile-button-scale-input');
     const mobileButtonScaleValue = document.getElementById('sb-mobile-button-scale-value');
     const customTextInputs = document.querySelectorAll('.sb-topbar-custom-text-input');
-    const paperTextureEnabledInput = document.getElementById('sb-paper-texture-enabled-input');
-    const paperTextureOpacityInput = document.getElementById('sb-paper-texture-opacity-input');
-    const paperTextureOpacityValue = document.getElementById('sb-paper-texture-opacity-value');
 
     if (sliderInput instanceof HTMLInputElement) {
         sliderInput.min = String(SB_SURFACE_TRANSPARENCY.min);
@@ -8596,22 +8509,6 @@ function updateThemePickerUi() {
         if (pin instanceof HTMLInputElement && pin.checked !== charactersPinInput.checked) {
             pin.checked = charactersPinInput.checked;
         }
-    }
-
-    if (paperTextureEnabledInput instanceof HTMLInputElement) {
-        paperTextureEnabledInput.checked = sbState.paperTextureEnabled;
-    }
-
-    if (paperTextureOpacityInput instanceof HTMLInputElement) {
-        paperTextureOpacityInput.min = String(SB_PAPER_TEXTURE_OPACITY.min);
-        paperTextureOpacityInput.max = String(SB_PAPER_TEXTURE_OPACITY.max);
-        paperTextureOpacityInput.step = String(SB_PAPER_TEXTURE_OPACITY.step);
-        paperTextureOpacityInput.value = String(sbState.paperTextureOpacity);
-        paperTextureOpacityInput.disabled = !sbState.paperTextureEnabled;
-    }
-
-    if (paperTextureOpacityValue instanceof HTMLElement) {
-        paperTextureOpacityValue.textContent = formatPaperTextureOpacity(sbState.paperTextureOpacity);
     }
 
     for (const counter of document.querySelectorAll('[data-sb-theme-slider-counter]')) {
@@ -9047,6 +8944,9 @@ function buildShell(shellKey) {
             getActiveApi: getCurrentMainApiValue,
             applyPanelApiVisibility: changePanelApiVisibility,
             deferMount: true,
+            subscribeProfileDirtyState,
+            confirmProfileSwitch,
+            captureProfileEdits,
         });
         basePanel.scroller.appendChild(connectionsPanel.column);
         basePanel.searchRoot = connectionsPanel.column;
@@ -9064,7 +8964,12 @@ function buildShell(shellKey) {
         basePanel.ensureReady = async () => {
             activateConnections();
         };
-        basePanel.onActivate = activateConnections;
+        basePanel.onActivate = () => {
+            activateConnections();
+            connectionsPanel.setActive(true);
+        };
+        // The unsaved-changes mark reads the live settings, so it only reads while this tab is shown.
+        basePanel.onDeactivate = () => connectionsPanel.setActive(false);
         basePanel.connectionsPanel = connectionsPanel;
     } else if (shellKey === 'right') {
         // The toggle row replaces the raw select before any settings pass can turn the select into a drop-down row.
@@ -11221,8 +11126,6 @@ function initAll() {
     prewarmSettingsPageRoots();
     applyShellTheme();
     setSurfaceTransparency(sbState.surfaceTransparency, { persist: false });
-    setPaperTextureEnabled(sbState.paperTextureEnabled, { persist: false });
-    setPaperTextureOpacity(sbState.paperTextureOpacity, { persist: false });
     setCompactMode(sbState.compactMode, { persist: false });
     setPullToReload(sbState.pullToReload, { persist: false });
     setContentClamp(sbState.contentClamp, { persist: false });

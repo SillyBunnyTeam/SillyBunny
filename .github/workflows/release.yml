@@ -1,7 +1,9 @@
 name: 🏷️ Draft Release
 
-# Pushing a vX.Y.Z or vX.Y.Z-rc.N tag creates a draft GitHub release with generated notes.
-# Maintainers write the notes and publish; nothing here publishes on its own.
+# Pushing a vX.Y.Z or vX.Y.Z-rc.N tag creates a draft GitHub release. Its body is the `## vX.Y.Z` section
+# of docs/CHANGELOG.md when the tag has one, followed by GitHub's generated list of merged PRs.
+# The release-notes job extracts that section in a job with read-only access, because decide holds contents: write.
+# Maintainers review the draft and publish; nothing here publishes on its own.
 # The Android APKs: decide re-attaches the previous release's APKs or builds new ones, the
 # shared Android smoke must pass, a new build is signed in the android-signing environment (the only job that
 # receives the signing secrets), and the draft gets the APKs before android-update.json, which goes up only once
@@ -132,6 +134,76 @@ jobs:
             exit 1
           fi
 
+  release-notes:
+    name: 📝 Extract release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      has-notes: ${{ steps.notes.outputs.has-notes }}
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # The tag is already pushed and cannot be moved, so a problem with the notes only costs the draft its
+      # written text. This step must never fail the job. Release candidates and rollbacks have no section.
+      # This job has contents: read only and installs no dependencies. decide and draft-release can write, so
+      # neither runs the script that reads the changelog.
+      - name: Extract release notes
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes_dir="$RUNNER_TEMP/release-notes"
+          notes_file="$notes_dir/notes.md"
+          mkdir -p "$notes_dir"
+          has_notes=false
+          if [ ! -f scripts/release-notes.js ]; then
+            echo "::warning title=Release notes skipped::scripts/release-notes.js does not exist at $TAG; the draft has generated notes only."
+          else
+            rc=0
+            node scripts/release-notes.js extract --version "$version" > "$notes_file" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              if [ -n "$(tr -d '[:space:]' < "$notes_file")" ]; then
+                has_notes=true
+              else
+                echo "::warning title=Release notes skipped::docs/CHANGELOG.md section for $version is empty; the draft has generated notes only."
+              fi
+            elif [ "$rc" -eq 2 ]; then
+              echo "::warning title=Release notes skipped::docs/CHANGELOG.md has no section for $version; the draft has generated notes only."
+            else
+              echo "::warning title=Release notes skipped::release-notes extract failed with exit code ${rc}; the draft has generated notes only."
+            fi
+          fi
+          if [ "$has_notes" != "true" ]; then
+            rm -f "$notes_file"
+          fi
+          echo "has-notes=$has_notes" >> "$GITHUB_OUTPUT"
+
+      # draft-release downloads this after the android-signing approval, which can wait as long as the unsigned APKs are kept.
+      - name: Upload release notes
+        if: steps.notes.outputs.has-notes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/notes.md
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
   build-assets:
     # Keep npm ci and bundler execution in a contents:read job so build dependencies never receive release or attestation tokens.
     name: 📦 Build release assets
@@ -222,7 +294,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends patchelf python3-pyelftools zstd
 
       - name: Set up oras
-        uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
         with:
           url: https://github.com/oras-project/oras/releases/download/v1.3.5/oras_1.3.5_linux_amd64.tar.gz
           checksum: f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
@@ -467,6 +539,7 @@ jobs:
     name: 🏷️ Create draft release
     needs:
       - decide
+      - release-notes
       - build-assets
       - android-build
       - android-smoke
@@ -607,6 +680,14 @@ jobs:
           name: release-tarballs
           path: ${{ runner.temp }}/built-tarballs
 
+      - name: Download release notes
+        if: needs.release-notes.result == 'success' && needs.release-notes.outputs.has-notes == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes
+
       - name: Collect release assets
         id: assets
         run: |
@@ -683,10 +764,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           PRERELEASE: ${{ needs.decide.outputs.prerelease }}
+          HAS_NOTES: ${{ needs.release-notes.result == 'success' && needs.release-notes.outputs.has-notes || 'false' }}
           ASSET_DIR: ${{ steps.assets.outputs.dir }}
         run: |
           set -euo pipefail
           args=(release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG")
+          # gh puts the text of --notes-file above the generated notes, so the written text leads the list of merged PRs.
+          if [ "$HAS_NOTES" = "true" ] && [ -s "$RUNNER_TEMP/release-notes/notes.md" ]; then
+            args+=(--notes-file "$RUNNER_TEMP/release-notes/notes.md")
+          fi
           if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
           else
