@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |-
-        Thank you for the potential suggestion! Please write your request in English.
+        Thank you for submitting a feature request! Please write your request in English.
 
         - We look into features that fit the [goals of the project](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#project-goals). Read the [non-goals](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#non-goals) for possible conflicts, too.
         - We cannot promise that we will implement your idea, but we will seriously consider it.
