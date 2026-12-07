@@ -443,15 +443,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/token-counter/index.js` [`tokenCounterOptions()` spread]; `public/scripts/extensions/token-counter/style.css` [marked rules]; `public/scripts/samplerSelect.js` [`adaptSamplerSelectList()` call]; `public/scripts/power-user.js` [`adaptDebugMenu()` import and call]; `public/scripts/data-maid-dialog.js` [Data Maid dialog code split out of upstream's `data-maid.js`; port upstream changes to that dialog here]; `public/scripts/templates/dataMaidCategory.html` [category toggle named `Show or Hide Files` through `data-i18n` on `aria-label` and `title`]; `public/scripts/templates/dataMaidDialog.html` [marked hunks]; `public/css/data-maid.css` [marked rules] |
+| File | `public/scripts/extensions/token-counter/index.js` [`tokenCounterOptions()` spread]; `public/scripts/extensions/token-counter/style.css` [marked rules]; `public/scripts/samplerSelect.js` [`adaptSamplerSelectList()` call]; `public/scripts/power-user.js` [`adaptDebugMenu()` import and call]; `public/scripts/data-maid-dialog.js` [Data Maid dialog code split out of upstream's `data-maid.js`; port upstream changes to that dialog here]; `public/scripts/templates/dataMaidCategory.html` [category as an expander row, with no upstream drawer classes and no `Show or Hide Files` label]; `public/scripts/templates/dataMaidDialog.html` [marked hunks]; `public/css/data-maid.css` [marked rules]; `public/style.css` [`data-maid.css` import cache key]; `public/index.html` [`style.css` cache key] |
 | Area | Token Counter, sampler visibility, Data Maid and viewer, Debug Menu. |
 | Divergence reason | Upstream opens these tools as popups with loose checkboxes and buttons. SillyBunny presents them as Windows with shared rows, so long lists scroll, switches sit at the row end and destructive Data Maid actions default to Cancel. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/window-tools-dialogs.js` (`tokenCounterOptions`, `adaptSamplerSelectList`, `adaptDebugMenu`); shared Popup frame and row factories. |
-| Adapter shape | Token Counter, sampler visibility, debug actions and Data Maid results keep their sources of truth. The adapter adopts sampler checkboxes and delegated debug action nodes and sets explicit Window tiers; the Popup frame pushes nested Window and Dialog pages. Data Maid keeps its upstream drawer classes, IDs, action nodes and toggle event path, uses shared boxed rows, and its delete confirmations default to Cancel. The Extensions manager keeps its Window tier and row identities. |
-| Protecting tests | `tests/unit/window-tools-dialogs.test.js`; `tests/window-tools-dialogs.e2e.js` (destructive actions intercepted); `tests/dialog-opening-layout.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/sillybunny-backend-settings.e2e.js`; `tests/startup-on-demand.e2e.js`. |
-| Validation | 2026-11-04: `tests/window-tools-dialogs.e2e.js` and the Extensions and Data Maid checks in `tests/dialog-opening-layout.e2e.js`, Chromium at 1440×900 and 390×844. |
-| Rollback path | Remove the `tokenCounterOptions()` spread in `token-counter/index.js`, the `adaptSamplerSelectList()` call in `samplerSelect.js` and the `adaptDebugMenu()` call in `power-user.js`. Revert the marked hunks in `data-maid-dialog.js`, the two Data Maid templates and `data-maid.css`. Delete the Token Counter rules in `token-counter/style.css`. Drop `tests/unit/window-tools-dialogs.test.js` and `tests/window-tools-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-04, PR #870 (dialog opening layout). |
+| Adapter shape | Token Counter, sampler visibility, debug actions and Data Maid results keep their sources of truth. The adapter adopts sampler checkboxes and delegated debug action nodes and sets explicit Window tiers; the Popup frame pushes nested Window and Dialog pages. Data Maid keeps its `dataMaid*` classes, action nodes and translation keys; delete confirmations default to Cancel. The results list is one boxed list (`.dataMaidResultsList.ds-pref-group`). Each category is a closed expander row (`.ds-row-expander`, bound by `adoptExpanderRow()` from `sillybunny-editor/rows.js`), and its toggle holds the name, the description and the totals. A refused delete keeps the rows and shows the error toast. A delete that succeeds updates the totals, releases row ids (`releaseRowIds()`) and moves focus to a neighbouring row, else to Scan. The category template has no upstream drawer classes, so the global `.inline-drawer-toggle` handler does not reach it. `setupDialogUI()` builds a banner with `createBanner()` from the two warning lines and removes the template header. `frameHeader()` puts Scan in `.sb-dialog__header-end` before Close and the banner under the header bar. `open()` awaits `loadBannerStyles()`. Scan is disabled while a report loads. The warning's English text is newer than its translation keys, which stay. The Extensions manager keeps its Window tier and row identities. |
+| Protecting tests | `tests/unit/window-tools-dialogs.test.js`; `tests/unit/data-maid-dialog-rows.test.js` (expander rows, focus, refused delete); `tests/window-tools-dialogs.e2e.js` (Scan in the header bar, banner outside the body, toggle name; destructive actions intercepted); `tests/unit/sillybunny-dialog-responses.test.js` (delete confirmations default to Cancel); `tests/dialog-opening-layout.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/sillybunny-backend-settings.e2e.js`; `tests/startup-on-demand.e2e.js`. |
+| Validation | 2026-12-06: root and `tests/` lint, budgets, contracts, design rules, `data-maid-dialog-rows.test.js`, related unit suites, Chromium E2E (`window-tools-dialogs`, `dialog-opening-layout`, `startup-on-demand`, `focus-rings-dialog-order`, `dialogs-accessibility`). |
+| Rollback path | Remove the `tokenCounterOptions()` spread, the `adaptSamplerSelectList()` call and the `adaptDebugMenu()` call. Revert the marked hunks in `data-maid-dialog.js`, the two Data Maid templates and `data-maid.css`, and bump the `style.css` and `data-maid.css` cache keys. Delete the Token Counter rules and the added tests. No stored data changes. |
+| Last reviewed | 2026-12-06, Data Maid expander rows, banner and header Scan. |
 | Owner | UI overhaul integrator. |
 
 ### Window-tier account, override, editor and prompt adapters
@@ -1021,7 +1021,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
 | Validation | Unit tests for script identity and frontend assets, the status-page and mobile Characters e2e cases, frontend budgets, browser smoke at desktop and mobile widths. No date recorded. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-05, stylesheet cache-key bumps. |
+| Last reviewed | 2026-12-06, stylesheet cache-key bumps (Paper Texture rules removed). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
@@ -1036,7 +1036,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/unit/stylesheet-cache-keys.test.js`. |
 | Validation | Focused unit tests, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`. No date recorded. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; keep their keys equal when bumped. |
-| Last reviewed | 2026-11-26, PR #1033. |
+| Last reviewed | 2026-12-06, `sillybunny-character-list.css` cache key (desktop top inset). |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates
@@ -1188,6 +1188,51 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore the empty-string behaviour of the impersonation prompt and prefill. Remove the prompt-manager guard. |
 | Last reviewed | 2026-06-13, Guided Impersonate neutral core mode. |
 | Owner | Refactor integrator and settings owner. |
+
+### `public/scripts/openai.js`, `public/index.html`, `default/content/settings.json`, `default/content/presets/openai/Default.json`, `src/endpoints/backends/text-completions.js`, and `public/scripts/textgen-settings.js` - Chat Completion and Text Completion context and response defaults
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`default_settings`: `openai_max_context` is `max_32k`, `openai_max_tokens` is 2048]; `public/index.html` [`#openai_max_context` and `#openai_max_context_counter` initial `max="32767"`]; `default/content/settings.json` [`oai_settings` 32767 and 2048; `max_context` 32768; `amount_gen` 2048; `horde_settings.auto_adjust_context_length` `true`; `power_user.context_size_derived` `true`, a key that upstream's file does not list]; `default/content/presets/openai/Default.json` [`openai_max_context` 32767, `openai_max_tokens` 2048]; `src/endpoints/backends/text-completions.js` [`/props` handler: `chat_template_hash` only when `chat_template` is a string]; `public/scripts/textgen-settings.js` [status check: `typeof chat_template === 'string'` guards]. The JSON files take no marker comment. |
+| Area | Install defaults, preset and API sync. |
+| Divergence reason | Upstream defaults to a context of 4095 and a response of 300 for Chat Completion, and 8192 and 350 for Text Completion. A reasoning model's hidden thinking counts against the response, so 300 can end a reply before any text. A 32768 context needs Horde auto-adjust and derived context size. |
+| Target seam | None. The values are data in upstream's own defaults object and bundled files. Saved `horde_settings` and `power_user` load over the code defaults, so the seed alone sets a new install. |
+| Adapter shape | Two values in `default_settings`, new `max="32767"` attributes on the two context inputs, the values in the two bundled JSON files, and `typeof chat_template === 'string'` guards in the two `chat_template` readers. The Chat Completion 32767 equals `max_32k`. The Text Completion 32768 is a power of two, like upstream's 8192. |
+| Protecting tests | `tests/openai-static-models.test.js` (new install and Default preset share the Chat Completion defaults); `tests/new-install-text-completion-defaults.test.js`; `tests/provider-contract-text-completions.test.js` (`/props` without `chat_template`); `tests/sillybunny-koboldcpp-status-hook.test.js` (`n_ctx` without `chat_template`). |
+| Validation | 2026-12-06: root and `tests/` lint, `check:server-types`, `check:frontend-budgets`, managed manifest idempotency check, focused Jest suites, Chromium E2E on isolated servers. |
+| Rollback path | Restore 4095 and 300 in `default_settings`, the two `max` attributes and both bundled JSON files. In `settings.json`, set `max_context` 8192, `amount_gen` 350 and `auto_adjust_context_length` `false`, and remove `context_size_derived`. Revert the `chat_template` guards. Update `tests/openai-static-models.test.js`; delete `tests/new-install-text-completion-defaults.test.js`. |
+| Last reviewed | 2026-12-06, branch `fix/chat-completion-default-lengths`. |
+| Owner | Defaults and release integrator. |
+
+### `public/scripts/openai.js` and `public/scripts/extensions/connection-manager/index.js` - context cap after an unbound preset and for Gemini Interactions
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`contextCapState`, `deferUnboundPresetContextCapDepth`, `getContextCapState()`, `beginDeferUnboundPresetContextCap()` and `endDeferUnboundPresetContextCap()` beside `applyOpenAIContextMax()`; `#chat_completion_source` `change` clears `contextCapState`; `onModelChange()` and `applyConfigurableContextLimit()` record it; `onSettingsPresetChange()` caps an unbound preset; the Google branch of `onModelChange()` takes `GEMINI_INTERACTIONS`]; `public/scripts/extensions/connection-manager/index.js` [`applyConnectionProfile()`: defer and release around a `cc` profile that applies a model] |
+| Area | Preset and API sync, and Connection Manager profile application. |
+| Divergence reason | An unbound preset writes its context size without the cap of the selected model, so the budget can exceed the model's window. A connection profile runs `preset` before `model`, which would clamp to the outgoing model. Gemini Interactions had no cap branch, so its slider kept the previous source's maximum. |
+| Target seam | `beginDeferUnboundPresetContextCap()` and `endDeferUnboundPresetContextCap()` in `public/scripts/openai.js`, called by `applyConnectionProfile()` in `public/scripts/extensions/connection-manager/index.js`. |
+| Adapter shape | Two module state variables and three helpers beside `applyOpenAIContextMax()`; cap-state updates in `onModelChange()`, `applyConfigurableContextLimit()` and the `#chat_completion_source` `change` handler; one `else if` branch after the bound-preset block in `onSettingsPresetChange()`; one defer and release pair in `applyConnectionProfile()`, with the fallback cap in its `finally`; one source added to the Google branch. |
+| Protecting tests | `tests/openai-static-models.test.js` (Gemini Interactions cap; unbound preset keeps the context inside the model cap; deferral during a profile switch); `tests/connection-manager-profile-save.test.js` (deferral until `/model` applies, fallback on failure, release on abort). |
+| Validation | 2026-12-06: root and `tests/` lint, `openai-static-models` and `connection-manager-profile-save` Jest suites, Chromium E2E preset and profile specs. |
+| Rollback path | Remove the `else if` cap branch in `onSettingsPresetChange()`, `contextCapState`, the deferral depth and its helpers, and `GEMINI_INTERACTIONS` from the Google branch. Remove the defer calls and abort listener from `applyConnectionProfile()`. Drop the added tests and harness mocks. No saved data changes. |
+| Last reviewed | 2026-12-06, branch `fix/chat-completion-default-lengths`. |
+| Owner | Server and API compatibility integrator. |
+
+### `public/script.js` - raw AI Horde requests ask for the workers' context and response caps
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`generateRawData()`: before `TempResponseLength.save()`, an awaited `adjustHordeGenerationParams()` call sets `rawMaxContext` and `rawMaxLength`; the `kobold` and `koboldhorde` case sends both in both request shapes] |
+| Area | Generation lifecycle: raw requests to AI Horde. |
+| Divergence reason | `Generate()` lowers the AI Horde context and response length to the selected workers' caps when auto-adjust is on, but upstream's `generateRawData()` sends `max_context` and `amount_gen` as they are. A Horde worker takes only requests whose limits fit, so a raw request could match no worker. |
+| Target seam | None yet. |
+| Adapter shape | One awaited call in a `try` block before the temporary response length is saved, because `adjustHordeGenerationParams()` shows its response length argument in the Horde settings. Finite worker caps apply; the response length stays between `MIN_LENGTH` and `amount_gen`; configured values stay when the call throws. Both request shapes take the result. |
+| Protecting tests | `tests/story-mode-request-controls.test.js` (five `generateRaw` AI Horde cases: context, response length, `MIN_LENGTH` floor, unreadable workers, explicit `responseLength`). |
+| Validation | 2026-12-06: root and `tests/` lint, `tests/story-mode-request-controls.test.js`. |
+| Rollback path | Send `amount_gen` and `max_context` in both request shapes again, and remove `rawMaxLength`, `rawMaxContext` and the `adjustHordeGenerationParams()` call. Drop the added Horde tests and the `hordeMocks` option of `makeRuntime()`. No saved data changes. |
+| Last reviewed | 2026-12-06, branch `fix/chat-completion-default-lengths`. |
+| Owner | Generation lifecycle owner. |
 
 ### `public/css/select2-overrides.css`, `public/css/sillybunny-tabs.css` and `public/css/sillybunny-mobile-shell.css` - menu polish assets
 
@@ -1868,15 +1913,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | Root upstream-origin files and repository policy and setup documents not named by a narrower entry; launcher scripts [fork runtime selection and branding]; `.github/workflows/pr-checks.yml`, `nightly.yml`, `release-e2e.yml`, `docker-smoke.yml`, `docker-publish.yml`, `bootstrap-smoke.yml` [CI ratchets, smoke, matrix and release gates]; `.github/workflows/art-derive.yml` [`run-art-tests` job]; `.gitignore` [`/coverage/`]; `.dockerignore` and `.npmignore` [`/assets-src`, `/docs`, `/screenshots`]; `docker/**`; `package.json`; `tsconfig.server.json`; lockfiles; `webpack.config.js`; `tests/package.json` [devDependencies and scripts]; `tests/jest.config.json` [coverage settings]; `tests/.eslintrc.cjs` [`no-restricted-syntax`]; `tests/sample.e2e.js` [zero-error boot assertions] |
+| File | Root upstream-origin files and repository policy and setup documents not named by a narrower entry; launcher scripts [fork runtime selection and branding]; `.github/workflows/pr-checks.yml`, `nightly.yml`, `release-e2e.yml`, `docker-smoke.yml`, `docker-publish.yml`, `bootstrap-smoke.yml` [CI ratchets, smoke, matrix and release gates]; `.github/workflows/art-derive.yml` [`run-art-tests` job]; `.gitignore` [`/coverage/`]; `.dockerignore` and `.npmignore` [`/assets-src`, `/docs`, `/screenshots`]; `docker/**`; `package.json` [`release-notes:sync` and `release-notes:check` scripts]; `tsconfig.server.json`; lockfiles; `webpack.config.js`; `tests/package.json` [devDependencies and scripts]; `tests/jest.config.json` [coverage settings]; `tests/.eslintrc.cjs` [`no-restricted-syntax`]; `tests/sample.e2e.js` [zero-error boot assertions] |
 | Area | Release policy, packaging, launch, CI ratchets, container smoke tests, test runner configuration, project identity. |
 | Divergence reason | SillyBunny carries fork branch policy, branding, Bun-first and Node-compatible launch paths, constrained installs, release automation and container defaults. Fork CI adds typecheck and coverage ratchets, E2E smoke and nightly legs, Docker smoke, launcher path legs and a byte-for-byte check of derived art. |
 | Target seam | `.github/workflows/`; launcher scripts; `scripts/dependency-state.js`; `scripts/check-server-typecheck.js`; `scripts/check-unit-coverage.js`; `scripts/report-e2e-client-coverage.js`; `scripts/docker-smoke.js`; `tsconfig.server.json`; `tests/util/v8-coverage-compact-test-runner.js`; `tests/util/v8-coverage-compact-reporter.js`; `src/runtime.js`; Docker entrypoints. |
-| Adapter shape | Upstream-compatible commands and package contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR and nightly E2E smoke and browser matrix jobs (pinned to `ubuntu-24.04` in `pr-checks.yml`, `nightly.yml` and `e2e-chromium-shards.yml`, which `release-e2e.yml` calls), Windows PR unit tests, runtime parity (`tests/runtime-parity.js`), launcher path legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` leave out `/assets-src`, `/docs` and `/screenshots` under a `SillyBunny:` comment. `tests/package.json` adds `@bcoe/v8-coverage`, `jest-circus` and the `test:unit:coverage`, `test:parity` and `test:e2e:smoke` scripts. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, the `testRunner` and the compact reporter. `tests/.eslintrc.cjs` bans `async` predicates in `waitForFunction()`. `tests/sample.e2e.js` asserts zero console errors and `pageerror` events on boot. |
+| Adapter shape | Upstream-compatible commands and package contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR and nightly E2E smoke and browser matrix jobs (pinned to `ubuntu-24.04` in `pr-checks.yml`, `nightly.yml` and `e2e-chromium-shards.yml`, which `release-e2e.yml` calls), Windows PR unit tests, runtime parity (`tests/runtime-parity.js`), launcher path legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` leave out `/assets-src`, `/docs` and `/screenshots` under a `SillyBunny:` comment. `tests/package.json` adds `@bcoe/v8-coverage`, `jest-circus` and the `test:unit:coverage`, `test:parity` and `test:e2e:smoke` scripts. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, the `testRunner` and the compact reporter. `tests/.eslintrc.cjs` bans `async` predicates in `waitForFunction()`. `tests/sample.e2e.js` asserts zero console errors and `pageerror` events on boot. `package.json` adds `release-notes:sync` and `release-notes:check`, which run `scripts/release-notes.js`. |
 | Protecting tests | `tests/sillybunny-launcher-smol.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/bootstrap-installer.test.js`; `tests/dependency-state.test.js`; `tests/pr-checks-workflow.test.js`; `tests/nightly-workflow.test.js`; `tests/release-workflows.test.js`; `tests/docker-smoke.test.js`. |
-| Validation | 2026-11-29: root and `tests/` ESLint; `actionlint` on all workflows; `npm run check:server-types`; live Bun and Node runtime parity; workflow, ratchet, docker-smoke and reporter Jest suites; Chromium E2E smoke and foundation runs. |
+| Validation | 2026-12-04: root and `tests/` ESLint, `tests/release-notes.test.js`, `tests/release-workflows.test.js` and the other suites that read the changed workflow files, `npm run release-notes:check` under Node 24.22.3 and Bun 1.4.4, and the full unit suite. |
 | Rollback path | Revert each launcher, workflow, ratchet script, test runner config (`.gitignore`, `tsconfig.server.json`, `tests/package.json`, `tests/jest.config.json`, `tests/.eslintrc.cjs`, `tests/sample.e2e.js`) or packaging adapter independently. User data and upstream application formats stay. |
-| Last reviewed | 2026-11-29, PR #1067. |
+| Last reviewed | 2026-12-04, branch `ci/release-notes-single-source` (`package.json` scripts). |
 | Owner | Release integrator. |
 
 ### Bundled defaults and install-time content
@@ -2078,15 +2123,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], .sb-drawer-child-toggle, #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`ACCENT_PRESET_COLORS`, read by the `.sb-accent-preset` click handler and by `syncAccentPresetState()` with its call in `applyThemeColor`; upstream has no accent presets]; `public/scripts/templates/dataMaidCategory.html` [category header carries `sb-drawer-child-toggle`] |
+| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`ACCENT_PRESET_COLORS`, read by the `.sb-accent-preset` click handler and by `syncAccentPresetState()` with its call in `applyThemeColor`; upstream has no accent presets] |
 | Area | Keyboard access to drawers; the composer on phones; Appearance accent presets. |
 | Divergence reason | A drawer is one Tab stop, its header, so its chevron leaves the keyboard and role lists and Enter does not click twice. The composer never goes under 16px on a phone, below which iOS zooms into a focused field. The accent preset that matches the accent is marked pressed. |
 | Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS`. |
-| Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, is marked `sb-drawer-child-toggle` (it holds its own toggle button beside another button, such as the Data Maid category header) or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice and no button nests in a button. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
+| Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
 | Protecting tests | `tests/focus-rings-dialog-order.e2e.js`; `tests/dialogs-accessibility.e2e.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.data-maid`, `editor.group` and list surfaces). |
-| Validation | 2026-11-19: root lint; full unit run; budgets, contracts and design rules; surface audit of the seven surfaces whose axe records changed; related specs and eight keyboard and dialog specs. |
-| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `sb-drawer-child-toggle` in `dataMaidCategory.html`, `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
-| Last reviewed | 2026-11-19, UI polish sweep (tasks 14.6o, 14.6q and 14.8c). |
+| Validation | 2026-12-06: related unit tests, `focus-rings-dialog-order`, `dialogs-accessibility`, and the surface audit of `dialog.window.data-maid`. |
+| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
+| Last reviewed | 2026-12-06, Data Maid expander rows (`sb-drawer-child-toggle` exclusion removed). |
 | Owner | UI overhaul integrator. |
 
 ### Capitalisation of SillyBunny-written labels in upstream-origin files
@@ -2219,9 +2264,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
 | Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/ui-motion-css-compliance.test.js`; `tests/mobile-css-budgets.test.js`; `tests/frontend-assets.test.js`; `tests/unit/body-line-height-token.test.js` (Body line height token and its readers); `tests/field-height-body-line.e2e.js`. |
-| Validation | 2026-12-05: `npm run lint`, `npm run check:frontend-contracts`, `npm run build:frontend`, `npm run check:frontend-budgets`, full unit suite, desktop and mobile screenshots in both tones; `style.css?v=20261205a` at both `index.html` call sites. |
+| Validation | 2026-12-06: `style.css?v=20261206a` at both `index.html` call sites and `data-maid.css?v=20261206a` in the import. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |
-| Last reviewed | 2026-12-05 (`--sb-line-body` 1.4). |
+| Last reviewed | 2026-12-06 (`data-maid.css` import and `style.css` cache keys). |
 | Owner | UI and shell integrator. |
 
 ### `public/style.css` - hover gating of the drawer header
@@ -2337,11 +2382,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
 | Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. |
 | Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
-| Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Paper Texture groups itself. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
-| Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/audit/settings-inventory.e2e.js`. |
-| Validation | 2026-11-14: root and tests lint, full unit run, related e2e specs, settings inventory, parity and axe of the page. |
+| Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Bottom Bar groups itself; its two Paper Texture storage keys stay unread. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
+| Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/unit/sillybunny-settings-content.test.js` (group order, Bottom Bar); `tests/paper-texture-retired.test.js`; `tests/audit/settings-inventory.e2e.js`. |
+| Validation | 2026-12-06: root and `tests/` lint, design rules, budgets, contracts, `paper-texture-retired.test.js`, `sillybunny-settings-content.test.js`, Customize ▸ Interface settings inventory E2E. |
 | Rollback path | Restore the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label in `index.html` from `refs/remotes/upstream/release`. Remove the matching groups from `injectThemePicker()` and the Interface entry of `SB_SETTINGS_SECTION_ORDER`. |
-| Last reviewed | 2026-11-14, UI polish sweep (task 4.4). |
+| Last reviewed | 2026-12-06, Paper Texture group removed. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - editor chrome stylesheet loads on demand
@@ -2354,9 +2399,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `loadListEditorStyles()`, `loadEditorChromeStyles()` and `holdEditorsUntilStyled()` in `public/scripts/sillybunny-editor/list-shell.js`; `loadStylesheetAsync()` in `public/scripts/dynamic-styles.js` adopts the placeholder in place, so the sheet keeps its place in the cascade before `css/user.css`. |
 | Adapter shape | A `<link data-sb-deferred-style data-sb-panel-style data-sb-href="..." data-sb-media="all">` placeholder, which upstream's head lacks, sits before `css/user.css`, marked `SillyBunny:`. Its key matches `EDITOR_CHROME_STYLESHEET` and the loader lists. Every editor and window that uses the sheet waits for it before it shows. The static character and group editors stay invisible until it applies. |
 | Protecting tests | `tests/editor-styles-first-frame.e2e.js`; `tests/unit/sillybunny-editor-styles-gate.test.js`; `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/frontend-performance.e2e.js`. |
-| Validation | 2026-11-26: root and tests lint, focused unit suites, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`, `npm run check:design-rules`. |
+| Validation | 2026-12-06: root and `tests/` lint, `stylesheet-cache-keys` and `perf-compositor-scroll-and-preload` unit suites, budgets, contracts, design rules, settings-frame E2E at desktop and mobile widths. |
 | Rollback path | Replace the `data-sb-deferred-style` placeholder with a blocking `<link rel="stylesheet" href="css/sillybunny-character-editor.css">` at the same place. Then remove `holdEditorsUntilStyled()` and the `loadEditorChromeStyles()` calls in `list-shell.js` and the editors. |
-| Last reviewed | 2026-11-26, PR #1033. |
+| Last reviewed | 2026-12-06, `sillybunny-character-editor.css` cache key (9 px desktop top inset). |
 | Owner | Frontend performance owner. |
 
 ### `public/scripts/chats.js` - Data Bank Add menu as a sheet
@@ -3993,6 +4038,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove `waitForPendingStatusCheck` from `connection-manager/index.js` and its helpers from `sillybunny-connection-state.js`; revert the LinkAPI changes in `/model`, `/api-url`, `ConnectionManagerRequestService`, `rebuildModelIdSearchControl()`, `saveModelList()`, `toggleChatCompletionForms()` and the `#linkapi_model_id` binding; delete the e2e spec and added unit cases. Saved profiles stay compatible. |
 | Last reviewed | 2026-12-01. |
 | Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [four marked imports; `CONNECT_API_MAP` in the `script.js` import; `updateSelectedProfile()` inside `init()` in place of the Update handler body; `registerProfileDirtySource()` and `watchKeptValues()` calls; keep and restore hooks in the picker `change` listener; `/profile` `<None>` branch; Reload handler (`prepareProfileReload()`, `commitProfileReload()`, `offerProfileReloadUndo()`); `noteUserSwitch()` in the Create handler; `noteScriptedProfileCreated()` in `/profile-create`]; `public/scripts/power-user.js` [`buildCustomCssAiPopup()` preselects `''`; `handleCustomCssAiWandClick()` marks the wand busy and calls `resolveCustomCssAIRequestProfile()`] |
+| Area | Connection profile Update, unsaved-changes guards, Reload, and Custom CSS AI profile choice. |
+| Divergence reason | Upstream's Update overwrites the saved profile at once and confirms with a 1.5-second toast, with no way back. A switch or Reload also overwrites unsaved profile values silently. SillyBunny offers Undo, asks first, keeps a script's unsaved values, and resolves the Custom CSS AI profile against the live connection. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-update-undo.js`, `profile-dirty-state.js`, `profile-dirty-read.js`, `profile-kept-values.js` and `profile-kept-notices.js`; `public/scripts/sillybunny-connections-panel.js`; `public/scripts/sillybunny-custom-css-ai.js`. |
+| Adapter shape | `updateSelectedProfile()` holds the Update code, ignores overlapping calls, rolls the record back when saving fails, and hands the toast to `offerProfileUpdateUndo()`. `registerProfileDirtySource()` lends Update's read, the apply state, `main_api`, `CONNECT_API_MAP`, `saveSelected` and `applyValues`. A scripted `/profile` keeps unsaved values and restores them only on scripted return, before `CONNECTION_PROFILE_LOADED`; a user pick calls `noteUserSwitch()`. Reload reads unsaved values before it counts its sequence and offers Undo when it overwrote them. `power-user.js` preselects `''`, marks the wand busy and resolves the profile once. |
+| Protecting tests | `tests/unit/connection-profile-update-undo-wiring.test.js` (Update, Undo, overlapping calls); `tests/unit/connection-profile-dirty-state-wiring.test.js` (dirty source); `tests/unit/connection-profile-kept-values-wiring.test.js` (scripted switch, Reload, Create); `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/theme-custom-css-import.test.js` (wand busy, profile resolved once); `tests/connection-profile-change-notice.e2e.js` (Update Undo, Reload Undo, scripted round trip). |
+| Validation | 2026-12-06: root and `tests/` lint, full unit suite, `check:frontend-budgets`, `connection-profile-change-notice`, `sillybunny-connections-layout` and `pull-to-reload` E2E specs. |
+| Rollback path | In `index.js`, remove the four helper imports, `CONNECT_API_MAP` from the `script.js` import, `registerProfileDirtySource()`, `watchKeptValues()` and the picker, `/profile`, Create and Reload hooks; move `updateSelectedProfile()` back into the Update handler with `toastr.success('Connection profile updated', '', { timeOut: 1500 })`. In `power-user.js`, restore `resolveCustomCssAIProfile()`. No saved profile changes format. |
+| Last reviewed | 2026-12-06, branch `feat/connection-profile-update-undo`. |
+| Owner | UI overhaul integrator. |
 
 ### `Update-Instructions.txt` - removed
 
