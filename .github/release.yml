@@ -15,6 +15,7 @@ changelog:
     - title: Breaking Changes
       labels:
         - breaking
+        - 💥💣 Breaking Changes
     - title: Features
       labels:
         - ✨ New Feature

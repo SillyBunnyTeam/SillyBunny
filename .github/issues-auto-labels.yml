@@ -1,20 +1,21 @@
+# Each label is added when one of its patterns matches the body of a new issue. The patterns in brackets are the
+# options of the platform list in ISSUE_TEMPLATE/bug-report.yml: change both together. A pattern is case-sensitive
+# unless it has the form '/pattern/i'.
 🪟 Windows:
     - '(🪟 Windows)'
 
 🍎 Mac:
-    - '(🍎 Mac)'
+    - '(🍎 macOS)'
 
 🐋 Docker:
     - '(🐋 Docker)'
-
-📱 Termux:
-    - '(📱 Termux)'
 
 🐧 Linux:
     - '(🐧 Linux)'
 
 🦊 Firefox:
-    - '\b(firefox|mozilla)\b'
+    - '/\bfirefox\b/i'
 
 📱 Mobile:
-    - '\b(iphone|ios|android|📱 Termux)\b'
+    - '(📱 Android app)'
+    - '/\b(iphone|ipad|ios|android)\b/i'
