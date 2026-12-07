@@ -55,3 +55,9 @@
 - **Rule:** An entry in `LIBADWAITA_AUDIT_ALLOWLIST` (`tests/helpers/libadwaita-audit.js`) names the failing element and gives a reason. Do not exempt a whole settings tab root to hide one failure.
 - **Why:** A page-level exemption hides every real failure on that page, so the settings family passes with specific failures inside it.
 - **Guard:** none: no test covers it.
+
+## Ratchets that compare with `HEAD`
+
+- **Rule:** `tests/unit/copy-baseline.test.js` and `tests/unit/upstream-template-compatibility.test.js` read the committed file with `git show HEAD:<path>`, so they judge only the uncommitted change. List a dropped upstream class, id or key in `REMOVED_ON_PURPOSE` in the same change.
+- **Why:** The copy test fails on a `sillybunny` record that the working tree adds, also one added with `SURFACE_COPY_ALLOW_SILLYBUNNY=1`, until it is committed.
+- **Guard:** partial: `tests/unit/copy-baseline.test.js` and `tests/unit/upstream-template-compatibility.test.js` judge the diff only; nothing checks that a drop is listed with its change.

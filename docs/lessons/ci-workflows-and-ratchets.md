@@ -4,7 +4,7 @@
 
 ## Which copy of a workflow runs
 
-- **Rule:** A `pull_request` workflow runs from the PR's merge ref, so a PR into `release` uses the `release` copy unless it changes the file. A `push` workflow runs from the pushed commit. A reusable workflow that a scheduled caller names by local path reaches `release` with its callers.
+- **Rule:** A `pull_request` workflow runs from the PR's merge ref, so a PR into `release` uses the `release` copy unless it changes the file. A `push` workflow runs from the pushed commit, a `workflow_dispatch` workflow from the chosen branch. A reusable workflow that a scheduled caller names by local path reaches `release` with its callers.
 - **Why:** A caller on `release` fails to find a callee that is only on `staging`.
 - **Guard:** partial: `tests/nightly-workflow.test.js` (a called local workflow exists on the checked-out branch, not on `release`)
 
@@ -12,13 +12,13 @@
 
 - **Rule:** A required job keeps its `name`, sits in a workflow with no `paths` filter, and has `if: always()`. A gathering job (`run-release-e2e`) fails unless `needs.<job>.result` is `success`. A path-filtered workflow cannot be required: skip steps inside the job instead (`scope` of `run-e2e-smoke`).
 - **Why:** A renamed or skipped job leaves the check without a report, and every PR stays blocked.
-- **Guard:** partial: `tests/pr-checks-workflow.test.js` (five jobs), `tests/release-workflows.test.js` (`Run Chromium E2E suite`); no test names `✅ Validate PR Metadata` or the `.github/workflows/release-checks.yml` jobs.
+- **Guard:** partial: `tests/pr-checks-workflow.test.js` (five jobs), `tests/release-workflows.test.js` (`Run Chromium E2E suite`; the exact name of `✅ Check What's New`); no test names `✅ Validate PR Metadata` or the other jobs of `.github/workflows/release-checks.yml`.
 
 ## Events that `GITHUB_TOKEN` causes
 
 - **Rule:** A job that opens a PR or pushes a branch uses the token of `actions/create-github-app-token` (`vars.ST_BOT_CLIENT_ID`, `secrets.ST_BOT_PRIVATE_KEY`) for the checkout and for `gh`. It never uses `github.token` for this.
 - **Why:** GitHub starts no workflow for an event that `GITHUB_TOKEN` causes, except `workflow_dispatch` and `repository_dispatch`. The PR then gets none of the checks that `staging` requires.
-- **Guard:** partial: `tests/android-runtime-workflow.test.js` (the `update-lock` job only); `.github/workflows/post-release.yml`, `.github/workflows/prepare-release.yml` and `.github/workflows/sync-quick-image-gen.yml` have no test.
+- **Guard:** partial: `tests/android-runtime-workflow.test.js` (the `update-lock` job only); no test checks the token of `.github/workflows/post-release.yml`, `.github/workflows/prepare-release.yml` or `.github/workflows/sync-quick-image-gen.yml`.
 
 ## Checkout ref from an expression
 

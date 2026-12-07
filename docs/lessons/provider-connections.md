@@ -49,3 +49,9 @@
 - **Rule:** Build the global HTTP and HTTPS agents from `cliArgs.enableKeepAlive` (`src/server-main.js`), which merges the command line and config.yaml. Do not parse `process.argv` for the option. Give a pooled socket an idle timeout below 5 s (`src/outbound-keep-alive.js`).
 - **Why:** A parse of `process.argv` misses `--enableKeepAlive false`, `--enable-keep-alive=false` and the config key. A chat completion that reuses a socket the peer just closed fails with `ECONNRESET` and is not retried.
 - **Guard:** partial: `tests/outbound-keep-alive.test.js` tests the agent options (on only when asked, idle timeout under 5 s, a free socket closes); no test asserts that `server-main.js` passes `cliArgs.enableKeepAlive`.
+
+## A Chat Completion source sets the context maximum
+
+- **Rule:** Give every Chat Completion source a branch in `onModelChange()` or `applyConfigurableContextLimit()` (`public/scripts/openai.js`) that sets the maximum of `#openai_max_context`. A source with a fetched model list sets it after the list loads.
+- **Why:** A source without a branch keeps the maximum of the previous source, or the 32767 of `public/index.html`, and the counter follows it.
+- **Guard:** partial: `tests/openai-static-models.test.js` (Gemini Interactions after MiniMax); no test lists every source.

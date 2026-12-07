@@ -14,6 +14,13 @@
 - **Why:** A state whose `ready` repeats its entry passes the smoke check without opening, and the baseline records the wrong page.
 - **Guard:** partial: `tests/unit/surface-registry.test.js` (checks the shape of `ready` only, not what it names)
 
+
+## A state that closes its content hides it from the checks
+
+- **Rule:** A surface state that shows collapsed content opens it in its `open` step and waits for an element inside it, as `dialog.window.data-maid` does for the first category (`tests/helpers/surfaces/dialog-window.js`). After a change that collapses content by default, compare the removals of a copy update with the strings that still exist.
+- **Why:** The axe and copy checks then see none of the closed rows, and a copy update deletes their records.
+- **Guard:** none: no test fails when a state leaves its content closed.
+
 ## Registry roots in Playwright selector syntax
 
 - **Rule:** A registry `root` may use `:visible` or `:has-text()`. Code that queries a root inside the page resolves it through a locator first, as `settle()` in `tests/helpers/surfaces/steps.js` does.

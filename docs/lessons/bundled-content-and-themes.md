@@ -22,9 +22,9 @@
 
 ## Fingerprints of pre-release versions
 
-- **Rule:** Rebuild the manifest with `node scripts/build-managed-manifest.js default/content`, from the committed manifest and once per change. The build puts the earlier fingerprint in front of `previousFingerprints` and keeps hand-added history. A card's `character_version` must equal its manifest version.
+- **Rule:** Rebuild the manifest with `node scripts/build-managed-manifest.js default/content` once per branch, from the manifest at the branch base (`git show <base>:default/content/sillybunny-managed.json`). The build keeps hand-added history. A card's `character_version` must equal its manifest version.
 - **Why:** A tester's unedited copy shows as `modified` and never updates. A second rebuild records the fingerprint of a version that never shipped.
-- **Guard:** `tests/unit/sillybunny-shipped-managed-content.test.js` (the pre-release fingerprints of the cards and of the Lexicon stay at the end, newest first)
+- **Guard:** partial: `tests/unit/sillybunny-shipped-managed-content.test.js` (the pre-release fingerprints of the cards and of the Lexicon stay at the end, newest first); nothing checks that a branch rebuilds once.
 
 ## Revising a bundled theme
 
@@ -46,6 +46,6 @@
 
 ## Lexicon keys and budget
 
-- **Rule:** A Lexicon key matches as a whole phrase (`world_info_match_whole_words`). Give each entry the short phrase a user types ("cut off") as a key. Keep an entry under about 2,000 characters: the budget holds about six. Set `excludeRecursion` on an entry that another entry's text pulls in. Add the question to `tests/world-info-scan-target.test.js`.
-- **Why:** An assistant names the wrong tab, or an entry is cut when earlier entries use the budget.
-- **Guard:** `tests/world-info-scan-target.test.js`, `tests/unit/sillybunny-lexicon-coverage.test.js`
+- **Rule:** A Lexicon key matches as a whole phrase (`world_info_match_whole_words`). Key each entry on the short phrase a user types ("cut off"). Keep an entry under about 2,000 characters: 3,795 tokens of prompt room hold about six. Set `excludeRecursion` on an entry that another entry's text pulls in. Add the question to `tests/world-info-scan-target.test.js`.
+- **Why:** An assistant names the wrong tab, or earlier entries use the budget and cut the entry.
+- **Guard:** `tests/world-info-scan-target.test.js` (each budget check runs at two prompt rooms), `tests/unit/sillybunny-lexicon-coverage.test.js`

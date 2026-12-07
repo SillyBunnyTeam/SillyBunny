@@ -10,9 +10,9 @@
 
 ## Retired setting keys
 
-- **Rule:** When a setting is retired, keep the public shell methods that took it: `setTopbarScale()` does nothing, `getTopbarScale()` returns 100, and `setTopbarIconsOnly('mobile', …)` returns at once. Nothing reads or writes the stored key. Do not list it in `public/scripts/sillybunny-retired-keys.js`, which deletes keys at every start.
-- **Why:** A public method that goes away breaks extensions that call it.
-- **Guard:** `tests/topbar-scale-retired.test.js`, `tests/sillybunny-settings-consistency.e2e.js` (`Interface has no Quick Actions group and leaves the old saved lists alone`)
+- **Rule:** When a setting is retired, nothing reads or writes its stored keys (`sb-paper-texture-enabled`, `sb-topbar-scale-desktop`) or sets its `data-` attribute. Do not list them in `public/scripts/sillybunny-retired-keys.js`, which deletes keys at every start. Keep the public shell methods that took it: `setTopbarScale()` does nothing, `getTopbarScale()` returns 100.
+- **Why:** A public method that goes away breaks extensions. A user theme that targets the old attribute must match nothing.
+- **Guard:** partial: `tests/topbar-scale-retired.test.js`, `tests/paper-texture-retired.test.js` (boot reads and writes no retired key and sets no attribute); nothing stops a listing of a retired key in `sillybunny-retired-keys.js`.
 
 ## A folder scope in `power_user.sb_folders`
 

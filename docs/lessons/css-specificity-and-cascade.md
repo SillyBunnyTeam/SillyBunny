@@ -85,3 +85,9 @@
 - **Rule:** Write a sheet rule for the legacy OK button as `#dialogue_popup_controls > #dialogue_popup_ok` (two ids), as `public/css/sillybunny-theme.css` does.
 - **Why:** `public/style.css` paints `#dialogue_popup_ok` crimson at one id, so a rule with one id loses and the suggested action reads as destructive. `callPopup` adds `is-destructive` only for the types that delete.
 - **Guard:** partial: `tests/focus-contrast-css.test.js` checks the `:focus-visible` rule of this selector. Nothing checks the fill.
+
+## A rule in a sheet that `style.css` imports
+
+- **Rule:** `public/style.css` loads before the sheets that `public/index.html` links after it, such as `public/css/sillybunny-tabs.css`. A rule in a sheet that `style.css` imports (`public/css/data-maid.css`) loses to an equal-specificity shared rule in a later sheet. Give it more specificity, as `.sb-banner.dataMaidHeaderInfo > .sb-banner__title` has over the shared line clamp.
+- **Why:** The element keeps the shared layout, so a grid of header cells shows as a stacked column.
+- **Guard:** none: no test compares an imported sheet with the shared rules that it overrides.

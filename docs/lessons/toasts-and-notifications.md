@@ -42,4 +42,4 @@
 
 - **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function.
 - **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs.
-- **Guard:** partial: `tests/sillybunny-connection-notices.test.js` covers one toast. `public/scripts/sillybunny-prompt-editor.js` passes its own `onHidden` without the call; whether a dialog can be open then is not verified.
+- **Guard:** partial: `tests/sillybunny-connection-notices.test.js` and `tests/unit/connection-profile-update-undo.test.js` each cover one toast. `public/scripts/extensions/connection-manager/profile-kept-notices.js` makes the call and no test asserts it. `public/scripts/sillybunny-prompt-editor.js` passes its own `onHidden` without the call; whether a dialog can be open then is not verified.

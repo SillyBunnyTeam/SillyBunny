@@ -71,7 +71,7 @@
 ## Touch scripts for Pull to Reload
 
 - **Rule:** In `tests/pull-to-reload.e2e.js`, give each `Input.dispatchTouchEvent` a `timestamp`. Count `load` events, not `framenavigated`, and wait for `load` up to 60 s. Raise the resource timing buffer with `performance.setResourceTimingBufferSize`.
-- **Why:** Without timestamps a loaded machine stretches the 350 ms press rule. The Back sentinel makes same-document navigations. A start makes about 900 requests, and the page keeps 250 entries.
+- **Why:** Without timestamps a loaded machine stretches the 350 ms press rule. The Back sentinel makes same-document navigations. A start makes more requests than the 250 resource timing entries that the page keeps.
 - **Guard:** `tests/pull-to-reload.e2e.js` shows each pattern.
 
 ## Source that a spec evaluates as a plain script

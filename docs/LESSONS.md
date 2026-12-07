@@ -62,7 +62,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, any toastr call | [Toasts and in-app notifications](lessons/toasts-and-notifications.md) |
 | Any visible label or caption, `public/locales/*.json`, an accessible name or a row role | [Label, copy and button-form checks](lessons/copy-and-label-checks.md)<br>[Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) |
 | `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/popup.js`, `public/css/sillybunny-windows.css` | [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) |
-| `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, a menu that opens on a key | [Menus, popovers and pickers](lessons/menus-and-pickers.md) |
+| `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-message-actions.js`, a menu that opens on a key | [Menus, popovers and pickers](lessons/menus-and-pickers.md) |
 | `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js` | [Lists, row handlers and editors](lessons/lists-and-editors.md) |
 | `src/generation-commit.js`, `public/scripts/server-generations.js`, `public/scripts/sillybunny-temporary-chat*.js`, `src/chat-io-fastpath.js` | [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) |
 | `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
@@ -109,7 +109,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (5): migration markers, retired keys, boot-time state
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (7): golden prompts, cache markers, macros, parser errors
-- [Provider connections and requests](lessons/provider-connections.md) (8): status checks, provider errors, reasoning effort, keep-alive
+- [Provider connections and requests](lessons/provider-connections.md) (9): status checks, provider errors, reasoning effort, keep-alive, context maximum
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (5): dry runs, response length, streamed blocks, auto-continue
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (12): launchers, Bun and Node.js differences, Windows files
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (11): lock files, version floors, Termux pins, Bun in the APK
@@ -118,12 +118,12 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (14): specificity, `[hidden]`, upstream rules, dead rules
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (15): specificity, `[hidden]`, upstream rules, imported sheets, dead rules
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (10): Popup adapters, dialog pages, Window rows
-- [Menus, popovers and pickers](lessons/menus-and-pickers.md) (5): popovers, pickers, glyph boxes, context-menu key
+- [Menus, popovers and pickers](lessons/menus-and-pickers.md) (6): popovers, pickers, glyph boxes, context-menu key, secondary click
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (14): adopted controls, hover text, extension rows, sprites
@@ -141,9 +141,9 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (15): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (13): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
-- [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (9): baselines, parity rules, allow-lists
-- [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (14): opt-in audits, surface registry, probes
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android
+- [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
+- [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
 - [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (9): page slides, toasts, reduced motion
 - [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (14): fit helpers, scale, art pictures, chat specs
