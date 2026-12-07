@@ -8,10 +8,8 @@
 [![Latest release](https://img.shields.io/github/v/release/SillyBunnyTeam/SillyBunny?label=latest%20release)](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest)
 [![Release build](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml/badge.svg)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml)
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
-<!-- TODO: uncomment these two badges after the ci/build-badges PR is merged into staging and both workflows have run there once. Before that they show "no status".
 [![Android build](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/android-build.yml?branch=staging&label=Android%20build)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/android-build.yml)
 [![Installers](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/bootstrap-smoke.yml?branch=staging&event=push&label=installers)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/bootstrap-smoke.yml)
--->
 
 **SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 

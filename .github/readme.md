@@ -10,10 +10,8 @@
 [![Latest release](https://img.shields.io/github/v/release/SillyBunnyTeam/SillyBunny?label=latest%20release)](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest)
 [![Release build](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml/badge.svg)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/release.yml)
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
-<!-- TODO: uncomment these two badges after the ci/build-badges PR is merged into staging and both workflows have run there once. Before that they show "no status".
 [![Android build](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/android-build.yml?branch=staging&label=Android%20build)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/android-build.yml)
 [![Installers](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/bootstrap-smoke.yml?branch=staging&event=push&label=installers)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/bootstrap-smoke.yml)
--->
 
 **SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 
@@ -24,7 +22,7 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 > Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the design, engineering, and the scope of the program, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters; not the source.
 
 > [!IMPORTANT]
-> SillyBunny does not come with an AI model. You are required to connect it to a model of your choice: either through an online API, or a local model that runs on your computer.
+> SillyBunny does not come included with an AI model. You are required to connect a model of your choice: either through an online API, or a local model that runs on your computer.
 
 ---
 
@@ -82,7 +80,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 
 ### Performance
 
-- **Performance through Bun** — Bun is used as the default runtime for most supported platforms (Silly + Bun. SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
+- **Performance through Bun** — Bun is used as the default runtime for most supported platforms (SillyTavern + Bun = SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
 - **Database optimisation** — SillyBunny has been optimised in many ways to ensure better performance with larger character and chat libraries. A local SQLite index keeps track of your characters and conversations, so lists load without reading every file again. Chats are saved, loaded and searched with fewer disk operations. Long lists are built in batches, phones receive smaller thumbnails, and the heavier parts of the program load only when they are first needed.
 
 ### Security
@@ -185,7 +183,7 @@ In the Android app, open **Settings > Updates**.
 </picture>
 </h2>
 
-We welcome help of every size, from a small fix to a new feature. You do not need to be an expert to start — we are happy to look into features and fixes that align with our project philosophy.
+We welcome contributions of every size, from a small fix to a new feature. You do not need to be an expert to start - we are happy to look into features and fixes that align with our project philosophy. If you can't program, we are also very happy to accept translation and documentation work!
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
 
