@@ -273,18 +273,13 @@ export function findCardRecordIndex(book, uid) {
 }
 
 /**
- * Gives each native entry of an imported book its own card record, so that the card holds every entry.
- * Drops card records that are not objects. Keeps the other records, their order and their card IDs.
- * The result depends only on the book, so the same book gives the same records and card IDs everywhere.
- *
- * @param {object} book World Info book with `entries` and `originalData.entries`; changed in place
- * @param {(entry: object, id: number) => object} createRecord Builds a new card record for a native entry
- * @returns {boolean} Whether the book changed
+ * Matches the native entries of an imported book to their card records in one pass.
+ * @param {object} book World Info book with `entries`, `originalData.entries` and, optionally, `originalDataUidMap`
+ * @returns {{ owners: Map<number, string>, missing: string[], dropsRecords: boolean }} The UID that owns each record slot,
+ *   the UIDs without their own record, and whether a slot holds no record
  */
-export function repairCardRecords(book, createRecord) {
-    const records = book?.originalData?.entries;
-    if (!Array.isArray(records) || !book.entries || typeof book.entries !== 'object') return false;
-
+function matchCardRecords(book) {
+    const records = book.originalData.entries;
     const mappedSlots = getMappedSlots(book);
     const freeSlotsById = new Map();
     let dropsRecords = false;
@@ -311,6 +306,24 @@ export function repairCardRecords(book, createRecord) {
         if (index >= 0 && !owners.has(index)) owners.set(index, uid);
         else missing.push(uid);
     }
+    return { owners, missing, dropsRecords };
+}
+
+const isImportedBook = book => Array.isArray(book?.originalData?.entries) && book.entries !== null && typeof book.entries === 'object';
+
+/**
+ * Gives each native entry of an imported book its own card record, so that the card holds every entry.
+ * Drops card records that are not objects. Keeps the other records, their order and their card IDs.
+ * The result depends only on the book, so the same book gives the same records and card IDs everywhere.
+ *
+ * @param {object} book World Info book with `entries` and `originalData.entries`; changed in place
+ * @param {(entry: object, id: number) => object} createRecord Builds a new card record for a native entry
+ * @returns {boolean} Whether the book changed
+ */
+export function repairCardRecords(book, createRecord) {
+    if (!isImportedBook(book)) return false;
+    const records = book.originalData.entries;
+    const { owners, missing, dropsRecords } = matchCardRecords(book);
     if (!missing.length && !dropsRecords) return false;
 
     const repaired = [];
@@ -339,4 +352,30 @@ export function repairCardRecords(book, createRecord) {
     book.originalData.entries = repaired;
     book.originalDataUidMap = uidMap;
     return true;
+}
+
+/**
+ * Builds the lorebook entries of the card of an imported book, in the order of the card records.
+ * Each entry takes its fields from the native entry, so the card has the current text, and keeps the fields that
+ * only its card record has. A record that no entry owns is left out, so a deleted entry does not come back.
+ *
+ * @param {object} book World Info book with `entries` and `originalData.entries`
+ * @param {{ before: number, after: number, ANTop: number, ANBottom: number, atDepth: number, EMTop: number, EMBottom: number, outlet: number }} positions World Info position enum
+ * @returns {object[]} CharacterBook-format entries
+ */
+export function buildCardEntries(book, positions) {
+    const records = book?.originalData?.entries;
+    if (!Array.isArray(records)) return [];
+    if (!isImportedBook(book)) return records.filter(isCardRecord);
+    const { owners } = matchCardRecords(book);
+    return records.flatMap((record, slot) => {
+        if (!owners.has(slot)) return [];
+        try {
+            return [serializeWorldInfoEntry(book.entries[owners.get(slot)], positions, record)];
+        } catch (error) {
+            // An entry with malformed fields goes into the card as its record was, so that the card is still saved.
+            console.warn(`World Info entry ${owners.get(slot)} could not be written over its card record.`, error);
+            return [record];
+        }
+    });
 }

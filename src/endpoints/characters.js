@@ -34,7 +34,7 @@ import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
 // SillyBunny: a card record made here must equal the one that the next save of the book writes.
-import { repairCardRecords, serializeWorldInfoEntry, WORLD_INFO_POSITIONS } from '../../public/scripts/world-info-character-book.js';
+import { buildCardEntries, repairCardRecords, serializeWorldInfoEntry, WORLD_INFO_POSITIONS } from '../../public/scripts/world-info-character-book.js';
 // SillyBunny: tolerate libuv < 1.51 Windows stat/lstat dev === 0 when matching against fstat dev.
 import { runtimeHasZeroPathStatDev, sameFileIdentity } from '../file-identity.js';
 import {
@@ -892,11 +892,11 @@ function charaFormatData(data, directories) {
             // File was imported - save it to the character book
             if (file?.originalData && Array.isArray(file.originalData.entries)) {
                 const originalData = structuredClone(file.originalData);
-                // SillyBunny: every native entry goes into the card, as upstream does, also one whose card record is
-                // lost or was never made. A null record breaks the import of the card's lorebook.
+                // SillyBunny: as in upstream, the card holds each native entry with its current fields, and no deleted
+                // entry. Unlike upstream, each entry also keeps the fields that only its card record has.
                 const book = { entries: file.entries, originalData, originalDataUidMap: file.originalDataUidMap };
                 repairCardRecords(book, (entry, id) => serializeWorldInfoEntry(entry, WORLD_INFO_POSITIONS, { id }));
-                originalData.entries = originalData.entries.filter(entry => _.isPlainObject(entry));
+                originalData.entries = buildCardEntries(book, WORLD_INFO_POSITIONS);
                 originalData.extensions ??= {};
                 _.set(char, 'data.character_book', originalData);
             } else if (file && file.entries) {

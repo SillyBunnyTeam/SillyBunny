@@ -10,7 +10,7 @@ import extract from 'png-chunks-extract';
 import PNGtext from 'png-chunk-text';
 
 import '../src/fetch-patch.js';
-import { escapeCharacterBookRegex, findCardRecordIndex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, repairCardRecords, serializeCharacterBookKeys, serializeWorldInfoEntry, WORLD_INFO_POSITIONS } from '../public/scripts/world-info-character-book.js';
+import { escapeCharacterBookRegex, buildCardEntries, findCardRecordIndex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, repairCardRecords, serializeCharacterBookKeys, serializeWorldInfoEntry, WORLD_INFO_POSITIONS } from '../public/scripts/world-info-character-book.js';
 import { importWorldInfoModule } from './util/world-info-module-harness.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -459,6 +459,27 @@ describe('card records of imported books', () => {
         expect(holeOnly.originalData.entries).toEqual([{ id: 0 }, { id: 1 }]);
     });
 
+    test('the card entries take the current fields of each entry over its record, in record order, without records that no entry owns', () => {
+        const book = {
+            entries: { 0: { uid: 0, key: ['a'], content: 'New text' }, 1: { uid: 1, key: ['b'], content: 'Second' } },
+            originalData: { entries: [{ id: 5, content: 'Second, old', only: 'card' }, { id: 6, content: 'Deleted' }, { id: 7, content: 'Old text' }] },
+            originalDataUidMap: { 0: 2, 1: 0 },
+        };
+        const entries = buildCardEntries(book, WORLD_INFO_POSITIONS);
+        expect(entries.map(entry => [entry.id, entry.content, entry.keys])).toEqual([[5, 'Second', ['b']], [7, 'New text', ['a']]]);
+        expect(entries[0].only).toBe('card');
+        expect(book.originalData.entries[2].content).toBe('Old text');
+        expect(buildCardEntries({ originalData: { entries: [{ id: 1 }, null] } }, WORLD_INFO_POSITIONS)).toEqual([{ id: 1 }]);
+    });
+
+    test('an entry that cannot be written over its record goes into the card as its record was', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const book = { entries: { 0: { uid: 0, key: 'not a list' } }, originalData: { entries: [{ id: 3, content: 'Kept' }] }, originalDataUidMap: { 0: 0 } };
+        expect(buildCardEntries(book, WORLD_INFO_POSITIONS)).toEqual([{ id: 3, content: 'Kept' }]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
+    });
+
     test('a repair of a book without a map matches each UID to its card ID in one pass', () => {
         const size = 20000;
         const entries = Object.fromEntries(Array.from({ length: size }, (_, uid) => [uid, { uid }]));
@@ -692,20 +713,20 @@ describe('convertCharacterBook', () => {
         expect(restored.originalData.entries[0]).toMatchObject({ id: 91, foreign: 'original entry metadata' });
     });
 
-    test('a card holds every native entry of its imported lorebook, also one whose card record is null or missing', async () => {
-        const record = { id: 74, keys: ['place'], content: 'A place', extensions: {} };
+    test('a card holds each native entry of its imported lorebook with its current fields, and no deleted entry', async () => {
+        const record = { id: 74, keys: ['place'], content: 'Old text', foreign: 'card only', extensions: { foreign: 'kept' } };
         const imported = {
             entries: {
                 0: { uid: 0, key: ['place'], content: 'A place' },
                 1: { uid: 1, key: [], content: 'Lost record' },
                 2: { uid: 2, key: ['new'], content: 'Never recorded' },
             },
-            originalData: { entries: [null, record, null], extensions: {} },
+            originalData: { entries: [null, record, { id: 99, content: 'Deleted entry' }, null], extensions: {} },
             originalDataUidMap: { 0: 1, 1: 0 },
         };
         const card = await embedNativeBookInCard('Lore', imported);
         expect(card.entries).toEqual([
-            record,
+            expect.objectContaining({ id: 74, keys: ['place'], content: 'A place', foreign: 'card only', extensions: expect.objectContaining({ foreign: 'kept' }) }),
             expect.objectContaining({ id: 0, keys: [], content: 'Lost record' }),
             expect.objectContaining({ id: 1, keys: ['new'], content: 'Never recorded' }),
         ]);
@@ -713,7 +734,7 @@ describe('convertCharacterBook', () => {
 
         const repairedInBrowser = structuredClone(imported);
         repairCardRecords(repairedInBrowser, (entry, id) => serializeWorldInfoEntry(entry, worldInfo.world_info_position, { id }));
-        expect(card.entries).toEqual(repairedInBrowser.originalData.entries);
+        expect(card.entries).toEqual(buildCardEntries(repairedInBrowser, worldInfo.world_info_position));
         expect(WORLD_INFO_POSITIONS).toEqual(worldInfo.world_info_position);
         const restored = worldInfo.convertCharacterBook(card);
         expect(Object.values(restored.entries).map(entry => entry.content)).toEqual(['A place', 'Lost record', 'Never recorded']);
