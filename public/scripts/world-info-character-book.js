@@ -172,7 +172,7 @@ export function serializeWorldInfoEntry(entry, positions, originalEntry = {}) {
     const serializedEntry = {
         ...originalEntry,
         // SillyBunny: imported card IDs are independent of the native UID map.
-        id: originalEntry.id ?? entry.uid,
+        id: originalEntry.id ?? originalEntry.uid ?? entry.uid,
         keys,
         secondary_keys: secondaryKeys,
         comment: entry.comment ?? '',
@@ -202,7 +202,7 @@ export function serializeWorldInfoEntry(entry, positions, originalEntry = {}) {
             delay_until_recursion: entry.delayUntilRecursion ?? false,
             scan_depth: entry.scanDepth ?? null,
             match_whole_words: entry.matchWholeWords ?? null,
-            use_group_scoring: entry.useGroupScoring ?? false,
+            use_group_scoring: entry.useGroupScoring ?? null,
             case_sensitive: entry.caseSensitive ?? null,
             automation_id: entry.automationId ?? '',
             role: entry.role ?? 0,
@@ -231,23 +231,29 @@ export function serializeWorldInfoEntry(entry, positions, originalEntry = {}) {
     return serializedEntry;
 }
 
+const isRecordObject = record => record !== null && typeof record === 'object' && !Array.isArray(record);
+
 export function getFreeCharacterBookEntryId(entries) {
-    const ids = new Set(entries.filter(Boolean).map(entry => String(entry.id ?? entry.uid)));
+    const ids = new Set(entries.filter(isRecordObject).map(entry => String(entry.id ?? entry.uid)));
     let id = 0;
     while (ids.has(String(id))) id++;
     return id;
 }
 
-const isCardRecord = record => record !== null && typeof record === 'object' && !Array.isArray(record);
-
 /**
- * The World Info position enum, for code that cannot import world-info.js, such as the server.
+ * Shared copy for callers that cannot load the browser World Info module, such as the server.
  * @type {Readonly<{ before: number, after: number, ANTop: number, ANBottom: number, atDepth: number, EMTop: number, EMBottom: number, outlet: number }>}
  */
 export const WORLD_INFO_POSITIONS = Object.freeze({ before: 0, after: 1, ANTop: 2, ANBottom: 3, atDepth: 4, EMTop: 5, EMBottom: 6, outlet: 7 });
 
+function getMappedIndex(book, uid) {
+    const map = book?.originalDataUidMap;
+    return isRecordObject(map) && Object.hasOwn(map, uid) ? map[uid] : undefined;
+}
+
 function getMappedSlots(book) {
-    return new Set(Object.values(book.originalDataUidMap ?? {}).filter(Number.isInteger));
+    const map = book?.originalDataUidMap;
+    return new Set(isRecordObject(map) ? Object.values(map).filter(Number.isInteger) : []);
 }
 
 /**
@@ -263,17 +269,17 @@ function getMappedSlots(book) {
 export function findCardRecordIndex(book, uid) {
     const records = book?.originalData?.entries;
     if (!Array.isArray(records)) return -1;
-    const mappedIndex = book.originalDataUidMap?.[uid];
+    const mappedIndex = getMappedIndex(book, uid);
     if (Number.isInteger(mappedIndex)) {
-        return isCardRecord(records[mappedIndex]) ? mappedIndex : -1;
+        return isRecordObject(records[mappedIndex]) ? mappedIndex : -1;
     }
     const mappedSlots = getMappedSlots(book);
-    return records.findIndex((record, index) => isCardRecord(record) && !mappedSlots.has(index)
+    return records.findIndex((record, index) => isRecordObject(record) && !mappedSlots.has(index)
         && String(record.id ?? record.uid) === String(uid));
 }
 
 /**
- * Matches the native entries of an imported book to their card records in one pass.
+ * Indexes unmapped records by card ID before matching to avoid an O(N^2) scan on large mapless books.
  * @param {object} book World Info book with `entries`, `originalData.entries` and, optionally, `originalDataUidMap`
  * @returns {{ owners: Map<number, string>, missing: string[], dropsRecords: boolean }} The UID that owns each record slot,
  *   the UIDs without their own record, and whether a slot holds no record
@@ -285,7 +291,7 @@ function matchCardRecords(book) {
     let dropsRecords = false;
     for (let slot = 0; slot < records.length; slot++) {
         const record = records[slot];
-        if (!isCardRecord(record)) {
+        if (!isRecordObject(record)) {
             dropsRecords = true;
         } else if (!mappedSlots.has(slot)) {
             const id = String(record.id ?? record.uid);
@@ -297,10 +303,10 @@ function matchCardRecords(book) {
     const owners = new Map();
     const missing = [];
     for (const uid of Object.keys(book.entries)) {
-        if (!isCardRecord(book.entries[uid])) continue;
-        const mappedIndex = book.originalDataUidMap?.[uid];
+        if (!isRecordObject(book.entries[uid])) continue;
+        const mappedIndex = getMappedIndex(book, uid);
         const index = Number.isInteger(mappedIndex)
-            ? (isCardRecord(records[mappedIndex]) ? mappedIndex : -1)
+            ? (isRecordObject(records[mappedIndex]) ? mappedIndex : -1)
             : (freeSlotsById.get(uid)?.find(slot => !owners.has(slot)) ?? -1);
         // Two UIDs mapped to one slot would write to one record, and the card would lose one of the entries.
         if (index >= 0 && !owners.has(index)) owners.set(index, uid);
@@ -309,7 +315,7 @@ function matchCardRecords(book) {
     return { owners, missing, dropsRecords };
 }
 
-const isImportedBook = book => Array.isArray(book?.originalData?.entries) && book.entries !== null && typeof book.entries === 'object';
+const isImportedBook = book => Array.isArray(book?.originalData?.entries) && isRecordObject(book.entries);
 
 /**
  * Gives each native entry of an imported book its own card record, so that the card holds every entry.
@@ -327,10 +333,10 @@ export function repairCardRecords(book, createRecord) {
     if (!missing.length && !dropsRecords) return false;
 
     const repaired = [];
-    const uidMap = {};
+    const uidMapEntries = [];
     records.forEach((record, slot) => {
-        if (!isCardRecord(record)) return;
-        if (owners.has(slot)) uidMap[owners.get(slot)] = repaired.length;
+        if (!isRecordObject(record)) return;
+        if (owners.has(slot)) uidMapEntries.push([owners.get(slot), repaired.length]);
         repaired.push(record);
     });
     const usedIds = new Set(repaired.map(record => String(record.id ?? record.uid)));
@@ -341,16 +347,17 @@ export function repairCardRecords(book, createRecord) {
         try {
             record = createRecord(book.entries[uid], id);
         } catch (error) {
-            // An entry with malformed fields keeps no record, so that the book still loads.
+            // Map to -1 so the malformed entry keeps no record and cannot match an orphan by card ID.
             console.warn(`World Info entry ${uid} has no card record and none could be made from it.`, error);
+            uidMapEntries.push([uid, -1]);
             continue;
         }
         usedIds.add(String(id));
-        uidMap[uid] = repaired.length;
+        uidMapEntries.push([uid, repaired.length]);
         repaired.push(record);
     }
     book.originalData.entries = repaired;
-    book.originalDataUidMap = uidMap;
+    book.originalDataUidMap = Object.fromEntries(uidMapEntries);
     return true;
 }
 
@@ -366,7 +373,7 @@ export function repairCardRecords(book, createRecord) {
 export function buildCardEntries(book, positions) {
     const records = book?.originalData?.entries;
     if (!Array.isArray(records)) return [];
-    if (!isImportedBook(book)) return records.filter(isCardRecord);
+    if (!isImportedBook(book)) return records.filter(isRecordObject);
     const { owners } = matchCardRecords(book);
     return records.flatMap((record, slot) => {
         if (!owners.has(slot)) return [];

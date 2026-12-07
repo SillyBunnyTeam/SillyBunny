@@ -338,7 +338,7 @@ describe('serializeWorldInfoEntry', () => {
     });
 
     test('allocates a card ID past null card records', () => {
-        expect(getFreeCharacterBookEntryId([null, { id: 0 }, undefined])).toBe(1);
+        expect(getFreeCharacterBookEntryId([null, { id: 0 }, undefined, 'bad', []])).toBe(1);
     });
 
     test('applies server-parity defaults for absent fields', () => {
@@ -448,7 +448,7 @@ describe('card records of imported books', () => {
         };
         expect(repairCardRecords(book, createRecord)).toBe(true);
         expect(book.originalData.entries).toEqual([{ id: 0 }, { id: 1 }, { id: 2 }]);
-        expect(book.originalDataUidMap).toEqual({ 0: 0, 1: 1, 3: 2 });
+        expect(book.originalDataUidMap).toEqual({ 0: 0, 1: 1, 2: -1, 3: 2 });
         expect(warn).toHaveBeenCalledTimes(1);
         warn.mockRestore();
 
@@ -457,6 +457,56 @@ describe('card records of imported books', () => {
         const holeOnly = { entries: { 0: { uid: 0 }, 1: { uid: 1 } }, originalData: { entries: holeRecords } };
         expect(repairCardRecords(holeOnly, createRecord)).toBe(true);
         expect(holeOnly.originalData.entries).toEqual([{ id: 0 }, { id: 1 }]);
+    });
+
+    test('a malformed entry keeps a -1 mapping after failed repair and cannot hijack or export a deleted orphan record', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const book = {
+            entries: {
+                0: { uid: 0, key: ['a'], content: 'Good' },
+                1: { uid: 1, key: 'not-a-list', content: 'Malformed' },
+            },
+            originalData: {
+                entries: [null, { id: 10, content: 'Good' }, { id: 1, content: 'Deleted entry' }],
+            },
+            originalDataUidMap: { 0: 1, 1: 0 },
+        };
+        try {
+            expect(repairCardRecords(book, (entry, id) => serializeWorldInfoEntry(entry, WORLD_INFO_POSITIONS, { id }))).toBe(true);
+            expect(book.originalDataUidMap).toEqual({ 0: 0, 1: -1 });
+            expect(findCardRecordIndex(book, 1)).toBe(-1);
+            expect(buildCardEntries(book, WORLD_INFO_POSITIONS).map(entry => [entry.id, entry.content])).toEqual([[10, 'Good']]);
+            expect(warn).toHaveBeenCalledTimes(1);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    test('buildCardEntries preserves legacy uid-only record IDs and tri-state useGroupScoring null', () => {
+        const book = {
+            entries: {
+                0: { uid: 0, key: ['a'], content: 'First', useGroupScoring: null },
+                1: { uid: 1, key: ['b'], content: 'Second', useGroupScoring: false },
+            },
+            originalData: {
+                entries: [{ uid: 5, content: 'Old first' }, { id: 0, content: 'Old second' }],
+            },
+            originalDataUidMap: { 0: 0, 1: 1 },
+        };
+        const entries = buildCardEntries(book, WORLD_INFO_POSITIONS);
+        expect(entries.map(entry => entry.id)).toEqual([5, 0]);
+        expect(entries[0].extensions.use_group_scoring).toBeNull();
+        expect(entries[1].extensions.use_group_scoring).toBe(false);
+    });
+
+    test('a repair handles an own __proto__ entry key without losing its mapping or polluting prototypes', () => {
+        const book = JSON.parse('{"entries":{"__proto__":{"uid":"__proto__","key":["a"],"content":"X"}},"originalData":{"entries":[null]}}');
+        const createRecord = (entry, id) => serializeWorldInfoEntry(entry, WORLD_INFO_POSITIONS, { id });
+        expect(repairCardRecords(book, createRecord)).toBe(true);
+        expect(Object.hasOwn(book.originalDataUidMap, '__proto__')).toBe(true);
+        expect(Object.getPrototypeOf(book.originalDataUidMap)).toBe(Object.prototype);
+        expect(repairCardRecords(book, createRecord)).toBe(false);
+        expect(book.originalData.entries).toHaveLength(1);
     });
 
     test('the card entries take the current fields of each entry over its record, in record order, without records that no entry owns', () => {
@@ -717,7 +767,7 @@ describe('convertCharacterBook', () => {
         const record = { id: 74, keys: ['place'], content: 'Old text', foreign: 'card only', extensions: { foreign: 'kept' } };
         const imported = {
             entries: {
-                0: { uid: 0, key: ['place'], content: 'A place' },
+                0: { uid: 0, key: ['place'], content: 'A place', useGroupScoring: null },
                 1: { uid: 1, key: [], content: 'Lost record' },
                 2: { uid: 2, key: ['new'], content: 'Never recorded' },
             },
@@ -726,7 +776,7 @@ describe('convertCharacterBook', () => {
         };
         const card = await embedNativeBookInCard('Lore', imported);
         expect(card.entries).toEqual([
-            expect.objectContaining({ id: 74, keys: ['place'], content: 'A place', foreign: 'card only', extensions: expect.objectContaining({ foreign: 'kept' }) }),
+            expect.objectContaining({ id: 74, keys: ['place'], content: 'A place', foreign: 'card only', extensions: expect.objectContaining({ foreign: 'kept', use_group_scoring: null }) }),
             expect.objectContaining({ id: 0, keys: [], content: 'Lost record' }),
             expect.objectContaining({ id: 1, keys: ['new'], content: 'Never recorded' }),
         ]);
@@ -738,6 +788,7 @@ describe('convertCharacterBook', () => {
         expect(WORLD_INFO_POSITIONS).toEqual(worldInfo.world_info_position);
         const restored = worldInfo.convertCharacterBook(card);
         expect(Object.values(restored.entries).map(entry => entry.content)).toEqual(['A place', 'Lost record', 'Never recorded']);
+        expect(restored.entries[0].useGroupScoring).toBeNull();
     });
 
     test('an import skips the null records of a card lorebook', () => {

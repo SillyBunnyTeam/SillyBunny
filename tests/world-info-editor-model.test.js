@@ -659,16 +659,24 @@ describe('persistence operations', () => {
         const data = importedBook();
         data.entries[7] = { uid: 7, comment: 'Unmapped' };
         const recordsBefore = structuredClone(data.originalData.entries);
+        const legacy = createLegacyHelpers();
+        let reject;
         const deps = createDeps({
-            deleteOriginal: createLegacyHelpers().deleteWIOriginalDataValue,
+            deleteOriginal: legacy.deleteWIOriginalDataValue,
             deleteEntry: async (book, uid) => { delete book.entries[uid]; return true; },
-            saveWorldInfo: async () => { throw new Error('Offline'); },
+            saveWorldInfo: () => new Promise((_resolve, fail) => { reject = fail; }),
         });
 
-        expect((await model.remove(deps, 'Lore', data, 7)).ok).toBe(false);
+        const removing = model.remove(deps, 'Lore', data, 7);
+        await Promise.resolve();
+        // A concurrent removal of UID 0's record must not block rollback of unmapped UID 7 or resurrect UID 0's record.
+        legacy.deleteWIOriginalDataValue(data, 0);
+        reject(new Error('Offline'));
+
+        expect((await removing).ok).toBe(false);
         expect(data.entries[7]).toEqual({ uid: 7, comment: 'Unmapped' });
-        expect(data.originalData.entries).toEqual(recordsBefore);
-        expect(data.originalDataUidMap).toEqual({ 0: 0, 3: 1 });
+        expect(data.originalData.entries).toEqual(recordsBefore.slice(1));
+        expect(data.originalDataUidMap).toEqual({ 3: 0 });
     });
 
     test.each([true, false])('a delete of an entry mapped to a null card record leaves the other card records and their map unchanged (save succeeds=%s)', async succeeds => {
