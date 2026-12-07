@@ -14,7 +14,7 @@ labels:
       issue:
         body: >
           🏆 We marked this issue as a good first issue for new contributors!
-          We credit you as a contributor when your PR is merged.
+          We will credit you as a contributor when your PR is merged.
 
           The [contributing guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/CONTRIBUTING.md) explains how to start.
           If you need help, ask in this issue.
