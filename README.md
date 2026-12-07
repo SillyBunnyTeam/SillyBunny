@@ -74,7 +74,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 
 <table>
 <tr>
-<td width="79%" align="center" valign="top">
+<td width="77.5%" align="center" valign="top">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-home-desktop-dark.webp">
 <img src="/screenshots/sillybunny-ui-home-desktop-light.webp" alt="The SillyBunny Home screen in a desktop browser" width="100%">
@@ -82,7 +82,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <br>
 <sub>The Home screen.</sub>
 </td>
-<td width="21%" align="center" valign="top">
+<td width="22.5%" align="center" valign="top">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp">
 <img src="/screenshots/sillybunny-ui-roleplay-mobile-light.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
@@ -134,7 +134,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 </td>
 </tr>
 </table>
-<table>
+<table align="center">
 <tr>
 <td align="center" valign="top">
 <picture>
