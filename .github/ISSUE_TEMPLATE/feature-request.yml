@@ -7,10 +7,10 @@ body:
   - type: markdown
     attributes:
       value: |-
-        Thank you for the suggestion! Please write your request in English.
+        Thank you for the potential suggestion! Please write your request in English.
 
-        - We look into features that fit the [goals of the project](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#project-goals). Read the [non-goals](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#non-goals) too.
-        - We cannot promise that we will implement your idea.
+        - We look into features that fit the [goals of the project](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#project-goals). Read the [non-goals](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#non-goals) for possible conflicts, too.
+        - We cannot promise that we will implement your idea, but we will seriously consider it.
 
   - type: textarea
     id: solution
@@ -39,8 +39,8 @@ body:
   - type: dropdown
     id: canTestStaging
     attributes:
-      label: Will you test this on the staging branch?
-      description: The staging branch gets a new feature before the next release does.
+      label: Are you willing to test this feature on the staging branch?
+      description: The staging branch gets new features before the next release does, but is considered less stable.
       options:
         - 'Yes'
         - 'Maybe'
