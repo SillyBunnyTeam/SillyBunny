@@ -4,13 +4,13 @@
 //
 // Entry edits follow the legacy per-field writers (world-info.js getWorldEntry handlers) rather than
 // syncWIOriginalDataEntry, because the full CharacterBook serializer is not equivalent for imported
-// books (it turns useGroupScoring/role null into false/0 and groupWeight into null).
+// books (it turns role null into 0 and undefined groupWeight into null).
 
-import { serializeCharacterBookKeys } from './world-info-character-book.js';
+import { findCardRecordIndex, serializeCharacterBookKeys, WORLD_INFO_POSITIONS } from './world-info-character-book.js';
 import { GENERATION_TYPE_TRIGGERS } from './constants.js';
 
 /** Mirrors `world_info_position` (world-info.js). */
-export const WI_POSITION = Object.freeze({ before: 0, after: 1, ANTop: 2, ANBottom: 3, atDepth: 4, EMTop: 5, EMBottom: 6, outlet: 7 });
+export const WI_POSITION = WORLD_INFO_POSITIONS;
 /** Mirrors `world_info_logic` (world-info.js). */
 export const WI_LOGIC = Object.freeze({ AND_ANY: 0, NOT_ALL: 1, NOT_ANY: 2, AND_ALL: 3 });
 /** Mirrors `extension_prompt_roles` (script.js). */
@@ -615,9 +615,7 @@ const entriesOf = (data, uids) => uids.map(uid => [uid, data?.entries?.[uid]]).f
 
 function originalEntryState(data, uid) {
     const originals = data.originalData?.entries;
-    const mapped = data.originalDataUidMap?.[uid];
-    const index = Number.isInteger(mapped) && originals?.[mapped]
-        ? mapped : originals?.findIndex(entry => String(entry.id ?? entry.uid) === String(uid)) ?? -1;
+    const index = findCardRecordIndex(data, uid);
     const entry = originals?.[index];
     return { originals, index, entry, snapshot: entry && structuredClone(entry), mapped: hasOwn(data.originalDataUidMap, uid) };
 }
