@@ -81,13 +81,13 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <td width="22.5%" align="center" valign="top">
 <img src="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
 <br>
-<sub>The same chat on a phone.</sub>
+<sub>A Roleplay chat on a phone with Reisen.</sub>
 </td>
 </tr>
 </table>
 
 <details>
-<summary>More screenshots: settings, characters, the editors and the phone layout</summary>
+<summary>Click for more screenshots: settings, characters, the editors and the phone layout</summary>
 <br>
 <table>
 <tr>
@@ -120,7 +120,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <td align="center" valign="top">
 <img src="/screenshots/sillybunny-ui-home-mobile-dark.webp" alt="The SillyBunny Home screen on a phone" width="220">
 <br>
-<sub>Home on a phone.</sub>
+<sub>Home screen on a phone.</sub>
 </td>
 <td align="center" valign="top">
 <img src="/screenshots/sillybunny-ui-conversation-mobile-dark.webp" alt="Conversation mode in SillyBunny on a phone" width="220">
@@ -153,9 +153,9 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <table>
 <tr>
 <td width="50%" align="center" valign="top">
-<img src="/screenshots/sillybunny-ui-conversation-desktop-dark.webp" alt="Conversation mode in SillyBunny, with a thread open and a reaction on a message" width="100%">
+<img src="/screenshots/sillybunny-ui-conversation-desktop-dark.webp" alt="Conversation mode in SillyBunny, with a conversation thread open" width="100%">
 <br>
-<sub>Conversation mode, with reactions.</sub>
+<sub>Conversation mode with a conversation open.</sub>
 </td>
 <td width="50%" align="center" valign="top">
 <img src="/screenshots/sillybunny-ui-agents-desktop-dark.webp" alt="The in-chat agents list with five agents, three of them switched on" width="100%">
