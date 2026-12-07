@@ -1,0 +1,28 @@
+body:
+  - type: markdown
+    attributes:
+      value: |-
+        Ask us anything about how to use SillyBunny! Please write your question in English.
+
+        - To report a bug or to request a feature, open an [issue](https://github.com/SillyBunnyTeam/SillyBunny/issues/new/choose) instead.
+        - Our [support guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/SUPPORT.md) lists more places to find help.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What is your question?
+      description: Say what you want to do, and what you tried.
+    validations:
+      required: true
+
+  - type: textarea
+    id: debug-info
+    attributes:
+      label: Debug information
+      description: >-
+        This is optional, but it helps us to answer.
+        On the Home screen, open the hamburger menu and select **About SillyBunny**, then **Troubleshooting**.
+        Select **Copy**, and paste the text here.
+      render: text
+    validations:
+      required: false
