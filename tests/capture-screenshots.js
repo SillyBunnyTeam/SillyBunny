@@ -25,13 +25,17 @@ import { resetConversations, seedConversation } from './helpers/conversation-see
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
-import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
+import { characterSearch, openCharacterListView, openPromptList, openSearch } from './helpers/surfaces/list-steps.js';
 import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
 import { openSettingsTab, settle } from './helpers/surfaces/steps.js';
 import { PHONE, DESKTOP } from './helpers/matrix.js';
 import { THEMES } from './helpers/surface-matrix.js';
 
 const MAINTAINER_PORT = '4444';
+let serverOrigin = '';
+const refusedRequests = new Set();
+const STUB_MODEL = 'stub-model';
+const STUB_ENDPOINT = 'http://127.0.0.1:9/v1';
 /** The account storage keys `WelcomePage_LastMode` and `WelcomePage_PanelMode`, which `welcome-screen.js` and `sillybunny-chat-mode-memory.js` keep to themselves. */
 const ACCOUNT_KEYS_OF_LAST_VISIT = ['WelcomePage_LastMode', 'WelcomePage_PanelMode'];
 const BUNDLED_CONTENT = fileURLToPath(new URL('../default/content/', import.meta.url));
@@ -148,10 +152,23 @@ async function saveConversationThreads(page, { tewi, reisen, conversation, secon
 
 /** How many agents the Agents page shows, each made from a bundled template with the page's own template picker and Save button. */
 const AGENT_COUNT = 5;
+const AGENTS_ON = 3;
 const AGENT_ROWS = '.ica-agents-editor [data-saved="true"]';
 const openAgentsPage = page => openSettingsTab(page, { shell: 'left', tab: 'agents' });
 
-/** Makes agents from the first templates of the picker through the editor of the app, which saves them on the server. A page that has the agents already is left alone. */
+/** The list draws its rows again after a switch, so a click that comes during that is lost and is made again. */
+async function switchAgentOn(page, row) {
+    const isOn = () => page.locator(AGENT_ROWS).nth(row).getByRole('switch').isChecked();
+    for (let attempt = 0; attempt < 5 && !await isOn(); attempt++) {
+        await page.locator(AGENT_ROWS).nth(row).getByRole('switch').click({ timeout: 2000 }).catch(() => {});
+        await page.waitForFunction(({ selector, index }) => document.querySelectorAll(selector)[index]?.querySelector('input[role="switch"]')?.checked === true, { selector: AGENT_ROWS, index: row }, { timeout: 1500 }).catch(() => {});
+    }
+    if (!await isOn()) {
+        throw new Error(`The switch of agent row ${row} did not turn on.`);
+    }
+}
+
+/** Makes agents from the first templates of the picker through the editor of the app, which saves them on the server, and switches the first ones on with their own switches. A page that has the agents already makes no more. */
 async function saveAgentsFromTemplates(page) {
     await openAgentsPage(page);
     await page.locator('.ica-agents-editor .sb-list-header, .ica-agents-editor .sb-status-page').first().waitFor({ state: 'visible' });
@@ -161,6 +178,9 @@ async function saveAgentsFromTemplates(page) {
         await page.locator('.sb-picker__option:not(:has-text("Added"))').first().click();
         await page.locator('.ica-agents-editor').getByRole('button', { name: 'Save', exact: true }).click();
         await page.locator(AGENT_ROWS).nth(made).waitFor({ state: 'visible' });
+    }
+    for (let row = 0; row < AGENTS_ON; row++) {
+        await switchAgentOn(page, row);
     }
 }
 
@@ -222,12 +242,8 @@ const VIEWS = [
                 const { openWelcomeScreen } = await import('/scripts/welcome-screen.js');
                 await openWelcomeScreen({ force: true });
             });
-            // The hero art alone fills a window, so the shot starts at the row of tiles to show the quick links, the assistants and the chats.
-            // The gap keeps the edge of the card above the tiles out of the frame.
-            await page.locator('#chat > .welcomePanel [data-sb-home-region="tiles"]').first().evaluate((region) => {
-                const chat = document.getElementById('chat');
-                chat.scrollTop += region.getBoundingClientRect().top - chat.getBoundingClientRect().top - 12;
-            });
+            // Home stays at its top. The gap between the hero card and the row of tiles lies above the lowest edge that a frame can have
+            // at this scroll position, so the row shows as a strip at the bottom; any scroll that hides the strip hides the logo or the hero art.
         },
     },
     {
@@ -253,6 +269,21 @@ const VIEWS = [
         viewports: ['desktop'],
         ready: '.sb-character-list .character_select',
         open: page => openCharacterListView(page, 'characters'),
+    },
+    {
+        name: 'characters-grid',
+        viewports: ['desktop'],
+        ready: 'body.charListGrid .sb-character-list .character_select',
+        open: async (page) => {
+            await openCharacterListView(page, 'characters');
+            // The Sort button is part of the search bar, which closes again once the grid is chosen.
+            await openSearch(page, characterSearch);
+            await page.locator('.sb-character-list__sort').click();
+            await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Grid', exact: true }).click();
+            await page.locator('body.charListGrid').waitFor();
+            await page.locator(characterSearch.toggle).first().evaluate(button => button.click());
+            await page.locator(characterSearch.input).first().waitFor({ state: 'hidden' });
+        },
     },
     {
         name: 'agents',
@@ -306,11 +337,19 @@ function readOptions() {
  * boot say so, and nothing the page saves reaches the server.
  */
 async function routeNewUserBoot(page) {
+    // Only the server under test may be reached, so that nothing leaves the machine; what is refused is listed at the end of the run.
+    await page.context().route(url => /^https?:$/.test(url.protocol) && url.origin !== serverOrigin, (route) => {
+        refusedRequests.add(route.request().url());
+        return route.abort();
+    });
     await page.route('**/api/settings/get', async (route) => {
         const data = await fetchJsonOrSkip(route);
         if (!data) return;
         const settings = JSON.parse(data.settings);
         applyHomeTestSettings(settings, { welcome: 'closed', firstRun: false });
+        // The list view is a saved setting too, and only the grid view of the Characters window changes it.
+        settings.power_user = { ...settings.power_user, charListGrid: false };
+        settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'custom', custom_url: STUB_ENDPOINT, custom_model: STUB_MODEL };
         // The app saves the last mode (Roleplay or Conversation) and the display mode of Home in the account. A new user has neither,
         // and a view must not depend on which view ran before it, or on an earlier run.
         for (const key of ACCOUNT_KEYS_OF_LAST_VISIT) {
@@ -318,7 +357,10 @@ async function routeNewUserBoot(page) {
         }
         await route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
     });
-    await page.route('**/api/backends/chat-completions/status', route => route.fulfill({ json: { error: true } }));
+    // A connected model without a real one, as `temporary-chat.e2e.js` does it: a Custom endpoint on a closed local port, and a
+    // status route that lists one model. The generate route fails, so a message that is sent would reach nothing.
+    await page.route('**/api/backends/chat-completions/status', route => route.fulfill({ json: { data: [{ id: STUB_MODEL }] } }));
+    await page.route('**/api/backends/chat-completions/generate', route => route.abort());
     await page.route(/\/api\/(?:chats\/(?:group\/)?(?:save|delete|rename)|stats\/(?:update|recreate))$/, route => route.fulfill({ json: {} }));
     await page.route('**/api/characters/last-chat', route => route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: 'OK' }));
 }
@@ -439,6 +481,7 @@ async function seedServer(browser, baseURL) {
 
 async function main() {
     const options = readOptions();
+    serverOrigin = new URL(options.baseURL).origin;
     fs.mkdirSync(options.out, { recursive: true });
     const browser = await chromium.launch({ args: ['--disable-lcd-text'] });
     let failures = 0;
@@ -474,6 +517,9 @@ async function main() {
         }
     } finally {
         await browser.close();
+    }
+    if (refusedRequests.size) {
+        console.log(`refused ${refusedRequests.size} request(s) to other hosts: ${[...refusedRequests].join(', ')}`);
     }
     process.exit(failures ? 1 : 0);
 }
