@@ -120,6 +120,17 @@ describe('Pathfinder entry manager', () => {
         });
     });
 
+    test('splits an entry found by its card ID when the card records hold a null', async () => {
+        const book = store['Memory Book'];
+        book.originalData.entries[1].id = 2;
+        book.originalData.entries.unshift(null);
+        book.originalDataUidMap = { 1: 1 };
+        const result = await splitEntry('Memory Book', 2, 'First half', 'one', 'Second half', 'two');
+        const data = store['Memory Book'];
+        expect(data.originalData.entries[2]).toMatchObject({ id: 2, content: 'one', comment: 'First half' });
+        expect(data.originalData.entries[data.originalDataUidMap[result.newUid]]).toMatchObject({ content: 'two', comment: 'Second half' });
+    });
+
     test('splits all applicable native and card-only metadata while preserving the new UID and source placement', async () => {
         store['Memory Book'].originalData.entries[1].id = 0;
         const before = structuredClone(store['Memory Book'].entries[1]);

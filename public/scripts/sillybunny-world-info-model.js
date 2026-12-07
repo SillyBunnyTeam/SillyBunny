@@ -616,8 +616,10 @@ const entriesOf = (data, uids) => uids.map(uid => [uid, data?.entries?.[uid]]).f
 function originalEntryState(data, uid) {
     const originals = data.originalData?.entries;
     const mapped = data.originalDataUidMap?.[uid];
-    const index = Number.isInteger(mapped) && originals?.[mapped]
-        ? mapped : originals?.findIndex(entry => String(entry.id ?? entry.uid) === String(uid)) ?? -1;
+    // A mapped entry whose record is lost has no record. A search by card ID can find another entry's record.
+    const index = Number.isInteger(mapped)
+        ? (originals?.[mapped] ? mapped : -1)
+        : originals?.findIndex(entry => entry && String(entry.id ?? entry.uid) === String(uid)) ?? -1;
     const entry = originals?.[index];
     return { originals, index, entry, snapshot: entry && structuredClone(entry), mapped: hasOwn(data.originalDataUidMap, uid) };
 }

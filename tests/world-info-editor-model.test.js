@@ -623,6 +623,44 @@ describe('persistence operations', () => {
         expect(data.originalData.entries[0].enabled).toBe(true);
     });
 
+    test.each([true, false])('a switch on an entry mapped to a null card record leaves the other card records unchanged (save succeeds=%s)', async succeeds => {
+        const data = importedBook();
+        data.originalData.entries[0] = null;
+        data.originalData.entries[1].id = 0;
+        const recordsBefore = structuredClone(data.originalData.entries);
+        const deps = createDeps({
+            setOriginal: createLegacyHelpers().setWIOriginalDataValue,
+            saveWorldInfo: async name => {
+                if (!succeeds) throw new Error('Offline');
+                return name;
+            },
+        });
+
+        expect((await model.setEnabled(deps, 'Lore', data, 0, false)).ok).toBe(succeeds);
+        expect(data.entries[0].disable).toBe(succeeds);
+        expect(data.originalData.entries).toEqual(recordsBefore);
+    });
+
+    test.each([true, false])('a delete of an entry mapped to a null card record leaves the other card records and their map unchanged (save succeeds=%s)', async succeeds => {
+        const data = importedBook();
+        data.originalData.entries[0] = null;
+        data.originalData.entries[1].id = 0;
+        const recordsBefore = structuredClone(data.originalData.entries);
+        const deps = createDeps({
+            deleteOriginal: createLegacyHelpers().deleteWIOriginalDataValue,
+            deleteEntry: async (book, uid) => { delete book.entries[uid]; return true; },
+            saveWorldInfo: async name => {
+                if (!succeeds) throw new Error('Offline');
+                return name;
+            },
+        });
+
+        expect((await model.remove(deps, 'Lore', data, 0)).ok).toBe(succeeds);
+        expect(Object.hasOwn(data.entries, '0')).toBe(!succeeds);
+        expect(data.originalData.entries).toEqual(recordsBefore);
+        expect(data.originalDataUidMap).toEqual({ 0: 0, 3: 1 });
+    });
+
     test.each(['delete', 'duplicate'])('failed %s preserves a newer entry writer and consistent imported UID mappings', async action => {
         const data = importedBook();
         const legacy = createLegacyHelpers();

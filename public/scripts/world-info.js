@@ -3139,10 +3139,13 @@ export function deleteWIOriginalDataValue(data, uid) {
 
 function getWIOriginalDataIndex(data, uid) {
     const mappedIndex = data.originalDataUidMap?.[uid];
-    if (Number.isInteger(mappedIndex) && data.originalData?.entries?.[mappedIndex]) {
-        return mappedIndex;
+    // SillyBunny: a mapped entry whose record is lost has no record. Card IDs are separate from native UIDs,
+    // so a search by card ID can find the record of another entry, and the next render overwrites that record.
+    if (Number.isInteger(mappedIndex)) {
+        return data.originalData?.entries?.[mappedIndex] ? mappedIndex : -1;
     }
-    return data.originalData?.entries?.findIndex(x => String(x.id ?? x.uid) === String(uid)) ?? -1;
+    // SillyBunny: saved books can hold null records.
+    return data.originalData?.entries?.findIndex(x => x && String(x.id ?? x.uid) === String(uid)) ?? -1;
 }
 
 // SillyBunny: built-in extension writers need one atomic resync after populating a new imported-book entry.
@@ -4733,13 +4736,19 @@ function mergeWorldInfoData(base, draft, latest) {
             const bIndex = getWIOriginalDataIndex(latest, b);
             return (aIndex < 0 ? Infinity : aIndex) - (bIndex < 0 ? Infinity : bIndex);
         });
-        result.originalData.entries = uids.map(uid => {
+        const merged = uids.map(uid => {
             // An absent native UID may match another entry's card ID through the legacy lookup fallback.
             const records = [base, draft, latest].map(book => Object.hasOwn(book.entries, uid)
                 ? book.originalData.entries[getWIOriginalDataIndex(book, uid)] : undefined);
-            return structuredClone(mergeWorldInfoChanges(...records));
+            return [uid, structuredClone(mergeWorldInfoChanges(...records))];
         });
-        result.originalDataUidMap = Object.fromEntries(uids.map((uid, index) => [uid, index]));
+        // SillyBunny: an entry without a card record keeps none, because JSON saves an undefined slot as null.
+        // A mapped entry stays mapped, to -1, so that a search by card ID cannot give it the record of another entry.
+        const kept = merged.filter(([, record]) => lodash.isPlainObject(record));
+        const lost = merged.filter(([uid, record]) => !lodash.isPlainObject(record)
+            && [base, draft, latest].some(book => Number.isInteger(book.originalDataUidMap?.[uid])));
+        result.originalData.entries = kept.map(([, record]) => record);
+        result.originalDataUidMap = Object.fromEntries([...kept.map(([uid], index) => [uid, index]), ...lost.map(([uid]) => [uid, -1])]);
     }
     return result;
 }
@@ -6553,10 +6562,12 @@ function convertNovelLorebook(inputObj) {
 
 export function convertCharacterBook(characterBook) {
     const originalData = structuredClone(characterBook);
+    // SillyBunny: a card can hold null lorebook entries. Both lists drop them, so that the indexes match.
+    originalData.entries = originalData.entries.filter(entry => lodash.isPlainObject(entry));
     const result = { entries: {}, originalData, originalDataUidMap: {} };
     if (characterBook.extensions) result.extensions = structuredClone(characterBook.extensions);
 
-    characterBook.entries.forEach((entry, index) => {
+    characterBook.entries.filter(entry => lodash.isPlainObject(entry)).forEach((entry, index) => {
         const uid = getFreeWorldEntryUid(result);
         const toRegex = key => entry.use_regex && !parseRegexFromString(key)
             ? `/${escapeCharacterBookRegex(key)}/`

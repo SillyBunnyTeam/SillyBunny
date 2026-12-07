@@ -890,6 +890,8 @@ function charaFormatData(data, directories) {
             // File was imported - save it to the character book
             if (file?.originalData && Array.isArray(file.originalData.entries)) {
                 const originalData = structuredClone(file.originalData);
+                // SillyBunny: a saved book can hold null card records, and a null entry breaks the import of the card's lorebook.
+                originalData.entries = originalData.entries.filter(entry => _.isPlainObject(entry));
                 originalData.extensions ??= {};
                 _.set(char, 'data.character_book', originalData);
             } else if (file && file.entries) {

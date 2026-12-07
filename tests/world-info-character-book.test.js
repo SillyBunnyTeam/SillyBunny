@@ -337,6 +337,10 @@ describe('serializeWorldInfoEntry', () => {
         expect(getFreeCharacterBookEntryId([])).toBe(0);
     });
 
+    test('allocates a card ID past null card records', () => {
+        expect(getFreeCharacterBookEntryId([null, { id: 0 }, undefined])).toBe(1);
+    });
+
     test('applies server-parity defaults for absent fields', () => {
         const record = serializeWorldInfoEntry({ uid: 7 }, positions);
         expect(record).not.toHaveProperty('character_filter');
@@ -592,6 +596,28 @@ describe('convertCharacterBook', () => {
         expect(restored.extensions).toEqual(card.extensions);
         expect(restored.entries[0]).toMatchObject({ uid: 0, extensions: card.entries[0].extensions });
         expect(restored.originalData.entries[0]).toMatchObject({ id: 91, foreign: 'original entry metadata' });
+    });
+
+    test('a card leaves out the null card records of its imported lorebook', async () => {
+        const record = { id: 74, keys: ['place'], content: 'A place', extensions: {} };
+        const imported = {
+            entries: { 0: { uid: 0, key: ['place'], content: 'A place' }, 1: { uid: 1, key: [], content: 'Lost record' } },
+            originalData: { entries: [null, record, null], extensions: {} },
+            originalDataUidMap: { 0: 1, 1: 0 },
+        };
+        const card = await embedNativeBookInCard('Lore', imported);
+        expect(card.entries).toEqual([record]);
+        expect(JSON.parse(fs.readFileSync(path.join(directories.worlds, 'Lore.json'), 'utf8'))).toEqual(imported);
+    });
+
+    test('an import skips the null records of a card lorebook', () => {
+        const card = { entries: [null, { id: 5, keys: ['a'], content: 'A' }, null, { id: 9, keys: ['b'], content: 'B' }], extensions: {} };
+        const cardBefore = structuredClone(card);
+        const result = worldInfo.convertCharacterBook(card);
+        expect(Object.values(result.entries).map(entry => [entry.uid, entry.content])).toEqual([[0, 'A'], [1, 'B']]);
+        expect(result.originalData.entries.map(entry => entry.id)).toEqual([5, 9]);
+        expect(result.originalDataUidMap).toEqual({ 0: 0, 1: 1 });
+        expect(card).toEqual(cardBefore);
     });
 
     test('native book without extensions exports empty extensions on the card', async () => {

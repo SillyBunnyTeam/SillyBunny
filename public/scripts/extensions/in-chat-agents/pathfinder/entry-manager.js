@@ -246,7 +246,7 @@ export function splitEntry(bookName, uid, splitTitle1, content1, splitTitle2, co
         assertCreatedEntry(newEntry, bookName);
         Object.assign(newEntry, structuredClone(original), { uid: newEntry.uid, content: content2, comment: splitTitle2 || 'Split entry' });
         const originals = bookData.originalData?.entries;
-        const sourceIndex = bookData.originalDataUidMap?.[uid] ?? originals?.findIndex(entry => String(entry.id ?? entry.uid) === String(uid));
+        const sourceIndex = bookData.originalDataUidMap?.[uid] ?? originals?.findIndex(entry => entry && String(entry.id ?? entry.uid) === String(uid));
         const targetIndex = bookData.originalDataUidMap?.[newEntry.uid];
         if (originals?.[sourceIndex] && Number.isInteger(targetIndex)) {
             // Copy card-only metadata without replacing the newly allocated card ID.
