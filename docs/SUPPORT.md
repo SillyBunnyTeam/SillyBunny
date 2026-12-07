@@ -21,7 +21,7 @@ SillyBunny comes bundled with some features to help explain how things work. Ref
 
 - **Getting started list** — We provide a quick start guide on SillyBunny's Home screen that shows you how to connect a model and get started with the bare minimum for chatting.
 - **Help handbook** — SillyBunny has a detailed Help handbook included. Press F1, or open the hamburger menu on the Home screen and select **Help** to access it. We document all our new features and the UI flow here; it is a good place to start.
-- **Assistants** — If you need more specialised help beyond what's included, you can refer to our two built-in assistants: Reisen and Tewi, accessed through the Home screen. They understand how SillyBunny works through their built-in lorebook, so you can ask them more personal questions about the program. You will need to connect a model first to talk to them.
+- **Assistants** — If you need more specialised help beyond what's included, you can refer to our two built-in assistants: Reisen and Tewi, accessed through the Home screen. They understand how SillyBunny works through their built-in lorebook, so you can ask them more personalised questions about the program. You will need to connect a model first to talk to them.
 - **Keyboard shortcuts** — SillyBunny can be navigated purely with the keyboard. Open the hamburger menu on the Home screen and select **Keyboard Shortcuts** for more details.
 
 ---
