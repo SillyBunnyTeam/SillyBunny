@@ -225,6 +225,8 @@ Please refer to our contributing guide on how to set up a developer environment,
 - **Does the problem also happen in SillyTavern?** Then it is best to report it directly upstream to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
 - **Found a security problem?** Please report it in private. [docs/SECURITY.md](/docs/SECURITY.md) explains how.
 
+For more ways to get help, see our support guide: [docs/SUPPORT.md](/docs/SUPPORT.md).
+
 <!-- TODO(copy): the Discord invite link is not ready yet. -->
 
 ---
