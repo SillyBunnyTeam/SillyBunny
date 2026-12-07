@@ -343,23 +343,22 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                     await expect(listHeader.locator('.sb-list-header__button:visible').first()).toHaveAttribute('data-sb-editor-presets', '');
                 } else if (api === 'openai') {
                     // A bar too narrow for the title, the states and every button moves Presets into the list's ⋮ menu.
+                    // Full-bleed mobile editors now fit one state badge and all four buttons at 390px fine-pointer, so narrow to 340px to exercise the overflow state.
+                    await page.setViewportSize({ width: 340, height: 844 });
                     await expect(listHeader).toHaveAttribute('data-narrow', 'true');
                     await expect(listHeader.locator('[data-sb-editor-presets]')).toBeHidden();
                     await listHeader.getByRole('button', { name: 'Prompt List Actions', exact: true }).click();
                     await expect(page.getByRole('menuitem', { name: 'Presets', exact: true })).toHaveAttribute('data-sb-editor-presets', '');
                     await page.keyboard.press('Escape');
+                    await page.setViewportSize({ width, height: 844 });
                 }
                 /* eslint-enable playwright/no-conditional-in-test, playwright/no-conditional-expect */
-                // The list has the top space of every settings page and of the Characters window's list pages (World Info, Persona) above the phone layout, and 14px in it.
-                const frameTop = await editor.evaluate((panel, phone) => {
-                    const probe = document.createElement('div');
-                    probe.style.paddingTop = phone ? '14px' : 'var(--sb-settings-inset-top)';
-                    panel.append(probe);
-                    const top = parseFloat(getComputedStyle(probe).paddingTop);
-                    probe.remove();
-                    return top;
-                }, width <= 768);
-                expect(await editor.evaluate(panel => panel.querySelector('.sb-prompt-editor').getBoundingClientRect().top - panel.getBoundingClientRect().top)).toBeCloseTo(frameTop, 0);
+                // Desktop matches the Characters window's symmetric top/bottom inset; mobile fills directly under the header.
+                const space = await editor.evaluate(panel => {
+                    const frame = panel.querySelector('.sb-prompt-editor').getBoundingClientRect();
+                    return { above: frame.top - panel.getBoundingClientRect().top, below: document.getElementById('sb-settings-page').getBoundingClientRect().bottom - frame.bottom };
+                });
+                expect(space.above).toBeCloseTo(width <= 768 ? 0 : space.below, 0);
                 // The title of the list is a heading in the Title role.
                 const groupHeading = await prompting.locator('.ds-pref-group-heading').first().evaluate(heading => ({ size: getComputedStyle(heading).fontSize, weight: getComputedStyle(heading).fontWeight }));
                 await expect(editor.locator('.sb-prompt-list-header .sb-list-header__title')).toHaveCSS('font-size', groupHeading.size);
@@ -616,6 +615,43 @@ test('Preset API/Sampler Linking is a Chat Completions group of its own after Pr
     for (const id of ['bind_preset_to_connection', 'bind_preset_to_sampling']) {
         await expect(linking.locator(`#${id}_copy`)).toHaveText(/^(Linked|Independent) mode: choosing a preset [^.]+$/);
     }
+
+    // A line between two rows is the bottom border of the first, the top border of the second, or one of a wrapper that holds either.
+    const separatorsBetween = (first, second) => page.evaluate(([firstId, secondId]) => {
+        const a = document.getElementById(firstId).closest('.ds-row');
+        const b = document.getElementById(secondId).closest('.ds-row');
+        const group = a.closest('.ds-pref-group');
+        const lines = [];
+        const read = (element, side) => {
+            const style = getComputedStyle(element);
+            if (parseFloat(style[`border${side}Width`]) > 0) lines.push(`${style[`border${side}Width`]} ${style[`border${side}Style`]} ${style[`border${side}Color`]}`);
+        };
+        for (let element = a; element !== group; element = element.parentElement) if (!element.contains(b)) read(element, 'Bottom');
+        for (let element = b; element !== group; element = element.parentElement) if (!element.contains(a)) read(element, 'Top');
+        return lines;
+    }, [first, second]);
+    // The Presets group above shows the line that every row of a group has under it, so the linking rows are held to the same value.
+    const presetRow = prompting.locator('#openai_api-presets [data-sb-preset-row]');
+    const reference = await presetRow.evaluate(row => {
+        const style = getComputedStyle(row);
+        return `${style.borderBottomWidth} ${style.borderBottomStyle} ${style.borderBottomColor}`;
+    });
+    expect(reference).toMatch(/^1px solid /);
+    const switchIds = ['bind_preset_to_connection', 'bind_preset_to_sampling', 'model_sampling_profiles_enabled'];
+    const toggle = linking.locator('#model_sampling_profiles_enabled');
+    const initialProfiles = await toggle.isChecked();
+    for (const profiles of [false, true]) {
+        if (await toggle.isChecked() !== profiles) await linking.locator('label[for="model_sampling_profiles_enabled"]').click();
+        await expect(toggle).toBeChecked({ checked: profiles });
+        for (const [first, second] of [[switchIds[0], switchIds[1]], [switchIds[1], switchIds[2]]]) {
+            expect(await separatorsBetween(first, second), `the line between ${first} and ${second} with profiles ${profiles ? 'on' : 'off'}`).toEqual([reference]);
+        }
+        // The profile description and buttons belong to the third row, so no line sits between them and it.
+        await expect(linking.locator('label[for="model_sampling_profiles_enabled"]')).toHaveCSS('border-bottom-width', '0px');
+        await expect(linking.locator('#model_sampling_profiles_container')).toBeVisible({ visible: profiles });
+        if (profiles) await expect(linking.locator('#model_sampling_profiles_container')).toHaveCSS('border-top-width', '0px');
+    }
+    if (await toggle.isChecked() !== initialProfiles) await linking.locator('label[for="model_sampling_profiles_enabled"]').click();
 
     await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
     await page.locator('#sb-universal-search input').fill('Preset API/Sampler Linking');

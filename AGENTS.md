@@ -33,7 +33,7 @@ Read the docs below in full before you start; they change more often than this f
 - Upstream syncs are standalone `sync:` PRs, never mixed with feature or fix work. → CONTRIBUTING § Upstream sync, `docs/upstream-sync.md`
 - Never loosen `.npmrc` (`ignore-scripts`, `min-release-age`, `allow-*=none`) to make an install pass.
 - ZIP installs are unsupported from v2.0.0; installs are git checkouts (via the bootstrap installer) or Docker. Never add ZIP code paths.
-- Never hand-edit version strings (use `npm run version:bump`), the merged-PR ledger in `changelog.md`, or `.github/readme.md` (run `bash scripts/sync-readme-mirror.sh` after a human edits `README.md`).
+- Never hand-edit version strings (use `npm run version:bump`), `public/scripts/sillybunny-whats-new.js` (run `npm run release-notes:sync` after an edit of `docs/CHANGELOG.md`), or `.github/readme.md` (run `bash scripts/sync-readme-mirror.sh` after a human edits `README.md`).
 - Release work: hotfixes bump the patch version; merge release, back-merge and sync PRs with a merge commit, never a squash; never rewrite `release`, because git installs update fast-forward only; push one tag at a time, never `git push --tags`; workflow changes also need an `actions/*` PR into `release`, because scheduled and `pull_request_target` workflows run from the default branch's copy. → CONTRIBUTING § Release process
 - The Android APK has its own version in `android/app-version.properties`. Bump `versionCode` when any APK input changes (listed in `android/release/inputs-hash.mjs`). Never set `android/min-app-version` above the `versionCode` shipped in the same release. → CONTRIBUTING § Release process
 
@@ -49,6 +49,7 @@ Read the docs below in full before you start; they change more often than this f
 - Versions: `npm run version:bump -- X.Y.Z`; check with `npm run version:check`.
 - After editing an existing in-chat agent template: `npm run agents:bump-template-versions`.
 - Android debug build: `cd android && ./gradlew assembleDebug` (needs JDK 21).
+- Android smoke: on a booted x86_64 emulator, `node tests/android-smoke/run-smoke.js preflight`, then `run --apk <app> --update-apk <app, versionCode + 1> --test-apk <test>`; build the APKs as `.github/workflows/android-smoke.yml` does.
 
 ## Repo map
 

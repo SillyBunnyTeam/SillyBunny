@@ -119,6 +119,7 @@ document.body.innerHTML = `
     <input id="openai_max_context" type="range" max="4095" value="4095" />
     <input id="openai_max_context_counter" type="number" max="4095" value="4095" />
     <div id="oai_max_context_unlocked_block"><input id="oai_max_context_unlocked" type="checkbox" /></div>
+    <select id="chat_completion_source"><option value="openrouter">openrouter</option></select>
     <select id="model_openai_select"></select>
     <select id="model_claude_select"></select>
     <select id="model_google_select"></select>
@@ -127,6 +128,8 @@ document.body.innerHTML = `
     <select id="model_zai_select"></select>
     <select id="model_minimax_select"></select>
     <select id="model_openrouter_select"></select>
+    <select id="model_groq_select"></select>
+    <select id="settings_preset_openai"></select>
 `;
 
 const { openai } = await importOpenAiModule({ mockToolCalling: false });
@@ -342,6 +345,128 @@ test('saved AI Studio models follow the IDs that AI Studio routes to newer model
     expect(openai.oai_settings.vertexai_model).toBe('gemini-3.5-flash');
 });
 
+test('Gemini Interactions sets the AI Studio context cap instead of keeping the previous source\'s', async () => {
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS, 'model_google_select', 'gemini-3.8-flash')).toBe(2000000);
+});
+
+test('a preset applied without its connection keeps the context inside the cap of the selected model', async () => {
+    openai.loadOpenAISettings({ openai_settings: [JSON.stringify({ openai_max_context: 1000000 })], openai_setting_names: ['Long Context'] }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(65536);
+});
+
+test('a preset applied without its connection keeps its context while the selected source has set no cap yet', async () => {
+    openai.loadOpenAISettings({ openai_settings: [JSON.stringify({ openai_max_context: 1000000 })], openai_setting_names: ['Long Context'] }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MINIMAX, 'model_minimax_select', 'M2-her')).toBe(65536);
+    // Groq sets no cap until its model list loads, so the slider keeps the MiniMax maximum.
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.GROQ, 'model_groq_select', 'llama-3.3-70b-versatile')).toBe(65536);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(1000000);
+});
+
+test('an unbound preset that locks max_context_unlocked on OpenRouter caps the preset context to the loaded model', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 32767 })],
+        openai_setting_names: ['Locked Default'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-model', {
+        unlocked: true,
+        modelList: [{ id: 'small-model', context_length: 8192 }],
+    })).toBe(2000000);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.max_context_unlocked).toBe(false);
+    expect(openai.oai_settings.openai_max_context).toBe(8192);
+    expect(Number($('#openai_max_context').attr('max'))).toBe(8192);
+    expect(Number($('#openai_max_context').val())).toBe(8192);
+});
+
+test('re-selecting a locked OpenRouter source with an unloaded model list clears contextCapState before an unbound preset', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 200000 })],
+        openai_setting_names: ['Large Locked'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'big-200k', {
+        unlocked: false,
+        modelList: [{ id: 'big-200k', context_length: 200000 }],
+    })).toBe(200000);
+
+    // Re-triggering source change empties model_list and falls back to 128k until models reload.
+    $('#chat_completion_source').val(CHAT_COMPLETION_SOURCES.OPENROUTER).trigger('change');
+    expect(Number($('#openai_max_context').attr('max'))).toBe(128000);
+
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+
+    expect(openai.oai_settings.openai_max_context).toBe(200000);
+});
+
+test('deferring unbound preset capping lets a connection profile switch from a smaller model to a larger model without premature truncation', async () => {
+    openai.loadOpenAISettings({
+        openai_settings: [JSON.stringify({ max_context_unlocked: false, openai_max_context: 128000 })],
+        openai_setting_names: ['Long Context'],
+    }, {
+        ...openai.oai_settings,
+        bind_preset_to_connection: false,
+    });
+    const openRouterModels = [
+        { id: 'small-8k', context_length: 8192 },
+        { id: 'big-200k', context_length: 200000 },
+    ];
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-8k', {
+        unlocked: false,
+        modelList: openRouterModels,
+    })).toBe(8192);
+
+    openai.beginDeferUnboundPresetContextCap();
+    try {
+        $('#settings_preset_openai').val('0').trigger('change');
+        await openai.getPresetApplicationPromise();
+        expect(openai.oai_settings.openai_max_context).toBe(128000);
+
+        $('#model_openrouter_select').append(new Option('big-200k', 'big-200k')).val('big-200k').trigger('change');
+    } finally {
+        openai.endDeferUnboundPresetContextCap({ applyFallbackCap: false });
+    }
+    expect(openai.oai_settings.openai_max_context).toBe(128000);
+    expect(Number($('#openai_max_context').attr('max'))).toBe(200000);
+
+    // If /model fails during a profile switch, ending deferral applies the fallback cap for the active model.
+    expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.OPENROUTER, 'model_openrouter_select', 'small-8k', {
+        unlocked: false,
+        modelList: openRouterModels,
+    })).toBe(8192);
+    openai.beginDeferUnboundPresetContextCap();
+    $('#settings_preset_openai').val('0').trigger('change');
+    await openai.getPresetApplicationPromise();
+    expect(openai.oai_settings.openai_max_context).toBe(128000);
+    openai.endDeferUnboundPresetContextCap({ applyFallbackCap: true });
+    expect(openai.oai_settings.openai_max_context).toBe(8192);
+});
+
 for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {
     test(`selects Google model ${model} with unlocked context`, async () => {
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MAKERSUITE, 'model_google_select', model)).toBe(2000000);
@@ -380,6 +505,16 @@ test('new provider models are the defaults where requested', () => {
         vertexai_model: 'gemini-3.8-flash',
         minimax_model: 'MiniMax-M3',
     });
+});
+
+test('a new install and the bundled Default preset share the Chat Completion context and reply defaults', () => {
+    const defaultPreset = JSON.parse(readSource('../default/content/presets/openai/Default.json'));
+    const shippedSettings = JSON.parse(readSource('../default/content/settings.json')).oai_settings;
+    const expected = { openai_max_context: 32767, openai_max_tokens: 2048 };
+
+    expect(initialDefaults).toMatchObject(expected);
+    expect(defaultPreset).toMatchObject(expected);
+    expect(shippedSettings).toMatchObject(expected);
 });
 
 test('Z.AI includes GLM-5.3-Flash with multimodal support', async () => {

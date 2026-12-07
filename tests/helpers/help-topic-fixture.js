@@ -57,13 +57,29 @@ export async function openFixtureTopic(page) {
     await routeFixtureTopic(page);
     await page.evaluate(async ({ sectionId, sectionTitle, topicId, topicTitle }) => {
         const { openHelpWindow } = await import('/scripts/sillybunny-help/help-window.js');
-        const getSections = () => [{
-            id: sectionId,
-            title: sectionTitle,
-            icon: 'book',
-            descriptionSlot: `HELP-SECTION-${sectionId}-DESC`,
-            topics: [{ id: topicId, title: topicTitle, descriptionSlot: `HELP-TOPIC-${topicId}-DESC`, bodySlot: `HELP-TOPIC-${topicId}`, featured: false, template: `help/${topicId}`, seeAlso: [] }],
-        }];
+        const { getHelpSections } = await import('/scripts/sillybunny-help/topics.js');
+        const getSections = () => [
+            ...getHelpSections(),
+            {
+                id: sectionId,
+                title: sectionTitle,
+                icon: 'book',
+                groups: null,
+                description: { text: 'Fixture section.', written: true },
+                descriptionSlot: `HELP-SECTION-${sectionId}-DESC`,
+                topics: [{
+                    id: topicId,
+                    title: topicTitle,
+                    type: 'task',
+                    target: null,
+                    description: { text: 'Fixture topic.', written: true },
+                    descriptionSlot: `HELP-TOPIC-${topicId}-DESC`,
+                    bodySlot: `HELP-TOPIC-${topicId}`,
+                    template: `help/${topicId}`,
+                    seeAlso: [],
+                }],
+            },
+        ];
         await openHelpWindow({ getSections, topicId });
     }, { sectionId: FIXTURE_SECTION_ID, sectionTitle: FIXTURE_SECTION_TITLE, topicId: FIXTURE_TOPIC_ID, topicTitle: FIXTURE_TOPIC_TITLE });
 }

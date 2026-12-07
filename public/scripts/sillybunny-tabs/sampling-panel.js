@@ -245,7 +245,7 @@ function getSamplingCardRank(card) {
 }
 
 export function updateSamplingCardVisibility(section) {
-    if (!(section instanceof HTMLElement)) {
+    if (!(section instanceof HTMLElement) || section.hidden) {
         return;
     }
 
@@ -256,6 +256,8 @@ export function updateSamplingCardVisibility(section) {
             const content = card.querySelector(':scope > .ds-row-expander-content') ?? card;
             const hasVisibleContent = Array.from(content.children).some(child => child instanceof HTMLElement
                 && !child.classList.contains('sb-sampling-wire')
+                && !child.hidden
+                && child.style.display !== 'none'
                 && getComputedStyle(child).display !== 'none');
             return [card, hasVisibleContent];
         });
@@ -487,69 +489,78 @@ export function createSamplingPanelController({
         return built;
     }
 
-    function syncSamplingPanelControls(root) {
-        if (!(root instanceof HTMLElement)) {
-            return;
+    function syncBackendSection(root, backend, { isActive = false } = {}) {
+        const section = root.querySelector(`#sb-sampling-${backend.id}`);
+        if (!(section instanceof HTMLElement)) {
+            return false;
         }
 
-        for (const backend of SB_SAMPLING_BACKENDS) {
-            const section = root.querySelector(`#sb-sampling-${backend.id}`);
-            if (!(section instanceof HTMLElement)) {
+        section.querySelector('.sb-sampling-note')?.remove();
+
+        let builtCards = false;
+        const backendControls = getSamplingBackendControls(backend.id);
+        const existingCards = new Map();
+        for (const card of section.querySelectorAll('[data-sb-sampling-control]')) {
+            if (card instanceof HTMLElement && card.dataset.sbSamplingControl) {
+                existingCards.set(card.dataset.sbSamplingControl, card);
+            }
+        }
+        const groupTargets = new Map();
+        for (const group of section.querySelectorAll('[data-sb-sampling-group]')) {
+            if (!(group instanceof HTMLElement)) continue;
+            const target = group.querySelector(':scope > .ds-pref-group');
+            if (target instanceof HTMLElement) {
+                groupTargets.set(group.dataset.sbSamplingGroup, target);
+            }
+        }
+
+        for (const selector of backendControls) {
+            const groupId = getSamplingGroupId(selector);
+            const target = groupTargets.get(groupId);
+            if (!(target instanceof HTMLElement)) throw new Error(`Missing Sampling group: ${backend.id}/${groupId}`);
+            const existingCard = existingCards.get(selector);
+            if (existingCard instanceof HTMLElement && existingCard.children.length > 0) {
+                if (existingCard.parentElement !== target) {
+                    target.appendChild(existingCard);
+                }
+                if (isActive) {
+                    refreshSamplingTransmission(existingCard, selector);
+                }
                 continue;
             }
 
-            section.querySelector('.sb-sampling-note')?.remove();
+            existingCard?.remove();
 
-            let builtCards = false;
-            const backendControls = getSamplingBackendControls(backend.id);
-
-            for (const selector of backendControls) {
-                const groupId = getSamplingGroupId(selector);
-                const target = section.querySelector(`[data-sb-sampling-group="${groupId}"] > .ds-pref-group`);
-                if (!(target instanceof HTMLElement)) throw new Error(`Missing Sampling group: ${backend.id}/${groupId}`);
-                const existingCard = Array.from(section.querySelectorAll('[data-sb-sampling-control]'))
-                    .find(card => card instanceof HTMLElement && card.dataset.sbSamplingControl === selector);
-                if (existingCard instanceof HTMLElement && existingCard.children.length > 0) {
-                    if (existingCard.parentElement !== target) {
-                        target.appendChild(existingCard);
-                    }
-                    refreshSamplingTransmission(existingCard, selector);
-                    continue;
-                }
-
-                existingCard?.remove();
-
-                const card = buildSamplingControlCard(selector, root);
-                if (card) {
-                    target.appendChild(card);
-                    builtCards = true;
-                }
+            const card = buildSamplingControlCard(selector, root);
+            if (card) {
+                target.appendChild(card);
+                existingCards.set(selector, card);
+                builtCards = true;
             }
-
-            if (backend.id === 'openai' && syncChatCompletionPlaceholderCards(root)) builtCards = true;
-
-            if (builtCards) {
-                sortSamplingSectionCards(section);
-                section.dataset.sbUngatedResyncPending = 'true';
-            }
-            // Base gating and manual sampler hiding query the live document, so wait until the panel is attached.
-            if (section.dataset.sbUngatedResyncPending && section.isConnected) {
-                delete section.dataset.sbUngatedResyncPending;
-                resyncUngatedSamplerVisibility(section, backend.id);
-            }
-
-            if (!section.querySelector('[data-sb-sampling-control]') && !section.querySelector('[data-sb-sampling-placeholder]')) {
-                section.appendChild(createElement('p', {
-                    className: 'sb-sampling-note',
-                    text: 'Sampler controls are not ready yet. Reopen the Backend menu after settings finish loading.',
-                }));
-            }
-
-            updateSamplingCardVisibility(section);
         }
 
-        samplingModule?.syncSamplingDependents(root);
-        hideEmptyGroupedSettingsDrawers();
+        if (backend.id === 'openai' && syncChatCompletionPlaceholderCards(root)) builtCards = true;
+
+        if (builtCards) {
+            sortSamplingSectionCards(section);
+            section.dataset.sbUngatedResyncPending = 'true';
+        }
+        // Base gating and manual sampler hiding query the live document, so wait until the active section is attached.
+        if (isActive && section.dataset.sbUngatedResyncPending && section.isConnected) {
+            delete section.dataset.sbUngatedResyncPending;
+            resyncUngatedSamplerVisibility(section, backend.id);
+        }
+
+        if (!section.querySelector('[data-sb-sampling-control]') && !section.querySelector('[data-sb-sampling-placeholder]')) {
+            section.appendChild(createElement('p', {
+                className: 'sb-sampling-note',
+                text: 'Sampler controls are not ready yet. Reopen the Backend menu after settings finish loading.',
+            }));
+        } else {
+            section.dataset.sbSamplingBuilt = 'true';
+        }
+
+        return builtCards;
     }
 
     function updateSamplingPanelVisibility(root) {
@@ -557,9 +568,8 @@ export function createSamplingPanelController({
             return;
         }
 
-        syncSamplingPanelControls(root);
-
         const activeApi = getCurrentMainApiValue();
+        const activeBackend = SB_SAMPLING_BACKENDS.find(backend => backend.apiIds.includes(activeApi)) ?? null;
         let activeSection = null;
 
         for (const section of root.querySelectorAll('[data-sb-sampling-apis]')) {
@@ -569,7 +579,9 @@ export function createSamplingPanelController({
 
             const apiIds = String(section.dataset.sbSamplingApis ?? '').split(',');
             const isActive = apiIds.includes(activeApi);
-            section.hidden = !isActive;
+            if (section.hidden !== !isActive) {
+                section.hidden = !isActive;
+            }
 
             if (isActive) {
                 activeSection = section;
@@ -577,8 +589,30 @@ export function createSamplingPanelController({
         }
 
         const empty = root.querySelector('#sb-sampling-empty');
-        if (empty instanceof HTMLElement) {
+        if (empty instanceof HTMLElement && empty.hidden !== Boolean(activeSection)) {
             empty.hidden = Boolean(activeSection);
+        }
+
+        let builtAny = false;
+        if (activeBackend) {
+            // Chat Completions placeholders and shared Kobold subtitles read from Text Completions cards,
+            // so build Text Completions first when needed without forcing visibility reads on hidden sections.
+            if (activeBackend.id === 'openai' || activeBackend.id === 'kobold') {
+                const tcBackend = SB_SAMPLING_BACKENDS.find(backend => backend.id === 'textgenerationwebui');
+                const tcSection = tcBackend ? root.querySelector('#sb-sampling-textgenerationwebui') : null;
+                if (tcBackend && tcSection instanceof HTMLElement && !tcSection.dataset.sbSamplingBuilt) {
+                    builtAny = syncBackendSection(root, tcBackend, { isActive: false }) || builtAny;
+                }
+            }
+            builtAny = syncBackendSection(root, activeBackend, { isActive: true }) || builtAny;
+        }
+
+        if (activeSection instanceof HTMLElement) {
+            updateSamplingCardVisibility(activeSection);
+            samplingModule?.syncSamplingDependents(activeSection);
+        }
+        if (builtAny) {
+            hideEmptyGroupedSettingsDrawers();
         }
     }
 
@@ -632,19 +666,23 @@ export function createSamplingPanelController({
             visibilityQueued = true;
             window.requestAnimationFrame(() => {
                 visibilityQueued = false;
-                sections.querySelectorAll('.sb-sampling-section').forEach(updateSamplingCardVisibility);
+                sections.querySelectorAll('.sb-sampling-section:not([hidden])').forEach(updateSamplingCardVisibility);
             });
         });
         visibilityObserver.observe(sections, { subtree: true, attributes: true, attributeFilter: ['style'] });
 
         $('#main_api').on('change.sbSamplingPanel', () => {
+            const activeApi = getCurrentMainApiValue();
+            const activeBackend = SB_SAMPLING_BACKENDS.find(backend => backend.apiIds.includes(activeApi));
+            const activeSection = activeBackend ? column.querySelector(`#sb-sampling-${activeBackend.id}`) : null;
+            if (isShellTabOpen('left', 'sampling') || (activeSection instanceof HTMLElement && !activeSection.dataset.sbSamplingBuilt)) {
+                updateSamplingPanelVisibility(column);
+            }
+        });
+        $(document).on('change.sbSamplingTransmission', 'select', () => {
             if (isShellTabOpen('left', 'sampling')) updateSamplingPanelVisibility(column);
         });
-        $(document).on('change.sbSamplingTransmission', 'select', () => updateSamplingPanelVisibility(column));
         updateSamplingPanelVisibility(column);
-        window.requestAnimationFrame(() => updateSamplingPanelVisibility(column));
-        window.setTimeout(() => updateSamplingPanelVisibility(column), 250);
-        window.setTimeout(() => updateSamplingPanelVisibility(column), 1000);
 
         return {
             id: 'sampling',

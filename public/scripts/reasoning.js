@@ -10,6 +10,8 @@ import { Popup, POPUP_RESULT } from './popup.js';
 import { performFuzzySearch, power_user } from './power-user.js';
 import { getPresetManager } from './preset-manager.js';
 import { getStreamingReasoningRenderInterval, shouldReduceStreamingDomWork, shouldRenderLiveReasoningContent } from './mobile-streaming.js';
+// SillyBunny: mobile inline reasoning edit framing, composer hiding, and Android Back dismissal.
+import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './sillybunny-mobile-message-edit.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
 import { commonEnumProviders, enumIcons } from './slash-commands/SlashCommandCommonEnumsProvider.js';
@@ -1685,14 +1687,54 @@ function setReasoningEventHandlers() {
         textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 
-        const textareaRect = textarea.getBoundingClientRect();
-        const chatRect = chatElement.getBoundingClientRect();
+        // SillyBunny: mobile uses keyboard-aware inline framing; desktop keeps upstream's bottom reveal.
+        if (!shouldFrameInlineMessageEditor()) {
+            const textareaRect = textarea.getBoundingClientRect();
+            const chatRect = chatElement.getBoundingClientRect();
 
-        // Scroll if textarea bottom is below visible area
-        if (textareaRect.bottom > chatRect.bottom) {
-            const scrollOffset = textareaRect.bottom - chatRect.bottom;
-            chatElement.scrollTop += scrollOffset;
+            // Scroll if textarea bottom is below visible area
+            if (textareaRect.bottom > chatRect.bottom) {
+                const scrollOffset = textareaRect.bottom - chatRect.bottom;
+                chatElement.scrollTop += scrollOffset;
+            }
         }
+
+        // SillyBunny: frame inline reasoning edits above mobile keyboards and wire Android Back dismissal.
+        beginInlineMessageEdit({
+            mode: 'roleplay',
+            scroller: chatElement,
+            messageElement: messageBlock.closest('.mes')[0] ?? null,
+            headerElement: messageBlock.find('.mes_reasoning_summary')[0] ?? null,
+            textarea,
+            controlsPosition: 'above',
+            onDismiss: async () => {
+                if (!textarea.isConnected) {
+                    return;
+                }
+                if (power_user.auto_save_msg_edits === true) {
+                    messageBlock.find('.mes_reasoning_edit_done').trigger('click');
+                    return;
+                }
+                if (textarea.value !== reasoning) {
+                    const confirmed = await Popup.show.confirm(
+                        t`Discard Unsaved Changes?`,
+                        t`The message being edited has changes that have not been saved`,
+                        {
+                            okButton: t`Discard`,
+                            cancelButton: t`Cancel`,
+                            defaultResult: POPUP_RESULT.NEGATIVE,
+                            onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                        },
+                    );
+                    if (!confirmed) {
+                        return;
+                    }
+                }
+                if (textarea.isConnected) {
+                    messageBlock.find('.mes_reasoning_edit_cancel').trigger('click');
+                }
+            },
+        });
     });
 
     $(document).on('click', '.mes_reasoning_close_all', function (e) {
@@ -1719,6 +1761,8 @@ function setReasoningEventHandlers() {
         let newReasoning = String(textarea.val());
         newReasoning = substituteParams(newReasoning);
         textarea.remove();
+        // SillyBunny: restore mobile composer and Android Back state if no other inline editor remains.
+        endInlineMessageEdit('roleplay');
         if (newReasoning === message.extra.reasoning) {
             closeReasoningDetailsWithoutContent(messageBlock);
             return;
@@ -1746,6 +1790,8 @@ function setReasoningEventHandlers() {
         const { messageBlock } = getMessageFromJquery(this);
         const textarea = messageBlock.find('.reasoning_edit_textarea');
         textarea.remove();
+        // SillyBunny: restore mobile composer and Android Back state if no other inline editor remains.
+        endInlineMessageEdit('roleplay');
 
         messageBlock.find('.mes_reasoning_edit_cancel:visible').trigger('click');
 
@@ -1811,6 +1857,8 @@ function setReasoningEventHandlers() {
         updateMessageBlock(messageId, message);
         const textarea = messageBlock.find('.reasoning_edit_textarea');
         textarea.remove();
+        // SillyBunny: restore mobile composer and Android Back state if no other inline editor remains.
+        endInlineMessageEdit('roleplay');
         await eventSource.emit(event_types.MESSAGE_REASONING_DELETED, messageId);
     });
 

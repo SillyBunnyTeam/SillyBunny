@@ -349,6 +349,91 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(label.text()).toBe('Saved');
     });
 
+    describe('the Custom CSS AI dialog and the profile its request uses', () => {
+        beforeEach(async () => {
+            await loadThemesIntoPowerUser({
+                themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],
+                activeTheme: 'Theme A',
+                customCss: '.initial {}',
+            });
+            mocks.customCssAi.generateCustomCssWithAI.mockResolvedValue('.ai-generated {}');
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockReset().mockImplementation(async profileId => profileId);
+        });
+
+        /** Opens the dialog, picks a profile unless `picked` is null, and answers Generate. Gives what the dialog showed and sent. */
+        async function runWand(picked) {
+            const shown = {};
+            mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
+                shown.preselected = content.find('#custom_css_ai_profile').val();
+                content.find('#custom_css_ai_instruction').val('Make buttons rounded');
+                if (picked !== null) content.find('#custom_css_ai_profile').val(picked);
+                shown.chosen = content.find('#custom_css_ai_profile').val();
+                return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
+            });
+            mocks.customCssAi.generateCustomCssWithAI.mockClear();
+            $('#custom_css_ai_wand').trigger('click');
+            await flushMicrotasks();
+            return { shown, request: mocks.customCssAi.generateCustomCssWithAI.mock.calls[0]?.[0] };
+        }
+
+        test('preselects the empty option, whatever profile is active', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('sel');
+            const { shown } = await runWand(null);
+            expect(shown.preselected).toBe('');
+        });
+
+        test('resolves the choice once, at the request, and hands the result to the generator', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('resolved');
+            const { request } = await runWand(null);
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledTimes(1);
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledWith('');
+            expect(request.requestProfileId).toBe('resolved');
+        });
+
+        test('a profile the user picks goes through as it is', async () => {
+            const { shown, request } = await runWand('other');
+            expect(shown.chosen).toBe('other');
+            expect(mocks.customCssAi.resolveCustomCssAIRequestProfile).toHaveBeenCalledWith('other');
+            expect(request.requestProfileId).toBe('other');
+        });
+
+        test('with no connection, the guard follows the same resolution as the request', async () => {
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('');
+            const { request } = await runWand(null);
+            expect(request).toBeUndefined();
+            expect(global.toastr.warning).toHaveBeenCalledWith('Connect to an API or select a usable connection profile first');
+
+            global.toastr.warning.mockClear();
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValue('sel');
+            const second = await runWand(null);
+            expect(second.request.requestProfileId).toBe('sel');
+            expect(global.toastr.warning).not.toHaveBeenCalled();
+        });
+
+        test('marks the wand busy during profile resolution and clears busy without re-enabling send buttons on no_connection', async () => {
+            let releaseResolve;
+            mocks.customCssAi.resolveCustomCssAIRequestProfile.mockImplementationOnce(() => new Promise(resolve => {
+                releaseResolve = resolve;
+            }));
+            mocks.popup.callGenericPopup.mockImplementationOnce(async content => {
+                content.find('#custom_css_ai_instruction').val('Make buttons rounded');
+                return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
+            });
+            mocks.script.activateSendButtons.mockClear();
+            mocks.script.deactivateSendButtons.mockClear();
+
+            $('#custom_css_ai_wand').trigger('click');
+            await flushMicrotasks();
+            expect($('#custom_css_ai_wand').hasClass('is-busy')).toBe(true);
+
+            releaseResolve('');
+            await flushMicrotasks();
+            expect($('#custom_css_ai_wand').hasClass('is-busy')).toBe(false);
+            expect(mocks.script.deactivateSendButtons).not.toHaveBeenCalled();
+            expect(mocks.script.activateSendButtons).not.toHaveBeenCalled();
+        });
+    });
+
     test('Custom CSS AI wand detects edits made during generation and asks with Append default and Replace last', async () => {
         await loadThemesIntoPowerUser({
             themes: [makeTheme('Theme A', { custom_css: '.initial {}' })],
@@ -362,6 +447,7 @@ describe('theme custom CSS import, actions, and guards', () => {
             return mocks.popup.POPUP_RESULT.AFFIRMATIVE;
         });
 
+        mocks.customCssAi.resolveCustomCssAIRequestProfile.mockResolvedValueOnce('active-profile');
         mocks.customCssAi.generateCustomCssWithAI.mockImplementationOnce(async ({ currentCss }) => {
             expect(currentCss).toBe('.initial {}');
             powerUser.power_user.custom_css = '.user-mid-flight-edit {}';

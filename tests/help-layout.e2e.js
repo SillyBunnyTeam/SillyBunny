@@ -132,9 +132,9 @@ for (const size of SIZES) {
 
 /*
  * Help keeps the row sizes of its density setting while its front page shows art, so the art has to stay on whole device
- * pixels without the 44px rows that other windows with art rely on (`tests/art-pixel-evenness.e2e.js` measures Help at
- * normal density). This measures it at compact density, where the rows are lowest. Chromium runs at the screen scale
- * itself, because Playwright's `deviceScaleFactor` lays the page out in CSS pixels and shows seams that no screen has.
+ * pixels with the Boxed List row metrics (`tests/art-pixel-evenness.e2e.js` measures Help at normal density). This
+ * measures it at compact density, where the rows are lowest. Chromium runs at the screen scale itself, because
+ * Playwright's `deviceScaleFactor` lays the page out in CSS pixels and shows seams that no screen has.
  */
 test.describe('the art of Overview at compact density', () => {
     test.use({ serviceWorkers: 'block' });
@@ -247,7 +247,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
     const light = document.documentElement.dataset.sbSurfaceTone === 'light';
     const wideRight = scroller.getBoundingClientRect().right;
     const tables = [...topic.querySelectorAll(':scope > .sbHelpTable')];
-    const blocks = [...topic.querySelectorAll(':scope > :is(p, h4, ul, ol, .sbHelpNote)')];
+    const blocks = [...topic.querySelectorAll(':scope > :is(p, h3:not(.sbHelpPageTitle), h4, ul, ol, .sbHelpNote)')];
     const ancestors = [];
     for (let node = topic; node && node !== dialog; node = node.parentElement) {
         ancestors.push({ tag: node.className || node.tagName, overflow: node.scrollWidth - node.clientWidth });
@@ -276,7 +276,7 @@ const readBody = page => page.locator(HELP).evaluate((dialog) => {
             ...style(first('ol.sbHelpSteps'), 'borderInlineStartWidth', 'borderInlineStartColor', 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderBottomWidth', 'borderTopLeftRadius', 'backgroundColor', 'listStyleType', 'boxShadow'),
             marker: getComputedStyle(first('ol.sbHelpSteps > li'), '::marker').fontVariantNumeric,
         },
-        heading: style(first('h4'), 'fontWeight', 'fontSize', 'lineHeight'),
+        heading: style(first(':is(h3, h4):not(.sbHelpPageTitle)'), 'fontWeight', 'fontSize', 'lineHeight'),
         keys: {
             shortcutKey,
             key: keyLook(key),
@@ -373,8 +373,8 @@ for (const cell of BODY_CELLS) {
             expect(body.heading.fontSize).toBe(tokens.titleSize);
 
             // A key is the keycap of Keyboard Shortcuts, which is libadwaita's: the raised fill, the Inner radius, 6px at the
-            // sides, 20px at least and a lower edge of 2px. In a line of text it only lowers its block padding, so it does not
-            // raise the line. Inside a note or a table it loses its fill and keeps a ring; the steps have no fill, so a key keeps its own there.
+            // sides, 20px at least and a lower edge of 2px. In a line of text it lowers its block padding and line height so it
+            // fits inside --sb-line-body without raising the line. Inside a note or a table it loses its fill and keeps a ring; the steps have no fill, so a key keeps its own there.
             expect(body.keys.key).toEqual(body.keys.shortcutKey);
             expect(body.keys.keyFontSize, 'a key is as large as its text').toBe(body.keys.textFontSize);
             expect(body.keys.shortcutKey.borderTopLeftRadius).toBe(tokens.keycapRadius);

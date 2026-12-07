@@ -185,7 +185,7 @@
 
 #top-bar {
     position: fixed !important;
-    top: 0 !important;
+    top: var(--sb-topbar-viewport-top, 0px) !important;
     left: 0;
     right: 0;
     z-index: var(--sb-z-shell);
@@ -801,6 +801,15 @@ body:not(.movingUI) .drawer-content.maximized {
     #sb-topbar-divider-search-mobile,
     #sb-topbar-divider-mode-mobile {
         display: inline-block;
+        margin-inline: 0;
+    }
+
+    /* On a phone the two groups keep the width of their buttons and the title takes what is left. At 390px the default label
+       needs 91px and the bar left it 78px; the track gaps and the divider margins add up to 16px of the difference. The title
+       has its own padding and a button's box is wider than its icon, so the seams stay clear without them. A bar that is
+       still too narrow for the label shortens it by its own ellipsis, or hides it when less than 60px of it would show. */
+    #sb-topbar-inner {
+        gap: 0;
     }
 }
 
@@ -1446,8 +1455,8 @@ body:not(.movingUI) .drawer-content.maximized {
 
 /* The page class (data-sb-page-width) picks the maximum of a page. A page with none, such as an extension's, is a
    preference page. Every page has the same side padding, --sb-settings-inset, at every desktop width, as the margins of an
-   AdwClamp are constant, and so is the top padding: a list or editor frame starts --sb-settings-inset-top under the content
-   bar, as every page does. */
+   AdwClamp are constant. The top padding does not change with the width either: a preference page starts its content
+   --sb-settings-inset-top under the content bar, and a list or editor frame has the same space above it as below it. */
 #sb-settings-page [data-sb-page-width='wide'] {
     --sb-page-max: var(--sb-measure-wide);
 }
@@ -3339,6 +3348,7 @@ body.reduced-motion .sb-shell-main {
     align-items: stretch;
     background: var(--sb-layer-canvas);
     transform-origin: center 40%;
+    contain: style;
 }
 
 #sb-settings-page.sb-settings-page--opening,
@@ -3879,6 +3889,14 @@ body.reduced-motion .sb-search-entry {
     height: 100% !important;
     max-height: none !important;
     transform: none !important;
+    transition: none;
+}
+
+/* Mounted shells sit inside the full-screen settings page, not as floating mobile bottom sheets. */
+#sb-settings-shell-host > .sb-settings-mounted-shell::after,
+#sb-settings-shell-host > #right-nav-panel.sb-settings-mounted-shell::after {
+    content: none;
+    display: none;
 }
 
 /* Themes set the mobile #left-nav-panel height with ID-level !important rules. That height is taller
@@ -3930,11 +3948,17 @@ body.reduced-motion .sb-search-entry {
 
 /* ── Settings page: compact mode ────────────────────────────────────────── */
 
+/* A bar shortens to its compact minimum and no further: a description that wraps on a phone makes the content bar taller,
+   so a fixed height would push the title out through the top of the pane. */
 :root[data-sb-compact-mode='true'] #sb-settings-sidebar-header,
 :root[data-sb-compact-mode='true'] #sb-settings-content-header {
     min-height: 52px;
-    height: 52px;
+    height: auto;
     padding: 0 6px;
+}
+
+:root[data-sb-compact-mode='true'] #sb-settings-content-header {
+    padding-block: 3px;
 }
 
 :root[data-sb-compact-mode='true'] #sb-settings-tab-list {
@@ -4674,7 +4698,9 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     display: none;
 }
 
-/* Select-mirror row (AdwComboRow): the native select stays in the row as the source of truth, hidden. */
+/* Select-mirror row (AdwComboRow): the native select stays in the row as the source of truth, hidden.
+   `contain: strict` + `content-visibility: hidden` keep its 1x1 box intact for DOM/visibility checks
+   while skipping style/layout recalculation across hundreds of hidden `<option>` descendants. */
 .ds-select-row .ds-select-row__native {
     position: absolute;
     width: 1px;
@@ -4686,6 +4712,8 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
+    contain: strict;
+    content-visibility: hidden;
 }
 
 .ds-row.ds-select-row {
@@ -4693,15 +4721,20 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     cursor: pointer;
 }
 
+/* The title and the value share the row by content: the value keeps the width of its text and the title column takes the
+   rest, down to its longest word. A fixed share cut a short value on a phone whenever the title was long. When the value
+   does not fit beside even that, the row wraps as any row does and the value takes a line under the title, where it is
+   cut with an ellipsis only if it is longer than the row. */
 .ds-select-row > .ds-row-text {
-    flex: 0 0 auto;
+    flex: 1 1 0;
     max-width: 60%;
 }
 
 .ds-select-row > .ds-row-suffix {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     justify-content: flex-end;
     gap: 4px;
+    margin-inline-start: auto;
 }
 
 /* The wrap rule counts every control of the suffix: with a menu button beside the select, the pair moves under the
@@ -4885,6 +4918,14 @@ body.reduced-motion :is(.ds-select-row__trigger, .ds-select-row__menu) {
     min-height: 32px;
 }
 
+/* The text of a field has no height of its own, so a field with no height takes the height of its line, and the Body line
+   height moves it. A number field in a row's suffix is as tall as a control instead, which follows the density and the
+   pointer. A spin field sets its own height, and so do the slider counters of Backend. */
+#sb-settings-page .ds-row-suffix input.text_pole[type='number']:not(.ds-spin) {
+    height: var(--sb-control-min-height);
+    padding-block: 0;
+}
+
 .sb-settings-mounted-shell .flex-container:not(.flexFlowColumn, .checkbox_label, .ds-row-suffix):is(.alignitemscenter, .alignItemsCenter, .alignItemsBaseline) > :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='image'])) {
     flex: 1 1 var(--sb-row-control-min);
     min-width: 0;
@@ -5030,6 +5071,11 @@ body.reduced-motion :is(.ds-select-row__trigger, .ds-select-row__menu) {
 
 .ds-row-expander__toggle:focus-visible {
     outline: none;
+}
+
+/* Override .sb-dialog's generic focus-visible box-shadow because ::after draws the full-row expander ring. */
+.sb-dialog button.ds-row-expander__toggle:focus-visible {
+    box-shadow: none;
 }
 
 .ds-row-expander__toggle:focus-visible::after {
@@ -5487,8 +5533,8 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     padding-inline: 0;
 }
 
-/* With profiles off, the third switch row ends the group. */
-#sb-settings-page .sb-prompting-panel #sb-preset-linking label[for='model_sampling_profiles_enabled']:not(:has(input:checked)) {
+/* The third switch row ends the group, and the profile description and buttons that follow it belong to it, so no line sits under it. */
+#sb-settings-page .sb-prompting-panel #sb-preset-linking label[for='model_sampling_profiles_enabled'] {
     border-bottom: 0;
 }
 
@@ -6608,6 +6654,14 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     border-bottom: 0;
 }
 
+/* The rule above leaves a switch row that ends its wrapper without a line, which is right where a row follows the wrapper
+   (a row after a non-row child draws the line itself) or where the wrapper ends the group. A Prompting group takes the top
+   line off its other non-row children, so where one of those follows the wrapper nothing draws the line between them and the
+   switch row keeps its own. A hidden sibling draws nothing, so it does not count. */
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body > .sb-settings-row-wrapper:has(+ :not(.ds-row, .ds-row-expander, [hidden], [style*='display: none'])) .ds-row-switch:last-child {
+    border-bottom: 1px solid var(--sb-shell-border);
+}
+
 #sb-settings-page .sb-settings-mounted-shell .ds-row-suffix > :is(input, select, textarea) {
     min-width: 0;
     max-width: 100%;
@@ -6746,6 +6800,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
         inset: 0;
         transform: translateX(0);
         transition: transform var(--sb-transition);
+        contain: layout style;
     }
 
     #sb-settings-content {
@@ -6753,6 +6808,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
         inset: 0;
         transform: translateX(100%);
         transition: transform var(--sb-transition);
+        contain: layout style;
     }
 
     /* When a tab is selected the sidebar slides left and the content slides in. */
@@ -6826,6 +6882,21 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
         padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
     }
 
+    /* Mobile wide pages (editors and lists) fill the pane directly under the settings titlebar without outer padding. */
+    #sb-settings-body:has(> #sb-settings-shell-host > .sb-settings-active-root[data-sb-page-width='wide']),
+    #sb-settings-body:has(> #sb-settings-shell-host > .sb-settings-active-root .sb-shell-panel-active[data-sb-page-width='wide']) {
+        padding: 0;
+    }
+
+    #sb-settings-page [data-sb-page-width='wide'] > .sb-shell-panel-scroller {
+        padding: 0;
+    }
+
+    /* Keep the hidden Connections select2 host out of column flow while a wide Backend editor fills the pane. */
+    #sb-settings-shell-host > #left-nav-panel:has(.sb-shell-panel-active[data-sb-page-width='wide']) > .sb-legacy-api-drawer {
+        position: absolute;
+    }
+
 }
 
 @media screen and (max-width: 450px) {
@@ -6879,6 +6950,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     -webkit-overflow-scrolling: touch;
     padding: var(--sb-shell-panel-padding-block) var(--sb-shell-panel-padding-inline) var(--sb-shell-panel-bottom-padding);
     background: var(--sb-layer-view);
+    contain: layout style;
 }
 
 .sb-subpage-list {

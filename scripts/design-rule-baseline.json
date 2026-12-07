@@ -3,10 +3,10 @@
     "files": {
         "public/css/sillybunny-character-editor.css": {
             "radius-literal": 2,
-            "important": 12,
+            "important": 10,
             "breakpoint-off-set": 1,
             "breakpoint-1000": 1,
-            "spacing-off-scale": 31
+            "spacing-off-scale": 29
         },
         "public/css/sillybunny-character-import.css": {
             "important": 1,
@@ -15,8 +15,8 @@
         "public/css/sillybunny-character-list.css": {
             "radius-literal": 2,
             "shadow-literal": 1,
-            "important": 14,
-            "spacing-off-scale": 26
+            "important": 12,
+            "spacing-off-scale": 24
         },
         "public/css/sillybunny-chat-styles.css": {
             "shadow-literal": 1,
@@ -76,12 +76,11 @@
         "public/css/sillybunny-mobile-shell.css": {
             "radius-literal": 1,
             "shadow-literal": 2,
-            "important": 295,
+            "important": 293,
             "spacing-off-scale": 55,
             "spacing-off-scale-fallback": 3
         },
         "public/css/sillybunny-paper-theme.css": {
-            "color-literal": 11,
             "important": 50,
             "spacing-off-scale": 7
         },
@@ -91,12 +90,12 @@
             "spacing-off-scale": 15
         },
         "public/css/sillybunny-persona-editor.css": {
-            "important": 11,
-            "spacing-off-scale": 15
+            "important": 9,
+            "spacing-off-scale": 13
         },
         "public/css/sillybunny-prompt-editor.css": {
             "important": 17,
-            "spacing-off-scale": 15
+            "spacing-off-scale": 13
         },
         "public/css/sillybunny-side-panel.css": {
             "shadow-literal": 1,
@@ -133,8 +132,8 @@
             "spacing-off-scale": 24
         },
         "public/css/sillybunny-world-info-editor.css": {
-            "important": 14,
-            "spacing-off-scale": 22
+            "important": 13,
+            "spacing-off-scale": 20
         },
         "public/scripts/extensions/guided-generations/style.css": {
             "shadow-literal": 1,

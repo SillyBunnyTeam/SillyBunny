@@ -450,13 +450,6 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                 body: '#sb-bottom-bar-settings',
             },
             {
-                id: 'paper-texture',
-                title: 'Paper Texture',
-                description: 'Add a subtle paper grain and wash overlay to the chat background',
-                className: 'sb-mobile-setting',
-                body: '#sb-paper-texture-settings',
-            },
-            {
                 id: 'typing',
                 title: 'Typing',
                 description: 'Text field selection, markdown shortcuts, and unsent input',

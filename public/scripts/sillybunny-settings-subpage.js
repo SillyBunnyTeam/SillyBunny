@@ -23,6 +23,7 @@
  */
 
 import { createPrefGroup, createRow, releaseRowIds } from './sillybunny-editor/rows.js';
+import { promoteTransitionClass } from './sillybunny-motion.js';
 
 /** Marks the stack so the stylesheet can scope to it. */
 const SB_SUBPAGE_ATTRIBUTE = 'data-sb-subpage';
@@ -115,6 +116,8 @@ export class SubpageStack {
         this.pendingCloseTimer = null;
         /** @type {((event: TransitionEvent) => void)|null} */
         this.pendingCloseTransition = null;
+        /** @type {(() => void)|null} */
+        this.clearSlidePromotion = null;
 
         /** @type {string} */
         this.name = options.name ?? 'stack';
@@ -154,7 +157,10 @@ export class SubpageStack {
         this.backButton.innerHTML = '<i class="fa-solid fa-chevron-left" aria-hidden="true"></i>';
         this.backButton.title = options.backLabel ?? 'Back';
         this.backButton.setAttribute('aria-label', this.backButton.title);
-        this.backButton.addEventListener('click', () => this.close());
+        this.backButton.addEventListener('click', event => {
+            event.stopPropagation();
+            this.close();
+        });
 
         const detailHeading = document.createElement('div');
         detailHeading.className = 'sb-subpage-detail-heading';
@@ -209,6 +215,7 @@ export class SubpageStack {
             });
             button.classList.add('sb-subpage-row');
             button.dataset.sbSubpageRow = row.id;
+            button.addEventListener('click', event => event.stopPropagation());
             if (row.description && row.descriptionKey) {
                 button.querySelector('.ds-row-subtitle').dataset.i18n = row.descriptionKey;
             }
@@ -324,6 +331,11 @@ export class SubpageStack {
         return this.openRowId !== null;
     }
 
+    promoteDuringSlide() {
+        this.clearSlidePromotion?.();
+        this.clearSlidePromotion = promoteTransitionClass([this.list, this.detail], this.detail, 'transform, opacity', { timeout: SB_SUBPAGE_DURATION + 80 });
+    }
+
     /**
      * Slides the detail page in over the list.
      *
@@ -358,6 +370,12 @@ export class SubpageStack {
         // runs before the slide so the detail page's content is already the right one when it lands.
         row.onOpen?.();
 
+        // Reset scroll while the detail body is still empty so setting scrollTop never forces a
+        // layout pass on the freshly moved section.
+        if (this.detail.scrollTop !== 0) {
+            this.detail.scrollTop = 0;
+        }
+
         this.detailTitle.textContent = row.label;
         this.detailDescription.textContent = row.description ?? '';
         if (row.descriptionKey) {
@@ -382,18 +400,19 @@ export class SubpageStack {
             this.onContent?.(source, row);
         }
 
+        const reduced = prefersReducedMotion();
+        if (!reduced) {
+            this.detail.classList.remove('sb-subpage-detail--instant');
+            this.promoteDuringSlide();
+        } else {
+            this.clearSlidePromotion?.();
+            this.detail.classList.add('sb-subpage-detail--instant');
+        }
+
         this.root.classList.add('sb-subpage--open');
         this.list.setAttribute('aria-hidden', 'true');
         this.detail.setAttribute('aria-hidden', 'false');
 
-        if (!prefersReducedMotion()) {
-            this.detail.classList.remove('sb-subpage-detail--instant');
-        } else {
-            this.detail.classList.add('sb-subpage-detail--instant');
-        }
-
-        // The detail bar scrolls with its own content, so opening starts at the top every time.
-        this.detail.scrollTop = 0;
         this.backButton.focus({ preventScroll: true });
     }
 
@@ -419,6 +438,7 @@ export class SubpageStack {
         if (shouldCloseImmediately) {
             this.finishClose();
         } else {
+            this.promoteDuringSlide();
             this.pendingCloseTransition = event => {
                 if (event.target === this.detail && event.propertyName === 'transform') {
                     this.finishClose();
@@ -440,6 +460,7 @@ export class SubpageStack {
      * Finishes a detail page exit and restores its section to the authored DOM position.
      */
     finishClose() {
+        this.clearSlidePromotion?.();
         if (this.pendingCloseTimer !== null) {
             window.clearTimeout(this.pendingCloseTimer);
             this.pendingCloseTimer = null;

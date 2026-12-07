@@ -6,29 +6,6 @@
 
 }
 
-/* Paper grain and wash overlay; gated on texture state so disabled mode creates no fixed blend layer. */
-:root[data-sb-paper-texture='on'] body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    pointer-events: none;
-    opacity: var(--sb-paper-texture-opacity, 0);
-    mix-blend-mode: soft-light;
-    background-image:
-        radial-gradient(circle at 18% 22%, rgba(255, 248, 220, 0.65) 0 1.2px, transparent 1.8px),
-        radial-gradient(circle at 74% 38%, rgba(80, 62, 42, 0.5) 0 1px, transparent 1.6px),
-        radial-gradient(circle at 41% 79%, rgba(255, 255, 240, 0.42) 0 1.2px, transparent 1.9px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.04)),
-        linear-gradient(115deg, rgba(255, 244, 204, 0.22), transparent 38%, rgba(91, 69, 42, 0.16)),
-        repeating-linear-gradient(
-            0deg,
-            rgba(255, 255, 255, 0.035) 0 1px,
-            transparent 1px 5px
-        );
-    background-size: 30px 30px, 25px 25px, 38px 38px, 100% 100%, 100% 100%, 100% 100%;
-}
-
 /* Fill the reserved layout offset. A 40px --topBarBlockSize bar left a page-coloured
    strip under the painted header because #sheld starts at --sb-topbar-layout-offset. */
 #top-bar,
@@ -85,7 +62,7 @@
 
 .menu_button:not(.sb-status-page__action):not(.gg-action-button):not(.sb-shell-close):not(.sb-dialog__icon-button, .sb-dialog__close):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *),
 input:not(.sb-dialog__entry, [type='checkbox'], [type='radio']),
-textarea:not(.sb-dialog__entry),
+textarea:not(.sb-dialog__entry):not(#sheld[data-sb-conversation-mode='on'] *),
 select:not(.sb-dialog__entry),
 button:not(.sb-status-page__action):not(.ica--tpanel-handle):not(.gg-action-button):not(.sb-shell-close):not(.sb-dialog__icon-button, .sb-dialog__close):not(.sbGreetingArtOpen):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *) {
     border-radius: var(--sb-radius-control) !important;
@@ -122,26 +99,6 @@ body.bubblechat .mes[is_user='true'] {
 
 body.bubblechat .mes[is_user='false'] {
     background-color: var(--SmartThemeBotMesBlurTintColor) !important;
-}
-
-/* Light paper fiber on bubbles */
-:root[data-sb-paper-texture='on'] body.bubblechat .mes::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: calc(var(--sb-paper-texture-opacity, 0) * 0.09);
-    mix-blend-mode: soft-light;
-    background-image:
-        radial-gradient(circle at 20% 30%, rgba(255, 248, 220, 0.65) 0 1px, transparent 1.6px),
-        radial-gradient(circle at 70% 60%, rgba(82, 62, 39, 0.45) 0 0.8px, transparent 1.4px),
-        repeating-linear-gradient(
-            90deg,
-            rgba(255, 255, 255, 0.035) 0 1px,
-            transparent 1px 7px
-        );
-    background-size: 26px 26px, 31px 31px, 100% 100%;
 }
 
 /* Greatly reduce inner gap between bubble edge and message text */

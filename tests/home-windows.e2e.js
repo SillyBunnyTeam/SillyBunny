@@ -14,6 +14,8 @@ import { ABOUT_LOGO, expectRealLogo } from './helpers/logo.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { parseReleaseNotes } from '../public/scripts/sillybunny-release-notes.js';
+import { WHATS_NEW } from '../public/scripts/sillybunny-whats-new.js';
 
 // A describe whose tests assert how many Getting Started steps are finished sets this, so the library holds only the cards that ship with SillyBunny.
 const test = base.extend({ bundledCardsOnly: [false, { option: true }] });
@@ -2011,14 +2013,26 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 }
             });
 
-            sizeFreeTest('What’s New pushes a page with the release notes placeholder', async ({ page }) => {
+            sizeFreeTest('What’s New pushes a page with the release notes of the newest version', async ({ page }) => {
+                const blocks = parseReleaseNotes(WHATS_NEW.notes);
+                const inlineText = inlines => inlines.map(inline => (inline.type === 'break' ? '\n' : inline.text ?? inlineText(inline.children))).join('');
+                const headings = blocks.filter(block => block.type === 'heading').map(block => inlineText(block.inlines));
+                const paragraphs = blocks.filter(block => block.type === 'paragraph').map(block => inlineText(block.inlines));
+                const topItems = blocks.filter(block => block.type === 'list').flatMap(block => block.items);
+                const countItems = items => items.reduce((total, item) => total + 1 + countItems(item.children), 0);
+                expect(blocks.length, 'the notes under test have content').toBeGreaterThan(0);
                 const host = await openFromMenu(page, 'About SillyBunny');
                 const current = shownPage(host);
 
                 await host.getByRole('button', { name: 'What’s New', exact: true }).click();
 
                 await expect(current.locator('.sb-dialog__title')).toHaveText('What’s New');
-                await expectSlots(current, ['AB-RELEASE-NOTES']);
+                await expect(current.getByRole('heading', { level: 3 })).toHaveText(`Version ${WHATS_NEW.version}`);
+                await expect(current.getByRole('heading', { level: 4 })).toHaveText(headings);
+                await expect(current.locator('.sbReleaseNotes > p')).toHaveText(paragraphs, { useInnerText: true });
+                await expect(current.locator('.sbReleaseNotes > ul > li')).toContainText(topItems.map(item => inlineText(item.inlines)));
+                await expect(current.locator('.sbReleaseNotes li')).toHaveCount(countItems(topItems));
+                expect(await readCopyPlaceholders(current), 'What’s New has no copy placeholder left').toEqual([]);
                 await current.getByRole('button', { name: 'Back', exact: true }).click();
                 await expect(current.locator('.sb-dialog__title')).toHaveText('About SillyBunny');
                 await expect(host.getByRole('button', { name: 'What’s New', exact: true })).toBeFocused();

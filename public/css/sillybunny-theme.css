@@ -310,6 +310,8 @@
     --sb-shadow-toast:
         0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent),
         0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent);
+    /* The scrim keeps libadwaita's neutral shade ink in every theme. Themes set their shadow colour as a text glow,
+       often in their accent colour, so a scrim mixed from it tints the page instead of dimming it. */
     --sb-dialog-backdrop-alpha: 0.5;
     --sb-dialog-backdrop: rgba(0, 0, 6, var(--sb-dialog-backdrop-alpha));
     --sb-ambient-a: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
@@ -506,7 +508,6 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
         --sb-layer-popover: rgb(from var(--sb-layer-popover-source) r g b / 1);
         --sb-layer-dialog: rgb(from var(--sb-layer-dialog-source) r g b / 1);
         --sb-layer-toast: rgb(from var(--sb-layer-toast-source) r g b / 1);
-        --sb-dialog-backdrop: rgb(from var(--SmartThemeShadowColor) r g b / var(--sb-dialog-backdrop-alpha));
         /* libadwaita's card shadow takes fixed strengths, whatever the alpha of the theme's shadow colour. */
         --sb-shadow-card:
             0 0 0 1px rgb(from var(--SmartThemeShadowColor) r g b / 3%),
@@ -1233,8 +1234,8 @@ input[type="checkbox"].sb-switch.checkbox_disabled {
 
 .floating_prompt_radio_group label > span,
 .floating_prompt_radio_group label > small,
-.checkbox_label small,
-.checkbox_label span {
+.checkbox_label small:where(:not(.ds-row-subtitle)),
+.checkbox_label span:where(:not(.ds-row-subtitle)) {
     line-height: var(--sb-line-body);
     min-width: 0;
     white-space: normal;
@@ -4881,6 +4882,11 @@ body.reduced-motion *::after {
     animation: sb-menu-enter var(--sb-duration-fast) var(--sb-ease-out-cubic);
 }
 
+#options[data-sb-menu-sheet],
+#extensionsMenu[data-sb-menu-sheet] {
+    animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     #options,
     #extensionsMenu {
@@ -4901,7 +4907,7 @@ body.reduced-motion #extensionsMenu {
 @media screen and (max-width: 768px), screen and (max-height: 360px) {
     :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] {
         position: fixed !important;
-        inset: auto 0 0 0 !important;
+        inset: auto 0 var(--sb-keyboard-inset, 0px) 0 !important;
         margin: 0 !important;
         transform: none !important;
         border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
@@ -4910,7 +4916,7 @@ body.reduced-motion #extensionsMenu {
         box-sizing: border-box;
         inline-size: auto;
         max-inline-size: none;
-        max-block-size: min(80dvh, 40rem);
+        max-block-size: min(80dvh, calc(100dvh - var(--sb-keyboard-inset, 0px) - 24px), 40rem);
         padding: 6px 6px calc(12px + env(safe-area-inset-bottom, 0px));
         overflow-y: auto;
         /* The handle's cover strip reaches past the handle on both sides and the sheet must not scroll sideways to it. */
@@ -5919,20 +5925,6 @@ dialog.popup.sb-dialog.sb-icon-picker {
     display: none !important;
 }
 
-/* The height of a dialog decides where its art stands on the device pixel grid, and the art is only even at the heights
-   its rows gave it (44px minimum, 52px with a subtitle, 16px inset, 12px gap). Help is not in this rule. The art is on one page
-   of Help only, so with the rule the rows of Overview and the sidebar beside them would differ in size from every other
-   Help page, and would not follow the density setting. */
-.sb-dialog:not(.sbHelpDialog):has(.sbArtFigure) {
-    --sb-density-row-min-height: max(var(--sb-density-floor), calc(44px - 4px * var(--sb-density-t)));
-    --sb-density-row-padding-inline: 16px;
-    --sb-density-row-gap: 12px;
-}
-
-.sb-dialog:not(.sbHelpDialog):has(.sbArtFigure) .ds-row:has(.ds-row-subtitle) {
-    min-height: calc(var(--sb-density-row-min-height) + 8px);
-}
-
 /* Adopted rows retain caller selectors, and the generic checkbox-label rules (control height, 8px gap on touch) match at the
    same specificity as `.ds-row`, so the row's own tokens are set again here. */
 .sb-dialog .ds-row.checkbox_label {
@@ -5969,6 +5961,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     font-family: var(--mainFontFamily);
     overflow: hidden;
+    contain: style;
 }
 
 .sb-dialog-host::backdrop {
@@ -5983,6 +5976,7 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     position: absolute;
     inset: 0;
     background: var(--sb-dialog-backdrop);
+    contain: strict;
 }
 
 .sb-dialog {
@@ -6001,6 +5995,8 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     color: var(--SmartThemeBodyColor);
     overflow: hidden;
     isolation: isolate;
+    /* Keep style containment only: `contain: layout` would trap fixed-position toasts inside dialog.popup.sb-dialog. */
+    contain: style;
 }
 
 .sb-dialog * {
@@ -6439,7 +6435,7 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
 .sb-dialog__message {
     margin: 0;
     font-size: var(--sb-type-body);
-    line-height: var(--sb-line-body, 1.55);
+    line-height: var(--sb-line-body, 1.4);
 }
 
 .sb-dialog__extra {

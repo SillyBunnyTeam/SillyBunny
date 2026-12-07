@@ -89,4 +89,11 @@ describe('libadwaita surface and layer foundations', () => {
         expect(tabsCss).toMatch(/\.ds-row\.ds-row-entry--floating:is\(\.is-insensitive, :has\(\.ds-row-entry__field > :is\(input, textarea\):disabled\)\) \{[^}]*opacity: var\(--sb-disabled-opacity\);[^}]*cursor: not-allowed;/);
         expect(tabsCss).toMatch(/\.ds-row-entry--floating:is\(\.is-insensitive, :has\(\.ds-row-entry__field > :is\(input, textarea\):disabled\)\) \.ds-row-entry__edit \{[^}]*opacity: 0\.6;/);
     });
+
+    test('dialog backdrops stay in neutral libadwaita shade ink instead of mixing the theme shadow colour', () => {
+        expect(themeCss).toContain('--sb-dialog-backdrop-alpha: 0.5;');
+        expect(themeCss).toContain('--sb-dialog-backdrop: rgba(0, 0, 6, var(--sb-dialog-backdrop-alpha));');
+        expect(themeCss).toMatch(/:root\[data-sb-surface-tone='light'\]\s*\{[^}]*--sb-dialog-backdrop-alpha:\s*0\.14;/);
+        expect(themeCss).not.toMatch(/--sb-dialog-backdrop:\s*[^;]*--SmartThemeShadowColor/);
+    });
 });

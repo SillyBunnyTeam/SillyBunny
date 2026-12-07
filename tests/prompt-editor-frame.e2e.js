@@ -1,9 +1,9 @@
-/* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The right edge of the card is compared on desktop widths only; the phone layout of the Characters window reserves a gutter beside its page. */
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { agentFixture } from './fixtures/in-chat-agents-editor.js';
 import { openAgentList, openPromptList, openWorldInfoEntries } from './helpers/surfaces/list-steps.js';
 
@@ -35,8 +35,10 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/settings/get', async route => {
         const payload = await fetchJsonOrSkip(route);
         if (!payload) return;
+        const settings = JSON.parse(payload.settings);
+        applyWelcomeSettings(settings);
         const inChatAgents = Array.from({ length: agentCount }, (_, index) => agentFixture({ id: `frame-agent-${index}`, name: `Frame agent ${index}`, description: 'Frame', tags: [] }));
-        return route.fulfill({ json: { ...payload, world_names: [BOOK], ...(agentCount ? { inChatAgents } : {}) } });
+        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings), world_names: [BOOK], ...(agentCount ? { inChatAgents } : {}) } });
     });
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
@@ -90,10 +92,7 @@ for (const { name, width, height } of CASES) {
 
         expect(prompt.cardTop).toBeCloseTo(worldInfo.cardTop, 0);
         expect(prompt.cardLeft).toBeCloseTo(worldInfo.cardLeft, 0);
-        // The Characters window reserves a scrollbar gutter beside the whole page on a phone layout, which the Backend page does not.
-        if (width > 768) {
-            expect(prompt.cardRight).toBeCloseTo(worldInfo.cardRight, 0);
-        }
+        expect(prompt.cardRight).toBeCloseTo(worldInfo.cardRight, 0);
         expect(prompt.headerHeight).toBeCloseTo(worldInfo.headerHeight, 0);
         expect(prompt.headerToFirstRow).toBeCloseTo(worldInfo.headerToFirstRow, 0);
         expect(prompt.rowLeft).toBeCloseTo(worldInfo.rowLeft, 0);
@@ -145,9 +144,7 @@ for (const { name, width, height, agents } of CASES) {
 
         expect(list.cardTop).toBeCloseTo(worldInfo.cardTop, 0);
         expect(list.cardLeft).toBeCloseTo(worldInfo.cardLeft, 0);
-        if (width > 768) {
-            expect(list.cardRight).toBeCloseTo(worldInfo.cardRight, 0);
-        }
+        expect(list.cardRight).toBeCloseTo(worldInfo.cardRight, 0);
         expect(list.headerHeight).toBeCloseTo(worldInfo.headerHeight, 0);
         expect(list.headerToHeadingText).toBeCloseTo(worldInfo.headerToHeadingText, 0);
         expect(list.bodyPadding).toBe(worldInfo.bodyPadding);
@@ -174,9 +171,7 @@ for (const { name, width, height, agents } of CASES) {
         const agent = await settledOpenFrame(page, '.ica-agents-editor .ica-agent-detail');
 
         expect(agent.headerTop).toBeCloseTo(entry.headerTop, 0);
-        if (width > 768) {
-            expect(agent.headerRight).toBeCloseTo(entry.headerRight, 0);
-        }
+        expect(agent.headerRight).toBeCloseTo(entry.headerRight, 0);
         expect(agent.headerHeight).toBeCloseTo(entry.headerHeight, 0);
         expect(agent.detailBottom).toBeCloseTo(entry.detailBottom, 0);
     });

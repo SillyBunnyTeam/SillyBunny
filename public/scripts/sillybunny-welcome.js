@@ -394,7 +394,11 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
     };
     const pushPersona = () => {
         let persona;
-        const personaDeps = { setUserName, powerUser: power_user, positions: persona_description_positions };
+        const personaDeps = {
+            setUserName: name => setUserName(name, { toastPersonaNameChange: false }),
+            powerUser: power_user,
+            positions: persona_description_positions,
+        };
         /** @type {NameMode} */
         let nameMode = 'none';
         if (firstRun) {

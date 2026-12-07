@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { createEntryRow, createPrefGroup, createSpinRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
 import { createToggleRow } from '../toggle-row.js';
+import { focusAutoTarget } from '../touch-focus.js';
 
 function asElement(root) {
     const element = root?.jquery ? root.get(0) : root;
@@ -141,7 +142,7 @@ export function messageScreenshotOptions({ startId, endId }) {
             popup.content.append(createPrefGroup({ field: 'message-screenshot-range', rows }).section);
             popup.inputControls.replaceChildren();
             popup.inputControls.style.display = 'none';
-            rows[0]?.control.focus({ preventScroll: true });
+            focusAutoTarget(rows[0]?.control);
         },
         onClose(popup) {
             releaseRowIds(popup.content);
@@ -174,7 +175,7 @@ export function installExtensionOptions(source) {
             popup.inputControls.style.display = 'none';
             root.classList.add('sb-dialog-rows');
             root.append(createPrefGroup({ field: 'extension-install-fields', rows }).section);
-            popup.mainInput.focus({ preventScroll: true });
+            focusAutoTarget(popup.mainInput);
         },
     });
 }

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dynamic values (names, dates, sizes, counts) are shown next to their label, never formatted into it. -->
+
+    <!-- Repair confirmation: what will happen, and that nothing is deleted. -->
+    <string name="repair_confirm_title">Repair SillyBunny?</string>
+    <string name="repair_confirm_body">Repair sidelines your current SillyBunny install, downloads a fresh copy, and copies your data, settings, extensions, and plugins into it.</string>
+    <string name="repair_confirm_nothing_deleted">Nothing is deleted by repairing. Your data is intact, and the previous folder stays in Leftover folders until you delete it.</string>
+    <!-- File managers lose their access during Repair and must be granted it again afterwards. -->
+    <string name="repair_confirm_file_access">File manager access to SillyBunny pauses during repair. Grant folder access again in your file manager afterwards.</string>
+    <string name="repair_confirm_action">Repair SillyBunny</string>
+    <string name="repair_close_action">Close</string>
+
+    <!-- Progress. -->
+    <string name="repair_progress_title">Repairing SillyBunny</string>
+    <string name="repair_progress_description">Repair in progress...</string>
+    <string name="repair_step_checking">Checking installation...</string>
+    <string name="repair_step_stopping_server">Stopping server...</string>
+    <string name="repair_step_pausing_file_access">Pausing file access permission...</string>
+    <string name="repair_step_moving_aside">Sidelining current installation...</string>
+    <string name="repair_step_moving_partial_aside">Sidelining previous partial reinstall...</string>
+    <string name="repair_step_reinstalling">Reinstalling SillyBunny and migrating data...</string>
+    <string name="repair_step_starting_server">Starting server...</string>
+    <string name="repair_cancelling">Canceling reinstall...</string>
+    <string name="repair_lines_description">Reinstall output</string>
+    <string name="repair_cancel_action">Cancel reinstall…</string>
+    <string name="repair_cancel_dialog_title">Cancel reinstall?</string>
+    <string name="repair_cancel_dialog_body">Stop reinstallation? Your original folder will stay on the device, and you can retry repair later.</string>
+    <string name="repair_cancel_dialog_confirm">Cancel reinstall</string>
+    <string name="repair_cancel_dialog_dismiss">Continue reinstall</string>
+
+    <!-- Refusals: nothing was stopped or moved. -->
+    <string name="repair_refused_title">Unable to start repair</string>
+    <string name="repair_refused_checkout_missing">No SillyBunny installation found. Aborting...</string>
+    <string name="repair_refused_checkout_not_directory">The SillyBunny installation path is not a folder. Aborting...</string>
+    <string name="repair_refused_not_sillybunny">The existing folder is not a recognized SillyBunny install. Aborting...</string>
+    <string name="repair_refused_config_unreadable">Could not read config.yaml. Fix or back up the file before retrying.</string>
+    <string name="repair_refused_data_root_inside_checkout">Your config.yaml file sets an absolute dataRoot inside the install folder. Change it to a relative path, or an external one before retrying.</string>
+    <string name="repair_refused_data_root_outside_checkout">Your config.yaml file sets a relative dataRoot pointing outside the install folder. Change it to a path inside the folder, or an absolute path, before retrying.</string>
+    <string name="repair_refused_setup_busy">Another setup/repair is already running.</string>
+    <string name="repair_refused_record_unreadable">Couldn\'t read the previous repair record. Aborting...</string>
+
+    <!-- Failures: everything is kept. -->
+    <string name="repair_failed_title">Repair failed</string>
+    <string name="repair_failed_record_unwritable">Couldn\'t save the repair recovery record before moving files.</string>
+    <string name="repair_failed_stop_timeout">The local server didn\'t stop in time.</string>
+    <string name="repair_failed_maintenance_failed">Couldn\'t pause file manager access before moving files.</string>
+    <string name="repair_failed_not_visible">Keep SillyBunny open in the foreground, while repair begins.</string>
+    <string name="repair_failed_move_failed">Couldn\'t sideline the existing SillyBunny install.</string>
+    <string name="repair_failed_source_missing">The previous install from an earlier repair attempt is missing.</string>
+    <string name="repair_failed_source_invalid">The previous install folder failed validation and couldn\'t be migrated.</string>
+    <string name="repair_failed_setup_busy">Another setup task started before reinstallation could begin.</string>
+    <string name="repair_failed_partial_not_directory">A file is blocking the install folder path.</string>
+    <string name="repair_failed_partial_move_failed">Couldn\'t sideline the previously incomplete reinstall.</string>
+    <string name="repair_failed_setup_refused">Android refused to start the setup service. Keep the app open, and try again.</string>
+    <string name="repair_failed_install_failed">The reinstall script failed.</string>
+    <string name="repair_failed_not_a_checkout">Reinstall finished, new folder is missing required SillyBunny files.</string>
+    <string name="repair_failed_cancelled">Reinstall was canceled.</string>
+    <string name="repair_failed_interrupted">Reinstall interrupted before completion.</string>
+    <string name="repair_failed_unexpected_error">Repair stopped due to an unexpected error.</string>
+    <string name="repair_exit_code_label">Exit code</string>
+    <string name="repair_data_location_label">Data folder</string>
+    <!-- The branch a reinstall installs (shown with progress and failures), and the default it can switch to. -->
+    <string name="repair_ref_label">Branch</string>
+    <string name="repair_default_ref_label">Default branch</string>
+    <string name="repair_nothing_moved">Your existing data was not moved.</string>
+    <string name="repair_retry_action">Try again</string>
+    <string name="repair_retry_default_action">Retry on default branch</string>
+    <string name="repair_view_logs_action">View logs</string>
+    <string name="repair_share_logs_action">Share logs…</string>
+
+    <!-- Success. -->
+    <string name="repair_succeeded_title">SillyBunny repaired</string>
+    <string name="repair_succeeded_body">SillyBunny was reinstalled, and your data was migrated. Your previous folder resides under Leftover folders.</string>
+    <string name="repair_succeeded_file_access">Please grant folder access again in your file manager, if you use it to browse SillyBunny data.</string>
+    <string name="repair_kept_folder_label">Leftover folder</string>
+    <string name="repair_server_not_started">The server didn\'t start automatically. Tap \'Start server\' below.</string>
+    <string name="repair_start_server_action">Start server</string>
+    <string name="repair_done_action">Close</string>
+
+    <!-- Leftover folders. -->
+    <string name="leftover_title">Leftover folders</string>
+    <string name="leftover_loading_description">Loading Leftover folders...</string>
+    <string name="leftover_empty">No leftover folders</string>
+    <string name="leftover_moved_at_label">Moved on</string>
+    <string name="leftover_size_label">Size</string>
+    <string name="leftover_size_approximate_label">Approximate size</string>
+    <string name="leftover_measuring">Measuring size</string>
+    <string name="leftover_refusal_not_a_leftover">This path is not a recognized leftover folder, and cannot be deleted.</string>
+    <string name="leftover_refusal_repair_source">This folder is still needed by an unfinished repair, and can\'t be deleted yet.</string>
+    <string name="leftover_refusal_holds_data_root">This folder contains your active data, and can\'t be deleted.</string>
+    <string name="leftover_refusal_data_root_unknown">Couldn\'t verify your active data directory. Deletion aborted.</string>
+    <string name="leftover_refusal_unsupported">Safe folder deletion is not supported on this device.</string>
+    <string name="leftover_close_action">Close</string>
+
+    <!-- The separate, confirmed deletion screen: one named folder at a time. -->
+    <string name="leftover_delete_title">Delete leftover folder</string>
+    <string name="leftover_delete_warning">Deleting this folder will permanently remove the files from your device. Confirm your current SillyBunny install has all the data you need before doing so.</string>
+    <string name="leftover_delete_action">Delete folder…</string>
+    <string name="leftover_delete_dialog_title">Delete folder permanently?</string>
+    <string name="leftover_delete_dialog_body">This removes the leftover folder, and is irreversible!</string>
+    <string name="leftover_delete_dialog_confirm">Delete folder</string>
+    <string name="leftover_delete_dialog_dismiss">Keep folder</string>
+    <string name="leftover_deleting">Deleting folder</string>
+    <string name="leftover_deleted">Folder deleted</string>
+    <string name="leftover_partial">Some items couldn\'t be deleted.</string>
+    <string name="leftover_removed_label">Items deleted</string>
+    <string name="leftover_remaining_label">Items left</string>
+    <string name="leftover_back_action">Back</string>
+</resources>

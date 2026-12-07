@@ -884,10 +884,11 @@ export async function getStatusTextgen() {
                 const data = await response.json();
                 if (data) {
                     const { chat_template, chat_template_hash } = data;
-                    power_user.chat_template_hash = chat_template_hash;
+                    // SillyBunny: guard missing chat_template so context_size_derived works on models without one instead of failing the status check.
+                    power_user.chat_template_hash = typeof chat_template_hash === 'string' ? chat_template_hash : '';
 
                     if (wantsContextSize && 'default_generation_settings' in data) {
-                        const backend_max_context = data.default_generation_settings.n_ctx;
+                        const backend_max_context = data.default_generation_settings?.n_ctx;
                         if (backend_max_context && typeof backend_max_context === 'number') {
                             const old_value = max_context;
                             if (max_context !== backend_max_context) {
@@ -899,16 +900,18 @@ export async function getStatusTextgen() {
                             }
                         }
                     }
-                    console.log(`We have chat template ${chat_template.split('\n')[0]}...`);
-                    const savedTemplate = power_user.model_templates_mappings[chat_template_hash];
-                    const derivedTemplate = await deriveTemplatesFromChatTemplate(chat_template, chat_template_hash);
-                    const { context, instruct } = savedTemplate ?? derivedTemplate;
+                    if (typeof chat_template === 'string' && (wantsContextDerivation || wantsInstructDerivation)) {
+                        console.log(`We have chat template ${chat_template.split('\n')[0]}...`);
+                        const savedTemplate = power_user.model_templates_mappings[chat_template_hash];
+                        const derivedTemplate = await deriveTemplatesFromChatTemplate(chat_template, chat_template_hash);
+                        const { context, instruct } = savedTemplate ?? derivedTemplate;
 
-                    if (wantsContextDerivation && context) {
-                        selectContextPreset(context, { isAuto: true });
-                    }
-                    if (wantsInstructDerivation && power_user.instruct.enabled && instruct) {
-                        selectInstructPreset(instruct, { isAuto: true });
+                        if (wantsContextDerivation && context) {
+                            selectContextPreset(context, { isAuto: true });
+                        }
+                        if (wantsInstructDerivation && power_user.instruct.enabled && instruct) {
+                            selectInstructPreset(instruct, { isAuto: true });
+                        }
                     }
                 }
             }

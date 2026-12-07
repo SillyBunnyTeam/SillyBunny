@@ -179,6 +179,7 @@ export async function importConnectionManagerModule(options = {}) {
         deactivateSendButtons: jest.fn(),
         event_types,
         eventSource,
+        CONNECT_API_MAP: {},
         get main_api() { return state.main_api; },
         get online_status() { return state.online_status; },
         saveSettings: jest.fn(async () => {}),
@@ -235,12 +236,14 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const openaiMock = {
+        beginDeferUnboundPresetContextCap: jest.fn(),
         chat_completion_sources: {
             OPENAI: 'openai',
             CLAUDE: 'claude',
             CUSTOM: 'custom',
             OPENROUTER: 'openrouter',
         },
+        endDeferUnboundPresetContextCap: jest.fn(),
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },
@@ -258,6 +261,41 @@ export async function importConnectionManagerModule(options = {}) {
         refreshProfileSetsLine: jest.fn(),
         takeProfileSwitchStart: jest.fn(() => ({ origin: 'user', notify: true, previousProfileId: '' })),
         ...(options.notice ?? {}),
+    };
+
+    const undoMock = {
+        offerProfileUpdateUndo: jest.fn(),
+        restoreProfileRecord: jest.fn((profile, saved) => {
+            for (const key of Object.keys(profile)) {
+                delete profile[key];
+            }
+            for (const [key, value] of Object.entries(saved)) {
+                profile[key] = structuredClone(value);
+            }
+        }),
+        ...(options.undo ?? {}),
+    };
+
+    const dirtyStateMock = {
+        registerProfileDirtySource: jest.fn(),
+        subscribeProfileDirtyState: jest.fn(() => () => {}),
+        ...(options.dirtyState ?? {}),
+    };
+
+    const keptValuesMock = {
+        noteUserSwitch: jest.fn(),
+        noteScriptedProfileCreated: jest.fn(),
+        keepValuesOnScriptedLeave: jest.fn(async () => {}),
+        restoreKeptValuesOnReturn: jest.fn(async () => true),
+        ...(options.keptValues ?? {}),
+    };
+
+    const keptNoticesMock = {
+        commitProfileReload: jest.fn(),
+        offerProfileReloadUndo: jest.fn(() => false),
+        prepareProfileReload: jest.fn(async () => null),
+        watchKeptValues: jest.fn(),
+        ...(options.keptNotices ?? {}),
     };
 
     const dialogsMock = {
@@ -321,6 +359,10 @@ export async function importConnectionManagerModule(options = {}) {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions/shared.js'), () => sharedMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-change-notice.js'), () => noticeMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-update-undo.js'), () => undoMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-dirty-state.js'), () => dirtyStateMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-kept-values.js'), () => keptValuesMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-kept-notices.js'), () => keptNoticesMock);
     if (options.useRealDialogs !== true) {
         await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/sillybunny-dialogs.js'), () => dialogsMock);
     }
@@ -394,6 +436,10 @@ export async function importConnectionManagerModule(options = {}) {
             utils: utilsMock,
             openai: openaiMock,
             notice: noticeMock,
+            undo: undoMock,
+            dirtyState: dirtyStateMock,
+            keptValues: keptValuesMock,
+            keptNotices: keptNoticesMock,
             dialogs: dialogsMock,
             shared: sharedMock,
             toastr,

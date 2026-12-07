@@ -50,6 +50,8 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
             applyWelcomeSettings(settings);
             settings.user_avatar = persona;
             settings.power_user.auto_connect = false;
+            // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
+            settings.power_user.reduced_motion = false;
             if (theme) {
                 settings.power_user.theme = theme;
             }

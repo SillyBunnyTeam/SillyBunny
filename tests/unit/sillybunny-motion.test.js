@@ -4,7 +4,7 @@
 // hiding the page a pushed page covers, never keeps the state from before the motion.
 import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
-const { play, stopMotion } = await import('../../public/scripts/sillybunny-motion.js');
+const { animateOut, play, promoteTransitionClass, stopMotion } = await import('../../public/scripts/sillybunny-motion.js');
 
 /** The part of the Web Animations API that play() uses, with the browser's cancel handler and finish promise. */
 class FakeAnimation {
@@ -154,3 +154,44 @@ describe('play under reduced motion', () => {
     });
 });
 
+describe('animateOut pre-read display and promoteTransitionClass', () => {
+    test('animateOut uses caller-supplied display without invoking getComputedStyle', () => {
+        const styleSpy = jest.spyOn(window, 'getComputedStyle');
+        try {
+            animateOut(element, [{ opacity: 1 }, { opacity: 0 }], () => { element.hidden = true; }, { display: 'flex' });
+            expect(styleSpy).not.toHaveBeenCalled();
+            expect(element.style.display).toBe('flex');
+        } finally {
+            styleSpy.mockRestore();
+        }
+    });
+
+    test('promoteTransitionClass sets inline will-change, runs onFrame, and cleans up on transitionend', () => {
+        const frames = [];
+        const rafSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+            frames.push(cb);
+            return frames.length;
+        });
+        const onFrame = jest.fn();
+        try {
+            const target = document.createElement('div');
+            element.append(target);
+            const cleanup = promoteTransitionClass([element, target], target, 'transform', { onFrame });
+            expect(element.style.willChange).toBe('transform');
+            expect(target.style.willChange).toBe('transform');
+            expect(onFrame).not.toHaveBeenCalled();
+
+            frames.shift()?.(0);
+            expect(onFrame).toHaveBeenCalledTimes(1);
+
+            const end = new Event('transitionend');
+            Object.defineProperty(end, 'propertyName', { value: 'transform' });
+            target.dispatchEvent(end);
+            expect(element.style.willChange).toBe('');
+            expect(target.style.willChange).toBe('');
+            cleanup();
+        } finally {
+            rafSpy.mockRestore();
+        }
+    });
+});

@@ -13,12 +13,11 @@ const LEXICON_URL = new URL('../../default/content/SillyBunny Lexicon.json', imp
 const raw = readFileSync(LEXICON_URL, 'utf8');
 const entries = Object.values(JSON.parse(raw).entries);
 
-/** The inventory ids of the lexicon: A0 is the overview, and the last one is A95. */
-const INVENTORY_SIZE = 96;
+const INVENTORY_SIZE = 99;
 /** `world_info_position` before and after the character definitions, the only places that Conversation reads. */
 const ALLOWED_POSITIONS = [0, 1];
 const REMOVED_NAMES = [
-    'Pura', 'Bunny Guide', 'Nahida', 'Launchpad', 'Platberlitz', 'Mobile Quick Actions',
+    'Pura', 'Bunny Guide', 'Nahida', 'Launchpad', 'Platberlitz', 'Mobile Quick Actions', 'Paper Texture',
     // Names that Conversation mode had before its conversations and chats were reworked.
     'Pals', 'New DM', 'Group DM', 'Pick a DM', 'Delete Conversation History', 'Quick-Edit DM Actions', 'Max Reply Tokens',
     'Allow Characters to Talk to Each Other', 'Character Chat Cooldown', 'New Branch', 'Rename Branch', 'Delete Branch',
