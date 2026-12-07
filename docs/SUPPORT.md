@@ -1,10 +1,10 @@
 # SILLYBUNNY SUPPORT
 
-This document explains where to get help with SillyBunny, and how to report a problem or suggest a feature.
+Welcome! If you're confused about something in SillyBunny, want to understand how to report a problem or suggest a feature, or want to understand how something works, please refer to this document.
 
 ## Table of Contents
 
-- [Help in the App](#help-in-the-app)
+- [Application Help](#application-help)
 - [Installation and Update Problems](#installation-and-update-problems)
 - [Report a Bug](#report-a-bug)
 - [Request a Feature](#request-a-feature)
@@ -15,49 +15,49 @@ This document explains where to get help with SillyBunny, and how to report a pr
 
 ---
 
-## Help in the App
+## Application Help
 
-SillyBunny has its own help, so start there:
+SillyBunny comes bundled with some features to help explain how things work. Refer to the in-app documentation first if you're unsure where to start.
 
-- **Help handbook** — Press F1, or open the Main Menu on the Home screen and select **Help**.
-- **Getting started list** — The Home screen shows how to connect a model and start your first chat.
-- **Assistants** — Reisen and Tewi are on the Home screen. They know how SillyBunny works, so you can ask them a question in a chat. You need a connected model to talk to them.
-- **Keyboard shortcuts** — Open the Main Menu and select **Keyboard Shortcuts**.
+- **Getting started list** — We provide a quick start guide on SillyBunny's Home screen that shows you how to connect a model and get started with the bare minimum for chatting.
+- **Help handbook** — SillyBunny has a detailed Help handbook included. Press F1, or open the hamburger menu on the Home screen and select **Help** to access it. We document all our new features and the UI flow here; it is a good place to start.
+- **Assistants** — If you need more specialised help beyond what's included, you can refer to our two built-in assistants: Reisen and Tewi, accessed through the Home screen. They understand how SillyBunny works through their built-in lorebook, so you can ask them more personal questions about the program. You will need to connect a model first to talk to them.
+- **Keyboard shortcuts** — SillyBunny can be navigated purely with the keyboard. Open the hamburger menu on the Home screen and select **Keyboard Shortcuts** for more details.
 
 ---
 
 ## Installation and Update Problems
 
-Read the [Troubleshooting](INSTALLATION.md#troubleshooting) section of the installation guide first. It lists the messages that the installer, the launchers and the Android app show, and what to do about each one.
+Read the [Troubleshooting](INSTALLATION.md#troubleshooting) section of our installation guide first. It lists each installer's message output, and how to parse and troubleshoot each one.
 
 ---
 
 ## Report a Bug
 
-Open a [bug report](https://github.com/SillyBunnyTeam/SillyBunny/issues/new/choose) in the issue tracker. Before you send it:
+If you find a bug or problem within SillyBunny, please feel free to open a [bug report](https://github.com/SillyBunnyTeam/SillyBunny/issues/new/choose) in the issue tracker. Before you send a bug report:
 
 1. Search the [existing issues](https://github.com/SillyBunnyTeam/SillyBunny/issues?q=is%3Aissue). Somebody may have reported the problem already.
 2. Update SillyBunny to the latest release, and check that the problem is still there.
 3. Disable your third-party extensions, and check again. If the problem is gone, report it to the author of the extension.
-4. Copy the debug information. On the Home screen, open the Main Menu and select **About SillyBunny**, then **Troubleshooting**. Select **Copy**, and paste the text into the report.
+4. Copy SillyBunny's debug information. On the Home screen, open the hamburger menu and select **About SillyBunny**, then **Troubleshooting**. Select **Copy**, and paste the text into the report.
 
-In the report, give the steps that cause the problem, what you expected, and what happened. Add logs or screenshots when you have them, and remove API keys and personal information first. Please write in English.
+In your report, please give each individual step to replicate the problem, the behaviour you expected, and what actually happened. Add logs or screenshots if possible, as they will help us further narrow down an issue. Write your post in English. **Please be mindful to remove API keys and any sensitive personal information first.**
 
 ---
 
 ## Request a Feature
 
-Open a [feature request](https://github.com/SillyBunnyTeam/SillyBunny/issues/new/choose) in the issue tracker. Say what you would like SillyBunny to do, and what problem it solves.
+Do you have something you'd like to be added or changed in SillyBunny? We'd love to hear it. Open a [feature request](https://github.com/SillyBunnyTeam/SillyBunny/issues/new/choose) in the issue tracker. Say what you would like SillyBunny to do, and what problem it solves.
 
 We look into requests that fit the goals of the project, which [PRODUCT.md](PRODUCT.md#project-goals) describes. We cannot promise that we will implement a request, but we will seriously consider it.
 
-If you want to build the feature yourself, read [CONTRIBUTING.md](CONTRIBUTING.md).
+If you want to help build the feature yourself, read [CONTRIBUTING.md](CONTRIBUTING.md) and submit a pull request in our repository. We will review it when we can.
 
 ---
 
 ## Problems That Also Happen in SillyTavern
 
-SillyBunny is a fork of SillyTavern. If the same problem happens in SillyTavern, it is best to report it to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues). We receive the fix with a later sync.
+SillyBunny is a fork of SillyTavern. If you encounter a problem that also happens in SillyTavern, it is best to report it to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues). Because SillyBunny is synced with upstream SillyTavern, we will receive the fix with a later sync, and both projects will benefit as a result. If there is a feature request or bug report that goes unresolved for an extended period of time upstream, we will consider implementing it directly in SillyBunny.
 
 ---
 
@@ -69,7 +69,7 @@ Do not report a security problem in a public issue. Report it in private, as [SE
 
 ## Community
 
-Join our Discord to talk to us and to other SillyBunny users: TODO(copy)
+Join our Discord to talk to us and to other SillyBunny users! TODO(copy)
 
 <!-- TODO(copy): the Discord invite link is not ready yet. -->
 
@@ -78,6 +78,6 @@ Join our Discord to talk to us and to other SillyBunny users: TODO(copy)
 ## What We Cannot Help With
 
 - **Other programs** — We cannot help with reverse proxies, third-party servers, or other forks of SillyTavern.
-- **Third-party extensions** — Ask the author of the extension.
+- **Third-party extensions** — Ask the author of the extension directly. However, if you'd like to see a port of a SillyTavern extension that doesn't work in SillyBunny, please let us know and we will consider porting it.
 - **Termux** — Termux is unsupported. On Android, use the SillyBunny app. See [Termux (Unsupported)](INSTALLATION.md#termux-unsupported).
 - **ZIP installs** — From v2.0.0, SillyBunny supports only an install made with the installer, with `git clone`, or with Docker. The installer can copy the data of an old ZIP install; see [Troubleshooting](INSTALLATION.md#troubleshooting).
