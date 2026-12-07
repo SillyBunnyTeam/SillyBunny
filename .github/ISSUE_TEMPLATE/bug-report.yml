@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |-
-        Thank you for the report! Please write in English.
+        Thank you for the bug report! Please write your report in English.
 
         - If the problem also happens in SillyTavern, report it to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
         - We cannot help with other programs, such as reverse proxies, third-party servers and other forks.
@@ -16,7 +16,7 @@ body:
   - type: dropdown
     id: environment
     attributes:
-      label: Where do you run SillyBunny?
+      label: What platform do you run SillyBunny on?
       options:
         - 🪟 Windows
         - 🐧 Linux
@@ -31,9 +31,9 @@ body:
     attributes:
       label: Debug information
       description: >-
-        In SillyBunny, open the Main Menu and select **About SillyBunny**, then **Troubleshooting**.
+        In SillyBunny, on the Home screen, open the hamburger menu and select **About SillyBunny**, then **Troubleshooting**.
         Select **Copy**, and paste the text here.
-        If SillyBunny does not start, write its version and the name of your browser or device.
+        If you are unable to start SillyBunny, write its version and the name of your browser or device.
       render: text
     validations:
       required: true
@@ -63,7 +63,7 @@ body:
       description: >-
         For a problem at installation or at start, add the text from the terminal.
         For a problem in the app, add the browser log: press F12 and open the Console tab.
-        Remove API keys and personal information first.
+        Please remove API keys and other sensitive personal information first.
     validations:
       required: false
 
