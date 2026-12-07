@@ -714,7 +714,7 @@ jobs:
 
   report:
     name: 🌙 Report result
-    needs: [gate, checks, e2e-smoke, e2e-chromium, e2e-browsers, e2e-foundation]
+    needs: [gate, checks, e2e-smoke, e2e-chromium, e2e-browsers, e2e-foundation, android]
     # A cancelled run must not record a failure status or touch the failure issue.
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -774,6 +774,7 @@ jobs:
           check_group chromium 'nightly-chromium shard'
           check_group webkit 'E2E webkit '
           check_group foundation 'Foundation E2E'
+          check_group android 'android / Result'
 
           firefox_problems=$(awk -F'\t' '$1 ~ "E2E firefox " && $2 != "success" { printf "%s (%s); ", $1, $2 }' "$jobs_file")
           firefox_problems="${firefox_problems%; }"
@@ -822,7 +823,6 @@ jobs:
             echo "Not writing a status or an issue for $REF."
             exit 0
           fi
-
           gh api "repos/$GH_REPO/statuses/$SHA" -f state="$state" -f context="$NIGHTLY_STATUS_CONTEXT" -f target_url="$RUN_URL" > /dev/null
 
           gh label create "$FAILURE_LABEL" --color B60205 > /dev/null 2>&1 || true
@@ -880,3 +880,13 @@ jobs:
           elif [ -n "$issue" ]; then
             gh issue close "$issue" --comment "No longer stale (latest stable: $tag)."
           fi
+
+  android:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-smoke.yml
+    with:
+      default-ref: staging
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
