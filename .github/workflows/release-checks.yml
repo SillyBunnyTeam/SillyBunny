@@ -145,3 +145,38 @@ jobs:
             echo '::error title=Android release decision failed::A stable release tagged on this commit would fail before it is drafted. The step log names the rule, for example a versionCode in android/app-version.properties that must be bumped.'
             exit 1
           fi
+
+  check-whats-new:
+    name: ✅ Check What's New
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # A release/v* branch writes the notes of its version, and a hotfix/* branch bumps the patch version and writes
+      # the notes of that one, so both are checked. The job is a required check on `release`, which also takes
+      # rollback/v* and actions/* PRs; those carry no new release notes, so they report success without a check.
+      # Both values reach the shell through env so that a branch name cannot inject commands.
+      - name: Check the release notes
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          case "$HEAD_REF" in
+            release/v* | hotfix/*)
+              git fetch --no-tags --depth=1 origin "$BASE_SHA"
+              node scripts/release-notes.js check --release --base-ref FETCH_HEAD
+              ;;
+            *)
+              echo "Branch $HEAD_REF is not a release/v* or hotfix/* branch, so it has no release notes to check."
+              ;;
+          esac

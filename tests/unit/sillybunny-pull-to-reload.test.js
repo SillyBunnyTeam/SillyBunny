@@ -362,6 +362,11 @@ describe('getArmingBlocker', () => {
             expect(state(() => false)).toBe('unsaved-editor');
         });
 
+        test('a visible connection profile unsaved mark does not block pull-to-reload', () => {
+            document.body.insertAdjacentHTML('beforeend', '<span class="sb-editor-dirty sb-connections-profile-dirty"></span>');
+            expect(state(() => false)).toBeNull();
+        });
+
         test('the config editor that has unsaved changes blocks', () => {
             document.body.insertAdjacentHTML('beforeend', '<span class="sb-server-inline-state" data-state="saved"></span>');
             expect(state(() => false)).toBeNull();

@@ -353,7 +353,7 @@ export async function importPowerUserModule({
     const openAlertMock = openAlertOverride ?? jest.fn(async () => 'cancel');
     const customCssAiMock = {
         generateCustomCssWithAI: jest.fn(async () => ''),
-        resolveCustomCssAIProfile: jest.fn(() => ({ id: 'p1', name: 'Test Profile' })),
+        resolveCustomCssAIRequestProfile: jest.fn(async profileId => profileId),
         ...customCssAiOverrides,
     };
     const utilsMock = {
@@ -530,7 +530,11 @@ export async function importPowerUserModule({
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-custom-css-ai.js'), () => customCssAiMock);
     await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/profile-utils.js'), () => ({
-        populateConnectionProfileSelect: jest.fn(),
+        populateConnectionProfileSelect: jest.fn((select, { selectedValue = '' } = {}) => {
+            if (!select) return;
+            select.innerHTML = '<option value=""></option><option value="sel">sel</option><option value="other">other</option>';
+            select.value = selectedValue;
+        }),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/side-panel.js'), () => ({
         applyMovingUIState: jest.fn(),

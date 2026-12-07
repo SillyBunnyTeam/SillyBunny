@@ -38,8 +38,8 @@ function getMediaQueryPxValues(cssSource) {
 // border rules without affecting desktop.
 // sillybunny-mobile-shell.css raised 677 -> 685: the unified composer surface
 // and input state styling need to override upstream mobile composer rules.
-// sillybunny-paper-theme.css starts at 55: the phone-only paper texture and
-// chrome adjustment sheet is budgeted from introduction.
+// sillybunny-paper-theme.css starts at 55: the phone-only chrome adjustment
+// sheet is budgeted from introduction.
 // sillybunny-theme.css raised 158 -> 161: the mobile character list needs to
 // override upstream !important avatar alignment rules for missing avatars.
 // sillybunny-theme.css raised 161 -> 165: the sheet was already at 163. The
@@ -117,21 +117,8 @@ describe('mobile css ratchet budgets', () => {
     });
 });
 
-describe('paper texture regression guards', () => {
+describe('phone stylesheet regression guards', () => {
     const paperThemeCss = forkSheetSources['sillybunny-paper-theme.css'];
-
-    test('keeps the base ambient body pseudo-element available', () => {
-        expect(paperThemeCss).not.toMatch(/body::before\s*\{/);
-        expect(paperThemeCss).toMatch(/body::after\s*\{/);
-    });
-
-    test('gates both page and message paper overlays behind texture state and opacity', () => {
-        const bodyAfterRule = paperThemeCss.match(/:root\[data-sb-paper-texture='on'\]\s+body::after\s*\{[\s\S]*?\}/)?.[0] ?? '';
-        const messageAfterRule = paperThemeCss.match(/:root\[data-sb-paper-texture='on'\]\s+body\.bubblechat\s+\.mes::after\s*\{[\s\S]*?\}/)?.[0] ?? '';
-
-        expect(bodyAfterRule).toContain('--sb-paper-texture-opacity');
-        expect(messageAfterRule).toContain('--sb-paper-texture-opacity');
-    });
 
     test('leaves reasoning boxes on the shared desktop treatment', () => {
         expect(paperThemeCss).not.toContain('--thought-box-');

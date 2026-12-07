@@ -331,7 +331,6 @@ export async function handleCharacterMessagePolish(messageId, buttonElement) {
         const response = await generateConversationRaw({
             prompt,
             systemPrompt,
-            responseLength: 300,
             trimNames: true,
         }, settings);
 

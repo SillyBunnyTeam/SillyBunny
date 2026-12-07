@@ -6,17 +6,18 @@ async function importHelper({ resolvedProfileId = 'profile-1', profileResponse =
     const sendRequest = sendRequestImpl ?? jest.fn(async () => profileResponse);
     const generateRaw = jest.fn(async () => fallbackResponse);
     const resolveConnectionProfile = jest.fn(profileId => String(profileId || resolvedProfileId).trim());
+    const resolveSelectedConnectionProfileForRequest = jest.fn(async profileId => resolveConnectionProfile(profileId));
     const extractProfileResponseText = jest.fn(response => String(response?.content ?? response ?? ''));
 
     await jest.unstable_mockModule('../public/script.js', () => ({ generateRaw }));
-    await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/agent-store.js', () => ({ resolveConnectionProfile }));
+    await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/agent-store.js', () => ({ resolveConnectionProfile, resolveSelectedConnectionProfileForRequest }));
     await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/profile-utils.js', () => ({
         getConnectionManagerRequestService: jest.fn(() => ({ sendRequest })),
     }));
     await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/llm-utils.js', () => ({ extractProfileResponseText }));
 
     const helper = await import('../public/scripts/sillybunny-custom-css-ai.js');
-    return { helper, sendRequest, generateRaw, resolveConnectionProfile, extractProfileResponseText };
+    return { helper, sendRequest, generateRaw, resolveConnectionProfile, resolveSelectedConnectionProfileForRequest, extractProfileResponseText };
 }
 
 describe('SillyBunny Custom CSS AI helper', () => {
@@ -70,6 +71,32 @@ describe('SillyBunny Custom CSS AI helper', () => {
             expect.objectContaining({ extractData: true, includePreset: true, includeInstruct: true, stream: false }),
         );
         expect(generateRaw).not.toHaveBeenCalled();
+    });
+
+    test('asks for the profile at the request, and uses the main model when none comes back', async () => {
+        const { helper, sendRequest, generateRaw, resolveSelectedConnectionProfileForRequest } = await importHelper();
+        resolveSelectedConnectionProfileForRequest.mockResolvedValueOnce('');
+
+        const css = await helper.generateCustomCssWithAI({ instruction: 'Use red accents.', profileId: '', paletteSnapshot: '' });
+
+        expect(resolveSelectedConnectionProfileForRequest).toHaveBeenCalledWith('');
+        expect(sendRequest).not.toHaveBeenCalled();
+        expect(generateRaw).toHaveBeenCalledTimes(1);
+        expect(css).toBe('.fallback { color: blue; }');
+    });
+
+    test('uses the profile the caller resolved, and the main model for an empty one, without resolving again', async () => {
+        const { helper, sendRequest, generateRaw, resolveSelectedConnectionProfileForRequest } = await importHelper();
+
+        await helper.generateCustomCssWithAI({ instruction: 'Use red accents.', requestProfileId: 'resolved', paletteSnapshot: '' });
+        expect(sendRequest.mock.calls[0][0]).toBe('resolved');
+        expect(generateRaw).not.toHaveBeenCalled();
+
+        sendRequest.mockClear();
+        await helper.generateCustomCssWithAI({ instruction: 'Use red accents.', profileId: 'ignored', requestProfileId: '', paletteSnapshot: '' });
+        expect(sendRequest).not.toHaveBeenCalled();
+        expect(generateRaw).toHaveBeenCalledTimes(1);
+        expect(resolveSelectedConnectionProfileForRequest).not.toHaveBeenCalled();
     });
 
     test('falls back to the main model when the profile request fails', async () => {
