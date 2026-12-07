@@ -249,7 +249,7 @@ export function splitEntry(bookName, uid, splitTitle1, content1, splitTitle2, co
         const originals = bookData.originalData?.entries;
         const sourceIndex = findCardRecordIndex(bookData, uid);
         const targetIndex = bookData.originalDataUidMap?.[newEntry.uid];
-        if (originals?.[sourceIndex] && Number.isInteger(targetIndex)) {
+        if (originals?.[sourceIndex] && Number.isInteger(targetIndex) && originals?.[targetIndex]) {
             // Copy card-only metadata without replacing the newly allocated card ID.
             originals[targetIndex] = { ...structuredClone(originals[sourceIndex]), id: originals[targetIndex].id };
         }

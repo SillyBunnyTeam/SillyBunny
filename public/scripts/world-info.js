@@ -4509,8 +4509,10 @@ export function duplicateWorldInfoEntry(data, uid) {
     const entry = createWorldInfoEntry(data.name, data);
     Object.assign(entry, originalData);
     const targetOriginalIndex = data.originalDataUidMap?.[entry.uid];
-    if (Number.isInteger(targetOriginalIndex)) {
-        const id = data.originalData.entries[targetOriginalIndex].id;
+    // SillyBunny: a book stripped of originalData can still carry a stale UID map.
+    const targetOriginalEntry = Number.isInteger(targetOriginalIndex) ? data.originalData?.entries?.[targetOriginalIndex] : null;
+    if (lodash.isPlainObject(targetOriginalEntry)) {
+        const id = targetOriginalEntry.id;
         data.originalData.entries[targetOriginalIndex] = structuredClone(serializeWorldInfoEntry(entry, world_info_position, { ...sourceOriginalEntry, id }));
     }
 
@@ -4746,12 +4748,13 @@ function mergeWorldInfoData(base, draft, latest) {
                 ? book.originalData.entries[getWIOriginalDataIndex(book, uid)] : undefined);
             return [uid, structuredClone(mergeWorldInfoChanges(...records))];
         });
-        // SillyBunny: JSON saves an undefined slot as null, so an entry without a merged record gets a new record.
+        // SillyBunny: JSON saves an undefined slot as null, so keep only plain card records before repair.
         const kept = merged.filter(([, record]) => lodash.isPlainObject(record));
         result.originalData.entries = kept.map(([, record]) => record);
         result.originalDataUidMap = Object.fromEntries(kept.map(([uid], index) => [uid, index]));
-        repairCardRecords(result, createCardRecord);
     }
+    // SillyBunny: repair every merged imported book so reload merges never keep missing or null card records.
+    repairCardRecords(result, createCardRecord);
     return result;
 }
 
@@ -4914,7 +4917,8 @@ export async function saveWorldInfo(name, data, immediately = false) {
     }
 
     const latest = getWorldInfoCachedData(name);
-    data = baseline?.name === requestedName && latest ? mergeWorldInfoData(baseline.data, draft, latest) : draft;
+    // SillyBunny: clone untracked drafts so card-record repair never mutates the caller's baseline snapshot.
+    data = baseline?.name === requestedName && latest ? mergeWorldInfoData(baseline.data, draft, latest) : cloneWorldInfoData(draft);
     if (!data) return null;
     // SillyBunny: a writer can add an entry without a card record, which the card would leave out.
     repairCardRecords(data, createCardRecord);
