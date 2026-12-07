@@ -830,17 +830,20 @@ describe('shared World Info saves', () => {
     });
 
     test.each([
-        ['has no card record', [0, 2], { 0: 0, 2: 1 }, { 0: 0, 2: 1 }],
-        ['is mapped to a null card record', [0, null, 2], { 0: 0, 1: 1, 2: 2 }, { 0: 0, 1: -1, 2: 1 }],
-    ])('a merge saves no null card record for an entry that %s', async (_, recordUids, uidMap, savedUidMap) => {
+        ['an entry that a writer adds without a card record', external => {
+            external.entries[3] = { uid: 3, content: 'Added' };
+        }, { id: 0, content: 'Added' }, { 0: 0, 1: 1, 2: 2, 3: 3 }],
+        ['an entry whose card record a writer sets to null', external => {
+            external.originalData.entries[1] = null;
+        }, { id: 0, content: 'Delete this' }, { 0: 0, 2: 1, 1: 2 }],
+    ])('a merge gives %s a new card record and saves no null', async (_, change, newRecord, savedUidMap) => {
         const imported = book();
-        imported.originalData = {
-            entries: recordUids.map(uid => uid === null ? null : { id: uid + 40, content: imported.entries[uid].content }),
-        };
-        imported.originalDataUidMap = uidMap;
+        imported.originalData = { entries: [0, 1, 2].map(uid => ({ id: uid + 40, content: imported.entries[uid].content })) };
+        imported.originalDataUidMap = { 0: 0, 1: 1, 2: 2 };
         const host = await createHost(imported);
         const native = await host.worldInfo.loadWorldInfo('Lore');
         const external = await host.worldInfo.loadWorldInfo('Lore');
+        change(external);
         external.entries[0].content = 'External';
         host.worldInfo.setWIOriginalDataValue(external, 0, 'content', 'External');
         await host.worldInfo.saveWorldInfo('Lore', external, true);
@@ -849,18 +852,21 @@ describe('shared World Info saves', () => {
         await host.worldInfo.saveWorldInfo('Lore', native, true);
 
         const saved = host.books.get('Lore');
-        expect(saved.originalData.entries).toEqual([{ id: 40, content: 'External' }, { id: 42, content: 'Native' }]);
+        expect(saved.originalData.entries).not.toContain(null);
         expect(saved.originalDataUidMap).toEqual(savedUidMap);
-        expect(saved.entries[1]).toMatchObject({ content: 'Delete this' });
+        expect(saved.originalData.entries[saved.originalDataUidMap[0]]).toEqual({ id: 40, content: 'External' });
+        expect(saved.originalData.entries[saved.originalDataUidMap[2]]).toEqual({ id: 42, content: 'Native' });
+        expect(saved.originalData.entries.at(-1)).toMatchObject(newRecord);
     });
 
-    test('after a merge, an entry whose card record was null does not take the record of another entry', async () => {
+    test('after a merge, an entry whose card record was lost writes to its new record and not to the record of another entry', async () => {
         const imported = book();
-        imported.originalData = { entries: [{ id: 1, content: 'Original' }, null, { id: 3, content: 'Update this' }] };
+        imported.originalData = { entries: [1, 2, 3].map(id => ({ id, content: imported.entries[id - 1].content })) };
         imported.originalDataUidMap = { 0: 0, 1: 1, 2: 2 };
         const host = await createHost(imported);
         const native = await host.worldInfo.loadWorldInfo('Lore');
         const external = await host.worldInfo.loadWorldInfo('Lore');
+        external.originalData.entries[1] = null;
         external.entries[0].content = 'External';
         host.worldInfo.setWIOriginalDataValue(external, 0, 'content', 'External');
         await host.worldInfo.saveWorldInfo('Lore', external, true);
@@ -871,35 +877,54 @@ describe('shared World Info saves', () => {
         await host.worldInfo.showWorldEditor('Lore');
         const data = host.editorData;
         host.worldInfo.getWorldInfoDisplayEntries(data);
-        const recordsBefore = structuredClone(data.originalData.entries);
-        expect(recordsBefore).toEqual([{ id: 1, content: 'External' }, { id: 3, content: 'Native' }]);
+        const recordOf = uid => data.originalData.entries[data.originalDataUidMap[uid]];
+        expect(recordOf(1)).toMatchObject({ id: 0, content: 'Delete this' });
+        const otherRecords = structuredClone([recordOf(0), recordOf(2)]);
+        data.entries[1].comment = 'Found again';
         await host.worldInfo.getWorldEntry('Lore', data, data.entries[1]);
-        expect(data.originalData.entries).toEqual(recordsBefore);
+        expect(recordOf(1).comment).toBe('Found again');
+        expect([recordOf(0), recordOf(2)]).toEqual(otherRecords);
     });
 
-    test('an entry mapped to a null card record renders and leaves the other card records unchanged', async () => {
+    test('a save gives an entry that a writer added without a card record its own record', async () => {
         const imported = book();
-        imported.originalData = { entries: [null, null, { id: 0, comment: 'Card title', content: 'Update this' }] };
+        imported.originalData = { entries: [0, 1, 2].map(uid => ({ id: uid + 40, content: imported.entries[uid].content })) };
         imported.originalDataUidMap = { 0: 0, 1: 1, 2: 2 };
+        const host = await createHost(imported);
+        const data = await host.worldInfo.loadWorldInfo('Lore');
+        data.entries[3] = { uid: 3, key: [], content: 'Added' };
+        await host.worldInfo.saveWorldInfo('Lore', data, true);
+
+        const saved = host.books.get('Lore');
+        expect(saved.originalDataUidMap).toEqual({ 0: 0, 1: 1, 2: 2, 3: 3 });
+        expect(saved.originalData.entries[3]).toMatchObject({ id: 0, content: 'Added' });
+    });
+
+    test('a loaded book gives each entry without its own card record a new record, and the next save writes it', async () => {
+        const imported = book();
+        imported.originalData = { entries: [null, { id: 0, comment: 'Card title', content: 'Update this' }, null] };
+        imported.originalDataUidMap = { 0: 0, 2: 1 };
         const host = await createHost(imported);
         await host.worldInfo.showWorldEditor('Lore');
         const data = host.editorData;
         host.worldInfo.getWorldInfoDisplayEntries(data);
-        const recordsBefore = structuredClone(data.originalData.entries);
+        expect(data.originalData.entries).toEqual([
+            { id: 0, comment: 'Card title', content: 'Update this' },
+            expect.objectContaining({ id: 1, content: 'Original' }),
+            expect.objectContaining({ id: 2, content: 'Delete this' }),
+        ]);
+        expect(data.originalDataUidMap).toEqual({ 2: 0, 0: 1, 1: 2 });
 
         await expect(host.worldInfo.getWorldEntry('Lore', data, data.entries[0])).resolves.toBeTruthy();
-        expect(data.originalData.entries).toEqual(recordsBefore);
-    });
+        expect(data.originalData.entries[0]).toEqual({ id: 0, comment: 'Card title', content: 'Update this' });
+        expect(host.books.get('Lore').originalData).toEqual(imported.originalData);
 
-    test('a new entry gets a free card ID when the card records hold a null', async () => {
-        const imported = book();
-        imported.originalData = { entries: [{ id: 0, content: 'Original' }, null] };
-        imported.originalDataUidMap = { 0: 0, 1: 1 };
-        const host = await createHost(imported);
-        const data = await host.worldInfo.loadWorldInfo('Lore');
-
-        const created = host.worldInfo.createWorldInfoEntry('Lore', data);
-        expect(data.originalData.entries[data.originalDataUidMap[created.uid]]).toMatchObject({ id: 1 });
+        data.entries[1].content = 'Edited';
+        host.worldInfo.setWIOriginalDataValue(data, 1, 'content', 'Edited');
+        await host.worldInfo.saveWorldInfo('Lore', data, true);
+        const saved = host.books.get('Lore');
+        expect(saved.originalData.entries).not.toContain(null);
+        expect(saved.originalData.entries[saved.originalDataUidMap[1]]).toMatchObject({ id: 2, content: 'Edited' });
     });
 
     test('foreign metadata keys cannot modify object prototypes during a merge', async () => {
@@ -956,6 +981,24 @@ describe('World Info lifecycle coordination', () => {
         expect(copied).not.toHaveProperty('originalData');
         expect(worldInfo.worldInfoCache.get('Copy')).toEqual(copied);
         expect(host.mocks.eventSource.emit).toHaveBeenLastCalledWith(event_types.WORLDINFO_UPDATED, 'Copy', copied, { replaced: true });
+    });
+
+    test('an imported book without card records for some entries is cached with a record for each entry', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        const host = await createHost();
+        const imported = {
+            entries: { 0: { uid: 0, key: ['a'], content: 'Recorded' }, 1: { uid: 1, key: ['b'], content: 'Not recorded' } },
+            originalData: { entries: [{ id: 7, content: 'Recorded' }] },
+            originalDataUidMap: { 0: 0 },
+        };
+        try {
+            await host.worldInfo.importWorldInfo(new File([JSON.stringify(imported)], 'Lore.json'));
+            const cached = host.worldInfo.worldInfoCache.get('Lore');
+            expect(cached.originalData.entries).toEqual([{ id: 7, content: 'Recorded' }, expect.objectContaining({ id: 0, content: 'Not recorded' })]);
+            expect(cached.originalDataUidMap).toEqual({ 0: 0, 1: 1 });
+        } finally {
+            logSpy.mockRestore();
+        }
     });
 
     test('converted card imports publish and cache the installed native data, not the old book', async () => {

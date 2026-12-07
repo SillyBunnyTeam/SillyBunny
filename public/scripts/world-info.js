@@ -25,7 +25,8 @@ import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
-import { escapeCharacterBookRegex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, serializeCharacterBookKeys, serializeWorldInfoEntry } from './world-info-character-book.js';
+// SillyBunny: card records of imported books are found and repaired by one module that the server shares.
+import { escapeCharacterBookRegex, findCardRecordIndex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, repairCardRecords, serializeCharacterBookKeys, serializeWorldInfoEntry } from './world-info-character-book.js';
 import { detectEmbeddedLorebookCandidates, findMatchingLorebookName, getLinkedAuxBooks, isEmbeddedBookLinked } from './world-info-batch-helpers.js';
 import { getTimedEffectWindow, getWorldInfoGroupNames, normalizeWorldInfoKey, normalizeWorldInfoProbability, passesWorldInfoProbability } from './world-info-scan-core.js';
 // SillyBunny: failed transfers must not leak optimistic entries into later saves
@@ -2278,6 +2279,9 @@ export async function loadWorldInfo(name, { readOnly = false } = {}) {
         if (worldInfoCacheVersions.get(name) !== version) {
             return worldInfoCache.has(name) ? loadWorldInfo(name, { readOnly }) : null;
         }
+        // SillyBunny: an imported book can hold entries without a card record, which the card would leave out.
+        // The repair is part of the loaded book, so the next save writes it.
+        repairCardRecords(data, createCardRecord);
         data = cloneWorldInfoData(data, worldInfoCommittedEntryInstances.get(name));
         worldInfoCommittedEntryInstances.set(name, worldInfoEntryInstances.get(data));
         worldInfoCache.set(name, data);
@@ -3137,15 +3141,15 @@ export function deleteWIOriginalDataValue(data, uid) {
     }
 }
 
+// SillyBunny: card IDs are separate from native UIDs, so a search by card ID alone can find the record of another
+// entry, and the next render overwrites that record.
 function getWIOriginalDataIndex(data, uid) {
-    const mappedIndex = data.originalDataUidMap?.[uid];
-    // SillyBunny: a mapped entry whose record is lost has no record. Card IDs are separate from native UIDs,
-    // so a search by card ID can find the record of another entry, and the next render overwrites that record.
-    if (Number.isInteger(mappedIndex)) {
-        return data.originalData?.entries?.[mappedIndex] ? mappedIndex : -1;
-    }
-    // SillyBunny: saved books can hold null records.
-    return data.originalData?.entries?.findIndex(x => x && String(x.id ?? x.uid) === String(uid)) ?? -1;
+    return findCardRecordIndex(data, uid);
+}
+
+// SillyBunny: the serialized record shares objects (extensions, triggers) with the live entry, so it is cloned.
+function createCardRecord(entry, id) {
+    return structuredClone(serializeWorldInfoEntry(entry, world_info_position, { id }));
 }
 
 // SillyBunny: built-in extension writers need one atomic resync after populating a new imported-book entry.
@@ -4742,13 +4746,11 @@ function mergeWorldInfoData(base, draft, latest) {
                 ? book.originalData.entries[getWIOriginalDataIndex(book, uid)] : undefined);
             return [uid, structuredClone(mergeWorldInfoChanges(...records))];
         });
-        // SillyBunny: an entry without a card record keeps none, because JSON saves an undefined slot as null.
-        // A mapped entry stays mapped, to -1, so that a search by card ID cannot give it the record of another entry.
+        // SillyBunny: JSON saves an undefined slot as null, so an entry without a merged record gets a new record.
         const kept = merged.filter(([, record]) => lodash.isPlainObject(record));
-        const lost = merged.filter(([uid, record]) => !lodash.isPlainObject(record)
-            && [base, draft, latest].some(book => Number.isInteger(book.originalDataUidMap?.[uid])));
         result.originalData.entries = kept.map(([, record]) => record);
-        result.originalDataUidMap = Object.fromEntries([...kept.map(([uid], index) => [uid, index]), ...lost.map(([uid]) => [uid, -1])]);
+        result.originalDataUidMap = Object.fromEntries(kept.map(([uid], index) => [uid, index]));
+        repairCardRecords(result, createCardRecord);
     }
     return result;
 }
@@ -4914,6 +4916,8 @@ export async function saveWorldInfo(name, data, immediately = false) {
     const latest = getWorldInfoCachedData(name);
     data = baseline?.name === requestedName && latest ? mergeWorldInfoData(baseline.data, draft, latest) : draft;
     if (!data) return null;
+    // SillyBunny: a writer can add an entry without a card record, which the card would leave out.
+    repairCardRecords(data, createCardRecord);
     const pending = cancelPendingWorldInfoSave(name);
     if (pending && pending.snapshot.source !== source) {
         // Another writer's draft must reach disk even if this replacement snapshot fails.
@@ -4952,6 +4956,7 @@ async function replaceWorldInfoData(name, data) {
     let saveTarget = name;
     let savedName;
     data = cloneWorldInfoData(data, new Map());
+    repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
     try {
         await settleWorldInfoSave(name);
         savedName = await _save(name, data, { notify: false });
@@ -4999,6 +5004,7 @@ async function renameWorldInfo(name, data) {
         const latest = getWorldInfoCachedData(oldName);
         data = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : cloneWorldInfoData(data);
         if (!data) return;
+        repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
         const response = await fetch('/api/worldinfo/rename', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -7130,6 +7136,7 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
             // SillyBunny: when the server rewrites imported media URLs, cache the server's updated World Info payload.
             const sourceWorldData = data.data ?? (formData.has('convertedData') ? JSON.parse(String(formData.get('convertedData'))) : jsonData);
             importedData = cloneWorldInfoData(sourceWorldData, new Map());
+            repairCardRecords(importedData, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
             worldInfoCommittedEntryInstances.set(data.name, worldInfoEntryInstances.get(importedData));
             invalidateWorldInfoCache(data.name);
             worldInfoCache.set(data.name, importedData);

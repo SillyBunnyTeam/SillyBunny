@@ -1,4 +1,5 @@
 import { createWorldInfoEntry as createWorldInfoEntryFallback, syncWIOriginalDataEntry, deleteWIOriginalDataValue, reloadEditor } from '../../../world-info.js';
+import { findCardRecordIndex } from '../../../world-info-character-book.js';
 import { getTree, saveTree, deleteTree, renameTree, findNodeById, isEntryEligible, parseEntryUid, syncTrackerUidsForLorebook, beginPathfinderSelfWrite, endPathfinderSelfWrite, isPathfinderSelfWrite } from './tree-store.js';
 import { deriveTreeFromMetadata } from './tree-builder.js';
 import { createLayoutNode, readTreeLayout, setEntryPlacement, syncBookLayoutMetadata, writeTreeLayout } from './tree-layout.js';
@@ -246,7 +247,7 @@ export function splitEntry(bookName, uid, splitTitle1, content1, splitTitle2, co
         assertCreatedEntry(newEntry, bookName);
         Object.assign(newEntry, structuredClone(original), { uid: newEntry.uid, content: content2, comment: splitTitle2 || 'Split entry' });
         const originals = bookData.originalData?.entries;
-        const sourceIndex = bookData.originalDataUidMap?.[uid] ?? originals?.findIndex(entry => entry && String(entry.id ?? entry.uid) === String(uid));
+        const sourceIndex = findCardRecordIndex(bookData, uid);
         const targetIndex = bookData.originalDataUidMap?.[newEntry.uid];
         if (originals?.[sourceIndex] && Number.isInteger(targetIndex)) {
             // Copy card-only metadata without replacing the newly allocated card ID.

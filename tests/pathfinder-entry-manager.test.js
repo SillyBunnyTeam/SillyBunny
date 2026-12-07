@@ -120,6 +120,16 @@ describe('Pathfinder entry manager', () => {
         });
     });
 
+    test('a split of an unmapped entry takes no metadata from a record that the map gives another entry', async () => {
+        const book = store['Memory Book'];
+        book.originalData.entries[0].id = 2;
+        book.originalDataUidMap = { 1: 0 };
+        const result = await splitEntry('Memory Book', 2, 'First half', 'one', 'Second half', 'two');
+        const data = store['Memory Book'];
+        expect(data.originalData.entries[0]).toMatchObject({ id: 2, content: 'first content', customCardField: 'retained' });
+        expect(data.originalData.entries[data.originalDataUidMap[result.newUid]]).not.toHaveProperty('customCardField');
+    });
+
     test('splits an entry found by its card ID when the card records hold a null', async () => {
         const book = store['Memory Book'];
         book.originalData.entries[1].id = 2;
