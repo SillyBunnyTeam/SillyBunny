@@ -39,6 +39,12 @@ labels:
           🔬 This PR needs testing!
           Anyone can test it and leave a review, so feel free to help us out.
 
+  - name: 🔨 Needs Work
+    labeled:
+      pr:
+        body: >
+          🔨 This PR needs more work before we can merge it. The review comments say what to change.
+
   - name: ❗ Against Release Branch
     labeled:
       pr:
