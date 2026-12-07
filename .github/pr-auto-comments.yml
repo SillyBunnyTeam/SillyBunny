@@ -14,7 +14,7 @@ labels:
     labeled:
       pr:
         body: >
-          🚨 We put this PR on hold. It stays unmerged until a maintainer removes this label.
+          🚨 We put this PR on hold. It will stay unmerged until a maintainer removes this label.
 
   - name: 💥💣 Breaking Changes
     labeled:
@@ -22,7 +22,7 @@ labels:
         body: >
           ⚠️ This PR introduces a breaking change.
 
-          Please describe the change in the PR description, and say what users must do after they update. We need this for the release notes.
+          Please describe the change in the PR description, and explain what the implications of this change are after a user updates. We will need this for the release notes.
 
   - name: ⛔ Waiting For External/Upstream
     labeled:
@@ -53,6 +53,6 @@ labels:
     labeled:
       pr:
         body: >
-          ⚠️ This PR changes 3,000 lines or more, which is larger than we recommend.
+          ⚠️ This PR changes 3,000 lines or more, which is larger than we typically recommend.
 
           Please check that it has one subject only. A PR of this size is hard to review and test, and we may ask you to split it.
