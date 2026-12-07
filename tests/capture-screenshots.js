@@ -12,7 +12,8 @@
  * their settings (the theme) there. A page cannot save a chat of its own, so a run changes the chats of the server only through
  * the seeding, and a second run leaves them as they were.
  *
- * The README shows lossless WebP copies in `screenshots/`, 1920px wide for a desktop image and 780px for a phone image:
+ * The README shows lossless WebP copies of the dark images in `screenshots/`, 1920px wide for a desktop image and 780px for a
+ * phone image (`--tone dark` takes only those):
  *   cwebp -lossless -resize <1920|780> 0 <name>.png -o screenshots/<name>.webp
  */
 

@@ -25,10 +25,7 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 > SillyBunny does not come included with an AI model. You are required to connect a model of your choice: either through an online API, or a local model that runs on your computer.
 
 <p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-roleplay-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-roleplay-desktop-light.webp" alt="A Roleplay chat with the assistant Reisen in SillyBunny, in a desktop browser" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-roleplay-desktop-dark.webp" alt="A Roleplay chat with the assistant Reisen in SillyBunny, in a desktop browser" width="100%">
 <br>
 <sub>A Roleplay chat with Reisen, one of the built-in assistants.</sub>
 </p>
@@ -77,18 +74,12 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <table>
 <tr>
 <td width="77.5%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-home-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-home-desktop-light.webp" alt="The SillyBunny Home screen in a desktop browser" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-home-desktop-dark.webp" alt="The SillyBunny Home screen in a desktop browser" width="100%">
 <br>
 <sub>The Home screen.</sub>
 </td>
 <td width="22.5%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp">
-<img src="/screenshots/sillybunny-ui-roleplay-mobile-light.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
 <br>
 <sub>The same chat on a phone.</sub>
 </td>
@@ -101,36 +92,24 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <table>
 <tr>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-settings-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-settings-desktop-light.webp" alt="The Interface page of the SillyBunny settings" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-settings-desktop-dark.webp" alt="The Interface page of the SillyBunny settings" width="100%">
 <br>
 <sub>The Interface page of the settings.</sub>
 </td>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-characters-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-characters-desktop-light.webp" alt="The Characters window with the bundled characters" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-characters-desktop-dark.webp" alt="The Characters window with the bundled characters" width="100%">
 <br>
 <sub>The Characters window.</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-character-editor-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-character-editor-desktop-light.webp" alt="The character editor, open on the assistant Reisen" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-character-editor-desktop-dark.webp" alt="The character editor, open on the assistant Reisen" width="100%">
 <br>
 <sub>The character editor.</sub>
 </td>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-prompt-editor-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-prompt-editor-desktop-light.webp" alt="The prompt editor with the prompt order of the default preset" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-prompt-editor-desktop-dark.webp" alt="The prompt editor with the prompt order of the default preset" width="100%">
 <br>
 <sub>The prompt editor.</sub>
 </td>
@@ -139,18 +118,12 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <table align="center">
 <tr>
 <td align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-home-mobile-dark.webp">
-<img src="/screenshots/sillybunny-ui-home-mobile-light.webp" alt="The SillyBunny Home screen on a phone" width="220">
-</picture>
+<img src="/screenshots/sillybunny-ui-home-mobile-dark.webp" alt="The SillyBunny Home screen on a phone" width="220">
 <br>
 <sub>Home on a phone.</sub>
 </td>
 <td align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-conversation-mobile-dark.webp">
-<img src="/screenshots/sillybunny-ui-conversation-mobile-light.webp" alt="Conversation mode in SillyBunny on a phone" width="220">
-</picture>
+<img src="/screenshots/sillybunny-ui-conversation-mobile-dark.webp" alt="Conversation mode in SillyBunny on a phone" width="220">
 <br>
 <sub>Conversation mode on a phone.</sub>
 </td>
@@ -180,18 +153,12 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <table>
 <tr>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-conversation-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-conversation-desktop-light.webp" alt="Conversation mode in SillyBunny, with a thread open and a reaction on a message" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-conversation-desktop-dark.webp" alt="Conversation mode in SillyBunny, with a thread open and a reaction on a message" width="100%">
 <br>
 <sub>Conversation mode, with reactions.</sub>
 </td>
 <td width="50%" align="center" valign="top">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-agents-desktop-dark.webp">
-<img src="/screenshots/sillybunny-ui-agents-desktop-light.webp" alt="The in-chat agents list with five agents, three of them switched on" width="100%">
-</picture>
+<img src="/screenshots/sillybunny-ui-agents-desktop-dark.webp" alt="The in-chat agents list with five agents, three of them switched on" width="100%">
 <br>
 <sub>In-chat agents made from the bundled templates.</sub>
 </td>
