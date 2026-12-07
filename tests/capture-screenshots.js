@@ -11,6 +11,9 @@
  * writes the chats and the in-chat agents that it shows into that server through its routes, and the pages that it opens save
  * their settings (the theme) there. A page cannot save a chat of its own, so a run changes the chats of the server only through
  * the seeding, and a second run leaves them as they were.
+ *
+ * The README shows lossless WebP copies in `screenshots/`, 1920px wide for a desktop image and 780px for a phone image:
+ *   cwebp -lossless -resize <1920|780> 0 <name>.png -o screenshots/<name>.webp
  */
 
 import fs from 'node:fs';
@@ -25,7 +28,7 @@ import { resetConversations, seedConversation } from './helpers/conversation-see
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
-import { characterSearch, openCharacterListView, openPromptList, openSearch } from './helpers/surfaces/list-steps.js';
+import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
 import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
 import { openSettingsTab, settle } from './helpers/surfaces/steps.js';
 import { PHONE, DESKTOP } from './helpers/matrix.js';
@@ -242,9 +245,13 @@ const VIEWS = [
                 const { openWelcomeScreen } = await import('/scripts/welcome-screen.js');
                 await openWelcomeScreen({ force: true });
             });
-            // Home stays at its top. The gap between the hero card and the row of tiles lies above the lowest edge that a frame can have
-            // at this scroll position, so the row shows as a strip at the bottom; any scroll that hides the strip hides the logo or the hero art.
         },
+        // Home stays at its top to show the logo and the hero art. The frame ends in the gap under the hero card, because the
+        // window would otherwise cut the row of tiles below it into a strip.
+        bottomEdge: page => page.evaluate(() => {
+            const edgeOf = region => document.querySelector(`#chat > .welcomePanel [data-sb-home-region="${region}"]`).getBoundingClientRect();
+            return Math.round((edgeOf('hero').bottom + edgeOf('tiles').top) / 2);
+        }),
     },
     {
         name: 'roleplay',
@@ -269,21 +276,6 @@ const VIEWS = [
         viewports: ['desktop'],
         ready: '.sb-character-list .character_select',
         open: page => openCharacterListView(page, 'characters'),
-    },
-    {
-        name: 'characters-grid',
-        viewports: ['desktop'],
-        ready: 'body.charListGrid .sb-character-list .character_select',
-        open: async (page) => {
-            await openCharacterListView(page, 'characters');
-            // The Sort button is part of the search bar, which closes again once the grid is chosen.
-            await openSearch(page, characterSearch);
-            await page.locator('.sb-character-list__sort').click();
-            await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Grid', exact: true }).click();
-            await page.locator('body.charListGrid').waitFor();
-            await page.locator(characterSearch.toggle).first().evaluate(button => button.click());
-            await page.locator(characterSearch.input).first().waitFor({ state: 'hidden' });
-        },
     },
     {
         name: 'agents',
@@ -347,8 +339,6 @@ async function routeNewUserBoot(page) {
         if (!data) return;
         const settings = JSON.parse(data.settings);
         applyHomeTestSettings(settings, { welcome: 'closed', firstRun: false });
-        // The list view is a saved setting too, and only the grid view of the Characters window changes it.
-        settings.power_user = { ...settings.power_user, charListGrid: false };
         settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'custom', custom_url: STUB_ENDPOINT, custom_model: STUB_MODEL };
         // The app saves the last mode (Roleplay or Conversation) and the display mode of Home in the account. A new user has neither,
         // and a view must not depend on which view ran before it, or on an earlier run.
@@ -415,7 +405,7 @@ async function findDefects(page) {
     });
 }
 
-async function takeShot(page, file, ready) {
+async function takeShot(page, file, { ready, bottomEdge }) {
     await closeOverlays(page);
     await clearTransients(page);
     await settle(page, { root: ready });
@@ -428,7 +418,8 @@ async function takeShot(page, file, ready) {
             throw new Error(`${path.basename(file)} kept changing between screenshots (${unstableRegion ?? 'no region'}).`);
         }
         // `stableScreenshot` takes its shots at CSS size to compare them; the file is taken at the device scale of the context.
-        const shoot = () => page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'device', type: 'png' });
+        const clip = bottomEdge ? { x: 0, y: 0, width: page.viewportSize().width, height: await bottomEdge(page) } : undefined;
+        const shoot = () => page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'device', type: 'png', clip });
         let image = await shoot();
         let same = false;
         for (let tries = 0; tries < 4 && !same; tries++) {
@@ -505,7 +496,7 @@ async function main() {
                         await chooseTheme(page, tone);
                         await view.open(page, content);
                         await page.locator(view.ready).first().waitFor({ state: 'visible' });
-                        const notes = await takeShot(page, path.join(options.out, `${name}.png`), view.ready);
+                        const notes = await takeShot(page, path.join(options.out, `${name}.png`), view);
                         console.log(`saved ${name}.png${notes.length ? ` (${notes.join('; ')})` : ''}`);
                     } catch (error) {
                         failures++;
