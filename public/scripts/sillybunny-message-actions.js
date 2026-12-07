@@ -29,6 +29,15 @@ const LONG_PRESS_MS = 450;
 const PRESS_MOVE_TOLERANCE = 10;
 const TOOLTIP_HIDE_DELAY = 1500;
 const CLICK_SUPPRESS_WINDOW = 400;
+/** Windows Chromium sends a contextmenu event after the keydown of the Menu key; it must not open the menu a second time. */
+const KEY_CONTEXTMENU_WINDOW_MS = 400;
+/** Elements that the browser's own menu has commands for (Open Link, Save Image, Copy Video Address, Cut and Paste). */
+const BROWSER_MENU_SELECTOR = 'a[href], img, video, audio, canvas, input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const MESSAGE_CONTROL_SELECTOR = [
+    'button', 'summary', '[role="button"]', '.interactable', '.menu_button', '.right_menu_button', '.mes_button',
+    '.swipe_left', '.swipe_right', '.swipes-counter', '.mes_reasoning_header', '.mes_reasoning_actions', '.code-copy',
+    '.avatar', '.mes_media_container',
+].join(', ');
 
 /*
  * Menu sections, in order. Unknown buttons (extensions) fall into OTHER_SECTION, Delete is last.
@@ -62,6 +71,14 @@ let tooltipHideTimer = 0;
 let hoverHost = null;
 /** @type {{ x: number, y: number } | null} */
 let lastMousePoint = null;
+/**
+ * The last pointer press, read in the capture phase before the browser handles it. Browsers change the selection
+ * after the press (Chromium clears it outside the selection, Safari on a Mac selects the word under the pointer),
+ * so the contextmenu event cannot tell the user's selection from the browser's.
+ * @type {{ pointerType: string, selection: { anchorNode: Node|null, anchorOffset: number, focusNode: Node|null, focusOffset: number } | null } | null}
+ */
+let lastPointerDown = null;
+let keyContextMenuUntil = 0;
 /** @type {{ host: HTMLElement, source: 'pointer'|'focus' } | null} */
 let reveal = null;
 let layoutFrame = 0;
@@ -597,6 +614,11 @@ function handlePointerMove(event) {
     }
     if (event.pointerType === 'mouse') {
         lastMousePoint = { x: event.clientX, y: event.clientY };
+        // W3C Pointer Events emits pointermove with button 2 and buttons bit 2 set instead of a second pointerdown during a chorded right-click.
+        if (event.button === 2 && (event.buttons & 2) !== 0) {
+            lastPointerDown = { pointerType: 'mouse', selection: snapshotSelection() };
+            keyContextMenuUntil = 0;
+        }
         if (event.shiftKey) {
             revealHost(getHostUnderMouse(), 'pointer');
         }
@@ -623,7 +645,32 @@ function handlePointerEnd(event) {
 
 /* ---------- Event wiring ---------- */
 
+function snapshotSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+        return null;
+    }
+    return {
+        anchorNode: selection.anchorNode,
+        anchorOffset: selection.anchorOffset,
+        focusNode: selection.focusNode,
+        focusOffset: selection.focusOffset,
+    };
+}
+
+function rememberPointerDown(event) {
+    const pointerType = event.pointerType ?? '';
+    keyContextMenuUntil = 0;
+    // Plain primary or auxiliary mouse clicks do not open a context menu, so clear stale press state before later non-pointer contextmenu events.
+    if (pointerType === 'mouse' && event.button !== 2 && !(event.button === 0 && event.ctrlKey)) {
+        lastPointerDown = null;
+        return;
+    }
+    lastPointerDown = { pointerType, selection: snapshotSelection() };
+}
+
 function handlePointerDownCapture(event) {
+    rememberPointerDown(event);
     hideTooltip();
     prepareTrigger(event.target);
     startPress(event);
@@ -660,9 +707,65 @@ function handleClickCapture(event) {
     }
 }
 
+/** Some browsers omit pointerType on contextmenu, so pointerdown establishes a mouse press and event.pointerType can only veto it. */
+function isMouseSecondaryClick(event, down) {
+    return down?.pointerType === 'mouse' && (!event.pointerType || event.pointerType === 'mouse');
+}
+
+function selectionReaches(selection, element) {
+    return Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)).some(range => range.intersectsNode(element));
+}
+
+function isSelectionUnchanged(selection, selectionAtPress) {
+    return Boolean(selectionAtPress)
+        && selection.anchorNode === selectionAtPress.anchorNode
+        && selection.anchorOffset === selectionAtPress.anchorOffset
+        && selection.focusNode === selectionAtPress.focusNode
+        && selection.focusOffset === selectionAtPress.focusOffset;
+}
+
+function hasUnchangedUserSelection(mes, selectionAtPress) {
+    const selection = window.getSelection();
+    return Boolean(selection && !selection.isCollapsed && isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes));
+}
+
+function dropBrowserSelection(mes, selectionAtPress) {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && !isSelectionUnchanged(selection, selectionAtPress) && selectionReaches(selection, mes)) {
+        selection.removeAllRanges();
+    }
+}
+
+function isPlainContent(target, mes, selectionAtPress) {
+    return !isTypingTarget(target)
+        && !target.closest(BROWSER_MENU_SELECTOR)
+        && !target.closest(MESSAGE_CONTROL_SELECTOR)
+        && !hasUnchangedUserSelection(mes, selectionAtPress);
+}
+
+/** The name row accepts any pointer; the message body requires a mouse so touch and pen long-press keep text selection, and yields while selection mode is active. */
+function opensMessageMenu(event, target, mes, down) {
+    if (target.closest('.ch_name')) {
+        return !isTypingTarget(target);
+    }
+    return isMouseSecondaryClick(event, down)
+        && document.getElementById('sheld')?.dataset.selectionMode !== 'true'
+        && isPlainContent(target, mes, down.selection);
+}
+
 function handleContextMenu(event) {
+    const down = lastPointerDown;
+    lastPointerDown = null;
+    if (event.defaultPrevented) {
+        return;
+    }
     const target = asElement(event.target);
     if (!target) {
+        return;
+    }
+    if (!down && performance.now() < keyContextMenuUntil) {
+        keyContextMenuUntil = 0;
+        event.preventDefault();
         return;
     }
     if (target.closest(PRESSABLE_SELECTOR) && (isCoarsePointer() || press)) {
@@ -673,7 +776,7 @@ function handleContextMenu(event) {
         return;
     }
     const mes = target.closest('#chat > .mes');
-    if (!(mes instanceof HTMLElement) || !target.closest('.ch_name') || isTypingTarget(target)) {
+    if (!(mes instanceof HTMLElement) || !opensMessageMenu(event, target, mes, down)) {
         return;
     }
     const trigger = getMenuTrigger(mes);
@@ -681,11 +784,16 @@ function handleContextMenu(event) {
         return;
     }
     event.preventDefault();
+    if (down) {
+        dropBrowserSelection(mes, down.selection);
+    }
     prepareTrigger(trigger);
     openMessageMenu(trigger, { point: { x: event.clientX, y: event.clientY } });
 }
 
 function handleMenuKey(event) {
+    // A contextmenu event after a key is the key's, not a click's.
+    lastPointerDown = null;
     const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
     if (!isMenuKey || isTypingTarget(document.activeElement)) {
         return;
@@ -699,6 +807,7 @@ function handleMenuKey(event) {
     event.stopPropagation();
     prepareTrigger(trigger);
     openMessageMenu(trigger, { keyboard: true });
+    keyContextMenuUntil = performance.now() + KEY_CONTEXTMENU_WINDOW_MS;
 }
 
 function handleLayoutChange() {

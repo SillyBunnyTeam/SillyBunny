@@ -279,7 +279,7 @@ export const scrollerOf = root => (/^\[data-sb-panel="[^"]+"\]$/.test(root) ? `$
  * @returns {Promise<string[]>} The selectors of the switches that this turned on.
  */
 export async function enableDependentSets(page, recorder, root) {
-    // A set the layout hides (the phone's Paper Texture on a desktop page) has no switch to reach, and nothing in it is on the page.
+    // A set the layout hides has no switch to reach, and nothing in it is on the page.
     const enablers = await page.evaluate(scope => [...new Set([...document.querySelectorAll(`${scope} [data-sb-enabled-by]`)]
         .filter(group => group.getClientRects().length > 0)
         .map(group => group.dataset.sbEnabledBy))], root);
