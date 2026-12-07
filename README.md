@@ -22,6 +22,15 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 > [!IMPORTANT]
 > SillyBunny does not come included with an AI model. You are required to connect a model of your choice: either through an online API, or a local model that runs on your computer.
 
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-roleplay-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-roleplay-desktop-light.webp" alt="A Roleplay chat with the assistant Reisen in SillyBunny, in a desktop browser" width="100%">
+</picture>
+<br>
+<sub>A Roleplay chat with Reisen, one of the built-in assistants.</sub>
+</p>
+
 ---
 
 ## Table of Contents
@@ -46,19 +55,6 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 - [Community and Support](#community-and-support)
 - [Star History](#star-history)
 
-<!-- TODO(copy): screenshots are not ready yet. -->
-<!-- SCREENSHOT SLOT: Home, desktop (screenshots/sillybunny-ui-home-desktop.png) -->
-
-<!-- SCREENSHOT SLOT: Roleplay chat, desktop (screenshots/sillybunny-ui-roleplay-desktop.png) -->
-
-<!-- SCREENSHOT SLOT: Conversation mode, desktop (screenshots/sillybunny-ui-conversation-desktop.png) -->
-
-<!-- SCREENSHOT SLOT: settings or Characters panel, desktop (screenshots/sillybunny-ui-settings-desktop.png) -->
-
-<!-- SCREENSHOT SLOT: one row of three phone shots (file names set at capture, Phase 4) -->
-
-<!-- SCREENSHOT SLOT: in-chat agents, prompt editor, character editor, etc. to showcase the new list editor -->
-
 <h2 id="features">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-banner-features-dark.png">
@@ -75,6 +71,90 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 - **Dedicated mobile experience** — The mobile UI has just as much attention and care put into it as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
 - **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
 - **Built-in assistants** — Assistants Reisen and Tewi are bundled with the program, and understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
+
+<table>
+<tr>
+<td width="79%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-home-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-home-desktop-light.webp" alt="The SillyBunny Home screen in a desktop browser" width="100%">
+</picture>
+<br>
+<sub>The Home screen.</sub>
+</td>
+<td width="21%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp">
+<img src="/screenshots/sillybunny-ui-roleplay-mobile-light.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
+</picture>
+<br>
+<sub>The same chat on a phone.</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary>More screenshots: settings, characters, the editors and the phone layout</summary>
+<br>
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-settings-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-settings-desktop-light.webp" alt="The Interface page of the SillyBunny settings" width="100%">
+</picture>
+<br>
+<sub>The Interface page of the settings.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-characters-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-characters-desktop-light.webp" alt="The Characters window with the bundled characters" width="100%">
+</picture>
+<br>
+<sub>The Characters window.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-character-editor-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-character-editor-desktop-light.webp" alt="The character editor, open on the assistant Reisen" width="100%">
+</picture>
+<br>
+<sub>The character editor.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-prompt-editor-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-prompt-editor-desktop-light.webp" alt="The prompt editor with the prompt order of the default preset" width="100%">
+</picture>
+<br>
+<sub>The prompt editor.</sub>
+</td>
+</tr>
+</table>
+<table>
+<tr>
+<td align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-home-mobile-dark.webp">
+<img src="/screenshots/sillybunny-ui-home-mobile-light.webp" alt="The SillyBunny Home screen on a phone" width="220">
+</picture>
+<br>
+<sub>Home on a phone.</sub>
+</td>
+<td align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-conversation-mobile-dark.webp">
+<img src="/screenshots/sillybunny-ui-conversation-mobile-light.webp" alt="Conversation mode in SillyBunny on a phone" width="220">
+</picture>
+<br>
+<sub>Conversation mode on a phone.</sub>
+</td>
+</tr>
+</table>
+</details>
 
 ### Performance
 
@@ -94,6 +174,27 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 - **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
 - **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
 - **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration.
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-conversation-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-conversation-desktop-light.webp" alt="Conversation mode in SillyBunny, with a thread open and a reaction on a message" width="100%">
+</picture>
+<br>
+<sub>Conversation mode, with reactions.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/screenshots/sillybunny-ui-agents-desktop-dark.webp">
+<img src="/screenshots/sillybunny-ui-agents-desktop-light.webp" alt="The in-chat agents list with five agents, three of them switched on" width="100%">
+</picture>
+<br>
+<sub>In-chat agents made from the bundled templates.</sub>
+</td>
+</tr>
+</table>
 
 ### Compatibility
 
