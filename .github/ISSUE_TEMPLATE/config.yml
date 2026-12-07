@@ -1,9 +1,12 @@
 blank_issues_enabled: false
 contact_links:
-  - name: "Report a security vulnerability"
+  - name: Questions and Support
+    url: https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/SUPPORT.md
+    about: Find out where to ask a question and how to get help.
+  - name: Security Vulnerability
     url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
-    about: "Report it privately to the maintainers, not in a public issue."
-  - name: "SillyTavern issues"
+    about: Report a security problem in private, not in a public issue.
+  - name: SillyTavern Issues
     url: https://github.com/SillyTavern/SillyTavern/issues
-    about: "For problems that also happen in upstream SillyTavern."
-  # A link to the Discord server follows here when the invite exists.
+    about: Report a problem that also happens in SillyTavern to the upstream project.
+  # TODO(copy): add a link to the Discord server here when the invite exists.
