@@ -7,7 +7,7 @@ on:
       - release
     # The workflow installs and boots a checkout, so it only needs to run when a change can alter the installer,
     # a launcher, the files a launcher runs, the server's startup path or the dependency set.
-    paths:
+    paths: &smoke-paths
       - 'scripts/bootstrap/**'
       - 'start.sh'
       - 'start-bun.sh'
@@ -41,18 +41,25 @@ on:
       - 'tests/package-lock.json'
       - '.github/workflows/bootstrap-smoke.yml'
       - '.github/workflows/android-smoke.yml'
+  # Runs the installer jobs on merged staging commits because the README badge reads staging push runs.
+  push:
+    branches:
+      - staging
+    paths: *smoke-paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Cancel superseded PR runs only, because cancelling a staging push turns the README badge to cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   posix:
     name: Bootstrap smoke (${{ matrix.os }}, ${{ matrix.runtime }}${{ matrix.fresh_bun && ', fresh bun' || '' }}${{ matrix.fresh_node && ', fresh node' || '' }})
+    if: github.event_name != 'push' || github.repository == 'SillyBunnyTeam/SillyBunny'
     strategy:
       fail-fast: false
       matrix:
@@ -488,6 +495,7 @@ jobs:
 
   windows:
     name: Bootstrap smoke (${{ matrix.runtime }})
+    if: github.event_name != 'push' || github.repository == 'SillyBunnyTeam/SillyBunny'
     strategy:
       fail-fast: false
       matrix:
@@ -755,6 +763,8 @@ jobs:
   # down whether the Android emulator leg itself needs to run.
   android-changes:
     name: Android smoke change detection
+    # Push runs cover the installers only because nightly.yml runs the Android smoke for staging.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
