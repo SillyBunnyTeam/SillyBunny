@@ -81,7 +81,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 <td width="22.5%" align="center" valign="top">
 <img src="/screenshots/sillybunny-ui-roleplay-mobile-dark.webp" alt="A Roleplay chat in SillyBunny on a phone" width="100%">
 <br>
-<sub>A Roleplay chat on a phone with Reisen.</sub>
+<sub>A Roleplay chat with Reisen on a phone.</sub>
 </td>
 </tr>
 </table>
