@@ -4,59 +4,58 @@ labels:
       issue:
         action: close
         body: >
-          Hey @{{ issue.user.login }}, this issue has been marked as invalid.
+          Hey @{{ issue.user.login }}, we marked this issue as invalid and closed it.
 
-          Please double-check that you've followed the issue template, included all necessary details, and reviewed the docs & previous issues before submitting.
-          If provided, follow the instructions given by maintainers.
+          Please check that you followed the issue form and gave all the details that it asks for, and that no earlier issue covers the same subject.
+          If a maintainer left instructions here, follow them.
 
   - name: 👩‍💻 Good First Issue
     labeled:
       issue:
         body: >
-          🏆 This issue has been marked as a good first issue for contributors to implement!
-          This is a great way to support the project. While also improving your skills, you'll also be credited as a contributor once your PR is merged.
+          🏆 We marked this issue as a good first issue for new contributors!
+          We credit you as a contributor when your PR is merged.
 
-          If you're new to SillyTavern [here is the official documentation](https://docs.sillytavern.app/). The official contribution guide can be found [here](https://github.com/SillyTavern/SillyTavern/blob/staging/CONTRIBUTING.md).
-          If you need any support, feel free to reach out via [Discord](https://discord.gg/sillytavern), or let us know in this issue or via [discussions](https://github.com/SillyTavern/SillyTavern/discussions).
+          The [contributing guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/CONTRIBUTING.md) explains how to start.
+          If you need help, ask in this issue.
 
   - name: ❌ wontfix
     labeled:
       issue:
         action: close
         body: >
-          ❌ This issue has been marked as 'wontfix', which usually means it is out-of-scope, not feasible at this time or will not be implemented for various reasons.
-          If you have any questions about this, feel free to reach out.
+          ❌ We marked this issue as 'wontfix' and closed it. It is not feasible at this time, or we decided not to implement it.
+          If you have a question about this, ask here.
 
   - name: 🛑 Out of Scope
     labeled:
       issue:
         action: close
         body: >
-          🛑 This issue has been marked as 'out of scope', as this can't or won't be implemented.
-          If you have any questions about this, feel free to reach out.
+          🛑 We marked this issue as out of scope and closed it. It does not fit the [goals of the project](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/PRODUCT.md#project-goals).
+          If you have a question about this, ask here.
 
   - name: ✅ Done (staging)
     labeled:
       issue:
         body: >
-          ✅ It looks like all or part of this issue has now been implemented as part of the `staging` branch.
-          If you currently are on the `release` branch, you can switch to `staging` to test this right away.
+          ✅ All or part of this issue is now implemented on the `staging` branch.
 
-          Note that `staging` is considered less stable than the official releases. To switch, follow existing instructions,
-          or simply enter the following command: `git switch staging`
+          To test it before the next release, open **Customize > Data & Security** in SillyBunny. In **App Status**, choose `staging` in the **Branch** list.
+          Note that `staging` is less stable than a release. For other ways to switch, see [The Staging Branch](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/INSTALLATION.md#the-staging-branch).
 
   - name: ✅ Done
     labeled:
       issue:
         body: >
-          ✅ It looks like all or part of this issue has now been implemented as part of the latest release.
+          ✅ All or part of this issue is now implemented in the latest release.
 
   - name: ‼️ High Priority
     labeled:
       issue:
         body: >
-          🚨 This issue has been marked high priority, meaning it's important to the maintainers or community.
-          While we can't promise immediate changes, it is on our radar and will be addressed whenever possible. Thanks for your patience!
+          🚨 We marked this issue as high priority.
+          We cannot promise a date, but we will work on it as soon as we can. Thank you for your patience!
 
   - name: 💀 Spam
     labeled:
@@ -65,5 +64,4 @@ labels:
         locking: lock
         lock_reason: spam
         body: >
-          💀 This issue has been flagged as spam and is now locked.
-          Please avoid posting spam - it disrupts the community and wastes everyone's time.
+          💀 We flagged this issue as spam and locked it.
