@@ -646,25 +646,6 @@ export function resolveCompanionConnectionProfileForRequest(profileId = '') {
     return applyLiveConnectionNow(chooseConnectionProfile(profileId, true));
 }
 
-/**
- * Checks whether an agent belongs on the given agent-list tab.
- * @param {InChatAgent} agent
- * @param {'all'|'pre'|'post'|'companion'|string} tab
- * @returns {boolean}
- */
-export function agentMatchesListTab(agent, tab) {
-    switch (tab) {
-        case 'pre':
-            return !isCompanionAgent(agent) && ['pre', 'both'].includes(agent?.phase);
-        case 'post':
-            return !isCompanionAgent(agent) && ['post', 'both'].includes(agent?.phase);
-        case 'companion':
-            return isCompanionAgent(agent);
-        default:
-            return true;
-    }
-}
-
 export const LEGACY_AGENT_MAX_TOKENS = 2000;
 export const DEFAULT_AGENT_MAX_TOKENS = 8192;
 export const MAX_AGENT_MAX_TOKENS = 64000;
