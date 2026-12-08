@@ -3,7 +3,7 @@ import { extractOocBlocksForDisplay, restoreOocBlocksForDisplay } from './ooc-bl
 
 export const IOS_STREAMING_UPDATE_INTERVAL_MS = 250;
 export const IOS_REASONING_RENDER_INTERVAL_MS = 1500;
-export const IOS_ADAPTIVE_RENDER_BUDGET_MS = 33;
+const IOS_ADAPTIVE_RENDER_BUDGET_MS = 33;
 export const IOS_MAX_ADAPTIVE_INTERVAL_MS = 500;
 export const ANDROID_STREAMING_UPDATE_INTERVAL_MS = 250;
 export const ANDROID_REASONING_RENDER_INTERVAL_MS = 1500;

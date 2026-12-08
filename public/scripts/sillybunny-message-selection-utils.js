@@ -1,7 +1,7 @@
 /** What roleplay's message selection needs to know about the chat array, apart from the page. */
 
 /** A tool call is its own message in the chat; it belongs to the assistant message that follows it. */
-export function isToolCallMessage(message) {
+function isToolCallMessage(message) {
     return Boolean(message?.is_system) && Array.isArray(message.extra?.tool_invocations);
 }
 

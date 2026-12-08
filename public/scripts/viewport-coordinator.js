@@ -12,7 +12,7 @@ export const VIEWPORT_CSS_DELTA_THRESHOLD_PX = VIEWPORT_DELTA_THRESHOLD_PX;
 export const HOST_KEYBOARD_INSET_EVENT = 'sb:host-keyboard-inset';
 
 export const KEYBOARD_OPEN_MIN_HEIGHT_PX = 80;
-export const KEYBOARD_OPEN_PAN_EPSILON_PX = 2;
+const KEYBOARD_OPEN_PAN_EPSILON_PX = 2;
 
 const PASSIVE_EVENT_OPTIONS = Object.freeze({ passive: true });
 const FOCUS_EVENT_OPTIONS = Object.freeze({ passive: true, capture: true });

@@ -21,7 +21,7 @@ export const DEFAULT_TOLERANCE = 0.25;
 export const MIN_GATED_FOLDER_LINES = 1000;
 export const DROP_LABEL = 'coverage-baseline-drop';
 
-export const defaultReportPath = path.join(defaultRepoRoot, 'coverage', 'unit', 'coverage-summary.json');
+const defaultReportPath = path.join(defaultRepoRoot, 'coverage', 'unit', 'coverage-summary.json');
 export const defaultBaselinePath = path.join(scriptDirectory, 'unit-coverage-baseline.json');
 const baselineRepoPath = 'scripts/unit-coverage-baseline.json';
 const SCRIPT_COMMAND = 'node scripts/check-unit-coverage.js';
@@ -38,7 +38,7 @@ function toPosix(value) {
     return String(value).replace(/\\/g, '/');
 }
 
-export function roundPercent(value) {
+function roundPercent(value) {
     return Math.round(value * 100) / 100;
 }
 

@@ -50,7 +50,7 @@ export class ChatNotLoadedError extends Error {
 }
 
 /** `code` is the error code of the route (`not_found`, `integrity`, `destructive`, `migration_failed`...), or `network`. */
-export class ConversationDataError extends Error {
+class ConversationDataError extends Error {
     constructor(code, message, { status = 0, details = null } = {}) {
         super(message || code);
         this.name = 'ConversationDataError';

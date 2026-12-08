@@ -27,7 +27,7 @@ const textCompletionEntry = (id, name, section, fields, options = {}) => Object.
     properties: Object.freeze(options.properties ?? []),
 });
 
-export const PROMPT_EDITOR_TEXT_COMPLETION_ENTRIES = Object.freeze([
+const PROMPT_EDITOR_TEXT_COMPLETION_ENTRIES = Object.freeze([
     textCompletionEntry('sysprompt_content', 'System prompt', 'System prompt', [textCompletionField('sysprompt_content', 'System prompt')], { enabledBy: 'sysprompt_enabled' }),
     textCompletionEntry('sysprompt_post_history', 'Post-history instructions', 'System prompt', [textCompletionField('sysprompt_post_history', 'Post-history instructions')], { enabledBy: 'sysprompt_enabled' }),
     textCompletionEntry('context_story_string', 'Story String', 'Context', [textCompletionField('context_story_string', 'Story String')], {

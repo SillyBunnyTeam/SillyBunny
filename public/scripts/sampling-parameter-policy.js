@@ -196,7 +196,7 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  *
  * @type {ReadonlyArray<CapabilityRule>}
  */
-export const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
+const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'grok-no-penalties',
         description:
@@ -506,7 +506,7 @@ export function setTargetParameterState(policySettings, targetKey, parameterId, 
  * @param {Partial<SamplingRequestContext>|null|undefined} requestContext
  * @returns {ReadonlyArray<string>|null}
  */
-export function getWirePath(parameterId, requestContext) {
+function getWirePath(parameterId, requestContext) {
     const descriptor = SAMPLING_PARAMETER_DESCRIPTORS[parameterId];
     if (!descriptor) {
         return null;

@@ -8,7 +8,7 @@ export { isAbortLikeError };
 
 export const CUSTOM_CSS_AI_MAX_TOKENS = 3072;
 
-export const CUSTOM_CSS_AI_PALETTE_VARIABLES = Object.freeze([
+const CUSTOM_CSS_AI_PALETTE_VARIABLES = Object.freeze([
     '--SmartThemeBodyColor',
     '--SmartThemeEmColor',
     '--SmartThemeUnderlineColor',
@@ -23,7 +23,7 @@ export const CUSTOM_CSS_AI_PALETTE_VARIABLES = Object.freeze([
     '--customCSS-bg-opacity',
 ]);
 
-export const CUSTOM_CSS_AI_SYSTEM_PROMPT = [
+const CUSTOM_CSS_AI_SYSTEM_PROMPT = [
     'You are a CSS specialist for SillyBunny, a SillyTavern fork.',
     'Generate custom CSS for the Custom CSS editor.',
     'Output ONLY raw CSS. Do not include markdown fences, prose, HTML, <style> tags, JavaScript, @import, or external URLs.',
@@ -31,7 +31,7 @@ export const CUSTOM_CSS_AI_SYSTEM_PROMPT = [
     'Scope risky changes narrowly. Short CSS comments are allowed only when they clarify non-obvious rules.',
 ].join(' ');
 
-export function stripCssMarkdownFences(text = '') {
+function stripCssMarkdownFences(text = '') {
     const value = String(text ?? '').trim();
     const fencedBlock = value.match(/```(?:css)?\s*([\s\S]*?)```/i);
     if (fencedBlock) {
@@ -51,7 +51,7 @@ export function normalizeGeneratedCustomCss(text = '') {
         .trim();
 }
 
-export function getCustomCssPaletteSnapshot(root = typeof document === 'undefined' ? null : document.documentElement) {
+function getCustomCssPaletteSnapshot(root = typeof document === 'undefined' ? null : document.documentElement) {
     if (!root || typeof getComputedStyle !== 'function') {
         return '';
     }

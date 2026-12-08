@@ -92,7 +92,7 @@ export function getCharacterIndexForAvatar(avatar) {
     return (Array.isArray(characters) ? characters : []).findIndex(character => character?.avatar === avatar);
 }
 
-export function addUniqueAvatar(avatars, avatar, currentAvatar = '') {
+function addUniqueAvatar(avatars, avatar, currentAvatar = '') {
     if (!avatar || avatar === currentAvatar || avatars.includes(avatar)) {
         return;
     }

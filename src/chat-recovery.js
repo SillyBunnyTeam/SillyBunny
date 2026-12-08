@@ -488,7 +488,7 @@ export function createConversationChatTarget({ conversationsDirectory, backupDir
     });
 }
 
-export function normalizeChatRecoveryTarget(target) {
+function normalizeChatRecoveryTarget(target) {
     if (target?.type === 'character') {
         return createCharacterChatTarget(target);
     }

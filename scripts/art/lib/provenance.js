@@ -1,8 +1,8 @@
-export const RECORD_SUFFIX = '.provenance.json';
-export const LICENCES = Object.freeze(['CC-BY-NC-SA-4.0']);
+const RECORD_SUFFIX = '.provenance.json';
+const LICENCES = Object.freeze(['CC-BY-NC-SA-4.0']);
 export const CHARACTERS = Object.freeze(['reisen', 'tewi']);
-export const REFERENCES = Object.freeze(['none', 'own-art', 'unknown']);
-export const MODEL_USES = Object.freeze(['generate', 'edit', 'patch']);
+const REFERENCES = Object.freeze(['none', 'own-art', 'unknown']);
+const MODEL_USES = Object.freeze(['generate', 'edit', 'patch']);
 
 // The record is public, so it is an allowlist: a prompt, a cost, a private path or a note has no key to live under.
 const REQUIRED_KEYS = Object.freeze(['format', 'file', 'sha256', 'characters', 'licence', 'models', 'references', 'steps', 'handEdits']);

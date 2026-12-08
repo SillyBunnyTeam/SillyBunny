@@ -13,7 +13,7 @@ export const FRONTEND_MANIFEST_VERSION = 2;
 export const FRONTEND_ASSET_PREFIX = '/frontend-assets/';
 export const HASHED_FRONTEND_ASSET_RE = /-[a-f0-9]{8,}\.[a-z0-9]+$/i;
 // Query flag that asks GET / for the plain public/ page, set by the import map support check below.
-export const FRONTEND_RAW_QUERY_PARAM = 'sbRawFrontend';
+const FRONTEND_RAW_QUERY_PARAM = 'sbRawFrontend';
 
 const REWRITTEN_HTML_CACHE_MAX_ENTRIES = 16;
 const HASH_IN_FILENAME_RE = /-([a-f0-9]{8,})\.[a-z0-9]+$/i;
@@ -198,7 +198,7 @@ export function isExcludedFrontendPublicPath(relativePath) {
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {boolean}
  */
-export function isFrontendDevMode(env = process.env) {
+function isFrontendDevMode(env = process.env) {
     const value = String(env?.SB_DEV ?? '').trim().toLowerCase();
     return value === '1' || value === 'true' || value === 'yes';
 }
@@ -318,7 +318,7 @@ export function computeFrontendStatStamp({
     return hasher.digest('hex');
 }
 
-export function getFrontendInputsStampPath(distRoot = FRONTEND_DIST_ROOT) {
+function getFrontendInputsStampPath(distRoot = FRONTEND_DIST_ROOT) {
     return path.join(distRoot, FRONTEND_INPUTS_STAMP_FILE);
 }
 
@@ -416,7 +416,7 @@ export function getFrontendAssetsEnabled({ env = process.env, enabled = undefine
     return normalized === 'auto' || normalized === 'true' || normalized === '1' || normalized === 'on' || normalized === 'yes';
 }
 
-export function getFrontendImmutableMaxAge() {
+function getFrontendImmutableMaxAge() {
     const value = getConfigValue('performance.frontendBuild.immutableMaxAge', 31536000, 'number');
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : 31536000;
 }
@@ -549,7 +549,7 @@ export function isHashedAssetIntact(filePath, knownStat) {
  * @param {string} distRoot Directory that holds the built files
  * @returns {string[]} Output paths that failed
  */
-export function findCorruptFrontendAssets(manifest, distRoot = FRONTEND_DIST_ROOT) {
+function findCorruptFrontendAssets(manifest, distRoot = FRONTEND_DIST_ROOT) {
     if (Number(manifest?.version ?? 1) < FRONTEND_MANIFEST_VERSION || !manifest.assets || typeof manifest.assets !== 'object') {
         return [];
     }
@@ -637,7 +637,7 @@ export function loadFrontendManifest({
     return manifest;
 }
 
-export function resolveFrontendAssetPath(publicPath, manifest = loadFrontendManifest()) {
+function resolveFrontendAssetPath(publicPath, manifest = loadFrontendManifest()) {
     const assets = manifest?.assets;
 
     if (!assets || typeof assets !== 'object') {

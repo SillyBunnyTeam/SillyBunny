@@ -305,7 +305,7 @@ const MAX_SPRITE_FILES = 256;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 /** The manifest is shipped with the app, so a bad one is a mistake of the build and nothing a user can cause. */
-export class ManifestError extends Error {
+class ManifestError extends Error {
     /** @param {string} message */
     constructor(message) {
         super(`Managed content manifest: ${message}`);
@@ -517,7 +517,7 @@ export function buildManifest({ bundledDirectory, entries, previous = null }) {
     return parseManifest({ format: MANIFEST_FORMAT, items });
 }
 
-export const MANAGED_STATUS = Object.freeze({
+const MANAGED_STATUS = Object.freeze({
     CURRENT: 'current',
     UPDATED: 'updated',
     MODIFIED: 'modified',

@@ -55,7 +55,7 @@ export function formatPromptText(value, maxLength = 1400) {
 /**
  * Get the display name for a conversation message speaker.
  */
-export function getConversationSpeakerName(message, userName = 'User') {
+function getConversationSpeakerName(message, userName = 'User') {
     if (message?.role === 'user') {
         return userName;
     }
@@ -66,7 +66,7 @@ export function getConversationSpeakerName(message, userName = 'User') {
 /**
  * Find the index of the last user message with content.
  */
-export function getLastUserMessageIndex(messages) {
+function getLastUserMessageIndex(messages) {
     for (let index = messages.length - 1; index >= 0; index--) {
         if (messages[index]?.role === 'user' && hasConversationMessageContent(messages[index])) {
             return index;
@@ -79,7 +79,7 @@ export function getLastUserMessageIndex(messages) {
 /**
  * Find the last non-user, non-system message before a given index.
  */
-export function getLastNonUserMessageBefore(messages, beforeIndex) {
+function getLastNonUserMessageBefore(messages, beforeIndex) {
     for (let index = beforeIndex - 1; index >= 0; index--) {
         const message = messages[index];
         if (message?.role !== 'user' && message?.role !== 'system' && hasConversationMessageContent(message)) {

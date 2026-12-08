@@ -356,7 +356,7 @@ async function gatherHeader() {
     ];
 }
 
-export function gatherLayout() {
+function gatherLayout() {
     return LAYOUT_SELECTORS.map((selector) => {
         const node = document.querySelector(selector);
         if (!node) {

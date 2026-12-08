@@ -435,7 +435,7 @@ function wrapChoiceSegment(segment) {
  * CYOA/direction output); and enumerated lines inside arbitrary styled markup produced by
  * agent beautifier regexes. Runs after sanitization; only our own button wrapper is added.
  */
-export function decorateChoiceLines(html) {
+function decorateChoiceLines(html) {
     if (typeof document?.createElement !== 'function') {
         return html;
     }

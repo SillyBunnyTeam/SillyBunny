@@ -150,7 +150,7 @@ let builtinGroups = [];
 /** @type {AgentGroup[]} */
 let customGroups = [];
 
-export const AGENT_CHAT_SCOPES = Object.freeze({
+const AGENT_CHAT_SCOPES = Object.freeze({
     INDIVIDUAL: 'individual',
     GROUP: 'group',
 });
@@ -289,7 +289,7 @@ export function getAgentChatScopeLabel(scope = getActiveAgentChatScope()) {
     return normalizeAgentChatScope(scope) === AGENT_CHAT_SCOPES.GROUP ? 'Group chats' : 'Individual chats';
 }
 
-export function areAgentTogglesScopedByChatType() {
+function areAgentTogglesScopedByChatType() {
     return Boolean(globalSettings.separateRecentChats);
 }
 
@@ -307,7 +307,7 @@ function isAgentIdEnabledInAnyScope(agentId, scopedEnabledAgentIds = ensureScope
     return AGENT_CHAT_SCOPE_KEYS.some(scope => scopedEnabledAgentIds[scope].includes(normalizedAgentId));
 }
 
-export function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
+function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -324,7 +324,7 @@ export function isAgentEnabledForCurrentScope(agent) {
     return isAgentEnabledForScope(agent, getActiveAgentChatScope());
 }
 
-export function isAgentEnabledForAnyScope(agent) {
+function isAgentEnabledForAnyScope(agent) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -668,7 +668,7 @@ export function agentMatchesListTab(agent, tab) {
 export const LEGACY_AGENT_MAX_TOKENS = 2000;
 export const DEFAULT_AGENT_MAX_TOKENS = 8192;
 export const MAX_AGENT_MAX_TOKENS = 64000;
-export const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
+const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
 
 export function areAgentsGloballyEnabled() {
     return globalSettings.enabled !== false;
@@ -732,7 +732,7 @@ function hasPathfinderToolMetadata(agent) {
     return Array.isArray(agent?.tools) && agent.tools.some(tool => String(tool?.name ?? '').startsWith('Pathfinder_'));
 }
 
-export function isBundledPathfinderAgentSnapshot(agent, templates = []) {
+function isBundledPathfinderAgentSnapshot(agent, templates = []) {
     const sourceTemplateId = String(agent?.sourceTemplateId ?? '').trim();
     if (sourceTemplateId === PATHFINDER_TEMPLATE_ID) {
         return true;
@@ -832,7 +832,7 @@ function cloneSettings(settings = {}) {
     return structuredClone(settings);
 }
 
-export function buildLatestBundledAgentSnapshot(agent, template) {
+function buildLatestBundledAgentSnapshot(agent, template) {
     const latest = normalizeAgent({
         ...createDefaultAgent(),
         ...structuredClone(template ?? {}),
@@ -1241,7 +1241,7 @@ function escapeRegexLiteral(value) {
  * @param {Partial<InChatAgent>} rawAgent
  * @returns {AgentRegexScript|null}
  */
-export function getLegacyRegexScript(rawAgent = {}) {
+function getLegacyRegexScript(rawAgent = {}) {
     const postProcess = rawAgent.postProcess;
 
     if (!postProcess?.enabled || postProcess.type !== 'regex' || !postProcess.regexFind) {
@@ -1385,7 +1385,7 @@ export function createDefaultAgent() {
  * @param {Partial<AgentToolDef>} raw
  * @returns {AgentToolDef}
  */
-export function normalizeToolDef(raw = {}) {
+function normalizeToolDef(raw = {}) {
     return {
         name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '',
         displayName: typeof raw.displayName === 'string' ? raw.displayName : (raw.name ?? ''),

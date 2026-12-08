@@ -198,7 +198,7 @@ export function findEntry(entries, uid) {
     return null;
 }
 
-export function findEntryByUid(entries, uid) {
+function findEntryByUid(entries, uid) {
     return findEntry(entries, uid);
 }
 

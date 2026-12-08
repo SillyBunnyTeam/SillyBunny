@@ -363,7 +363,7 @@ export async function editConversationMessage(messageId) {
     });
 }
 
-export function applyScheduleUpdateCommand(avatar, rawArgs, { personaId = getConversationPersonaId() } = {}) {
+function applyScheduleUpdateCommand(avatar, rawArgs, { personaId = getConversationPersonaId() } = {}) {
     const args = parseCommandArgs(rawArgs);
     const status = SCHEDULE_STATUSES.includes(args.status) ? args.status : null;
     const activity = (args.activity || '').trim();

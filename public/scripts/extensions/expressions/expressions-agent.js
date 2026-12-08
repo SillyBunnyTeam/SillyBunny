@@ -240,7 +240,7 @@ function getExpressionSpritePromptContext(characterName, characterAvatar) {
  * Find the enabled expressions agent among active in-chat agents.
  * @returns {Promise<object|null>}
  */
-export async function getExpressionsAgent() {
+async function getExpressionsAgent() {
     const agentStore = await getAgentStore();
     if (!agentStore) return null;
 

@@ -10,22 +10,22 @@ import { runtimeHasZeroPathStatDev, sameFileDev, sameFileIdentity } from './file
 
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
-export const CHAT_STATE_CACHE_MAX_BYTES = process.env.SILLYBUNNY_ANDROID_APP === '1'
+const CHAT_STATE_CACHE_MAX_BYTES = process.env.SILLYBUNNY_ANDROID_APP === '1'
     ? 24 * 1024 * 1024
     : 96 * 1024 * 1024;
 
-export const CHAT_INFO_CACHE_MAX_BYTES = process.env.SILLYBUNNY_ANDROID_APP === '1'
+const CHAT_INFO_CACHE_MAX_BYTES = process.env.SILLYBUNNY_ANDROID_APP === '1'
     ? 8 * 1024 * 1024
     : 32 * 1024 * 1024;
 
-export const CHAT_INFO_CACHE_MAX_ENTRIES = 2000;
-export const BACKUP_DEDUPE_CACHE_MAX_ENTRIES = 512;
+const CHAT_INFO_CACHE_MAX_ENTRIES = 2000;
+const BACKUP_DEDUPE_CACHE_MAX_ENTRIES = 512;
 /**
  * Timestamps that are all multiples of this value come from a volume that stores coarse timestamps:
  * whole seconds, the 2 second modification time of FAT, and the 10 ms units of FAT creation times and exFAT.
  * A filesystem that keeps nanoseconds produces such a value by chance only about once in 10^7 stamps.
  */
-export const COARSE_TIMESTAMP_MODULO_NS = 10_000_000n;
+const COARSE_TIMESTAMP_MODULO_NS = 10_000_000n;
 
 /**
  * A filesystem stamps a write with a clock that advances once per tick, so two writes within one tick
@@ -240,7 +240,7 @@ export function isValidUtf8Buffer(buffer) {
  * @param {import('node:fs').BigIntStats|import('node:fs').Stats|null|undefined} stats
  * @returns {{ dev: bigint|number, ino: bigint|number, size: bigint|number, mtimeNs: bigint|number, ctimeNs: bigint|number }|null}
  */
-export function extractChatInfoStatTuple(stats) {
+function extractChatInfoStatTuple(stats) {
     if (!stats) {
         return null;
     }
@@ -322,7 +322,7 @@ export function armChatIoFault(point = null, action = null) {
  * @param {string} point Fault point name
  * @returns {boolean} Whether a fault is armed at `point`
  */
-export function isChatIoFaultArmed(point) {
+function isChatIoFaultArmed(point) {
     return armedChatIoFault?.point === point;
 }
 
@@ -746,7 +746,7 @@ function recordBackupMtimeFloorNs(directory, mtimeNs, nowMs = Date.now()) {
 /**
  * Small bounded LRU cache mapping `(backupDirectory, prefix)` to its latest observed backup file metadata and normalized content hash.
  */
-export class BackupDedupeCache {
+class BackupDedupeCache {
     constructor(maxEntries = BACKUP_DEDUPE_CACHE_MAX_ENTRIES) {
         this.maxEntries = maxEntries;
         /** @type {Map<string, any>} */

@@ -310,7 +310,7 @@ function getTemplateSettingsPromptBlock(agent = {}, message = null) {
     return '';
 }
 
-export function stripMarkdownFence(value = '') {
+function stripMarkdownFence(value = '') {
     const text = String(value ?? '').trim();
     const match = text.match(/^```[\w-]*\s*\n([\s\S]*?)\n```$/);
     return (match ? match[1] : text).trim();

@@ -11,8 +11,8 @@
 export const CHATROOM_TEMPLATE_ID = 'tpl-chatroom-companion';
 export const DIRECTORS_COMMENTARY_TEMPLATE_ID = 'tpl-directors-commentary-companion';
 export const PLOT_COMPASS_TEMPLATE_ID = 'tpl-plot-compass-companion';
-export const CHAT_ONLY_TEMPLATE_ID = 'tpl-chat-only-companion';
-export const MESSAGE_INBOX_TEMPLATE_ID = 'tpl-message-inbox-companion';
+const CHAT_ONLY_TEMPLATE_ID = 'tpl-chat-only-companion';
+const MESSAGE_INBOX_TEMPLATE_ID = 'tpl-message-inbox-companion';
 export const MEMORY_SHARD_TEMPLATE_ID = 'tpl-memory-shard-companion';
 export const EXPRESSIONS_AGENT_TEMPLATE_ID = 'tpl-expressions-agent';
 export const COMPANION_RESULTS_EXTRA_KEY = 'inChatAgentCompanionResults';
@@ -201,7 +201,7 @@ export function getDirectorCustomVoicesSetting(settings = {}) {
 // SillyBunny: an agent with nothing to report returns one of these instead of prose or an empty
 // string, so "nothing happened" is a deliberate answer rather than a failed run. Tracker companions
 // are taught their sentinel automatically; other custom companions can opt in through their prompt.
-export const EMPTY_OUTPUT_SENTINELS = new Set(['phone-none', 'PHONE_NONE', 'tracker-none', 'TRACKER_NONE']);
+const EMPTY_OUTPUT_SENTINELS = new Set(['phone-none', 'PHONE_NONE', 'tracker-none', 'TRACKER_NONE']);
 export const TRACKER_EMPTY_OUTPUT_INSTRUCTION = 'Empty-turn rule: when your own instructions above produce no block for this turn, reply with exactly the single line tracker-none and nothing else. Apply this only when your instructions genuinely yield no content; when they call for output every turn, always produce that output in full.';
 
 export function isEmptyOutputSentinel(content = '') {
@@ -219,7 +219,7 @@ export function isSuppressedCompanionResult(agentId, result = {}) {
 }
 
 export const CHAT_ONLY_INPUT_MAX_CHARS = 2000;
-export const CHAT_ONLY_TRANSCRIPT_MAX_CHARS = 12000;
+const CHAT_ONLY_TRANSCRIPT_MAX_CHARS = 12000;
 export const PLOT_COMPASS_OBJECTIVE_MAX_CHARS = 2000;
 
 /**
@@ -227,7 +227,7 @@ export const PLOT_COMPASS_OBJECTIVE_MAX_CHARS = 2000;
  * @param {object} [agent]
  * @returns {string}
  */
-export function getAgentTemplateId(agent = {}) {
+function getAgentTemplateId(agent = {}) {
     return String(agent?.sourceTemplateId ?? agent?.id ?? '').trim();
 }
 
@@ -269,7 +269,7 @@ export function normalizeChatOnlyInput(value = '') {
     return String(value ?? '').replaceAll(/\r\n?/g, '\n').trim().slice(0, CHAT_ONLY_INPUT_MAX_CHARS);
 }
 
-export function normalizeChatOnlyTranscript(value = '') {
+function normalizeChatOnlyTranscript(value = '') {
     return String(value ?? '').replaceAll(/\r\n?/g, '\n').trim().slice(-CHAT_ONLY_TRANSCRIPT_MAX_CHARS);
 }
 
@@ -342,7 +342,7 @@ function getActiveCompanionResults(message) {
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
 }
 
-export function isRetainedCompanionResult(result) {
+function isRetainedCompanionResult(result) {
     return Boolean(
         result
         && result.status === 'done'

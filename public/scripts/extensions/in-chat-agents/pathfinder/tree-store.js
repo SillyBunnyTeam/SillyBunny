@@ -1,6 +1,6 @@
 import { listConnectionProfiles as listSupportedConnectionProfiles } from '../profile-utils.js';
 
-export const generateNodeId = () => 'node_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const generateNodeId = () => 'node_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export const createTreeNode = (name = '', description = '', entries = [], children = []) => ({
     id: generateNodeId(),
@@ -148,46 +148,10 @@ export function findNodeById(tree, nodeId) {
     return null;
 }
 
-export function findParentNode(tree, nodeId) {
-    if (!tree || !nodeId) return null;
-    for (const child of tree.children || []) {
-        if (child.id === nodeId) return tree;
-        const found = findParentNode(child, nodeId);
-        if (found) return found;
-    }
-    return null;
-}
-
-export function removeNode(tree, nodeId) {
-    if (!tree || !nodeId) return false;
-    const idx = (tree.children || []).findIndex(c => c.id === nodeId);
-    if (idx >= 0) {
-        tree.children.splice(idx, 1);
-        return true;
-    }
-    for (const child of tree.children || []) {
-        if (removeNode(child, nodeId)) return true;
-    }
-    return false;
-}
-
 export function addEntryToNode(node, uid) {
     if (!node) return;
     if (!Array.isArray(node.entries)) node.entries = [];
     if (!node.entries.includes(uid)) node.entries.push(uid);
-}
-
-export function removeEntryFromTree(tree, uid) {
-    if (!tree) return false;
-    let removed = false;
-    if (Array.isArray(tree.entries)) {
-        const idx = tree.entries.indexOf(uid);
-        if (idx >= 0) { tree.entries.splice(idx, 1); removed = true; }
-    }
-    for (const child of tree.children || []) {
-        if (removeEntryFromTree(child, uid)) removed = true;
-    }
-    return removed;
 }
 
 export function getAllEntryUids(tree) {
@@ -209,22 +173,7 @@ export function parseEntryUid(value) {
     return Number.isSafeInteger(uid) && uid >= 0 ? uid : null;
 }
 
-export function buildTreeDescription(tree, depth = 0) {
-    if (!tree) return '';
-    const indent = '  '.repeat(depth);
-    const entries = (tree.entries || []).length;
-    const children = (tree.children || []).length;
-    let desc = `${indent}${tree.name || 'Untitled'}`;
-    if (entries) desc += ` (${entries} entries)`;
-    if (children) desc += ` [${children} sub-waypoints]`;
-    let result = desc + '\n';
-    for (const child of tree.children || []) {
-        result += buildTreeDescription(child, depth + 1);
-    }
-    return result;
-}
-
-export function isTrackerTitle(title) {
+function isTrackerTitle(title) {
     return /^\[Tracker\]/i.test(String(title || '').trim());
 }
 
@@ -270,7 +219,7 @@ export function setLorebookEnabled(bookName, enabled) {
     }
 }
 
-export function getToolStates() {
+function getToolStates() {
     const s = getSettings();
     if (!s.toolStates || typeof s.toolStates !== 'object') {
         s.toolStates = {};
