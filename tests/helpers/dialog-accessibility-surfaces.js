@@ -695,6 +695,9 @@ export const SURFACES = [
             await pressKey(page, 'Enter');
             await expect(sidePanel(page)).toBeVisible();
             await settleTransitions(page);
+            // The panel moves the focus into itself after its layout settles and one frame, and the closing menu gives
+            // the focus back to its button meanwhile, so the focus is read only once it is inside the panel.
+            await expect.poll(() => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), PANEL_SELECTOR)).toBe(true);
             // The menu item is hidden once its menu closes, so focus returns to the menu button that opened it.
             return menuButton;
         },
