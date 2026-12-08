@@ -70,8 +70,8 @@
 
 ## A scan that offers deletion fails closed
 
-- **Rule:** A scan whose result allows deletion (Data Maid) treats only `ENOENT` as empty, through `readDirectoryOrEmpty()` and `readTextFileOrNull()`. Any other read error rejects the report, so `POST /report` answers 500 and gives no deletion token.
-- **Why:** An unreadable folder hides references, and files that are in use are offered as loose.
+- **Rule:** A scan that allows deletion (Data Maid) treats only `ENOENT` as empty, through `readDirectoryOrEmpty()` and `readTextFileOrNull()`. Any other read error, or invalid JSON in `settings.json` or a group file, rejects the report so `POST /report` answers 500 and revokes that user's earlier token.
+- **Why:** An unreadable or corrupt source hides references, and a surviving token can still delete files after a failed rescan.
 - **Guard:** `tests/perf-secrets-encryption-datamaid.test.js`
 
 ## A path that a feature stores is known to Data Maid

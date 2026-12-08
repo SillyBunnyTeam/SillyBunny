@@ -9,6 +9,8 @@ import fetch from 'node-fetch';
 
 import { UNSAFE_EXTENSIONS } from '../constants.js';
 import { clientRelativePath, isValidUrl } from '../util.js';
+// SillyBunny: validate cached asset directory listings against settled file stamps so same-tick updates miss the cache.
+import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 import { getHostFromUrl, isHostWhitelisted } from './content-manager.js';
 
 const VALID_CATEGORIES = ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character', 'temp'];
@@ -56,13 +58,18 @@ export function validateAssetFileName(inputFilename) {
  * Recursive function to get files
  * @param {string} dir - The directory to search for files
  * @param {string[]} files - The array of files to return
- * @param {string[]|null} [visitedDirs] - Optional array collecting traversed directory paths
+ * @param {Map<string, import('../file-stamp.js').FileStamp | null>|null} [dirStamps] - Optional map collecting pre-read directory stamps
  * @returns {string[]} - The array of files
  */
-function getFiles(dir, files = [], visitedDirs = null) {
-    if (!fs.existsSync(dir)) return files;
-    // SillyBunny: record traversed directories for (mtimeMs, size) cache validation.
-    visitedDirs?.push(dir);
+function getFiles(dir, files = [], dirStamps = null) {
+    // SillyBunny: stamp each traversed directory before listing it so writes during or within the racy window miss the cache.
+    if (dirStamps) {
+        if (!recordDirStamp(dir, dirStamps)) {
+            return files;
+        }
+    } else if (!fs.existsSync(dir)) {
+        return files;
+    }
 
     // Get an array of all files and directories in the passed directory using fs.readdirSync
     const fileList = fs.readdirSync(dir, { withFileTypes: true });
@@ -72,7 +79,7 @@ function getFiles(dir, files = [], visitedDirs = null) {
         // Check if the current file/directory is a directory using fs.statSync
         if (file.isDirectory()) {
             // If it is a directory, recursively call the getFiles function with the directory path and the files array
-            getFiles(name, files, visitedDirs);
+            getFiles(name, files, dirStamps);
         } else {
             // If it is a file, push the full path to the files array
             files.push(name);
@@ -101,34 +108,60 @@ function ensureFoldersExist(directories) {
 
 export const router = express.Router();
 
-// SillyBunny: bounded (mtimeMs, size) directory listing cache for /api/assets/get and /api/assets/character with write/delete invalidation.
+// SillyBunny: bounded file-stamp directory listing cache for /api/assets/get and /api/assets/character with write/delete invalidation.
 const MAX_ASSETS_CACHE_ENTRIES = 128;
+/** @type {Map<string, { stamps: Array<[string, import('../file-stamp.js').FileStamp | null]>, value: any }>} */
 const assetsListingCache = new Map();
 
-function captureDirStamps(dirPaths) {
-    const stamps = [];
-    for (const dirPath of dirPaths) {
-        try {
-            const stat = fs.statSync(dirPath);
-            stamps.push([dirPath, stat.mtimeMs, stat.size]);
-        } catch {
-            stamps.push([dirPath, -1, -1]);
-        }
+/**
+ * Stamps a directory before listing it and stores `null` for missing or non-directory paths so creating them later misses the cache.
+ * @param {string} dirPath
+ * @param {Map<string, import('../file-stamp.js').FileStamp | null>} dirStamps
+ * @returns {boolean} True when `dirPath` exists as a directory
+ */
+function recordDirStamp(dirPath, dirStamps) {
+    const normalized = path.resolve(dirPath);
+    if (dirStamps.has(normalized)) {
+        return dirStamps.get(normalized) !== null;
     }
-    return stamps;
+    try {
+        const { stats, stamp } = statFileStamp(normalized);
+        if (!stats.isDirectory()) {
+            dirStamps.set(normalized, null);
+            return false;
+        }
+        dirStamps.set(normalized, stamp);
+        return true;
+    } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+            dirStamps.set(normalized, null);
+            return false;
+        }
+        throw error;
+    }
 }
 
 function areDirStampsFresh(stamps) {
-    for (const [dirPath, expectedMtimeMs, expectedSize] of stamps) {
+    for (const [dirPath, expectedStamp] of stamps) {
         try {
-            const stat = fs.statSync(dirPath);
-            if (stat.mtimeMs !== expectedMtimeMs || stat.size !== expectedSize) {
+            const { stats, stamp } = statFileStamp(dirPath);
+            if (!stats.isDirectory()) {
+                if (expectedStamp !== null) {
+                    return false;
+                }
+                continue;
+            }
+            if (expectedStamp === null || !isFileStampCurrent(expectedStamp, stamp)) {
                 return false;
             }
-        } catch {
-            if (expectedMtimeMs !== -1 || expectedSize !== -1) {
-                return false;
+        } catch (error) {
+            if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+                if (expectedStamp !== null) {
+                    return false;
+                }
+                continue;
             }
+            return false;
         }
     }
     return true;
@@ -148,7 +181,7 @@ function getCachedAssetsListing(cacheKey) {
     return structuredClone(cached.value);
 }
 
-function setCachedAssetsListing(cacheKey, dirPaths, value) {
+function setCachedAssetsListing(cacheKey, dirStamps, value) {
     if (assetsListingCache.has(cacheKey)) {
         assetsListingCache.delete(cacheKey);
     } else if (assetsListingCache.size >= MAX_ASSETS_CACHE_ENTRIES) {
@@ -156,7 +189,7 @@ function setCachedAssetsListing(cacheKey, dirPaths, value) {
         assetsListingCache.delete(oldestKey);
     }
     assetsListingCache.set(cacheKey, {
-        stamps: captureDirStamps(dirPaths),
+        stamps: [...dirStamps.entries()],
         value: structuredClone(value),
     });
 }
@@ -195,7 +228,7 @@ router.post('/get', async (request, response) => {
 
     try {
         if (fs.existsSync(folderPath) && fs.statSync(folderPath).isDirectory()) {
-            // SillyBunny: serve cached asset inventory when all watched directory (mtimeMs, size) stamps match.
+            // SillyBunny: serve cached asset inventory when all watched directory settled file stamps match.
             const cacheKey = `assets:${path.resolve(folderPath)}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
@@ -203,7 +236,9 @@ router.post('/get', async (request, response) => {
             }
 
             ensureFoldersExist(request.user.directories);
-            const watchedDirs = [folderPath];
+            /** @type {Map<string, import('../file-stamp.js').FileStamp | null>} */
+            const dirStamps = new Map();
+            recordDirStamp(folderPath, dirStamps);
 
             const folders = fs.readdirSync(folderPath, { withFileTypes: true })
                 .filter(file => file.isDirectory());
@@ -216,7 +251,7 @@ router.post('/get', async (request, response) => {
                 if (folder == 'live2d') {
                     output[folder] = [];
                     const live2d_folder = path.normalize(path.join(folderPath, folder));
-                    const files = getFiles(live2d_folder, [], watchedDirs);
+                    const files = getFiles(live2d_folder, [], dirStamps);
                     //console.debug("FILE FOUND:",files)
                     for (let file of files) {
                         if (file.includes('model') && file.endsWith('.json')) {
@@ -230,10 +265,10 @@ router.post('/get', async (request, response) => {
                 // VRM assets
                 if (folder == 'vrm') {
                     output[folder] = { 'model': [], 'animation': [] };
-                    watchedDirs.push(path.join(folderPath, 'vrm'));
+                    recordDirStamp(path.join(folderPath, 'vrm'), dirStamps);
                     // Extract models
                     const vrm_model_folder = path.normalize(path.join(folderPath, 'vrm', 'model'));
-                    let files = getFiles(vrm_model_folder, [], watchedDirs);
+                    let files = getFiles(vrm_model_folder, [], dirStamps);
                     //console.debug("FILE FOUND:",files)
                     for (let file of files) {
                         if (!file.endsWith('.placeholder')) {
@@ -244,7 +279,7 @@ router.post('/get', async (request, response) => {
 
                     // Extract models
                     const vrm_animation_folder = path.normalize(path.join(folderPath, 'vrm', 'animation'));
-                    files = getFiles(vrm_animation_folder, [], watchedDirs);
+                    files = getFiles(vrm_animation_folder, [], dirStamps);
                     //console.debug("FILE FOUND:",files)
                     for (let file of files) {
                         if (!file.endsWith('.placeholder')) {
@@ -257,7 +292,7 @@ router.post('/get', async (request, response) => {
 
                 // Other assets (bgm/ambient/blip)
                 const subFolderPath = path.join(folderPath, folder);
-                watchedDirs.push(subFolderPath);
+                recordDirStamp(subFolderPath, dirStamps);
                 const files = fs.readdirSync(subFolderPath)
                     .filter(filename => {
                         return filename != '.placeholder';
@@ -268,8 +303,8 @@ router.post('/get', async (request, response) => {
                 }
             }
 
-            // SillyBunny: populate bounded (mtimeMs, size) cache with all scanned subdirectories.
-            setCachedAssetsListing(cacheKey, watchedDirs, output);
+            // SillyBunny: populate bounded file-stamp cache with pre-read stamps for the scanned asset folders.
+            setCachedAssetsListing(cacheKey, dirStamps, output);
         }
     } catch (err) {
         console.error(err);
@@ -445,14 +480,16 @@ router.post('/character', async (request, response) => {
     let output = [];
     try {
         if (fs.existsSync(folderPath) && fs.statSync(folderPath).isDirectory()) {
-            // SillyBunny: serve cached character asset listing when directory (mtimeMs, size) stamps match.
+            // SillyBunny: serve cached character asset listing when directory settled file stamps match.
             const cacheKey = `char:${path.resolve(folderPath)}\0${name}\0${category}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
                 return response.send(cachedOutput);
             }
 
-            const watchedDirs = [folderPath];
+            /** @type {Map<string, import('../file-stamp.js').FileStamp | null>} */
+            const dirStamps = new Map();
+            recordDirStamp(folderPath, dirStamps);
 
             // Live2d assets
             if (category == 'live2d') {
@@ -462,15 +499,15 @@ router.post('/character', async (request, response) => {
 
                     const modelFolder = folderInfo.name;
                     const live2dModelPath = path.join(folderPath, modelFolder);
-                    watchedDirs.push(live2dModelPath);
+                    recordDirStamp(live2dModelPath, dirStamps);
                     for (let file of fs.readdirSync(live2dModelPath)) {
                         //console.debug("Character live2d model found:", file)
                         if (file.includes('model') && file.endsWith('.json'))
                             output.push(path.join('characters', name, category, modelFolder, file));
                     }
                 }
-                // SillyBunny: populate bounded (mtimeMs, size) cache with all scanned subdirectories.
-                setCachedAssetsListing(cacheKey, watchedDirs, output);
+                // SillyBunny: populate bounded file-stamp cache with pre-read stamps for all scanned subdirectories.
+                setCachedAssetsListing(cacheKey, dirStamps, output);
                 return response.send(output);
             }
 
@@ -483,8 +520,8 @@ router.post('/character', async (request, response) => {
             for (let i of files)
                 output.push(`/characters/${name}/${category}/${i}`);
 
-            // SillyBunny: populate bounded (mtimeMs, size) cache with all scanned subdirectories.
-            setCachedAssetsListing(cacheKey, watchedDirs, output);
+            // SillyBunny: populate bounded file-stamp cache with the pre-read stamp for the scanned directory.
+            setCachedAssetsListing(cacheKey, dirStamps, output);
         }
         return response.send(output);
     } catch (err) {

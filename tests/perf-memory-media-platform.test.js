@@ -13,6 +13,7 @@ import zlib from 'node:zlib';
 import { imageSize } from 'image-size';
 
 import { setConfigFilePath } from '../src/util.js';
+import { RACY_WINDOW_MS } from '../src/file-stamp.js';
 import { Jimp, JimpMime } from '../src/jimp.js';
 import { MAX_SAFE_COVER_DIMENSION, MAX_SAFE_COVER_PIXELS, safeCover } from '../src/jimp-safe.js';
 import {
@@ -1436,7 +1437,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         }
     });
 
-    test('groups, sprites, and assets endpoints cache reads by (mtimeMs, size) and invalidate on writes/deletes', async () => {
+    test('groups, sprites, and assets endpoints cache reads by file stamp and invalidate on writes/deletes', async () => {
         const directories = {
             root: tempRoot,
             groups: path.join(tempRoot, 'groups'),
@@ -1449,15 +1450,18 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
             fs.mkdirSync(dir, { recursive: true });
         }
 
-        // Seed a group, a sprite, and an asset.
         const groupPath = path.join(directories.groups, 'g1.json');
         fs.writeFileSync(groupPath, JSON.stringify({ id: 'g1', name: 'Guild One', members: [], chats: [] }), 'utf8');
         const spriteDir = path.join(directories.characters, 'Alice');
         fs.mkdirSync(spriteDir, { recursive: true });
         fs.writeFileSync(path.join(spriteDir, 'joy.png'), createMinimalPng(4, 4));
-        const bgmDir = path.join(directories.assets, 'bgm');
-        fs.mkdirSync(bgmDir, { recursive: true });
-        fs.writeFileSync(path.join(bgmDir, 'theme.mp3'), 'audio-bytes');
+        // Pre-create all asset category folders before settling so POST /api/assets/get does not create fresh unsettled dirs on the first call.
+        for (const category of ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character', 'temp']) {
+            fs.mkdirSync(path.join(directories.assets, category), { recursive: true });
+        }
+        fs.writeFileSync(path.join(directories.assets, 'bgm', 'theme.mp3'), 'audio-bytes');
+        // Wait past RACY_WINDOW_MS so freshly seeded files settle before asserting cache hits.
+        await new Promise(resolve => setTimeout(resolve, RACY_WINDOW_MS + 20));
 
         const app = express();
         app.use(express.json());
