@@ -1199,7 +1199,7 @@ describe('Docker smoke CI workflow contracts', () => {
         // Both filters must treat every file alike, apart from the two workflow files that only the smoke filter re-includes.
         const smokeOnly = new Set(['.github/workflows/docker-smoke.yml', '.github/workflows/docker-publish.yml']);
         const samples = [
-            'README.md', 'docs/guide.md', 'docs/deep/page.md', 'tests/unit.test.js', '.github/workflows/ci.yml', '.github/pull_request_template.md',
+            'README.md', 'docs/guide.md', 'docs/deep/page.md', 'screenshots/ui.webp', 'assets-src/art/icon.png', 'tests/unit.test.js', '.github/workflows/ci.yml', '.github/pull_request_template.md',
             'src/server-main.js', 'public/index.html', 'public/scripts/readme.md', 'public/lib/pkg/README.md', 'default/content/notes.md',
             'default/content/index.json', 'package.json', 'Dockerfile', 'scripts/docker-smoke.js', 'plugins/notes.md',
             ...smokeOnly,
@@ -1213,7 +1213,7 @@ describe('Docker smoke CI workflow contracts', () => {
         for (const shipped of ['public/scripts/readme.md', 'public/lib/pkg/README.md', 'default/content/notes.md']) {
             expect([shipped, runsFor(publishPaths, shipped)]).toEqual([shipped, true]);
         }
-        for (const skipped of ['README.md', 'docs/guide.md', 'plugins/notes.md', '.github/pull_request_template.md']) {
+        for (const skipped of ['README.md', 'docs/guide.md', 'screenshots/ui.webp', 'assets-src/art/icon.png', 'plugins/notes.md', '.github/pull_request_template.md']) {
             expect([skipped, runsFor(publishPaths, skipped)]).toEqual([skipped, false]);
         }
 

@@ -1,0 +1,93 @@
+# Testing: server routes, files, processes and platforms
+
+**Read this when you change:** `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+
+## A cache test waits out the racy window
+
+- **Rule:** A test that expects a cache hit right after it writes its fixture waits `RACY_WINDOW_MS` first, as `tests/secrets-cache.test.js` does with `sleep(RACY_WINDOW_MS + 20)`.
+- **Why:** A file written inside the window is read again, so the test sees a miss.
+- **Guard:** none: the test fails by itself, and nothing warns before.
+
+## A backup ring test sets explicit mtimes
+
+- **Rule:** A test that fills a backup ring gives the older files explicit mtimes with `fs.utimesSync()`, as `tests/chat-save-fastpath-differential.test.js` does.
+- **Why:** Pruning sorts by mtime (`removeOldBackups()`, `pruneBackupsByPrefix()`), and files made in one clock tick tie, so the wrong file goes.
+- **Guard:** none: the failure shows only on some runs.
+
+## A route test fails at a deadline, not at the test timeout
+
+- **Rule:** Start the character router with `startCharacterRouter(prefix, { requestTimeoutMs })` from `tests/util/character-router-harness.js`, so a request that a route never answers fails at its own deadline.
+- **Why:** An unanswered request otherwise ends as a generic test timeout with no sign of the route.
+- **Guard:** none: a harness option, used in `tests/conversation-cleanup-routes.test.js`.
+
+## A test that reloads server modules passes the reload timeout
+
+- **Rule:** Pass `MODULE_RELOAD_TIMEOUT_MS` from `tests/util/module-reload-timeout.js` to every test of a file that reloads the server modules, as `tests/session-auth-routes.test.js` does.
+- **Why:** Jest's 5 s default is too short for a module reload.
+- **Guard:** none: a slow machine shows the failure.
+
+## A contract test reaches no real network
+
+- **Rule:** Mount a real router through `tests/util/lower-risk-contract-harness.js`, which sends `node-fetch`, `fetch`, `node:http` and `node:https` to a fake upstream on `127.0.0.1` through a fail-closed guard. Copy `default/config.yaml` with `initContractConfig()` before you import a router whose module init calls `getConfigValue()`.
+- **Why:** A contract test otherwise calls a real provider, or fails at import for a missing config.
+- **Guard:** none: harness behaviour; the guard is `createLoopbackNetworkGuard()` in the harness.
+
+## Server tests with a sandbox
+
+- **Rule:** A test that saves one chat twice uses fake timers and runs them before it removes its folder, or gives each request its own handle.
+- **Why:** The regular backup is throttled for ten seconds per handle and chat name, and a second save inside the window leaves a timer that fires after the test.
+- **Guard:** none: no test covers it.
+
+## A suite that git starts writes to the real repository
+
+- **Rule:** Run the unit suite from a normal shell, not from `git rebase --exec` or a hook. A test that runs `git` in a temporary repository removes `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` from its environment, as `tests/release-asset-attestation.test.js` does.
+- **Why:** git exports those variables to `--exec` commands and hooks, and a child `git` follows `GIT_DIR`, not its working directory. `git init --bare` in a temporary folder then re-initialises the real repository.
+- **Guard:** none: `tests/server-plugin-manager.test.js`, `tests/bootstrap-installer.test.js` and `tests/list-sb-class-changes.test.js` keep the inherited environment.
+
+## A temporary repository ignores the user's git configuration
+
+- **Rule:** A test that commits in a temporary repository runs `git` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` set to `/dev/null`, as `tests/release-notes.test.js` does (`ISOLATED_ENV`).
+- **Why:** A developer's hooks and signing settings then cannot change the result.
+- **Guard:** none: nothing checks that a new test that commits in a temporary repository sets them.
+
+## CRLF fixtures in a temporary repository
+
+- **Rule:** Pass `-c core.autocrlf=false` to every `git` call of a temporary repository that commits CRLF fixtures (`tests/list-sb-class-changes.test.js`).
+- **Why:** Git for Windows defaults to `core.autocrlf=true`, which strips `\r` from committed blobs when the repository has no `.gitattributes`.
+- **Guard:** none: the failure shows on Windows only.
+
+## A test file leaves the working directory unchanged
+
+- **Rule:** Derive the repository root from the location of the file (`path.dirname(fileURLToPath(import.meta.url))`), never from `process.cwd()`. Do not rely on `afterAll()` to restore a directory that the file changed with `process.chdir()`.
+- **Why:** Jest runs a hook only for a `describe` block that has an enabled test. When every block is skipped on a platform, `afterAll()` never runs, and other files in the same worker see another `process.cwd()`.
+- **Guard:** none: `tests/bump-version.test.js` follows the rule. Files that call `process.chdir()` (`tests/file-stamp-caches.test.js`) were not checked.
+
+## Teardown of a server that a test starts
+
+- **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-slim-lib.test.js` does.
+- **Why:** `server.close()` ends idle connections once. A client socket with an unread body stays busy until the keep-alive timeout, so the test fails with Jest's timeout after every assertion passed.
+- **Guard:** none: a test that closes the other way passes on a fast disk and fails now and then.
+
+## Temp folders that a native path must match
+
+- **Rule:** A unit test that compares its temp path with a `realpath`, a `git rev-parse --show-toplevel` result or a `path.resolve` of server output builds the path from `nativeTmpDir()` in `tests/util/platform-capabilities.js`, not from `os.tmpdir()`.
+- **Why:** On Windows runners `os.tmpdir()` returns an 8.3 short path (`RUNNER~1`), and the native resolution of the same folder differs, so the equality assertion fails.
+- **Guard:** none: many unit tests still call `os.tmpdir()` directly, and nothing flags one that compares paths.
+
+## Symlinks in a unit test
+
+- **Rule:** Create a directory link with `createDirectoryLink()`, which falls back to a junction. Run a test of a file symlink only when `canCreateFileSymlinks()` is true, and skip it with a stated reason when it is false.
+- **Why:** Unprivileged Windows rejects `symlinkSync` with `EPERM` or `EACCES`, so a test that links directly fails on the Windows job and never reaches its assertion.
+- **Guard:** none: no test asserts that a symlink test uses the helpers.
+
+## Android update tests and the build versionCode
+
+- **Rule:** An Android unit test never reads the build's `versionCode`. Pin the installed version in set-up with `CoreTestFixtures.pinInstalledVersion(context)` (`INSTALLED_VERSION` is 1), write each other version as a distance from it, or inject `installedVersionCode`. For another installed version, call `pinInstalledVersion(context, version)`.
+- **Why:** Robolectric reports the `versionCode` of `android/app-version.properties`, so every bump of it fails tests that assume version 1.
+- **Guard:** none: only the tests that use `CoreTestFixtures` follow it, and the Kotlin tests run in no workflow.
+
+## Compose clock in Android tests
+
+- **Rule:** With `mainClock.autoAdvance = false`, call `Snapshot.sendApplyNotifications()` after a touch handler writes state.
+- **Why:** The state applies only then, and the test reads the old screen.
+- **Guard:** none: `HiddenTitleBarTest.kt` follows the rule, and nothing enforces it.

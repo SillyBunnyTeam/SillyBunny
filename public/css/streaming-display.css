@@ -23,6 +23,7 @@
     transition: opacity var(--sb-transition-fast), transform var(--sb-transition-fast);
     overflow: hidden;
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+    /* SillyBunny: omit backdrop blur on the floating streaming panel to avoid per-frame repaints during token output. */
 }
 
 .streaming-display-visible {

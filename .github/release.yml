@@ -15,6 +15,7 @@ changelog:
     - title: Breaking Changes
       labels:
         - breaking
+        - 💥💣 Breaking Changes
     - title: Features
       labels:
         - ✨ New Feature
@@ -23,6 +24,7 @@ changelog:
     - title: Fixes
       labels:
         - 🦋 Bug Fix
+        - 🚑 Hot Fix
         - bug
     - title: Upstream Sync
       labels:

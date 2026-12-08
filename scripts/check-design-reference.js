@@ -66,7 +66,7 @@ export function parseRecordedReference(text) {
 
 /** The reference version line of DESIGN.md, or an empty string when the document has none. */
 export function readReferenceLine(repoRoot = defaultRepoRoot) {
-    const design = fs.readFileSync(path.join(repoRoot, 'DESIGN.md'), 'utf8');
+    const design = fs.readFileSync(path.join(repoRoot, 'docs', 'DESIGN.md'), 'utf8');
     return design.split('\n').find(line => /^\*\*Reference version:\*\*/.test(line)) ?? '';
 }
 

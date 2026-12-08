@@ -828,7 +828,6 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
 
         const loopbackAddresses = ['127.0.0.1', '127.8.9.10', '::1', '::ffff:127.0.0.1', '::FFFF:127.0.0.2'];
         const remoteAddresses = ['192.0.2.10', '::ffff:192.0.2.10', '2001:db8::1'];
-        // The five headers that requireHttps has always checked.
         const sharedHeaders = ['forwarded', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip'];
         const headerSets = [{}, { host: 'localhost' }, ...sharedHeaders.map(name => ({ [name]: 'http' })), { 'x-forwarded-for': '' }];
 
@@ -847,7 +846,7 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
         expect(disagreements).toEqual([]);
         expect(judgedLocal).toBeGreaterThan(0);
 
-        // requireHttps is a security check and decides as it always did, so it does not look at Via or X-Forwarded-Host.
+        // HTTPS enforcement keeps a fixed header list so extra forwarding headers do not reject local requests.
         // The bypass only saves CPU, so for it a wrong "not local" costs a compressed response and it counts both headers.
         for (const address of loopbackAddresses) {
             for (const headerName of ['via', 'x-forwarded-host']) {

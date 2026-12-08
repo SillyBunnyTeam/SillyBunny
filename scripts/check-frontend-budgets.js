@@ -7,10 +7,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(__dirname, '..');
 
-// Ratchet budgets: ceilings match the measured state of staging when they were set. Lower them as cleanup PRs land;
-// never raise them without a review note explaining the regression. A fork CSS rule that declares both
-// `backdrop-filter` and its `-webkit-` companion counts as two, so the backdrop-filter budget is twice the number of
-// blurred surfaces.
+// Ratchet budgets: lower ceilings as cleanup lands, and never raise them without a review note explaining why.
+// Every `backdrop-filter` and `-webkit-backdrop-filter` declaration in fork CSS counts (including `none` resets),
+// so a rule with a `-webkit-` companion counts as two.
 export const FRONTEND_BUDGETS = Object.freeze({
     blockingStylesheetCount: 16,
     blockingStylesheetBytes: 1024 * 1024,

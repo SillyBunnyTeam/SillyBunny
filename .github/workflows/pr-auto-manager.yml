@@ -145,6 +145,34 @@ jobs:
           configuration-path: .github/pr-auto-labels-by-branch.yml
           repo-token: ${{ steps.app.outputs.token || github.token }}
 
+      - name: Clear Release-Branch Warning Label When Allowed
+        # Keep sync-labels off on actions/labeler so manual labels stay intact, and clear only this warning on retarget.
+        if: github.event.action == 'edited' && github.event.changes.base
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const sameRepo = pr.head.repo?.full_name?.toLowerCase() === `${owner}/${repo}`.toLowerCase();
+            const againstRelease = pr.base.ref === 'release'
+              && (!sameRepo || !/^(?:release\/v|hotfix\/|rollback\/v|actions\/)/.test(pr.head.ref));
+            if (againstRelease) {
+              return;
+            }
+            try {
+              await github.rest.issues.removeLabel({
+                owner,
+                repo,
+                issue_number: context.issue.number,
+                name: '❗ Against Release Branch',
+              });
+            } catch (error) {
+              if (error.status !== 404) {
+                throw error;
+              }
+            }
+
   check-merge-blocking-labels:
     name: 🚫 Check Merge Blocking Labels
     needs: [label-by-branches]

@@ -2147,6 +2147,33 @@ describe('PR6 hot APIs media & extension optimizations', () => {
                 expect(images['backgrounds/gone.png']).toBeUndefined();
                 expect(images['backgrounds/first.png'].addedTimestamp).toBe(addedTimestampOf('first.png'));
             });
+
+            test('POST /api/backgrounds/all still returns 200 and background flags when writing image-metadata.json fails', async () => {
+                fs.writeFileSync(path.join(directories.backgrounds, 'first.png'), STATIC_PNG);
+                fs.writeFileSync(path.join(directories.backgrounds, 'loop.gif'), FAKE_GIF89A);
+                // Replace image-metadata.json with a directory so writeFileAtomic fails across Windows and POSIX without relying on chmod.
+                const indexPath = path.join(tempRoot, 'image-metadata.json');
+                fs.mkdirSync(indexPath, { recursive: true });
+                const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+                try {
+                    const response = await postBackgrounds();
+                    expect(response.status).toBe(200);
+                    const payload = await response.json();
+                    expect(payload.images).toEqual([
+                        { filename: 'first.png', isAnimated: false, mediaType: 'image' },
+                        { filename: 'loop.gif', isAnimated: true, mediaType: 'image' },
+                    ]);
+                    expect(warnSpy).toHaveBeenCalledWith(
+                        '[Backgrounds] Failed to persist background added timestamps:',
+                        expect.anything(),
+                    );
+                } finally {
+                    await queueMetadataGeneration(tempRoot, [], 'bg');
+                    warnSpy.mockRestore();
+                    fs.rmSync(indexPath, { recursive: true, force: true });
+                }
+            });
         });
 
         test('detects APNG, GIF, animated WebP, and static formats from header bytes alone', async () => {

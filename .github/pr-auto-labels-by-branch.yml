@@ -1,6 +1,12 @@
-####################################
-# Labels based on PR branch name   #
-####################################
+##########################################################
+# Labels based on PR branch name and target branch       #
+##########################################################
+# The branch names that may target `release` match pr-metadata.yml and pr-auto-manager.yml: change all three together.
+❗ Against Release Branch:
+- all:
+  - base-branch: ['^release$']
+  - head-branch: ['^(?!release/v|hotfix/|rollback/v|actions/)']
+
 🦋 Bug Fix:
 - head-branch: ['^fix[/-]', '\bfixes\b']
 
@@ -19,8 +25,14 @@
 🏭 Backend Changes:
 - head-branch: ['\bbackend\b', '\bendpoints?\b']
 
+🛠️ Build Changes:
+- head-branch: ['^(ci|build|actions)[/-]']
+
 🐋 Docker:
 - head-branch: ['\bdocker\b']
+
+documentation:
+- head-branch: ['^docs?[/-]']
 
 ➕ Extension:
 - head-branch: ['\bextension\b', '\bext\b']
@@ -63,6 +75,9 @@
 
 📜 STscript:
 - head-branch: ['\bstscript\b', '\bslash-commands\b']
+
+sync:
+- head-branch: ['^sync[/-]']
 
 🏷️ Tags / Folders:
 - head-branch: ['\btags\b']

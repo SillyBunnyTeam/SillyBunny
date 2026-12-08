@@ -14,4 +14,7 @@ access.log
 /public/scripts/extensions/third-party
 /colab
 .gemini
+# SillyBunny: art masters, project documents and README images, which the server never reads.
 /assets-src
+/docs
+/screenshots

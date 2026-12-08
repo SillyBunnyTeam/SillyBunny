@@ -22,11 +22,14 @@ router.post('/all', async function (request, response) {
         const imageFiles = files.filter(file => String(mime.lookup(file) || '').startsWith('image/'));
         const relativePaths = imageFiles.map(file => path.join('backgrounds', file));
         // SillyBunny: the list only needs isAnimated, which a header sniff answers without decoding.
-        // Missing or stale metadata (hash, dominant color) is generated after the response is sent. The added time
-        // comes from one stat and is written first, because the client sorts by it as soon as it has the list.
+        // Missing or stale metadata (hash, dominant color) is generated after the response is sent.
+        // The added time comes from one stat and is written first so the client can sort immediately.
+        // An index write error stays non-fatal so the backgrounds list still loads.
         const { animated: animatedMap, stalePaths } = await getAnimationFlagsBatch(request.user.directories.root, relativePaths, 'bg');
         if (stalePaths.length > 0) {
-            await ensureAddedTimestamps(request.user.directories.root, stalePaths);
+            await ensureAddedTimestamps(request.user.directories.root, stalePaths).catch(error => {
+                console.warn('[Backgrounds] Failed to persist background added timestamps:', error?.message ?? error);
+            });
             queueMetadataGeneration(request.user.directories.root, stalePaths, 'bg');
         }
 
