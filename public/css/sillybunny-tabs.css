@@ -6210,6 +6210,11 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     border-radius: var(--sb-shell-control-radius);
 }
 
+/* The folder gallery moves this upstream select out of sight when it mounts and drives it from its own Sort button. */
+#sb-settings-page #Backgrounds #bg-sort {
+    display: none;
+}
+
 #sb-settings-page #Backgrounds #bg_tabs {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

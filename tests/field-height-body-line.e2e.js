@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -14,7 +15,8 @@ const VIEWPORTS = [
 const PAGES = [
     { shell: 'right', tab: 'interface' },
     { shell: 'right', tab: 'data-security' },
-    { shell: 'right', tab: 'appearance' },
+    // The page mounts its background gallery after it opens. The gallery replaces the upstream search field and moves the sort select, so fields are read after it.
+    { shell: 'right', tab: 'appearance', built: '.sb-bg-sort-button' },
     { shell: 'right', tab: 'messages' },
     { shell: 'left', tab: 'connections', api: 'openai', source: 'openrouter' },
     { shell: 'left', tab: 'prompting', api: 'openai', source: 'openrouter' },
@@ -37,7 +39,7 @@ async function loadApp(page, baseURL) {
     await waitForAppReady(page);
 }
 
-async function openPage(page, { shell, tab, api, source }) {
+async function openPage(page, { shell, tab, api, source, built }) {
     if (api) {
         await page.evaluate(({ api, source }) => {
             window.$('#main_api').val(api).trigger('change');
@@ -47,18 +49,23 @@ async function openPage(page, { shell, tab, api, source }) {
     await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
     await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
     await expect(page.locator(`[data-sb-panel="${tab}"]`)).toHaveAttribute('aria-hidden', 'false');
+    if (built) await expect(page.locator(built)).toBeAttached();
 }
 
 /**
  * Marks every visible text field and select of the page and returns their names, so that a later read measures the
  * same elements even when the page builds more of them in between.
  */
-const markFields = page => page.evaluate(() => [...document.querySelectorAll('#sb-settings-page :is(input.text_pole, select.text_pole)')]
-    .filter(field => field.checkVisibility({ visibilityProperty: true }) && field.getBoundingClientRect().height > 0)
-    .map((field, index) => {
-        field.dataset.sbFieldProbe = String(index);
-        return field.id || field.getAttribute('aria-label') || field.className;
-    }));
+const markFields = page => page.evaluate(() => {
+    // A field that a later read finds hidden must lose the mark of an earlier read.
+    for (const field of document.querySelectorAll('[data-sb-field-probe]')) delete field.dataset.sbFieldProbe;
+    return [...document.querySelectorAll('#sb-settings-page :is(input.text_pole, select.text_pole)')]
+        .filter(field => field.checkVisibility({ visibilityProperty: true }) && field.getBoundingClientRect().height > 0)
+        .map((field, index) => {
+            field.dataset.sbFieldProbe = String(index);
+            return field.id || field.getAttribute('aria-label') || field.className;
+        });
+});
 
 const readMarkedHeights = page => page.evaluate(() => [...document.querySelectorAll('[data-sb-field-probe]')]
     .map(field => Math.round(field.getBoundingClientRect().height * 100) / 100));
@@ -101,3 +108,14 @@ for (const viewport of VIEWPORTS) {
         });
     });
 }
+
+test('the sort select of the upstream background header is not shown while the gallery that replaces it is missing', async ({ page, baseURL }) => {
+    // Without the gallery module nothing hides the select by script, so only the stylesheet can keep it out of the first frame.
+    await page.route(assetRouteRegex('/scripts/sillybunny-background-gallery.js'), route => route.abort());
+    await loadApp(page, baseURL);
+    await openPage(page, { shell: 'right', tab: 'appearance' });
+
+    // The search field of the same header row is shown, so the header itself is on the page.
+    await expect(page.locator('#bg-filter')).toBeVisible();
+    await expect(page.locator('#bg-sort')).toBeHidden();
+});
