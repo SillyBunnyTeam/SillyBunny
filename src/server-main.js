@@ -126,9 +126,9 @@ if (!cliArgs.enableIPv6 && !cliArgs.enableIPv4) {
 }
 
 // Set keep-alive preference for all HTTP/HTTPS requests.
-// SillyBunny: pooled sockets idle for a limited time, so that this process closes a free socket before the server does.
-http.globalAgent = new http.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive), keepAliveMsecs: 15000, maxSockets: 64 });
-https.globalAgent = new https.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive), keepAliveMsecs: 15000, maxSockets: 64 });
+// SillyBunny: cap pooled sockets and close idle ones before peer servers close them, only when keep-alive is enabled so non-pooled requests stay uncapped.
+http.globalAgent = new http.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive) });
+https.globalAgent = new https.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive) });
 
 // SillyBunny: send a rejected promise from an async handler to the error handlers, because Express 4 ignores it and leaves the request unanswered.
 forwardAsyncRouteErrors();

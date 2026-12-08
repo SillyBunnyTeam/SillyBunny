@@ -3,6 +3,8 @@ import http from 'node:http';
 import https from 'node:https';
 import { createRequire } from 'node:module';
 import { isValidUrl, color } from './util.js';
+// SillyBunny: apply the same outbound pool bounds and idle socket timeouts to proxied connections as direct global agents.
+import { configureProxyAgentKeepAlive, getKeepAliveAgentOptions } from './outbound-keep-alive.js';
 
 const LOG_HEADER = '[Request Proxy]';
 // SillyBunny: proxy-agent pulls in every proxy protocol client, so it is required only when the proxy is enabled.
@@ -54,7 +56,11 @@ export default function initRequestProxy({ enabled, url, bypass, enableKeepAlive
 
         /** @type {typeof import('proxy-agent')} */
         const { ProxyAgent } = require('proxy-agent');
-        const proxyAgent = new ProxyAgent({ httpAgent, httpsAgent, keepAlive: enableKeepAlive });
+        // SillyBunny: omit constructor timeout because HttpsProxyAgent drops it and SocksProxyAgent aborts active requests with it, then deduplicate cold sub-agent loads and apply pooling/idle timeouts.
+        const proxyAgentOptions = getKeepAliveAgentOptions(enableKeepAlive);
+        delete proxyAgentOptions.timeout;
+        const proxyAgent = new ProxyAgent({ httpAgent, httpsAgent, ...proxyAgentOptions });
+        configureProxyAgentKeepAlive(proxyAgent, enableKeepAlive);
 
         http.globalAgent = proxyAgent;
         https.globalAgent = proxyAgent;
