@@ -357,6 +357,39 @@ describe('character and chat dot-stem path containment and create content type',
         expect(chatGetReply.status).toBe(200);
         expect(JSON.parse(chatGetReply.text)).toHaveLength(2);
     });
+
+    test('POST /api/characters/create with a .png file_name returns the exact written filename and import preserved_name does not alias .png.png onto another card', async () => {
+        for (const explicitFileName of ['Explicit.png', 'Upper.PNG']) {
+            const createReply = await postJson('/api/characters/create', {
+                ch_name: 'Explicit',
+                file_name: explicitFileName,
+            });
+            expect(createReply.status).toBe(200);
+            expect(createReply.text).toBe(explicitFileName);
+            expect(fs.existsSync(path.join(directories.characters, explicitFileName))).toBe(true);
+            expect(fs.existsSync(path.join(directories.characters, `${explicitFileName}.png`))).toBe(false);
+        }
+
+        const originalSeedBytes = fs.readFileSync(path.join(directories.characters, 'seed.png'));
+        const importForm = new FormData();
+        importForm.set('file_type', 'json');
+        importForm.set('preserved_name', 'seed.png.png');
+        importForm.set('avatar', new Blob([JSON.stringify({
+            spec: 'chara_card_v2',
+            spec_version: '2.0',
+            data: { name: 'ReplacementCard', description: 'should not overwrite seed.png', first_mes: 'hi' },
+        })], { type: 'application/json' }), 'replacement.json');
+
+        const importReply = await fetch(`${baseUrl}/api/characters/import`, {
+            method: 'POST',
+            body: importForm,
+        });
+        expect(importReply.status).toBe(200);
+        const imported = await importReply.json();
+        expect(imported.file_name).not.toBe('seed.png');
+        expect(imported.file_name).not.toBe('seed');
+        expect(fs.readFileSync(path.join(directories.characters, 'seed.png')).equals(originalSeedBytes)).toBe(true);
+    });
 });
 
 describe('account rate limits and admin slugify', () => {

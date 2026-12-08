@@ -1511,10 +1511,9 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
 
         const char = JSON.stringify(charaFormatData(request.body, request.user.directories));
         const internalName = request.body.file_name || getPngName(request.body.ch_name, request.user.directories);
-        const avatarName = `${internalName}.png`;
-        const resolvedAvatarName = getPngFileName(internalName);
-        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, resolvedAvatarName);
-        const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, resolvedAvatarName);
+        const avatarName = getPngFileName(internalName);
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, avatarName);
+        const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, avatarName);
         if (!avatarPath || !chatsPath) {
             cleanupUpload();
             return response.sendStatus(400);
@@ -2349,9 +2348,13 @@ function getPreservedName(request) {
     ) {
         return undefined;
     }
-    // SillyBunny: preserved names bypass getPngName, so sanitise them for Windows and ensure they form a valid avatar path.
+    // SillyBunny: preserved names bypass getPngName, so sanitise for Windows and reject .png-suffixed stems that would alias another card in writeCharacterData.
     const safePreserved = sanitiseFilenameForWindows(parsedName);
-    if (!safePreserved || !resolveCharacterAvatarPath(request.user.directories.characters, getPngFileName(safePreserved))) {
+    if (
+        !safePreserved
+        || safePreserved.toLowerCase().endsWith('.png')
+        || !resolveCharacterAvatarPath(request.user.directories.characters, `${safePreserved}.png`)
+    ) {
         return undefined;
     }
     return safePreserved;

@@ -104,7 +104,7 @@ import { fetchGoogleModels, GoogleModelsHttpError } from './google-models.js';
 import { finalizeKoboldCppChatBody, getKoboldCppChatConnection, getKoboldCppChatRequest } from './koboldcpp-chat.js';
 // SillyBunny: the browser shows the provider's own message instead of only the HTTP reason.
 import { extractProviderMessage } from '../../../public/scripts/sillybunny-provider-message.js';
-// SillyBunny: validate Vertex and Azure URL segments before sending provider credentials.
+// SillyBunny: validate Vertex, Azure, and Workers AI URL segments before sending provider credentials.
 import { encodeSafePathSegment, isSafeVertexRegion } from '../../provider-url-validation.js';
 
 const API_OPENAI = 'https://api.openai.com/v1';

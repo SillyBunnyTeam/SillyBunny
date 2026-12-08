@@ -10,7 +10,7 @@ import { setAdditionalHeaders } from '../additional-headers.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { POLLINATIONS_ENDPOINT } from '../constants.js';
 import { AIMLAPI_HEADERS, OPENROUTER_HEADERS, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from '../constants.js';
-// SillyBunny: validate the Chutes subdomain label before sending the Chutes API key.
+// SillyBunny: validate Chutes subdomains and Workers AI account IDs before sending provider API keys.
 import { encodeSafePathSegment, isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 export const router = express.Router();
