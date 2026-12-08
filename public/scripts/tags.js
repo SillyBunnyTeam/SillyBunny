@@ -701,7 +701,12 @@ function escapeCssAttributeValue(value) {
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
         return CSS.escape(str);
     }
-    return str.replace(/["\\]/g, '\\$&');
+    return str
+        .replace(/\0/g, '\uFFFD')
+        .replace(/["\\]/g, '\\$&')
+        .replace(/\r/g, '\\d ')
+        .replace(/\n/g, '\\a ')
+        .replace(/\f/g, '\\c ');
 }
 
 function getInlineListSelector() {

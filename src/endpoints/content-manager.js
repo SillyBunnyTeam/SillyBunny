@@ -1315,8 +1315,9 @@ export function getGlobalTargetByType(type) {
 }
 
 async function downloadChubLorebook(id) {
-    // SillyBunny: validate Chub lorebook path segments so crafted IDs cannot traverse the Chub API.
-    const parts = typeof id === 'string' ? id.split('/') : [];
+    // SillyBunny: validate Chub lorebook path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
+    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const parts = trimmedId ? trimmedId.split('/') : [];
     const [lorebooks, creatorName, projectName] = parts;
     const encodedCreator = encodeSafePathSegment(creatorName);
     const encodedProject = encodeSafePathSegment(projectName);
@@ -1402,8 +1403,9 @@ async function tryDownloadChubCharacterCard(url, name) {
 }
 
 async function downloadChubCharacter(id) {
-    // SillyBunny: validate Chub character path segments so crafted IDs cannot traverse the Chub API.
-    const parts = typeof id === 'string' ? id.split('/') : [];
+    // SillyBunny: validate Chub character path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
+    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const parts = trimmedId ? trimmedId.split('/') : [];
     const [creatorName, projectName] = parts;
     const encodedCreator = encodeSafePathSegment(creatorName);
     const encodedProject = encodeSafePathSegment(projectName);
@@ -1698,7 +1700,7 @@ async function downloadPygmalionCharacter(id) {
  * @returns { { id: string, type: "character" | "lorebook" } | null }
  */
 function parseChubUrl(str) {
-    const splitStr = str.split('/');
+    const splitStr = str.replace(/\/+$/, '').split('/');
 
     let domainIndex = -1;
 

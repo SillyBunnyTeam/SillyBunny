@@ -1614,7 +1614,8 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     return createCharacterChatTarget({
         chatsDirectory: request.user.directories.chats,
         backupDirectory: request.user.directories.backups,
-        owner: String(request.body.avatar_url).replace(/\.png$/i, ''),
+        // SillyBunny: strip the first .png occurrence so recovery targets match resolveCharacterChatsDirectory for dotted card names.
+        owner: String(request.body.avatar_url).replace(/\.png/i, ''),
         filename: fileName,
         maxRecoveryStates: maxTotalChatBackups,
     });

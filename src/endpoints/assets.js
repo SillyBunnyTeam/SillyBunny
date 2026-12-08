@@ -12,8 +12,7 @@ import { clientRelativePath, isValidUrl } from '../util.js';
 import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 import { getHostFromUrl, isHostWhitelisted } from './content-manager.js';
 // SillyBunny: download remote assets through the Bun/Node-safe untrusted fetch helper with checked redirects.
-import { fetchUntrustedUrl } from '../provider-url-validation.js';
-import { discardResponseBody } from '../external-media-import.js';
+import { discardUntrustedResponseBody, fetchUntrustedUrl } from '../provider-url-validation.js';
 
 const VALID_CATEGORIES = ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character', 'temp'];
 
@@ -364,22 +363,28 @@ router.post('/download', async (request, response) => {
 
         // Download to temp
         // SillyBunny: use fetchUntrustedUrl so asset downloads block private IPs on both Node and Bun and keep redirect hops inside whitelistImportDomains.
-        const res = await fetchUntrustedUrl(url, {
-            validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
-        });
-        if (!res.ok || res.body === null) {
-            discardResponseBody(res);
-            throw new Error(`Unexpected response ${res.statusText}`);
+        let res = null;
+        try {
+            res = await fetchUntrustedUrl(url, {
+                validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
+            });
+            if (!res.ok || res.body === null) {
+                discardUntrustedResponseBody(res);
+                throw new Error(`Unexpected response ${res.statusText}`);
+            }
+            const destination = path.resolve(temp_path);
+            // Delete if previous download failed
+            if (fs.existsSync(temp_path)) {
+                await fs.promises.unlink(temp_path);
+            }
+            const fileStream = fs.createWriteStream(destination, { flags: 'wx' });
+            // SillyBunny: pipe() leaves an error from the download body unhandled, and the file stream then never finishes.
+            // @ts-ignore
+            await pipeline(res.body, fileStream);
+        } catch (downloadError) {
+            discardUntrustedResponseBody(res);
+            throw downloadError;
         }
-        const destination = path.resolve(temp_path);
-        // Delete if previous download failed
-        if (fs.existsSync(temp_path)) {
-            await fs.promises.unlink(temp_path);
-        }
-        const fileStream = fs.createWriteStream(destination, { flags: 'wx' });
-        // SillyBunny: pipe() leaves an error from the download body unhandled, and the file stream then never finishes.
-        // @ts-ignore
-        await pipeline(res.body, fileStream);
 
         if (category === 'character') {
             const fileContent = fs.readFileSync(temp_path);

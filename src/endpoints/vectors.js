@@ -5,6 +5,8 @@ import express from 'express';
 import sanitize from 'sanitize-filename';
 
 import { getConfigValue } from '../util.js';
+// SillyBunny: map provider URL validation errors from vector backends to HTTP 400.
+import { InvalidProviderParameterError } from '../provider-url-validation.js';
 
 import { getNomicAIBatchVector, getNomicAIVector } from '../vectors/nomicai-vectors.js';
 import { getOpenAIVector, getOpenAIBatchVector } from '../vectors/openai-vectors.js';
@@ -465,8 +467,8 @@ const REGENERATED_VECTOR_ROUTES = new Map([
  * @returns {Promise<any>} Promise
  */
 async function regenerateCorruptedIndexErrorHandler(req, res, error) {
-    // SillyBunny: a refused folder name is an error in the request.
-    if (error instanceof InvalidVectorFolderError) {
+    // SillyBunny: a refused folder name or provider URL parameter is an error in the request.
+    if (error instanceof InvalidVectorFolderError || error instanceof InvalidProviderParameterError) {
         return res.sendStatus(400);
     }
 

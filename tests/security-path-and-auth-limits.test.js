@@ -276,6 +276,49 @@ describe('character and chat dot-stem path containment and create content type',
         expect(exportReply.status).toBe(400);
         expect(fs.existsSync(path.join(directories.chats, 'chats-root-leak.jsonl'))).toBe(true);
     });
+
+    test('dotted card names save, load, rename, and delete under one consistent chat directory', async () => {
+        const dottedAvatar = 'Alice.png.backup.png';
+        fs.writeFileSync(path.join(directories.characters, dottedAvatar), CARD_BYTES);
+        const expectedDir = path.join(directories.chats, 'Alice.backup.png');
+        const splitDir = path.join(directories.chats, 'Alice.png.backup');
+
+        const saveReply = await postJson('/api/chats/save', {
+            avatar_url: dottedAvatar,
+            file_name: 'dotted-chat',
+            chat: [
+                { user_name: 'User', character_name: 'Alice', create_date: '2026-01-01', chat_metadata: {} },
+                { name: 'Alice', mes: 'dotted hello', is_user: false, send_date: '2026-01-01' },
+            ],
+        });
+        expect(saveReply.status).toBe(200);
+        expect(fs.existsSync(path.join(expectedDir, 'dotted-chat.jsonl'))).toBe(true);
+        expect(fs.existsSync(splitDir)).toBe(false);
+
+        const getReply = await postJson('/api/chats/get', {
+            avatar_url: dottedAvatar,
+            file_name: 'dotted-chat',
+        });
+        expect(getReply.status).toBe(200);
+        expect(JSON.parse(getReply.text)).toHaveLength(2);
+        expect(fs.existsSync(splitDir)).toBe(false);
+
+        const renameReply = await postJson('/api/chats/rename', {
+            avatar_url: dottedAvatar,
+            original_file: 'dotted-chat.jsonl',
+            renamed_file: 'dotted-renamed.jsonl',
+        });
+        expect(renameReply.status).toBe(200);
+        expect(fs.existsSync(path.join(expectedDir, 'dotted-renamed.jsonl'))).toBe(true);
+
+        const deleteReply = await postJson('/api/chats/delete', {
+            avatar_url: dottedAvatar,
+            chatfile: 'dotted-renamed.jsonl',
+        });
+        expect(deleteReply.status).toBe(200);
+        expect(fs.existsSync(path.join(expectedDir, 'dotted-renamed.jsonl'))).toBe(false);
+        expect(fs.existsSync(splitDir)).toBe(false);
+    });
 });
 
 describe('account rate limits and admin slugify', () => {
@@ -350,7 +393,6 @@ describe('account rate limits and admin slugify', () => {
             failures.push((await readReply(response)).status);
         }
 
-        // The 6th attempt uses the correct code and must be blocked by >= before code verification.
         const sixthWithRightCode = await client.post('/api/users/reset-step2', { code });
         const step1WhileLocked = await client.post('/api/users/reset-step1');
 

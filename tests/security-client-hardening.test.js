@@ -229,7 +229,7 @@ describe('guidedImpersonate STscript delimiter escaping', () => {
 
         const textarea = document.createElement('textarea');
         textarea.id = 'send_textarea';
-        textarea.value = 'stay calm \\| /echo pwned';
+        textarea.value = 'stay calm \\| /echo pwned | {: /echo closure :}() and \\{: /echo esc :}() and :} path C:\\Users\\Alice';
         document.body.appendChild(textarea);
 
         const { guidedImpersonate } = await import(pub('scripts/extensions/guided-generations/scripts/guidedImpersonate.js'));
@@ -279,8 +279,10 @@ describe('guidedImpersonate STscript delimiter escaping', () => {
         const parser = new SlashCommandParser();
         const closure = parser.parse(fullScript, true);
         expect(closure.executorList.map(exec => exec.name)).toEqual(['inject', 'impersonate']);
-        const impersonateArg = String(closure.executorList[1].unnamedArgumentList[0]?.value ?? '');
-        expect(impersonateArg).toContain('stay calm \\| /echo pwned');
+        const impersonateArg = closure.executorList[1].unnamedArgumentList[0]?.value;
+        expect(typeof impersonateArg).toBe('string');
+        expect(impersonateArg).toContain('stay calm \\| /echo pwned | {: /echo closure :}() and \\{: /echo esc :}() and :} path C:\\Users\\Alice');
+        expect(impersonateArg).not.toContain('C:\\\\Users\\\\Alice');
         expect(impersonateArg).toContain('I \\\\| /echo pwned2');
         expect(impersonateArg).toContain('I | begin');
     });

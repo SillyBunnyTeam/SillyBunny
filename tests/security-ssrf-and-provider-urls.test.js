@@ -289,7 +289,7 @@ describe('provider-url-validation helpers', () => {
         }));
         await expect(fetchUntrustedUrl('https://origin.example.com/slow', { requestImpl: hangImpl, timeoutMs: 25 })).rejects.toThrow(/timed out/);
 
-        // Verify the Node HTTP transport used under Bun blocks real loopback connections via getUntrustedRequestAgent.
+        // Exercise requestWithNodeHttp directly because Jest runs under Node.js while Bun selects this transport at runtime.
         await expect(fetchUntrustedUrl(`http://127.0.0.1:${serverPort}/`, { requestImpl: requestWithNodeHttp, timeoutMs: 3000 }))
             .rejects.toThrow(/Blocked request to private IP address|private IP address/);
     });
@@ -468,7 +468,6 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
         expect((await postJson('/api/sd/workersai/generate', { account_id: 'acct-1', model: 'org/@cf', prompt: 'p' })).status).toBe(400);
         expect(fetchMock).not.toHaveBeenCalled();
 
-        // Workers AI allows @cf/... multi-segment model IDs with literal @cf.
         fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({ result: { image: 'AA==' } }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
@@ -589,6 +588,20 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
         expect(leakCheck.status).toBe(500);
         expect(leakCheck.text).toBe('Failed to import content.');
         expect(leakCheck.text).not.toContain('10.0.0.42');
+
+        fetchMock.mockReset();
+        const pngHeader = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+        fetchMock.mockResolvedValueOnce(new FetchResponse(pngHeader, { status: 200, headers: { 'Content-Type': 'image/png' } }));
+        const chubCharSlash = await postJson('/api/content/importURL', { url: 'https://chub.ai/characters/creator/my-card/' });
+        expect(chubCharSlash.status).toBe(200);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://avatars.charhub.io/avatars/creator/my-card/chara_card_v2.png');
+
+        fetchMock.mockReset();
+        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({ node: { id: '42' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        fetchMock.mockResolvedValueOnce(new FetchResponse('{"entries":{}}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        const chubBookSlash = await postJson('/api/content/importURL', { url: 'https://chub.ai/lorebooks/creator/my-book/' });
+        expect(chubBookSlash.status).toBe(200);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://api.chub.ai/api/lorebooks/creator/my-book');
     });
 });
 
@@ -641,6 +654,8 @@ describe('Tier 3: /visit redirect parity, assets SSRF and JSON responses, and co
             `HTTP://127.0.0.1:${serverPort}/api/secrets`,
             `http://localhost:${serverPort}/api/secrets`,
             `http://[::1]:${serverPort}/api/secrets`,
+            `http://[::ffff:127.0.0.1]:${serverPort}/api/secrets`,
+            `http://[::ffff:0.0.0.0]:${serverPort}/api/secrets`,
             `http://user@127.0.0.1:${serverPort}/api/secrets`,
         ]) {
             const response = await fetch(`${baseUrl}/proxy/${encodeURIComponent(badTarget)}`);

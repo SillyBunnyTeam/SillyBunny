@@ -113,9 +113,7 @@ export function normalizeSafeMultiSegmentPath(value, {
         if (!segmentPattern.test(segment)) {
             return null;
         }
-        const encoded = encodeURIComponent(segment);
-        // Keep `@` literal only when the caller's segmentPattern explicitly allows it so provider routes like `/ai/run/@cf/...` stay intact.
-        normalized.push(segment.includes('@') ? encoded.replaceAll('%40', '@') : encoded);
+        normalized.push(encodeURIComponent(segment));
     }
 
     return normalized.join('/');
@@ -268,7 +266,7 @@ export async function fetchUntrustedUrl(initialUrl, {
     // Load fetch transport helpers lazily so pure URL validators do not pull server config or util modules at import time.
     const [
         { default: fetch },
-        { discardResponseBody, requestWithNodeHttp },
+        { requestWithNodeHttp },
         { getUntrustedRequestAgent },
     ] = await Promise.all([
         import('node-fetch'),
@@ -298,7 +296,7 @@ export async function fetchUntrustedUrl(initialUrl, {
 
             if (REDIRECT_STATUSES.has(response?.status)) {
                 const location = response.headers?.get?.('location');
-                discardResponseBody(response);
+                discardUntrustedResponseBody(response);
                 if (!location) {
                     throw new Error('Redirect response missing Location header');
                 }

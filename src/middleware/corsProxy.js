@@ -1,5 +1,7 @@
 import fetch from 'node-fetch';
 import { forwardFetchResponse } from '../util.js';
+// SillyBunny: unmap IPv4-mapped IPv6 addresses so [::ffff:127.0.0.1] cannot bypass the circular-request loopback check.
+import { unmapIpv4Address } from '../private-address-forms.js';
 
 // SillyBunny: normalize origin host, port, and loopback aliases so scheme casing, default ports, or localhost aliases cannot bypass the circular-request check.
 function normalizePort(urlObj) {
@@ -10,7 +12,8 @@ function normalizePort(urlObj) {
 }
 
 function normalizeHostname(hostname) {
-    return hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '');
+    const stripped = hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '');
+    return unmapIpv4Address(stripped) || stripped;
 }
 
 function isLoopbackHost(hostname) {
