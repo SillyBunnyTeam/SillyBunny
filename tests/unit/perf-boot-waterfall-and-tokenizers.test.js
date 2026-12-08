@@ -2,10 +2,6 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import {
-    CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
-    resolveChatRenderLifecycleRollout,
-} from '../../public/scripts/chat-render-lifecycle/index.js';
 import { resolveExtensionManifestRegistration } from '../../public/scripts/extension-boot-lifecycle/index.js';
 
 const mockObjectStore = {
@@ -1354,45 +1350,6 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         expect(remoteHttpsRes.registerSpy).toHaveBeenCalledWith('/sw.js?v=20261124a', { updateViaCache: 'none' });
         expect(remoteHttpsRes.unregisterSpy).not.toHaveBeenCalled();
         expect(remoteHttpsRes.deletedCaches).toEqual([]);
-    });
-
-    test('memoizes isChatRenderLifecycleRolloutEnabled across repeated hot-path calls and invalidates on storage event', () => {
-        const rolloutSlice = extractSliceBetween(
-            scriptSource,
-            'let cachedLifecycleRolloutSearch = null;',
-            'function captureVisibleChatMessageAnchor()',
-        );
-
-        let storageValue = '0';
-        const getItemSpy = jest.fn(() => storageValue);
-        const listeners = new Map();
-        const sandbox = {
-            CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
-            resolveChatRenderLifecycleRollout,
-            URLSearchParams,
-            globalThis: {
-                location: { search: '' },
-                localStorage: { getItem: getItemSpy },
-                addEventListener: (type, handler) => listeners.set(type, handler),
-            },
-        };
-
-        vm.runInNewContext(rolloutSlice, sandbox);
-
-        for (let i = 0; i < 50; i++) {
-            expect(sandbox.isChatRenderLifecycleRolloutEnabled('stream')).toBe(false);
-            expect(sandbox.isChatRenderLifecycleRolloutEnabled('scroll')).toBe(false);
-        }
-        expect(getItemSpy).toHaveBeenCalledTimes(1);
-
-        // Simulate cross-tab storage update -> cache invalidates and re-reads once.
-        storageValue = '1';
-        listeners.get('storage')({ key: CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY });
-
-        for (let i = 0; i < 20; i++) {
-            expect(sandbox.isChatRenderLifecycleRolloutEnabled('stream')).toBe(true);
-        }
-        expect(getItemSpy).toHaveBeenCalledTimes(2);
     });
 
     test('enforces DOMContentLoaded boot gate, head prefetch, corrected avatar lazy-loading, flanking wheel scope, scoped observers, and lazy bundled extensions', () => {

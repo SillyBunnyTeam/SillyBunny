@@ -96,3 +96,95 @@ export function resolveChatRenderLifecycleRollout({
         source: 'default',
     };
 }
+
+/**
+ * Creates the memoized rollout check that the scroll, stream and resize hot paths call.
+ * The query string, the storage value and each route's answer are cached until `location.search` changes,
+ * a `storage` event for the rollout key arrives, or `reset()` runs.
+ * `location` and `storage` are read at call time when they are not given, because tests and embedders replace
+ * `globalThis` members after import.
+ * @param {object} [options] Options.
+ * @param {{search?: string}} [options.location] Replaces `globalThis.location`.
+ * @param {{getItem: (key: string) => string|null}} [options.storage] Replaces `globalThis.localStorage`.
+ * @param {{addEventListener?: Function}} [options.target] Event target that receives the `storage` listener.
+ * @returns {{isEnabled: (route?: string|null) => boolean, reset: () => void}}
+ */
+export function createChatRenderLifecycleRolloutCache({ location, storage, target = globalThis } = {}) {
+    let cachedLifecycleRolloutSearch = null;
+    let cachedLifecycleRolloutQueryValue = null;
+    let cachedLifecycleRolloutStorageLoaded = false;
+    let cachedLifecycleRolloutStorageValue = null;
+    const cachedLifecycleRolloutByRoute = new Map();
+
+    function resetChatRenderLifecycleRolloutCache() {
+        cachedLifecycleRolloutSearch = null;
+        cachedLifecycleRolloutQueryValue = null;
+        cachedLifecycleRolloutStorageLoaded = false;
+        cachedLifecycleRolloutStorageValue = null;
+        cachedLifecycleRolloutByRoute.clear();
+    }
+
+    if (typeof target.addEventListener === 'function') {
+        target.addEventListener('storage', (event) => {
+            if (!event || !event.key || event.key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) {
+                resetChatRenderLifecycleRolloutCache();
+            }
+        });
+    }
+
+    function getChatRenderLifecycleRolloutQueryValue() {
+        const search = String((location ?? globalThis.location)?.search ?? '');
+        if (search === cachedLifecycleRolloutSearch) {
+            return cachedLifecycleRolloutQueryValue;
+        }
+
+        cachedLifecycleRolloutSearch = search;
+        try {
+            cachedLifecycleRolloutQueryValue = search
+                ? new URLSearchParams(search).get(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY)
+                : null;
+        } catch {
+            cachedLifecycleRolloutQueryValue = null;
+        }
+        cachedLifecycleRolloutByRoute.clear();
+        return cachedLifecycleRolloutQueryValue;
+    }
+
+    function getChatRenderLifecycleRolloutStorageValue() {
+        if (!cachedLifecycleRolloutStorageLoaded) {
+            cachedLifecycleRolloutStorageLoaded = true;
+            try {
+                cachedLifecycleRolloutStorageValue = (storage ?? globalThis.localStorage)?.getItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) ?? null;
+            } catch {
+                cachedLifecycleRolloutStorageValue = null;
+            }
+        }
+        return cachedLifecycleRolloutStorageValue;
+    }
+
+    const cachedLifecycleRolloutStorageReader = Object.freeze({
+        getItem: (key) => (key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY ? getChatRenderLifecycleRolloutStorageValue() : null),
+    });
+
+    function isChatRenderLifecycleRolloutEnabled(route = null) {
+        // Memoize rollout evaluation per route so scroll, stream, and resize hot paths avoid URLSearchParams and localStorage reads.
+        const queryValue = getChatRenderLifecycleRolloutQueryValue();
+        const cacheKey = route ?? '';
+        if (cachedLifecycleRolloutByRoute.has(cacheKey)) {
+            return cachedLifecycleRolloutByRoute.get(cacheKey);
+        }
+
+        const enabled = resolveChatRenderLifecycleRollout({
+            queryValue,
+            route,
+            storage: cachedLifecycleRolloutStorageReader,
+        }).enabled;
+        cachedLifecycleRolloutByRoute.set(cacheKey, enabled);
+        return enabled;
+    }
+
+    return {
+        isEnabled: isChatRenderLifecycleRolloutEnabled,
+        reset: resetChatRenderLifecycleRolloutCache,
+    };
+}
