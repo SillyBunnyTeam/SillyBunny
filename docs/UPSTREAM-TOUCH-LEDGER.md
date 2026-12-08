@@ -4069,6 +4069,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-06. |
 | Owner | Documentation maintainer. |
 
+### `public/scripts/world-info.js` and `src/endpoints/characters.js` - card records of imported lorebooks
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/world-info.js` [`world-info-character-book.js` import; `getWIOriginalDataIndex()`; `createCardRecord()`; `duplicateWorldInfoEntry()` target-slot guard; `repairCardRecords()` calls in `loadWorldInfo()`, `mergeWorldInfoData()`, `saveWorldInfo()`, `replaceWorldInfoData()`, `renameWorldInfo()`, `importWorldInfo()`; record filter in `convertCharacterBook()`]; `src/endpoints/characters.js` [`world-info-character-book.js` import; `charaFormatData()`] |
+| Area | World Info imported lorebooks: card records, the UID map and the card's lorebook. |
+| Divergence reason | Upstream looks for a card record by `uid` while records carry `id`, so it never updates one. SillyBunny keeps `originalData` with card IDs and a UID map. Each entry then needs its own record, and no slot may be empty, or the card loses entries or keeps old text. |
+| Target seam | `public/scripts/world-info-character-book.js` (`findCardRecordIndex()`, `repairCardRecords()`, `buildCardEntries()`, `serializeWorldInfoEntry()`, `WORLD_INFO_POSITIONS`), imported by both files. |
+| Adapter shape | `getWIOriginalDataIndex()` returns `findCardRecordIndex(data, uid)`. `createCardRecord()` clones `serializeWorldInfoEntry()` with a given card ID. The browser calls `repairCardRecords(data, createCardRecord)` after a load, an import and a merge, and before a save (on a clone), a replace and a rename. `mergeWorldInfoData()` keeps only plain records first. `convertCharacterBook()` drops card entries that are not objects. `duplicateWorldInfoEntry()` checks the target slot. `charaFormatData()` repairs a copy of the book and writes `buildCardEntries()` into `data.character_book`. |
+| Protecting tests | `tests/world-info-character-book.test.js` (lookup, repair, card entries, import of `null` records); `tests/world-info-save.test.js` (merge, save, load, duplicate); `tests/world-info-editor-model.test.js` (editor state); `tests/pathfinder-entry-manager.test.js` (`splitEntry()`). |
+| Validation | 2026-12-07: root and `tests/` ESLint, focused Jest suites, full unit suite, `check:frontend-budgets`, `tests/world-info-editor.e2e.js` and `tests/frontend/WorldInfoActivation.e2e.js` on Bun, the second also on Node.js. |
+| Rollback path | Remove the `repairCardRecords()` calls and write the object records into the card in `charaFormatData()` in place of `buildCardEntries()`. Keep the record filters, or a merge saves `null` records again. No saved data changes format. |
+| Last reviewed | 2026-12-07, PR #1109 (issue #1108). |
+| Owner | World Info and shell integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
