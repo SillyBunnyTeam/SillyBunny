@@ -6,6 +6,7 @@ import {
     createGatedStream,
     fireEvent,
     installScrollGeometry,
+    loadChatUnderFakeTimers,
     makeChatMessage,
 } from './util/chat-scroll-runtime.js';
 
@@ -22,39 +23,12 @@ const LOAD_PIN_WINDOW_MS = 2850;
 const STREAM_START_IMMUNITY_MS = 500;
 const SEND_SETTLE_MS = 200;
 
-/**
- * Loads a chat of six messages with `printMessages` under fake timers, and returns the fake-clock time at
- * which the load ended, which is when the six settle timers were queued.
- * @param {object} [options] Extra `createChatScrollRuntime` options.
- */
-async function loadChat(options = {}) {
-    const runtime = await createChatScrollRuntime({ chatTruncation: 4, ...options });
-    const chatEl = document.getElementById('chat');
-    const geom = installScrollGeometry(chatEl, { scrollHeight: 2400, clientHeight: 400, scrollTop: 0 });
-    jest.useFakeTimers();
-
-    for (let i = 0; i < 6; i++) {
-        runtime.script.chat.push(makeChatMessage(i));
-    }
-
-    let loadedAt = null;
-    const printing = runtime.script.printMessages().then(() => { loadedAt = Date.now(); });
-    for (let step = 0; loadedAt === null && step < 200; step++) {
-        await jest.advanceTimersByTimeAsync(1);
-    }
-    await printing;
-    expect(loadedAt).not.toBeNull();
-
-    const advanceToAfterLoad = (elapsed) => jest.advanceTimersByTimeAsync(loadedAt + elapsed - Date.now());
-    return { runtime, chatEl, geom, loadedAt, advanceToAfterLoad };
-}
-
 describe('chat-load bottom lock through script.js', () => {
     test.each([
         ['mobile', true],
         ['desktop', false],
     ])('%s: the load pins again at each of the six settle delays, each at the first frame after its timer', async (_label, isMobile) => {
-        const { geom, advanceToAfterLoad } = await loadChat({ isMobile });
+        const { geom, advanceToAfterLoad } = await loadChatUnderFakeTimers({ isMobile });
 
         const writesAtLoad = geom.writes.length;
         await advanceToAfterLoad(FRAME_MS);
@@ -78,7 +52,7 @@ describe('chat-load bottom lock through script.js', () => {
         [LOAD_LOCK_MS - 1, 1],
         [LOAD_LOCK_MS, 0],
     ])('content growth %i ms after the load is re-pinned by the scroll handler: %i write(s)', async (elapsed, expectedWrites) => {
-        const { geom, chatEl, advanceToAfterLoad } = await loadChat();
+        const { geom, chatEl, advanceToAfterLoad } = await loadChatUnderFakeTimers();
 
         await advanceToAfterLoad(elapsed);
         const writesBefore = geom.writes.length;
@@ -89,7 +63,7 @@ describe('chat-load bottom lock through script.js', () => {
     });
 
     test('a scroll event from above the last pin clears the lock, so the later settle timers write nothing', async () => {
-        const { geom, chatEl, advanceToAfterLoad } = await loadChat();
+        const { geom, chatEl, advanceToAfterLoad } = await loadChatUnderFakeTimers();
 
         await advanceToAfterLoad(FRAME_MS);
         geom.setScrollTop(100);
@@ -102,7 +76,7 @@ describe('chat-load bottom lock through script.js', () => {
     });
 
     test.each(['touchstart', 'wheel'])('a %s on the chat clears the lock, so the later settle timers write nothing', async (eventType) => {
-        const { geom, chatEl, advanceToAfterLoad } = await loadChat();
+        const { geom, chatEl, advanceToAfterLoad } = await loadChatUnderFakeTimers();
 
         await advanceToAfterLoad(FRAME_MS);
         fireEvent(chatEl, eventType);
@@ -113,7 +87,7 @@ describe('chat-load bottom lock through script.js', () => {
     });
 
     test('clearChat clears the lock, so the settle timers that are still queued write nothing', async () => {
-        const { runtime, geom, advanceToAfterLoad } = await loadChat();
+        const { runtime, geom, advanceToAfterLoad } = await loadChatUnderFakeTimers();
 
         await advanceToAfterLoad(FRAME_MS);
         await runtime.script.clearChat();
@@ -127,7 +101,7 @@ describe('chat-load bottom lock through script.js', () => {
         [LOAD_PIN_WINDOW_MS - 1, 1],
         [LOAD_PIN_WINDOW_MS, 0],
     ])('mobile: a tail append %i ms after the load pins a view the reader moved up silently: %i write(s) at once', async (elapsed, immediateWrites) => {
-        const { runtime, geom, advanceToAfterLoad } = await loadChat({ isMobile: true });
+        const { runtime, geom, advanceToAfterLoad } = await loadChatUnderFakeTimers({ isMobile: true });
 
         await advanceToAfterLoad(LOAD_LOCK_MS + 100);
         geom.setScrollTop(300);

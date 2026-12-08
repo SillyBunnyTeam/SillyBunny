@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { expect, jest } from '@jest/globals';
 import { CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY } from '../../public/scripts/chat-render-lifecycle/index.js';
 import { importScriptModule } from './script-harness.js';
 
@@ -124,8 +124,8 @@ export async function createChatScrollRuntime({
     }
 
     const originalMatchMedia = window.matchMedia;
-    window.matchMedia = jest.fn(() => ({
-        matches: narrowViewport,
+    window.matchMedia = jest.fn((query) => ({
+        matches: narrowViewport && query === '(max-width: 1000px)',
         media: '',
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -277,4 +277,31 @@ export function createGatedStream() {
             }
         }),
     };
+}
+
+/**
+ * Loads a chat of six messages with `printMessages` under fake timers, and returns the fake-clock time at
+ * which the load ended, which is when the six settle timers were queued.
+ * @param {object} [options] Extra `createChatScrollRuntime` options.
+ */
+export async function loadChatUnderFakeTimers(options = {}) {
+    const runtime = await createChatScrollRuntime({ chatTruncation: 4, ...options });
+    const chatEl = document.getElementById('chat');
+    const geom = installScrollGeometry(chatEl, { scrollHeight: 2400, clientHeight: 400, scrollTop: 0 });
+    jest.useFakeTimers();
+
+    for (let i = 0; i < 6; i++) {
+        runtime.script.chat.push(makeChatMessage(i));
+    }
+
+    let loadedAt = null;
+    const printing = runtime.script.printMessages().then(() => { loadedAt = Date.now(); });
+    for (let step = 0; loadedAt === null && step < 200; step++) {
+        await jest.advanceTimersByTimeAsync(1);
+    }
+    await printing;
+    expect(loadedAt).not.toBeNull();
+
+    const advanceToAfterLoad = (elapsed) => jest.advanceTimersByTimeAsync(loadedAt + elapsed - Date.now());
+    return { runtime, chatEl, geom, loadedAt, advanceToAfterLoad };
 }
