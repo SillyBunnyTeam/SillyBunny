@@ -85,3 +85,9 @@
 - **Rule:** When a test fails only at its limit, time its steps against an older tree before you raise the limit. A journey about data may run with `reducedMotion: 'reduce'` if the motion has its own test and the spec stubs the settings save.
 - **Why:** A raised limit hides a slow product change, and a long journey fails when the app slows slightly.
 - **Guard:** none: no test covers it.
+
+## A state that one short motion holds
+
+- **Rule:** Read a state that only a running motion holds (a class, a shadow, a clip) in the `evaluate` that starts the motion, and poll only for the state after it.
+- **Why:** In WebKit a round trip outlasts a pop of the dialog, so the first poll comes after the state has gone and waits until the timeout.
+- **Guard:** `tests/sillybunny-dialog-frame.e2e.js` (`the surface has no shadow while a page slides…`)
