@@ -11129,11 +11129,12 @@ function updateVertexAIServiceAccountStatus(isValid = false, message = '') {
         message = t`Service Account JSON is saved and ready to use`;
     }
 
+    // SillyBunny: escape status messages because callers pass uploaded JSON fields into this HTML slot.
     if (isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else if (!isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else {
         statusDiv.hide();

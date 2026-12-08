@@ -20,7 +20,7 @@ import {
 let isImpersonating = false;
 
 function escapeSlashCommandDelimiters(value) {
-    return String(value ?? '').replace(/\|/g, '\\|');
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 function getImpersonateSystemFrame() {
@@ -79,7 +79,9 @@ async function guidedImpersonate() {
     const filledPrompt = applyPromptTemplate(promptTemplate, currentInputText);
     const helperPrefillPrompt = serializeHelperPrefillForPrompt(parseHelperPrefillMessages(settings.helperPrefillMessages));
     const impersonatePrompt = buildGuidedImpersonatePrompt(filledPrompt, helperPrefillPrompt);
+    // Enable STRICT_ESCAPING so doubled backslashes before escaped pipes stay literal.
     const fullScript = `// Impersonate guide|
+/parser-flag STRICT_ESCAPING |
 /inject id=${guidedImpersonateInjectId} position=chat ephemeral=true scan=true depth=0 role=system ${escapeSlashCommandDelimiters(getImpersonateSystemFrame())} |
 /impersonate await=true ${escapeSlashCommandDelimiters(impersonatePrompt)} |`;
     let switching;

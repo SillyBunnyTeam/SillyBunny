@@ -189,6 +189,12 @@ await jest.unstable_mockModule(resolvePublic('scripts/utils.js'), () => ({
     copyText: noopAsync,
     debounce: fn => fn,
     delay: noopAsync,
+    escapeHtml: value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;'),
     equalsIgnoreCaseAndAccents: (a, b) => a === b,
     findChar: () => null,
     findPersona: () => null,

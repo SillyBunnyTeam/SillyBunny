@@ -226,6 +226,12 @@ async function loadGoCommand({ flushResult = true } = {}) {
         resolveAvatarData: jest.fn(),
         debounce: fn => fn,
         delay: jest.fn(async () => {}),
+        escapeHtml: value => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;'),
         equalsIgnoreCaseAndAccents: (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase(),
         findChar: ({ name }) => characters.find(character => character.name === name),
         getCharIndex: character => characters.indexOf(character),
