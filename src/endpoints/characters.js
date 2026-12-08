@@ -60,7 +60,8 @@ const BULK_MERGE_CONCURRENCY = 8;
 const EXTENSION_UNSET_VALUE = '__@@UNSET@@__';
 const CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE = 'allow_empty_definition_save';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-const getPngFileName = fileName => path.extname(fileName).toLowerCase() === '.png'
+// SillyBunny: check endsWith('.png') instead of path.extname() so bare ".png" is not turned into ".png.png".
+const getPngFileName = fileName => fileName.toLowerCase().endsWith('.png')
     ? fileName
     : `${fileName}.png`;
 // SillyBunny: allow POSIX-valid character names while keeping avatar access inside the character folder.
@@ -99,6 +100,30 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
 };
 // SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory.
 /**
+ * Resolves a single folder name to a direct child directory inside a parent directory.
+ * @param {string} parentRoot Parent directory path
+ * @param {unknown} childName Direct child folder name
+ * @returns {string | null} Resolved child directory path, or null when the name is invalid or escapes the parent
+ */
+const resolveDirectChildDirectory = (parentRoot, childName) => {
+    if (
+        typeof childName !== 'string'
+        || !childName
+        || childName.includes('\0')
+        || childName.includes('/')
+        || childName.includes('\\')
+        || path.basename(childName) !== childName
+        || childName === '.'
+        || childName === '..'
+    ) {
+        return null;
+    }
+
+    const resolvedRoot = path.resolve(parentRoot);
+    const childPath = path.resolve(resolvedRoot, childName);
+    return path.dirname(childPath) === resolvedRoot ? childPath : null;
+};
+/**
  * Resolves a character avatar name or stem to a direct child directory inside a parent directory.
  * @param {string} chatsRoot Parent directory path
  * @param {unknown} avatarOrStem Character avatar file name or stem
@@ -116,14 +141,7 @@ const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
     }
 
     // SillyBunny: strip the first .png occurrence to preserve upstream dotted-card chat folder names such as Alice.png.backup.png -> Alice.backup.png.
-    const stem = avatarOrStem.replace(/\.png/i, '');
-    if (!stem || stem === '.' || stem === '..') {
-        return null;
-    }
-
-    const resolvedRoot = path.resolve(chatsRoot);
-    const chatsPath = path.resolve(resolvedRoot, stem);
-    return path.dirname(chatsPath) === resolvedRoot ? chatsPath : null;
+    return resolveDirectChildDirectory(chatsRoot, avatarOrStem.replace(/\.png/i, ''));
 };
 const getEntityDateAddedRoot = directories => directories.root || path.dirname(directories.characters);
 const getCharacterDateAddedFallback = stat => [stat.ctimeMs, stat.birthtimeMs, stat.mtimeMs]
@@ -1218,8 +1236,8 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
     // Don't import chats and images if the character is being replaced or updated, instead of newly imported.
     if (!preservedFileName) {
         // SillyBunny: keep BYAF chats and backgrounds inside direct child folders of the user roots.
-        const byafChatsDir = resolveCharacterChatsPath(request.user.directories.chats, fileName);
-        const byafImagesDir = resolveCharacterChatsPath(request.user.directories.userImages, fileName);
+        const byafChatsDir = resolveCharacterChatsPath(request.user.directories.chats, getPngFileName(fileName));
+        const byafImagesDir = resolveDirectChildDirectory(request.user.directories.userImages, fileName);
         if (!byafChatsDir || !byafImagesDir) {
             throw new Error(`Invalid character file name: ${fileName}`);
         }
@@ -1478,10 +1496,11 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
                 return response.sendStatus(400);
             }
             const rawFileName = request.body.file_name;
+            const rawAvatarName = getPngFileName(rawFileName);
             if (
                 !sanitize(rawFileName)
-                || !resolveCharacterAvatarPath(request.user.directories.characters, getPngFileName(rawFileName))
-                || !resolveCharacterChatsPath(request.user.directories.chats, rawFileName)
+                || !resolveCharacterAvatarPath(request.user.directories.characters, rawAvatarName)
+                || !resolveCharacterChatsPath(request.user.directories.chats, rawAvatarName)
             ) {
                 cleanupUpload();
                 return response.sendStatus(400);
@@ -1493,8 +1512,9 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
         const char = JSON.stringify(charaFormatData(request.body, request.user.directories));
         const internalName = request.body.file_name || getPngName(request.body.ch_name, request.user.directories);
         const avatarName = `${internalName}.png`;
-        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, getPngFileName(internalName));
-        const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, internalName);
+        const resolvedAvatarName = getPngFileName(internalName);
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, resolvedAvatarName);
+        const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, resolvedAvatarName);
         if (!avatarPath || !chatsPath) {
             cleanupUpload();
             return response.sendStatus(400);
@@ -1531,7 +1551,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(400);
     }
 
-    // SillyBunny: sanitize() and path.parse() throw on a value that is not a string, and they run outside the try, so the error would leave the route.
+    // SillyBunny: sanitize() throws on a value that is not a string, and it runs outside the try, so the error would leave the route.
     if (typeof request.body.avatar_url !== 'string' || typeof request.body.new_name !== 'string') {
         return response.sendStatus(400);
     }
@@ -1548,7 +1568,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
     const newInternalName = getPngName(newName, request.user.directories);
     const newAvatarName = `${newInternalName}.png`;
     const newAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, newAvatarName);
-    const newChatsPath = resolveCharacterChatsPath(request.user.directories.chats, newInternalName);
+    const newChatsPath = resolveCharacterChatsPath(request.user.directories.chats, newAvatarName);
     if (!newAvatarPath || !newChatsPath) {
         return response.sendStatus(400);
     }
@@ -2285,8 +2305,8 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
 export function getPngName(file, directories) {
     // SillyBunny: sanitise on every platform, so that a caller that skips sanitising still gets a single file name.
     file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) || 'character';
-    // SillyBunny: a name that ends in .png is written without a second extension, so drop it before the existence check.
-    while (path.extname(file).toLowerCase() === '.png') {
+    // SillyBunny: drop trailing .png suffixes via endsWith() so bare ".png" and dot stems fall back to "character".
+    while (file.toLowerCase().endsWith('.png')) {
         file = file.slice(0, -'.png'.length);
     }
     // SillyBunny: stripping .png can expose dots, spaces, or reserved stems such as .. from ...png, so sanitise again.
@@ -2329,8 +2349,12 @@ function getPreservedName(request) {
     ) {
         return undefined;
     }
-    // SillyBunny: preserved names bypass getPngName, so sanitise them for Windows too.
-    return sanitiseFilenameForWindows(parsedName) || undefined;
+    // SillyBunny: preserved names bypass getPngName, so sanitise them for Windows and ensure they form a valid avatar path.
+    const safePreserved = sanitiseFilenameForWindows(parsedName);
+    if (!safePreserved || !resolveCharacterAvatarPath(request.user.directories.characters, getPngFileName(safePreserved))) {
+        return undefined;
+    }
+    return safePreserved;
 }
 
 router.post('/import', async function (request, response) {

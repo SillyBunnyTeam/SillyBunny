@@ -511,13 +511,17 @@ describe('client XSS and selector hardening', () => {
         const originalCss = globalThis.CSS;
         try {
             globalThis.CSS = {
-                escape: str => String(str).replace(/([^\w-])/g, '\\$1'),
+                escape: str => String(str).replace(/^[0-9]|[^\w-]/g, ch => (
+                    /^[0-9]$/.test(ch) ? `\\3${ch} ` : `\\${ch}`
+                )),
             };
+            const digitTagId = '0tag"x';
+            const digitTag = { id: digitTagId, name: 'digit-tag' };
             const escapedTagNode = document.createElement('span');
             escapedTagNode.className = 'tag';
-            escapedTagNode.setAttribute('id', hostileTagId);
+            escapedTagNode.setAttribute('id', digitTagId);
             inlineTags.appendChild(escapedTagNode);
-            expect(() => tagsModule.removeTagFromEntity(tag, hostileGroup)).not.toThrow();
+            expect(() => tagsModule.removeTagFromEntity(digitTag, hostileGroup)).not.toThrow();
             expect(inlineTags.querySelectorAll('.tag')).toHaveLength(0);
         } finally {
             if (originalCss === undefined) {

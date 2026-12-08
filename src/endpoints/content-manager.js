@@ -1700,17 +1700,29 @@ async function downloadPygmalionCharacter(id) {
  * @returns { { id: string, type: "character" | "lorebook" } | null }
  */
 function parseChubUrl(str) {
-    const splitStr = str.replace(/\/+$/, '').split('/');
-
-    let domainIndex = -1;
-
-    splitStr.forEach((part, index) => {
-        if (part === 'www.chub.ai' || part === 'chub.ai' || part === 'www.characterhub.org' || part === 'characterhub.org') {
-            domainIndex = index;
+    // SillyBunny: parse full Chub URLs via URL.pathname so query strings, fragments, trailing slashes, and uppercase hosts stay valid.
+    let cleanUrl;
+    if (isValidUrl(str)) {
+        const urlObj = new URL(str);
+        if (!isHostMatchingDomain(urlObj.hostname, 'chub.ai') && !isHostMatchingDomain(urlObj.hostname, 'characterhub.org')) {
+            return null;
         }
-    });
+        const trimmedPath = urlObj.pathname.replace(/^\/+|\/+$/g, '');
+        cleanUrl = trimmedPath ? trimmedPath.split('/') : [];
+    } else {
+        const splitStr = str.replace(/\/+$/, '').split('/');
 
-    const cleanUrl = domainIndex !== -1 ? splitStr.slice(domainIndex + 1) : splitStr;
+        let domainIndex = -1;
+
+        splitStr.forEach((part, index) => {
+            const lower = part.toLowerCase();
+            if (lower === 'www.chub.ai' || lower === 'chub.ai' || lower === 'www.characterhub.org' || lower === 'characterhub.org') {
+                domainIndex = index;
+            }
+        });
+
+        cleanUrl = domainIndex !== -1 ? splitStr.slice(domainIndex + 1) : splitStr;
+    }
     const length = cleanUrl.length;
 
     if (length < 2) {
@@ -1721,7 +1733,7 @@ function parseChubUrl(str) {
 
     if (firstPart === 'characters' || firstPart === 'lorebooks') {
         const type = firstPart === 'characters' ? 'character' : 'lorebook';
-        const id = type === 'character' ? cleanUrl.slice(1).join('/') : cleanUrl.join('/');
+        const id = type === 'character' ? cleanUrl.slice(1).join('/') : ['lorebooks', ...cleanUrl.slice(1)].join('/');
         return {
             id: id,
             type: type,

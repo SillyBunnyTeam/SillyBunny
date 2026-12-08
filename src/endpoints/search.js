@@ -7,8 +7,7 @@ import { readSecret, SECRET_KEYS } from './secrets.js';
 import { trimV1 } from '../util.js';
 import { setAdditionalHeaders } from '../additional-headers.js';
 // SillyBunny: route /visit through fetchUntrustedUrl so Bun enforces getUntrustedRequestAgent and every redirect hop is validated.
-import { fetchUntrustedUrl } from '../provider-url-validation.js';
-import { discardResponseBody } from '../external-media-import.js';
+import { discardUntrustedResponseBody, fetchUntrustedUrl } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -455,7 +454,7 @@ router.post('/visit', async (request, response) => {
         });
 
         if (!result.ok) {
-            discardResponseBody(result);
+            discardUntrustedResponseBody(result);
             console.error(`Visit failed ${result.status} ${result.statusText}`);
             return response.sendStatus(500);
         }
@@ -464,7 +463,7 @@ router.post('/visit', async (request, response) => {
 
         if (html) {
             if (!contentType.includes('text/html')) {
-                discardResponseBody(result);
+                discardUntrustedResponseBody(result);
                 console.error(`Visit failed, content-type is ${contentType}, expected text/html`);
                 return response.sendStatus(500);
             }

@@ -5,8 +5,8 @@ import express from 'express';
 import sanitize from 'sanitize-filename';
 
 import { getConfigValue } from '../util.js';
-// SillyBunny: map provider URL validation errors from vector backends to HTTP 400.
-import { InvalidProviderParameterError } from '../provider-url-validation.js';
+// SillyBunny: map provider URL validation errors from vector backends to HTTP 400 and validate Workers AI account IDs.
+import { encodeSafePathSegment, InvalidProviderParameterError } from '../provider-url-validation.js';
 
 import { getNomicAIBatchVector, getNomicAIVector } from '../vectors/nomicai-vectors.js';
 import { getOpenAIVector, getOpenAIBatchVector } from '../vectors/openai-vectors.js';
@@ -269,12 +269,23 @@ function getSourceSettings(source, request) {
                     ? 'https://api.siliconflow.cn/v1' : null,
             };
         case 'workers_ai': {
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string'
+                ? request.body.workers_ai_account_id.trim()
+                : '';
+            if (!rawAccountId) {
+                return {
+                    model: String(request.body.model || '@cf/baai/bge-m3'),
+                    urlOverride: null,
+                };
+            }
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                throw new InvalidProviderParameterError('Invalid Cloudflare Workers AI Account ID');
+            }
             return {
                 model: String(request.body.model || '@cf/baai/bge-m3'),
-                urlOverride: accountId
-                    ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1`
-                    : null,
+                urlOverride: `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/v1`,
             };
         }
         default:

@@ -463,9 +463,31 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
         expect((await postJson('/api/sd/bfl/generate', { model: 'a/b', prompt: 'p' })).status).toBe(400);
         expect((await postJson('/api/sd/falai/generate', { model: '../evil', prompt: 'p' })).status).toBe(400);
         expect((await postJson('/api/sd/falai/generate', { model: 'a/b/c/d/e', prompt: 'p' })).status).toBe(400);
+        expect((await postJson('/api/sd/workersai/models', { account_id: '..' })).status).toBe(400);
         expect((await postJson('/api/sd/workersai/generate', { account_id: '..', model: '@cf/org/model', prompt: 'p' })).status).toBe(400);
         expect((await postJson('/api/sd/workersai/generate', { account_id: 'acct-1', model: '@cf/../evil', prompt: 'p' })).status).toBe(400);
         expect((await postJson('/api/sd/workersai/generate', { account_id: 'acct-1', model: 'org/@cf', prompt: 'p' })).status).toBe(400);
+        expect((await postJson('/api/backends/chat-completions/status', {
+            chat_completion_source: 'workers_ai',
+            workers_ai_account_id: '..',
+        })).status).toBe(400);
+        expect((await postJson('/api/backends/chat-completions/generate', {
+            chat_completion_source: 'workers_ai',
+            workers_ai_account_id: '..',
+            messages: [{ role: 'user', content: 'hi' }],
+        })).status).toBe(400);
+        expect((await postJson('/api/backends/chat-completions/multimodal-models/workers_ai', {
+            workers_ai_account_id: '..',
+        })).status).toBe(400);
+        expect((await postJson('/api/openai/caption-image', {
+            api: 'workers_ai',
+            workers_ai_account_id: '..',
+            image: 'data:image/png;base64,AA==',
+            prompt: 'describe',
+        })).status).toBe(400);
+        expect((await postJson('/api/openai/workers-ai/models/embedding', {
+            workers_ai_account_id: '..',
+        })).status).toBe(400);
         expect(fetchMock).not.toHaveBeenCalled();
 
         fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({ result: { image: 'AA==' } }), {
@@ -591,17 +613,29 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
 
         fetchMock.mockReset();
         const pngHeader = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
-        fetchMock.mockResolvedValueOnce(new FetchResponse(pngHeader, { status: 200, headers: { 'Content-Type': 'image/png' } }));
-        const chubCharSlash = await postJson('/api/content/importURL', { url: 'https://chub.ai/characters/creator/my-card/' });
-        expect(chubCharSlash.status).toBe(200);
-        expect(fetchMock.mock.calls[0][0]).toBe('https://avatars.charhub.io/avatars/creator/my-card/chara_card_v2.png');
+        for (const chubCharUrl of [
+            'https://chub.ai/characters/creator/my-card/',
+            'https://chub.ai/characters/creator/my-card/?utm_source=share',
+            'https://CHUB.AI/characters/creator/my-card?utm_source=share#details',
+        ]) {
+            fetchMock.mockReset();
+            fetchMock.mockResolvedValueOnce(new FetchResponse(pngHeader, { status: 200, headers: { 'Content-Type': 'image/png' } }));
+            const chubCharRes = await postJson('/api/content/importURL', { url: chubCharUrl });
+            expect(chubCharRes.status).toBe(200);
+            expect(fetchMock.mock.calls[0][0]).toBe('https://avatars.charhub.io/avatars/creator/my-card/chara_card_v2.png');
+        }
 
-        fetchMock.mockReset();
-        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({ node: { id: '42' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-        fetchMock.mockResolvedValueOnce(new FetchResponse('{"entries":{}}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
-        const chubBookSlash = await postJson('/api/content/importURL', { url: 'https://chub.ai/lorebooks/creator/my-book/' });
-        expect(chubBookSlash.status).toBe(200);
-        expect(fetchMock.mock.calls[0][0]).toBe('https://api.chub.ai/api/lorebooks/creator/my-book');
+        for (const chubBookUrl of [
+            'https://chub.ai/lorebooks/creator/my-book/',
+            'https://CHUB.AI/Lorebooks/creator/my-book/?ref=1#top',
+        ]) {
+            fetchMock.mockReset();
+            fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({ node: { id: '42' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            fetchMock.mockResolvedValueOnce(new FetchResponse('{"entries":{}}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            const chubBookRes = await postJson('/api/content/importURL', { url: chubBookUrl });
+            expect(chubBookRes.status).toBe(200);
+            expect(fetchMock.mock.calls[0][0]).toBe('https://api.chub.ai/api/lorebooks/creator/my-book');
+        }
     });
 });
 

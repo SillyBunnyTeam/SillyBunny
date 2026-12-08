@@ -2137,13 +2137,15 @@ workersai.post('/models', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.account_id || '').trim();
-        if (!accountId) {
-            console.warn('Cloudflare Workers AI Account ID not found.');
+        const rawAccountId = typeof request.body.account_id === 'string' ? request.body.account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Cloudflare Workers AI Account ID missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search`);
+        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search`);
         apiUrl.searchParams.set('task', 'Text-to-Image');
         apiUrl.searchParams.set('per_page', '1000');
         const result = await fetch(apiUrl, {

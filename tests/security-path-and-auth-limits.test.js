@@ -319,6 +319,44 @@ describe('character and chat dot-stem path containment and create content type',
         expect(fs.existsSync(path.join(expectedDir, 'dotted-renamed.jsonl'))).toBe(false);
         expect(fs.existsSync(splitDir)).toBe(false);
     });
+
+    test('creating and renaming dotted card names keeps character chats discoverable under one folder', async () => {
+        const createForm = new FormData();
+        createForm.set('ch_name', 'Carol.png.backup');
+        const createReply = await fetch(`${baseUrl}/api/characters/create`, {
+            method: 'POST',
+            body: createForm,
+        });
+        expect(createReply.status).toBe(200);
+        expect(await createReply.text()).toBe('Carol.png.backup.png');
+        expect(fs.existsSync(path.join(directories.chats, 'Carol.backup.png'))).toBe(true);
+        expect(fs.existsSync(path.join(directories.chats, 'Carol.backup'))).toBe(false);
+
+        const renameReply = await postJson('/api/characters/rename', {
+            avatar_url: 'seed.png',
+            new_name: 'Bob.png.backup',
+        });
+        expect(renameReply.status).toBe(200);
+        expect(JSON.parse(renameReply.text)).toEqual({ avatar: 'Bob.png.backup.png' });
+        expect(fs.existsSync(path.join(directories.chats, 'Bob.backup.png', 'seed.jsonl'))).toBe(true);
+        expect(fs.existsSync(path.join(directories.chats, 'Bob.backup'))).toBe(false);
+
+        const chatsListReply = await postJson('/api/characters/chats', {
+            avatar_url: 'Bob.png.backup.png',
+            simple: true,
+        });
+        expect(chatsListReply.status).toBe(200);
+        expect(JSON.parse(chatsListReply.text)).toEqual(
+            expect.arrayContaining([expect.objectContaining({ file_name: 'seed.jsonl' })]),
+        );
+
+        const chatGetReply = await postJson('/api/chats/get', {
+            avatar_url: 'Bob.png.backup.png',
+            file_name: 'seed',
+        });
+        expect(chatGetReply.status).toBe(200);
+        expect(JSON.parse(chatGetReply.text)).toHaveLength(2);
+    });
 });
 
 describe('account rate limits and admin slugify', () => {

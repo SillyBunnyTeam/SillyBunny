@@ -11,7 +11,7 @@ import { readSecret, SECRET_KEYS } from './secrets.js';
 import { POLLINATIONS_ENDPOINT } from '../constants.js';
 import { AIMLAPI_HEADERS, OPENROUTER_HEADERS, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from '../constants.js';
 // SillyBunny: validate the Chutes subdomain label before sending the Chutes API key.
-import { isSafeSubdomainLabel } from '../provider-url-validation.js';
+import { encodeSafePathSegment, isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -245,11 +245,13 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'workers_ai') {
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
-            if (!accountId) {
-                return response.status(400).send({ error: 'Cloudflare Workers AI Account ID is required' });
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                return response.status(400).send({ error: 'Cloudflare Workers AI Account ID is missing or invalid' });
             }
-            apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`;
+            apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/v1/chat/completions`;
         }
 
         if (['koboldcpp', 'vllm', 'llamacpp', 'ooba'].includes(request.body.api)) {
@@ -603,13 +605,15 @@ router.post('/workers-ai/models/embedding', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.workers_ai_account_id || '').trim();
-        if (!accountId) {
-            console.warn('No Workers AI account ID found');
+        const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Workers AI account ID missing or invalid');
             return response.sendStatus(400);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?task=Text+Embeddings&per_page=100`;
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search?task=Text+Embeddings&per_page=100`;
         const result = await fetch(apiUrl, {
             method: 'GET',
             headers: {

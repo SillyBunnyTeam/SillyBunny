@@ -380,6 +380,22 @@ describe('server security hardening regressions', () => {
             expect(res.status).toBe(500);
             expect(res.headers.get('location')).toBeNull();
         });
+
+        test('returns 400 when workers_ai_account_id is a path-traversal segment', async () => {
+            const res = await fetch(`${baseUrl}/api/vector/query`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    collectionId: 'col-1',
+                    searchText: 'hello',
+                    source: 'workers_ai',
+                    workers_ai_account_id: '..',
+                }),
+            });
+            await res.text();
+
+            expect(res.status).toBe(400);
+        });
     });
 
     describe('image-metadata own-property guards', () => {

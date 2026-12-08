@@ -2374,13 +2374,15 @@ router.post('/status', async function (request, statusResponse) {
             }
 
             try {
-                const accountId = String(request.body.workers_ai_account_id || '').trim();
-                if (!accountId) {
-                    console.warn('Cloudflare Workers AI Account ID is missing.');
+                const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+                // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+                const encodedAccountId = encodeSafePathSegment(rawAccountId);
+                if (!encodedAccountId) {
+                    console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                     return statusResponse.status(400).send({ error: true });
                 }
 
-                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/models/search`);
+                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodedAccountId}/ai/models/search`);
                 modelsUrl.searchParams.set('task', 'Text Generation');
                 modelsUrl.searchParams.set('per_page', '1000');
 
@@ -4028,12 +4030,14 @@ async function handleChatCompletionsGenerate(request, response) {
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.WORKERS_AI) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.WORKERS_AI, request.body.secret_id);
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
-            if (!accountId) {
-                console.warn('Cloudflare Workers AI Account ID is missing.');
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                 return response.status(400).send({ error: true });
             }
-            apiUrl = `${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/v1`;
+            apiUrl = `${API_WORKERS_AI}/${encodedAccountId}/ai/v1`;
             headers = {};
             bodyParams = {
                 repetition_penalty: request.body.repetition_penalty,
@@ -4380,13 +4384,19 @@ multimodalModels.post('/nanogpt', async (_req, res) => {
 multimodalModels.post('/workers_ai', async (req, res) => {
     try {
         const key = readSecret(req.user.directories, SECRET_KEYS.WORKERS_AI);
-        const accountId = String(req.body.workers_ai_account_id || '').trim();
+        const rawAccountId = typeof req.body.workers_ai_account_id === 'string' ? req.body.workers_ai_account_id.trim() : '';
 
-        if (!key || !accountId) {
+        if (!key || !rawAccountId) {
             return res.json([]);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?task=Text+Generation&per_page=1000`;
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            return res.sendStatus(400);
+        }
+
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search?task=Text+Generation&per_page=1000`;
         const response = await fetch(apiUrl, {
             method: 'GET',
             headers: { 'Authorization': 'Bearer ' + key },

@@ -1538,7 +1538,7 @@ function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
 
     // SillyBunny: strip the first .png occurrence to preserve upstream dotted-card chat folder names.
     const characterName = avatarUrl.replace(/\.png/i, '');
-    if (!characterName || characterName === '.' || characterName === '..') {
+    if (!characterName || characterName === '.' || characterName === '..' || path.basename(characterName) !== characterName) {
         return null;
     }
 
