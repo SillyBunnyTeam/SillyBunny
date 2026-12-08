@@ -504,6 +504,20 @@ describe('object navigation top-level clear', () => {
         expect(navigation.depth).toBe(1);
     });
 
+    test('clears from a click whose own handler stops propagation', async () => {
+        const { navigation, from, target } = makeNavigation();
+        const button = document.createElement('button');
+        button.className = 'top-level';
+        button.addEventListener('click', event => event.stopPropagation());
+        document.body.append(button);
+        cleanups.push(navigation.bindTopLevelClear('.top-level'));
+        await navigation.navigate(target, { from });
+
+        button.click();
+
+        expect(navigation.depth).toBe(0);
+    });
+
     test('ignores top-level clicks during the guard and destination open', async () => {
         const approval = deferred();
         const opening = deferred();
