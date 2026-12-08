@@ -6965,6 +6965,8 @@ function buildUniversalSearchRow() {
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
             const s = getUniversalSearchState();
+            // A modal dialog is above the search, so Escape closes the dialog first.
+            if (document.querySelector('dialog:modal') && !(event.target instanceof Node && s.root?.contains(event.target))) return;
             if (s.expanded || event.target === s.input) {
                 event.preventDefault();
                 clearUniversalSearch({ blur: true });
