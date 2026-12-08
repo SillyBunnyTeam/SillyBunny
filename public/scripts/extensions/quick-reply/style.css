@@ -511,7 +511,7 @@
 #qr--qrOptions > #qr--autoExec .checkbox_label .fa-fw {
   margin-right: 2px;
 }
-/* SillyBunny: QuickReply.js toggles .sb-qr-modal-editor-popup / -executing / -minimized on the popup host instead of these rules using :has(#qr--modalEditor). :where() adds no specificity and :not(#qr--modalEditor) always matches, because that ID is on a descendant of the popup. Together they keep the ID-level specificity that :has(#qr--modalEditor) had, so these rules still win over the dialog chrome rules in sillybunny-theme.css. */
+/* SillyBunny: match the popup host with class markers instead of :has() to avoid ancestor-selector recalc. :where() adds no specificity while :not(#qr--modalEditor) always matches the host (the ID lives on a descendant) and supplies the ID-level specificity needed to beat base dialog chrome rules. */
 @media screen and (max-width: 750px) {
   body .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor {
     flex-direction: column;

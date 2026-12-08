@@ -2114,6 +2114,7 @@ export async function prepareOpenAIMessages({
         // All information is up-to-date, render.
         if (false === dryRun) promptManager.render(false);
 
+        // SillyBunny: refresh Prompt Manager when deferred runtime-agent counts resolve so the Agents row gets its totals without blocking send.
         if (!isRuntimeAgentPanelShown) {
             void runtimeAgentCounts.then(runtimeMessages => {
                 // A newer prompt may have replaced this one while the counts ran.

@@ -1203,7 +1203,7 @@ export class SlashCommandParser {
             this.discardWhitespace();
         }
         this.discardWhitespace();
-        // SillyBunny: scan trailing whitespace behind index directly without slicing this.behind. An unclosed closure in non-verify mode leaves the index beyond the text, where slice() clamped, so clamp here too.
+        // SillyBunny: scan trailing whitespace directly without allocating a slice; clamp to this.text.length because an unclosed closure in non-verify mode can leave index past the end.
         let trailingWs = 0;
         const behindEnd = Math.min(this.index, this.text.length);
         while (behindEnd - 1 - trailingWs >= 0 && WHITESPACE_CHAR_RE.test(this.text[behindEnd - 1 - trailingWs])) {
