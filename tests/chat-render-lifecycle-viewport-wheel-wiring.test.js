@@ -10,13 +10,14 @@ import {
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
     cleanupChatScrollRuntime();
-    jest.restoreAllMocks();
 });
 
 const FRAME_MS = 16;
 const MANUAL_SCROLL_WINDOW_MS = 1400;
+const VIEWPORT_SETTLE_MS = 180;
 const VIEWPORT_SUPPRESS_MS = 500;
 const LOAD_LOCK_MS = 2650;
 
@@ -24,21 +25,12 @@ function createWheel(init = {}) {
     return new window.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 0, deltaY: 60, deltaMode: 0, ...init });
 }
 
-/**
- * Starts a desktop runtime whose chat has 800 px of scroll room, with the view at `scrollTop`.
- * @param {object} [geometry] Scroll geometry overrides.
- */
 async function startWheelChat({ scrollTop = 100, scrollHeight = 1200, clientHeight = 400 } = {}) {
     const runtime = await createChatScrollRuntime({ isMobile: false });
     const geom = installScrollGeometry(document.getElementById('chat'), { scrollHeight, clientHeight, scrollTop });
     return { runtime, geom };
 }
 
-/**
- * Appends a child to a chrome element and returns it.
- * @param {string} chromeId `top-bar` or `form_sheld`.
- * @param {string} markup HTML of the child.
- */
 function appendToChrome(chromeId, markup) {
     const host = document.getElementById(chromeId);
     host.insertAdjacentHTML('beforeend', markup);
@@ -200,10 +192,6 @@ describe('shell wheel routing through script.js', () => {
     });
 });
 
-/**
- * Starts a mobile runtime with a visualViewport stub, a view 400 px above the bottom, and fake timers.
- * @param {object} [options] Extra `createChatScrollRuntime` options.
- */
 async function startViewportChat(options = {}) {
     const runtime = await createChatScrollRuntime({ isMobile: true, installVisualViewport: true, ...options });
     const chatEl = document.getElementById('chat');
@@ -211,26 +199,43 @@ async function startViewportChat(options = {}) {
     jest.useFakeTimers();
 
     const fireViewport = (type) => {
-        for (const [registeredType, listener] of window.visualViewport.addEventListener.mock.calls) {
-            if (registeredType === type) {
-                listener();
-            }
+        for (const listener of [...runtime.visualViewportListeners[type]]) {
+            listener({ type });
         }
     };
     return { runtime, chatEl, geom, fireViewport };
 }
 
 describe('mobile viewport suppression through script.js', () => {
-    // With the lifecycle on, the coordinator delivers the event on the next frame, so the 500 ms hold ends up to one frame late.
+    // With the lifecycle on, ViewportCoordinator delivers the event on the next frame, and createMobileViewportObserver runs onViewportSettle 180 ms later. Both call the same handler, so the 500 ms hold lasts 180 ms plus 500 ms after that frame.
     test.each([
-        { type: 'scroll', rolloutEnabled: true, probeAfter: VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
-        { type: 'scroll', rolloutEnabled: true, probeAfter: VIEWPORT_SUPPRESS_MS + FRAME_MS + 1, expectedWrites: 1 },
-        { type: 'resize', rolloutEnabled: true, probeAfter: VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
-        { type: 'resize', rolloutEnabled: true, probeAfter: VIEWPORT_SUPPRESS_MS + FRAME_MS + 1, expectedWrites: 1 },
-        { type: 'scroll', rolloutEnabled: false, probeAfter: VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
-        { type: 'scroll', rolloutEnabled: false, probeAfter: VIEWPORT_SUPPRESS_MS, expectedWrites: 1 },
-    ])('a viewport $type event inside the reader window (rollout=$rolloutEnabled) holds the suppression 500 ms from the event: a bottom scroll $probeAfter ms later writes $expectedWrites time(s)', async ({ type, rolloutEnabled, probeAfter, expectedWrites }) => {
-        const { runtime, chatEl, geom, fireViewport } = await startViewportChat({ rolloutEnabled });
+        { type: 'scroll', probeAfterFrame: VIEWPORT_SUPPRESS_MS, expectedWrites: 0 },
+        { type: 'scroll', probeAfterFrame: VIEWPORT_SETTLE_MS + VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
+        { type: 'scroll', probeAfterFrame: VIEWPORT_SETTLE_MS + VIEWPORT_SUPPRESS_MS, expectedWrites: 1 },
+        { type: 'resize', probeAfterFrame: VIEWPORT_SUPPRESS_MS, expectedWrites: 0 },
+        { type: 'resize', probeAfterFrame: VIEWPORT_SETTLE_MS + VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
+        { type: 'resize', probeAfterFrame: VIEWPORT_SETTLE_MS + VIEWPORT_SUPPRESS_MS, expectedWrites: 1 },
+    ])('lifecycle on: a viewport $type event holds suppression through the 180 ms settle plus 500 ms ($probeAfterFrame ms after frame writes $expectedWrites)', async ({ type, probeAfterFrame, expectedWrites }) => {
+        const { runtime, chatEl, geom, fireViewport } = await startViewportChat({ rolloutEnabled: true });
+
+        fireEvent(chatEl, 'touchstart');
+        fireEvent(chatEl, 'touchend');
+        await jest.advanceTimersByTimeAsync(MANUAL_SCROLL_WINDOW_MS - 200);
+        fireViewport(type);
+        await jest.advanceTimersByTimeAsync(FRAME_MS);
+        await jest.advanceTimersByTimeAsync(probeAfterFrame);
+        runtime.script.scrollChatToBottom();
+
+        expect(geom.writes).toHaveLength(expectedWrites);
+    });
+
+    test.each([
+        { type: 'scroll', probeAfter: VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
+        { type: 'scroll', probeAfter: VIEWPORT_SUPPRESS_MS, expectedWrites: 1 },
+        { type: 'resize', probeAfter: VIEWPORT_SUPPRESS_MS - 1, expectedWrites: 0 },
+        { type: 'resize', probeAfter: VIEWPORT_SUPPRESS_MS, expectedWrites: 1 },
+    ])('lifecycle off: a viewport $type event holds suppression for 500 ms ($probeAfter ms later writes $expectedWrites)', async ({ type, probeAfter, expectedWrites }) => {
+        const { runtime, chatEl, geom, fireViewport } = await startViewportChat({ rolloutEnabled: false });
 
         fireEvent(chatEl, 'touchstart');
         fireEvent(chatEl, 'touchend');
@@ -250,6 +255,7 @@ describe('mobile viewport suppression through script.js', () => {
         await jest.advanceTimersByTimeAsync(MANUAL_SCROLL_WINDOW_MS + 1);
         fireViewport('scroll');
         fireViewport('resize');
+        await jest.advanceTimersByTimeAsync(FRAME_MS + VIEWPORT_SETTLE_MS);
         runtime.script.scrollChatToBottom();
 
         expect(geom.writes).toHaveLength(1);
@@ -279,7 +285,6 @@ describe('mobile viewport suppression through script.js', () => {
     });
 
     const addedViewportListenerTypes = () => window.visualViewport.addEventListener.mock.calls.map(([type]) => type).sort();
-    /** Types of the `visualViewport` listeners that were added and were not removed again by the same function. */
     const viewportListenerTypesNotRemoved = () => {
         const removed = window.visualViewport.removeEventListener.mock.calls;
         return window.visualViewport.addEventListener.mock.calls
