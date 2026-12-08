@@ -1355,54 +1355,11 @@ export function getLatestBackupFileInfo(directory, prefix) {
     return best;
 }
 
-function markPreservedBackupEntry(entries, directory, preserveResolved) {
-    const preserveBase = path.basename(preserveResolved);
-    const canonicalDir = getCanonicalChatCacheKey(directory);
-    const canonicalPreserveDir = getCanonicalChatCacheKey(path.dirname(preserveResolved));
-    const canonicalPreserve = normalizePathKey(path.join(canonicalPreserveDir, preserveBase));
-
-    for (const entry of entries) {
-        if (normalizePathKey(path.join(canonicalDir, entry.fileName)) === canonicalPreserve) {
-            entry.preserved = true;
-            return;
-        }
-    }
-
-    let preserveStats;
-    try {
-        preserveStats = fs.lstatSync(preserveResolved, { bigint: true });
-    } catch (error) {
-        if (error?.code === 'ENOENT') {
-            return;
-        }
-        throw error;
-    }
-    if (!preserveStats.isFile() || preserveStats.isSymbolicLink()) {
-        return;
-    }
-
-    const identityMatches = entries.filter(entry => entry.stats
-        && sameFileIdentity(entry.stats, preserveStats, { requireNonZeroIno: true, requireMatchingBirthtime: true }));
-    if (identityMatches.length === 0) {
-        return;
-    }
-    const preserveBaseLower = preserveBase.toLowerCase();
-    const matchedByName = identityMatches.find(entry => entry.fileName === preserveBase)
-        ?? identityMatches.find(entry => entry.fileName.toLowerCase() === preserveBaseLower);
-    if (matchedByName) {
-        matchedByName.preserved = true;
-        return;
-    }
-    if (preserveStats.nlink === 1n && identityMatches.length === 1) {
-        identityMatches[0].preserved = true;
-    }
-}
-
 /**
  * Prunes old backup files matching `prefix` down to `limit` using a Schwartzian transform
- * (at most 1 `lstatSync` per matching file, plus at most 1 fallback `lstatSync` when resolving an aliased `preserveFilePath`,
- * sorted by nanosecond mtime with deterministic filename tie-breaking).
+ * (at most 1 `lstatSync` per matching file, sorted by nanosecond mtime with deterministic filename tie-breaking).
  * When `options.preserveFilePath` is provided and `limit >= 1`, that file sorts newest so ties or clock skew cannot unlink it.
+ * `preserveFilePath` matches a listed file by its resolved path, so the caller builds it from the same `directory` it prunes.
  * @param {string} directory Backup directory
  * @param {string} prefix Filename prefix
  * @param {number} limit Maximum files to keep
@@ -1421,13 +1378,11 @@ export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes 
         return;
     }
 
-    const preserveResolved = typeof options?.preserveFilePath === 'string' && options.preserveFilePath.length > 0
-        ? path.resolve(options.preserveFilePath)
+    const preserveKey = typeof options?.preserveFilePath === 'string' && options.preserveFilePath.length > 0
+        ? normalizePathKey(options.preserveFilePath)
         : null;
-    const preserveKey = preserveResolved ? normalizePathKey(preserveResolved) : null;
 
     const entries = [];
-    let matchedPreserved = false;
     for (const fileName of matchingFiles) {
         const filePath = path.join(directory, fileName);
         let stats;
@@ -1442,25 +1397,16 @@ export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes 
         if (stats.isDirectory()) {
             continue;
         }
-        const preserved = preserveKey !== null && normalizePathKey(filePath) === preserveKey;
-        if (preserved) {
-            matchedPreserved = true;
-        }
         entries.push({
             fileName,
             filePath,
             mtimeNs: stats.mtimeNs,
-            stats: preserveKey !== null ? stats : null,
-            preserved,
+            preserved: preserveKey !== null && normalizePathKey(filePath) === preserveKey,
         });
     }
 
     if (entries.length <= safeLimit) {
         return;
-    }
-
-    if (preserveResolved !== null && !matchedPreserved) {
-        markPreservedBackupEntry(entries, directory, preserveResolved);
     }
 
     entries.sort((left, right) => {
