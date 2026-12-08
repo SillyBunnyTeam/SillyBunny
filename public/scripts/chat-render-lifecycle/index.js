@@ -24,6 +24,7 @@ import {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
+    createChatRenderLifecycleRolloutCache,
     resolveChatRenderLifecycleRollout,
 } from './rollout-guard.js';
 import {
@@ -70,6 +71,7 @@ export {
     CHAT_SCROLL_INTENT,
     CHAT_SCROLL_STATE,
     captureVisibleMessageAnchor,
+    createChatRenderLifecycleRolloutCache,
     createMessageUpdateQueue,
     createDelegatedResizeObserver,
     createFrameWriteScheduler,
@@ -127,6 +129,7 @@ export function createChatRenderLifecycle() {
             route: CHAT_RENDER_LIFECYCLE_ROUTE,
             routeDefaults: CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
             resolve: resolveChatRenderLifecycleRollout,
+            createCache: createChatRenderLifecycleRolloutCache,
         },
         renderBatch: {
             render: renderMessagesInBatches,
