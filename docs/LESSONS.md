@@ -51,7 +51,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
 | `src/file-stamp.js`, `src/chat-file-lock.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
 | `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
-| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
+| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
 | `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
 | `src/endpoints/backends/**`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-request-errors.js`, `src/util.js` | [Provider connections and requests](lessons/provider-connections.md) |
 | `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
@@ -106,7 +106,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (5): chat saves, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
-- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (5): migration markers, retired keys, boot-time state
+- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (7): migration markers, retired keys, boot-time state, saved arrays, lorebook card records
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (7): golden prompts, cache markers, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (9): status checks, provider errors, reasoning effort, keep-alive, context maximum
@@ -118,7 +118,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (15): specificity, `[hidden]`, upstream rules, imported sheets, dead rules
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (16): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels

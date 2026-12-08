@@ -1,6 +1,6 @@
 # Settings, stored keys and boot-time state
 
-**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`.
+**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
 
 ## Version of a migration marker
 
@@ -31,3 +31,15 @@
 - **Rule:** The inline boot script and the splash read `localStorage` only, because they run before modules and settings. Mirror each value that they need into `localStorage` when settings load and on each save (`sillybunny-splash-preferences.js`, `rememberBootSurface()` in `public/script.js`).
 - **Why:** A value that sits only in account settings is not there for the first paint.
 - **Guard:** partial: `tests/unit/sillybunny-splash-preferences.test.js`, `tests/splash.e2e.js` (the boot surface is stored and painted)
+
+## An unset slot of a saved array
+
+- **Rule:** When you rebuild an array that is saved as JSON, give each slot a value or leave the slot out. `mergeWorldInfoData()` in `public/scripts/world-info.js` keeps only plain card records and then calls `repairCardRecords()`.
+- **Why:** JSON saves `undefined` and a hole as `null`, and a later read of a property of that slot throws.
+- **Guard:** partial: `tests/world-info-save.test.js` (a merge saves no `null`) covers World Info only.
+
+## One lookup for the card record of a lorebook entry
+
+- **Rule:** Find the card record of an entry of an imported lorebook with `findCardRecordIndex()` in `public/scripts/world-info-character-book.js`. A card ID can equal the UID of another entry, so a search of `originalData.entries` by card ID is wrong.
+- **Why:** A write then changes the record of another entry, and the character card keeps old text.
+- **Guard:** partial: `tests/world-info-character-book.test.js` (the lookup); nothing finds a new search by card ID.

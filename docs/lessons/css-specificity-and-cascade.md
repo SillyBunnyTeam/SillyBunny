@@ -91,3 +91,9 @@
 - **Rule:** `public/style.css` loads before the sheets that `public/index.html` links after it, such as `public/css/sillybunny-tabs.css`. A rule in a sheet that `style.css` imports (`public/css/data-maid.css`) loses to an equal-specificity shared rule in a later sheet. Give it more specificity, as `.sb-banner.dataMaidHeaderInfo > .sb-banner__title` has over the shared line clamp.
 - **Why:** The element keeps the shared layout, so a grid of header cells shows as a stacked column.
 - **Guard:** none: no test compares an imported sheet with the shared rules that it overrides.
+
+## Formatted message text outside `.mes`
+
+- **Rule:** A surface that shows the output of `messageFormatting()` outside `.mes` sets `content: ''` on `q::before` and `q::after`, as `.sb-conversation-message-text` does in `public/css/sillybunny-conversation.css`.
+- **Why:** The formatter keeps the quote characters inside `<q>`, so the browser's own quote marks double them.
+- **Guard:** partial: `tests/conversation-message-actions.e2e.js` covers the Conversation bubble; a new surface has no guard.
