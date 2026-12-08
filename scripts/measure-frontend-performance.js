@@ -476,7 +476,58 @@ export async function measureStreamingWithReasoning(page, fixture = createStream
     };
 }
 
-export async function measureSettingsInteractions(page, { cdpSession = null, idleDurationMs = 1000 } = {}) {
+/**
+ * Waits until the page has stopped changing: no deferred sheet is waiting for its activation, no webfont is still
+ * loading, and nothing in the document has been mutated for `quietMs`. The app starts work after it is ready, and
+ * opening a page starts more: the activation of the deferred sheets (a timer that fires late when the machine is busy),
+ * deferred webfont swaps, the fit of the Home cards once the fonts arrive, the first build of the page. On a slow
+ * machine that work runs for seconds and an idle count that starts after a fixed wait measures it. A page that never
+ * becomes quiet is what the idle guard is for, so this fails with its own message instead of measuring.
+ * @param {import('@playwright/test').Page} page
+ */
+export async function waitForPageQuiet(page, { quietMs = 1000, timeout = 20_000 } = {}) {
+    await page.evaluate(({ quiet, limit }) => new Promise((resolve, reject) => {
+        const browserGlobal = globalThis;
+        const started = browserGlobal.performance.now();
+        let lastMutation = started;
+        const noteActivity = () => {
+            lastMutation = browserGlobal.performance.now();
+        };
+        const observer = new browserGlobal.MutationObserver(noteActivity);
+        observer.observe(browserGlobal.document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+        const fonts = browserGlobal.document.fonts;
+        const fontEvents = ['loading', 'loadingdone', 'loadingerror'];
+        for (const eventName of fontEvents) {
+            fonts?.addEventListener?.(eventName, noteActivity);
+        }
+        const cleanup = () => {
+            observer.disconnect();
+            for (const eventName of fontEvents) {
+                fonts?.removeEventListener?.(eventName, noteActivity);
+            }
+        };
+        const check = () => {
+            const now = browserGlobal.performance.now();
+            const waiting = browserGlobal.document.querySelectorAll('link[data-sb-deferred-style]:not([data-sb-panel-style]):not([data-sb-style-activated])').length;
+            const fontsLoading = fonts?.status === 'loading';
+            if (fontsLoading) {
+                lastMutation = now;
+            }
+            if (waiting === 0 && !fontsLoading && now - lastMutation >= quiet) {
+                cleanup();
+                resolve();
+            } else if (now - started > limit) {
+                cleanup();
+                reject(new Error(`the page behind Settings did not become quiet in ${limit} ms (${waiting} deferred sheets waiting, fonts ${fonts?.status ?? 'unknown'}, last change ${Math.round(now - lastMutation)} ms ago)`));
+            } else {
+                browserGlobal.setTimeout(check, 50);
+            }
+        };
+        check();
+    }), { quiet: quietMs, limit: timeout });
+}
+
+export async function measureSettingsInteractions(page, { cdpSession = null, idleDurationMs = 1000, beforeIdle = null } = {}) {
     const before = await readCdpPerfMetrics(cdpSession);
     const interaction = await page.evaluate(async () => {
         const browserGlobal = globalThis;
@@ -535,6 +586,8 @@ export async function measureSettingsInteractions(page, { cdpSession = null, idl
         return { ...interaction, idleBehindSettings: null, cdp: null };
     }
 
+    // The tabs above can start work that nothing awaits, such as the lazy build of a page, and it must not count as idle.
+    await beforeIdle?.(page);
     const idleBehindSettings = await measureIdleActivity(page, { cdpSession, durationMs: idleDurationMs });
     await page.evaluate(() => {
         const homeToggle = globalThis.document.getElementById('sb-home-toggle');
@@ -892,7 +945,7 @@ async function measurePage(page, cdpSession = null) {
     await settlePage(page, LONG_CHAT_SCROLL_SETTLE_MS);
     const scrollFps = await measureScrollFps(page);
     await settlePage(page);
-    const settingsInteractions = await measureSettingsInteractions(page, { cdpSession });
+    const settingsInteractions = await measureSettingsInteractions(page, { cdpSession, beforeIdle: waitForPageQuiet });
     await settlePage(page);
     const chatRender = { streaming, streamingReasoning, longChat };
     const instrumentationAfterSynthetic = await captureInstrumentationSnapshot(page);

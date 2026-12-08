@@ -18,6 +18,7 @@ import {
     measureLongChatRender,
     measureProfile,
     measureScrollFps,
+    measureSettingsInteractions,
     measureStreamingRender,
     measureStreamingWithReasoning,
     parseCpuThrottleRate,
@@ -521,6 +522,28 @@ describe('frontend performance measurement helpers', () => {
             movedPixels: 48,
         }));
         expect(scrollTop).toBe(100);
+    });
+
+    test('waits for the beforeIdle hook after the Settings tabs and before the idle window starts', async () => {
+        const order = [];
+        const calls = [];
+        const page = {
+            evaluate: async () => {
+                calls.push(calls.length);
+                order.push(['interactions', 'idle', 'home toggle'][calls.length - 1]);
+                if (calls.length === 1) {
+                    return { available: true, openMs: 1, tabsVisited: ['extensions', 'editor', 'appearance'], searchResults: 0, mutationRecords: 0 };
+                }
+                return calls.length === 2 ? { available: true, durationMs: 1000, mutationRecords: 0, mutationCallbacks: 0, runningAnimations: 0 } : undefined;
+            },
+        };
+
+        await measureSettingsInteractions(page, { beforeIdle: async (given) => {
+            expect(given).toBe(page);
+            order.push('beforeIdle');
+        } });
+
+        expect(order).toEqual(['interactions', 'beforeIdle', 'idle', 'home toggle']);
     });
 
     test('reports scroll FPS unavailable without a usable scroll range or movement', async () => {
