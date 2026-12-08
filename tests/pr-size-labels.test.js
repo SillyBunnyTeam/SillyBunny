@@ -114,6 +114,6 @@ describe('PR size label updates', () => {
         const largestLabelComment = comments.labels.find(label => label.name === sizeLabels[4]).labeled.pr.body;
 
         expect(step.with.script).toContain(`{ label: '${sizeLabels[3]}', max: 3000 },`);
-        expect(largestLabelComment).toContain('This PR is over 3000 lines');
+        expect(largestLabelComment).toContain('This PR changes 3,000 lines or more');
     });
 });

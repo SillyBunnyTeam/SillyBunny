@@ -1,0 +1,242 @@
+[
+    {
+        "heading": "`public/script.js`, `public/scripts/group-chats.js`, `public/scripts/reasoning.js`, and `src/endpoints/chats.js` - server-owned chat generations",
+        "field": "Divergence reason",
+        "words": 68
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/group-chats.js`, `public/scripts/reasoning.js`, and `src/endpoints/chats.js` - server-owned chat generations",
+        "field": "Rollback path",
+        "words": 66
+    },
+    {
+        "heading": "`src/endpoints/files.js`, `src/endpoints/chats.js`, `src/endpoints/groups.js`, `src/endpoints/vectors.js`, and `src/endpoints/assets.js` - user folder paths and route errors",
+        "field": "Adapter shape",
+        "words": 137
+    },
+    {
+        "heading": "`public/index.html`, `public/style.css`, `public/css/mobile-styles.css`, `public/script.js`, and `public/scripts/group-chats.js` - group chat branch creation",
+        "field": "Divergence reason",
+        "words": 52
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/power-user.js`, `public/index.html`, `public/lib.js`, and `package.json` - markdown-it as the default Markdown engine",
+        "field": "Adapter shape",
+        "words": 103
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/power-user.js`, `public/index.html`, `public/lib.js`, and `package.json` - markdown-it as the default Markdown engine",
+        "field": "Rollback path",
+        "words": 74
+    },
+    {
+        "heading": "`public/index.html`, `public/scripts/openai.js`, `public/scripts/custom-request.js`, `public/scripts/extensions/shared.js`, `public/scripts/reasoning.js`, `public/scripts/RossAscends-mods.js`, `public/scripts/secrets.js`, `public/scripts/server-history.js`, `public/scripts/slash-commands.js`, `public/scripts/tokenizers.js`, `public/scripts/tool-calling.js`, `src/constants.js`, and `src/endpoints/backends/chat-completions.js` - KoboldCpp Chat Completion source",
+        "field": "Rollback path",
+        "words": 56
+    },
+    {
+        "heading": "`public/scripts/extensions/quick-image-gen/` - Conversation selfie readiness guard (fork seam reference), unconfirmed sync id claim, and NovelAI Precise Reference",
+        "field": "Divergence reason",
+        "words": 54
+    },
+    {
+        "heading": "`public/scripts/extensions/quick-image-gen/` - Conversation selfie readiness guard (fork seam reference), unconfirmed sync id claim, and NovelAI Precise Reference",
+        "field": "Adapter shape",
+        "words": 138
+    },
+    {
+        "heading": "`src/endpoints/users-private.js` - account export and import compatibility",
+        "field": "Rollback path",
+        "words": 76
+    },
+    {
+        "heading": "`public/scripts/slash-commands/SlashCommandParser.js` and `public/scripts/slash-commands/SlashCommandParserError.js` - STscript parser fixes",
+        "field": "Adapter shape",
+        "words": 127
+    },
+    {
+        "heading": "`src/endpoints/settings.js` and `public/script.js` - settings saves without a change",
+        "field": "Adapter shape",
+        "words": 108
+    },
+    {
+        "heading": "Content/default management and server initialization",
+        "field": "Adapter shape",
+        "words": 142
+    },
+    {
+        "heading": "Bundled defaults and install-time content",
+        "field": "Adapter shape",
+        "words": 116
+    },
+    {
+        "heading": "Capitalisation of SillyBunny-written labels in upstream-origin files",
+        "field": "Area",
+        "words": 17
+    },
+    {
+        "heading": "`public/scripts/extensions/expressions/` - Character Expressions settings and sprite list",
+        "field": "Adapter shape",
+        "words": 102
+    },
+    {
+        "heading": "`public/scripts/backgrounds.js`, `public/index.html`, the `/bg` command files and two stylesheets - Backgrounds gallery with folder sections",
+        "field": "Validation",
+        "words": 32
+    },
+    {
+        "heading": "Frontend identity, localization, and static boot assets",
+        "field": "Adapter shape",
+        "words": 320
+    },
+    {
+        "heading": "`public/style.css`, `public/css/login.css` and `public/login.html` - logo rendering",
+        "field": "Rollback path",
+        "words": 55
+    },
+    {
+        "heading": "simple-git named imports",
+        "field": "Rollback path",
+        "words": 57
+    },
+    {
+        "heading": "Startup build cache, memoized version info, and Node V8 compile cache",
+        "field": "Area",
+        "words": 16
+    },
+    {
+        "heading": "Startup build cache, memoized version info, and Node V8 compile cache",
+        "field": "Adapter shape",
+        "words": 197
+    },
+    {
+        "heading": "simple-git environment in the Android app",
+        "field": "Rollback path",
+        "words": 58
+    },
+    {
+        "heading": "`public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume",
+        "field": "Divergence reason",
+        "words": 60
+    },
+    {
+        "heading": "`public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume",
+        "field": "Adapter shape",
+        "words": 495
+    },
+    {
+        "heading": "`public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume",
+        "field": "Rollback path",
+        "words": 73
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/stats.js`, `public/scripts/slash-commands.js`, `public/scripts/power-user.js`, `public/scripts/welcome-screen.js`, `public/scripts/bookmarks.js` and `public/scripts/extensions/vectors/index.js` - Temporary Chat write seams",
+        "field": "Area",
+        "words": 20
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/stats.js`, `public/scripts/slash-commands.js`, `public/scripts/power-user.js`, `public/scripts/welcome-screen.js`, `public/scripts/bookmarks.js` and `public/scripts/extensions/vectors/index.js` - Temporary Chat write seams",
+        "field": "Adapter shape",
+        "words": 150
+    },
+    {
+        "heading": "`public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group",
+        "field": "Rollback path",
+        "words": 74
+    },
+    {
+        "heading": "`public/script.js` - API connection state attribute",
+        "field": "Area",
+        "words": 16
+    },
+    {
+        "heading": "Regex and Quick Reply empty-list text",
+        "field": "Area",
+        "words": 16
+    },
+    {
+        "heading": "`public/style.css`, `public/css/mobile-styles.css` and `public/scripts/group-chats.js` - group speaker bar",
+        "field": "Area",
+        "words": 17
+    },
+    {
+        "heading": "`public/script.js`, `public/index.html` and `public/css/toggle-dependent.css` - message edit row and delete bar",
+        "field": "Area",
+        "words": 19
+    },
+    {
+        "heading": "`public/scripts/extensions/tts/index.js` - the `tts` body class on load",
+        "field": "Area",
+        "words": 22
+    },
+    {
+        "heading": "`public/scripts/keyboard.js`, `public/css/extensions-panel.css` and the Quick Reply and Regex extension sheets - target floors",
+        "field": "Area",
+        "words": 24
+    },
+    {
+        "heading": "`public/script.js` and the TTS extension - menu focus and menu icons",
+        "field": "Area",
+        "words": 19
+    },
+    {
+        "heading": "`public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays",
+        "field": "Area",
+        "words": 35
+    },
+    {
+        "heading": "`public/script.js`, `public/scripts/secrets.js`, `public/scripts/user.js`, `public/scripts/group-chats.js`, `public/css/secrets.css` and the Summarize, Quick Reply, Regex and TTS extensions - upstream windows and dialogs",
+        "field": "Area",
+        "words": 30
+    },
+    {
+        "heading": "`public/index.html`, `public/script.js`, `public/style.css`, `public/css/mobile-styles.css`, `public/css/popup.css` and the Gallery, Expressions and Summarize extensions - picture overlays",
+        "field": "Area",
+        "words": 20
+    },
+    {
+        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
+        "field": "Area",
+        "words": 30
+    },
+    {
+        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
+        "field": "Divergence reason",
+        "words": 58
+    },
+    {
+        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
+        "field": "Adapter shape",
+        "words": 103
+    },
+    {
+        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
+        "field": "Validation",
+        "words": 35
+    },
+    {
+        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
+        "field": "Rollback path",
+        "words": 119
+    },
+    {
+        "heading": "`public/scripts/chats.js` - message style blocks under @adobe/css-tools 4.5",
+        "field": "Area",
+        "words": 23
+    },
+    {
+        "heading": "`src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `public/scripts/openai.js`, `public/style.css` and `public/index.html` - prompt cache markers, routing keys and the server request settings",
+        "field": "Area",
+        "words": 28
+    },
+    {
+        "heading": "`src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `public/scripts/openai.js`, `public/style.css` and `public/index.html` - prompt cache markers, routing keys and the server request settings",
+        "field": "Rollback path",
+        "words": 106
+    },
+    {
+        "heading": "`public/scripts/world-info.js`, `public/scripts/openai.js`, `public/script.js`, `public/scripts/itemized-prompts.js`, `public/scripts/macros/engine/MacroEngine.js`, `public/scripts/macros/definitions/core-macros.js` and `public/scripts/power-user.js` - client TTFT tokenization, pre-send waterfall, and macro/template caching",
+        "field": "Adapter shape",
+        "words": 143
+    }
+]

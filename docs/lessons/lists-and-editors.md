@@ -1,0 +1,75 @@
+# Lists, row handlers and editors
+
+**Read this when you change:** `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
+
+## Row-background click handlers
+
+- **Rule:** A click handler on a row's background must return for every control the row holds. `OWN_CONTROL_SELECTOR` in `select-row.js` lists `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`, and a handled (`defaultPrevented`) click. Give a new row-background handler the same list; `focusOnPress()` in `rows.js` lists fewer.
+- **Why:** Extension actions are often `div.menu_button`. A click on SpeechT5's delete opened its alert and then the picker, which took focus from Cancel.
+- **Guard:** partial: `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass); `focusOnPress()` has no test for extension controls
+
+## Re-render between mousedown and mouseup
+
+- **Rule:** Write a row's text only when it differs (`renderFolderRow()` writes the count when `count.textContent !== label`). Do not replace a node that a press is on.
+- **Why:** WebKit fires mousedown and mouseup but no click when the target's text node is replaced between them, as a blur render does.
+- **Guard:** `tests/unit/sillybunny-folder-manager-store.test.js` (`a redraw that changes no count leaves the text of the count as it is…`), `tests/conversation-folders.e2e.js` in the WebKit config
+
+## Hidden content inside a closed expander
+
+- **Rule:** Closed expander content is `hidden`. Code that walks ancestors for `hidden` must skip `.ds-row-expander-content[hidden]` (`CLOSED_CONTENT_SELECTOR` in `sillybunny-settings-search.js`).
+- **Why:** Settings search reported a closed sampler's controls as unavailable.
+- **Guard:** `tests/sillybunny-backend-settings.e2e.js` (`Native sampler expanders reveal search results and preserve switch and counter interactions`: closes the expander, searches `sequence breakers`, expects it to open)
+
+## Move items of a reorderable row
+
+- **Rule:** Build the Move items of a row menu with `reorderMenuItems()`. Pass `filtered` while a search, filter or non-manual sort is active. Keep the data change and the save in the adopter's `move(to)`, and return `false` from it when nothing moved.
+- **Why:** A hand-built Move section showed items that could not act, offered a move in a partly hidden order, or left the new position unannounced.
+- **Guard:** partial: `tests/unit/sillybunny-reorder-menu.test.js` (the helper only; no test checks that a new list uses it)
+
+## Keyboard moves for upstream sortable lists
+
+- **Rule:** Call `adoptUpstreamSortables()` before any listed list becomes sortable (`firstLoadInit` in `public/script.js`, after `batchSortableHandleClasses()`). Add each new upstream sortable to `UPSTREAM_SORTABLES`. Keep the helper in `reorder-menu.js`, because each separate startup module is one more request.
+- **Why:** The helper wraps the widget's `_create`, so a list made earlier gets no Alt+Arrow moves.
+- **Guard:** partial: `tests/unit/sillybunny-sortable-keys.test.js` (`attaches the helper to a listed list when its sortable is created…`); the call order in `script.js` has no test
+
+## Moves to the ends of a list
+
+- **Rule:** `bindListKeyboard()` calls `onMove(row, direction)` with `-1`, `1`, `-Infinity` or `Infinity`. Insert the row at the clamped place; do not swap neighbours. The ends mean the whole list, past loaded batches. After the save, find the row by its key and focus it. A move that changes nothing is not announced.
+- **Why:** A swap moves one place only, and a rebuild after the save loses focus.
+- **Guard:** `tests/audit/list-reorder-keys.e2e.js` (prompt, World Info, Tag Manager and Folder Manager rows; order and focused key after Alt+End, Alt+Home and Alt+Arrow)
+
+## Grips and row tab stops
+
+- **Rule:** A grip that only a pointer uses is a plain handle: `title` only, no role, label or `tabindex`. A grip has a focus stop only with its own key handler. A row whose only control is a select button gets `not_focusable` (`swipe-picker.js`), so `keyboard.js` adds no `tabindex`.
+- **Why:** A `role="button"` grip that Tab never reaches is announced as a control, and a focusable row beside its button is two stops.
+- **Guard:** partial: `tests/audit/list-keyboard-followups.e2e.js` (`the grip is a pointer-only handle…`; `a row is one Tab stop at its select button…`); a grip with a key handler is untested
+
+## Restoring a list search without `hidden`
+
+- **Rule:** A list that sets `closeEmptyOnBlur` on `createListSearch` restores its saved query or closed state with `search.open(query, { focus: false, animate: false })` or `search.close({ focus: false, animate: false })`. Never write `searchField.hidden` for that.
+- **Why:** `animate: false` hides the field at once, so a blur-close cannot race the restore after a view switch.
+- **Guard:** partial: `tests/unit/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`); no test fails on a caller that writes `hidden`
+
+## Header icon controls and the editors' button rules
+
+- **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.
+- **Why:** Without the classes the editor's own `.menu_button` rules reset the shared header icon style, and the editors differ from each other.
+- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); the detail headers of World Info, Persona, prompt and agent editors are not in it
+
+## Class names that the parity audit reads as titles
+
+- **Rule:** Do not put `name` or `title` in the class of a control that is not a title (for example a pencil called `…-rename-icon`). Use `sb-editor-pencil`.
+- **Why:** The header and list parity parts (`tests/helpers/parity/header.js`, `list.js`) match `[class*="title" i]` and `[class*="name" i]`, so the audit measures the control as a title and reports a size mismatch.
+- **Guard:** partial: the parity parts (`tests/helpers/parity/header.js`, `tests/helpers/parity/list.js`) exclude `subtitle` and `titles`, and no test checks other class names
+
+## The old Prompt Manager list and the legacy Editor fields
+
+- **Rule:** Keep the old Prompt Manager list built and hidden, with upstream's markup (every upstream id, class and `data-pm-*` attribute). Keep the legacy Editor fields (`#sysprompt_content`, `#InstructSequencesColumn`, `#context_story_string`) in the page, hidden.
+- **Why:** The editor works through the `promptManager` object. `preset-manager.js` and extensions (Bunny Preset Tools, ChatCompletionTabs) read these nodes, and the old list is the fallback if the editor's sheet fails to load.
+- **Guard:** none: `tests/prompt-manager-lifecycle-wiring.test.js` covers render gating, scroll restore and stale renders only; no test asserts the upstream markup or the hidden fields
+
+## Re-rendering the detail
+
+- **Rule:** Call `chrome?.dispose()` before `mountEditorChrome` runs again, and keep what must outlive a render (the draft, the counted total, the dirty state) in variables outside the DOM.
+- **Why:** The editor rebuilds its whole detail on each render (a mode change, Reset to Default, a live reload). An old chrome that is not disposed keeps its listeners, its resize observer and its open menu.
+- **Guard:** partial: `tests/unit/sillybunny-editor-chrome-navigation.test.js` (`dispose()` removes the control listeners and disconnects the resize observer; the chrome only); no test counts the chromes of a re-rendered prompt detail

@@ -1,0 +1,57 @@
+# Accounts, security boundaries and credentials
+
+**Read this when you change:** `src/middleware/sessionAuth.js`, `src/middleware/basicAuth.js`, `src/middleware/whitelist.js`, `src/express-common.js`, `src/users.js`, `src/endpoints/users-*.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/**`, `public/scripts/secrets.js`, `public/scripts/sillybunny-tabs/importer-ui.js`, `public/scripts/sillybunny-welcome.js`, `public/script.js` (`checkOpenRouterAuth()`).
+
+## A client address comes from getIpAddress()
+
+- **Rule:** Key a limiter or an access log on `getIpAddress(request, PREFER_REAL_IP_HEADER)` from `src/express-common.js`, never on `X-Forwarded-For` or `request.ip`. A forwarded address counts only from a trusted hop: a valid entry of the `whitelist` setting. The whitelist reads the headers through `getForwardedIps()`, which takes `X-Forwarded-For` from the right.
+- **Why:** A client names itself a trusted address, or counts its failed logins against another address.
+- **Guard:** partial: `tests/forwarded-client-address.test.js` (the basic auth limit key and `getIpAddress()`). Other limiters have no test.
+
+## A password check counts attempts before it compares
+
+- **Rule:** A route that compares an account password calls `checkAccountPassword()` in `src/endpoints/users-private.js`. It counts the attempt per account (`rateLimiting.accountsLoginMaxAttempts`) before it compares, and a correct password clears the count. `/reset-step2` also checks the reset code limit first.
+- **Why:** After the limit, a guesser learns the right password from the first different answer.
+- **Guard:** partial: `tests/users-password-attempts.test.js` (the three routes share one count; a right password gets 429). A new route has no test.
+
+## Changing who may use an admin-only route
+
+- **Rule:** When you change who may use `/import-sillytavern/folder` or `/extensions` (`requireAdminMiddleware`), change both client checks: `updateFolderImportVisibility()` in `public/scripts/sillybunny-tabs/importer-ui.js` and `canImportFolder` in `openWelcomeDialog()` in `public/scripts/sillybunny-welcome.js`.
+- **Why:** A member sees the control, fills in a path and reads `Forbidden`.
+- **Guard:** partial: `tests/folder-import-visibility.e2e.js` (runs only against a server with accounts on), `tests/welcome-startup.e2e.js` (e2e; both read, not run)
+
+## Card script isolation
+
+- **Rule:** Keep the card script iframe at `sandbox="allow-scripts"`, never with `allow-same-origin`. Keep `connect-src 'none'` in `CARD_SCRIPT_SANDBOX_CSP`, and add no remote source to it. Do not check `event.origin` in `handleSandboxMessage()`: the frame's origin is opaque. Check `event.source`, the schema, the nonce, the message ID and the rate limit, then the command allowlist.
+- **Why:** A card script that reaches the network or the parent page sends chats and keys away.
+- **Guard:** partial: `tests/card-script-sandbox-wrapper.test.js` (no `http:`, `https:` or `allow-same-origin`), `tests/card-script-runtime.test.js` (the `sandbox` attribute; a valid message with no `origin` runs; bad messages do not). Nothing asserts `connect-src 'none'`.
+
+## Code that runs from imported content
+
+- **Rule:** `confirmCardScriptExecution()` gates card scripts only. A new feature that runs code from a card or an import needs its own user confirmation, stored on this device and not in account settings.
+- **Why:** Imported content runs with the user's access, and the user never agreed to it.
+- **Guard:** none: no unit test asserts the confirmation, and `tests/card-script-sandbox.e2e.js` skips it by setting `CARD_SCRIPT_CONFIRMATION_STORAGE_KEY`.
+
+## Private request filter ranges
+
+- **Rule:** Keep `100.64.0.0/10` out of the ranges in `src/private-request-filter.js`. Run an address through `unmapIpv4Address()` before any range or whitelist check.
+- **Why:** A range for `100.64.0.0/10` blocks backends that users reach over Tailscale, and `::ffff:127.0.0.1` reaches the server's own host.
+- **Guard:** partial: `tests/private-request-filter.test.js` (mapped and unspecified forms are blocked). No test asserts the missing `100.64.0.0/10` range.
+
+## Profiles that bind a saved secret
+
+- **Rule:** A Custom endpoint profile with a `secretId` stores no plaintext key, and its requests send `secret_id`. Applying a profile on load never writes or rotates a secret (`writeKey: false`).
+- **Why:** A key lands in preset files, or a request uses the key of another profile.
+- **Guard:** partial: `tests/openai-preset-utils.test.js` (`strips Custom endpoint plaintext keys when a secret id is bound`). No test covers `secret_id` in requests.
+
+## Profile values that can hold a token
+
+- **Rule:** Fill a stored Custom endpoint profile with live Additional Parameters (`custom_include_headers`, `custom_include_body`, `custom_exclude_body`) only for the selected profile. Never fill the other profiles.
+- **Why:** The live headers can hold the token of one provider, and a copy sends it to another provider when that profile is selected.
+- **Guard:** partial: `tests/openai-custom-endpoint-credentials.test.js` (load fill: the selected profile gets the live values, no other profile gets a copy, the saved profile holds no `LIVE-A`); a new copy path is not found.
+
+## OpenRouter sign-in needs account storage
+
+- **Rule:** Call `checkOpenRouterAuth()` only after `getSettings()` in `public/script.js`, because `getSettings()` calls `accountStorage.init()`.
+- **Why:** Before that call, `accountStorage` holds no PKCE code verifier, and the key exchange never happens.
+- **Guard:** partial: `tests/openrouter-oauth-return.test.js` (the three calls in the right order inside the test). It does not read the call order of `public/script.js`.

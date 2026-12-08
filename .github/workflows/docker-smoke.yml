@@ -13,6 +13,8 @@ on:
       - 'public/**/*.md'
       - 'default/**/*.md'
       - '!docs/**'
+      - '!screenshots/**'
+      - '!assets-src/**'
       - '!tests/**'
       - '!.github/**'
       - '.github/workflows/docker-smoke.yml'
