@@ -409,11 +409,11 @@ import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerati
 // SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
 import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
 import {
-    CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
     captureVisibleMessageAnchor,
+    createChatRenderLifecycleRolloutCache,
     createDelegatedResizeObserver,
     createMessageUpdateQueue,
     createMobileViewportObserver,
@@ -425,7 +425,6 @@ import {
     normalizeChatRenderWindowSize,
     renderMessagesInBatches,
     resolveChatBottomScrollAction,
-    resolveChatRenderLifecycleRollout,
     resolveChatScrollAction,
     restoreVisibleMessageAnchor,
     settleVisibleMessageAnchor,
@@ -2952,79 +2951,10 @@ function waitForNextFrame() {
     return new Promise(resolve => requestAnimationFrame(() => resolve()));
 }
 
-let cachedLifecycleRolloutSearch = null;
-let cachedLifecycleRolloutQueryValue = null;
-let cachedLifecycleRolloutStorageLoaded = false;
-let cachedLifecycleRolloutStorageValue = null;
-const cachedLifecycleRolloutByRoute = new Map();
-
-function resetChatRenderLifecycleRolloutCache() {
-    cachedLifecycleRolloutSearch = null;
-    cachedLifecycleRolloutQueryValue = null;
-    cachedLifecycleRolloutStorageLoaded = false;
-    cachedLifecycleRolloutStorageValue = null;
-    cachedLifecycleRolloutByRoute.clear();
-}
-
-globalThis.__sbResetChatRenderLifecycleRolloutCache = resetChatRenderLifecycleRolloutCache;
-if (typeof globalThis.addEventListener === 'function') {
-    globalThis.addEventListener('storage', (event) => {
-        if (!event || !event.key || event.key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) {
-            resetChatRenderLifecycleRolloutCache();
-        }
-    });
-}
-
-function getChatRenderLifecycleRolloutQueryValue() {
-    const search = String(globalThis.location?.search ?? '');
-    if (search === cachedLifecycleRolloutSearch) {
-        return cachedLifecycleRolloutQueryValue;
-    }
-
-    cachedLifecycleRolloutSearch = search;
-    try {
-        cachedLifecycleRolloutQueryValue = search
-            ? new URLSearchParams(search).get(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY)
-            : null;
-    } catch {
-        cachedLifecycleRolloutQueryValue = null;
-    }
-    cachedLifecycleRolloutByRoute.clear();
-    return cachedLifecycleRolloutQueryValue;
-}
-
-function getChatRenderLifecycleRolloutStorageValue() {
-    if (!cachedLifecycleRolloutStorageLoaded) {
-        cachedLifecycleRolloutStorageLoaded = true;
-        try {
-            cachedLifecycleRolloutStorageValue = globalThis.localStorage?.getItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) ?? null;
-        } catch {
-            cachedLifecycleRolloutStorageValue = null;
-        }
-    }
-    return cachedLifecycleRolloutStorageValue;
-}
-
-const cachedLifecycleRolloutStorageReader = Object.freeze({
-    getItem: (key) => (key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY ? getChatRenderLifecycleRolloutStorageValue() : null),
-});
-
-function isChatRenderLifecycleRolloutEnabled(route = null) {
-    // SillyBunny: memoize rollout evaluation per route so scroll, stream, and resize hot paths avoid URLSearchParams and localStorage reads.
-    const queryValue = getChatRenderLifecycleRolloutQueryValue();
-    const cacheKey = route ?? '';
-    if (cachedLifecycleRolloutByRoute.has(cacheKey)) {
-        return cachedLifecycleRolloutByRoute.get(cacheKey);
-    }
-
-    const enabled = resolveChatRenderLifecycleRollout({
-        queryValue,
-        route,
-        storage: cachedLifecycleRolloutStorageReader,
-    }).enabled;
-    cachedLifecycleRolloutByRoute.set(cacheKey, enabled);
-    return enabled;
-}
+// SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
+const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
+globalThis.__sbResetChatRenderLifecycleRolloutCache = chatRenderLifecycleRolloutCache.reset;
+const isChatRenderLifecycleRolloutEnabled = chatRenderLifecycleRolloutCache.isEnabled;
 
 function captureVisibleChatMessageAnchor() {
     return captureVisibleMessageAnchor(chatElement[0]);
