@@ -8,9 +8,9 @@ import {
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
     cleanupChatScrollRuntime();
-    jest.restoreAllMocks();
 });
 
 const MANUAL_SCROLL_WINDOW_MS = 1400;
