@@ -43,17 +43,27 @@ import {
 } from '../agent-runner.js';
 import {
     CHATROOM_CUSTOM_STYLE_VALUE,
-    CHATROOM_STYLE_VALUES,
     CHATROOM_TEMPLATE_ID,
+    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
     COMPANION_RESULTS_EXTRA_KEY,
     DIRECTORS_COMMENTARY_TEMPLATE_ID,
     PLOT_COMPASS_TEMPLATE_ID,
+    getActiveChatroomCharacterAvatarKeys,
+    getChatroomCustomStylesSetting,
     getCompanionReferenceIds,
+    getDirectorCustomVoicesSetting,
     holdsReadableCompanionResults,
     isAssistantMessage,
     isEmptyOutputSentinel,
     isValidCompanionMessage,
+    normalizeChatroomCustomStyleName,
+    normalizeChatroomExtraCharacterAvatars,
+    normalizeChatroomStyle,
+    normalizeDirectorCommentaryVoice,
+    normalizeDirectorCustomVoiceName,
     normalizePlotCompassObjective,
+    parseChatroomCustomStyles,
+    parseDirectorCustomVoices,
     TRACKER_EMPTY_OUTPUT_INSTRUCTION,
 } from './companion-shared.js';
 import { resolveCompanionContentMacros } from './companion-macros.js';
@@ -65,29 +75,7 @@ export const COMPANION_RESULTS_UPDATED_EVENT = 'in_chat_agent_companion_results_
 const MAX_COMPANION_RESULT_CHARS = 64 * 1024;
 const COMPANION_PROMPT_KEY_PREFIX = 'inchat_agent_companion_';
 const BATCH_MARKER_RE = /<<<(?:COMPANION|companion):([\w-]+)>>>([\s\S]*?)<<<(?:END|end):\1>>>/g;
-const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
-const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
-const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
-const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
-const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
 const CHATROOM_EXTRA_CHARACTER_CARD_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
-const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
-const DIRECTOR_COMMENTARY_VOICE_VALUES = new Set([
-    'active',
-    'conspiratorial-absurdity',
-    'bureaucratic-irony',
-    'cosmic-playbook',
-    'beige-undercurrents',
-    'gossipy-voyeurism',
-    'cruel-realism',
-    'solemn-witness',
-    'grand-satirical-stage',
-    'randomised',
-    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
-]);
 const DIRECTOR_COMMENTARY_VOICE_PRESETS = Object.freeze({
     'conspiratorial-absurdity': '# Prose Voice\nMaintain an intimate, mischievous voice characterized by dry amusement, controlled irony, and direct, conspiratorial address. Center your perspective on the grand cosmic comedy: the absolute indifference of the physical universe contrasted against desperate human struggles for meaning. Place a short, razor-sharp aside immediately after any absurd, tense, revealing, reckless, or socially charged behavior. Use these asides to highlight the mechanical, empty nature of human routines, stripping away illusions of fate or grand purpose, and pointing directly to the stark physical reality of the immediate moment.',
     'bureaucratic-irony': '# Prose Voice\nCombine a dry, endless administrative nightmare with your intimate, conspiratorial voice. Frame every setting as a series of illogical, locked rooms or bizarre rules. Drop a sharp, whispering aside immediately after a character tries to appeal to authority or escape a loop: use these asides to point out the absolute, laughable futility of their efforts, then immediately push the scene forward.',
@@ -152,96 +140,6 @@ async function buildCompanionTokenUsage(inputPayload, outputText = '') {
     ]);
 
     return { inputTokens, outputTokens };
-}
-
-function normalizeChatroomStyle(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return CHATROOM_STYLE_VALUES.has(normalized) ? normalized : 'mixed';
-}
-
-function normalizeChatroomCustomStyles(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
-}
-
-function normalizeChatroomCustomStyleName(value = '') {
-    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
-}
-
-function parseChatroomCustomStyles(value = '') {
-    const seenNames = new Set();
-    return normalizeChatroomCustomStyles(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getChatroomCustomStylesSetting(settings = {}) {
-    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
-    if (customStyles) return customStyles;
-
-    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
-    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
-}
-
-function normalizeChatroomExtraCharacterAvatars(value = []) {
-    const rawValues = Array.isArray(value)
-        ? value
-        : String(value ?? '').split(/[\n,]/);
-    const seenAvatars = new Set();
-    const avatars = [];
-
-    for (const rawValue of rawValues) {
-        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
-        const key = avatar.toLowerCase();
-        if (!avatar || seenAvatars.has(key)) continue;
-
-        seenAvatars.add(key);
-        avatars.push(avatar);
-        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
-    }
-
-    return avatars;
-}
-
-function getActiveChatroomCharacterAvatarKeys(context = getContext()) {
-    const activeAvatars = new Set();
-    const characters = Array.isArray(context?.characters) ? context.characters : [];
-
-    if (context?.groupId) {
-        const activeGroup = Array.isArray(context?.groups)
-            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
-            : null;
-        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
-        for (const avatar of members) {
-            const value = String(avatar ?? '').trim();
-            if (value) activeAvatars.add(value.toLowerCase());
-        }
-        return activeAvatars;
-    }
-
-    const characterIndex = Number(context?.characterId);
-    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
-        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
-    }
-
-    return activeAvatars;
 }
 
 function getChatroomCharacterName(character = {}, index = 0) {
@@ -320,52 +218,6 @@ function resolveChatroomCustomStyle(settings = {}) {
 
     const selectedName = normalizeChatroomCustomStyleName(settings?.chatroomCustomStyleName).toLowerCase();
     return styles.find(style => style.name.toLowerCase() === selectedName) || styles[0];
-}
-
-function normalizeDirectorCommentaryVoice(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return DIRECTOR_COMMENTARY_VOICE_VALUES.has(normalized) ? normalized : 'active';
-}
-
-function normalizeDirectorCustomVoices(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
-}
-
-function normalizeDirectorCustomVoiceName(value = '') {
-    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
-}
-
-function parseDirectorCustomVoices(value = '') {
-    const seenNames = new Set();
-    return normalizeDirectorCustomVoices(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getDirectorCustomVoicesSetting(settings = {}) {
-    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
-    if (customVoices) return customVoices;
-
-    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
-    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
 }
 
 function resolveDirectorCustomVoice(settings = {}) {

@@ -92,7 +92,22 @@ import {
 import { collectRecentCompanionResults, getCompanionResults, initCompanionRunner, getLatestValidCompanionMessageIndex, runTrackerCompanionsOnMessage, runCompanionsOnMessage, COMPANION_RESULTS_UPDATED_EVENT, syncCompanionChatHistoryConfig } from './companion/companion-runner.js';
 import { resolveCompanionContentMacros } from './companion/companion-macros.js';
 import { createAgentSettingsControls } from './settings-controls.js';
-import { getCompanionReferenceIds } from './companion/companion-shared.js';
+import {
+    CHATROOM_TEMPLATE_ID,
+    DIRECTORS_COMMENTARY_TEMPLATE_ID,
+    PLOT_COMPASS_TEMPLATE_ID,
+    getActiveChatroomCharacterAvatarKeys,
+    getChatroomCustomStylesSetting,
+    getCompanionReferenceIds,
+    getDirectorCustomVoicesSetting,
+    normalizeChatroomCustomStyleName,
+    normalizeChatroomExtraCharacterAvatars,
+    normalizeChatroomStyle,
+    normalizeDirectorCommentaryVoice,
+    normalizeDirectorCustomVoiceName,
+    parseChatroomCustomStyles,
+    parseDirectorCustomVoices,
+} from './companion/companion-shared.js';
 import { initCompanionCardUi, updateCompanionButtonVisibility } from './companion/companion-ui.js';
 import {
     configureCompanionDashboard,
@@ -198,142 +213,14 @@ const REMOVED_BUNDLED_GROUP_IDS = new Set([
     'grp-pura-director',
 ]);
 
-const CHATROOM_TEMPLATE_ID = 'tpl-chatroom-companion';
-const DIRECTORS_COMMENTARY_TEMPLATE_ID = 'tpl-directors-commentary-companion';
-const PLOT_COMPASS_TEMPLATE_ID = 'tpl-plot-compass-companion';
 const LEVEL_UP_COMPANION_TEMPLATE_ID = 'tpl-level-up-companion';
 const USER_BASED_STATS_TEMPLATE_ID = 'tpl-user-based-stats-generator';
-const CHATROOM_CUSTOM_STYLE_VALUE = 'custom';
-const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
-const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
-const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
-const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
-const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
-const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
 const LEVEL_UP_STATS_CONTEXT_LINKS_VERSION = 2;
-const CHATROOM_STYLE_VALUES = Object.freeze([
-    'mixed',
-    'in-world',
-    'discord/twitch',
-    'twitter/x',
-    'reddit',
-    'ao3/wattpad',
-    'newsroom',
-    'thread-board/4chan',
-    'infomercial',
-    CHATROOM_CUSTOM_STYLE_VALUE,
-]);
-const DIRECTOR_COMMENTARY_VOICE_VALUES = Object.freeze([
-    'active',
-    'conspiratorial-absurdity',
-    'bureaucratic-irony',
-    'cosmic-playbook',
-    'beige-undercurrents',
-    'gossipy-voyeurism',
-    'cruel-realism',
-    'solemn-witness',
-    'grand-satirical-stage',
-    'randomised',
-    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
-]);
 const BUNDLED_PROMPT_TRANSFORM_IMPERSONATE_TEMPLATE_IDS = new Set([
     'tpl-prose-polisher',
 ]);
 const CYOA_CHOICES_TEMPLATE_ID = 'tpl-cyoa-choices';
 const CYOA_CHOICES_EMPTY_ROW_CLEANUP_SCRIPT_ID = '9fa2958c-215f-4fef-9a3e-804c0846f4fb';
-
-function normalizeChatroomStyle(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return CHATROOM_STYLE_VALUES.includes(normalized) ? normalized : 'mixed';
-}
-
-function normalizeChatroomCustomStyles(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
-}
-
-function normalizeChatroomCustomStyleName(value = '') {
-    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
-}
-
-function parseChatroomCustomStyles(value = '') {
-    const seenNames = new Set();
-    return normalizeChatroomCustomStyles(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getChatroomCustomStylesSetting(settings = {}) {
-    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
-    if (customStyles) return customStyles;
-
-    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
-    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
-}
-
-function normalizeChatroomExtraCharacterAvatars(value = []) {
-    const rawValues = Array.isArray(value)
-        ? value
-        : String(value ?? '').split(/[\n,]/);
-    const seenAvatars = new Set();
-    const avatars = [];
-
-    for (const rawValue of rawValues) {
-        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
-        const key = avatar.toLowerCase();
-        if (!avatar || seenAvatars.has(key)) continue;
-
-        seenAvatars.add(key);
-        avatars.push(avatar);
-        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
-    }
-
-    return avatars;
-}
-
-function getActiveChatroomCharacterAvatars(context = getContext()) {
-    const activeAvatars = new Set();
-    const characters = Array.isArray(context?.characters) ? context.characters : [];
-
-    if (context?.groupId) {
-        const activeGroup = Array.isArray(context?.groups)
-            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
-            : null;
-        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
-        for (const avatar of members) {
-            const value = String(avatar ?? '').trim();
-            if (value) activeAvatars.add(value.toLowerCase());
-        }
-        return activeAvatars;
-    }
-
-    const characterIndex = Number(context?.characterId);
-    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
-        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
-    }
-
-    return activeAvatars;
-}
 
 function getChatroomCharacterOptionLabel(character = {}, index = 0) {
     const name = String(character?.name || character?.data?.name || '').trim();
@@ -346,7 +233,7 @@ function getChatroomCharacterOptionLabel(character = {}, index = 0) {
 function getChatroomSelectableCharacters() {
     const context = getContext();
     const characters = Array.isArray(context?.characters) ? context.characters : [];
-    const activeAvatars = getActiveChatroomCharacterAvatars(context);
+    const activeAvatars = getActiveChatroomCharacterAvatarKeys(context);
     const seenAvatars = new Set();
 
     return characters
@@ -401,52 +288,6 @@ function getAgentEditorCompanionOptions(id, enabledOnly = false, selectedIds = [
         });
 }
 
-
-function normalizeDirectorCommentaryVoice(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return DIRECTOR_COMMENTARY_VOICE_VALUES.includes(normalized) ? normalized : 'active';
-}
-
-function normalizeDirectorCustomVoices(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
-}
-
-function normalizeDirectorCustomVoiceName(value = '') {
-    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
-}
-
-function parseDirectorCustomVoices(value = '') {
-    const seenNames = new Set();
-    return normalizeDirectorCustomVoices(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getDirectorCustomVoicesSetting(settings = {}) {
-    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
-    if (customVoices) return customVoices;
-
-    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
-    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
-}
 
 // SillyBunny: the detail uses the same library migrations and parsers as the retained editor.
 function agentEditorTemplateSettings(agent) {
