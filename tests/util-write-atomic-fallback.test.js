@@ -507,7 +507,7 @@ describe('tryWriteFileSync atomic fallback', () => {
 
         expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([`${filePath}.tmp`]);
         expect(copyFileSpy).toHaveBeenCalledWith(`${filePath}.tmp`, filePath);
-        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), 'EBUSY');
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), filePath, 'EBUSY');
         expect(fs.existsSync(`${filePath}.tmp`)).toBe(false);
         expect(fs.readFileSync(filePath, 'utf8')).toBe('payload');
     });
@@ -527,8 +527,8 @@ describe('tryWriteFileSync atomic fallback', () => {
         tryWriteFileSync(filePath, 'payload', 'utf8');
 
         expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([`${filePath}.tmp`, filePath]);
-        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), 'EBUSY');
-        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file copy failed'), 'EPERM');
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), filePath, 'EBUSY');
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file copy failed'), filePath, 'EPERM');
         expect(fs.existsSync(`${filePath}.tmp`)).toBe(false);
     });
 });

@@ -549,7 +549,8 @@ export function applyStatIncrements(handle, payload) {
  */
 router.post('/get', function (request, response) {
     const stats = STATS.get(request.user.profile.handle) || {};
-    response.send(stats);
+    // SillyBunny: send stats with response.json so Content-Type is always application/json.
+    response.json(stats);
 });
 
 /**

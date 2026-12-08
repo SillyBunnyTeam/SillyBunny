@@ -448,6 +448,15 @@ async function multiQueryCollection(directories, collectionIds, source, sourceSe
     return groupedResults;
 }
 
+// SillyBunny: map each regenerable vector route to a fixed path so req.originalUrl cannot drive an open redirect.
+const REGENERATED_VECTOR_ROUTES = new Map([
+    ['/query', '/api/vector/query?regenerated=true'],
+    ['/query-multi', '/api/vector/query-multi?regenerated=true'],
+    ['/insert', '/api/vector/insert?regenerated=true'],
+    ['/list', '/api/vector/list?regenerated=true'],
+    ['/delete', '/api/vector/delete?regenerated=true'],
+]);
+
 /**
  * Performs a request to regenerate the index if it is corrupted.
  * @param {import('express').Request} req Express request object
@@ -476,7 +485,11 @@ async function regenerateCorruptedIndexErrorHandler(req, res, error) {
                     const path = index.folderPath;
                     console.warn(`Corrupted index detected at ${path}, regenerating...`);
                     await index.deleteIndex();
-                    return res.redirect(307, req.originalUrl + '?regenerated=true');
+                    const redirectTarget = REGENERATED_VECTOR_ROUTES.get(req.path);
+                    if (!redirectTarget) {
+                        return res.sendStatus(500);
+                    }
+                    return res.redirect(307, redirectTarget);
                 }
             }
         }
