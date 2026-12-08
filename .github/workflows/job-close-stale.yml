@@ -61,9 +61,9 @@ jobs:
             ⏳ This PR has had no activity for 6 months. If it is still relevant, update it or leave a comment to keep it open.
             Otherwise, we will close it automatically in 7 days.
           close-issue-message: >
-            🔒 We closed this issue automatically, because it had no activity for over 6 months.
+            🔒 We closed this issue automatically because it had no activity for over 6 months.
           close-pr-message: >
-            🔒 We closed this PR automatically, because it had no activity for over 6 months.
+            🔒 We closed this PR automatically because it had no activity for over 6 months.
           stale-issue-label: '⚰️ Stale'
           close-issue-label: '🕸️ Inactive'
           stale-pr-label: '⚰️ Stale'
@@ -117,7 +117,7 @@ jobs:
             ⚠️ We need more information to continue with this issue.
             Please give us the details that we asked for. Otherwise, we will close the issue automatically in 7 days.
           close-issue-message: >
-            🔒 We closed this issue automatically, because we received no answer.
+            🔒 We closed this issue automatically because we received no answer.
           only-labels: '🚏 Awaiting User Response'
           labels-to-remove-when-unstale: '🚏 Awaiting User Response'
           stale-issue-label: '🛑 No Response'
@@ -170,7 +170,7 @@ jobs:
             🔄 We suggested another solution for this issue. Did it solve your problem?
             If you still need help, leave a comment within the next 7 days. Otherwise, we will close the issue automatically.
           close-issue-message: >
-            ✅ We closed this issue, because we received no answer about the suggested solution.
+            ✅ We closed this issue because we received no answer about the suggested solution.
           only-labels: '🚧 Alternative Exists'
           stale-issue-label: '🚏 Awaiting User Response'
           close-issue-label: '🕸️ Inactive'

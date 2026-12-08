@@ -1,7 +1,7 @@
 ##########################################################
 # Labels based on PR branch name and target branch       #
 ##########################################################
-# The branch names that may target `release` are the ones that pr-metadata.yml allows: change both together.
+# The branch names that may target `release` match pr-metadata.yml and pr-auto-manager.yml: change all three together.
 ❗ Against Release Branch:
 - all:
   - base-branch: ['^release$']

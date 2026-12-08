@@ -24,6 +24,7 @@ changelog:
     - title: Fixes
       labels:
         - 🦋 Bug Fix
+        - 🚑 Hot Fix
         - bug
     - title: Upstream Sync
       labels:
