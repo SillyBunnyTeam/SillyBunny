@@ -85,9 +85,10 @@ You need these tools only for work in `android/`:
 - **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy and reduces code drift.
 - **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as expected.
 - **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. Small PRs are preferred for fixes and small additions/removals.
-- **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Do not add a new persistent structure when an existing format fits.
+- **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
+- **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Try not to add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception.
-- **Keep a module deep.** A new behaviour lives in one module with a small set of exports. Other files call those exports; they do not read or change the module's state.
+- **Keep a module deep.** New behaviours should reside in one module with a small set of exports. Other files should call those exports; they do not read or change the module's state.
 - **Write only what the change needs.** Add a setting, an option, a fallback or a compatibility path only when the task asks for one.
 - **Replace, do not layer.** When new code takes over from old code, remove the old code and its tests in the same PR.
 - **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
@@ -101,7 +102,6 @@ You need these tools only for work in `android/`:
 - **Add `-webkit-` companions.** Write a `-webkit-` companion for `backdrop-filter` and `user-select`. Write only the `-webkit-` form of `line-clamp`, `text-size-adjust` and `text-stroke`. Do not remove an existing companion, because tests check some of them.
 - **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
 - **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
-- **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
 - **Change `default/` with care.** It holds the bundled presets, agents, templates and characters that a new install receives. A change there reaches fresh installs and existing users, so test both.
 - **Do not add a ZIP install path.** Installs are git checkouts or Docker. ZIP installs are not supported from v2.0.0.
 
@@ -152,9 +152,9 @@ Write the title and the description yourself, without AI help. The PR template h
 We ask for a description in your own words for these reasons:
 
 - It shows what you intend, with less room for error than a model's reading of your change.
-- It is short, and it has no extra detail.
-- It helps us find the cause of a regression later.
-- It shows that you understand your code.
+- It is kept short, and it has no extraneous detail.
+- It helps us easily identify regressions.
+- It shows that you understand your code and intent.
 
 We ask the author to change a description that an LLM wrote. If the author does not change it, we may close the PR.
 
@@ -168,7 +168,7 @@ Maintainers can test your code and change it before they merge. To help us:
 
 ## Checks Before You Open It
 
-Run these checks on your machine before you open the PR. CI runs them again. Items 3 to 7 apply only when your change touches that area.
+Run these checks on your machine before you open the PR. CI will run them after a new commit. Items 3 to 7 apply only when your change touches that area.
 
 1. Run `npm run lint` in the repository root. If you changed `tests/`, also run `npm run lint` inside `tests/`.
 2. Run the unit tests inside `tests/`. To run one file, use `npm run test:unit -- <file>`. Then run `npm run test:unit` for all files.
@@ -209,13 +209,13 @@ A PR of 3,000 changed lines or more gets a size warning. Keep each PR to one sub
 
 Open every PR against the `staging` branch. We test changes there before a release. Documentation goes to `staging` like everything else.
 
-Only these branches from this repository can target `release`: `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) explains each one.
+Only these branches from this repository can target `release`: `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) for more detailed explanations.
 
-Nobody commits directly to `staging` or `release`. Every change goes through a PR.
+Nobody can commit directly to `staging` or `release`. Every change must go through a PR.
 
 Before a PR can merge into `staging`:
 
-- A maintainer who is a code owner must approve it. One approval is the minimum.
+- A maintainer who is a code owner must approve it. We need at least one approval.
 - Every review conversation must be resolved.
 - Your branch must be up to date with `staging`.
 - The required checks in [CI Checks](#ci-checks) must pass.
