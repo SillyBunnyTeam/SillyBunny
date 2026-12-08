@@ -40,7 +40,6 @@
 # --- Documentation ---
 readme*
 *.md
-Update-Instructions.txt
 
 # --- OS & System Junk ---
 **/.DS_Store
