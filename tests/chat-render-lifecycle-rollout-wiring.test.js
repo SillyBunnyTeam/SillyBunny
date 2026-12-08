@@ -10,9 +10,10 @@ import {
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
     cleanupChatScrollRuntime();
-    jest.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
 });
 
 /**
@@ -25,7 +26,6 @@ async function startRolloutProbe(options = {}) {
     const runtime = await createChatScrollRuntime({ isMobile: false, ...options });
     const geom = installScrollGeometry(document.getElementById('chat'), { scrollHeight: 2000, clientHeight: 500, scrollTop: 300 });
 
-    /** @returns {'lifecycle'|'legacy'} The path that the bottom-scroll route took. */
     const probeRoute = () => {
         const writesBefore = geom.writes.length;
         runtime.script.scrollChatToBottom({ isNearBottom: false });
@@ -38,7 +38,7 @@ function dispatchStorageEvent(key) {
     window.dispatchEvent(new window.StorageEvent('storage', key === undefined ? {} : { key }));
 }
 
-// Longer than the last chat-load settle timer (2400 ms), so that no timer of the load is left pending.
+// Longer than the last chat-load settle timer so that no timer of the load is left pending.
 const LOAD_TIMERS_DONE_MS = 3000;
 
 describe('chat render lifecycle rollout switch through script.js', () => {

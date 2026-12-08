@@ -12,9 +12,9 @@ import {
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
     cleanupChatScrollRuntime();
-    jest.restoreAllMocks();
 });
 
 const FRAME_MS = 16;
@@ -123,10 +123,6 @@ describe('chat-load bottom lock through script.js', () => {
     });
 });
 
-/**
- * Starts a streamed reply in a desktop chat that sits at the bottom, with fake timers.
- * @param {object} [options] Extra `createChatScrollRuntime` options.
- */
 async function startDesktopStream(options = {}) {
     const stream = createGatedStream();
     const runtime = await createChatScrollRuntime({ isMobile: false, stream: true, sendOpenAIRequest: stream.sendOpenAIRequest, ...options });
@@ -138,11 +134,14 @@ async function startDesktopStream(options = {}) {
     runtime.script.addOneMessage(runtime.script.chat[0]);
     await jest.advanceTimersByTimeAsync(FRAME_MS);
 
+    const frameRequests = recordAnimationFrameRequests();
     const generation = runtime.script.Generate('normal');
     await jest.advanceTimersByTimeAsync(50);
-    const startedAt = Date.now();
+    // onStartStreaming sets scrollLockImmunityUntil and then queues the final startup frame request.
+    const streamStartedAt = frameRequests.at(-1);
+    expect(streamStartedAt).toBeDefined();
 
-    /** Pushes a chunk and reports how many bottom scrolls its tick made. */
+    const advanceToAfterStreamStart = (elapsed) => jest.advanceTimersByTimeAsync(streamStartedAt + elapsed - Date.now());
     const tick = async (text) => {
         const writesBefore = geom.writes.length;
         stream.push(text);
@@ -155,14 +154,14 @@ async function startDesktopStream(options = {}) {
         await generation;
     };
 
-    return { runtime, chatEl, geom, startedAt, tick, finish };
+    return { runtime, chatEl, geom, advanceToAfterStreamStart, tick, finish };
 }
 
 describe('scroll lock through the scroll handler and streaming ticks', () => {
     test.each([true, false])('scrolling up after the stream-start immunity locks the view, and scrolling back within 24 px resumes the follow (rollout=%s)', async (rolloutEnabled) => {
-        const { chatEl, geom, tick, finish } = await startDesktopStream({ rolloutEnabled });
+        const { chatEl, geom, advanceToAfterStreamStart, tick, finish } = await startDesktopStream({ rolloutEnabled });
 
-        await jest.advanceTimersByTimeAsync(STREAM_START_IMMUNITY_MS + 200);
+        await advanceToAfterStreamStart(STREAM_START_IMMUNITY_MS + 200);
         expect(await tick('one')).toBeGreaterThan(0);
 
         geom.setScrollTop(300);
@@ -180,13 +179,17 @@ describe('scroll lock through the scroll handler and streaming ticks', () => {
         await finish();
     });
 
-    test('a scroll event inside the 500 ms after the stream starts is ignored, so the next tick still follows', async () => {
-        const { chatEl, geom, tick, finish } = await startDesktopStream();
+    test.each([
+        { elapsed: STREAM_START_IMMUNITY_MS - 1, expectedLocked: false },
+        { elapsed: STREAM_START_IMMUNITY_MS, expectedLocked: true },
+    ])('a scroll event $elapsed ms after the stream starts locks follow: $expectedLocked', async ({ elapsed, expectedLocked }) => {
+        const { chatEl, geom, advanceToAfterStreamStart, tick, finish } = await startDesktopStream();
 
-        await jest.advanceTimersByTimeAsync(STREAM_START_IMMUNITY_MS - 150);
+        await advanceToAfterStreamStart(elapsed);
         geom.setScrollTop(300);
         fireEvent(chatEl, 'scroll');
-        expect(await tick('one')).toBeGreaterThan(0);
+        const writes = await tick('one');
+        expect(writes === 0).toBe(expectedLocked);
 
         await finish();
     });
@@ -211,6 +214,8 @@ describe('send scroll anchor through sendMessageAsUser', () => {
         const geom = installScrollGeometry(chatEl, { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
         jest.useFakeTimers();
 
+        const frameRequests = recordAnimationFrameRequests();
+        const sentAt = Date.now();
         await runtime.script.sendMessageAsUser('Hello', '');
         await jest.advanceTimersByTimeAsync(FRAME_MS * 2);
         if (touch) {
@@ -219,10 +224,12 @@ describe('send scroll anchor through sendMessageAsUser', () => {
         }
         const writesBefore = geom.writes.length;
 
-        await jest.advanceTimersByTimeAsync(SEND_SETTLE_MS - FRAME_MS * 2 - 1);
+        await jest.advanceTimersByTimeAsync(sentAt + SEND_SETTLE_MS - 1 - Date.now());
         expect(geom.writes).toHaveLength(writesBefore);
 
         await jest.advanceTimersByTimeAsync(FRAME_MS + 1);
         expect(geom.writes.length - writesBefore).toBe(settleWrites);
+        expect(frameRequests.includes(sentAt + SEND_SETTLE_MS)).toBe(!touch);
+        expect(frameRequests).not.toContain(sentAt + SEND_SETTLE_MS - 1);
     });
 });
