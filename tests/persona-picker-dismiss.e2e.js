@@ -23,6 +23,21 @@ test('the persona menu ignores a click that the app dispatches and closes on a c
     await expect(picker).toHaveCount(0);
 });
 
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('the persona menu closes on a tap of the chat chip, which stops its click from bubbling', async ({ page }) => {
+        await openQuietChatForSmoke(page);
+        const picker = page.locator('#sb-persona-picker');
+
+        await page.locator('#sb-persona-bubble').tap();
+        await expect(picker).toBeVisible();
+
+        await page.locator('.sb-bottom-chat-chip').tap();
+        await expect(picker).toHaveCount(0);
+    });
+});
+
 test('Escape closes the persona menu whether the focus is in it or has been moved to the message box', async ({ page }) => {
     await openQuietChatForSmoke(page);
     const picker = page.locator('#sb-persona-picker');
