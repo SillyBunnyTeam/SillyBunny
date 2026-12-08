@@ -81,4 +81,4 @@ Do not report a security problem in a public issue. Report it in private, as [SE
 - **Other programs** — We cannot help with reverse proxies, third-party servers, or other forks of SillyTavern.
 - **Third-party extensions** — Ask the author of the extension directly. However, if you'd like to see a port of a SillyTavern extension that doesn't work in SillyBunny, please let us know and we will consider porting it.
 - **Termux** — Termux is unsupported. On Android, use the SillyBunny app. See [Termux (Unsupported)](INSTALLATION.md#termux-unsupported).
-- **ZIP installs** — From v2.0.0, SillyBunny supports only an install made with the installer, with `git clone`, or with Docker. The installer can copy the data of an old ZIP install; see [Troubleshooting](INSTALLATION.md#troubleshooting).
+- **ZIP installs** — From v2.0.0, SillyBunny supports only installs made with the installer, with `git clone`, with Docker, or with the Android app. The installer can copy the data of an old ZIP install; see [Troubleshooting](INSTALLATION.md#troubleshooting).

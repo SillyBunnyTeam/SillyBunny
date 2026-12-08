@@ -25,7 +25,7 @@ SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, wi
 
 The main content surrounding a character card and its interactions is SillyBunny's primary focus. Distractions from this content are kept to a minimum so the user can focus purely on what's important - direct access to their roleplay or story. Powerful configuration and customisation are readily available to the end user; they simply stay out of the way in easy-to-navigate menus unless the user explicitly requests them.
 
-This distraction-free environment is a priority of the project. The UI and UX are designed to serve it through a strictly defined layered shell (see The Layered Shell), where each layer shows the next only when the user asks for it.
+This distraction-free environment is a priority of the project. The UI and UX are designed to serve it through a strictly defined layered shell (see [The Layered Shell](#the-layered-shell)), where each layer shows the next only when the user asks for it.
 
 ---
 
@@ -37,7 +37,7 @@ We've developed SillyBunny with a few primary goals in mind:
 2. **A focus on roleplay and storytelling.** SillyBunny has a more opinionated purpose than upstream SillyTavern. Our goals align closely with the creative writing scene for models, and the general direction of the fork is aimed at that use case. We facilitate this with pre-bundled tutorials, presets, extensions, and character cards designed to get you started with LLM creative writing in fun ways.
 3. **Modernised features.** We aim to constantly implement new and interesting features that can take advantage of modern models and a strong, agentic pipeline. The program is focused on new features that would otherwise be unfeasible to implement as an upstream extension, alongside extension-friendly features that would be better built into the default UX.
 4. **Better performance.** SillyBunny uses Bun as its primary runtime, which generally offers better performance and faster startup times than Node.js. Additionally, SillyBunny has many performance and database optimisations that scale strongly with larger character libraries. Node.js is still supported for redundancy and compatibility, and the launchers choose it on the devices where Bun performs worse.
-5. **Upstream compatibility.** We try to remain as backward-compatible with upstream SillyTavern as possible, utilising its solid backend work. This facilitates easy transitions and migrations from upstream. In addition, we aim to make all our new features as broadly compatible as possible with models of all sizes, not just frontier, state-of-the-art models. Smaller local models are fully accounted for.
+5. **Upstream compatibility.** We try to remain as backward-compatible with upstream SillyTavern as possible, using its solid backend work. This facilitates easy transitions and migrations from upstream. In addition, we aim to make all our new features as broadly compatible as possible with models of all sizes, not just frontier, state-of-the-art models. Smaller local models are fully accounted for.
 
 ---
 
@@ -47,7 +47,7 @@ SillyBunny embodies two distinct design philosophies:
 
 **Simple and intuitive** — SillyBunny prioritises simplicity and a focused experience, teaching a user muscle memory through consistent effort. This means anticipating user mistakes, having a consistent design flow that can be memorised, and eliminating unnecessary interruptions. Each view has at most one suggested or destructive action, and reveals more through progressive disclosure. This provides an intuitive environment for the user while remaining distraction-free. A user should not need to rely on tutorials or easy mode toggles to navigate the shell and do their work.
 
-**Powerful when called for** — If a user wishes to, they can delve into vast configuration that's just an easy click away. This allows for maximum flexibility and malleability for the power user, without removing established features. Configuration exists only if the user requests it. Upstream compatibility with the vast SillyTavern extension ecosystem allows a user further customisation and featuresets that are outside the main experience.
+**Powerful when called for** — If a user wishes to, they can open vast configuration that's just an easy click away. This allows for maximum flexibility and malleability for the power user, without removing established features. Configuration exists only if the user requests it. Upstream compatibility with the vast SillyTavern extension ecosystem allows a user further customisation and feature sets that are outside the main experience.
 
 Interface patterns follow the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/guidelines.html). [DESIGN.md](DESIGN.md) holds more detailed rules and records every place SillyBunny deviates from them.
 
@@ -59,7 +59,7 @@ Interface patterns follow the [GNOME Human Interface Guidelines](https://develop
 The main interactive window must remain uninterrupted during active use. Configuration panels, extra toolbars, and utility panes never compete for the user's attention unless the user opens them. Navigation sidebars and split views follow the GNOME HIG. The shell recedes while the user is interacting with the main window.
 
 ### 2. Progressive disclosure
-The default state is minimal, themeable, and legible. Complexity is layered across four defined navigation levels (see The Layered Shell). Each layer reveals the next only on deliberate user input. Configuration opens from the top bar, stays open only while the user wants it, and remains out of the primary view at all other times.
+The default state is minimal, themeable, and legible. Complexity is layered across four defined navigation levels (see [The Layered Shell](#the-layered-shell)). Each layer reveals the next only on deliberate user input. Configuration opens from the top bar, stays open only while the user wants it, and remains out of the primary view at all other times.
 
 ### 3. Hidden by default, not buried
 All configuration must be discoverable on intent. Every power feature must have a clear, learnable entry point. If a user must already know a feature exists to find it, it is buried, not hidden.

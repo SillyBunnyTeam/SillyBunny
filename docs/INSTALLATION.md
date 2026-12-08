@@ -31,7 +31,7 @@ The following is required to install SillyBunny:
 
 - **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
 - **Bun** — Version 1.3.14 or later. The launchers automatically install Bun when it is missing.
-- **Node.js** — Version 22.13 or later, with npm. It is required when choosing Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from `https://nodejs.org/`. Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
+- **Node.js** — Version 22.13 or later, with npm. It is required when choosing Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from [https://nodejs.org/](https://nodejs.org/). Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
 - **Internet** — The first start downloads packages from npm. The installer and the Android app also download directly from GitHub.
 - **Docker** — For the Docker install only: Docker with the `docker compose` command.
 - **Android** — Android 10 or later on a 64-bit ARM device (`arm64-v8a`), and about 1.34 GB of free storage.
@@ -62,7 +62,7 @@ If Git is missing, the installer installs it with winget, Chocolatey or Scoop. I
 1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
 2. Under **Assets**, download `install.sh`.
 3. Open a terminal in the folder that holds the file.
-4. Run `chmod +x install.sh` to make the installer executable, then run `bash install.sh`.
+4. Run `bash install.sh`.
 5. Answer the questions of the setup wizard, or press Enter to accept each default.
 6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
 7. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
@@ -91,7 +91,7 @@ curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download
 
 ### Installer Options
 
-The setup wizard asks for the install folder, the runtime and whether to start SillyBunny. It also asks for an older SillyBunny folder to copy data from, which is optional. On macOS, it does not ask for the runtime.
+The setup wizard asks for the install folder, the runtime and whether to start SillyBunny. It also asks for an older SillyBunny folder to copy data from, which is optional. On macOS, it does not ask for the runtime. On Windows ARM64, Linux ARM and Termux, accepting the wizard defaults starts with Bun on that first launch, while later launcher starts default to Node.js when Node.js is installed (and always on Termux).
 
 After the install, change the branch or update SillyBunny in the app. See [Updating](#updating) and [The Staging Branch](#the-staging-branch).
 
@@ -200,7 +200,7 @@ If the server fails to start with Bun, the error screen shows **Use Node.js**. S
 
 ### Data and Recovery
 
-- **Files location** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config`.
+- **Files location** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config.yaml`.
 - **Backup** — Open **Customize > Data & Security**. In **Export**, select **Download Backup**. Android does not back up this storage, and does not copy it to a new device.
 - **Uninstall** — Uninstalling the app deletes its private storage. Download a backup first.
 - **Repair** — If an install or update breaks SillyBunny, open **Settings > Maintenance > Repair installation…**. Repair moves the current install aside, downloads a fresh copy, and copies your data, settings, extensions and plugins into it. Repair deletes nothing. The old folder stays under **Leftover folders** until you delete it.
@@ -223,7 +223,7 @@ You may also choose to manually install SillyBunny using `git`. Our installer fi
    ```
 
 2. Run the launcher for your system. See the table below.
-3. Wait. The launcher installs the packages, and prints `Installing Bun packages...` or `Installing packages via npm (Node.js mode)...`. Then it prints `Entering SillyBunny...`.
+3. Wait. The launcher installs the packages, and prints `Installing Bun packages...` or `Installing packages via npm (Node.js mode)...`. On Linux, macOS and Termux, it then prints `Entering SillyBunny...` (`Start-Node.bat` prints `Entering SillyBunny (Node.js mode)...`).
 4. Open the address in the line that starts with `Go to:`. The default port is 4444.
 
 | Platform | Default | Force Node.js | Force Bun |
@@ -298,7 +298,7 @@ Start-Bun.bat
 
 `start-bun.sh` and `Start-Bun.bat` do not set the variable. They keep the value that you set. In Docker, uncomment the line `- SILLYBUNNY_BUN_SMOL=1` in `docker/docker-compose.yml`. The Android app sets the variable when it runs Bun.
 
-`--smol` is a Bun flag. When Node.js is the runtime, the launcher prints a notice and ignores the variable.
+`--smol` is a Bun flag. When Node.js is the runtime, `start.sh` and `Start.bat` print a notice and ignore the variable; `Start-Node.bat` ignores it silently.
 
 ---
 
@@ -338,7 +338,7 @@ Use these options only when the app and the automatic check do not fit your setu
 | Skip the check for one start | `./start.sh --skip-self-update` | not available |
 | Turn the check off | `SILLYBUNNY_AUTO_UPDATE=0 ./start.sh` | `set SILLYBUNNY_AUTO_UPDATE=0`, then `Start.bat` |
 
-On macOS, the `.command` files accept the same options. `SILLYBUNNY_AUTO_UPDATE=0` applies to one start. To keep it off, set the variable in your environment.
+On macOS, the `.command` files accept the same options. On Linux, macOS and Termux, `SILLYBUNNY_AUTO_UPDATE=0 ./start.sh` applies to one start; in Windows Command Prompt, `set SILLYBUNNY_AUTO_UPDATE=0` lasts for that terminal window. To keep auto-updates off permanently, set the variable in your system environment.
 
 You can also run the installer again. It updates the existing install.
 

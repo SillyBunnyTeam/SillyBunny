@@ -31,7 +31,7 @@ Read each document that matches your task in full before you start. A linked doc
 - Every feature works on desktop and mobile: Safari and iOS 16.4 or later, and current Chromium and Firefox. The `-webkit-` rules are in CONTRIBUTING § Code Rules.
 - An upstream sync is its own `sync:` PR. → `docs/UPSTREAM-SYNC.md`
 - Leave `.npmrc` as strict as it is (`ignore-scripts`, `min-release-age`, `allow-*=none`).
-- Installs are git checkouts or Docker. Add no ZIP install path.
+- Installs are git checkouts, Docker, or the Android app. Add no ZIP install path.
 - Change these only with their command: version strings (`npm run version:bump`), `public/scripts/sillybunny-whats-new.js` (`npm run release-notes:sync` after an edit of `docs/CHANGELOG.md`), `.github/readme.md` (`bash scripts/sync-readme-mirror.sh` after an edit of `README.md`).
 - Never rewrite `release`, and never squash a release, back-merge or sync PR. A workflow change also needs an `actions/*` PR into `release`, because scheduled and `pull_request_target` workflows run from the default branch. → `docs/RELEASE-PROCESS.md`
 - When an APK input changes (`android/release/inputs-hash.mjs` lists them), bump `versionCode` in `android/app-version.properties`. → `docs/RELEASE-PROCESS.md` § Android APK Versions
@@ -65,7 +65,7 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 
 1. `npm run lint`; if you changed `tests/`, also `npm run lint` in `tests/`.
 2. In `tests/`: the focused unit test, then the full `npm run test:unit`.
-3. Changed `public/`: `npm run check:frontend-budgets`.
+3. Changed `public/`: `npm run check:frontend-budgets`. Changed `src/`: `npm run check:server-types`.
 4. Backend, startup or structural change: boot with both `bun run start` and `npm run start:node`.
 5. UI change: run the affected e2e spec, check desktop and mobile widths, and take before and after screenshots for the PR.
 6. Changed an existing in-chat agent template: `npm run agents:bump-template-versions`.
@@ -87,5 +87,6 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 
 - The user writes the project's prose: documentation, changelogs, release notes, PR titles and bodies, and marketing copy. Ask for it.
 - Where code needs text that the user has not supplied, put `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`.
+- Legacy `lorum ipsum` placeholders remain in older files. Leave them for maintainers, never add new ones, and report any you touch.
 - Comments follow CONTRIBUTING § Code Rules, and hold no drafts of documentation.
-- Every root `*.md` file and everything in `docs/` is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.
+- Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.

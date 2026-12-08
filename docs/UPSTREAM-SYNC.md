@@ -85,11 +85,11 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
    ```
    git ls-tree -r --name-only "refs/remotes/upstream/st-$ST_TAG" -- public \
      | grep -E '\.(css|js|html)$' | grep -v '^public/lib/' \
-     | node -e 'const lines = require("node:fs").readFileSync(0, "utf8").trim().split("\n"); process.stdout.write(`${JSON.stringify(lines, null, 4)}\n`);' \
+     | node -e 'const lines = require("node:fs").readFileSync(0, "utf8").trim().split(/\r?\n/); process.stdout.write(`${JSON.stringify(lines, null, 4)}\n`);' \
      > tests/fixtures/upstream-origin-public-files.json
    ```
 
-6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js`, under the SillyBunny major that ships it. Update `tests/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
+6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
 7. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
 8. Commit the merge. In the message, say which side you kept for each conflicted file.
 9. Open the PR into `staging` with a `sync:` title.
@@ -98,7 +98,7 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 
 ## Check the Result
 
-1. Run `npm run lint`. In `tests/`, run `npm run test:unit`.
+1. Run `npm run lint` in the root and in `tests/`. In `tests/`, run `npm run test:unit`.
 2. Run `npm run check:frontend-budgets`.
 3. Start SillyBunny with `bun run start`, and then with `npm run start:node`. Both runtimes must work.
 4. Run the end-to-end specs that your conflicts touched.

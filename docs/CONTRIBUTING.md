@@ -18,7 +18,7 @@
 
 Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.
 
-We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters; not the source. The [README](/README.md) has our AI disclaimer.
+We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters, not the source. The [README](/README.md) has our AI disclaimer.
 
 [docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
 
@@ -51,7 +51,7 @@ Some work has its own document. Read it only when your work is of that kind:
    - **Node.js 22.13 or later, with npm.** You need it for the `npm` commands below and for Node.js tests. CI runs Node.js 24.
    - **A Chromium, a Firefox and a WebKit browser,** to check your change in each engine.
 2. Fork the repository on GitHub, and clone your fork. Create your branch from `staging`.
-3. Install the dependencies. `.npmrc` turns off install scripts, so `npm ci` does not prepare the server. Run these three commands in the repository root:
+3. Install the dependencies and prepare the server. Run these three commands in the repository root:
 
    ```
    npm ci
@@ -85,7 +85,7 @@ You need these tools only for work in `android/`:
 - **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy and reduces code drift.
 - **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as expected.
 - **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. Small PRs are preferred for fixes and small additions/removals.
-- **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains.
+- **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains in shipped app files, installer scripts, or `README.md` (it does not scan `docs/` or `.github/`).
 - **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Try not to add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception.
 - **Keep a module deep.** New behaviours should reside in one module with a small set of exports. Other files should call those exports; they do not read or change the module's state.
@@ -103,7 +103,7 @@ You need these tools only for work in `android/`:
 - **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
 - **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
 - **Change `default/` with care.** It holds the bundled presets, agents, templates and characters that a new install receives. A change there reaches fresh installs and existing users, so test both.
-- **Do not add a ZIP install path.** Installs are git checkouts or Docker. ZIP installs are not supported from v2.0.0.
+- **Do not add a ZIP install path.** Installs are git checkouts, Docker, or the Android app. ZIP installs are not supported from v2.0.0.
 
 ---
 
@@ -172,7 +172,7 @@ Run these checks on your machine before you open the PR. CI will run them after 
 
 1. Run `npm run lint` in the repository root. If you changed `tests/`, also run `npm run lint` inside `tests/`.
 2. Run the unit tests inside `tests/`. To run one file, use `npm run test:unit -- <file>`. Then run `npm run test:unit` for all files.
-3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root.
+3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root. If you changed `src/`, run `npm run check:server-types`.
 4. If you changed the backend, the startup or the structure, start the server with both `bun run start` and `npm run start:node`.
 5. If you changed the UI, run the affected end-to-end spec with `npm run test:e2e -- <spec>` inside `tests/`. Run the whole spec file, not only the tests whose titles you expect to change. The command starts its own test server. Check desktop and mobile widths, and take before and after screenshots.
 6. If you changed a bundled in-chat agent template, run `npm run agents:bump-template-versions`.

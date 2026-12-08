@@ -53,7 +53,7 @@ npm run version:check
 ## What Happens to a Merged Pull Request
 
 1. A maintainer merges your PR into `staging`.
-2. The push refreshes the Docker image tag `staging`. It does not when the push changes only Markdown files, `.github/`, `tests/` or `docs/`. Markdown files under `public/` and `default/` count as code.
+2. The push refreshes the Docker image tag `staging`. It does not when the push changes only Markdown files, `.github/`, `tests/`, `docs/`, `screenshots/` or `assets-src/`. Markdown files under `public/` and `default/` count as code.
 3. The nightly CI run tests `staging`.
 4. A maintainer starts the **Prepare Release** workflow. It cuts a `release/vX.Y.Z` branch from `staging`, so your change joins that release.
 5. After the maintainers publish the release, your change is in a stable version. The release body lists your PR in GitHub's generated list of merged PRs.
@@ -206,7 +206,7 @@ A rollback needs a new release with a new version number. The tag of the earlier
    npm run version:bump -- X.Y.Z
    ```
 
-4. Compare `android/` and `scripts/bootstrap/install.sh` with the newest release. If one of them differs, set `versionCode` in `android/app-version.properties` above the highest released `versionCode`. The tag fails without this, and Android cannot install a lower `versionCode`. See "Android APK Versions".
+4. Compare `android/`, `scripts/bootstrap/install.sh` and `.gitattributes` with the newest release. If one of them differs, set `versionCode` in `android/app-version.properties` above the highest released `versionCode`. The tag fails without this, and Android cannot install a lower `versionCode`. See "Android APK Versions".
 5. Commit, push the branch, and open a PR into `release`. These checks behave differently on a rollback:
    - `✅ Check Release Version` checks that the version copies agree and that the branch name matches `package.json`.
    - `✅ Check Android APK Version` does not run, so step 4 is yours to check.
@@ -226,7 +226,7 @@ git revert <restore commit>
 
 The Android APK has its own version in `android/app-version.properties`. It is separate from the SillyBunny version. The tag of a release starts the APK build. These rules apply:
 
-- **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, and `scripts/bootstrap/install.sh`. Android cannot install a lower `versionCode`, so a bad APK is replaced by one with a higher number.
+- **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, `scripts/bootstrap/install.sh`, and tracked `.gitattributes` files in the root, `scripts/` and `scripts/bootstrap/`. Android cannot install a lower `versionCode`, so a bad APK is replaced by one with a higher number.
 - **`android/min-app-version`** — never set it above the `versionCode` of the same release. The update check on Android would block users who run the newest APK.
 - **Unchanged inputs** — when no input changed since the previous release of the same channel, the release re-attaches the previous APKs. When an input changed, it builds and signs new APKs.
 
@@ -259,8 +259,7 @@ Never rewrite `release`. The rulesets block force pushes and deletion on `releas
 Maintainers follow these rules:
 
 - Never commit directly to `staging` or `release`. Every change goes through a PR.
-- Do not merge your own PR. Another maintainer reviews it.
-- Code owners may merge `docs` and `chore` PRs without a second review.
+- Do not merge your own PR. Another maintainer reviews it. The one exception is that code owners may merge `docs` and `chore` PRs without another maintainer's review.
 - Merge release, back-merge and upstream sync PRs with a merge commit. Never squash them. The ruleset for `release` allows only merge commits. The ruleset for `staging` also allows a squash, so choose the merge commit there yourself.
 
-Both branches also require one approving review, a review from a code owner and resolved review threads. A new push dismisses earlier approvals. Code owners can bypass these requirements under exceptional circumstances, and only through a PR.
+Both branches require one approving review, a review from a code owner and resolved review threads. A new push dismisses earlier approvals. Code owners can bypass these requirements for the `docs`/`chore` exception above or under exceptional circumstances, and only through a PR.

@@ -17,7 +17,7 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
-> Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the design, engineering, and the scope of the program, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters; not the source.
+> Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the design, engineering, and the scope of the program, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters, not the source.
 
 > [!IMPORTANT]
 > SillyBunny does not come included with an AI model. You are required to connect a model of your choice: either through an online API, or a local model that runs on your computer.
