@@ -106,11 +106,12 @@ for (const { name, options } of VIEWPORTS) {
                 const file = `${folder}/annoyance.webp`;
 
                 // The extension sets up its own state when a chat opens, and a command that comes before that is dropped.
+                // A chat can also load a second time, and that load clears the sprite that the command has set. The command
+                // is sent again with each read, so the poll ends on a sprite that stayed and has loaded.
                 await expect.poll(async () => {
                     await setExpression(page, 'annoyance');
-                    return sprite.evaluate(image => decodeURIComponent(new URL(image.src).pathname));
-                }, { timeout: STARTUP_TIMEOUT }).toBe(`/characters/${file}`);
-                await expect.poll(() => sprite.evaluate(image => image.naturalWidth), { timeout: STARTUP_TIMEOUT }).toBeGreaterThan(0);
+                    return sprite.evaluate(image => ({ path: decodeURIComponent(new URL(image.src, location.href).pathname), loaded: image.naturalWidth > 0 }));
+                }, { timeout: STARTUP_TIMEOUT }).toEqual({ path: `/characters/${file}`, loaded: true });
 
                 await setVisualNovel(page, true);
                 await expect(page.locator('body')).toHaveClass(/waifuMode/);
