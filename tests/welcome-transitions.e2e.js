@@ -147,10 +147,13 @@ async function installTransitionProbe(page) {
                 const node = hostNode();
                 const surfaceBox = shownBox(node.querySelector('.sb-dialog'));
                 return {
-                    time: performance.now(),
                     surface: surfaceBox.height,
                     // A hover fill on the row under the pointer fades in after the slide has ended: it is no frame of the slide.
                     animating: hostAnimations().some(animation => !(animation instanceof window.CSSTransition)),
+                    // Where each running motion starts and ends on the document timeline. A late frame moves none of these values.
+                    schedule: hostAnimations()
+                        .filter(animation => !(animation instanceof window.CSSTransition) && animation.startTime !== null)
+                        .map(animation => ({ start: animation.startTime, end: animation.startTime + animation.effect.getComputedTiming().endTime })),
                     pages: [...node.querySelectorAll('.sb-dialog__page')].filter(page => !page.hidden).map((page) => {
                         const body = page.querySelector('.sb-dialog__body');
                         return {
@@ -179,7 +182,6 @@ async function installTransitionProbe(page) {
                 resolve({
                     before,
                     samples,
-                    startedAt,
                     backdropAlpha: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb-dialog-backdrop-alpha')),
                 });
             };
@@ -196,7 +198,6 @@ async function installTransitionProbe(page) {
                 }
                 requestAnimationFrame(() => channel.port2.postMessage(0));
             };
-            const startedAt = performance.now();
             trigger();
             requestAnimationFrame(() => channel.port2.postMessage(0));
         });
@@ -390,20 +391,31 @@ function expectDim({ samples, backdropAlpha }, { rising }) {
 
 /** The length of the Navigation spring in sillybunny-motion.js, in ms. */
 const SLIDE_MS = 334;
-const FRAME_MS = 50;
 
-/** The time from the trigger to the last frame that had a motion running. */
-function slideLength({ samples, startedAt }) {
-    return samples.filter(sample => sample.animating).at(-1).time - startedAt;
+/**
+ * The time from the earliest start to the latest end of the motions that any frame showed, on the document timeline.
+ * A motion that is retargeted must keep the end of the slide where it was, and this value does not depend on how late a frame paints.
+ * The holds of one millisecond that the dialog starts for its shadow and its floor are no part of the slide.
+ */
+function scheduledSlideLength({ samples }) {
+    const runs = samples.flatMap(sample => sample.schedule).filter(run => run.end - run.start > 1);
+    return Math.max(...runs.map(run => run.end)) - Math.min(...runs.map(run => run.start));
 }
 
 /**
  * Checks a slide that ran in real time: the dialog height moves one way and ends the slide at the height it rests
  * at, no page reflows while it shows (unless the content itself changes), and the page that slides casts a shadow over the one it covers.
  */
-function expectLiveSlide({ before, samples }, { contentChanges = false, minFrames = 6, steady = true } = {}) {
+function expectLiveSlide({ before, samples }, { contentChanges = false, steady = true } = {}) {
     const animated = samples.filter(sample => sample.animating);
-    expect(animated.length, 'the slide painted frames').toBeGreaterThanOrEqual(minFrames);
+    // A count of all frames would measure the frame rate of the machine: WebKit can paint the first frame of a slide
+    // more than 100 ms late. The slide must still show its page part-way in some frames, or it is a jump.
+    const partWay = animated.filter((sample) => {
+        const sliding = findSliding(sample);
+        const away = sliding ? Math.abs(sliding.left) / sliding.width : 0;
+        return away > 0.01 && away < 0.99;
+    });
+    expect(partWay.length, 'the slide painted frames with the sliding page part-way').toBeGreaterThanOrEqual(2);
     const lastIndex = samples.lastIndexOf(animated.at(-1));
     const rest = samples.at(-1).surface;
     const heights = [before.surface, ...animated.map(sample => sample.surface)];
@@ -563,7 +575,7 @@ for (const { name, options } of VIEWPORTS) {
 
             expect(forward.samples.length, 'the push painted frames').toBeGreaterThan(8);
             // A slow page paints few frames of the slide, so only its end height and its direction are checked.
-            expectLiveSlide(forward, { minFrames: 2, steady: false });
+            expectLiveSlide(forward, { steady: false });
         });
     });
 }
@@ -675,7 +687,7 @@ test.describe('Shared page chain', () => {
             setTimeout(() => first.replaceWith(window.__block(300)), 60);
         }));
 
-        expect(slideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + FRAME_MS);
+        expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
         expectLiveSlide(live);
     });
 
@@ -693,7 +705,7 @@ test.describe('Shared page chain', () => {
             setTimeout(() => clearInterval(timer), 1500);
         }));
 
-        expect(slideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + FRAME_MS);
+        expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
     });
 
     for (const how of ['cancel', 'close']) {
