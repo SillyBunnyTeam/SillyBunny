@@ -1464,14 +1464,16 @@ function createSentencepieceEncodingHandler(tokenizer) {
             const text = request.body.text || '';
             const instance = await tokenizer?.get();
             if (!instance) {
-                return response.send({ ids: [], count: guesstimate(text), chunks: undefined });
+                // SillyBunny: flag length estimates so clients do not cache them as exact counts.
+                return response.send({ ids: [], count: guesstimate(text), chunks: undefined, estimated: true });
             }
 
             const { ids, count, chunks } = tokenizer.encodeWithChunks(instance, text);
             return response.send({ ids, count, chunks });
         } catch (error) {
             console.error(error);
-            return response.send({ ids: [], count: 0, chunks: [] });
+            // SillyBunny: flag fallback error replies so clients do not cache zero as an exact count.
+            return response.send({ ids: [], count: 0, chunks: [], estimated: true });
         }
     };
 }
@@ -1533,7 +1535,8 @@ function createTiktokenEncodingHandler(modelId) {
             return response.send({ ids: tokens, count: tokens.length, chunks });
         } catch (error) {
             console.error(error);
-            return response.send({ ids: [], count: 0, chunks: [] });
+            // SillyBunny: flag fallback error replies so clients do not cache zero as an exact count.
+            return response.send({ ids: [], count: 0, chunks: [], estimated: true });
         }
     };
 }
@@ -1592,7 +1595,8 @@ function createWebTokenizerEncodingHandler(tokenizer) {
             return response.send({ ids: tokens, count: tokens.length, chunks });
         } catch (error) {
             console.error(error);
-            return response.send({ ids: [], count: 0, chunks: [] });
+            // SillyBunny: flag fallback error replies so clients do not cache zero as an exact count.
+            return response.send({ ids: [], count: 0, chunks: [], estimated: true });
         }
     };
 }
@@ -1730,7 +1734,8 @@ router.post('/openai/encode', async function (req, res) {
         return handler(req, res);
     } catch (error) {
         console.error(error);
-        return res.send({ ids: [], count: 0, chunks: [] });
+        // SillyBunny: flag fallback error replies so clients do not cache zero as an exact count.
+        return res.send({ ids: [], count: 0, chunks: [], estimated: true });
     }
 });
 
@@ -2075,8 +2080,9 @@ router.post('/openai/count', async function (req, res) {
             return res.send(createPerMessageAnswer(results));
         }
 
-        const { count: num_tokens } = await countOpenAIChatTokens(model, queryModel, req.body);
-        res.send({ 'token_count': num_tokens });
+        // SillyBunny: emit `estimated: true` only when the total count is an estimate so exact replies keep their shape and single-message callers do not cache fallbacks.
+        const { count: num_tokens, estimated } = await countOpenAIChatTokens(model, queryModel, req.body);
+        res.send(estimated ? { 'token_count': num_tokens, estimated: true } : { 'token_count': num_tokens });
     } catch (error) {
         console.error('An error counting tokens, using fallback estimation method', error);
         if (req.query.per_message && Array.isArray(req.body)) {
@@ -2084,7 +2090,8 @@ router.post('/openai/count', async function (req, res) {
         }
         const jsonBody = JSON.stringify(req.body);
         const num_tokens = guesstimate(jsonBody);
-        res.send({ 'token_count': num_tokens });
+        // SillyBunny: flag fallback length estimates so single-message callers do not cache them as exact counts.
+        res.send({ 'token_count': num_tokens, estimated: true });
     }
 });
 

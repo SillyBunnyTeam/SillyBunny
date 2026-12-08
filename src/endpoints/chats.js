@@ -23,6 +23,7 @@ import {
     computeSha256,
     confirmFileContentSync,
     currentTimeNs,
+    ensureBackupMtimeAfterSync,
     extractStatTuple,
     getEntryRawBuffer,
     getEntryRawText,
@@ -105,14 +106,15 @@ export function getBackupKey(name) {
 /**
  * Trims regular chat backups only. `CHAT_BACKUPS_PREFIX` is a prefix of the pre-write and
  * forced-overwrite prefixes, so a plain prefix sweep would also rotate away those recovery layers.
- * Uses a Schwartzian transform (at most 1 `statSync` per file, sorted by mtime).
+ * Uses a Schwartzian transform (at most 1 `lstatSync` per file, sorted by nanosecond mtime).
  * @param {string} directory The user's backup directory.
  * @param {number} limit Maximum number of regular chat backups to keep.
+ * @param {{ preserveFilePath?: string|null }} [options] Optional pruning guards.
  */
-export function removeOldRegularChatBackups(directory, limit) {
-    // SillyBunny: Schwartzian-transform 1-stat mtime pruning avoids O(N log N) statSync calls.
+export function removeOldRegularChatBackups(directory, limit, options = undefined) {
+    // SillyBunny: Schwartzian-transform 1-stat mtime pruning avoids O(N log N) stat calls.
     const reservedPrefixes = [CHAT_PRE_WRITE_BACKUPS_PREFIX, CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX];
-    pruneBackupsByPrefix(directory, CHAT_BACKUPS_PREFIX, limit, reservedPrefixes);
+    pruneBackupsByPrefix(directory, CHAT_BACKUPS_PREFIX, limit, reservedPrefixes, options);
 }
 
 function logBackupEvent(action, details = {}) {
@@ -622,9 +624,12 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             ? (meta?.normalizedHash ?? computeNormalizedBackupHash(data))
             : null;
 
+        // SillyBunny: retain latest backup metadata so ensureBackupMtimeAfterSync keeps mtimes monotonic.
+        let latestInfo = null;
         if (isRegularBackup) {
-            const { isDuplicate } = checkDuplicateChatBackup(directory, prefix, normalizedHash);
-            if (isDuplicate) {
+            const dedupeResult = checkDuplicateChatBackup(directory, prefix, normalizedHash);
+            latestInfo = dedupeResult.latestInfo;
+            if (dedupeResult.isDuplicate) {
                 logBackupEvent('chat-backup-skipped', {
                     type: backupType,
                     handle,
@@ -646,6 +651,8 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
         } else {
             tryWriteFileSync(backupFile, data);
         }
+        // SillyBunny: keep backup mtimes monotonic across rapid saves before caching or pruning.
+        writtenTuple = ensureBackupMtimeAfterSync(backupFile, latestInfo ? latestInfo.mtimeNs : null, writtenTuple);
 
         if (isRegularBackup && normalizedHash && writtenTuple && isReliablePathStatTuple(writtenTuple)) {
             backupDedupeCache.set(directory, prefix, {
@@ -665,15 +672,17 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             ...sizeDetails,
         });
         const commonBackupLimit = Number(getConfigValue('backups.common.numberOfBackups', 50, 'number'));
-        pruneBackupsByPrefix(directory, prefix, commonBackupLimit);
+        // SillyBunny: preserve the just-written backup across rapid saves that land within one clock tick.
+        const pruneOptions = { preserveFilePath: backupFile };
+        pruneBackupsByPrefix(directory, prefix, commonBackupLimit, [], pruneOptions);
         if (isNaN(maxTotalChatBackups) || maxTotalChatBackups < 0) {
             return;
         }
         if (isRegularBackup) {
-            removeOldRegularChatBackups(directory, maxTotalChatBackups);
+            removeOldRegularChatBackups(directory, maxTotalChatBackups, pruneOptions);
             return;
         }
-        pruneBackupsByPrefix(directory, backupPrefix, maxTotalChatBackups);
+        pruneBackupsByPrefix(directory, backupPrefix, maxTotalChatBackups, [], pruneOptions);
     } catch (err) {
         console.error(`Could not backup chat for ${name}`, err);
     }
@@ -731,7 +740,7 @@ function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options 
                 hardLinkContext.latestPath,
                 backupFile,
                 hardLinkContext.latestTuple,
-                latestInfo ? latestInfo.mtimeMs : null,
+                latestInfo ? latestInfo.mtimeNs : null,
                 hardLinkContext.latestSha ?? null,
             );
             if (linkResult.linked) {
@@ -743,11 +752,8 @@ function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options 
 
         if (!linked) {
             tryWriteFileSync(backupFile, getData());
-            try {
-                writtenTuple = withValidationTime(extractStatTuple(fs.lstatSync(backupFile, { bigint: true })));
-            } catch {
-                writtenTuple = null;
-            }
+            // SillyBunny: keep copy-fallback backup mtimes monotonic across rapid saves before caching or pruning.
+            writtenTuple = ensureBackupMtimeAfterSync(backupFile, latestInfo ? latestInfo.mtimeNs : null);
         }
 
         if (writtenTuple && isReliablePathStatTuple(writtenTuple)) {
@@ -767,11 +773,13 @@ function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options 
             file: path.basename(backupFile),
             ...sizeDetails,
         });
-        pruneBackupsByPrefix(directory, prefix, PRE_WRITE_BACKUP_RING_SIZE);
+        // SillyBunny: preserve the just-written backup across rapid saves that land within one clock tick.
+        const pruneOptions = { preserveFilePath: backupFile };
+        pruneBackupsByPrefix(directory, prefix, PRE_WRITE_BACKUP_RING_SIZE, [], pruneOptions);
         if (isNaN(maxTotalChatBackups) || maxTotalChatBackups < 0) {
             return { duplicate: false, normalizedHash, bumpedSourceMtime, linked, writtenTuple };
         }
-        pruneBackupsByPrefix(directory, CHAT_PRE_WRITE_BACKUPS_PREFIX, maxTotalChatBackups);
+        pruneBackupsByPrefix(directory, CHAT_PRE_WRITE_BACKUPS_PREFIX, maxTotalChatBackups, [], pruneOptions);
         return { duplicate: false, normalizedHash, bumpedSourceMtime, linked, writtenTuple };
     } catch (err) {
         console.error(`Could not create pre-write chat backup for ${name}`, err);

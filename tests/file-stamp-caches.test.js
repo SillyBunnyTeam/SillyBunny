@@ -21,6 +21,9 @@ const { readAndParseFromDirectory, readPresetsFromDirectory } = await import('..
 const { clearWorldInfoCaches, router: worldInfoRouter } = await import('../src/endpoints/worldinfo.js');
 const { clearExtensionManifestCache, router: extensionsRouter } = await import('../src/endpoints/extensions.js');
 const { readMetadataIndexCached } = await import('../src/endpoints/image-metadata.js');
+const { clearGroupsCache, router: groupsRouter } = await import('../src/endpoints/groups.js');
+const { clearSpritesCache, router: spritesRouter } = await import('../src/endpoints/sprites.js');
+const { clearAssetsCache, router: assetsRouter } = await import('../src/endpoints/assets.js');
 
 afterAll(() => {
     globalThis.DATA_ROOT = originalDataRoot;
@@ -302,5 +305,223 @@ describe('extension manifest cache (extensions.js)', () => {
 
         rewriteSameSizeKeepingMtime(manifestPath, '{"display_name":"BBBB"}');
         expect(await discover()).toEqual({ display_name: 'BBBB' });
+    });
+});
+
+describe('groups, sprites, and assets file-stamp caches', () => {
+    /** @type {import('node:http').Server} */
+    let server;
+    let baseUrl = '';
+    /** @type {Record<string, string>} */
+    let directories;
+
+    beforeAll(async () => {
+        const app = express();
+        app.use(express.json());
+        app.use((request, _response, next) => {
+            request.user = { profile: { handle: 'stamp-gsa-user' }, directories };
+            next();
+        });
+        app.use('/api/groups', groupsRouter);
+        app.use('/api/sprites', spritesRouter);
+        app.use('/api/assets', assetsRouter);
+        await new Promise(resolve => {
+            server = app.listen(0, '127.0.0.1', resolve);
+        });
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
+    });
+
+    beforeEach(() => {
+        clearGroupsCache();
+        clearSpritesCache();
+        clearAssetsCache();
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-stamp-gsa-'));
+        directories = {
+            root,
+            groups: path.join(root, 'groups'),
+            groupChats: path.join(root, 'group chats'),
+            characters: path.join(root, 'characters'),
+            assets: path.join(root, 'assets'),
+            backups: path.join(root, 'backups'),
+        };
+        for (const dir of Object.values(directories)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        fs.rmSync(directories.root, { recursive: true, force: true });
+    });
+
+    afterAll(async () => {
+        server?.closeAllConnections?.();
+        await new Promise(resolve => server.close(resolve));
+    });
+
+    const postGroups = async () => {
+        const response = await fetch(`${baseUrl}/api/groups/all`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
+        expect(response.status).toBe(200);
+        return response.json();
+    };
+
+    const getSprites = async (name) => {
+        const response = await fetch(`${baseUrl}/api/sprites/get?name=${encodeURIComponent(name)}`);
+        expect(response.status).toBe(200);
+        return response.json();
+    };
+
+    const postAssets = async () => {
+        const response = await fetch(`${baseUrl}/api/assets/get`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
+        expect(response.status).toBe(200);
+        return response.json();
+    };
+
+    const postCharacterAssets = async (name, category) => {
+        const response = await fetch(
+            `${baseUrl}/api/assets/character?name=${encodeURIComponent(name)}&category=${encodeURIComponent(category)}`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
+        );
+        expect(response.status).toBe(200);
+        return response.json();
+    };
+
+    test('groups.js serves settled files from cache, re-reads unsettled files, and catches same-size same-mtime rewrites', async () => {
+        const groupPath = path.join(directories.groups, 'g1.json');
+        await writeSettled(groupPath, '{"id":"g1","name":"AAAA","members":[],"chats":[]}');
+        expect((await postGroups())[0].name).toBe('AAAA');
+
+        const readSpy = jest.spyOn(fs, 'readFileSync');
+        expect((await postGroups())[0].name).toBe('AAAA');
+        expect(readSpy).not.toHaveBeenCalledWith(groupPath, 'utf8');
+        readSpy.mockRestore();
+
+        rewriteSameSizeKeepingMtime(groupPath, '{"id":"g1","name":"BBBB","members":[],"chats":[]}');
+        expect((await postGroups())[0].name).toBe('BBBB');
+
+        setMtime(groupPath, FUTURE_MTIME_SECONDS);
+        expect((await postGroups())[0].name).toBe('BBBB');
+        const unsettledReadSpy = jest.spyOn(fs, 'readFileSync');
+        expect((await postGroups())[0].name).toBe('BBBB');
+        expect(unsettledReadSpy).toHaveBeenCalledWith(groupPath, 'utf8');
+    });
+
+    test('sprites.js serves settled directory listings from cache and re-reads unsettled or replaced directories', async () => {
+        const spriteDir = path.join(directories.characters, 'Alice');
+        fs.mkdirSync(spriteDir, { recursive: true });
+        fs.writeFileSync(path.join(spriteDir, 'joy.png'), 'png');
+        setMtime(spriteDir, OLD_MTIME_SECONDS);
+        await letFilesSettle();
+
+        expect((await getSprites('Alice')).map(s => s.label)).toEqual(['joy']);
+        const readdirSpy = jest.spyOn(fs, 'readdirSync');
+        expect((await getSprites('Alice')).map(s => s.label)).toEqual(['joy']);
+        expect(readdirSpy).not.toHaveBeenCalledWith(spriteDir);
+        readdirSpy.mockRestore();
+
+        const replacementDir = path.join(directories.characters, 'Alice-replacement');
+        const retiredDir = path.join(directories.characters, 'Alice-retired');
+        fs.mkdirSync(replacementDir, { recursive: true });
+        fs.writeFileSync(path.join(replacementDir, 'angry.png'), 'png');
+        setMtime(replacementDir, OLD_MTIME_SECONDS);
+        fs.renameSync(spriteDir, retiredDir);
+        fs.renameSync(replacementDir, spriteDir);
+        expect((await getSprites('Alice')).map(s => s.label)).toEqual(['angry']);
+
+        setMtime(spriteDir, FUTURE_MTIME_SECONDS);
+        expect((await getSprites('Alice')).map(s => s.label)).toEqual(['angry']);
+        const unsettledSpy = jest.spyOn(fs, 'readdirSync');
+        expect((await getSprites('Alice')).map(s => s.label)).toEqual(['angry']);
+        expect(unsettledSpy).toHaveBeenCalledWith(spriteDir);
+    });
+
+    test('assets.js serves settled listings from cache, detects newly created absent subdirs, and re-reads unsettled dirs', async () => {
+        for (const category of ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character', 'temp']) {
+            fs.mkdirSync(path.join(directories.assets, category), { recursive: true });
+        }
+        const bgmDir = path.join(directories.assets, 'bgm');
+        const vrmDir = path.join(directories.assets, 'vrm');
+        fs.writeFileSync(path.join(bgmDir, 'theme.mp3'), 'audio');
+        setMtime(vrmDir, OLD_MTIME_SECONDS);
+        await letFilesSettle();
+
+        const first = await postAssets();
+        expect(first.bgm).toEqual(['assets/bgm/theme.mp3']);
+        expect(first.vrm).toEqual({ model: [], animation: [] });
+
+        const readdirSpy = jest.spyOn(fs, 'readdirSync');
+        expect((await postAssets()).bgm).toEqual(['assets/bgm/theme.mp3']);
+        expect(readdirSpy).not.toHaveBeenCalled();
+        readdirSpy.mockRestore();
+
+        // Return vrmDir's pre-mkdir BigIntStats so invalidation must come from the cached null stamp for vrm/model rather than vrmDir's ctimeNs.
+        const resolvedVrmDir = path.resolve(vrmDir);
+        const originalVrmStats = fs.statSync(resolvedVrmDir, { bigint: true });
+        const vrmModelDir = path.join(vrmDir, 'model');
+        fs.mkdirSync(vrmModelDir, { recursive: true });
+        fs.writeFileSync(path.join(vrmModelDir, 'hero.vrm'), 'vrm');
+        const realStatSync = fs.statSync.bind(fs);
+        const vrmStatSpy = jest.spyOn(fs, 'statSync').mockImplementation((target, ...rest) => {
+            if (path.resolve(String(target)) === resolvedVrmDir && rest[0]?.bigint) {
+                return originalVrmStats;
+            }
+            return realStatSync(target, ...rest);
+        });
+        try {
+            expect((await postAssets()).vrm.model).toEqual(['/assets/vrm/model/hero.vrm']);
+        } finally {
+            vrmStatSpy.mockRestore();
+        }
+
+        setMtime(bgmDir, FUTURE_MTIME_SECONDS);
+        expect((await postAssets()).bgm).toEqual(['assets/bgm/theme.mp3']);
+        const unsettledAssetsSpy = jest.spyOn(fs, 'readdirSync');
+        expect((await postAssets()).bgm).toEqual(['assets/bgm/theme.mp3']);
+        expect(unsettledAssetsSpy).toHaveBeenCalled();
+        unsettledAssetsSpy.mockRestore();
+
+        const charBgmDir = path.join(directories.characters, 'Alice', 'bgm');
+        fs.mkdirSync(charBgmDir, { recursive: true });
+        fs.writeFileSync(path.join(charBgmDir, 'song1.mp3'), 'a');
+        const charLive2dModelDir = path.join(directories.characters, 'Alice', 'live2d', 'rigA');
+        fs.mkdirSync(charLive2dModelDir, { recursive: true });
+        fs.writeFileSync(path.join(charLive2dModelDir, 'avatar.model3.json'), '{}');
+        await letFilesSettle();
+
+        expect(await postCharacterAssets('Alice', 'bgm')).toEqual(['/characters/Alice/bgm/song1.mp3']);
+        const charSpy = jest.spyOn(fs, 'readdirSync');
+        expect(await postCharacterAssets('Alice', 'bgm')).toEqual(['/characters/Alice/bgm/song1.mp3']);
+        expect(charSpy).not.toHaveBeenCalled();
+        charSpy.mockRestore();
+
+        fs.writeFileSync(path.join(charBgmDir, 'song2.mp3'), 'b');
+        expect((await postCharacterAssets('Alice', 'bgm')).sort()).toEqual([
+            '/characters/Alice/bgm/song1.mp3',
+            '/characters/Alice/bgm/song2.mp3',
+        ]);
+
+        expect(await postCharacterAssets('Alice', 'live2d')).toEqual([
+            path.join('characters', 'Alice', 'live2d', 'rigA', 'avatar.model3.json'),
+        ]);
+        const live2dSpy = jest.spyOn(fs, 'readdirSync');
+        expect(await postCharacterAssets('Alice', 'live2d')).toEqual([
+            path.join('characters', 'Alice', 'live2d', 'rigA', 'avatar.model3.json'),
+        ]);
+        expect(live2dSpy).not.toHaveBeenCalled();
+        live2dSpy.mockRestore();
+
+        fs.writeFileSync(path.join(charLive2dModelDir, 'alt.model3.json'), '{}');
+        expect((await postCharacterAssets('Alice', 'live2d')).sort()).toEqual([
+            path.join('characters', 'Alice', 'live2d', 'rigA', 'alt.model3.json'),
+            path.join('characters', 'Alice', 'live2d', 'rigA', 'avatar.model3.json'),
+        ]);
     });
 });

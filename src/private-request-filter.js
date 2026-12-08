@@ -8,8 +8,8 @@ import ipRegex from 'ip-regex';
 import { Agent } from 'agent-base';
 import { color } from './util.js';
 import { filterValidIpPatterns } from './express-common.js';
-// SillyBunny: a free socket is closed by this process before the server closes it.
-import { getKeepAliveAgentOptions } from './outbound-keep-alive.js';
+// SillyBunny: bound pooled outbound sockets, close idle sockets early, and drain queued agent-base requests on connect failures.
+import { attachAgentBaseQueueDrain, getKeepAliveAgentOptions } from './outbound-keep-alive.js';
 // SillyBunny: an IPv4-mapped IPv6 address reaches the IPv4 host, so the range checks read it as that host.
 import { unmapIpv4Address } from './private-address-forms.js';
 
@@ -79,8 +79,11 @@ class PrivateRequestAgent extends Agent {
      * @param {boolean} options.enableKeepAlive Whether to enable HTTP/HTTPS keep-alive.
      */
     constructor(options = { privateAddressWhitelist: [], logBlocked: true, logAllowed: false, allowUnresolvedHosts: false, enableKeepAlive: false }) {
-        // SillyBunny: pooled sockets idle for a limited time.
+        // SillyBunny: pooled sockets idle for a limited time, and agent-base needs queue draining when connect() rejects under maxSockets.
         super(getKeepAliveAgentOptions(options.enableKeepAlive));
+        if (options.enableKeepAlive) {
+            attachAgentBaseQueueDrain(this);
+        }
 
         const logEntryWarning = (entry, message) => `${color.red('Warning')}: Ignoring invalid private whitelist entry ${color.yellow(entry)} - ${message}`;
         const whitelistArray = Array.isArray(options.privateAddressWhitelist) ? options.privateAddressWhitelist : [];

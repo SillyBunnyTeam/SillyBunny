@@ -662,6 +662,87 @@ export class ChatInfoCache {
     }
 }
 
+const MAX_BACKUP_MTIME_FLOOR_DIRS = 64;
+const MAX_BACKUP_MTIME_FUTURE_SKEW_MS = 60_000;
+const MAX_VALID_DATE_MS = 8_640_000_000_000_000;
+/** @type {Map<string, bigint>} */
+const backupMtimeFloorByDir = new Map();
+
+function normalizePathKey(filePath) {
+    const resolved = path.resolve(filePath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function toMtimeFloorNs(value) {
+    if (typeof value === 'bigint') {
+        return value > 0n ? value : null;
+    }
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        const wholeMs = Math.floor(value);
+        const fracNs = Math.round((value - wholeMs) * 1_000_000);
+        const ns = BigInt(wholeMs) * 1_000_000n + BigInt(fracNs);
+        return ns > 0n ? ns : null;
+    }
+    return null;
+}
+
+function maxNullableBigInt(left, right) {
+    if (left === null) {
+        return right;
+    }
+    if (right === null) {
+        return left;
+    }
+    return left >= right ? left : right;
+}
+
+function nextStrictMtimeMs(floorNs) {
+    // Round up to whole milliseconds before adding 1 ms because libuv converts Date mtimes
+    // through float64 seconds and can store a few hundred nanoseconds below the requested ms.
+    return Number((floorNs + 999_999n) / 1_000_000n) + 1;
+}
+
+function sanitizeBackupFloorNs(mtimeNs, nowMs) {
+    if (typeof mtimeNs !== 'bigint' || mtimeNs <= 0n) {
+        return null;
+    }
+    // Reject far-future clock glitches so one skewed file cannot poison every backup mtime in the directory.
+    const maxAllowedMs = Math.min(MAX_VALID_DATE_MS, nowMs + MAX_BACKUP_MTIME_FUTURE_SKEW_MS);
+    const candidateMs = nextStrictMtimeMs(mtimeNs);
+    if (!Number.isFinite(candidateMs) || candidateMs > maxAllowedMs) {
+        return null;
+    }
+    return mtimeNs;
+}
+
+function getBackupMtimeFloorNs(directory) {
+    return backupMtimeFloorByDir.get(normalizePathKey(directory)) ?? null;
+}
+
+function recordBackupMtimeFloorNs(directory, mtimeNs, nowMs = Date.now()) {
+    if (typeof mtimeNs !== 'bigint' || mtimeNs <= 0n) {
+        return;
+    }
+    const maxRecordNs = BigInt(Math.min(MAX_VALID_DATE_MS, nowMs + MAX_BACKUP_MTIME_FUTURE_SKEW_MS)) * 1_000_000n;
+    if (mtimeNs > maxRecordNs) {
+        return;
+    }
+    const key = normalizePathKey(directory);
+    const previous = backupMtimeFloorByDir.get(key);
+    if (previous !== undefined) {
+        if (previous <= maxRecordNs && mtimeNs <= previous) {
+            return;
+        }
+        backupMtimeFloorByDir.delete(key);
+    } else if (backupMtimeFloorByDir.size >= MAX_BACKUP_MTIME_FLOOR_DIRS) {
+        const oldestKey = backupMtimeFloorByDir.keys().next().value;
+        if (oldestKey !== undefined) {
+            backupMtimeFloorByDir.delete(oldestKey);
+        }
+    }
+    backupMtimeFloorByDir.set(key, mtimeNs);
+}
+
 /**
  * Small bounded LRU cache mapping `(backupDirectory, prefix)` to its latest observed backup file metadata and normalized content hash.
  */
@@ -673,8 +754,7 @@ export class BackupDedupeCache {
     }
 
     _makeKey(directory, prefix) {
-        const resolvedDir = path.resolve(directory);
-        const dirKey = process.platform === 'win32' ? resolvedDir.toLowerCase() : resolvedDir;
+        const dirKey = normalizePathKey(directory);
         return `${dirKey}\0${prefix}`;
     }
 
@@ -701,6 +781,9 @@ export class BackupDedupeCache {
 
     clear() {
         this.entries.clear();
+        if (this === backupDedupeCache) {
+            backupMtimeFloorByDir.clear();
+        }
     }
 }
 
@@ -1100,11 +1183,11 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
  * @param {string} sourceLatestPath Path to `.latest.jsonl`
  * @param {string} destinationBackupPath Path to pre-write backup file
  * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint, validatedAtNs?: bigint }} expectedSourceTuple
- * @param {number|null} newestExistingMtimeMs Mtime (ms) of the newest existing pre-write backup for this prefix, if any
+ * @param {bigint|number|null} [newestExistingMtime] Mtime (`mtimeNs` bigint or `mtimeMs` number) of the newest existing pre-write backup for this prefix, if any
  * @param {string|null} [expectedSourceSha256] SHA-256 of the source bytes. A source whose tuple is racy is linked only after its bytes are read and match this hash.
  * @returns {{ linked: true, tuple: object|null, bumpedMtime: boolean } | { linked: false }}
  */
-export function tryHardLinkPreWriteBackupSync(sourceLatestPath, destinationBackupPath, expectedSourceTuple, newestExistingMtimeMs = null, expectedSourceSha256 = null) {
+export function tryHardLinkPreWriteBackupSync(sourceLatestPath, destinationBackupPath, expectedSourceTuple, newestExistingMtime = null, expectedSourceSha256 = null) {
     if (!sourceLatestPath || !expectedSourceTuple || !isReliablePathStatTuple(expectedSourceTuple)) {
         return { linked: false };
     }
@@ -1136,18 +1219,33 @@ export function tryHardLinkPreWriteBackupSync(sourceLatestPath, destinationBacku
         throw error;
     }
 
+    const destDir = path.dirname(destinationBackupPath);
     let bumpedMtime = false;
-    const sourceMtimeMs = Number(sourceStats.mtimeNs) / 1_000_000;
-    const minTargetMtimeMs = Math.max(
-        Date.now(),
-        newestExistingMtimeMs !== null ? Math.ceil(newestExistingMtimeMs) + 1 : 0,
+    const nowMs = Date.now();
+    const nowNs = BigInt(nowMs) * 1_000_000n;
+    const floorNs = maxNullableBigInt(
+        sanitizeBackupFloorNs(getBackupMtimeFloorNs(destDir), nowMs),
+        sanitizeBackupFloorNs(toMtimeFloorNs(newestExistingMtime), nowMs),
     );
-    if (sourceMtimeMs < minTargetMtimeMs) {
-        try {
-            const targetTime = new Date(minTargetMtimeMs);
-            fs.utimesSync(destinationBackupPath, targetTime, targetTime);
-            bumpedMtime = true;
-        } catch {
+    const needsBump = sourceStats.mtimeNs < nowNs || (floorNs !== null && sourceStats.mtimeNs <= floorNs);
+    if (needsBump) {
+        const minTargetMs = Math.max(
+            nowMs,
+            floorNs !== null ? nextStrictMtimeMs(floorNs) : 0,
+        );
+        const canUpdateMtime = Number.isFinite(minTargetMs) && minTargetMs <= MAX_VALID_DATE_MS;
+        let updatedMtime = false;
+        if (canUpdateMtime) {
+            try {
+                const targetTime = new Date(minTargetMs);
+                fs.utimesSync(destinationBackupPath, targetTime, targetTime);
+                bumpedMtime = true;
+                updatedMtime = true;
+            } catch {
+                updatedMtime = false;
+            }
+        }
+        if (!updatedMtime) {
             // If mtime cannot be updated on the hard link, global mtime pruning could immediately
             // delete a brand-new pre-write backup of an older chat. Remove the link and fall back to copy.
             try {
@@ -1159,12 +1257,60 @@ export function tryHardLinkPreWriteBackupSync(sourceLatestPath, destinationBacku
         }
     }
 
-    fsyncDirectorySync(path.dirname(destinationBackupPath));
+    fsyncDirectorySync(destDir);
+    const tuple = safeLstatTuple(destinationBackupPath);
+    if (tuple) {
+        recordBackupMtimeFloorNs(destDir, tuple.mtimeNs, nowMs);
+    }
     return {
         linked: true,
-        tuple: safeLstatTuple(destinationBackupPath),
+        tuple,
         bumpedMtime,
     };
+}
+
+/**
+ * Advances a newly written backup file's mtime when it ties with or trails the newest known backup
+ * in the same directory so rapid writes stay strictly ordered for pruning and duplicate checks.
+ * Swallows `utimesSync` failures so filesystems that refuse timestamp changes still keep the backup.
+ * @param {string} backupFilePath Path to the newly written backup file
+ * @param {bigint|number|null} [newestExistingMtime] Known newest backup mtime (`mtimeNs` bigint or `mtimeMs` number)
+ * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint, validatedAtNs?: bigint }|null} [existingTuple] Optional pre-read stat tuple
+ * @returns {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint, validatedAtNs?: bigint }|null}
+ */
+export function ensureBackupMtimeAfterSync(backupFilePath, newestExistingMtime = null, existingTuple = null) {
+    const directory = path.dirname(backupFilePath);
+    const currentTuple = existingTuple ?? safeLstatTuple(backupFilePath);
+    if (!currentTuple) {
+        return null;
+    }
+
+    const nowMs = Date.now();
+    const floorNs = maxNullableBigInt(
+        sanitizeBackupFloorNs(getBackupMtimeFloorNs(directory), nowMs),
+        sanitizeBackupFloorNs(toMtimeFloorNs(newestExistingMtime), nowMs),
+    );
+    if (floorNs !== null && currentTuple.mtimeNs <= floorNs) {
+        const targetMs = Math.max(nowMs, nextStrictMtimeMs(floorNs));
+        if (Number.isFinite(targetMs) && targetMs <= MAX_VALID_DATE_MS) {
+            try {
+                const targetTime = new Date(targetMs);
+                fs.utimesSync(backupFilePath, targetTime, targetTime);
+            } catch {
+                // Keep the freshly written backup when the filesystem refuses timestamp updates.
+                recordBackupMtimeFloorNs(directory, currentTuple.mtimeNs, nowMs);
+                return currentTuple;
+            }
+            const bumpedTuple = safeLstatTuple(backupFilePath);
+            if (bumpedTuple) {
+                recordBackupMtimeFloorNs(directory, bumpedTuple.mtimeNs, nowMs);
+            }
+            return bumpedTuple;
+        }
+    }
+
+    recordBackupMtimeFloorNs(directory, currentTuple.mtimeNs, nowMs);
+    return currentTuple;
 }
 
 /**
@@ -1181,7 +1327,18 @@ export function getLatestBackupFileInfo(directory, prefix) {
             continue;
         }
         const filePath = path.join(directory, fileName);
-        const stats = fs.lstatSync(filePath, { bigint: true });
+        let stats;
+        try {
+            stats = fs.lstatSync(filePath, { bigint: true });
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                continue;
+            }
+            throw error;
+        }
+        if (stats.isDirectory()) {
+            continue;
+        }
         const mtimeNs = stats.mtimeNs;
         if (!best
             || mtimeNs > best.mtimeNs
@@ -1198,16 +1355,65 @@ export function getLatestBackupFileInfo(directory, prefix) {
     return best;
 }
 
+function markPreservedBackupEntry(entries, directory, preserveResolved) {
+    const preserveBase = path.basename(preserveResolved);
+    const canonicalDir = getCanonicalChatCacheKey(directory);
+    const canonicalPreserveDir = getCanonicalChatCacheKey(path.dirname(preserveResolved));
+    const canonicalPreserve = normalizePathKey(path.join(canonicalPreserveDir, preserveBase));
+
+    for (const entry of entries) {
+        if (normalizePathKey(path.join(canonicalDir, entry.fileName)) === canonicalPreserve) {
+            entry.preserved = true;
+            return;
+        }
+    }
+
+    let preserveStats;
+    try {
+        preserveStats = fs.lstatSync(preserveResolved, { bigint: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return;
+        }
+        throw error;
+    }
+    if (!preserveStats.isFile() || preserveStats.isSymbolicLink()) {
+        return;
+    }
+
+    const identityMatches = entries.filter(entry => entry.stats
+        && sameFileIdentity(entry.stats, preserveStats, { requireNonZeroIno: true, requireMatchingBirthtime: true }));
+    if (identityMatches.length === 0) {
+        return;
+    }
+    const preserveBaseLower = preserveBase.toLowerCase();
+    const matchedByName = identityMatches.find(entry => entry.fileName === preserveBase)
+        ?? identityMatches.find(entry => entry.fileName.toLowerCase() === preserveBaseLower);
+    if (matchedByName) {
+        matchedByName.preserved = true;
+        return;
+    }
+    if (preserveStats.nlink === 1n && identityMatches.length === 1) {
+        identityMatches[0].preserved = true;
+    }
+}
+
 /**
  * Prunes old backup files matching `prefix` down to `limit` using a Schwartzian transform
- * (at most 1 `statSync` per matching file, sorted by mtime, never by filename timestamp).
+ * (at most 1 `lstatSync` per matching file, plus at most 1 fallback `lstatSync` when resolving an aliased `preserveFilePath`,
+ * sorted by nanosecond mtime with deterministic filename tie-breaking).
+ * When `options.preserveFilePath` is provided and `limit >= 1`, that file sorts newest so ties or clock skew cannot unlink it.
  * @param {string} directory Backup directory
  * @param {string} prefix Filename prefix
  * @param {number} limit Maximum files to keep
  * @param {string[]} [excludedPrefixes] Prefixes to ignore
+ * @param {{ preserveFilePath?: string|null }} [options] Optional pruning guards
  */
-export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes = []) {
-    const safeLimit = Math.max(0, limit);
+export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes = [], options = undefined) {
+    if (typeof limit !== 'number' || Number.isNaN(limit) || limit === Infinity) {
+        return;
+    }
+    const safeLimit = Math.floor(Math.max(0, limit));
     const matchingFiles = fs.readdirSync(directory)
         .filter(file => file.startsWith(prefix) && !excludedPrefixes.some(excluded => file.startsWith(excluded)));
 
@@ -1215,17 +1421,67 @@ export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes 
         return;
     }
 
-    const entries = matchingFiles.map(file => {
-        const filePath = path.join(directory, file);
-        return {
+    const preserveResolved = typeof options?.preserveFilePath === 'string' && options.preserveFilePath.length > 0
+        ? path.resolve(options.preserveFilePath)
+        : null;
+    const preserveKey = preserveResolved ? normalizePathKey(preserveResolved) : null;
+
+    const entries = [];
+    let matchedPreserved = false;
+    for (const fileName of matchingFiles) {
+        const filePath = path.join(directory, fileName);
+        let stats;
+        try {
+            stats = fs.lstatSync(filePath, { bigint: true });
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                continue;
+            }
+            throw error;
+        }
+        if (stats.isDirectory()) {
+            continue;
+        }
+        const preserved = preserveKey !== null && normalizePathKey(filePath) === preserveKey;
+        if (preserved) {
+            matchedPreserved = true;
+        }
+        entries.push({
+            fileName,
             filePath,
-            mtimeMs: fs.statSync(filePath).mtimeMs,
-        };
+            mtimeNs: stats.mtimeNs,
+            stats: preserveKey !== null ? stats : null,
+            preserved,
+        });
+    }
+
+    if (entries.length <= safeLimit) {
+        return;
+    }
+
+    if (preserveResolved !== null && !matchedPreserved) {
+        markPreservedBackupEntry(entries, directory, preserveResolved);
+    }
+
+    entries.sort((left, right) => {
+        // Keep the caller's just-written backup at the newest end so ties or clock skew never unlink it when limit >= 1.
+        if (left.preserved !== right.preserved) {
+            return left.preserved ? 1 : -1;
+        }
+        if (left.mtimeNs !== right.mtimeNs) {
+            return left.mtimeNs < right.mtimeNs ? -1 : 1;
+        }
+        return left.fileName.localeCompare(right.fileName);
     });
-    entries.sort((left, right) => left.mtimeMs - right.mtimeMs);
 
     const removeCount = entries.length - safeLimit;
     for (let index = 0; index < removeCount; index++) {
-        fs.unlinkSync(entries[index].filePath);
+        try {
+            fs.unlinkSync(entries[index].filePath);
+        } catch (error) {
+            if (error?.code !== 'ENOENT') {
+                throw error;
+            }
+        }
     }
 }
