@@ -2,7 +2,7 @@ import { expect, jest } from '@jest/globals';
 import { CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY } from '../../public/scripts/chat-render-lifecycle/index.js';
 import { importScriptModule } from './script-harness.js';
 
-export const CHAT_SCROLL_DOM = `
+const CHAT_SCROLL_DOM = `
     <select id="main_api"><option value="openai" selected>openai</option></select>
     <div id="top-bar"></div>
     <div id="sheld">
@@ -77,11 +77,12 @@ export function installScrollGeometry(el, { scrollHeight = 2000, clientHeight = 
 }
 
 /**
- * Wraps the real timer and frame functions of the window so that every handle they return can be cleared at teardown.
- * `script.js` starts timers of its own at start-up (deferred style sheets, a font-load limit), and a test must not
- * leave them behind for a later test. The wrappers call the original function and look nothing up at import time,
- * so fake timers that a test installs afterwards replace them like they replace the originals.
- * @returns {() => void} Clears every handle that is still pending and puts the original functions back.
+ * Wraps the window timer and frame functions during init so startup handles can be cleared at teardown,
+ * and so timer refs captured during init (such as `createMobileViewportObserver`'s default `setTimeoutRef`)
+ * forward to any fake timer or spy installed after `finishInit()`.
+ * Once `finishInit()` swaps the non-forwarding tracking wrappers onto `window`, post-init spies wrap the
+ * tracking wrappers without recursing through the init forwarders.
+ * @returns {{finishInit: () => void, release: () => void}}
  */
 function trackRealTimers() {
     const original = {
@@ -92,8 +93,12 @@ function trackRealTimers() {
     };
     const timeouts = new Set();
     const frames = new Set();
+    let released = false;
 
-    window.setTimeout = (callback, delay, ...args) => {
+    const trackSetTimeout = (callback, delay, ...args) => {
+        if (released) {
+            return original.setTimeout.call(window, callback, delay, ...args);
+        }
         const id = original.setTimeout.call(window, (...callbackArgs) => {
             timeouts.delete(id);
             return callback(...callbackArgs);
@@ -101,11 +106,14 @@ function trackRealTimers() {
         timeouts.add(id);
         return id;
     };
-    window.clearTimeout = (id) => {
+    const trackClearTimeout = (id) => {
         timeouts.delete(id);
         return original.clearTimeout.call(window, id);
     };
-    window.requestAnimationFrame = (callback) => {
+    const trackRequestAnimationFrame = (callback) => {
+        if (released) {
+            return original.requestAnimationFrame.call(window, callback);
+        }
         const id = original.requestAnimationFrame.call(window, (...callbackArgs) => {
             frames.delete(id);
             return callback(...callbackArgs);
@@ -113,21 +121,88 @@ function trackRealTimers() {
         frames.add(id);
         return id;
     };
-    window.cancelAnimationFrame = (id) => {
+    const trackCancelAnimationFrame = (id) => {
         frames.delete(id);
         return original.cancelAnimationFrame.call(window, id);
     };
 
-    return () => {
-        for (const id of timeouts) {
-            original.clearTimeout.call(window, id);
+    const dispatchSetTimeout = (callback, delay, ...args) => {
+        if (!released && window.setTimeout !== dispatchSetTimeout && window.setTimeout !== trackSetTimeout) {
+            return window.setTimeout(callback, delay, ...args);
         }
-        for (const id of frames) {
-            original.cancelAnimationFrame.call(window, id);
+        return trackSetTimeout(callback, delay, ...args);
+    };
+    const dispatchClearTimeout = (id) => {
+        if (timeouts.delete(id)) {
+            return original.clearTimeout.call(window, id);
         }
-        timeouts.clear();
-        frames.clear();
-        Object.assign(window, original);
+        if (!released && window.clearTimeout !== dispatchClearTimeout && window.clearTimeout !== trackClearTimeout) {
+            return window.clearTimeout(id);
+        }
+        return original.clearTimeout.call(window, id);
+    };
+    const dispatchRequestAnimationFrame = (callback) => {
+        if (!released && window.requestAnimationFrame !== dispatchRequestAnimationFrame && window.requestAnimationFrame !== trackRequestAnimationFrame) {
+            return window.requestAnimationFrame(callback);
+        }
+        return trackRequestAnimationFrame(callback);
+    };
+    const dispatchCancelAnimationFrame = (id) => {
+        if (frames.delete(id)) {
+            return original.cancelAnimationFrame.call(window, id);
+        }
+        if (!released && window.cancelAnimationFrame !== dispatchCancelAnimationFrame && window.cancelAnimationFrame !== trackCancelAnimationFrame) {
+            return window.cancelAnimationFrame(id);
+        }
+        return original.cancelAnimationFrame.call(window, id);
+    };
+
+    window.setTimeout = dispatchSetTimeout;
+    window.clearTimeout = dispatchClearTimeout;
+    window.requestAnimationFrame = dispatchRequestAnimationFrame;
+    window.cancelAnimationFrame = dispatchCancelAnimationFrame;
+
+    return {
+        finishInit() {
+            if (released) {
+                return;
+            }
+            if (window.setTimeout === dispatchSetTimeout) {
+                window.setTimeout = trackSetTimeout;
+            }
+            if (window.clearTimeout === dispatchClearTimeout) {
+                window.clearTimeout = trackClearTimeout;
+            }
+            if (window.requestAnimationFrame === dispatchRequestAnimationFrame) {
+                window.requestAnimationFrame = trackRequestAnimationFrame;
+            }
+            if (window.cancelAnimationFrame === dispatchCancelAnimationFrame) {
+                window.cancelAnimationFrame = trackCancelAnimationFrame;
+            }
+        },
+        release() {
+            released = true;
+            for (const id of timeouts) {
+                original.clearTimeout.call(window, id);
+            }
+            for (const id of frames) {
+                original.cancelAnimationFrame.call(window, id);
+            }
+            timeouts.clear();
+            frames.clear();
+            if (window.setTimeout === dispatchSetTimeout || window.setTimeout === trackSetTimeout) {
+                window.setTimeout = original.setTimeout;
+            }
+            if (window.clearTimeout === dispatchClearTimeout || window.clearTimeout === trackClearTimeout) {
+                window.clearTimeout = original.clearTimeout;
+            }
+            if (window.requestAnimationFrame === dispatchRequestAnimationFrame || window.requestAnimationFrame === trackRequestAnimationFrame) {
+                window.requestAnimationFrame = original.requestAnimationFrame;
+            }
+            if (window.cancelAnimationFrame === dispatchCancelAnimationFrame || window.cancelAnimationFrame === trackCancelAnimationFrame) {
+                window.cancelAnimationFrame = original.cancelAnimationFrame;
+            }
+        },
     };
 }
 
@@ -142,7 +217,6 @@ let activeRuntime = null;
  * @param {string|null} [options.rolloutQuery=null] Value of the rollout query parameter, when set.
  * @param {boolean} [options.isMobile=true] Result of the mocked `isMobile()`.
  * @param {boolean} [options.narrowViewport=false] Result of `matchMedia('(max-width: 1000px)').matches`.
- * @param {boolean} [options.autoScroll=true] `power_user.auto_scroll_chat_to_bottom`.
  * @param {boolean} [options.waifuMode=false] `power_user.waifuMode`.
  * @param {number} [options.chatTruncation=10] `power_user.chat_truncation`.
  * @param {Function} [options.sendOpenAIRequest] Replaces the mocked OpenAI request, for streaming.
@@ -156,7 +230,6 @@ export async function createChatScrollRuntime({
     rolloutQuery = null,
     isMobile = true,
     narrowViewport = false,
-    autoScroll = true,
     waifuMode = false,
     chatTruncation = 10,
     sendOpenAIRequest,
@@ -178,7 +251,7 @@ export async function createChatScrollRuntime({
         window.history.replaceState(null, '', `/?${CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY}=${rolloutQuery}`);
     }
 
-    const releaseRealTimers = trackRealTimers();
+    const realTimers = trackRealTimers();
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = jest.fn((query) => ({
         matches: narrowViewport && query === '(max-width: 1000px)',
@@ -203,25 +276,11 @@ export async function createChatScrollRuntime({
         });
     }
 
-    const loaded = await importScriptModule({
-        dom: CHAT_SCROLL_DOM,
-        mocks: {
-            'scripts/RossAscends-mods.js': {
-                isMobile: jest.fn(() => isMobile),
-            },
-            ...(sendOpenAIRequest ? {
-                'scripts/openai.js': {
-                    sendOpenAIRequest,
-                    prepareOpenAIMessages: jest.fn(async () => [[{ role: 'user', content: 'Hi' }], 10]),
-                },
-            } : {}),
-        },
-    });
-
+    let loaded = null;
     activeRuntime = {
         cleanup() {
-            releaseRealTimers();
-            loaded.cleanup();
+            realTimers.release();
+            loaded?.cleanup();
             window.matchMedia = originalMatchMedia;
             if (installVisualViewport) {
                 Object.defineProperty(window, 'visualViewport', { configurable: true, value: originalVisualViewport });
@@ -233,42 +292,63 @@ export async function createChatScrollRuntime({
         },
     };
 
-    loaded.state.power_user.chat_truncation = chatTruncation;
-    loaded.state.power_user.auto_scroll_chat_to_bottom = autoScroll;
-    loaded.state.power_user.waifuMode = waifuMode;
-    loaded.state.oai_settings.stream_openai = stream;
-    loaded.state.oai_settings.chat_completion_source = 'openai';
-    loaded.state.oai_settings.openai_model = 'gpt-4o';
+    try {
+        loaded = await importScriptModule({
+            dom: CHAT_SCROLL_DOM,
+            mocks: {
+                'scripts/RossAscends-mods.js': {
+                    isMobile: jest.fn(() => isMobile),
+                },
+                ...(sendOpenAIRequest ? {
+                    'scripts/openai.js': {
+                        sendOpenAIRequest,
+                        prepareOpenAIMessages: jest.fn(async () => [[{ role: 'user', content: 'Hi' }], 10]),
+                    },
+                } : {}),
+            },
+        });
 
-    if (recordListeners) {
-        for (const id of ['chat', 'top-bar', 'form_sheld']) {
-            const target = document.getElementById(id);
-            const originalAdd = target.addEventListener.bind(target);
-            target.addEventListener = (type, listener, listenerOptions) => {
-                recordListeners.push([id, type, listenerOptions]);
-                return originalAdd(type, listener, listenerOptions);
-            };
+        loaded.state.power_user.chat_truncation = chatTruncation;
+        loaded.state.power_user.auto_scroll_chat_to_bottom = true;
+        loaded.state.power_user.waifuMode = waifuMode;
+        loaded.state.oai_settings.stream_openai = stream;
+        loaded.state.oai_settings.chat_completion_source = 'openai';
+        loaded.state.oai_settings.openai_model = 'gpt-4o';
+
+        if (recordListeners) {
+            for (const id of ['chat', 'top-bar', 'form_sheld']) {
+                const target = document.getElementById(id);
+                const originalAdd = target.addEventListener.bind(target);
+                target.addEventListener = (type, listener, listenerOptions) => {
+                    recordListeners.push([id, type, listenerOptions]);
+                    return originalAdd(type, listener, listenerOptions);
+                };
+            }
         }
+
+        if (runReady) {
+            await loaded.runReady();
+            loaded.$('#main_api').val('openai').trigger('change');
+        }
+
+        const { script } = loaded;
+        script.characters.push({
+            name: 'Bunny',
+            avatar: 'bunny.png',
+            chat: 'render-chat',
+            first_mes: 'Hi',
+            data: { extensions: {} },
+        });
+        script.setCharacterId(0);
+        script.setCharacterName('Bunny');
+        script.setOnlineStatus('connected');
+
+        realTimers.finishInit();
+        return { ...loaded, visualViewportListeners };
+    } catch (error) {
+        cleanupChatScrollRuntime();
+        throw error;
     }
-
-    if (runReady) {
-        await loaded.runReady();
-        loaded.$('#main_api').val('openai').trigger('change');
-    }
-
-    const { script } = loaded;
-    script.characters.push({
-        name: 'Bunny',
-        avatar: 'bunny.png',
-        chat: 'render-chat',
-        first_mes: 'Hi',
-        data: { extensions: {} },
-    });
-    script.setCharacterId(0);
-    script.setCharacterName('Bunny');
-    script.setOnlineStatus('connected');
-
-    return { ...loaded, visualViewportListeners };
 }
 
 /** Tears down the runtime that `createChatScrollRuntime` made last. Safe to call twice. */
@@ -280,20 +360,10 @@ export function cleanupChatScrollRuntime() {
     }
 }
 
-/**
- * Builds a message object for `script.chat`.
- * @param {number} index Message index, used in the text.
- * @param {object} [overrides] Fields to override.
- */
 export function makeChatMessage(index, overrides = {}) {
     return { name: 'Bunny', is_user: false, is_system: false, mes: `Message ${index}`, extra: {}, ...overrides };
 }
 
-/**
- * Dispatches a bubbling event of the given type on an element.
- * @param {EventTarget} target Event target.
- * @param {string} type Event type.
- */
 export function fireEvent(target, type) {
     target.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true }));
 }
@@ -316,7 +386,6 @@ export function createGatedStream() {
             pending.push({ text });
             release();
         },
-        /** Ends the stream, which finalizes the reply. */
         finish() {
             pending.push(null);
             release();
@@ -366,7 +435,8 @@ export async function loadChatUnderFakeTimers(options = {}) {
 /**
  * Records the fake-clock time of every `requestAnimationFrame` call from now on. A timer callback that asks for a
  * frame shows its own firing time this way, without the up-to-16 ms rounding of the frame that follows.
- * Call it after `jest.useFakeTimers()`; `jest.restoreAllMocks()` undoes it.
+ * Call it after `jest.useFakeTimers()`, and restore mocks before calling `jest.useRealTimers()` so the spy does not
+ * write a destroyed fake clock back onto `window.requestAnimationFrame`.
  * @returns {number[]} Request times, appended as frames are requested.
  */
 export function recordAnimationFrameRequests() {

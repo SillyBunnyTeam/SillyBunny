@@ -11,9 +11,9 @@ import {
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
     cleanupChatScrollRuntime();
-    jest.restoreAllMocks();
 });
 
 const MANUAL_SCROLL_WINDOW_MS = 1400;
@@ -22,12 +22,6 @@ const SEND_SETTLE_MS = 200;
 const STREAMING_PIN_INTERVAL_MS = 750;
 const FRAME_MS = 16;
 
-/**
- * Starts a mobile runtime whose chat is `distanceFromBottom` pixels above the bottom, with fake timers
- * installed after `script.js` has loaded.
- * @param {number} distanceFromBottom Pixels between the view and the bottom.
- * @param {object} [options] Extra `createChatScrollRuntime` options.
- */
 async function startMobileChat(distanceFromBottom, options = {}) {
     const runtime = await createChatScrollRuntime({ isMobile: true, ...options });
     const chatEl = document.getElementById('chat');
@@ -108,6 +102,37 @@ describe('mobile manual-scroll guard through script.js', () => {
         await jest.advanceTimersByTimeAsync(FRAME_MS);
         expect(geom.writes.length).toBeGreaterThan(0);
     });
+
+    test('touchcancel releases an active touch into a fresh 1400 ms manual-scroll window', async () => {
+        const { runtime, chatEl, geom } = await startMobileChat(400);
+
+        fireEvent(chatEl, 'touchstart');
+        await jest.advanceTimersByTimeAsync(5000);
+        runtime.script.scrollChatToBottom();
+        expect(geom.writes).toHaveLength(0);
+
+        fireEvent(chatEl, 'touchcancel');
+        await jest.advanceTimersByTimeAsync(MANUAL_SCROLL_WINDOW_MS - 1);
+        runtime.script.scrollChatToBottom();
+        expect(geom.writes).toHaveLength(0);
+
+        await jest.advanceTimersByTimeAsync(1);
+        runtime.script.scrollChatToBottom();
+        expect(geom.writes).toHaveLength(1);
+    });
+
+    test.each([
+        [MANUAL_SCROLL_WINDOW_MS - 1, 0],
+        [MANUAL_SCROLL_WINDOW_MS, 1],
+    ])('a wheel event on #chat suppresses bottom scrolling for 1400 ms: %i ms later writes %i time(s)', async (elapsed, expectedWrites) => {
+        const { runtime, chatEl, geom } = await startMobileChat(400);
+
+        fireEvent(chatEl, 'wheel');
+        await jest.advanceTimersByTimeAsync(elapsed);
+        runtime.script.scrollChatToBottom();
+
+        expect(geom.writes).toHaveLength(expectedWrites);
+    });
 });
 
 describe('mobile bottom pin through script.js', () => {
@@ -175,9 +200,7 @@ describe('mobile regenerate bottom pin through script.js', () => {
         fireEvent(chatEl, 'touchstart');
         fireEvent(chatEl, 'touchend');
         await jest.advanceTimersByTimeAsync(100);
-        if (regenerate) {
-            runtime.script.Generate('regenerate');
-        }
+        const generation = regenerate ? runtime.script.Generate('regenerate') : null;
         await jest.advanceTimersByTimeAsync(50);
 
         geom.setScrollTop(300);
@@ -185,13 +208,15 @@ describe('mobile regenerate bottom pin through script.js', () => {
         runtime.script.scrollChatToBottom();
 
         expect(geom.writes.length - writesBefore).toBe(expectedWrites);
+
+        if (generation) {
+            stream.finish();
+            await jest.advanceTimersByTimeAsync(SEND_SETTLE_MS * 2);
+            await generation;
+        }
     });
 });
 
-/**
- * Starts a streamed reply in a mobile chat that sits at the bottom, and returns the controls.
- * @param {object} [options] Extra `createChatScrollRuntime` options.
- */
 async function startMobileStream(options = {}) {
     const stream = createGatedStream();
     const started = await startMobileChat(0, { stream: true, sendOpenAIRequest: stream.sendOpenAIRequest, ...options });
