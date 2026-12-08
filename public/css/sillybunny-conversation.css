@@ -1890,6 +1890,13 @@ body:not(.expandMessageActions) .sb-conversation-message:not([data-sb-actions-ex
     margin: 0;
 }
 
+/* The message formatter wraps quoted speech in <q> and keeps the quote characters in the text. The reset for the
+   browser's own marks in style.css is scoped to .mes, which a bubble is not inside. */
+.sb-conversation-message-text q::before,
+.sb-conversation-message-text q::after {
+    content: '';
+}
+
 /* libadwaita inline editor: the bubble widens to the column, the entry matches the composer
    entry, and the buttons are text pills (suggested Save, flat Cancel, flat destructive Delete). */
 .sb-conversation-message.is-editing .sb-conversation-message-body {

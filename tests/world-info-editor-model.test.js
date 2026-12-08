@@ -141,6 +141,20 @@ describe('legacy originalData mirroring', () => {
     const legacy = createLegacyHelpers();
     const setOriginal = legacy.setWIOriginalDataValue;
 
+    test('an unmapped entry writes only to a record by its card ID that the map gives no other entry', () => {
+        const data = importedBook();
+        data.originalData.entries[0].id = 1;
+        data.originalData.entries.push({ id: 4 });
+        data.entries[1] = { uid: 1, comment: 'Unmapped' };
+        data.entries[4] = { uid: 4, comment: 'Legacy' };
+        const ownedRecords = structuredClone(data.originalData.entries.slice(0, 2));
+
+        setOriginal(data, 1, 'comment', 'Unmapped');
+        setOriginal(data, 4, 'comment', 'Legacy');
+        expect(data.originalData.entries.slice(0, 2)).toEqual(ownedRecords);
+        expect(data.originalData.entries[2]).toEqual({ id: 4, comment: 'Legacy' });
+    });
+
     test('edits mirror native fields to exact imported CharacterBook paths, including UID zero', () => {
         const data = importedBook();
         data.entries[0].vectorized = true;
@@ -621,6 +635,68 @@ describe('persistence operations', () => {
         await (newestFirst ? first : second);
         expect(data.entries[0].disable).toBe(false);
         expect(data.originalData.entries[0].enabled).toBe(true);
+    });
+
+    test.each([true, false])('a switch on an entry mapped to a null card record leaves the other card records unchanged (save succeeds=%s)', async succeeds => {
+        const data = importedBook();
+        data.originalData.entries[0] = null;
+        data.originalData.entries[1].id = 0;
+        const recordsBefore = structuredClone(data.originalData.entries);
+        const deps = createDeps({
+            setOriginal: createLegacyHelpers().setWIOriginalDataValue,
+            saveWorldInfo: async name => {
+                if (!succeeds) throw new Error('Offline');
+                return name;
+            },
+        });
+
+        expect((await model.setEnabled(deps, 'Lore', data, 0, false)).ok).toBe(succeeds);
+        expect(data.entries[0].disable).toBe(succeeds);
+        expect(data.originalData.entries).toEqual(recordsBefore);
+    });
+
+    test('a failed delete of an unmapped entry leaves the record that the map gives another entry, even when its card ID matches', async () => {
+        const data = importedBook();
+        data.entries[7] = { uid: 7, comment: 'Unmapped' };
+        const recordsBefore = structuredClone(data.originalData.entries);
+        const legacy = createLegacyHelpers();
+        let reject;
+        const deps = createDeps({
+            deleteOriginal: legacy.deleteWIOriginalDataValue,
+            deleteEntry: async (book, uid) => { delete book.entries[uid]; return true; },
+            saveWorldInfo: () => new Promise((_resolve, fail) => { reject = fail; }),
+        });
+
+        const removing = model.remove(deps, 'Lore', data, 7);
+        await Promise.resolve();
+        // A concurrent removal of UID 0's record must not block rollback of unmapped UID 7 or resurrect UID 0's record.
+        legacy.deleteWIOriginalDataValue(data, 0);
+        reject(new Error('Offline'));
+
+        expect((await removing).ok).toBe(false);
+        expect(data.entries[7]).toEqual({ uid: 7, comment: 'Unmapped' });
+        expect(data.originalData.entries).toEqual(recordsBefore.slice(1));
+        expect(data.originalDataUidMap).toEqual({ 3: 0 });
+    });
+
+    test.each([true, false])('a delete of an entry mapped to a null card record leaves the other card records and their map unchanged (save succeeds=%s)', async succeeds => {
+        const data = importedBook();
+        data.originalData.entries[0] = null;
+        data.originalData.entries[1].id = 0;
+        const recordsBefore = structuredClone(data.originalData.entries);
+        const deps = createDeps({
+            deleteOriginal: createLegacyHelpers().deleteWIOriginalDataValue,
+            deleteEntry: async (book, uid) => { delete book.entries[uid]; return true; },
+            saveWorldInfo: async name => {
+                if (!succeeds) throw new Error('Offline');
+                return name;
+            },
+        });
+
+        expect((await model.remove(deps, 'Lore', data, 0)).ok).toBe(succeeds);
+        expect(Object.hasOwn(data.entries, '0')).toBe(!succeeds);
+        expect(data.originalData.entries).toEqual(recordsBefore);
+        expect(data.originalDataUidMap).toEqual({ 0: 0, 3: 1 });
     });
 
     test.each(['delete', 'duplicate'])('failed %s preserves a newer entry writer and consistent imported UID mappings', async action => {
