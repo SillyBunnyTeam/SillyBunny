@@ -251,14 +251,19 @@ async function openCharacterList(page) {
 }
 
 /**
- * Chooses a row of the action menu that the opener just pressed, with Enter on the row. The menu moves the focus into
- * itself one frame after it is in the page, and that step takes the focus back from a row that was focused earlier:
- * Enter then reaches the menu or another row. WebKit can run that frame late, between a test's `focus()` and its key.
+ * Waits until the focus is inside the menu that a key press just opened. A menu moves the focus into itself one frame
+ * after it is in the page, and that step takes the focus back from a row that was focused earlier: Enter then reaches
+ * the menu or another row. WebKit can run that frame late, between a test's `focus()` and its key.
  */
+async function waitForMenuFocus(page, menuSelector) {
+    await expect.poll(() => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), menuSelector)).toBe(true);
+}
+
+/** Chooses a row of the action menu that the opener just pressed, with Enter on the row. */
 async function chooseMenuItem(page, name) {
     const item = page.getByRole('menuitem', { name, exact: true });
     await expect(item).toBeVisible();
-    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.sb-action-popover, .sb-action-sheet:not([hidden])')))).toBe(true);
+    await waitForMenuFocus(page, '.sb-action-popover, .sb-action-sheet:not([hidden])');
     await item.focus();
     await pressKey(page, 'Enter');
 }
@@ -691,6 +696,7 @@ export const SURFACES = [
             await pressKey(page, 'Enter');
             const opener = page.locator('#option_toggle_AN');
             await expect(opener).toBeVisible();
+            await waitForMenuFocus(page, '#options');
             await opener.focus();
             await pressKey(page, 'Enter');
             await expect(sidePanel(page)).toBeVisible();
