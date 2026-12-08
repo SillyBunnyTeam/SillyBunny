@@ -537,6 +537,33 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         expect(fs.readFileSync(path.join(freshBackupsDir, alphaRegular[0]), 'utf8')).toContain('"regular-saved-body"');
     });
 
+    test('a regular chat backup survives the per-chat limit when its peer is ahead in mtime and the file system refuses timestamp updates', async () => {
+        const previousLimit = process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS;
+        process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS = '1';
+        try {
+            const peer = path.join(backupsDir, 'chat_alpha_20261208-000000.jsonl');
+            fs.writeFileSync(peer, '{"chat_metadata":{}}\n{"mes":"older-peer"}', 'utf8');
+            const future = new Date(Date.now() + 20_000);
+            fs.utimesSync(peer, future, future);
+            jest.spyOn(fs, 'utimesSync').mockImplementation(() => {
+                throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+            });
+
+            const chatFile = path.join(charChatsDir, 'common-limit.jsonl');
+            await trySaveChat(makeChatPayload('common-limit-body'), chatFile, false, 'u1', 'Alpha', backupsDir, { deferBackup: false });
+
+            const alphaRegular = fs.readdirSync(backupsDir).filter(f => f.startsWith('chat_alpha_'));
+            expect(alphaRegular).toHaveLength(1);
+            expect(fs.readFileSync(path.join(backupsDir, alphaRegular[0]), 'utf8')).toContain('"common-limit-body"');
+        } finally {
+            if (previousLimit === undefined) {
+                delete process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS;
+            } else {
+                process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS = previousLimit;
+            }
+        }
+    });
+
     test('forced-overwrite backups survive a full global forced-overwrite ring when peers are ahead in mtime', async () => {
         const futureBase = Date.now() + 5_000;
         for (let j = 0; j < DEFAULT_MAX_TOTAL_BACKUPS; j++) {
