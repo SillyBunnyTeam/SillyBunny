@@ -7,7 +7,7 @@ import { waitForAppReady } from './helpers/app-ready.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-async function openConversation(page, baseURL, { ooc = false } = {}) {
+async function openConversation(page, baseURL, { ooc = false, text = 'A disposable message for focus checks.' } = {}) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     let settingsVersion = Date.now();
@@ -64,7 +64,7 @@ async function openConversation(page, baseURL, { ooc = false } = {}) {
     });
     await resetConversations(page);
     await seedConversation(page, { avatar });
-    await page.evaluate(async ({ ooc }) => {
+    await page.evaluate(async ({ ooc, text }) => {
         const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
         const { stopConversationAutoWorker } = await import('/scripts/sillybunny-conversation/auto-engine.js');
         const { appendConversationChatMessage, ensureConversationChatLoaded } = await import('/scripts/sillybunny-conversation/conversation-store.js');
@@ -80,14 +80,14 @@ async function openConversation(page, baseURL, { ooc = false } = {}) {
             await handleConversationSlashAction('/ooc A disposable note for action checks.');
         } else {
             appendConversationChatMessage(character.avatar, {
-                role: 'assistant', name: 'Seraphina', mes: 'A disposable message for focus checks.', extra: {},
+                role: 'assistant', name: 'Seraphina', mes: text, extra: {},
             });
         }
         renderConversationTimeline();
-    }, { ooc });
+    }, { ooc, text });
     const message = page.locator('.sb-conversation-message').filter({ hasText: ooc
         ? 'A disposable note for action checks.'
-        : 'A disposable message for focus checks.' });
+        : text });
     await expect(message).toBeVisible();
     const messageId = await message.getAttribute('data-message-id');
     return page.locator(`.sb-conversation-message[data-message-id="${messageId}"]`);
@@ -138,9 +138,40 @@ async function editThenDeleteFromMenu(page, message, trigger, menu) {
     await expect(message).toBeVisible();
 }
 
+const QUOTED_SPEECH = 'She looked up and said, "Help you?" before she turned away.';
+
+const NO_GENERATED_MARK = ['none', '""', ''];
+
+// The formatter wraps quoted speech in <q> and keeps the quote characters in the text, so the browser's own marks must be off.
+async function readQuoteMarks(page, baseURL) {
+    const message = await openConversation(page, baseURL, { text: QUOTED_SPEECH });
+    const quote = message.locator('.sb-conversation-message-text q');
+    await expect(quote).toHaveText('"Help you?"');
+    return quote.evaluate(element => ({
+        before: getComputedStyle(element, '::before').content,
+        after: getComputedStyle(element, '::after').content,
+    }));
+}
+
+test('quoted speech in a bubble gets no generated quote marks at 1440px', async ({ page, baseURL }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const marks = await readQuoteMarks(page, baseURL);
+    expect(NO_GENERATED_MARK).toContain(marks.before);
+    expect(NO_GENERATED_MARK).toContain(marks.after);
+});
+
 // A touch screen gets the trigger beside the bubble; a narrow window with a mouse keeps the hover toolbar.
 test.describe('with a touch screen', () => {
     test.use({ hasTouch: true, isMobile: true });
+
+    test('quoted speech in a bubble gets no generated quote marks at 390px', async ({ page, baseURL }) => {
+        test.setTimeout(60000);
+        await page.setViewportSize({ width: 390, height: 844 });
+        const marks = await readQuoteMarks(page, baseURL);
+        expect(NO_GENERATED_MARK).toContain(marks.before);
+        expect(NO_GENERATED_MARK).toContain(marks.after);
+    });
 
     test('OOC notes retain Edit and Delete through their message menu at 390px', async ({ page, baseURL }, testInfo) => {
         test.setTimeout(60000);
