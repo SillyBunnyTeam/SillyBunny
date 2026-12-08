@@ -116,6 +116,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-koboldcpp-models.js
 }));
 
 const {
+    ESTIMATED_TOKEN_COUNT_TTL_MS,
     countTokensOpenAI,
     countTokensOpenAIAsync,
     getTokenCacheStatsForTests,
@@ -138,8 +139,14 @@ const {
 
 describe('client handling of server estimated token counts', () => {
     const sessionStore = new Map();
+    let clockMs = 0;
+    const waitOutEstimateLifetime = () => {
+        clockMs += ESTIMATED_TOKEN_COUNT_TTL_MS;
+    };
 
     beforeEach(() => {
+        clockMs = 1_000;
+        jest.spyOn(performance, 'now').mockImplementation(() => clockMs);
         resetTokenizerPerfStateForTests();
         mockScriptState.main_api = 'textgenerationwebui';
         mockPowerUser.tokenizer = tokenizers.LLAMA3;
@@ -191,6 +198,7 @@ describe('client handling of server estimated token counts', () => {
             return undefined;
         });
 
+        waitOutEstimateLifetime();
         expect(await getTokenCountAsync('estimated-text', 5)).toBe(22);
         expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
 
@@ -219,6 +227,7 @@ describe('client handling of server estimated token counts', () => {
             estimated: true,
         });
 
+        waitOutEstimateLifetime();
         const boolFlag = await Promise.all([
             getTokenCountAsync('mismatch-a'),
             getTokenCountAsync('mismatch-b'),
@@ -231,6 +240,7 @@ describe('client handling of server estimated token counts', () => {
             counts: [12, 24],
             estimated: [false, null],
         });
+        waitOutEstimateLifetime();
         const nonBoolEntry = await Promise.all([
             getTokenCountAsync('mismatch-a'),
             getTokenCountAsync('mismatch-b'),
@@ -246,6 +256,7 @@ describe('client handling of server estimated token counts', () => {
             options.success({ count: 30 });
             return undefined;
         });
+        waitOutEstimateLifetime();
         expect(await getTokenCountAsync('mismatch-b')).toBe(30);
         expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
 
@@ -341,6 +352,7 @@ describe('client handling of server estimated token counts', () => {
             options.success({ count: 16 });
             return undefined;
         });
+        waitOutEstimateLifetime();
         expect(await getTokenCountAsync('dup-est')).toBe(16);
         expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
 
@@ -381,6 +393,7 @@ describe('client handling of server estimated token counts', () => {
         expect(await countTokensOpenAIAsync(msgC, true)).toBe(15);
         expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
 
+        waitOutEstimateLifetime();
         expect(await countTokensOpenAIAsync(msgB, true)).toBe(19);
         expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(3);
@@ -429,6 +442,7 @@ describe('client handling of server estimated token counts', () => {
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
         expect(isTokenCacheDirty()).toBe(false);
 
+        waitOutEstimateLifetime();
         globalThis.jQuery.ajax.mockResolvedValueOnce({ token_count: 11 });
         expect(await countTokensOpenAIAsync(msg, true)).toBe(11);
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
@@ -447,6 +461,7 @@ describe('client handling of server estimated token counts', () => {
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
         expect(isTokenCacheDirty()).toBe(false);
 
+        waitOutEstimateLifetime();
         globalThis.jQuery.ajax.mockImplementationOnce((options) => {
             options.success({ ids: [], count: 0, chunks: [], estimated: true });
             return undefined;
@@ -454,6 +469,7 @@ describe('client handling of server estimated token counts', () => {
         expect(await getTokenCountAsync(text)).toBe(guesstimate(text));
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
 
+        waitOutEstimateLifetime();
         globalThis.jQuery.ajax.mockImplementationOnce((options) => {
             options.success({ ids: [1, 2, 3], count: 8, chunks: ['a'] });
             return undefined;
@@ -475,6 +491,107 @@ describe('client handling of server estimated token counts', () => {
             expect(await getTokenCountAsync('remote estimated text')).toBe(27);
             expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
         }
+    });
+
+    test('while the tokenizer stays unavailable a second prompt build asks the server for none of the texts again', async () => {
+        const texts = Array.from({ length: 50 }, (_, index) => `world info entry number ${index}`);
+        globalThis.jQuery.ajax.mockImplementation((options) => {
+            options.success({ ids: [], count: 0, chunks: [], estimated: true });
+            return undefined;
+        });
+
+        // Awaiting one text after the other, as a loop over world info entries does, defeats the same-tick batching.
+        const countAll = async () => {
+            const counts = [];
+            for (const text of texts) {
+                counts.push(await getTokenCountAsync(text));
+            }
+            return counts;
+        };
+
+        const firstBuild = await countAll();
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(texts.length);
+
+        globalThis.jQuery.ajax.mockClear();
+        clockMs += ESTIMATED_TOKEN_COUNT_TTL_MS - 1;
+        const secondBuild = await countAll();
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+        expect(secondBuild).toEqual(firstBuild);
+        expect(firstBuild).toEqual(texts.map(text => guesstimate(text)));
+
+        // The memo lives in memory only: nothing reaches the persistent cache.
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
+        expect(isTokenCacheDirty()).toBe(false);
+        expect(mockObjectStore.setItem).not.toHaveBeenCalled();
+    });
+
+    test('an exact count replaces a memoised estimate once its lifetime has passed', async () => {
+        const text = 'a text counted while the tokenizer was down';
+        globalThis.jQuery.ajax.mockImplementationOnce((options) => {
+            options.success({ ids: [], count: 0, chunks: [], estimated: true });
+            return undefined;
+        });
+        const estimate = await getTokenCountAsync(text, 3);
+        expect(estimate).toBe(guesstimate(text) + 3);
+
+        clockMs += ESTIMATED_TOKEN_COUNT_TTL_MS - 1;
+        globalThis.jQuery.ajax.mockClear();
+        expect(await getTokenCountAsync(text, 3)).toBe(estimate);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+
+        clockMs += 1;
+        globalThis.jQuery.ajax.mockImplementationOnce((options) => {
+            options.success({ ids: [1, 2, 3, 4, 5, 6], count: 6, chunks: [] });
+            return undefined;
+        });
+        expect(await getTokenCountAsync(text, 3)).toBe(9);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(2);
+
+        globalThis.jQuery.ajax.mockClear();
+        expect(await getTokenCountAsync(text, 3)).toBe(9);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+    });
+
+    test('a batch estimate is memoised per entry and an exact batch entry is cached', async () => {
+        globalThis.jQuery.ajax.mockResolvedValueOnce({ counts: [14, 99], estimated: [false, true] });
+        expect(await Promise.all([getTokenCountAsync('batch exact'), getTokenCountAsync('batch estimated')])).toEqual([14, 99]);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
+
+        globalThis.jQuery.ajax.mockClear();
+        expect(await Promise.all([getTokenCountAsync('batch exact'), getTokenCountAsync('batch estimated')])).toEqual([14, 99]);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
+    });
+
+    test('an OpenAI message that the server can only estimate is asked for once per lifetime, not once per prompt build', async () => {
+        mockScriptState.main_api = 'openai';
+        const messages = Array.from({ length: 20 }, (_, index) => ({ role: 'user', content: `message with <|endoftext|> number ${index}` }));
+        globalThis.jQuery.ajax.mockImplementation(async () => ({ token_count: 7, estimated: true }));
+
+        const build = async () => {
+            const counts = [];
+            for (const message of messages) {
+                counts.push(await countTokensOpenAIAsync(message, true));
+            }
+            return counts;
+        };
+
+        expect(await build()).toEqual(messages.map(() => 7));
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(messages.length);
+
+        globalThis.jQuery.ajax.mockClear();
+        clockMs += ESTIMATED_TOKEN_COUNT_TTL_MS - 1;
+        expect(await build()).toEqual(messages.map(() => 7));
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
+        expect(isTokenCacheDirty()).toBe(false);
+
+        clockMs += 1;
+        globalThis.jQuery.ajax.mockImplementation(async () => ({ token_count: 5 }));
+        expect(await countTokensOpenAIAsync(messages[0], true)).toBe(5);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
     });
 
     test('deprecated sync countTokensOpenAI and getTokenCount skip caching estimated and errored counts', () => {
@@ -522,6 +639,10 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
     let server = null;
     let baseUrl = '';
     let requestLog = [];
+    let clockMs = 0;
+    const waitOutEstimateLifetime = () => {
+        clockMs += ESTIMATED_TOKEN_COUNT_TTL_MS;
+    };
     const sessionStore = new Map();
 
     beforeAll(async () => {
@@ -543,6 +664,8 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
     });
 
     beforeEach(() => {
+        clockMs = 1_000;
+        jest.spyOn(performance, 'now').mockImplementation(() => clockMs);
         resetTokenizerPerfStateForTests();
         clearTokenCountCache();
         requestLog = [];
@@ -616,6 +739,7 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
         expect(isTokenCacheDirty()).toBe(false);
 
         requestLog.length = 0;
+        waitOutEstimateLifetime();
         const estimatedSingle = await getTokenCountAsync(textA);
         expect(estimatedSingle).toBe(guesstimate(textA));
         expect(requestLog).toEqual(['/api/tokenizers/llama/encode']);
@@ -623,6 +747,7 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
 
         available = true;
         requestLog.length = 0;
+        waitOutEstimateLifetime();
         const exactBatch = await Promise.all([
             getTokenCountAsync(textA),
             getTokenCountAsync(textB),
@@ -660,6 +785,10 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
 
         requestLog.length = 0;
+        expect(await countTokensOpenAIAsync(specialMsg, true)).toBe(specialCountFirst);
+        expect(requestLog).toEqual([]);
+
+        waitOutEstimateLifetime();
         const specialCountSecond = await countTokensOpenAIAsync(specialMsg, true);
         expect(specialCountSecond).toBe(specialCountFirst);
         expect(requestLog).toEqual(['/api/tokenizers/openai/count?model=gpt-4o']);
@@ -692,6 +821,7 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
 
         requestLog.length = 0;
+        waitOutEstimateLifetime();
         const estBatch = await Promise.all([
             countTokensOpenAIAsync(msgA, true),
             countTokensOpenAIAsync(msgB, true),
@@ -705,6 +835,7 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
 
         available = true;
         requestLog.length = 0;
+        waitOutEstimateLifetime();
         const exactBatch = await Promise.all([
             countTokensOpenAIAsync(msgA, true),
             countTokensOpenAIAsync(msgB, true),
@@ -716,6 +847,7 @@ describe('integrated client-to-server estimated token count flow over HTTP', () 
 
         mockScriptState.main_api = 'textgenerationwebui';
         requestLog.length = 0;
+        waitOutEstimateLifetime();
         const exactPlain = await getTokenCountAsync(singleText);
         expect(exactPlain).toBeGreaterThan(0);
         expect(requestLog).toEqual(['/api/tokenizers/llama3/encode']);
