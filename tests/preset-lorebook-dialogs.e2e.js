@@ -35,7 +35,9 @@ async function expectFrame(popup, viewport, immediate = false) {
     expect(await content.locator('.ds-row:has(> .ds-row-suffix)').evaluateAll(rows => rows.every(row => {
         const label = row.querySelector('.ds-row-text').getBoundingClientRect();
         const suffix = row.querySelector('.ds-row-suffix').getBoundingClientRect();
-        return suffix.left >= label.right && row.lastElementChild.classList.contains('ds-row-suffix');
+        // A value sits beside its title. One that cannot fit beside the title's longest word moves under the title instead of overlapping it.
+        const apart = suffix.left >= label.right || suffix.top >= label.bottom;
+        return apart && row.lastElementChild.classList.contains('ds-row-suffix');
     }))).toBe(true);
 }
 
