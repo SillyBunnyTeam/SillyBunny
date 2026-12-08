@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 
 import { OUTSIDE_FILE_TEXT, prepareEnvironment, USER_HANDLE } from './util/hostile-file-names-harness.js';
@@ -330,8 +331,24 @@ describe('vector source and collection IDs that sanitize to an empty name', () =
 describe('asset routes with unexpected input and failing downloads', () => {
     let remote;
     let remoteBase;
+    let previousHttpAgent;
+    let previousHttpsAgent;
+    let initPrivateRequestFilter;
 
     beforeAll(async () => {
+        ({ default: initPrivateRequestFilter } = await import('../src/private-request-filter.js'));
+        previousHttpAgent = http.globalAgent;
+        previousHttpsAgent = https.globalAgent;
+        // Asset downloads route through the strict untrusted agent by default, so this block whitelists loopback only for its local test fixture.
+        initPrivateRequestFilter({
+            listen: false,
+            enabled: true,
+            privateAddressWhitelist: ['127.0.0.1', '::1'],
+            logBlocked: false,
+            logAllowed: false,
+            allowUnresolvedHosts: false,
+            enableKeepAlive: false,
+        });
         remote = http.createServer((request, response) => {
             if (request.url.startsWith('/cut')) {
                 response.writeHead(200, { 'Content-Length': '1000' });
@@ -348,6 +365,17 @@ describe('asset routes with unexpected input and failing downloads', () => {
     });
 
     afterAll(async () => {
+        initPrivateRequestFilter({
+            listen: false,
+            enabled: false,
+            privateAddressWhitelist: [],
+            logBlocked: false,
+            logAllowed: false,
+            allowUnresolvedHosts: false,
+            enableKeepAlive: false,
+        });
+        http.globalAgent = previousHttpAgent;
+        https.globalAgent = previousHttpsAgent;
         remote.closeAllConnections();
         await new Promise(resolve => remote.close(resolve));
     });

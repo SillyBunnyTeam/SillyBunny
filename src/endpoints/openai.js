@@ -10,6 +10,8 @@ import { setAdditionalHeaders } from '../additional-headers.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { POLLINATIONS_ENDPOINT } from '../constants.js';
 import { AIMLAPI_HEADERS, OPENROUTER_HEADERS, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from '../constants.js';
+// SillyBunny: validate the Chutes subdomain label before sending the Chutes API key.
+import { isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -59,7 +61,8 @@ router.post('/caption-image', async (request, response) => {
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
         }
 
-        if (request.body.api === 'openrouter') {
+        // SillyBunny: do not attach the stored OpenRouter secret when a request targets a caller-supplied reverse proxy.
+        if (request.body.api === 'openrouter' && !request.body.reverse_proxy) {
             key = readSecret(request.user.directories, SECRET_KEYS.OPENROUTER);
         }
 
@@ -809,6 +812,13 @@ router.post('/chutes/transcribe-audio', async (request, response) => {
 
         if (!request.file) {
             console.warn('No audio file found');
+            return response.sendStatus(400);
+        }
+
+        // SillyBunny: validate the Chutes model as a DNS label so a crafted value cannot redirect the API key to another host.
+        if (!isSafeSubdomainLabel(request.body.model)) {
+            console.warn('Invalid Chutes model name');
+            fs.unlink(request.file.path, () => {});
             return response.sendStatus(400);
         }
 
