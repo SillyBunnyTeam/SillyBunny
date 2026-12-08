@@ -20,6 +20,8 @@ on:
       - '!.github/**'
       - '!tests/**'
       - '!docs/**'
+      - '!screenshots/**'
+      - '!assets-src/**'
 
 permissions:
   contents: read

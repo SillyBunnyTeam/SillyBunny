@@ -308,7 +308,7 @@ export class DataMaidService {
             images: await this.#collectImages(references.knownImages),
             files: await this.#collectFiles(references.knownFiles, settings),
             chats: await this.#collectChats(),
-            groupChats: await this.#collectGroupChats(),
+            groupChats: await this.#collectGroupChats(references.knownGroupChats),
             avatarThumbnails: await this.#collectAvatarThumbnails(),
             backgroundThumbnails: await this.#collectBackgroundThumbnails(),
             personaThumbnails: await this.#collectPersonaThumbnails(),
@@ -321,7 +321,7 @@ export class DataMaidService {
 
     /**
      * SillyBunny: reads and parses user settings.json once per report.
-     * A settings file that cannot be read rejects, because the references in it would be missing from the report.
+     * Rejects when an existing settings.json cannot be read or parsed as a JSON object so its references are never treated as absent.
      * @returns {Promise<object | null>}
      */
     async #readSettingsOnce() {
@@ -329,19 +329,35 @@ export class DataMaidService {
         if (settingsContent === null) {
             return null;
         }
-        const parsed = tryParse(settingsContent);
-        return parsed && typeof parsed === 'object' ? parsed : null;
+        let parsed;
+        try {
+            parsed = JSON.parse(settingsContent);
+        } catch (error) {
+            throw new Error(`Failed to parse ${SETTINGS_FILE} during Data Maid scan`, { cause: error });
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(`Invalid ${SETTINGS_FILE} root value during Data Maid scan`);
+        }
+        return parsed;
     }
 
     /**
      * SillyBunny: single-pass streaming scan of all group definitions and .jsonl chat files
-     * collecting both image and file references without retaining full chats in memory.
-     * Rejects when any of them cannot be read, so the report never lists a referenced file as loose.
-     * @returns {Promise<{ knownImages: Set<string>, knownFiles: Set<string> }>}
+     * collecting image, file, and group-chat references without retaining full chats in memory.
+     * Rejects when any of them cannot be read or a group definition cannot be parsed as a JSON object, so referenced files are never listed as loose.
+     * @returns {Promise<{ knownImages: Set<string>, knownFiles: Set<string>, knownGroupChats: Set<string> }>}
      */
     async #collectChatAndGroupReferences() {
         const knownImages = new Set();
         const knownFiles = new Set();
+        const knownGroupChats = new Set();
+        const addKnownGroupChat = (chatId) => {
+            if (typeof chatId === 'string' && chatId) {
+                knownGroupChats.add(chatId);
+            } else if (typeof chatId === 'number' && Number.isFinite(chatId)) {
+                knownGroupChats.add(String(chatId));
+            }
+        };
 
         const recordMetadata = (meta) => {
             if (!meta || typeof meta !== 'object') {
@@ -432,12 +448,29 @@ export class DataMaidService {
         for (const file of await readDirectoryOrEmpty(this.directories.groups)) {
             if (file.isFile() && path.parse(file.name).ext === '.json') {
                 const fileContent = await readTextFileOrNull(path.join(this.directories.groups, file.name));
-                const groupData = tryParse(fileContent ?? '');
-                if (groupData?.chat_metadata) {
+                if (fileContent === null) {
+                    continue;
+                }
+                let groupData;
+                try {
+                    groupData = JSON.parse(fileContent);
+                } catch (error) {
+                    throw new Error(`Failed to parse group file ${JSON.stringify(file.name)} during Data Maid scan`, { cause: error });
+                }
+                if (!groupData || typeof groupData !== 'object' || Array.isArray(groupData)) {
+                    throw new Error(`Invalid group file ${JSON.stringify(file.name)} during Data Maid scan`);
+                }
+                addKnownGroupChat(groupData.chat_id);
+                if (Array.isArray(groupData.chats)) {
+                    for (const chat of groupData.chats) {
+                        addKnownGroupChat(chat);
+                    }
+                }
+                if (groupData.chat_metadata) {
                     console.warn('Found group chat metadata in group definition - this is deprecated behavior.');
                     recordMetadata(groupData.chat_metadata);
                 }
-                if (groupData?.past_metadata && typeof groupData.past_metadata === 'object') {
+                if (groupData.past_metadata && typeof groupData.past_metadata === 'object') {
                     console.warn('Found group past chat metadata in group definition - this is deprecated behavior.');
                     for (const pastMeta of Object.values(groupData.past_metadata)) {
                         recordMetadata(pastMeta);
@@ -467,7 +500,7 @@ export class DataMaidService {
             recordMessage(record);
         }
 
-        return { knownImages, knownFiles };
+        return { knownImages, knownFiles, knownGroupChats };
     }
 
 
@@ -653,45 +686,20 @@ export class DataMaidService {
     /**
      * Collects loose group chats from the provided directories.
      * Group chat files are considered loose if they're not referenced by any group definition.
+     * @param {Set<string>} knownGroupChats Group chat IDs already collected during the fail-closed group scan.
      * @returns {Promise<string[]>} List of paths to loose group chats
      */
-    async #collectGroupChats() {
+    async #collectGroupChats(knownGroupChats) {
         const result = [];
-
-        try {
-            const groups = await fs.promises.readdir(this.directories.groups, { withFileTypes: true });
-            const knownGroupChats = new Set();
-            for (const file of groups) {
-                if (file.isFile() && path.parse(file.name).ext === '.json') {
-                    try {
-                        const pathToFile = path.join(this.directories.groups, file.name);
-                        const fileContent = await fs.promises.readFile(pathToFile, 'utf-8');
-                        const groupData = tryParse(fileContent);
-                        if (groupData?.chat_id) {
-                            knownGroupChats.add(groupData.chat_id);
-                        }
-                        if (Array.isArray(groupData?.chats)) {
-                            for (const chat of groupData.chats) {
-                                knownGroupChats.add(chat);
-                            }
-                        }
-                    } catch (error) {
-                        console.error(`[Data Maid] Error parsing group chat file ${file.name}:`, error);
-                    }
+        // SillyBunny: reuse the fail-closed group scan results and reject non-ENOENT groupChats read errors so an unreadable directory never produces a partial orphan list.
+        const groupChats = await readDirectoryOrEmpty(this.directories.groupChats);
+        for (const file of groupChats) {
+            if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
+                if (!knownGroupChats.has(path.parse(file.name).name)) {
+                    result.push(path.join(this.directories.groupChats, file.name));
                 }
             }
-            const groupChats = await fs.promises.readdir(this.directories.groupChats, { withFileTypes: true });
-            for (const file of groupChats) {
-                if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                    if (!knownGroupChats.has(path.parse(file.name).name)) {
-                        result.push(path.join(this.directories.groupChats, file.name));
-                    }
-                }
-            }
-        } catch (error) {
-            console.error('[Data Maid] Error collecting group chats:', error);
         }
-
         return result;
     }
 
@@ -837,6 +845,60 @@ export class DataMaidService {
         return result;
     }
 
+    // SillyBunny: track per-handle report generations so overlapping scans cannot mint a stale delete token or revoke a newer scan's token.
+    /** @type {Map<string, { generation: number, inFlight: number }>} */
+    static REPORT_GENERATIONS = new Map();
+
+    /**
+     * SillyBunny: revokes every active cleanup token for a user handle so a failed re-scan leaves no stale delete token behind.
+     * @param {string} handle
+     */
+    static revokeTokensForHandle(handle) {
+        for (const [token, entry] of this.TOKENS.entries()) {
+            if (entry.handle === handle) {
+                this.TOKENS.delete(token);
+            }
+        }
+    }
+
+    /**
+     * SillyBunny: opens a report generation for a handle and revokes prior tokens so overlapping scans cannot mint a stale token or revoke a newer one.
+     * @param {string} handle
+     * @returns {number}
+     */
+    static beginReportGeneration(handle) {
+        const state = this.REPORT_GENERATIONS.get(handle) ?? { generation: 0, inFlight: 0 };
+        state.generation += 1;
+        state.inFlight += 1;
+        this.REPORT_GENERATIONS.set(handle, state);
+        this.revokeTokensForHandle(handle);
+        return state.generation;
+    }
+
+    /**
+     * @param {string} handle
+     * @param {number} generation
+     * @returns {boolean}
+     */
+    static isCurrentReportGeneration(handle, generation) {
+        return this.REPORT_GENERATIONS.get(handle)?.generation === generation;
+    }
+
+    /**
+     * SillyBunny: keep the generation entry alive while older overlapping scans remain in flight, then drop it to avoid unbounded map growth for idle handles.
+     * @param {string} handle
+     */
+    static endReportGeneration(handle) {
+        const state = this.REPORT_GENERATIONS.get(handle);
+        if (!state) {
+            return;
+        }
+        state.inFlight -= 1;
+        if (state.inFlight <= 0) {
+            this.REPORT_GENERATIONS.delete(handle);
+        }
+    }
+
     /**
      * Generates a unique token for the user to clean up their data.
      * Replaces any existing token for the same user.
@@ -845,12 +907,8 @@ export class DataMaidService {
      * @returns {string} A unique token.
      */
     static generateToken(handle, report) {
-        // Remove any existing token for this user
-        for (const [token, entry] of this.TOKENS.entries()) {
-            if (entry.handle === handle) {
-                this.TOKENS.delete(token);
-            }
-        }
+        // SillyBunny: reuse shared handle token revocation so replacement and failure cleanup stay aligned.
+        this.revokeTokensForHandle(handle);
 
         const token = crypto.randomBytes(32).toString('hex');
         const tokenEntry = {
@@ -865,21 +923,32 @@ export class DataMaidService {
 export const router = express.Router();
 
 router.post('/report', async (req, res) => {
-    try {
-        if (!req.user || !req.user.directories) {
-            return res.sendStatus(403);
-        }
+    // SillyBunny: require a user handle and track per-handle report generations so a superseded scan cannot mint a stale token or revoke a newer scan's token.
+    const handle = req.user?.profile?.handle;
+    if (!req.user || !req.user.directories || !handle) {
+        return res.sendStatus(403);
+    }
 
-        const dataMaid = new DataMaidService(req.user.profile.handle, req.user.directories);
+    const reportGeneration = DataMaidService.beginReportGeneration(handle);
+    try {
+        const dataMaid = new DataMaidService(handle, req.user.directories);
         const rawReport = await dataMaid.generateReport();
 
         const report = await dataMaid.sanitizeReport(rawReport);
-        const token = DataMaidService.generateToken(req.user.profile.handle, rawReport);
+        if (!DataMaidService.isCurrentReportGeneration(handle, reportGeneration)) {
+            return res.sendStatus(409);
+        }
+        const token = DataMaidService.generateToken(handle, rawReport);
 
         return res.json({ report, token });
     } catch (error) {
+        if (DataMaidService.isCurrentReportGeneration(handle, reportGeneration)) {
+            DataMaidService.revokeTokensForHandle(handle);
+        }
         console.error('[Data Maid] Error generating data maid report:', error);
         return res.sendStatus(500);
+    } finally {
+        DataMaidService.endReportGeneration(handle);
     }
 });
 

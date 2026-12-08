@@ -10,6 +10,8 @@ import { color, getConfigValue, tryParse, tryWriteFileSync } from '../util.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
 import { clearChatRecoveryState, createGroupChatTarget, markChatDeleted, runChatRecoveryBestEffort } from '../chat-recovery.js';
 import { createEntityDateAdded, ensureEntityDateAdded, reconcileEntityDateAdded, removeEntityDateAdded } from '../entity-date-added.js';
+// SillyBunny: validate cached group JSON against settled file stamps so same-tick rewrites miss the cache.
+import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 import { getGroupChatPath } from './chats.js';
 
 export const router = express.Router();
@@ -63,17 +65,18 @@ async function readGroupsDirectoryState(groupsDir) {
         signature: `v${GROUPS_MIGRATION_VERSION}:${parts.join('|')}`,
     };
 }
-const getGroupDateAddedFallback = stat => [stat.birthtimeMs, stat.ctimeMs, stat.mtimeMs]
+const getGroupDateAddedFallback = stat => [Number(stat.birthtimeMs), Number(stat.ctimeMs), Number(stat.mtimeMs)]
     .find(timestamp => Number.isFinite(timestamp) && timestamp > 0) ?? Date.now();
 
-// SillyBunny: bounded (mtimeMs, size) LRU cache for parsed group JSON files, invalidated on create/edit/delete/migration.
+// SillyBunny: bounded file-stamp LRU cache for parsed group JSON files, invalidated on create/edit/delete/migration.
 const MAX_GROUP_JSON_CACHE_ENTRIES = 512;
+/** @type {Map<string, { stamp: import('../file-stamp.js').FileStamp, data: any }>} */
 const groupJsonCache = new Map();
 
-function readCachedGroupJson(filePath, fileStat) {
+function readCachedGroupJson(filePath, stamp) {
     const cacheKey = path.resolve(filePath);
     const cached = groupJsonCache.get(cacheKey);
-    if (cached && cached.mtimeMs === fileStat.mtimeMs && cached.size === fileStat.size) {
+    if (cached && isFileStampCurrent(cached.stamp, stamp)) {
         groupJsonCache.delete(cacheKey);
         groupJsonCache.set(cacheKey, cached);
         return structuredClone(cached.data);
@@ -88,8 +91,7 @@ function readCachedGroupJson(filePath, fileStat) {
         groupJsonCache.delete(oldestKey);
     }
     groupJsonCache.set(cacheKey, {
-        mtimeMs: fileStat.mtimeMs,
-        size: fileStat.size,
+        stamp,
         data: structuredClone(parsed),
     });
     return parsed;
@@ -267,12 +269,14 @@ router.post('/all', (request, response) => {
     const files = fs.readdirSync(request.user.directories.groups).filter(x => path.extname(x) === '.json');
     const chats = fs.readdirSync(request.user.directories.groupChats).filter(x => path.extname(x) === '.jsonl');
     const chatFileSet = new Set(chats);
+    // SillyBunny: capture file stamps once per group file so both date-added fallback and JSON cache validation share one stat.
+    /** @type {Map<string, { stats: import('node:fs').BigIntStats, stamp: import('../file-stamp.js').FileStamp }>} */
     const groupStats = new Map();
     const dateAddedEntries = files.map(file => {
         try {
-            const fileStat = fs.statSync(path.join(request.user.directories.groups, file));
-            groupStats.set(file, fileStat);
-            return { id: file, fallback: getGroupDateAddedFallback(fileStat) };
+            const stamped = statFileStamp(path.join(request.user.directories.groups, file));
+            groupStats.set(file, stamped);
+            return { id: file, fallback: getGroupDateAddedFallback(stamped.stats) };
         } catch {
             return null;
         }
@@ -286,11 +290,11 @@ router.post('/all', (request, response) => {
     files.forEach(function (file) {
         try {
             const filePath = path.join(request.user.directories.groups, file);
-            const groupStat = groupStats.get(file) ?? fs.statSync(filePath);
-            // SillyBunny: reuse cached parsed group JSON when (mtimeMs, size) is unchanged.
-            const group = readCachedGroupJson(filePath, groupStat);
+            const stamped = groupStats.get(file) ?? statFileStamp(filePath);
+            // SillyBunny: reuse cached parsed group JSON when its settled file stamp is unchanged.
+            const group = readCachedGroupJson(filePath, stamped.stamp);
             group.date_added = dateAddedByFile.get(file);
-            group.create_date = new Date(groupStat.birthtimeMs).toISOString();
+            group.create_date = new Date(Number(stamped.stats.birthtimeMs)).toISOString();
 
             let chat_size = 0;
             let date_last_chat = 0;

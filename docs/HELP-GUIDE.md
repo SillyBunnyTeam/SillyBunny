@@ -144,7 +144,7 @@ This part is for developers.
 2. Add its title to `public/scripts/sillybunny-help/topics.js`.
 3. Run `npm run help:scaffold`. This makes `docs/help/<topic-id>.md` with the headings of its type.
 4. Run `npm run help:sync`.
-5. Add the topic id to `extensions.sb_topic` of an entry in the SillyBunny Lexicon (`docs/lexicon.md`).
+5. Add the topic id to `extensions.sb_topic` of an entry in the SillyBunny Lexicon (`docs/LEXICON.md`).
 
 A section of seven topics or fewer shows one list. Do not give it groups. A section of more than seven topics shows group headings.
 

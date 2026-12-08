@@ -1,0 +1,87 @@
+# Testing: locators, routes and asserted values
+
+**Read this when you change:** `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js`, `tests/helpers/dialog-pages.js`, `tests/helpers/frontend-asset-url.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/dialog-entry-parity.js`, `tests/streaming-render-work.e2e.js`, `tests/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
+
+## A locator that matches an element that is leaving
+
+- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/helpers/action-sheet.js`), or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
+- **Why:** With motion on, a closing popup, sheet or popover stays in the DOM until its exit ends, so a bare locator matches two elements and strict mode fails. Role matching does not skip inert nodes.
+- **Guard:** none: the specs and `tests/helpers/action-sheet.js` apply it.
+
+## A locator on a shared component class
+
+- **Rule:** Scope a locator on a class that a shared builder produces to the section of the surface (`.sb-connections-profile`), not to the class alone. `.ds-profile-row` comes from `createProfileRow()` and appears in the Connections panel, the preset rows and the in-chat agents.
+- **Why:** The locator matches every surface that builds the component, and strict mode fails the test.
+- **Guard:** none: no test covers it.
+
+## Header button and empty-page action with one name
+
+- **Rule:** An empty Tag Manager shows New and an empty Folder Manager shows New Folder, the same accessible names as their header buttons. Scope a click on the header button to `.sb-dialog__header-end`.
+- **Why:** A strict locator matches two controls and fails.
+- **Guard:** none: no test covers it.
+
+## Choosing in a hidden native select
+
+- **Rule:** When a select row adopts a `<select>`, choose through the row's trigger and the picker's option in a spec. The native select is hidden.
+- **Why:** A spec that acts on the hidden select does not do what a user does.
+- **Guard:** none: no test covers it.
+
+## Two pages and two Close buttons during a slide
+
+- **Rule:** Get the Close of an `openDialog` host with `visiblePageClose(host)` from `tests/helpers/dialog-pages.js`. For a Popup page, match `.sb-dialog__close:not(.sb-dialog__back)`. Count only animations whose target is inside the surface under test. Wait for a closing menu to leave before you query `menuitem`.
+- **Why:** A slide keeps two pages, each with a Close, in the DOM, and a closing menu keeps its items. A strict locator counts them all and fails instead of waiting.
+- **Guard:** partial: `visiblePageClose()` in `tests/helpers/dialog-pages.js` waits for exactly one unhidden page; the other three points have no helper.
+
+## Finding a toast in either container
+
+- **Rule:** Read a toast with `TOAST_SELECTOR` from `tests/helpers/toasts.js`, never with `#toast-container` alone. Clear the success message that the app shows at startup before a spec reads the first message. Wait for the slide-in before you read a box.
+- **Why:** A toast sits in `#sb-toast-overlay`, and the startup message in `#toast-container` answers `#toast-container > .sb-form-notification` before the message that the spec made.
+- **Guard:** none: `tests/helpers/toasts.js` holds the selectors; a spec that reads one container fails only on its own assertion.
+
+## A route handler that reads a body after the test ends
+
+- **Rule:** Fetch a real response in a route handler with `fetchJsonOrSkip()` or `fetchBodyOrSkip()` from `tests/helpers/route-fetch.js`. Return when the result is `null`.
+- **Why:** A request still in flight when the test ends makes `route.fetch()` or the body read throw `Response has been disposed`, which shows as a load flake. The helper returns `null` for teardown errors only and rethrows the rest.
+- **Guard:** none: the helper is the guard.
+
+## A spec that serves app modules from a map
+
+- **Rule:** When a module under test gains an import, add that file to the spec's map (`modules` in `tests/streaming-render-work.e2e.js`). Answer a path outside the map with an error, not an empty module.
+- **Why:** An empty module hides that the file was never served. The failure reads `does not provide an export named …`, which names the export and not the missing file.
+- **Guard:** none: `tests/streaming-render-work.e2e.js` still answers an unknown path with an empty body.
+
+## Requests are recorded, not read from the timing buffer
+
+- **Rule:** To prove that a request did or did not happen, record it with `page.on('request')`, as `tests/backgrounds-tabs-query.e2e.js` does. Do not read `performance.getEntriesByType('resource')` after a full boot.
+- **Why:** The resource timing buffer holds a limited number of entries, so a check can miss a request and pass by mistake. A check that must read the buffer raises it with `performance.setResourceTimingBufferSize()`.
+- **Guard:** none: no test covers it.
+
+## A route that matches an app asset
+
+- **Rule:** Match `/scripts/*.js` and `/css/*.css` through `assetRouteRegex()`, `matchesAssetPath()` and `normalizeAssetPathname()` (`tests/helpers/frontend-asset-url.js`). To reach a test-only export, read the unminified file with `readRawPublicAsset()` or proxy the module with `?sb_orig=1` (`tests/art-motion.e2e.js`). Never regex-patch an unexported name.
+- **Why:** The built frontend serves hashed `/frontend-assets/<path>-<12hex>` files. A raw-URL route misses them or the spec passes vacuously, and Terser mangles unexported identifiers.
+- **Guard:** none: a spec with a raw route passes on the unbuilt tree.
+
+## Service workers hide requests from `page.route()`
+
+- **Rule:** A spec that fails or stubs a request with `page.route()` sets `test.use({ serviceWorkers: 'block' })`. The Firefox, WebKit and audit configs set it; `tests/playwright.config.js` (Chromium) does not.
+- **Why:** Once `/sw.js` controls the page, `page.route()` misses the requests that the worker answers. The failure is never injected, or the stub is skipped and the write reaches the real test server.
+- **Guard:** partial: `tests/e2e-smoke-config.test.js` asserts it for the WebKit and Firefox configs; a Chromium spec that stubs requests without `test.use` is not caught.
+
+## The last route that a page registers runs first
+
+- **Rule:** Register a route that patches one file after the spec's catch-all route, and call `route.fallback()` to pass a request on. A route that stubs a module URL matches the URL that the page requests.
+- **Why:** `route.continue()` does not fall through to earlier routes, so the later handler hides the earlier one. A stub that never matches leaves the test asserting nothing.
+- **Guard:** none: no test covers it.
+
+## Stubbing a module URL
+
+- **Rule:** A stub of a module URL must match the URL that the page requests: the composer imports `public/scripts/chats.js`, not a Conversation `chats.js`. The catch-all route that answers every `POST /api/*` with `{}` makes an upload resolve with no path. A spec that needs a failing upload registers its own route after `openConversation()`.
+- **Why:** A stub that never runs leaves the test asserting nothing about the upload.
+- **Guard:** none: no test covers it.
+
+## A whole-object assertion on a record that other code normalises
+
+- **Rule:** Assert the fields that the code under test owns with `toMatchObject`, not `toEqual` on the whole record. This holds for a persona record that `getPersonaRecord()` completes on its first read.
+- **Why:** Under load the assertion sees the record before or after another reader adds `appendices` and `activeAppendices`, so the same test passes and fails.
+- **Guard:** partial: `tests/welcome-startup.e2e.js` uses `toMatchObject`. Three other places in it compare stored values with `toEqual`; whether another reader can change those records was not checked.

@@ -46,7 +46,7 @@ describe('stylesheet cache keys', () => {
                 split.push(`${sheet}: ${uses.map(use => `${use.key} in ${use.file}`).join(', ')}`);
             }
         }
-        // A sheet under two keys loads twice, or a browser keeps the copy cached under the older key (LESSONS.md, Stylesheet keys).
+        // A sheet under two keys loads twice, or a browser keeps the copy cached under the older key (docs/lessons/cache-keys-and-static-serving.md).
         expect(split).toEqual([]);
     });
 

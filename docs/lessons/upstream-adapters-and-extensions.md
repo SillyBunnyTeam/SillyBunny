@@ -1,0 +1,87 @@
+# Adapters for upstream controls and extensions
+
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
+
+## Wrappers that Backend source rules show and hide
+
+- **Rule:** When an adapter replaces an upstream row, pass `keepWrapper: true` to `adoptFieldRow()` for a node that carries an id, a `data-` attribute or an inline style. When the wrapper is replaced, copy its state with `carryVisibility(row, wrapper)`.
+- **Why:** The Backend source switch (`[data-source]`, jQuery `.toggle()`) and `data-cc-null` act on that node. Without it a row stays visible or hidden for the wrong backend.
+- **Guard:** partial: `tests/sillybunny-backend-settings.e2e.js` checks the rows of each backend; no test names `keepWrapper` or `carryVisibility`.
+
+## Controls that an extension shows and hides itself
+
+- **Rule:** When an extension calls `.toggle()` on a control that the adapter turns into a row, build a select row with `createSelectRow({ followsHidden: true })` and list the select's id in `SB_EXT_TOGGLED_SELECTS`. A button row follows its button's inline `display` (`adoptWrappedButtonRows()`).
+- **Why:** The adopted select is a hidden source of truth, so the row stays on screen with its title while the extension thinks the control is hidden.
+- **Guard:** partial: `tests/unit/sillybunny-extension-settings.test.js` covers `deepl_api_endpoint` and the Translate buttons; an unlisted select has no test.
+
+## Emptied upstream nodes
+
+- **Rule:** Hide an upstream node that an adapter emptied with `retire(node)`. It sets `hidden` and `data-sb-emptied-by-order`, and `#sb-settings-page [data-sb-emptied-by-order]` hides the node. Code that moves nodes between boxes (`move`, `movePromptingNode`, `startReplyWith`) skips a node with that marker.
+- **Why:** An emptied flex item takes one gap above the first group, and the next backend change moves a retired node back into its box.
+- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`keeps the one page frame`) finds the offset at the top of a page; nothing tests the skip in the move functions.
+
+## Pending preset edits and untrusted clicks
+
+- **Rule:** Add every control that writes or replaces a preset to `FLUSH_CONTROL_SELECTOR` in `public/scripts/sillybunny-preset-autosave.js`. A menu that clicks hidden original buttons sends untrusted events, so the press on its own row (`[data-sb-preset-row]`) must be in that list.
+- **Why:** The autosave listener saves a pending edit only for a trusted press of a listed control. Otherwise Delete… or Rename… starts while the edit is still pending.
+- **Guard:** partial: `tests/sillybunny-preset-autosave.e2e.js` (`pressing the Preset Menu saves a pending edit before an action can run`) covers the Preset Menu only.
+
+## Hash-only links under `<base href="/">`
+
+- **Rule:** A link such as `href="#id"` resolves to `/#id`, because `public/index.html` sets `<base href="/">`. jQuery UI tabs on such anchors need `aria-controls` on each tab and `beforeLoad: event => event.preventDefault()`, as `initBackgrounds()` does. A handler on `href="#"` calls `preventDefault`.
+- **Why:** With a query string in the page URL, jQuery UI counts the tab as remote and loads the whole app into a new panel. A second `#sheld` then breaks Home.
+- **Guard:** partial: `tests/backgrounds-tabs-query.e2e.js` covers the Backgrounds tabs, with and without a query; no test covers an `href="#"` handler.
+
+## Hover text of upstream controls
+
+- **Rule:** Read the tooltip text of an upstream control through `getTooltipText()`, `getTitleAttributeText()` or `getActionLabel()` from `public/scripts/sillybunny-editor/tooltip-text.js`, never from `.title`. A settings row reads only `title` and `data-sttt--title` (`TITLE_SELECTOR`), not `data-tooltip`.
+- **Why:** Tooltip extensions such as SillyTavern-Tooltips move `title` to `data-sttt--title`. Menu items then show blank or `[title]…` labels, and rows lose their subtitles.
+- **Guard:** partial: `tests/unit/sillybunny-tooltip-text.test.js`, `tests/unit/extension-row-adapters.test.js`, `tests/unit/extension-rest-adapters.test.js` cover the listed adapters; a new adapter has no test, and `adapters/misc-dialogs.js` still reads `input.title`.
+
+## Adopting an upstream control into a row
+
+- **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps the control in the page with its id, name, classes and listeners. For a change, call upstream's own handler. Read late-bound values (`SillyTavern.getContext()` throws at start-up) when you use them, and catch the error.
+- **Why:** Upstream code and extensions read the original node. A copy goes out of step, and a throw at mount leaves the editor half built.
+- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, name, classes, listeners kept), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler, an untick removes the chip); no test makes `getContext()` throw
+
+## Fields that upstream keeps as textareas
+
+- **Rule:** Keep Created by and Character Version as textareas in their entry rows: name them in `entryTextAreas` of `adoptEditorFields`. Scope the row's `min-height` rule by id, because `#form_create textarea` has `min-height: 20dvh` below 1000px.
+- **Why:** A card can hold a line break in these fields, and an `<input>` drops it on display and on save.
+- **Guard:** `tests/character-editor-rendering.e2e.js` (both fields are textareas in entry rows, a line break stays, the row grows; row height equals the Nickname row), `tests/unit/sillybunny-editor-rows.test.js`. They cover these two fields only.
+
+## Wrapper of an adopted field
+
+- **Rule:** Keep the `.ds-field` class and the id on the wrapper of an adopted field. Add no marker class to it.
+- **Why:** `mountEditorPreviews` finds the field with `textarea.closest('.ds-field')`. The axe baseline keys each record by a selector built from the element's classes, so a new class re-keys every record under it.
+- **Guard:** partial: the axe audit (`tests/helpers/axe-scan.js`, `tests/helpers/axe-baseline.js`) reports re-keyed records as new violations; no test checks the wrapper itself
+
+## A field with an Expand button listens through jQuery
+
+- **Rule:** Bind the textarea of a field that has an Expand button with `$(textarea).on('input', …)`, not `addEventListener`.
+- **Why:** The expanded editor writes back with jQuery `.trigger('input')`, which a native listener never hears, so the draft and the dirty mark stay stale.
+- **Guard:** none: `tests/unit/sillybunny-prompt-editor-templates.test.js` stubs `$().on` over `addEventListener`, and another test there fires a native event, so a native listener also passes
+
+## Template rows that match a row selector
+
+- **Rule:** Upstream keeps hidden row templates in the document (`.tag_view_item`, `.attachmentListItemTemplate .attachmentListItem`). Select real rows by a key attribute (`[data-sb-list-key]`) or by their list (`.attachmentsList .attachmentListItem`), in code and in specs.
+- **Why:** A selector that matches the template counts it as a row: Select All checked 29 of 28 attachments.
+- **Guard:** partial: `tests/unit/data-bank-dialog-adapter.test.js` (`enters the shared selection mode…`: Select All leaves a template row's checkbox unchecked); `tests/audit/list-reorder-keys.e2e.js` (uses `[data-sb-list-key]`); no test for a new list
+
+## Character-scoped keys in Quick Image Gen
+
+- **Rule:** Name each character-scoped reference key in all five of `cloneCharScopedState()`, `applyCharScopedStateToGenerationSettings()`, `clearCharacterReferenceSettings()`, `applyCharScopedState()` and `getGlobalConfigurationSettings()`. During an override `getGlobalConfigurationSettings()` reads the key from `charSettingsBaseState`, outside one from the live settings.
+- **Why:** A key that one of them misses goes into a saved configuration with the character's value, and `loadConfiguration()` then stores that value as the global base.
+- **Guard:** partial: `tests/sillybunny-extension-media-integration.test.js` (a saved configuration holds the global references during an override; the base state keeps them across a load; live references outside an override); `naiPreciseReference` only, so a new key has no test
+
+## Shared rows inside a legacy extension container
+
+- **Rule:** When you mount shared `.ds-*` rows inside `#qig-settings`, keep them out of QIG's blanket element rules (`:not(.nai-precise-reference *)` in `quick-image-gen/style.css`). Do not build the rows with `replaceChildren()` on every refresh: reconcile them in place.
+- **Why:** The rules `#qig-settings label`, `small`, `input:not([type="checkbox"])` break switches, segmented toggles and the touch size of sliders, and a full rebuild drops focus to `<body>`.
+- **Guard:** partial: `tests/novelai-precise-reference-editor.e2e.js` (touch targets of the expander, remove button, segments and ranges are 44px or more), `tests/novelai-precise-reference-editor.test.js` (focus stays or moves to a named control); no test covers the label, small and input rules one by one
+
+## Expression sprites in a chat style
+
+- **Rule:** `chat-style-sprites.js` sets only `data-sb-expression` and `--sb-message-expression`. It never calls `validateImages()` or `drawSpritesList()`.
+- **Why:** The two calls redraw the sprite list of the settings page, which is not part of a message.
+- **Guard:** partial: `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style). No test covers the two calls.

@@ -261,6 +261,57 @@ describe('Data Maid reference scan fails closed', () => {
     });
 
     test.each([
+        ['malformed JSON', '{ invalid json'],
+        ['empty file', ''],
+        ['JSON array', '[]'],
+        ['JSON null', 'null'],
+    ])('an unparseable or non-object settings.json (%s) rejects the report instead of marking referenced files loose', async (_label, badSettings) => {
+        const { directories } = createUser(`corrupt-settings-${_label.replace(/\s+/g, '-')}`);
+        fs.writeFileSync(path.join(directories.root, SETTINGS_FILE), badSettings, 'utf8');
+
+        await expect(new DataMaidService('closed-corrupt-settings', directories).generateReport()).rejects.toThrow(/settings\.json/);
+    });
+
+    test.each([
+        ['malformed JSON', '{ broken group'],
+        ['JSON array', '[]'],
+        ['JSON null', 'null'],
+    ])('an unparseable or non-object group file (%s) rejects the report instead of listing active group chats as loose', async (_label, badGroup) => {
+        const { directories } = createUser(`corrupt-group-${_label.replace(/\s+/g, '-')}`);
+        fs.writeFileSync(path.join(directories.groups, 'broken.json'), badGroup, 'utf8');
+        fs.writeFileSync(path.join(directories.groupChats, 'active-group-chat.jsonl'), JSON.stringify({ mes: 'hi' }) + '\n', 'utf8');
+
+        await expect(new DataMaidService('closed-corrupt-group', directories).generateReport()).rejects.toThrow(/broken\.json/);
+    });
+
+    test('reads each group definition once, protects string and numeric group chat IDs, and reports unlinked group chats', async () => {
+        const { directories } = createUser('group-chats-single-pass');
+        const groupPath = path.join(directories.groups, 'guild.json');
+        fs.writeFileSync(groupPath, JSON.stringify({
+            id: 'guild',
+            chat_id: 1700000001,
+            chats: ['alpha-chat', 1700000002],
+        }), 'utf8');
+        fs.writeFileSync(path.join(directories.groupChats, 'alpha-chat.jsonl'), JSON.stringify({ mes: 'a' }) + '\n', 'utf8');
+        fs.writeFileSync(path.join(directories.groupChats, '1700000001.jsonl'), JSON.stringify({ mes: 'b' }) + '\n', 'utf8');
+        fs.writeFileSync(path.join(directories.groupChats, '1700000002.jsonl'), JSON.stringify({ mes: 'd' }) + '\n', 'utf8');
+        fs.writeFileSync(path.join(directories.groupChats, 'orphan-chat.jsonl'), JSON.stringify({ mes: 'c' }) + '\n', 'utf8');
+
+        const readFileSpy = jest.spyOn(fs.promises, 'readFile');
+        let report;
+        let groupReads = [];
+        try {
+            report = await new DataMaidService('closed-group-chats', directories).generateReport();
+            groupReads = readFileSpy.mock.calls.filter(args => String(args[0]) === groupPath);
+        } finally {
+            readFileSpy.mockRestore();
+        }
+
+        expect(groupReads).toHaveLength(1);
+        expect(baseNames(report.groupChats)).toEqual(['orphan-chat.jsonl']);
+    });
+
+    test.each([
         ['groups', 'groups'],
         ['groupChats', 'group chats'],
         ['chats', 'chats'],
@@ -390,6 +441,145 @@ describe('Data Maid reference scan fails closed', () => {
             expect(report.images.map(item => item.name)).toEqual(['loose.png']);
             expect(report.files.map(item => item.name)).toEqual(['loose.txt']);
             expect(typeof token).toBe('string');
+        });
+
+        test('revokes any earlier cleanup token for the same user when a subsequent /report fails, without revoking another user', async () => {
+            const firstResponse = await post('report');
+            expect(firstResponse.status).toBe(200);
+            const { report: firstReport, token: earlierToken } = await firstResponse.json();
+            const looseImageHash = firstReport.images[0].hash;
+            expect(DataMaidService.TOKENS.has(earlierToken)).toBe(true);
+
+            const settingsPath = path.join(user.directories.root, SETTINGS_FILE);
+            const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+            let otherToken = '';
+            try {
+                otherToken = DataMaidService.generateToken('other-user-handle', {
+                    images: [], files: [], chats: [], groupChats: [],
+                    avatarThumbnails: [], backgroundThumbnails: [], personaThumbnails: [],
+                    chatBackups: [], settingsBackups: [],
+                });
+
+                fs.writeFileSync(settingsPath, '{ broken settings', 'utf8');
+                const failedResponse = await post('report');
+                expect(failedResponse.status).toBe(500);
+                await failedResponse.text();
+                expect(DataMaidService.TOKENS.has(earlierToken)).toBe(false);
+                expect(DataMaidService.TOKENS.has(otherToken)).toBe(true);
+
+                const deleteResponse = await post('delete', { token: earlierToken, hashes: [looseImageHash] });
+                expect(deleteResponse.status).toBe(403);
+                await deleteResponse.text();
+                expect(fs.existsSync(path.join(user.directories.userImages, 'loose.png'))).toBe(true);
+
+                const viewResponse = await fetch(`${baseUrl}/view?token=${earlierToken}&hash=${looseImageHash}`);
+                expect(viewResponse.status).toBe(403);
+                await viewResponse.text();
+
+                const finalizeResponse = await post('finalize', { token: earlierToken });
+                expect(finalizeResponse.status).toBe(403);
+                await finalizeResponse.text();
+            } finally {
+                consoleSpy.mockRestore();
+                fs.rmSync(settingsPath, { force: true });
+                if (otherToken) {
+                    DataMaidService.TOKENS.delete(otherToken);
+                }
+            }
+        });
+
+        test('a superseded /report scan returns 409 without minting a token after a newer scan fails closed', async () => {
+            const settingsPath = path.join(user.directories.root, SETTINGS_FILE);
+            const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+            const originalGenerateReport = DataMaidService.prototype.generateReport;
+            let releaseSlowScan;
+            let slowScanStarted;
+            const slowScanReady = new Promise(resolve => { slowScanStarted = resolve; });
+            let isFirstCall = true;
+
+            const spy = jest.spyOn(DataMaidService.prototype, 'generateReport').mockImplementation(function () {
+                if (isFirstCall) {
+                    isFirstCall = false;
+                    return originalGenerateReport.call(this).then(result => new Promise(resolve => {
+                        releaseSlowScan = () => resolve(result);
+                        slowScanStarted();
+                    }));
+                }
+                return originalGenerateReport.call(this);
+            });
+
+            let slowSuccessPromise;
+            try {
+                slowSuccessPromise = post('report');
+                await slowScanReady;
+
+                fs.writeFileSync(settingsPath, '{ broken settings', 'utf8');
+                const newerFailed = await post('report');
+                expect(newerFailed.status).toBe(500);
+                await newerFailed.text();
+
+                releaseSlowScan();
+                const supersededResponse = await slowSuccessPromise;
+                expect(supersededResponse.status).toBe(409);
+                await supersededResponse.text();
+                expect([...DataMaidService.TOKENS.values()].filter(entry => entry.handle === handle)).toEqual([]);
+                expect(DataMaidService.REPORT_GENERATIONS.has(handle)).toBe(false);
+            } finally {
+                releaseSlowScan?.();
+                await slowSuccessPromise?.catch(() => { });
+                spy.mockRestore();
+                consoleSpy.mockRestore();
+                fs.rmSync(settingsPath, { force: true });
+                DataMaidService.revokeTokensForHandle(handle);
+            }
+        });
+
+        test('a delayed failure from an older /report scan does not revoke a newer successful scan token', async () => {
+            const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+            const originalGenerateReport = DataMaidService.prototype.generateReport;
+            let rejectSlowScan;
+            let slowScanStarted;
+            const slowScanReady = new Promise(resolve => { slowScanStarted = resolve; });
+            let isFirstCall = true;
+
+            const spy = jest.spyOn(DataMaidService.prototype, 'generateReport').mockImplementation(function () {
+                if (isFirstCall) {
+                    isFirstCall = false;
+                    return new Promise((_resolve, reject) => {
+                        rejectSlowScan = () => reject(new Error('delayed older scan failure'));
+                        slowScanStarted();
+                    });
+                }
+                return originalGenerateReport.call(this);
+            });
+
+            let slowFailPromise;
+            try {
+                slowFailPromise = post('report');
+                await slowScanReady;
+
+                const newerSucceeded = await post('report');
+                expect(newerSucceeded.status).toBe(200);
+                const { report: newerReport, token: newerToken } = await newerSucceeded.json();
+                expect(DataMaidService.TOKENS.has(newerToken)).toBe(true);
+
+                rejectSlowScan();
+                const olderFailed = await slowFailPromise;
+                expect(olderFailed.status).toBe(500);
+                await olderFailed.text();
+
+                expect(DataMaidService.TOKENS.has(newerToken)).toBe(true);
+                expect(DataMaidService.REPORT_GENERATIONS.has(handle)).toBe(false);
+                const viewResponse = await fetch(`${baseUrl}/view?token=${newerToken}&hash=${newerReport.images[0].hash}`);
+                expect(viewResponse.status).toBe(200);
+                await viewResponse.arrayBuffer();
+            } finally {
+                rejectSlowScan?.();
+                await slowFailPromise?.catch(() => { });
+                spy.mockRestore();
+                consoleSpy.mockRestore();
+                DataMaidService.revokeTokensForHandle(handle);
+            }
         });
     });
 });

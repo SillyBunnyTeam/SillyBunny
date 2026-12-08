@@ -265,13 +265,13 @@ jobs:
           git push --force origin "$branch"
           body_file="$RUNNER_TEMP/digest-pr-body.md"
           {
+            echo "This is an automated post from our Android runtime environment."
+            echo
             echo "This PR pins the Node runtime that this workflow run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) built, and published to GitHub Container Registry for arm64-v8a and x86_64. It writes each build's digest, SHA-256 hash, and size into the runtime lock file."
             echo
             echo "The lock's new hash is also written into the \`android/runtime/sources.lock\` file."
             echo
             echo "This needs to be merged before tagging any release candidate for the APK; until then APK builds won't be able to fetch Node at all."
-            echo
-            echo "Here's an AI summary:"
             echo
             echo "The Android app carries its own copy of Node, which runs the SillyBunny server on the phone. CI builds that copy for each processor type, uploads it, and opens this PR to record each build's fingerprint. Once this is merged, every APK build downloads exactly those files and stops if any of them differ. A new PR like this one opens whenever CI publishes a new Node build."
           } > "$body_file"

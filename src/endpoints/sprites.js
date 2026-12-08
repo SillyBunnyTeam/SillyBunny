@@ -9,6 +9,8 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
 import { getImageBuffers } from '../util.js';
 import { getImageExtension, isImageFile, readImageSignature } from '../image-file-type.js';
+// SillyBunny: validate cached sprite listings against settled file stamps so same-tick directory updates miss the cache.
+import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 
 /**
  * Gets the path to the sprites folder for the provided character name
@@ -120,8 +122,9 @@ export function importRisuSprites(directories, data) {
 
 export const router = express.Router();
 
-// SillyBunny: bounded (mtimeMs, size) directory cache for GET /api/sprites/get with write/delete invalidation.
+// SillyBunny: bounded file-stamp directory cache for GET /api/sprites/get with write/delete invalidation.
 const MAX_SPRITES_CACHE_ENTRIES = 256;
+/** @type {Map<string, { stamp: import('../file-stamp.js').FileStamp, sprites: Array<{ label: string, path: string }> }>} */
 const spritesDirCache = new Map();
 
 function invalidateSpritesCache(spritesPath) {
@@ -144,10 +147,10 @@ export function getSpritesCacheStats() {
     return { size: spritesDirCache.size, maxEntries: MAX_SPRITES_CACHE_ENTRIES };
 }
 
-function getCachedSprites(spritesPath, name, dirStat) {
+function getCachedSprites(spritesPath, name, dirStamp) {
     const cacheKey = `${path.resolve(spritesPath)}\0${name}`;
     const cached = spritesDirCache.get(cacheKey);
-    if (cached && cached.mtimeMs === dirStat.mtimeMs && cached.size === dirStat.size) {
+    if (cached && isFileStampCurrent(cached.stamp, dirStamp)) {
         spritesDirCache.delete(cacheKey);
         spritesDirCache.set(cacheKey, cached);
         return cached.sprites.map(entry => ({ ...entry }));
@@ -155,7 +158,7 @@ function getCachedSprites(spritesPath, name, dirStat) {
     return null;
 }
 
-function setCachedSprites(spritesPath, name, dirStat, sprites) {
+function setCachedSprites(spritesPath, name, dirStamp, sprites) {
     const cacheKey = `${path.resolve(spritesPath)}\0${name}`;
     if (spritesDirCache.has(cacheKey)) {
         spritesDirCache.delete(cacheKey);
@@ -164,8 +167,7 @@ function setCachedSprites(spritesPath, name, dirStat, sprites) {
         spritesDirCache.delete(oldestKey);
     }
     spritesDirCache.set(cacheKey, {
-        mtimeMs: dirStat.mtimeMs,
-        size: dirStat.size,
+        stamp: dirStamp,
         sprites: sprites.map(entry => ({ ...entry })),
     });
 }
@@ -178,10 +180,10 @@ router.get('/get', function (request, response) {
 
     try {
         if (spritesPath && fs.existsSync(spritesPath)) {
-            const dirStat = fs.statSync(spritesPath);
+            const { stats: dirStat, stamp: dirStamp } = statFileStamp(spritesPath);
             if (dirStat.isDirectory()) {
-                // SillyBunny: serve cached sprite listing when directory (mtimeMs, size) is unchanged.
-                const cached = getCachedSprites(spritesPath, name, dirStat);
+                // SillyBunny: serve cached sprite listing when the directory's settled file stamp is unchanged.
+                const cached = getCachedSprites(spritesPath, name, dirStamp);
                 if (cached) {
                     return response.send(cached);
                 }
@@ -206,7 +208,7 @@ router.get('/get', function (request, response) {
                         };
                     });
 
-                setCachedSprites(spritesPath, name, dirStat, sprites);
+                setCachedSprites(spritesPath, name, dirStamp, sprites);
             }
         }
     } catch (err) {

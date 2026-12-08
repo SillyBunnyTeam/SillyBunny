@@ -1,0 +1,63 @@
+# Start-up requests and lazy loading
+
+**Read this when you change:** `public/script.js`, `public/index.html`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/**`, `public/scripts/deferred-module.js`, `public/scripts/deferred-panel.js`, `public/scripts/sillybunny-conversation/lazy-parts.js`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-home/**`, `tests/frontend-performance.e2e.js`.
+
+## Modules that load at start
+
+- **Rule:** Import a module statically at start only when the first page of every user needs it. Load the rest on first use with `createLazyController()` or `import()`. Put a helper that start code or a lazy module needs into a module that start loads already (`mergeBackgroundFolders()` in `sillybunny-folders.js`, spinners in `sillybunny-editor/status-page.js`).
+- **Why:** Each start-up module is one more request on every start, and the user waits for it before the first paint.
+- **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the five tab modules are not static imports), `tests/sillybunny-conversation-startup.test.js` (the Conversation Mode start modules)
+
+## The bar does not import the mode
+
+- **Rule:** The mode publishes its unread count on the root element (`data-sb-conversation-unread`, `data-sb-conversation-unread-name`, event `sb:conversation-unread-changed`). The bar draws it. `sillybunny-tabs.js` imports `constants.js` and `state.js` of the mode only, never `notifications.js`.
+- **Why:** An import of `notifications.js` puts the whole mode into the import graph of the bar, which loads at start-up.
+- **Guard:** none: no test reads the imports of `sillybunny-tabs.js`. `tests/sillybunny-conversation-startup.test.js` checks only the entry of the mode and the message-actions module.
+
+## Status pages built at startup
+
+- **Rule:** Build a status page (`createStatusPage`) when its place first scrolls into view, not at startup.
+- **Why:** The first call loads `sillybunny-editor-shell.css`, which adds a startup resource, and the startup resource cap fails.
+- **Guard:** partial: `tests/frontend-performance.e2e.js` (the resource count stays within `STARTUP_RESOURCE_LIMIT`; it names no one status page)
+
+## Boot scripts that `index.html` does not name
+
+- **Rule:** Measure `sb-app-ready` with `scripts/measure-frontend-performance.js` before you add a script that `sillybunny-splash.js` injects. Inject it when the browser is idle (`requestIdleCallback`, within `LOOP_IDLE_LIMIT_MS`).
+- **Why:** `scripts/check-frontend-budgets.js` counts the static tags of `public/index.html`, so an injected script and its frames download during boot with no budget check, and one injected at once delays `sb-app-ready`.
+- **Guard:** none: no test covers it.
+
+## Boot code does not wait for a lazy module
+
+- **Rule:** Code that runs at boot (`refreshChatbarState()`, the bottom bar refresh) must not call a lazy module. Fetch the data in the shell (`getChatFilesForContext()` in `sillybunny-tabs.js`). Render the list only when the controller is set. Opening the panel loads the module and refreshes again.
+- **Why:** A request for the module after the start delays the fetch, and a failed import rejects every refresh.
+- **Guard:** partial: `tests/perf-viewport-template-tabs-split.test.js` ("the chat list refresh at boot"; it runs `refreshChatbarState()` only)
+
+## A lazy module that fails to load is reported
+
+- **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
+- **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
+- **Guard:** partial: `tests/perf-viewport-template-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
+
+## A wait on a lazy page ends in a handler
+
+- **Rule:** End each `.then()` or `await` on `ensureReady()`, a `load*Controller()` or a deferred module in `.catch()`, `Promise.allSettled()` or a page that shows the error. When the held page shows its own error page, call `logHeldPageFailure()` and make no toast.
+- **Why:** A page that cannot load raises an unhandled rejection, and Node 24 ends a test worker on one.
+- **Guard:** partial: `tests/shell-lazy-guards.test.js` (the Sampling wait runs in a child process with a real `unhandledRejection` listener; the settings search; other chains are not run)
+
+## Chat actions that wait for a lazy module
+
+- **Rule:** Start a chat action that needs `chat-actions-search.js` through `runChatAction()`, which uses `createLoadGate()`: a second activation while the module loads is dropped, and the last chat pick wins. Call `holdChatButton()` in the click only for an action that keeps the Chat Actions sheet open (Mass Delete, Auto-name).
+- **Why:** The sheet on a phone closes unless the button is disabled by then, and two clicks open two dialogs.
+- **Guard:** `tests/shell-lazy-guards.test.js`, `tests/deferred-module.test.js` ("the gate of actions that wait for a lazy module"), `tests/perf-viewport-template-tabs-split.test.js` ("a chat action that marks its button busy does it at the click")
+
+## A page built by a deferred module is held from registration
+
+- **Rule:** A settings tab that a lazy module builds sets `holdUntilBuilt: true` on its bundle, so `registerShellTab()` holds it with `holdPanel()`. Add the page to `PAGES` in `tests/audit/settings-open-wait.e2e.js`. A settings open step goes through `openSettingsTab()` (`tests/helpers/surfaces/steps.js`), which calls `waitForPageBuilt()`.
+- **Why:** A page that shows before its build shows raw upstream rows or an empty panel.
+- **Guard:** partial: `tests/held-panel.test.js` (a flagged bundle is held at registration); `tests/audit/settings-open-wait.e2e.js` (opt-in; slows the modules by 6 s). No test checks that each deferred tab sets the flag, and the surface steps that call `openTab('right', …)` directly skip `waitForPageBuilt()`.
+
+## One failed build is one report
+
+- **Rule:** A held page that fails to build shows the error page with Retry and makes no toast. Other callers of the same module (`updateEditorPanel()`, `activateHeldSettingsPages()`) only log (`logHeldPageFailure()`). Retry puts the focus on the active page tab, or on Close where the sidebar is inert.
+- **Why:** Each caller that toasts makes its own report for one failed import, and the removed button takes the focus.
+- **Guard:** `tests/held-panel.test.js` (no toast, one log), `tests/held-panel.test.js` (focus after Retry)

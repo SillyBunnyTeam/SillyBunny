@@ -340,7 +340,7 @@ describe('Popup frame adapter', () => {
         frame.dispose();
     });
 
-    test.each(['alert', 'dialog', 'window'])('a framed %s Popup keeps OK before Cancel in the DOM, as docs/dialogs.md promises extensions', tier => {
+    test.each(['alert', 'dialog', 'window'])('a framed %s Popup keeps OK before Cancel in the DOM, as docs/DIALOGS.md promises extensions', tier => {
         setupDialogMedia();
         const popupValue = popupDom();
         const frame = framePopup(popupValue, { tier });

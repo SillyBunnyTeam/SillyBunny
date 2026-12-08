@@ -1544,9 +1544,103 @@ describe('PR 6 hot APIs: tokenizers lazy loading, coalescing, encoding cache, LR
             expect(result.body.estimated).toEqual([true, true]);
         });
 
-        test('the total count of /openai/count keeps its answer', async () => {
-            const result = await post('/openai/count?model=gpt-4o', messages);
-            expect(Object.keys(result.body)).toEqual(['token_count']);
+        test('the total count of /openai/count keeps its answer when exact and marks fallback estimates', async () => {
+            const exact = await post('/openai/count?model=gpt-4o', messages);
+            expect(Object.keys(exact.body)).toEqual(['token_count']);
+
+            const special = await post('/openai/count?model=gpt-4o', [{ role: 'user', content: 'prefix <|endoftext|> suffix' }]);
+            expect(special.status).toBe(200);
+            expect(special.body.estimated).toBe(true);
+            expect(typeof special.body.token_count).toBe('number');
+
+            const spSpy = jest.spyOn(getSentencepiceTokenizer('llama'), 'get').mockResolvedValue(null);
+            try {
+                const unavailableSp = await post('/openai/count?model=llama', [messages[0]]);
+                expect(unavailableSp.status).toBe(200);
+                expect(unavailableSp.body.estimated).toBe(true);
+            } finally {
+                spSpy.mockRestore();
+            }
+
+            const webSpy = jest.spyOn(getWebTokenizer('llama3'), 'get').mockResolvedValue(null);
+            try {
+                const unavailableWeb = await post('/openai/count?model=llama3', [messages[0]]);
+                expect(unavailableWeb.status).toBe(200);
+                expect(unavailableWeb.body).toEqual({
+                    token_count: guesstimateOf(JSON.stringify([messages[0]])),
+                    estimated: true,
+                });
+            } finally {
+                webSpy.mockRestore();
+            }
+        });
+
+        test('/encode endpoints omit estimated when exact and set estimated: true on unavailable or failed encodes', async () => {
+            const exactLlama = await post('/llama/encode', { text: 'ordinary sentence' });
+            expect(exactLlama.status).toBe(200);
+            expect(exactLlama.body.count).toBeGreaterThan(0);
+            expect(exactLlama.body.estimated).toBeUndefined();
+
+            const spSpy = jest.spyOn(getSentencepiceTokenizer('llama'), 'get').mockResolvedValue(null);
+            try {
+                const unavailableSp = await post('/llama/encode', { text: 'ordinary sentence' });
+                expect(unavailableSp.status).toBe(200);
+                expect(unavailableSp.body).toMatchObject({
+                    ids: [],
+                    count: guesstimateOf('ordinary sentence'),
+                    estimated: true,
+                });
+            } finally {
+                spSpy.mockRestore();
+            }
+
+            const spThrowSpy = jest.spyOn(getSentencepiceTokenizer('llama'), 'encodeWithChunks').mockImplementation(() => {
+                throw new Error('encode boom');
+            });
+            try {
+                const failedSp = await post('/llama/encode', { text: 'ordinary sentence' });
+                expect(failedSp.status).toBe(200);
+                expect(failedSp.body).toEqual({
+                    ids: [],
+                    count: 0,
+                    chunks: [],
+                    estimated: true,
+                });
+            } finally {
+                spThrowSpy.mockRestore();
+            }
+
+            const webSpy = jest.spyOn(getWebTokenizer('llama3'), 'get').mockResolvedValue(null);
+            try {
+                const unavailableWeb = await post('/llama3/encode', { text: 'ordinary sentence' });
+                expect(unavailableWeb.status).toBe(200);
+                expect(unavailableWeb.body).toEqual({
+                    ids: [],
+                    count: 0,
+                    chunks: [],
+                    estimated: true,
+                });
+            } finally {
+                webSpy.mockRestore();
+            }
+
+            const specialGpt2 = await post('/gpt2/encode', { text: 'prefix <|endoftext|> suffix' });
+            expect(specialGpt2.status).toBe(200);
+            expect(specialGpt2.body).toEqual({
+                ids: [],
+                count: 0,
+                chunks: [],
+                estimated: true,
+            });
+
+            const specialOpenai = await post('/openai/encode?model=gpt-4o', { text: 'prefix <|endoftext|> suffix' });
+            expect(specialOpenai.status).toBe(200);
+            expect(specialOpenai.body).toEqual({
+                ids: [],
+                count: 0,
+                chunks: [],
+                estimated: true,
+            });
         });
     });
 });
@@ -2052,6 +2146,33 @@ describe('PR6 hot APIs media & extension optimizations', () => {
                 const { images } = await readMetadataIndexCached(tempRoot);
                 expect(images['backgrounds/gone.png']).toBeUndefined();
                 expect(images['backgrounds/first.png'].addedTimestamp).toBe(addedTimestampOf('first.png'));
+            });
+
+            test('POST /api/backgrounds/all still returns 200 and background flags when writing image-metadata.json fails', async () => {
+                fs.writeFileSync(path.join(directories.backgrounds, 'first.png'), STATIC_PNG);
+                fs.writeFileSync(path.join(directories.backgrounds, 'loop.gif'), FAKE_GIF89A);
+                // Replace image-metadata.json with a directory so writeFileAtomic fails across Windows and POSIX without relying on chmod.
+                const indexPath = path.join(tempRoot, 'image-metadata.json');
+                fs.mkdirSync(indexPath, { recursive: true });
+                const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+                try {
+                    const response = await postBackgrounds();
+                    expect(response.status).toBe(200);
+                    const payload = await response.json();
+                    expect(payload.images).toEqual([
+                        { filename: 'first.png', isAnimated: false, mediaType: 'image' },
+                        { filename: 'loop.gif', isAnimated: true, mediaType: 'image' },
+                    ]);
+                    expect(warnSpy).toHaveBeenCalledWith(
+                        '[Backgrounds] Failed to persist background added timestamps:',
+                        expect.anything(),
+                    );
+                } finally {
+                    await queueMetadataGeneration(tempRoot, [], 'bg');
+                    warnSpy.mockRestore();
+                    fs.rmSync(indexPath, { recursive: true, force: true });
+                }
             });
         });
 

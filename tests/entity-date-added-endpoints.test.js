@@ -274,13 +274,13 @@ describe('entity date added endpoints', () => {
         const expectedDateAdded = [initialStat.birthtimeMs, initialStat.ctimeMs, initialStat.mtimeMs]
             .find(timestamp => Number.isFinite(timestamp) && timestamp > 0);
         const statSync = fs.statSync.bind(fs);
-        jest.spyOn(fs, 'statSync').mockImplementation(filePath => {
+        jest.spyOn(fs, 'statSync').mockImplementation((filePath, ...rest) => {
             if (path.resolve(String(filePath)) === path.resolve(unstatableGroupPath)) {
                 const error = new Error('File disappeared during startup migration.');
                 error.code = 'ENOENT';
                 throw error;
             }
-            return statSync(filePath);
+            return statSync(filePath, ...rest);
         });
 
         await delay();
