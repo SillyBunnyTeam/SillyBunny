@@ -668,8 +668,8 @@ export function resolveStaticRequest(rootDir, requestPath) {
         return DIRECTORY_REQUEST;
     }
 
-    // `send` hides a file whose last segment starts with a dot (the legacy dotfile rule); a
-    // dot in a directory name is allowed.
+    // With `dotfiles` omitted, `send` hides only a file whose last segment starts with a dot;
+    // a dot in a directory name is allowed (unlike explicit `dotfiles: 'ignore'`).
     if (path.basename(relativePath).startsWith('.')) {
         return REFUSED_REQUEST;
     }

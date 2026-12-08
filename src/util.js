@@ -30,6 +30,7 @@ import { sameFileIdentity } from './file-identity.js';
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
 const VERSION_CACHE_TTL_MS = 30_000;
 const GIT_VERSION_TIMEOUT_MS = 5_000;
+// SillyBunny: strip caller repository variables so version lookup always reads this install.
 const GIT_REPOSITORY_ENV_NAMES = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']);
 
 /**
