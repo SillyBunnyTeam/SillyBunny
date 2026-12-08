@@ -219,6 +219,8 @@ export function attachAgentBaseQueueDrain(agent) {
  * Wraps a pooled agent so `idleTimeoutMs` applies only while a socket is idle in `freeSockets`.
  * Injecting `timeout` solely inside `keepSocketAlive()` works around HttpsProxyAgent overwriting `this.options`
  * and prevents SocksProxyAgent or `net.connect()` from turning the idle limit into an active-request timeout.
+ * A reused socket keeps its timer while a request runs on it. The agent's `timeout` listener destroys only sockets in
+ * `freeSockets`, so a slow response on a reused socket is not cut.
  * @param {any} agent Pooled agent instance.
  * @param {number} idleTimeoutMs Positive idle timeout in milliseconds.
  */
@@ -226,13 +228,12 @@ function attachIdleSocketTimeout(agent, idleTimeoutMs) {
     if (idleTimeoutWrappedAgents.has(agent)) {
         return;
     }
-    if (typeof agent.keepSocketAlive !== 'function' || typeof agent.reuseSocket !== 'function') {
+    if (typeof agent.keepSocketAlive !== 'function') {
         return;
     }
     idleTimeoutWrappedAgents.add(agent);
 
     const originalKeepSocketAlive = agent.keepSocketAlive;
-    const originalReuseSocket = agent.reuseSocket;
 
     agent.keepSocketAlive = function keepSocketAliveWithIdleTimeout(socket) {
         const previousOptions = /** @type {any} */ (this.options);
@@ -252,14 +253,6 @@ function attachIdleSocketTimeout(agent, idleTimeoutMs) {
             } else {
                 delete this.options.timeout;
             }
-        }
-    };
-
-    agent.reuseSocket = function reuseSocketWithIdleClear(socket, req) {
-        originalReuseSocket.call(this, socket, req);
-        // Node.js reuseSocket() refs the socket without clearing the idle timeout set in keepSocketAlive(), so clear it unless the request set its own.
-        if (!req?.timeout && typeof socket?.setTimeout === 'function') {
-            socket.setTimeout(0);
         }
     };
 }
