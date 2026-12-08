@@ -31,3 +31,9 @@
 - **Rule:** `Generate()` returns `messageChunk` as only the text that the model added, also for a continuation. `shouldAutoContinue()` reads it, in a solo chat and in the group loop of `public/scripts/group-chats.js`. A chunk of 5 characters or fewer ends the loop.
 - **Why:** A chunk that holds the earlier text too never looks empty, so auto-continue asks again until the user stops it.
 - **Guard:** partial: `tests/story-mode-request-controls.test.js` (a continuation that adds nothing ends the loop, one that adds text asks again, for seven API and stream paths). The group loop has no test.
+
+## Track active generation with one token, not isGenerating() or a counter
+
+- **Rule:** Gate generation busy state with one active token cleared on `GENERATION_ENDED`, `GENERATION_STOPPED`, `GROUP_WRAPPER_FINISHED` and `params?.signal`'s `abort` event (plus `isGenerating()` fallback), ignoring dry runs and auxiliary starts instead of using a refcount.
+- **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
+- **Guard:** partial: `tests/unit/connection-profile-kept-notices.test.js` covers the notice helper only; other callers can still read `isGenerating()` or add counters.

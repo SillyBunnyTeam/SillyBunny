@@ -76,7 +76,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | A new start-up import, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
 | `start.sh`, `Start.bat`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
-| `package.json`, `bun.lock`, `.npmrc`, `android/runtime.lock`, `android/runtime/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
+| `package.json`, `bun.lock`, `.npmrc`, `start.sh`, `android/runtime.lock`, `android/runtime/**`, `android/app/src/main/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
 | `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json` | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
 | `assets-src/art/**`, `scripts/art/**`, `default/content/sillybunny-managed.json` | [Derived art files](lessons/art-pipeline.md) |
 
@@ -110,9 +110,9 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (7): golden prompts, cache markers, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (9): status checks, provider errors, reasoning effort, keep-alive, context maximum
-- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (5): dry runs, response length, streamed blocks, auto-continue
+- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (6): dry runs, response length, streamed blocks, auto-continue, busy token
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (12): launchers, Bun and Node.js differences, Windows files
-- [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (11): lock files, version floors, Termux pins, Bun in the APK
+- [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
@@ -138,10 +138,10 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (11): shared data root, save stubs, seen flags
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (14): polling, timers, clocks, animation waits
-- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (15): WebKit, Firefox, phone and keyboard emulation
+- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
-- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (13): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android
+- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests

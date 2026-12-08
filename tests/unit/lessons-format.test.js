@@ -14,7 +14,7 @@ const GUARD_TEST_LIMIT = 3;
 const INDEX_WORD_BUDGET = 3000;
 
 const TRIGGER_LABEL = '**Read this when you change:**';
-const REPOSITORY_PATH = /`((?:tests|public|src|scripts|docs|android|default|\.github)\/[^`\s]+)`/g;
+const REPOSITORY_PATH = /`((?:tests|public|src|scripts|docs|android|default|assets-src|\.github)\/[^`\s]+)`/g;
 const HISTORY = [
     { name: 'a pull request number', pattern: /(?<![\w&])#\d{2,5}\b/ },
     { name: 'a commit hash', pattern: /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{9,40}\b/ },
@@ -30,7 +30,6 @@ function readLessonFiles() {
         .map(name => ({ name, text: fs.readFileSync(path.join(lessonsRoot, name), 'utf8') }));
 }
 
-/** Splits a lesson file into its head (title and trigger line) and its entries. */
 function parseLessonFile(text) {
     const [head, ...sections] = text.split(/^## /m);
     const entries = sections.map((section) => {
@@ -200,9 +199,31 @@ describe('the index docs/LESSONS.md', () => {
         expect(countWords(index)).toBeLessThanOrEqual(INDEX_WORD_BUDGET);
     });
 
+    test('every file count under All Files matches the entries in that lesson file', () => {
+        const heading = '## All Files';
+        const start = index.indexOf(heading);
+        expect(start).toBeGreaterThan(-1);
+        const afterHeading = index.slice(start + heading.length);
+        const nextSection = afterHeading.search(/\n## /);
+        const allFiles = nextSection === -1 ? afterHeading : afterHeading.slice(0, nextSection);
+        const listed = [...allFiles.matchAll(/\]\(lessons\/([^)#\s]+)\)\s*\((\d+)\)/g)];
+        const actual = new Map(readLessonFiles().map(({ name, text }) => [name, parseLessonFile(text).entries.length]));
+
+        expect(listed.length).toBe(actual.size);
+        expect(new Set(listed.map(([, name]) => name)).size).toBe(actual.size);
+        const mismatches = listed
+            .filter(([, name, count]) => actual.get(name) !== Number(count))
+            .map(([, name, count]) => `${name}: index says ${count}, file has ${actual.get(name)}`);
+        expect(mismatches).toEqual([]);
+    });
+
     test('every path that it gives as a reason to read a file exists', () => {
-        const table = index.slice(index.indexOf('## Find the Lessons for Your Change'));
-        const problems = [...new Set(namedPaths(table))].filter(named => !named.startsWith('docs/lessons/') && !pathExists(named));
+        const start = index.indexOf('## Find the Lessons for Your Change');
+        expect(start).toBeGreaterThan(-1);
+        const table = index.slice(start);
+        const paths = [...new Set(namedPaths(table))].filter(named => !named.startsWith('docs/lessons/'));
+        expect(paths.length).toBeGreaterThan(0);
+        const problems = paths.filter(named => !pathExists(named));
 
         expect(problems).toEqual([]);
     });

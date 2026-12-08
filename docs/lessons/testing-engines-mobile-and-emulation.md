@@ -91,3 +91,9 @@
 - **Rule:** A spec that must change the colour by a drag releases away from the corner where it started. At 390px, drag with a mouse in Chromium and WebKit only.
 - **Why:** The plane clamps to its corners, and the top left is white. Firefox gives `page.mouse` no pointer events in a touch context.
 - **Guard:** none: no test covers it.
+
+## Drag-select in WebKit Playwright tests before right-clicking text
+
+- **Rule:** Create text selections in WebKit Playwright tests by dragging with the mouse instead of calling Selection APIs in `page.evaluate`.
+- **Why:** WebKit clears script-created selections when `contextmenu` fires, so right-click tests lose the selection before the handler reads it.
+- **Guard:** none: WebKit-specific browser behaviour outside unit coverage.

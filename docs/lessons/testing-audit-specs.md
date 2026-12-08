@@ -14,7 +14,6 @@
 - **Why:** A state whose `ready` repeats its entry passes the smoke check without opening, and the baseline records the wrong page.
 - **Guard:** partial: `tests/unit/surface-registry.test.js` (checks the shape of `ready` only, not what it names)
 
-
 ## A state that closes its content hides it from the checks
 
 - **Rule:** A surface state that shows collapsed content opens it in its `open` step and waits for an element inside it, as `dialog.window.data-maid` does for the first category (`tests/helpers/surfaces/dialog-window.js`). After a change that collapses content by default, compare the removals of a copy update with the strings that still exist.

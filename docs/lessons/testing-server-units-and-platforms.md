@@ -44,7 +44,6 @@
 - **Why:** git exports those variables to `--exec` commands and hooks, and a child `git` follows `GIT_DIR`, not its working directory. `git init --bare` in a temporary folder then re-initialises the real repository.
 - **Guard:** none: `tests/server-plugin-manager.test.js`, `tests/bootstrap-installer.test.js` and `tests/list-sb-class-changes.test.js` keep the inherited environment.
 
-
 ## A temporary repository ignores the user's git configuration
 
 - **Rule:** A test that commits in a temporary repository runs `git` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` set to `/dev/null`, as `tests/release-notes.test.js` does (`ISOLATED_ENV`).

@@ -1,6 +1,6 @@
 # Dependencies, lock files and Android packaging
 
-**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `src/endpoints/server-admin.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
+**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `start.sh`, `src/endpoints/server-admin.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/app/src/main/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
 
 ## Two lock files
 
@@ -67,3 +67,15 @@
 - **Rule:** To test a change of `org.gradle.jvmargs` in `android/gradle.properties`, pass `-Dorg.gradle.jvmargs=...` or move the `gradle.properties` of the Gradle home away.
 - **Why:** The file in the Gradle home overrides the project's, so a local file with a bigger heap hides the `OutOfMemoryError` that APK packaging throws on CI.
 - **Guard:** none: no test reads the property.
+
+## Fetch oven-sh/WebKit by git cat-file, not GitHub archives or git archive
+
+- **Rule:** Build the Bun LGPL WebKit subset in `android/runtime/sources.py` with shallow `git fetch` plus `git cat-file --batch` (and `fetch.negotiationAlgorithm=noop` for blobless Termux fetches, and `curl --output` instead of stdout on retried downloads).
+- **Why:** GitHub returns HTTP 422 for `oven-sh/WebKit` archives, `git archive` strips `export-ignore` files and rewrites line endings, and retried curl stdout corrupts response bodies and downloads.
+- **Guard:** `android/runtime/test-sources.py` (not run in CI).
+
+## Keep Android runtime-switch backups gitignored and NodeFallback checks aligned
+
+- **Rule:** Place any runtime-switch backup in a subfolder named `node_modules` (such as `.sillybunny-runtime-switch/node_modules`) so `.gitignore` covers it, and keep `NodeFallback.isOffered()` aligned with `errorScreenOffersNode()` in `tests/android-smoke/smoke-config.js`.
+- **Why:** An untracked sibling like `node_modules.previous` fails `scripts/self-update.sh`'s clean-tree check, and drifted fallback conditions break Android smoke tests.
+- **Guard:** partial: `tests/android-app-mode-scripts.test.js` and `tests/android-smoke-runner.test.js` run in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/app/NodeFallbackTest.kt` runs in no workflow; no test compares Kotlin and JS.

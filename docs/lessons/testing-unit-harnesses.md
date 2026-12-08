@@ -79,3 +79,9 @@
 - **Rule:** A press of Show More is ignored while the first press still runs (`createListShowMore()` awaits `onShowMore`). A unit test awaits a few microtasks between presses.
 - **Why:** A second press in the same tick does nothing, and the test counts the wrong rows.
 - **Guard:** none: no test covers it.
+
+## Check selection overlap with Range.intersectsNode, not Selection.containsNode
+
+- **Rule:** Test whether a selection touches a node with `Range.intersectsNode`, not `Selection.containsNode`.
+- **Why:** jsdom's `Selection.containsNode` returns `false` for the selected container and `true` for an unrelated node, so unit tests pass or fail opposite to real browsers.
+- **Guard:** none: jsdom bug; real browsers pass `Selection.containsNode`, so only unit tests hit it.
