@@ -592,6 +592,27 @@ describe('createListEditor', () => {
         });
     });
 
+    describe('focus on select', () => {
+        test.each([
+            ['a fine pointer', false],
+            ['a coarse pointer', true],
+        ])('focusTarget returning null leaves the focus where it is with %s', async (_name, coarse) => {
+            matchMediaMatches = coarse;
+            const editor = createListEditor(makeConfig({ focusTarget: () => null }));
+            editor.detail.focus = jest.fn();
+            await editor.selectItem('a');
+            expect(editor.detail.focus).not.toHaveBeenCalled();
+        });
+
+        test('a preferred target takes the focus', async () => {
+            const target = new FakeElement('button');
+            target.focus = jest.fn();
+            const editor = createListEditor(makeConfig({ focusTarget: () => target }));
+            await editor.selectItem('a');
+            expect(target.focus).toHaveBeenCalledWith({ preventScroll: true });
+        });
+    });
+
     describe('deselect focus and ordering', () => {
         test('returns focus to the row found for the closed key', async () => {
             const row = new FakeElement('div');
