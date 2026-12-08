@@ -65,11 +65,6 @@
         "words": 142
     },
     {
-        "heading": "Repository policy, launchers, packaging, and build infrastructure",
-        "field": "Validation",
-        "words": 31
-    },
-    {
         "heading": "Bundled defaults and install-time content",
         "field": "Adapter shape",
         "words": 116

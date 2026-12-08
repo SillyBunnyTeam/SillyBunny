@@ -23,7 +23,11 @@ const ADAPTER_SHAPE_WORDS_PER_EXTRA_FILE = 20;
 const PROTECTING_TEST_LIMIT = 10;
 const PATH_FIELDS = ['File', 'Target seam', 'Protecting tests'];
 const REPOSITORY_PATH = /`((?:tests|public|src|scripts|docs|android|default|\.github)\/[A-Za-z0-9_.\-/]+\.[A-Za-z0-9]+)`/g;
-const REMOVED_FILE = /\b(?:deleted|removed)\b/i;
+const REMOVED_FILE_TAG = /\[(?:deleted|removed)\]/i;
+
+const isMarkedRemovedInClause = (value, named) => value
+    .split(';')
+    .some(clause => clause.includes(`\`${named}\``) && REMOVED_FILE_TAG.test(clause));
 
 const countWords = text => text.split(/\s+/).filter(Boolean).length;
 const namedPaths = text => [...text.matchAll(REPOSITORY_PATH)].map(match => match[1]);
@@ -90,7 +94,7 @@ describe('the entries of docs/UPSTREAM-TOUCH-LEDGER.md', () => {
         const problems = entries.flatMap(entry => entry.rows
             .filter(([field]) => PATH_FIELDS.includes(field))
             .flatMap(([field, value]) => [...new Set(namedPaths(value))]
-                .filter(named => !fs.existsSync(path.join(repoRoot, named)) && !(field === 'File' && REMOVED_FILE.test(value)))
+                .filter(named => !fs.existsSync(path.join(repoRoot, named)) && !(field === 'File' && isMarkedRemovedInClause(value, named)))
                 .map(named => `${entry.heading}: ${field}: ${named}`)));
 
         expect(problems).toEqual([]);
