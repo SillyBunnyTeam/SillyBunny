@@ -17,6 +17,7 @@ describe('check-copy-placeholders', () => {
             'src/server-main.js',
             'default/content/index.json',
             'NOTICE',
+            'README.md',
             'scripts/bootstrap/install.sh',
             'public/scripts/extensions/example/README.md',
             'android/app/src/main/res/values/strings_app.xml',
@@ -33,7 +34,7 @@ describe('check-copy-placeholders', () => {
             '.github/workflows/release-checks.yml',
             'assets-src/art/NOTICE.md',
             'AGENTS.md',
-            'README.md',
+            'CLAUDE.md',
             'docs/LESSONS.md',
             'docs/DESIGN.json',
         ]) {

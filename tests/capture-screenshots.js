@@ -40,7 +40,7 @@ let serverOrigin = '';
 const refusedRequests = new Set();
 const STUB_MODEL = 'stub-model';
 const STUB_ENDPOINT = 'http://127.0.0.1:9/v1';
-/** The account storage keys `WelcomePage_LastMode` and `WelcomePage_PanelMode`, which `welcome-screen.js` and `sillybunny-chat-mode-memory.js` keep to themselves. */
+/** Unexported keys owned by `welcome-screen.js` and `sillybunny-chat-mode-memory.js`. */
 const ACCOUNT_KEYS_OF_LAST_VISIT = ['WelcomePage_LastMode', 'WelcomePage_PanelMode'];
 const BUNDLED_CONTENT = fileURLToPath(new URL('../default/content/', import.meta.url));
 const REISEN = 'default_AssistantReisen.png';
@@ -74,7 +74,6 @@ function readCard(file) {
     return { avatar: file, name: data.name, greeting: data.first_mes.replaceAll('\r\n', '\n'), answers };
 }
 
-/** The lines of an exchange: what the user asks, which is the line the card shows, and what the character answers. */
 function exchange(card, question) {
     const answer = card.answers.get(question);
     if (!answer) {
@@ -83,7 +82,6 @@ function exchange(card, question) {
     return [{ speaker: 'user', text: question }, { speaker: 'character', text: answer }];
 }
 
-/** The chats that the views show: the lines of the cards, with the user lines taken from the example responses that answer them. */
 function readChatScripts() {
     const reisen = readCard(REISEN);
     const tewi = readCard(TEWI);
@@ -115,10 +113,7 @@ async function sendToServer(page, route, data) {
     }
 }
 
-/**
- * Writes the Roleplay chat of Assistant Reisen to the server (`/api/chats/save`) and makes it the chat that the card opens
- * (`/api/characters/last-chat`), so that selecting the character shows it as a saved chat.
- */
+/** Sets `last-chat` after saving so selecting the character card opens this chat automatically. */
 async function saveRoleplayChat(page, { reisen, roleplay }, user) {
     const header = { user_name: user, character_name: reisen.name, create_date: '2026-01-31@12h00m00s000ms', chat_metadata: {} };
     const messages = roleplay.map(({ speaker, text }, index) => ({
@@ -136,10 +131,7 @@ async function saveRoleplayChat(page, { reisen, roleplay }, user) {
 /** The heart on the fourth message of the open thread: the one reaction of the user (see `reaction-model.js`). */
 const HEART = { emoji: '\u2764\uFE0F', by: 'user', at: SEEDED_AT };
 
-/**
- * Seeds the Conversation threads through the routes of conversation storage (`seedConversation` of the helper): the open
- * thread with Assistant Tewi, and a second one with Assistant Reisen that is older, so that it is below the first in the list.
- */
+/** Timestamps Assistant Reisen earlier than Assistant Tewi so Tewi sorts at the top of the conversation list. */
 async function saveConversationThreads(page, { tewi, reisen, conversation, secondConversation }, user) {
     const toMessages = (card, lines, start) => lines.map(({ speaker, text }, index) => ({
         role: speaker === 'user' ? 'user' : 'character',
@@ -154,7 +146,6 @@ async function saveConversationThreads(page, { tewi, reisen, conversation, secon
     await seedConversation(page, { avatar: tewi.avatar, chats: [{ messages }] });
 }
 
-/** How many agents the Agents page shows, each made from a bundled template with the page's own template picker and Save button. */
 const AGENT_COUNT = 5;
 const AGENTS_ON = 3;
 const AGENT_ROWS = '.ica-agents-editor [data-saved="true"]';
@@ -172,7 +163,6 @@ async function switchAgentOn(page, row) {
     }
 }
 
-/** Makes agents from the first templates of the picker through the editor of the app, which saves them on the server, and switches the first ones on with their own switches. A page that has the agents already makes no more. */
 async function saveAgentsFromTemplates(page) {
     await openAgentsPage(page);
     await page.locator('.ica-agents-editor .sb-list-header, .ica-agents-editor .sb-status-page').first().waitFor({ state: 'visible' });
@@ -188,7 +178,6 @@ async function saveAgentsFromTemplates(page) {
     }
 }
 
-/** Opens a bundled character in the Roleplay chat the way a click on its card does. */
 async function openRoleplayChat(page, avatar, messageCount) {
     await page.evaluate(async (wanted) => {
         const context = window.SillyTavern.getContext();
@@ -219,7 +208,6 @@ async function openConversationThread(page, avatar) {
     await showConversationPage(page, 'chat');
 }
 
-/** Opens a bundled character in the character editor through the shell's character selection. */
 async function openCharacterEditor(page, avatar) {
     await page.evaluate(async (wanted) => {
         await window.SillyBunnyShell.openTab('characters', 'characters');
@@ -232,10 +220,7 @@ async function openCharacterEditor(page, avatar) {
     await page.locator('#sb_character_editor_tokens:not([hidden])').waitFor({ state: 'attached', timeout: 10_000 });
 }
 
-/**
- * Every view: where it exists, the element that must be on screen once it is open, and the steps that open it.
- * `ready` is also the root that the capture waits on.
- */
+/** `ready` is also passed as `root` to `settle` and `prepareForCapture`. */
 const VIEWS = [
     {
         name: 'home',
@@ -326,8 +311,8 @@ function readOptions() {
 }
 
 /**
- * Makes the page boot as the account of a new user who has closed Welcome and has no model connected: the settings of the
- * boot say so, and nothing the page saves reaches the server.
+ * Stubs chat, stats and last-chat writes so reruns leave seeded server state untouched, while leaving
+ * `/api/settings/save` live so theme switches persist on the throwaway server.
  */
 async function routeNewUserBoot(page) {
     // Only the server under test may be reached, so that nothing leaves the machine; what is refused is listed at the end of the run.
@@ -387,7 +372,6 @@ async function clearTransients(page) {
     });
 }
 
-/** What a reader would take for a defect on the screen: placeholder copy, unfilled values, and loading indicators that are shown. */
 async function findDefects(page) {
     return page.evaluate(() => {
         const found = [];
@@ -429,7 +413,7 @@ async function takeShot(page, file, { ready, bottomEdge }) {
             image = next;
         }
         if (!same) {
-            throw new Error(`${path.basename(file)} changed between four screenshots at the device scale.`);
+            throw new Error(`${path.basename(file)} kept changing across five screenshots at the device scale.`);
         }
         fs.writeFileSync(file, image);
     } finally {
@@ -454,7 +438,6 @@ function newContext(browser, { baseURL, viewport, tone }) {
     });
 }
 
-/** Puts the chats of the views on the server, from the text of the cards. The same text goes in on every run, so a second run leaves the server as it was. */
 async function seedServer(browser, baseURL) {
     const context = await newContext(browser, { baseURL, viewport: VIEWPORTS.desktop, tone: 'light' });
     await startClockAtFixedTime(context);
