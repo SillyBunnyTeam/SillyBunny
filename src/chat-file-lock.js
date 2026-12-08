@@ -41,35 +41,6 @@ export async function acquireChatFileLockAsync(filePath, {
 }
 
 /**
- * Acquires locks for multiple chat files in deterministic path order asynchronously.
- * @param {string[]} filePaths Target chat file paths
- * @param {object} [options] Optional retry/staleness settings
- * @returns {Promise<() => Promise<void>>} Async release callback
- */
-export async function acquireChatFileLocksAsync(filePaths, options = {}) {
-    const uniquePaths = [...new Map(filePaths.map(filePath => [getChatFileLockPath(filePath), filePath])).entries()]
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([, filePath]) => filePath);
-    const releases = [];
-    try {
-        for (const filePath of uniquePaths) {
-            releases.push(await acquireChatFileLockAsync(filePath, options));
-        }
-    } catch (error) {
-        for (const release of releases.reverse()) {
-            await release();
-        }
-        throw error;
-    }
-
-    return async () => {
-        for (const release of releases.reverse()) {
-            await release();
-        }
-    };
-}
-
-/**
  * Runs an async callback under the non-blocking chat file lock.
  * @template T
  * @param {string} filePath Target chat file path

@@ -537,10 +537,6 @@ export function getActiveConnectionProfile() {
     return getFallbackConnectionProfile().id;
 }
 
-export function getDefaultConnectionProfile() {
-    return getActiveConnectionProfile();
-}
-
 // A selected profile with unsaved changes no longer describes the live connection. A helper that fell back to it would send
 // through the saved record, so it uses the live connection instead, as it does with no profile. The explicit choices (the
 // agent's own profile, the extension default, the companion default) are never changed.

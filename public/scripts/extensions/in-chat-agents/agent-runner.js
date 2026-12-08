@@ -799,16 +799,6 @@ export function syncToolAgentRegistrations() {
     }
 }
 
-/**
- * Unregisters all agent-owned tools from ToolManager.
- */
-export function unregisterAllAgentTools() {
-    for (const name of agentRegisteredToolNames) {
-        ToolManager.unregisterFunctionTool(name);
-    }
-    agentRegisteredToolNames.clear();
-}
-
 function normalizeGenerationType(generationType) {
     switch (String(generationType ?? '').trim().toLowerCase()) {
         case 'continue':

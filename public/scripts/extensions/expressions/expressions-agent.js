@@ -286,25 +286,6 @@ function getQigLlmOverrideProfileId() {
 }
 
 /**
- * Resolve the Connection Manager profile id that should be used by the Expressions Agent.
- *
- * When the user has enabled "Use Quick Image Gen LLM override profile" in the expression
- * settings, the agent shares that profile so classification and QIG's LLM tasks use the
- * same model/endpoint.
- *
- * @param {object} agent - The expressions agent.
- * @returns {string}
- */
-export function resolveExpressionsAgentProfile(agent) {
-    if (!agent) return '';
-    if (extension_settings.expressions.agentUseQigLlmProfile) {
-        const qigProfileId = getQigLlmOverrideProfileId();
-        if (qigProfileId) return qigProfileId;
-    }
-    return String(agent.connectionProfile || '');
-}
-
-/**
  * Keep the Expressions Agent's connectionProfile in sync with the user's preference.
  * If sharing with QIG is enabled, the agent adopts QIG's LLM override profile. If not,
  * any previously-synced value is cleared so the agent falls back to its own setting.

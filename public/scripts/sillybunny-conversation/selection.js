@@ -79,11 +79,3 @@ function ensureController() {
 export function enterConversationSelection(messageId = null, trigger = null) {
     ensureController()?.enter(messageId, trigger);
 }
-
-export function isConversationSelectionActive() {
-    return controller?.selection.isActive === true;
-}
-
-export function exitConversationSelection() {
-    controller?.selection.exit();
-}

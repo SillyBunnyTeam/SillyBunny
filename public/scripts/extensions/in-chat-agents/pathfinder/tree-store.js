@@ -10,8 +10,6 @@ export const createTreeNode = (name = '', description = '', entries = [], childr
     children: children || [],
 });
 
-export const createEmptyTree = () => createTreeNode('Root', 'Top-level waypoint map');
-
 export const SETTING_DEFAULTS = {
     searchMode: 'traversal',
     recurseLimit: 5,
@@ -226,18 +224,6 @@ export function buildTreeDescription(tree, depth = 0) {
     return result;
 }
 
-export function getEntriesForNodes(tree, nodeIds) {
-    if (!tree || !Array.isArray(nodeIds)) return [];
-    const uids = new Set();
-    for (const nodeId of nodeIds) {
-        const node = findNodeById(tree, nodeId);
-        if (node) {
-            for (const uid of node.entries || []) uids.add(uid);
-        }
-    }
-    return [...uids];
-}
-
 export function isTrackerTitle(title) {
     return /^\[Tracker\]/i.test(String(title || '').trim());
 }
@@ -267,16 +253,6 @@ export function syncTrackerUidsForLorebook(bookName, bookData) {
         }
     }
     trackerUids.set(bookName, trackerSet);
-}
-
-export function getSelectedLorebook() {
-    const s = getSettings();
-    return s.selectedLorebook ?? '';
-}
-
-export function setSelectedLorebook(name) {
-    const s = getSettings();
-    s.selectedLorebook = name;
 }
 
 export function isLorebookEnabled(bookName, s = getSettings()) {
@@ -314,29 +290,6 @@ export function isPathfinderToolEnabled(toolName, fallback = true) {
 export function setPathfinderToolEnabled(toolName, enabled) {
     const states = getToolStates();
     states[toolName] = Boolean(enabled);
-}
-
-export function getBookDescription(bookName) {
-    const tree = getTree(bookName);
-    return tree?.description ?? '';
-}
-
-export function setBookDescription(bookName, desc) {
-    const tree = getTree(bookName);
-    if (tree) tree.description = desc;
-}
-
-export function getConnectionProfileId() {
-    return getSettings().connectionProfile ?? '';
-}
-
-export function setConnectionProfileId(id) {
-    getSettings().connectionProfile = id ?? '';
-}
-
-export function findConnectionProfile(profileId) {
-    const profiles = listSupportedConnectionProfiles();
-    return profiles.find(p => p.id === profileId) ?? null;
 }
 
 export function listConnectionProfiles() {

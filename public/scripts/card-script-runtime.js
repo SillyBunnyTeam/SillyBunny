@@ -320,18 +320,8 @@ export function destroyAllSandboxes({ clearRunHistory = false } = {}) {
     }
 }
 
-export function isSandboxActive(messageId) {
-    const normalizedMessageId = normalizeMessageId(messageId);
-    return normalizedMessageId !== null && activeSandboxes.has(normalizedMessageId);
-}
-
 export function getActiveSandboxCount() {
     return activeSandboxes.size;
-}
-
-export function getActiveSandbox(messageId) {
-    const normalizedMessageId = normalizeMessageId(messageId);
-    return normalizedMessageId === null ? null : activeSandboxes.get(normalizedMessageId) ?? null;
 }
 
 export async function syncAllCardScriptButtons() {

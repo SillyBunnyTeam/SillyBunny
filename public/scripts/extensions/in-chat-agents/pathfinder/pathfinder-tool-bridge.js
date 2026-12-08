@@ -218,15 +218,6 @@ export function getBookListWithDescriptions() {
     }).join('\n');
 }
 
-export function preflightToolRuntimeState() {
-    const books = getActiveTunnelVisionBooks();
-    return {
-        hasBooks: books.length > 0,
-        bookCount: books.length,
-        books,
-    };
-}
-
 /**
  * Get entry content by UID from a lorebook
  * @param {string} bookName - Lorebook name

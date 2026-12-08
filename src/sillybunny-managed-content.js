@@ -1267,13 +1267,3 @@ export function reconcileManagedContentWithStatus(options) {
         return { updated: [], clean: false };
     }
 }
-
-/**
- * Updates the managed content of one user that nobody edited. It runs in the seeding pass of every start, so a
- * failure is logged and never stops the start.
- * @param {Parameters<typeof createManagedContent>[0] & { appVersion?: string }} options
- * @returns {string[]} The filenames that were updated.
- */
-export function reconcileManagedContent(options) {
-    return reconcileManagedContentWithStatus(options).updated;
-}
