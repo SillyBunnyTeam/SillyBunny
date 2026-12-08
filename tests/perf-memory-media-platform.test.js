@@ -15,6 +15,7 @@ import { imageSize } from 'image-size';
 import { setConfigFilePath } from '../src/util.js';
 import { Jimp, JimpMime } from '../src/jimp.js';
 import { MAX_SAFE_COVER_DIMENSION, MAX_SAFE_COVER_PIXELS, safeCover } from '../src/jimp-safe.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 import {
     ANDROID_SQLITE_MMAP_SIZE,
     CharacterIndex,
@@ -512,7 +513,7 @@ describe('2. Image & Thumbnail Pipeline Modernization', () => {
         setThumbnailRuntimeSettings(originalThumbnailSettings);
         setThumbnailMobileRuntimeSettings(originalMobileSettings);
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('safeCover enlarges by default and keeps the source size only with withoutEnlargement', () => {
@@ -879,7 +880,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         clearSpritesCache();
         clearAssetsCache();
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('createLazyRouter defers module loading until the first request', async () => {

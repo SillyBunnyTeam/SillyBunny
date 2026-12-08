@@ -11,6 +11,7 @@ import '../src/fetch-patch.js';
 import { isBunRuntime } from '../src/runtime.js';
 import { setConfigFilePath } from '../src/util.js';
 import { createCardPng, createV1Card, createV2Card } from './util/card-corpus.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const originalWorkingDirectory = process.cwd();
@@ -56,7 +57,7 @@ describe('character index', () => {
     afterEach(() => {
         index.close();
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('returns a card only while its file has the stored size and modification time', () => {
@@ -282,7 +283,7 @@ describe('character routes with the index', () => {
             await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         }
         characterIndex.close();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('serves stored cards, drops edited cards, and forgets deleted cards', async () => {

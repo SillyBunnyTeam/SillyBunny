@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 
 import { setConfigFilePath } from '../src/util.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 setConfigFilePath(fileURLToPath(new URL('../default/config.yaml', import.meta.url)));
 process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL = '0';
@@ -480,7 +481,7 @@ describe('ChatStateCache bounds, stat-tuple guards, hard-link pre-write, and fsy
 
     afterEach(() => {
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('enforces byte-capped LRU eviction and rejects zero-field or coarse-granularity stat tuples', () => {
@@ -1110,7 +1111,7 @@ describe('stat-tuple caches never serve content that an external write changed w
 
     afterEach(() => {
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     function makeTarget(fileName) {
@@ -1343,7 +1344,7 @@ describe('crash fault-injection tests (SIGKILL at an armed fault point)', () => 
     });
 
     afterEach(() => {
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     function runFaultInjectedChild({ chatsDir, backupsDir, owner, fileName, activePath, nextChat, faultAt, shrink, arm = true, env = {} }) {
@@ -1591,7 +1592,7 @@ describe('HTTP fast paths (/api/chats/get, /api/chats/search, /api/chats/recent)
 
     afterEach(() => {
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     afterAll(async () => {
