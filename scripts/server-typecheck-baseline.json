@@ -295,8 +295,11 @@
         },
         "src/util.js": {
             "TS18047": 3,
-            "TS2322": 6,
+            "TS2322": 4,
             "TS2339": 3
+        },
+        "src/version-info.js": {
+            "TS2322": 2
         },
         "src/zip-native-deflate.js": {
             "TS2339": 3

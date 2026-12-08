@@ -1,7 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import process from 'node:process';
-import { execFile } from 'node:child_process';
 import { Buffer } from 'node:buffer';
 import { promises as dnsPromise } from 'node:dns';
 import os from 'node:os';
@@ -15,7 +14,6 @@ import mime from 'mime-types';
 import chalk from 'chalk';
 import bytes from 'bytes';
 import { LOG_LEVELS, CHAT_COMPLETION_SOURCES, MEDIA_REQUEST_TYPE } from './constants.js';
-import { serverDirectory } from './server-directory.js';
 import { isFirefox } from './express-common.js';
 import { pollSocketConnection, usesNetstatPolling } from './connection-state-checker.js';
 import { isRequestCancellationError, observeRequestCancellation } from './request-cancellation.js';
@@ -23,30 +21,18 @@ import { getResumableGeneration } from './resumable-generations.js';
 import { isBunRuntime } from './runtime.js';
 // SillyBunny: re-export Node V8 compile cache helpers from the lightweight dependency-free module.
 export { enableNodeCompileCache, flushNodeCompileCache } from './node-compile-cache.js';
-// SillyBunny: durable writes and crash recovery live in their own module. This file keeps the exports, and no longer imports write-file-atomic or file-identity.js.
+// SillyBunny: durable writes and crash recovery live in their own module. This file re-exports them so that importers keep one import path.
 export { fsyncDirectorySync, recoverFileWriteSync, recoverFileWritesInDirectorySync, tryWriteFileSync } from './durable-file-write.js';
+// SillyBunny: the memoized version lookup lives in its own module. This file re-exports it so that importers keep one import path.
+export { getVersion, invalidateVersionCache } from './version-info.js';
 
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
-const VERSION_CACHE_TTL_MS = 30_000;
-const GIT_VERSION_TIMEOUT_MS = 5_000;
-// SillyBunny: strip caller repository variables so version lookup always reads this install.
-const GIT_REPOSITORY_ENV_NAMES = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']);
 
 /**
  * Parsed config object.
  */
 let CACHED_CONFIG = null;
 let CONFIG_PATH = null;
-
-/**
- * @typedef {{ agent: string, pkgVersion: string, gitRevision: string | null, gitBranch: string | null, commitDate: string | null, isLatest: boolean }} VersionInfo
- */
-
-/** @type {Map<string, { fingerprint: string, expiresAt: number, value: VersionInfo }>} */
-const VERSION_CACHE = new Map();
-/** @type {Map<string, { fingerprint: string, promise: Promise<VersionInfo> }>} */
-const VERSION_IN_FLIGHT = new Map();
-let versionCacheGeneration = 0;
 
 /**
  * Converts a configuration key to an environment variable key.
@@ -138,251 +124,6 @@ export function getConfigValue(key, defaultValue = null, typeConverter = null) {
 export function getBasicAuthHeader(auth) {
     const encoded = Buffer.from(`${auth}`).toString('base64');
     return `Basic ${encoded}`;
-}
-
-// SillyBunny: fingerprint .git/HEAD, refs, and worktree metadata to memoize getVersion() without repeated git spawns.
-function statSignature(filePath) {
-    try {
-        const stat = fs.statSync(filePath);
-        return `${stat.mtimeMs}:${stat.size}`;
-    } catch {
-        return 'missing';
-    }
-}
-
-function resolveGitDirectories(baseDir) {
-    const dotGitPath = path.join(baseDir, '.git');
-    try {
-        const stat = fs.statSync(dotGitPath);
-        let gitDir = null;
-        if (stat.isDirectory()) {
-            gitDir = dotGitPath;
-        } else if (stat.isFile()) {
-            const pointer = fs.readFileSync(dotGitPath, 'utf8').trim();
-            const match = /^gitdir:\s*(.+)$/i.exec(pointer);
-            if (match) {
-                gitDir = path.resolve(baseDir, match[1].trim());
-            }
-        }
-        if (!gitDir) {
-            return null;
-        }
-
-        let commonDir = gitDir;
-        const commonDirFile = path.join(gitDir, 'commondir');
-        if (fs.existsSync(commonDirFile)) {
-            const relCommon = fs.readFileSync(commonDirFile, 'utf8').trim();
-            if (relCommon) {
-                commonDir = path.resolve(gitDir, relCommon);
-            }
-        }
-
-        return { gitDir, commonDir };
-    } catch {
-        return null;
-    }
-}
-
-function readGitStateSnapshot(baseDir) {
-    const pkgPath = path.join(baseDir, 'package.json');
-    const pkgSig = statSignature(pkgPath);
-    const dirs = resolveGitDirectories(baseDir);
-    if (!dirs) {
-        return {
-            hasGit: false,
-            headBranch: null,
-            fingerprint: `nogit|pkg:${pkgSig}`,
-        };
-    }
-
-    let headRaw = '';
-    try {
-        headRaw = fs.readFileSync(path.join(dirs.gitDir, 'HEAD'), 'utf8').trim();
-    } catch {
-        return {
-            hasGit: true,
-            headBranch: null,
-            fingerprint: `git-nohead|pkg:${pkgSig}`,
-        };
-    }
-
-    let headBranch = 'HEAD';
-    let refSig = 'detached';
-    if (headRaw.startsWith('ref:')) {
-        const refTarget = headRaw.slice(4).trim();
-        if (refTarget === 'refs/heads/.invalid') {
-            // SillyBunny: git reftable repositories place a sentinel ref in HEAD; fall back to git for the real branch name.
-            headBranch = null;
-            refSig = statSignature(path.join(dirs.commonDir, 'reftable', 'tables.list'));
-        } else {
-            headBranch = refTarget.startsWith('refs/heads/')
-                ? refTarget.slice('refs/heads/'.length)
-                : (refTarget.replace(/^refs\/(?:remotes|tags)\//, '') || 'HEAD');
-            const gitRefPath = path.join(dirs.gitDir, refTarget);
-            const commonRefPath = path.join(dirs.commonDir, refTarget);
-            refSig = `${statSignature(gitRefPath)}|${commonRefPath === gitRefPath ? 'same' : statSignature(commonRefPath)}`;
-        }
-    }
-
-    const packedRefsSig = statSignature(path.join(dirs.commonDir, 'packed-refs'));
-    const fetchHeadSig = `${statSignature(path.join(dirs.gitDir, 'FETCH_HEAD'))}|${dirs.commonDir === dirs.gitDir ? 'same' : statSignature(path.join(dirs.commonDir, 'FETCH_HEAD'))}`;
-
-    return {
-        hasGit: true,
-        headBranch,
-        fingerprint: `git|pkg:${pkgSig}|head:${headRaw}|ref:${refSig}|packed:${packedRefsSig}|fetch:${fetchHeadSig}`,
-    };
-}
-
-// SillyBunny: getVersion() must report the checkout that holds the server, so git does not inherit variables that point it at another repository.
-/**
- * Windows treats variable names case-insensitively, so the names are compared in upper case.
- * @returns {NodeJS.ProcessEnv} Copy of the process environment without the variables that select a repository
- */
-function getGitVersionEnvironment() {
-    const env = {};
-    for (const [name, value] of Object.entries(process.env)) {
-        if (!GIT_REPOSITORY_ENV_NAMES.has(name.toUpperCase())) {
-            env[name] = value;
-        }
-    }
-    return env;
-}
-
-function runGitCommand(baseDir, args) {
-    return new Promise((resolve, reject) => {
-        execFile('git', args, {
-            cwd: baseDir,
-            env: getGitVersionEnvironment(),
-            windowsHide: true,
-            timeout: GIT_VERSION_TIMEOUT_MS,
-        }, (error, stdout) => {
-            if (error) {
-                reject(error);
-                return;
-            }
-            resolve(String(stdout ?? ''));
-        });
-    });
-}
-
-// SillyBunny: expose explicit cache invalidation and bump a generation counter so in-flight calls cannot repopulate stale entries.
-export function invalidateVersionCache() {
-    versionCacheGeneration += 1;
-    VERSION_CACHE.clear();
-    VERSION_IN_FLIGHT.clear();
-}
-
-/**
- * Returns the version of the running instance. Get the version from the package.json file and the git revision.
- * Also returns the agent string for the Horde API.
- * @param {{ baseDir?: string, execGit?: (baseDir: string, args: string[]) => Promise<string>, useCache?: boolean }} [options]
- * @returns {Promise<VersionInfo>} Version info object
- */
-export async function getVersion(options = undefined) {
-    const baseDir = typeof options?.baseDir === 'string' ? path.resolve(options.baseDir) : serverDirectory;
-    const execGit = typeof options?.execGit === 'function' ? options.execGit : runGitCommand;
-    const useMemo = typeof options?.useCache === 'boolean' ? options.useCache : execGit === runGitCommand;
-    const snapshot = readGitStateSnapshot(baseDir);
-    const generation = versionCacheGeneration;
-    const now = Date.now();
-
-    if (useMemo) {
-        const cached = VERSION_CACHE.get(baseDir);
-        if (cached && cached.fingerprint === snapshot.fingerprint && cached.expiresAt > now) {
-            return { ...cached.value };
-        }
-
-        const inFlight = VERSION_IN_FLIGHT.get(baseDir);
-        if (inFlight && inFlight.fingerprint === snapshot.fingerprint) {
-            const shared = await inFlight.promise;
-            return { ...shared };
-        }
-    }
-
-    const computePromise = (async () => {
-        let pkgVersion = 'UNKNOWN';
-        let gitRevision = null;
-        let gitBranch = null;
-        let commitDate = null;
-        let isLatest = true;
-
-        try {
-            const pkgJson = JSON.parse(fs.readFileSync(path.join(baseDir, 'package.json'), 'utf8'));
-            if (typeof pkgJson?.version === 'string' && pkgJson.version) {
-                pkgVersion = pkgJson.version;
-            }
-
-            // SillyBunny: run at most two parallel git calls and catch ENOENT directly instead of probing PATH synchronously.
-            if (snapshot.hasGit) {
-                const [headShowResult, upstreamResult] = await Promise.allSettled([
-                    execGit(baseDir, ['show', '-s', '--no-show-signature', '--format=%h%n%ci%n%H', 'HEAD']),
-                    execGit(baseDir, ['rev-parse', '@{u}']),
-                ]);
-
-                if (headShowResult.status === 'fulfilled') {
-                    const lines = headShowResult.value.split(/\r?\n/);
-                    gitRevision = lines[0]?.trim() || null;
-                    commitDate = lines[1]?.trim() || null;
-                    const localLatest = lines[2]?.trim() || null;
-                    gitBranch = snapshot.headBranch;
-
-                    if (!gitBranch && gitRevision) {
-                        gitBranch = (await execGit(baseDir, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim() || null;
-                    }
-
-                    if (upstreamResult.status === 'fulfilled') {
-                        const remoteLatest = upstreamResult.value.trim();
-                        if (localLatest && remoteLatest) {
-                            isLatest = localLatest === remoteLatest;
-                        }
-                    }
-                }
-            }
-        } catch {
-            // suppress exception
-        }
-
-        const agent = `SillyBunny:${pkgVersion}:fork`;
-        /** @type {VersionInfo} */
-        const result = {
-            agent,
-            pkgVersion,
-            gitRevision,
-            gitBranch,
-            commitDate: commitDate?.trim() ?? null,
-            isLatest,
-        };
-
-        if (useMemo && generation === versionCacheGeneration) {
-            const postSnapshot = readGitStateSnapshot(baseDir);
-            if (postSnapshot.fingerprint === snapshot.fingerprint) {
-                VERSION_CACHE.set(baseDir, {
-                    fingerprint: snapshot.fingerprint,
-                    expiresAt: Date.now() + VERSION_CACHE_TTL_MS,
-                    value: result,
-                });
-            }
-        }
-
-        return result;
-    })();
-
-    if (!useMemo) {
-        const value = await computePromise;
-        return { ...value };
-    }
-
-    const inFlightEntry = { fingerprint: snapshot.fingerprint, promise: computePromise };
-    VERSION_IN_FLIGHT.set(baseDir, inFlightEntry);
-    try {
-        const value = await computePromise;
-        return { ...value };
-    } finally {
-        if (VERSION_IN_FLIGHT.get(baseDir) === inFlightEntry) {
-            VERSION_IN_FLIGHT.delete(baseDir);
-        }
-    }
 }
 
 /**
