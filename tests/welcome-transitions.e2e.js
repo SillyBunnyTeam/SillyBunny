@@ -47,16 +47,19 @@ async function installTransitionProbe(page) {
             return { top: box.top + top, bottom: box.bottom - bottom, height: box.height - top - bottom, left: box.left, side };
         };
         // Where the surface draws its border while a size motion clips it: the edges of the `::after` box against the
-        // edges of the clip, and the colours of the two borders.
+        // edges of the clip, and the colours of the two borders. A sheet moves the box with a transform, which is where
+        // the compositor paints it, so the translation counts as part of the box's place.
         const borderEdge = (surface) => {
             if (!surface.classList.contains('is-sizing')) return null;
             const style = getComputedStyle(surface);
             const after = getComputedStyle(surface, '::after');
             const box = surface.getBoundingClientRect();
             const shown = shownBox(surface);
+            const shift = after.transform === 'none' ? 0 : new DOMMatrixReadOnly(after.transform).m42;
             return {
-                top: box.top + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(after.top) - shown.top,
-                bottom: shown.bottom - (box.bottom - Number.parseFloat(style.borderBottomWidth) - Number.parseFloat(after.bottom)),
+                top: box.top + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(after.top) + shift - shown.top,
+                bottom: shown.bottom - (box.bottom - Number.parseFloat(style.borderBottomWidth) - Number.parseFloat(after.bottom) + shift),
+                bottomWidth: Number.parseFloat(after.borderBottomWidth),
                 surfaceBorder: style.borderTopColor,
                 drawnBorder: after.borderTopColor,
                 drawnWidth: after.borderTopWidth,
@@ -102,8 +105,9 @@ async function installTransitionProbe(page) {
             await afterCaller();
             const animations = hostAnimations();
             animations.forEach(animation => animation.pause());
-            // The surface may animate its clip, and the border and the coloured strip that its pseudo-elements draw on the edge of the clip.
-            const surfaceMotion = animation => (animation.effect.pseudoElement ? ['top', 'bottom', 'left', 'right', 'height', 'backgroundColor'] : ['clipPath']);
+            // The surface may animate its clip, and the border and the coloured strip that its pseudo-elements draw on the edge
+            // of the clip. A pseudo-element moves by its box or by a transform, which the compositor runs without a layout.
+            const surfaceMotion = animation => (animation.effect.pseudoElement ? ['top', 'bottom', 'left', 'right', 'height', 'backgroundColor', 'transform'] : ['clipPath']);
             const targets = animations
                 .filter(animation => animation.effect.target.matches('dialog.sb-dialog-host, .sb-dialog, .sb-dialog-scrim'))
                 .filter(animation => !animation.effect.target.matches('.sb-dialog')
@@ -279,7 +283,8 @@ function expectSteadyTransition({ before, frames, after, targets }, { rtl = fals
         expect(clipped.length, 'the height change clips the surface in at least one frame').toBeGreaterThan(0);
         for (const { edge } of clipped) {
             expect(Math.abs(edge.top), `the drawn border is ${edge.top}px from the top of the clip`).toBeLessThanOrEqual(0.5);
-            expect(Math.abs(edge.bottom), `the drawn border is ${edge.bottom}px from the bottom of the clip`).toBeLessThanOrEqual(0.5);
+            // A sheet has no bottom border, and its box moves down with the transform, so only the top edge is drawn there.
+            if (edge.bottomWidth > 0) expect(Math.abs(edge.bottom), `the drawn border is ${edge.bottom}px from the bottom of the clip`).toBeLessThanOrEqual(0.5);
             expect(edge.drawnWidth, 'the drawn border is as wide as the border of the surface').toBe(edge.width);
             expect(edge.surfaceBorder, 'the surface hides its own border, so a translucent one is not drawn twice').toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
             expect(edge.drawnBorder, 'the drawn border has the colour of the border of the surface').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);

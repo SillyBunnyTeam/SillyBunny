@@ -12,7 +12,7 @@
 
 - **Rule:** Animate drawers, expanders, trays and sheets with `transform` and `opacity`, not `height`. Set `will-change` only for the length of a transition, through `promoteTransitionClass()` in `sillybunny-motion.js`. Keep `.ds-select-row__native` at `contain: strict; content-visibility: hidden` so that hundreds of hidden `<option>` nodes are not restyled on each tap.
 - **Why:** An animated height forces layout on each frame, and a stalled picker or sheet drops to a few FPS under CPU throttling.
-- **Guard:** partial: `tests/unit/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); no test checks which property an animation changes or the `.ds-select-row__native` rule
+- **Guard:** partial: `tests/unit/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); `tests/welcome-transitions.e2e.js` (the surface animates only its clip and edge strips); no test checks the other animations or the `.ds-select-row__native` rule
 
 ## No permanent pollers
 
