@@ -1,0 +1,167 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const lockfile = require('proper-lockfile');
+
+const LOCK_RETRY_DELAY_MS = 25;
+const ASYNC_LOCK_RETRY_LIMIT = 200;
+// Another process (a second server on the same data folder) can hold a lock for the length of a large save or a slow write, so the synchronous path keeps a multi-second budget.
+const SYNC_LOCK_MAX_WAIT_MS = 5000;
+// Lives with the queue because an entry must go before the queue lets the next caller in; a later delete would remove that caller's entry.
+const heldLocks = new Set();
+const inProcessMutexQueues = new Map();
+const syncWaitArray = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepAsync(delayMs) {
+    return new Promise(resolve => {
+        const timer = setTimeout(resolve, delayMs);
+        timer.unref?.();
+    });
+}
+
+function acquireInProcessMutex(queueKey) {
+    const previous = inProcessMutexQueues.get(queueKey) ?? Promise.resolve();
+    let releaseCurrent;
+    const current = new Promise(resolve => {
+        releaseCurrent = resolve;
+    });
+    const tail = previous.then(() => current, () => current);
+    inProcessMutexQueues.set(queueKey, tail);
+
+    return previous.then(() => {
+        let released = false;
+        return () => {
+            if (released) {
+                return;
+            }
+            released = true;
+            if (inProcessMutexQueues.get(queueKey) === tail) {
+                inProcessMutexQueues.delete(queueKey);
+            }
+            releaseCurrent();
+        };
+    });
+}
+
+/**
+ * Tells whether this process holds the lock file, through either function of this module.
+ * @param {string} lockPath Lock file path, as passed to the lock function.
+ * @returns {boolean}
+ */
+export function isFileLockHeld(lockPath) {
+    return heldLocks.has(lockPath);
+}
+
+/**
+ * Takes the cross-process lock of a file and blocks the thread while another process holds it,
+ * for at most 5 seconds. The caller makes the directory of the lock file first.
+ * The lock is not reentrant: a second call from this process waits the full budget and throws ELOCKED.
+ * @param {object} options
+ * @param {string} options.filePath File to lock. proper-lockfile keys its registry on this path, so every file needs its own.
+ * @param {string} options.lockPath Lock file of that file.
+ * @param {number} options.stale Age in ms after which another process may take the lock over.
+ * @param {number} options.update Interval in ms at which the lock file is touched.
+ * @returns {() => void} Release callback
+ */
+export function lockFileSync({ filePath, lockPath, stale, update }) {
+    let release;
+    let waitedMs = 0;
+    let nextDelayMs = 5;
+    for (;;) {
+        try {
+            release = lockfile.lockSync(filePath, {
+                lockfilePath: lockPath,
+                realpath: false,
+                stale,
+                update,
+            });
+            break;
+        } catch (error) {
+            if (error?.code !== 'ELOCKED' || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
+                throw error;
+            }
+            const delayMs = Math.min(nextDelayMs, SYNC_LOCK_MAX_WAIT_MS - waitedMs);
+            Atomics.wait(syncWaitArray, 0, 0, delayMs);
+            waitedMs += delayMs;
+            nextDelayMs = Math.min(LOCK_RETRY_DELAY_MS, nextDelayMs + 5);
+        }
+    }
+
+    heldLocks.add(lockPath);
+    return () => {
+        try {
+            release?.();
+        } finally {
+            heldLocks.delete(lockPath);
+        }
+    };
+}
+
+/**
+ * Takes the cross-process lock of a file without blocking the event loop (never calling Atomics.wait).
+ * Callers of one queue key get the lock in the order they called, and the call joins the queue before its first await.
+ * @param {object} options
+ * @param {string} options.filePath File to lock. proper-lockfile keys its registry on this path, so every file needs its own.
+ * @param {string} options.lockPath Lock file of that file.
+ * @param {string} options.directory Directory to make once the call has its place in the queue.
+ * @param {string} options.queueKey Callers with the same key wait for each other in this process.
+ * @param {number} options.stale Age in ms after which another process may take the lock over.
+ * @param {number} options.update Interval in ms at which the lock file is touched.
+ * @param {number} [options.retryLimit] Max cross-process ELOCKED retries
+ * @param {number} [options.retryDelayMs] Delay between retries in ms
+ * @returns {Promise<() => Promise<void>>} Async release callback
+ */
+export async function lockFileAsync({
+    filePath,
+    lockPath,
+    directory,
+    queueKey,
+    stale,
+    update,
+    retryLimit = ASYNC_LOCK_RETRY_LIMIT,
+    retryDelayMs = LOCK_RETRY_DELAY_MS,
+}) {
+    // Join the queue before the first await, so that callers get the lock in the order they asked
+    // for it. With the directory made first, two callers could pass each other while they waited for the disk.
+    const releaseInProcess = await acquireInProcessMutex(queueKey);
+
+    let releaseFileLock;
+    try {
+        await fs.promises.mkdir(directory, { recursive: true });
+        for (let attempt = 0; attempt <= retryLimit; attempt++) {
+            try {
+                releaseFileLock = await lockfile.lock(filePath, {
+                    lockfilePath: lockPath,
+                    realpath: false,
+                    stale,
+                    update,
+                });
+                break;
+            } catch (error) {
+                if (error?.code !== 'ELOCKED' || attempt === retryLimit) {
+                    throw error;
+                }
+                await sleepAsync(retryDelayMs);
+            }
+        }
+    } catch (error) {
+        releaseInProcess();
+        throw error;
+    }
+
+    heldLocks.add(lockPath);
+    let released = false;
+    return async () => {
+        if (released) {
+            return;
+        }
+        released = true;
+        try {
+            await releaseFileLock?.();
+        } finally {
+            heldLocks.delete(lockPath);
+            releaseInProcess();
+        }
+    };
+}

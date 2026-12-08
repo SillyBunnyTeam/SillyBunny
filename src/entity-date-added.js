@@ -1,51 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import lockfile from 'proper-lockfile';
+import { lockFileAsync, lockFileSync } from './file-lock.js';
 import { tryWriteFileSync } from './util.js';
 
 export const ENTITY_DATE_ADDED_FILE = 'entity-date-added.json';
 const STORE_VERSION = 1;
 const ENTITY_TYPES = new Set(['characters', 'groups']);
 const LOCK_FILENAME = `${ENTITY_DATE_ADDED_FILE}.lock`;
-const LOCK_RETRY_DELAY_MS = 25;
-const ASYNC_LOCK_RETRY_LIMIT = 200;
-// Another process (a second server on the same data folder) can hold the store lock for the length of a slow write, so the synchronous path keeps a multi-second budget.
-const SYNC_LOCK_MAX_WAIT_MS = 5000;
 const STORE_CACHE_MAX_ENTRIES = 64;
 const storeCache = new Map();
-const inProcessMutexQueues = new Map();
-const syncWaitArray = new Int32Array(new SharedArrayBuffer(4));
-
-function sleepAsync(delayMs) {
-    return new Promise(resolve => {
-        const timer = setTimeout(resolve, delayMs);
-        timer.unref?.();
-    });
-}
-
-function acquireInProcessMutex(key) {
-    const previous = inProcessMutexQueues.get(key) ?? Promise.resolve();
-    let releaseCurrent;
-    const current = new Promise(resolve => {
-        releaseCurrent = resolve;
-    });
-    const tail = previous.then(() => current, () => current);
-    inProcessMutexQueues.set(key, tail);
-
-    return previous.then(() => {
-        let released = false;
-        return () => {
-            if (released) {
-                return;
-            }
-            released = true;
-            if (inProcessMutexQueues.get(key) === tail) {
-                inProcessMutexQueues.delete(key);
-            }
-            releaseCurrent();
-        };
-    });
-}
 
 function getFileStamp(stat) {
     return `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}:${stat.ino}`;
@@ -215,36 +178,17 @@ function readCachedStoreIfExists(userRoot) {
 
 function withStoreLock(userRoot, callback) {
     fs.mkdirSync(userRoot, { recursive: true });
-    const filePath = path.join(userRoot, ENTITY_DATE_ADDED_FILE);
-    const lockPath = path.join(userRoot, LOCK_FILENAME);
-    let release;
-    let waitedMs = 0;
-    let nextDelayMs = 5;
-
-    for (;;) {
-        try {
-            release = lockfile.lockSync(filePath, {
-                lockfilePath: lockPath,
-                realpath: false,
-                stale: 30_000,
-                update: 10_000,
-            });
-            break;
-        } catch (error) {
-            if (error?.code !== 'ELOCKED' || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
-                throw error;
-            }
-            const delayMs = Math.min(nextDelayMs, SYNC_LOCK_MAX_WAIT_MS - waitedMs);
-            Atomics.wait(syncWaitArray, 0, 0, delayMs);
-            waitedMs += delayMs;
-            nextDelayMs = Math.min(LOCK_RETRY_DELAY_MS, nextDelayMs + 5);
-        }
-    }
+    const release = lockFileSync({
+        filePath: path.join(userRoot, ENTITY_DATE_ADDED_FILE),
+        lockPath: path.join(userRoot, LOCK_FILENAME),
+        stale: 30_000,
+        update: 10_000,
+    });
 
     try {
         return callback();
     } finally {
-        release?.();
+        release();
     }
 }
 
@@ -257,39 +201,20 @@ function withStoreLock(userRoot, callback) {
  * @returns {Promise<T>}
  */
 export async function withEntityDateAddedLockAsync(userRoot, callback) {
-    const filePath = path.join(userRoot, ENTITY_DATE_ADDED_FILE);
     const lockPath = path.join(userRoot, LOCK_FILENAME);
-    const mutexKey = path.resolve(lockPath);
-    // SillyBunny: join the queue before the first await, so that callers get the lock in the order they asked
-    // for it. With the directory made first, two callers could pass each other while they waited for the disk.
-    const releaseInProcess = await acquireInProcessMutex(mutexKey);
-    let releaseFileLock;
+    const release = await lockFileAsync({
+        filePath: path.join(userRoot, ENTITY_DATE_ADDED_FILE),
+        lockPath,
+        directory: userRoot,
+        queueKey: path.resolve(lockPath),
+        stale: 30_000,
+        update: 10_000,
+    });
 
     try {
-        await fs.promises.mkdir(userRoot, { recursive: true });
-        for (let attempt = 0; attempt <= ASYNC_LOCK_RETRY_LIMIT; attempt++) {
-            try {
-                releaseFileLock = await lockfile.lock(filePath, {
-                    lockfilePath: lockPath,
-                    realpath: false,
-                    stale: 30_000,
-                    update: 10_000,
-                });
-                break;
-            } catch (error) {
-                if (error?.code !== 'ELOCKED' || attempt === ASYNC_LOCK_RETRY_LIMIT) {
-                    throw error;
-                }
-                await sleepAsync(LOCK_RETRY_DELAY_MS);
-            }
-        }
         return await callback();
     } finally {
-        try {
-            await releaseFileLock?.();
-        } finally {
-            releaseInProcess();
-        }
+        await release();
     }
 }
 
