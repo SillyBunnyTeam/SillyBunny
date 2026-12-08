@@ -7,9 +7,13 @@ import {
 } from '../public/scripts/chat-render-lifecycle/anchor.js';
 
 class FakeMessageElement {
-    constructor(messageId, rect) {
+    constructor(messageId, rect, { contentSkipped = false } = {}) {
         this.messageId = String(messageId);
         this.rect = rect;
+        // The first child holds the message's content, which `content-visibility: auto` skips while the message is far from the viewport.
+        this.firstElementChild = {
+            checkVisibility: options => !(options?.contentVisibilityAuto && contentSkipped),
+        };
     }
 
     getAttribute(attribute) {
@@ -48,6 +52,54 @@ describe('chat render lifecycle anchor helpers', () => {
         expect(captureVisibleMessageAnchor(new FakeScrollElement(messages))).toEqual({
             messageId: '5',
             offsetTop: 24,
+        });
+    });
+
+    test('captures the next message when the first one in view is skipped and paints nothing', () => {
+        const messages = [
+            new FakeMessageElement(11, { top: -220, bottom: -120 }),
+            new FakeMessageElement(12, { top: -167, bottom: 78 }, { contentSkipped: true }),
+            new FakeMessageElement(13, { top: 78, bottom: 190 }),
+        ];
+
+        expect(captureVisibleMessageAnchor(new FakeScrollElement(messages))).toEqual({
+            messageId: '13',
+            offsetTop: 78,
+        });
+    });
+
+    test('holds the message after a skipped one still when the skipped message grows as it renders', () => {
+        const skipped = new FakeMessageElement(12, { top: -167, bottom: 78 }, { contentSkipped: true });
+        const next = new FakeMessageElement(13, { top: 78, bottom: 190 });
+        const scrollElement = new FakeScrollElement([skipped, next]);
+        const anchor = captureVisibleMessageAnchor(scrollElement);
+
+        skipped.rect = { top: -167, bottom: 554 };
+        next.rect = { top: 554, bottom: 666 };
+        restoreVisibleMessageAnchor(scrollElement, anchor);
+
+        expect(scrollElement.scrollTop).toBe(476);
+    });
+
+    test('keeps a skipped message as the anchor when nothing in view paints', () => {
+        const messages = [
+            new FakeMessageElement(12, { top: -167, bottom: 78 }, { contentSkipped: true }),
+            new FakeMessageElement(13, { top: 78, bottom: 190 }, { contentSkipped: true }),
+        ];
+
+        expect(captureVisibleMessageAnchor(new FakeScrollElement(messages, { top: 0, bottom: 100 }))).toEqual({
+            messageId: '12',
+            offsetTop: -167,
+        });
+    });
+
+    test('does not treat a message whose content has no box as skipped', () => {
+        const hidden = new FakeMessageElement(12, { top: -20, bottom: 40 });
+        hidden.firstElementChild = { checkVisibility: () => false };
+
+        expect(captureVisibleMessageAnchor(new FakeScrollElement([hidden]))).toEqual({
+            messageId: '12',
+            offsetTop: -20,
         });
     });
 

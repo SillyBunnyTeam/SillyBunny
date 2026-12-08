@@ -20,6 +20,12 @@
 - **Why:** Another value lets the test pass without the race that it should reproduce.
 - **Guard:** none: no test compares the two values.
 
+## Skipped history in a spec: no distance, no forced render
+
+- **Rule:** A spec of a message that `content-visibility: auto` skips names no distance at which it renders: scroll in steps until `isMessageContentSkipped()` is false (`scrollChatUpUntilRendered()`). For a laid-out message above the viewport, take one of the newest 20, which never skip. Set no inline `content-visibility: visible`.
+- **Why:** Chromium renders a skipped message before it is in view, WebKit and Firefox only inside it. Firefox lays out nothing after an inline `visible`.
+- **Guard:** `tests/chat-scroll-regressions.e2e.js`
+
 ## Mocking the chat list and proving that the picker stays quiet
 
 - **Rule:** After a spec routes `/api/characters/chats`, dispatch a window `focus` event so that the page reads the mocked list. To prove that a resize does not rebuild `#sb-bottom-chat-select`, watch the element with a `MutationObserver`. Do not count requests to that route.
