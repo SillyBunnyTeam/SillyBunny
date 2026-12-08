@@ -357,12 +357,14 @@ for (const { name, options, checksColours } of VIEWPORTS) {
             sizeFreeTest('that the user applies in the presets list finishes Set Up a Preset', async ({ page }) => {
                 await bootHome(page);
                 await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
-                const presets = page.locator('#settings_preset_openai');
-                // The Presets page shows its controls a moment after the tab opens, and focus() on a control that has no box does nothing, so the key press went to the Close button.
-                await expect(presets).toBeVisible();
-                await presets.focus();
+                // The user picks a preset through the row of the select. The native select under it is hidden from layout (`content-visibility: hidden`),
+                // where Chromium ignores a key press, so a key press on it is not a path of the user.
+                const trigger = page.locator('.ds-select-row:has(#settings_preset_openai) .ds-select-row__trigger');
+                // The Presets page shows its controls a moment after the tab opens.
+                await expect(trigger).toBeVisible();
+                await trigger.click();
 
-                await presets.press('ArrowDown');
+                await page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last().getByRole('option', { selected: false }).first().click();
 
                 await expect.poll(async () => (await stepsOf(page)).preset).toBe('done');
                 await expect(toasts(page).locator('.toast-title')).toHaveText('Set Up a Preset');
