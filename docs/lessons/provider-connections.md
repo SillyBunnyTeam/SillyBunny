@@ -1,6 +1,6 @@
 # Provider connections and requests
 
-**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`.
+**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
 
 ## Cancelling a status check ends the loading state
 
@@ -49,6 +49,12 @@
 - **Rule:** Build the global HTTP and HTTPS agents from `cliArgs.enableKeepAlive` (`src/server-main.js`), which merges the command line and config.yaml. Do not parse `process.argv` for the option. Give a pooled socket an idle timeout below 5 s (`src/outbound-keep-alive.js`).
 - **Why:** A parse of `process.argv` misses `--enableKeepAlive false`, `--enable-keep-alive=false` and the config key. A chat completion that reuses a socket the peer just closed fails with `ECONNRESET` and is not retried.
 - **Guard:** partial: `tests/outbound-keep-alive.test.js` tests the agent options (on only when asked, idle timeout under 5 s, a free socket closes); no test asserts that `server-main.js` passes `cliArgs.enableKeepAlive`.
+
+## ProxyAgent and agent-base pooling traps
+
+- **Rule:** Never pass an idle `timeout` into `ProxyAgent` constructor options; call `configureProxyAgentKeepAlive()` on `ProxyAgent` (leaving the outer router uncapped) and `attachAgentBaseQueueDrain()` (`src/outbound-keep-alive.js`) on other capped `agent-base` agents.
+- **Why:** `HttpsProxyAgent` drops constructor `timeout`, `SocksProxyAgent` kills active requests with it, cold `ProxyAgent` cache overwrites destroy active sockets, and `agent-base` deadlocks queued requests after delegating or connect failures.
+- **Guard:** partial: `tests/outbound-keep-alive.test.js` (HTTP, HTTPS CONNECT, SOCKS5, cold bursts, connect-error drain and `PrivateRequestAgent` integration); a new `ProxyAgent` or capped `agent-base` subclass is not checked.
 
 ## A Chat Completion source sets the context maximum
 
