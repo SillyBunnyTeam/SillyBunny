@@ -4009,15 +4009,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-01. |
 | Owner | UI overhaul integrator. |
 
-### `src/util.js`, `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows `libuv < 1.51` file identity, Windows compile cache folder rule, and `node-development` `--include=dev`
+### `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows `libuv < 1.51` file identity, Windows compile cache folder rule, and `node-development` `--include=dev`
 
 | Field | Value |
 | --- | --- |
-| File | `src/util.js`, `src/users.js`, `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
+| File | `src/users.js`, `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
 | Area | Windows file identity on `libuv < 1.51`, Windows `NODE_COMPILE_CACHE` rule, `node-development` dependency install. |
 | Divergence reason | Windows `libuv < 1.51` can leave `st_dev === 0` on path-based `stat`, so strict `dev` checks reject chat saves and backups. A Windows `NODE_COMPILE_CACHE` outside `%USERPROFILE%` may be writable by other users. `NODE_ENV=production` makes `npm` omit dev dependencies unless `--include=dev` is passed. |
-| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
-| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the four server files delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
+| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `src/durable-file-write.js`; `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
+| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the three server files and in `src/durable-file-write.js` delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
 | Protecting tests | `tests/file-identity.test.js`; `tests/perf-startup-webpack-version.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/sillybunny-launcher-smol.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/sillybunny-chats-archive.test.js`. |
 | Validation | 2026-12-02: focused unit suites on Linux, root and `tests/` lint, a boot under Node.js and Bun; Windows-only cases run in CI's Windows unit job. |
 | Rollback path | Restore direct `dev`/`ino` checks in the touched server files; remove `src/file-identity.js`, `isReliablePathStatTuple()` and `tests/file-identity.test.js`; restore the previous `platform === 'win32'` short-circuit in `src/node-compile-cache.js`; remove the capture-and-clear step, `:warn_ignored_compile_cache` and `--include=dev` from the launchers; revert the companion test changes. No stored data or config schema changes. |
@@ -4173,6 +4173,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
 | Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
 | Owner | Client security and UI integrator. |
+
+### `src/util.js` - durable file writes in their own module
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`export ... from './durable-file-write.js'` of `fsyncDirectorySync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `tryWriteFileSync`; no `write-file-atomic` or `file-identity.js` import] |
+| Area | Durable, atomic file writes and recovery of interrupted writes on the server. |
+| Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`. SillyBunny's writer keeps file identity, checks the expected file, flushes the file and its folder, and restores a file that an interrupted write left half done. |
+| Target seam | `src/durable-file-write.js` (`tryWriteFileSync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `fsyncDirectorySync`); `src/file-identity.js`. |
+| Adapter shape | One marked re-export in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` from `util.js`, keeps its import path. `util.js` holds no write code. After a sync, delete upstream's `tryWriteFileSync` and its `write-file-atomic` import if they return. |
+| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves). |
+| Validation | 2026-12-09: root lint, focused unit tests, full unit suite, `npm run check:server-types`, boot under Bun and Node.js. |
+| Rollback path | Move the code of `src/durable-file-write.js` back into `src/util.js` in place of the re-export, restore its `write-file-atomic` and `file-identity.js` imports, and delete the new file. |
+| Last reviewed | 2026-12-09, `refactor/thin-server-util`. |
+| Owner | Server runtime and data-integrity integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

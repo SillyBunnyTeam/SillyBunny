@@ -60,6 +60,10 @@
             "TS2345": 2,
             "TS2353": 4
         },
+        "src/durable-file-write.js": {
+            "TS2339": 3,
+            "TS2345": 1
+        },
         "src/encryption.js": {
             "TS2345": 1
         },
@@ -292,8 +296,7 @@
         "src/util.js": {
             "TS18047": 3,
             "TS2322": 6,
-            "TS2339": 6,
-            "TS2345": 1
+            "TS2339": 3
         },
         "src/zip-native-deflate.js": {
             "TS2339": 3
