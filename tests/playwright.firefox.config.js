@@ -38,20 +38,6 @@ export const NOT_RUNNABLE_IN_FIREFOX = [
         reason: 'the forced colours spec relies on a lone Shift press to make focus() keyboard focus',
         pattern: /Forced colours keep a focus indicator on controls that hide their outline/,
     },
-    {
-        // Open question, not a verdict. Without browser controls in the window, Tab at the last control of these
-        // modals leaves the focus where it is, where Chromium goes on through the document body and wraps. A headed
-        // Firefox has to show whether the focus then leaves for the browser's own controls, which a modal allows.
-        reason: 'Tab in a modal with no browser controls to take the focus does not wrap',
-        pattern: /dialogs-accessibility\.e2e\.js .*(Popup Alert \(destructive confirm\)|Popup Dialog \(form\) over its parent|Chat Archive .*390×844).*keyboard: opens with focus inside/,
-    },
-    {
-        // Home is not a modal, and the Backend button in #top-bar is a real tab stop after its last control. From that
-        // control, Chromium moves the focus to the document and then to that button; Playwright's Firefox keeps it on
-        // the last control however often Tab is pressed (microsoft/playwright#39268).
-        reason: 'Tab on the last control of the document does not leave the page in Playwright\'s Firefox',
-        pattern: /dialogs-accessibility\.e2e\.js .*Home page \(the header, tiles, assistant cards and Recent Chats rows\).*keyboard: opens with focus inside/,
-    },
 ];
 
 const managedServers = Boolean(baseConfig.webServer);

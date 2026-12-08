@@ -63,20 +63,33 @@ function focusProblems(stops, { forcedColours = false } = {}) {
     return [...missing, ...doubled, ...hidden, ...lost];
 }
 
-/** Tab through a modal until the focus wraps; through a panel until it leaves. */
+/** Tab through a modal until the walk ends; through a panel until it leaves. */
 function walkSurface(page, surface) {
     return surface.modal
         ? walkTabOrder(page, surface.rootSelector)
         : walkTabOrder(page, surface.rootSelector, { untilOutside: true });
 }
 
+/**
+ * A modal holds the focus when no stop lies outside it and the walk passes its last control. A browser with controls
+ * wraps the focus through them, and one without keeps it on the last control, so a wrap is not required.
+ */
 async function expectTabStaysInside(page, surface) {
     const forward = await walkSurface(page, surface);
-    expect(forward.wrapped, 'Tab wraps inside the modal').toBe(true);
     expect(outsideLabels(forward.stops), 'Tab reached the page behind').toEqual([]);
+    expect(forward.wrapped || forward.stuck, 'Tab ends inside the modal').toBe(true);
+    expect(forward.reachedLast, 'Tab reaches the last control of the modal').toBe(true);
     const backward = await walkTabOrder(page, surface.rootSelector, { backwards: true });
-    expect(backward.wrapped, 'Shift+Tab wraps inside the modal').toBe(true);
     expect(outsideLabels(backward.stops), 'Shift+Tab reached the page behind').toEqual([]);
+    expect(backward.wrapped || backward.stuck, 'Shift+Tab ends inside the modal').toBe(true);
+    expect(backward.reachedFirst, 'Shift+Tab reaches the first control of the modal').toBe(true);
+}
+
+/** A non-modal surface lets the focus go on: Tab reaches an element outside it, or the walk stays on the last control of the page, where nothing follows. */
+async function tabLeavesOrPageEnds(page, walk) {
+    if (walk.leftRoot) return true;
+    const ends = await page.evaluate(() => window.sbA11y.tabbableEnds('body'));
+    return walk.stuck && walk.stops.at(-1).id === ends?.last;
 }
 
 async function pressEscapeSteps(page, surface, context, opener) {
@@ -115,7 +128,7 @@ for (const surface of SURFACES) {
                     expect.soft(initial.inside, `initial focus is ${initial.label ?? 'the document'}`).toBe(true);
                     if (!surface.modal) {
                         const forward = await walkSurface(page, surface);
-                        expect(forward.leftRoot, 'Tab leaves a non-modal panel').toBe(true);
+                        expect(await tabLeavesOrPageEnds(page, forward), 'Tab leaves a non-modal panel, or ends on the last control of the page').toBe(true);
                         // A page has a document stop after its last control, so the first Shift+Tab can land on the document.
                         const stepsBack = surface.hasEscape === false ? 2 : 1;
                         let returned = false;
