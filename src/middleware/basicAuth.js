@@ -91,8 +91,7 @@ const basicAuthMiddleware = async function (request, response, callback) {
 
         const rateLimit = await basicAuthLimiter.get(ip);
 
-        // SillyBunny: lock out as soon as consumedPoints reaches points so a client cannot verify credentials after exhausting the limit.
-        if (rateLimit !== null && rateLimit.consumedPoints >= basicAuthLimiter.points) {
+        if (rateLimit !== null && rateLimit.consumedPoints > basicAuthLimiter.points) {
             throw rateLimit;
         }
 

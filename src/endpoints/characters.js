@@ -88,7 +88,8 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
     }
 
     const stem = avatar.slice(0, -'.png'.length);
-    if (!stem || stem === '.' || stem === '..') {
+    const ownerStem = avatar.replace(/\.png/i, '');
+    if (!stem || stem === '.' || stem === '..' || !ownerStem || ownerStem === '.' || ownerStem === '..') {
         return null;
     }
 
@@ -114,7 +115,8 @@ const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
         return null;
     }
 
-    const stem = avatarOrStem.replace(/\.png$/i, '');
+    // SillyBunny: strip the first .png occurrence to preserve upstream dotted-card chat folder names such as Alice.png.backup.png -> Alice.backup.png.
+    const stem = avatarOrStem.replace(/\.png/i, '');
     if (!stem || stem === '.' || stem === '..') {
         return null;
     }

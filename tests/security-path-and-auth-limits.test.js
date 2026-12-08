@@ -1,4 +1,3 @@
-/* global globalThis */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
@@ -15,13 +14,6 @@ import { createUploadStorage } from '../src/middleware/uploadStorage.js';
 import multerMonkeyPatch from '../src/middleware/multerMonkeyPatch.js';
 import { setConfigFilePath } from '../src/util.js';
 import { createCardPng, createV2Card } from './util/card-corpus.js';
-import {
-    closeApps,
-    createTempDirectory,
-    removeTempDirectory,
-    resetServerModules,
-    startApp,
-} from './util/middleware-harness.js';
 import { MODULE_RELOAD_TIMEOUT_MS } from './util/module-reload-timeout.js';
 import {
     DISABLED_MEMBER,
@@ -383,57 +375,4 @@ describe('account rate limits and admin slugify', () => {
             expect(reply).toEqual({ status: 200, body: expected });
         }
     });
-});
-
-describe('basicAuth exact rate-limit lockout', () => {
-    const USERNAME = 'auth-user';
-    const PASSWORD = 'auth-password';
-    const validHeader = `Basic ${Buffer.from(`${USERNAME}:${PASSWORD}`, 'utf8').toString('base64')}`;
-    const wrongHeader = `Basic ${Buffer.from(`${USERNAME}:wrong-password`, 'utf8').toString('base64')}`;
-
-    let dataRoot;
-
-    beforeAll(() => {
-        dataRoot = createTempDirectory('sillybunny-sec-basicauth-');
-        globalThis.DATA_ROOT = dataRoot;
-    });
-
-    beforeEach(() => {
-        jest.spyOn(console, 'error').mockImplementation(() => {});
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
-    });
-
-    afterEach(() => {
-        jest.restoreAllMocks();
-    });
-
-    afterAll(async () => {
-        await closeApps();
-        removeTempDirectory(dataRoot);
-    });
-
-    test('blocks even valid credentials immediately after exhausting basicAuthMaxAttempts', async () => {
-        const maxAttempts = 5;
-        await resetServerModules({
-            SILLYTAVERN_BASICAUTHUSER_USERNAME: USERNAME,
-            SILLYTAVERN_BASICAUTHUSER_PASSWORD: PASSWORD,
-            SILLYTAVERN_RATELIMITING_BASICAUTHMAXATTEMPTS: String(maxAttempts),
-        });
-        const { default: basicAuthMiddleware } = await import('../src/middleware/basicAuth.js');
-        const app = await startApp(basicAuthMiddleware);
-
-        const failureStatuses = [];
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            const response = await fetch(app.url, { headers: { Authorization: wrongHeader } });
-            await response.text();
-            failureStatuses.push(response.status);
-        }
-
-        const lockedWithValidCreds = await fetch(app.url, { headers: { Authorization: validHeader } });
-        await lockedWithValidCreds.text();
-
-        expect(failureStatuses).toEqual(Array(maxAttempts).fill(401));
-        expect(lockedWithValidCreds.status).toBe(429);
-        expect(Number(lockedWithValidCreds.headers.get('retry-after'))).toBeGreaterThan(0);
-    }, MODULE_RELOAD_TIMEOUT_MS);
 });

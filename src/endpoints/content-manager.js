@@ -25,12 +25,12 @@ import {
 import { invalidateThumbnail } from './thumbnails.js';
 // SillyBunny: validate import identifiers, match domains safely, and fetch generic URLs through the SSRF-protected helper.
 import {
+    discardUntrustedResponseBody,
     encodeSafePathSegment,
     fetchUntrustedUrl,
     isHostMatchingDomain,
     normalizeSafeMultiSegmentPath,
 } from '../provider-url-validation.js';
-import { discardResponseBody } from '../external-media-import.js';
 
 // SillyBunny: Jimp and its WASM codecs load only when converting a non-PNG Perchance avatar, not at server boot.
 /** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime}>|null} */
@@ -1858,7 +1858,7 @@ async function downloadGenericPng(url) {
                 fileType: contentType,
             };
         }
-        discardResponseBody(result);
+        discardUntrustedResponseBody(result);
     } catch (error) {
         console.error('Error downloading file: ', error);
         throw error;

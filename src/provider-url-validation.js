@@ -1,9 +1,5 @@
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
-import fetch from 'node-fetch';
-
-import { discardResponseBody, requestWithNodeHttp } from './external-media-import.js';
-import { getUntrustedRequestAgent } from './private-request-filter.js';
 
 const SUBDOMAIN_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const DEFAULT_PATH_SEGMENT_PATTERN = /^[a-zA-Z0-9._-]+$/;
@@ -229,6 +225,21 @@ function normalizeUntrustedResponse(response, finalUrl) {
 }
 
 /**
+ * Destroys or cancels an unread HTTP response body stream so its underlying socket does not linger.
+ * @param {any} response Fetch or `node:http` response object
+ */
+export function discardUntrustedResponseBody(response) {
+    if (!response?.body) {
+        return;
+    }
+    if (typeof response.body.destroy === 'function') {
+        response.body.destroy();
+    } else if (typeof response.body.cancel === 'function') {
+        void Promise.resolve(response.body.cancel()).catch(() => {});
+    }
+}
+
+/**
  * Fetches an untrusted HTTP(S) URL with SSRF protection on both Node.js and Bun, manually checking every redirect hop.
  * Uses `requestWithNodeHttp` under Bun because Bun aliases `node-fetch` to its built-in `fetch`, which ignores `options.agent`.
  * @param {string|URL} initialUrl Target HTTP(S) URL
@@ -253,6 +264,17 @@ export async function fetchUntrustedUrl(initialUrl, {
 
     let currentUrl = new URL(initialUrl.toString());
     await assertAllowedUntrustedUrl(currentUrl, validateUrl);
+
+    // Load fetch transport helpers lazily so pure URL validators do not pull server config or util modules at import time.
+    const [
+        { default: fetch },
+        { discardResponseBody, requestWithNodeHttp },
+        { getUntrustedRequestAgent },
+    ] = await Promise.all([
+        import('node-fetch'),
+        import('./external-media-import.js'),
+        import('./private-request-filter.js'),
+    ]);
 
     // Bun aliases `node-fetch` to its built-in `fetch()`, which ignores `options.agent`, so Bun routes through `node:http`/`node:https`.
     const useNodeHttp = !requestImpl && typeof process.versions?.bun === 'string';
