@@ -41,6 +41,9 @@ async function openCustomizeInterface(page) {
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
     await expect(page.locator('[data-sb-panel="interface"]')).toHaveAttribute('aria-hidden', 'false');
     await expect(page.locator('#sb-pull-to-reload-input')).toBeVisible({ timeout: 30_000 });
+    // While the page scales in, Playwright finds a control "not stable" and retries its click with a forced scroll
+    // alignment. That leaves the panel scrolled, and a pull on a scrolled page is refused by design.
+    await expect(page.locator('#sb-settings-page')).not.toHaveClass(/sb-settings-page--opening/);
 }
 
 async function startTouch(page) {
