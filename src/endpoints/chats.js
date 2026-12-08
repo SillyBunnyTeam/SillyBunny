@@ -11,7 +11,7 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import _ from 'lodash';
 
 import { acquireChatFileLock, acquireChatFileLocks } from '../chat-file-lock.js';
-import validateAvatarUrlMiddleware, { forbiddenRegExp } from '../middleware/validateFileName.js';
+import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: bounded chat state/info/dedupe caches, crash-safe in-place writer, and backup pruning helpers.
@@ -684,7 +684,8 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
         }
         pruneBackupsByPrefix(directory, backupPrefix, maxTotalChatBackups, [], pruneOptions);
     } catch (err) {
-        console.error(`Could not backup chat for ${name}`, err);
+        // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
+        console.error('Could not backup chat for %s', name, err);
     }
 }
 
@@ -782,7 +783,8 @@ function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options 
         pruneBackupsByPrefix(directory, CHAT_PRE_WRITE_BACKUPS_PREFIX, maxTotalChatBackups, [], pruneOptions);
         return { duplicate: false, normalizedHash, bumpedSourceMtime, linked, writtenTuple };
     } catch (err) {
-        console.error(`Could not create pre-write chat backup for ${name}`, err);
+        // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
+        console.error('Could not create pre-write chat backup for %s', name, err);
         throw err;
     }
 }
@@ -1522,6 +1524,32 @@ export function getGroupChatPath(groupChatsDirectory, chatId) {
     return isPathUnderParent(groupChatsDirectory, chatFilePath) ? chatFilePath : null;
 }
 
+// SillyBunny: require a direct child directory of chatsRoot so dot segments and ..png or ...png cannot target chatsRoot or its parent.
+/**
+ * Resolves a character avatar name to its strict direct child directory under the user chats directory.
+ * @param {string} chatsRoot User chats directory
+ * @param {unknown} avatarUrl Character avatar name from the request
+ * @returns {{ characterName: string, directoryPath: string } | null} Resolved folder details, or null when invalid
+ */
+function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
+    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || avatarUrl.includes('/') || avatarUrl.includes('\\')) {
+        return null;
+    }
+
+    const characterName = avatarUrl.replace(/\.png$/i, '');
+    if (!characterName || characterName === '.' || characterName === '..') {
+        return null;
+    }
+
+    const resolvedRoot = path.resolve(chatsRoot);
+    const directoryPath = path.resolve(resolvedRoot, characterName);
+    if (!isPathUnderParent(resolvedRoot, directoryPath) || directoryPath === resolvedRoot || path.dirname(directoryPath) !== resolvedRoot) {
+        return null;
+    }
+
+    return { characterName, directoryPath };
+}
+
 export const router = express.Router();
 
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error
@@ -1585,7 +1613,7 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     return createCharacterChatTarget({
         chatsDirectory: request.user.directories.chats,
         backupDirectory: request.user.directories.backups,
-        owner: String(request.body.avatar_url).replace('.png', ''),
+        owner: String(request.body.avatar_url).replace(/\.png$/i, ''),
         filename: fileName,
         maxRecoveryStates: maxTotalChatBackups,
     });
@@ -2156,20 +2184,35 @@ export async function updateChatRecords(user, { avatarUrl = null, groupChatId = 
         return conversationTarget ? updateChatRecordsAt(user, conversationTarget, update) : { status: 'missing', reason: 'invalid-target' };
     }
     const isGroup = groupChatId !== null;
-    const ownerName = isGroup ? String(groupChatId) : String(avatarUrl ?? '');
-    if (!ownerName || (!isGroup && forbiddenRegExp.test(ownerName))) {
-        return { status: 'missing', reason: 'invalid-target' };
+    let cardName;
+    let chatFileName;
+    let rootDirectory;
+    let filePath;
+    if (isGroup) {
+        const ownerName = String(groupChatId);
+        if (!ownerName) {
+            return { status: 'missing', reason: 'invalid-target' };
+        }
+        cardName = ownerName;
+        chatFileName = sanitize(`${ownerName}.jsonl`);
+        rootDirectory = user.directories.groupChats;
+        filePath = path.join(rootDirectory, chatFileName);
+    } else {
+        const chatDir = resolveCharacterChatsDirectory(user.directories.chats, avatarUrl);
+        if (!chatDir) {
+            return { status: 'missing', reason: 'invalid-target' };
+        }
+        cardName = chatDir.characterName;
+        chatFileName = sanitize(`${String(fileName)}.jsonl`);
+        rootDirectory = chatDir.directoryPath;
+        filePath = path.join(rootDirectory, chatFileName);
     }
-    const cardName = isGroup ? ownerName : ownerName.replace('.png', '');
-    const chatFileName = sanitize(`${isGroup ? ownerName : String(fileName)}.jsonl`);
-    const rootDirectory = isGroup ? user.directories.groupChats : user.directories.chats;
-    const filePath = isGroup ? path.join(rootDirectory, chatFileName) : path.join(rootDirectory, cardName, chatFileName);
-    if (!isPathUnderParent(rootDirectory, filePath)) {
+    if (!chatFileName || !isPathUnderParent(rootDirectory, filePath) || path.resolve(filePath) === path.resolve(rootDirectory)) {
         return { status: 'missing', reason: 'invalid-target' };
     }
     const recoveryTarget = isGroup
-        ? createGroupChatTarget({ groupChatsDirectory: rootDirectory, backupDirectory: user.directories.backups, filename: chatFileName, maxRecoveryStates: maxTotalChatBackups })
-        : createCharacterChatTarget({ chatsDirectory: rootDirectory, backupDirectory: user.directories.backups, owner: cardName, filename: chatFileName, maxRecoveryStates: maxTotalChatBackups });
+        ? createGroupChatTarget({ groupChatsDirectory: user.directories.groupChats, backupDirectory: user.directories.backups, filename: chatFileName, maxRecoveryStates: maxTotalChatBackups })
+        : createCharacterChatTarget({ chatsDirectory: user.directories.chats, backupDirectory: user.directories.backups, owner: cardName, filename: chatFileName, maxRecoveryStates: maxTotalChatBackups });
     return updateChatRecordsAt(user, { cardName, filePath, recoveryTarget }, update);
 }
 
@@ -2204,12 +2247,20 @@ async function updateChatRecordsAt(user, { cardName, filePath, recoveryTarget },
 router.post('/save', validateAvatarUrlMiddleware, async function (request, response) {
     try {
         const handle = request.user.profile.handle;
-        const cardName = String(request.body.avatar_url).replace('.png', '');
+        // SillyBunny: require a direct child character chat directory before creating or writing chat files.
+        const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+        if (!chatDir) {
+            return response.sendStatus(400);
+        }
+        const cardName = chatDir.characterName;
         const chatData = request.body.chat;
         const chatFileName = `${String(request.body.file_name)}.jsonl`;
         const sanitizedChatFileName = sanitize(chatFileName);
-        const chatFilePath = path.join(request.user.directories.chats, cardName, sanitizedChatFileName);
-        if (!isPathUnderParent(request.user.directories.chats, chatFilePath)) {
+        if (!sanitizedChatFileName) {
+            return response.sendStatus(400);
+        }
+        const chatFilePath = path.join(chatDir.directoryPath, sanitizedChatFileName);
+        if (!isPathUnderParent(chatDir.directoryPath, chatFilePath) || path.resolve(chatFilePath) === chatDir.directoryPath) {
             return response.sendStatus(400);
         }
 
@@ -2265,17 +2316,20 @@ export function getChatData(chatFilePath) {
 
 router.post('/get', validateAvatarUrlMiddleware, function (request, response) {
     try {
-        const dirName = String(request.body.avatar_url).replace('.png', '');
-        const directoryPath = path.join(request.user.directories.chats, dirName);
-        if (!isPathUnderParent(request.user.directories.chats, directoryPath)) {
+        // SillyBunny: require a direct child character chat directory so dot segments cannot target chatsRoot.
+        const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+        if (!chatDir) {
             return response.sendStatus(400);
         }
         if (!request.body.file_name) {
             return response.send([]);
         }
 
-        const chatFileName = `${String(request.body.file_name)}.jsonl`;
-        const recoveryTarget = createChatRecoveryTarget(request, false, sanitize(chatFileName));
+        const sanitizedChatFileName = sanitize(`${String(request.body.file_name)}.jsonl`);
+        if (!sanitizedChatFileName) {
+            return response.sendStatus(400);
+        }
+        const recoveryTarget = createChatRecoveryTarget(request, false, sanitizedChatFileName);
         return sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
     } catch (error) {
         console.error(error);
@@ -2289,16 +2343,31 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
             return response.sendStatus(400);
         }
 
-        const pathToFolder = request.body.is_group
-            ? request.user.directories.groupChats
-            : path.join(request.user.directories.chats, String(request.body.avatar_url).replace('.png', ''));
-        if (!request.body.is_group && !isPathUnderParent(request.user.directories.chats, pathToFolder)) {
-            return response.sendStatus(400);
+        let pathToFolder;
+        if (request.body.is_group) {
+            pathToFolder = path.resolve(request.user.directories.groupChats);
+        } else {
+            const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+            if (!chatDir) {
+                return response.sendStatus(400);
+            }
+            pathToFolder = chatDir.directoryPath;
         }
         const originalFileName = sanitize(request.body.original_file);
         const renamedFileName = sanitize(request.body.renamed_file);
+        if (!originalFileName || !renamedFileName) {
+            return response.sendStatus(400);
+        }
         const pathToOriginalFile = path.join(pathToFolder, originalFileName);
         const pathToRenamedFile = path.join(pathToFolder, renamedFileName);
+        if (
+            !isPathUnderParent(pathToFolder, pathToOriginalFile)
+            || !isPathUnderParent(pathToFolder, pathToRenamedFile)
+            || path.resolve(pathToOriginalFile) === pathToFolder
+            || path.resolve(pathToRenamedFile) === pathToFolder
+        ) {
+            return response.sendStatus(400);
+        }
         const sanitizedFileName = path.parse(pathToRenamedFile).name;
         console.debug('Old chat name', pathToOriginalFile);
         console.debug('New chat name', pathToRenamedFile);
@@ -2380,15 +2449,25 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
 
 router.post('/delete', validateAvatarUrlMiddleware, function (request, response) {
     try {
+        if (!request.body || typeof request.body.chatfile !== 'string' || !request.body.chatfile) {
+            return response.sendStatus(400);
+        }
+        // SillyBunny: require a direct child character chat directory before deleting any chat file.
+        const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+        if (!chatDir) {
+            return response.sendStatus(400);
+        }
         if (!path.extname(request.body.chatfile)) {
             request.body.chatfile += '.jsonl';
         }
 
-        const dirName = String(request.body.avatar_url).replace('.png', '');
         const chatFileName = String(request.body.chatfile);
         const sanitizedChatFileName = sanitize(chatFileName);
-        const chatFilePath = path.join(request.user.directories.chats, dirName, sanitizedChatFileName);
-        if (!isPathUnderParent(request.user.directories.chats, chatFilePath)) {
+        if (!sanitizedChatFileName) {
+            return response.sendStatus(400);
+        }
+        const chatFilePath = path.join(chatDir.directoryPath, sanitizedChatFileName);
+        if (!isPathUnderParent(chatDir.directoryPath, chatFilePath) || path.resolve(chatFilePath) === chatDir.directoryPath) {
             return response.sendStatus(400);
         }
         const recoveryTarget = createChatRecoveryTarget(request, false, sanitizedChatFileName);
@@ -2444,11 +2523,18 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
         if (!chatFileName) {
             return response.sendStatus(400);
         }
-        const pathToFolder = request.body.is_group
-            ? request.user.directories.groupChats
-            : path.join(request.user.directories.chats, String(request.body.avatar_url).replace('.png', ''));
+        let pathToFolder;
+        if (request.body.is_group) {
+            pathToFolder = path.resolve(request.user.directories.groupChats);
+        } else {
+            const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+            if (!chatDir) {
+                return response.sendStatus(400);
+            }
+            pathToFolder = chatDir.directoryPath;
+        }
         const filename = path.join(pathToFolder, chatFileName);
-        if (!request.body.is_group && !isPathUnderParent(request.user.directories.chats, filename)) {
+        if (!isPathUnderParent(pathToFolder, filename) || path.resolve(filename) === pathToFolder) {
             return response.sendStatus(400);
         }
         let exportfilename = request.body.exportfilename;
@@ -2550,22 +2636,21 @@ router.post('/group/import', function (request, response) {
 });
 
 router.post('/import', validateAvatarUrlMiddleware, function (request, response) {
-    if (!request.body) return response.sendStatus(400);
+    if (!request.body || !request.file) {
+        return response.sendStatus(400);
+    }
 
     const format = request.body.file_type;
-    const avatarUrl = (request.body.avatar_url).replace('.png', '');
+    // SillyBunny: require a direct child character chat directory so dot segments cannot write imports into chatsRoot.
+    const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+    if (!chatDir) {
+        fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
+        return response.sendStatus(400);
+    }
+    const directoryPath = chatDir.directoryPath;
     const characterName = sanitize(request.body.character_name) || 'Character';
     const userName = sanitize(request.body.user_name) || 'User';
     const fileNames = [];
-
-    if (!request.file) {
-        return response.sendStatus(400);
-    }
-
-    const directoryPath = path.join(request.user.directories.chats, avatarUrl);
-    if (!isPathUnderParent(request.user.directories.chats, directoryPath)) {
-        return response.sendStatus(400);
-    }
 
     try {
         const pathToUpload = path.join(request.file.destination, request.file.filename);
@@ -2831,8 +2916,12 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
                 .filter(fileName => fileName && fs.existsSync(fileName));
         } else {
             // Regular character chat directory
-            const character_name = avatar_url.replace('.png', '');
-            const directoryPath = path.join(request.user.directories.chats, character_name);
+            // SillyBunny: require a direct child directory of chatsRoot so avatar_url cannot search chatsRoot or its parent.
+            const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, avatar_url);
+            if (!chatDir) {
+                return response.sendStatus(400);
+            }
+            const directoryPath = chatDir.directoryPath;
 
             if (!fs.existsSync(directoryPath)) {
                 return response.send([]);
@@ -2912,11 +3001,11 @@ router.post('/recent', async function (request, response) {
             const pngFiles = pngDirents.filter(e => e.isFile() && path.extname(e.name) === '.png').map(e => e.name);
 
             for (const pngFile of pngFiles) {
-                const chatsDirectory = pngFile.replace('.png', '');
-                const pathToChats = path.join(request.user.directories.chats, chatsDirectory);
-                if (!fs.existsSync(pathToChats)) {
+                const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, pngFile);
+                if (!chatDir || !fs.existsSync(chatDir.directoryPath)) {
                     continue;
                 }
+                const pathToChats = chatDir.directoryPath;
                 const pathStats = await fs.promises.stat(pathToChats);
                 if (pathStats.isDirectory()) {
                     const chatFiles = await fs.promises.readdir(pathToChats);
