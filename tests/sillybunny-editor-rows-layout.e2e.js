@@ -88,6 +88,9 @@ test('q56 select and profile row owners toggle on pointer and keyboard without f
         for (const key of ['Enter', 'Space']) {
             await trigger.press(key);
             await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+            // The picker moves focus to its search field one frame after it opens. A key that lands before that frame
+            // goes to the search field, and the second press then does not toggle the trigger.
+            await expect(page.getByRole('combobox')).toBeFocused();
             await trigger.press(key);
             await expect(trigger).toHaveAttribute('aria-expanded', 'false');
         }
