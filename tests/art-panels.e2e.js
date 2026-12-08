@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
 import { stubTheme } from './helpers/theme-stub.js';
 import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 
@@ -281,6 +282,36 @@ for (const viewport of VIEWPORTS) {
             }
         });
     }
+}
+
+/**
+ * A window is laid out before its first frame: the art that widens it is measured in the task that opens it, so no
+ * frame of the window has another width than the one it rests at.
+ */
+for (const { name, options, mode: viewportMode, reducedMotion } of [
+    ...VIEWPORTS.map(viewport => ({ ...viewport, reducedMotion: 'reduce' })),
+    { ...VIEWPORTS[0], name: `${VIEWPORTS[0].name} with motion on`, reducedMotion: 'no-preference' },
+]) {
+    test.describe(`${name}: a window opens at the width it settles at`, () => {
+        test.use({ ...options, contextOptions: { reducedMotion } });
+
+        test.beforeEach(async ({ page }) => {
+            await startHome(page);
+        });
+
+        for (const window of WINDOWS.filter(entry => !entry.after)) {
+            const mode = window.banner ? 'banner' : viewportMode;
+            test(`${window.name}: no frame has another width`, async ({ page }) => {
+                await startWindowWidthLog(page);
+                await page.evaluate(window.open);
+                await expect(page.locator(`dialog.sb-dialog-host[open] .sbArtHost[data-sb-art-mode="${mode}"]`)).toHaveCount(1);
+                await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.effect?.target?.closest?.('dialog.sb-dialog-host')).length)).toBe(0);
+                const widths = await stopWindowWidthLog(page);
+                expect(widths.length, 'frames with a window').toBeGreaterThan(0);
+                expect(widths.filter(width => width !== widths.at(-1)), `the width of each frame, the last being the settled one: ${widths.join(', ')}`).toEqual([]);
+            });
+        }
+    });
 }
 
 /**

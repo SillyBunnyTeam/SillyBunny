@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
 import {
     INSET, PREFERENCE_PAGES, boot, openCharacterEditor, openCharactersTab, openHosted, preferenceContent, readFrame, readPage,
     readPreferencePage, readWidePages, wideContent,
@@ -308,6 +309,37 @@ test.describe('The Window tier has a ceiling', () => {
         expect(widths.alert).toBeLessThanOrEqual(372);
         expect(widths.dialog).toBe(640);
     });
+});
+
+test.describe('Help opens at the width it settles at', () => {
+    // A window that the Page Width already makes wide enough for the art has no aside to add.
+    for (const [reducedMotion, width, height, chatWidth, widens] of [
+        ['no-preference', 1440, 900, 30, true],
+        ['no-preference', 1440, 900, 55, true],
+        ['no-preference', 1440, 900, 100, false],
+        ['no-preference', 1024, 768, 55, true],
+        ['reduce', 1440, 900, 30, true],
+    ]) {
+        test(`at ${width}x${height} and Page Width ${chatWidth} with motion ${reducedMotion === 'reduce' ? 'off' : 'on'} no frame of Help has another width`, async ({ browser }) => {
+            const context = await browser.newContext({ reducedMotion, serviceWorkers: 'block' });
+            const page = await context.newPage();
+            await protectMaintainerServer(page);
+            await boot(page, { width, height, chatWidth });
+            await startWindowWidthLog(page);
+            await page.evaluate(async () => (await import('/scripts/sillybunny-help/help-window.js')).openHelpWindow());
+            const surface = page.locator('dialog[open]:not([closing]) .sb-dialog--window');
+            // The art beside the front page is what widens the window, so a window without it would pass for the wrong reason.
+            await expect(surface).toHaveClass(/sbArtSurface/);
+            await expect(page.locator('dialog[open]:not([closing]) .sbArtHost[data-sb-art-mode="panel"]')).toHaveCount(1);
+            await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.effect?.target?.closest?.('dialog.sb-dialog-host')).length)).toBe(0);
+            const widths = await stopWindowWidthLog(page);
+            expect(widths.length, 'frames with a window').toBeGreaterThan(0);
+            const aside = await surface.evaluate(node => Number.parseFloat(node.style.getPropertyValue('--sb-dialog-aside')) || 0);
+            if (widens) expect(aside, 'Help is wider than its tier by its art').toBeGreaterThan(0);
+            expect(widths.filter(value => value !== widths.at(-1)), `the width of each frame, the last being the settled one: ${widths.join(', ')}`).toEqual([]);
+            await context.close();
+        });
+    }
 });
 
 test.describe('Limit Content Width', () => {

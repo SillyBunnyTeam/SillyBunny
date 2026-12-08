@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for the dialog width property. */
 import { describe, expect, test } from '@jest/globals';
-import { readDialogAside, writeDialogAside } from '../../public/scripts/sillybunny-editor/dialog-aside.js';
+import { DIALOG_ASIDE_EVENT, readDialogAside, writeDialogAside } from '../../public/scripts/sillybunny-editor/dialog-aside.js';
 
 describe('the dialog aside', () => {
     test('is 0 until a width is written', () => {
@@ -35,5 +35,16 @@ describe('the dialog aside', () => {
         writeDialogAside(surface, 268.6667);
 
         expect(readDialogAside(surface)).toBeCloseTo(268.6667, 4);
+    });
+
+    test('is announced on the surface in the task that writes or removes it, so a layout inside can follow at once', () => {
+        const surface = document.createElement('section');
+        const seen = [];
+        surface.addEventListener(DIALOG_ASIDE_EVENT, () => seen.push(readDialogAside(surface)));
+
+        writeDialogAside(surface, 229);
+        writeDialogAside(surface, 0);
+
+        expect(seen).toEqual([229, 0]);
     });
 });

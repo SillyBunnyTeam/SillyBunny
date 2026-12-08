@@ -1,7 +1,9 @@
 import { t } from '../i18n.js';
 import { HELP_DIALOG_CLASS } from './dialog-classes.js';
 import { openDialog } from '../sillybunny-editor/dialog.js';
+import { DIALOG_ASIDE_EVENT } from '../sillybunny-editor/dialog-aside.js';
 import { LAYOUT_MOBILE_QUERY } from '../sillybunny-editor/breakpoints.js';
+import { layoutArtNow } from '../sillybunny-home/art-layout.js';
 import { COPY_PLACEHOLDER, markRowSubtitle } from '../sillybunny-home/copy.js';
 import { createListEditor, isListEditorCollapsed } from '../sillybunny-editor/list-shell.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
@@ -72,6 +74,8 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     let pages = [];
     /** @type {boolean | null} */
     let collapsedNow = null;
+    /** Whether the front page of the window is still to be shown. It takes its place at once, because the window is not yet on screen. */
+    let firstPagePending = true;
     /** @type {import('./help-views.js').TopicBodies} */
     const bodies = new Map();
     /** @type {ReturnType<typeof createListEditor> | null} The list builds its sidebar while it is created, before this is set. */
@@ -185,6 +189,14 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
             renderPane();
         } else {
             await editor.selectItem(entries.find(entry => entry.key === key));
+        }
+        if (firstPagePending && editor.isOpen) {
+            firstPagePending = false;
+            // The page slides in over the sidebar at its width from before the art widened the window, and the art
+            // cannot measure a page that slides. Nothing is on screen yet, so the slide ends here and the art is laid out.
+            editor.cancelNavigation();
+            editor.layout();
+            layoutArtNow();
         }
         markCurrent();
         if (focus) {
@@ -336,6 +348,8 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         onDeselect: markCurrent,
     });
 
+    // The sidebar takes its share of a width that the art adds in its own frame, so the art would read the page wider than it becomes.
+    dialog.surface.addEventListener(DIALOG_ASIDE_EVENT, () => editor.layout());
     const layoutWatcher = new ResizeObserver(syncLayout);
     layoutWatcher.observe(pagesNode);
     phone.addEventListener('change', syncLayout);
