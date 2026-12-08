@@ -66,16 +66,36 @@ export function getZipUnixAttributes(mode, directory = false) {
 }
 
 /**
- * Cleans a path inside the user folder into the entry name that the earlier archiver backup wrote.
- * A Linux file name can hold backslashes and colons, and yauzl, which reads the backup back in, refuses the whole
- * archive for one entry name with a backslash, a drive prefix such as `C:`, a leading slash or a leading `../`.
- * archiver turned backslashes into slashes, collapsed runs of separators, and removed a leading drive prefix, slash
- * and `../`. It did that in three places, one after the other, so this repeats until the name stops changing.
+ * Cleans a path inside the user folder into a portable ZIP entry name accepted by `yauzl` on restore.
+ * A Linux file name can hold backslashes, colons, or `..` after a backslash, and `yauzl` refuses the whole archive
+ * for any entry with a backslash, a drive prefix such as `C:`, a leading slash, or a `..` path segment.
+ * Repeats normalization to a fixed point because resolving `..` or stripping slashes can expose another drive prefix
+ * or leading slash.
  * @param {string} relativePath Path below the user folder, with forward slashes; a folder ends in `/`
  * @returns {string} Name for the ZIP entry, or an empty string when nothing is left of the path
  */
 export function getZipEntryName(relativePath) {
-    const clean = name => name.split(/[/\\]+/).join('/').replace(/^\w+:/, '').replace(/^(\.\.\/|\/)+/, '');
+    const clean = (name) => {
+        const isDirectory = /[/\\]$/.test(name);
+        const collapsed = name.split(/[/\\]+/).join('/').replace(/^\w+:/, '').replace(/^\/+/, '');
+        const segments = [];
+        for (const segment of collapsed.split('/')) {
+            if (!segment || segment === '.') {
+                continue;
+            }
+            if (segment === '..') {
+                if (segments.length > 0) {
+                    segments.pop();
+                }
+                continue;
+            }
+            segments.push(segment);
+        }
+        if (segments.length === 0) {
+            return '';
+        }
+        return isDirectory ? `${segments.join('/')}/` : segments.join('/');
+    };
 
     let name = relativePath;
     let cleaned = clean(name);
@@ -113,13 +133,17 @@ export class NativeDeflateZipEntry {
      * @param {object} [options] Entry metadata, set before the entry is added to the `Zip`
      * @param {Date} [options.mtime] Modification time (1980 to 2099)
      * @param {number} [options.mode] `st_mode` of the source file
+     * @param {number} [options.maxUncompressedBytes] Exclusive byte limit; reaching it aborts the stream before a ZIP32 header can wrap
      */
-    constructor(filename, { mtime = undefined, mode = undefined } = {}) {
+    constructor(filename, { mtime = undefined, mode = undefined, maxUncompressedBytes = undefined } = {}) {
         this.filename = filename;
         this.compression = 8;
         this.flag = getDeflateFlag(BACKUP_DEFLATE_LEVEL);
         this.size = 0;
         this.crc = 0;
+        this.maxUncompressedBytes = typeof maxUncompressedBytes === 'number' && Number.isFinite(maxUncompressedBytes)
+            ? maxUncompressedBytes
+            : undefined;
         /** @type {((error: Error | null, chunk: Uint8Array | null, final: boolean) => void) | undefined} */
         this.ondata = undefined;
         /** @type {import('node:stream').Stream[]} */
@@ -145,6 +169,10 @@ export class NativeDeflateZipEntry {
         const entry = this;
         const checksum = new Transform({
             transform(chunk, _encoding, callback) {
+                if (entry.maxUncompressedBytes !== undefined && entry.size + chunk.length >= entry.maxUncompressedBytes) {
+                    callback(new Error(`Backup entry ${JSON.stringify(entry.filename)} grew past the ZIP32 size limit while reading.`));
+                    return;
+                }
                 entry.crc = crc32(chunk, entry.crc);
                 entry.size += chunk.length;
                 callback(null, chunk);
