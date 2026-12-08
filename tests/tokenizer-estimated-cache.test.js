@@ -122,6 +122,7 @@ const {
     getTokenCount,
     getTokenCountAsync,
     guesstimate,
+    guesstimateOpenAIMessage,
     isTokenCacheDirty,
     primeOpenAITokenCache,
     resetTokenizerPerfStateForTests,
@@ -270,6 +271,51 @@ describe('client handling of server estimated token counts', () => {
         ]);
         expect(negativeCounts).toEqual([guesstimate('neg-a'), guesstimate('neg-b')]);
         expect(getTokenCacheStatsForTests().currentChatSize).toBe(0);
+    });
+
+    test('a null count in /count-batch falls back to the guesstimate without caching, and a zero count is an exact count', async () => {
+        globalThis.jQuery.ajax.mockResolvedValueOnce({ counts: [null, 0, 5], estimated: [false, false, false] });
+
+        const results = await Promise.all([
+            getTokenCountAsync('null-count'),
+            getTokenCountAsync('zero-count'),
+            getTokenCountAsync('five-count'),
+        ]);
+        expect(results).toEqual([guesstimate('null-count'), 0, 5]);
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(2);
+
+        globalThis.jQuery.ajax.mockClear();
+        expect(await getTokenCountAsync('zero-count')).toBe(0);
+        expect(await getTokenCountAsync('five-count')).toBe(5);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+
+        globalThis.jQuery.ajax.mockImplementationOnce((options) => {
+            options.success({ ids: [1, 2], count: 2, chunks: [] });
+            return undefined;
+        });
+        expect(await getTokenCountAsync('null-count')).toBe(2);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
+    });
+
+    test('a null count in a per-message reply is counted again, and a zero count is cached', async () => {
+        mockScriptState.main_api = 'openai';
+        const msgA = { role: 'user', content: 'per-message null count' };
+        const msgB = { role: 'user', content: 'per-message zero count' };
+        globalThis.jQuery.ajax.mockResolvedValueOnce({ token_counts: [null, 0] });
+
+        const results = await Promise.all([
+            countTokensOpenAIAsync(msgA, true),
+            countTokensOpenAIAsync(msgB, true),
+        ]);
+        expect(results).toEqual([guesstimateOpenAIMessage(msgA), 0]);
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
+
+        globalThis.jQuery.ajax.mockClear();
+        globalThis.jQuery.ajax.mockResolvedValueOnce({ token_count: 8 });
+        expect(await countTokensOpenAIAsync(msgB, true)).toBe(0);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+        expect(await countTokensOpenAIAsync(msgA, true)).toBe(8);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
     });
 
     test('deduplicated concurrent calls in one microtask stay uncached when the server returns estimated', async () => {

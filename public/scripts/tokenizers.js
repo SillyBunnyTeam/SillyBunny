@@ -1726,14 +1726,14 @@ export async function countTokensOpenAIAsync(messages, full = false) {
 
         if (usingKoboldCpp) {
             const tokenizerEndpoint = `/api/tokenizers/openai/count?model=${model}`;
-            // SillyBunny: keep estimated counts out of the cache if the source changes mid-loop or KoboldCpp later flags estimates.
+            // SillyBunny: KoboldCpp counts with its own tokenizer, and its route never flags an estimate.
             const result = await requestOpenAITokenCount(tokenizerEndpoint, [message]);
             if (result === null) {
                 token_count += guesstimateOpenAIMessage(message);
                 continue;
             }
             token_count += result.count;
-            if (cacheable && !result.estimated) {
+            if (cacheable) {
                 setCachedTokenCount(cacheKey, result.count, chatKey);
             }
             continue;
