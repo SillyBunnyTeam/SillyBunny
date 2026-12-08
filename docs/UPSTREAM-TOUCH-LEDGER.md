@@ -4174,18 +4174,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
 | Owner | Client security and UI integrator. |
 
-### `src/util.js` - durable file writes and the version lookup in their own modules
+### `src/util.js` - durable file writes, version lookup and LLM payload log summary in their own modules
 
 | Field | Value |
 | --- | --- |
-| File | `src/util.js` [`export ... from './durable-file-write.js'` of `fsyncDirectorySync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `tryWriteFileSync`; `export ... from './version-info.js'` of `getVersion`, `invalidateVersionCache`; no `write-file-atomic`, `file-identity.js`, `node:child_process` or `server-directory.js` import] |
-| Area | Durable file writes, recovery of interrupted writes, and the memoized version lookup. |
-| Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`. SillyBunny's writer keeps file identity, checks the expected file, flushes the file and its folder, and restores a file that an interrupted write left half done. Upstream's `getVersion()` starts `simple-git` processes; SillyBunny's reads git state from files and memoizes it. |
-| Target seam | `src/durable-file-write.js` (`tryWriteFileSync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `fsyncDirectorySync`); `src/file-identity.js`; `src/version-info.js` (`getVersion`, `invalidateVersionCache`). |
-| Adapter shape | Two marked re-exports in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` from `util.js`, keeps its import path. `util.js` holds no write or version code. After a sync, delete upstream's `tryWriteFileSync`, `getVersion()` and their imports if they return. |
-| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation). |
-| Validation | 2026-12-09: root lint, focused unit tests, full unit suite, `npm run check:server-types`, boot under Bun and Node.js. |
-| Rollback path | Move the code of `src/durable-file-write.js` back into `src/util.js` in place of the re-export, restore its `write-file-atomic` and `file-identity.js` imports, and delete the new file. Do the same for `src/version-info.js`, with its `node:child_process` and `server-directory.js` imports. |
+| File | `src/util.js` [`export ... from` of `fsyncDirectorySync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `tryWriteFileSync` (`./durable-file-write.js`), `getVersion`, `invalidateVersionCache` (`./version-info.js`) and `summarizeLlmPayloadForLog` (`./llm-payload-log.js`); no `write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js` or `node:util` import] |
+| Area | Durable file writes, interrupted-write recovery, memoized version lookup, LLM payload log summary. |
+| Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`, its `getVersion()` starts `simple-git` processes, and it has no payload summary. SillyBunny keeps file identity, recovers interrupted writes, reads git state from files, and logs counts instead of prompt text. |
+| Target seam | `src/durable-file-write.js`; `src/version-info.js`; `src/llm-payload-log.js`; `src/file-identity.js`. |
+| Adapter shape | Three marked re-exports in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` or `getVersion` from `util.js`, keeps its import path. `util.js` holds none of this code. After a sync, delete upstream's `tryWriteFileSync`, `getVersion()` and their imports if they return. |
+| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation). No test names the payload summary. |
+| Validation | 2026-12-09: root lint, unit suites, `check:server-types`, Bun and Node.js boots with `/version`, a settings save and a chat save. |
+| Rollback path | Move the code of each new file back into `src/util.js` in place of its re-export, restore the imports that the code needs (`write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js`, `node:util`), and delete the new files. |
 | Last reviewed | 2026-12-09, `refactor/thin-server-util`. |
 | Owner | Server runtime and data-integrity integrator. |
 
