@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { expectOpenFocus } from './helpers/touch-focus.js';
 
 /*
  * Roleplay's "Delete messages" is the selection mode of the conversation timeline on the chat's message rows
@@ -78,8 +79,9 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
         context.eventSource.on(context.eventTypes.MESSAGE_DELETED, id => window.__deleted.push(id));
     }, messages);
     await expect(page.locator(MES)).toHaveCount(messages.length);
-    // A chat load focuses the composer after a short wait; leaving that to the end keeps it from taking focus from a step.
-    await expect(page.locator('#send_textarea')).toBeFocused();
+    // A chat load focuses the composer after a short wait on a fine pointer; leaving that to the end keeps it from taking focus
+    // from a step. A coarse pointer never gets that focus, so no later focus can take one either.
+    await expectOpenFocus(page, page.locator('#send_textarea'));
     return { saves };
 }
 
