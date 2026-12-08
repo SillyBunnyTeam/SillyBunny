@@ -17,6 +17,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { DETAILS_HOST, openDetails, openDetailsApp, seedAndOpen, shownPage } from './helpers/conversation-details.js';
+import { expectOpenFocus } from './helpers/touch-focus.js';
 
 const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';
 // The picker is a popover at 1440x900 and a bottom sheet at 390x844; its search field and rows have the same classes in both.
@@ -144,15 +145,25 @@ async function startProbe(page, untilSource, argument = null) {
 
 const labelsOf = '() => [...document.querySelectorAll(\'.sb-picker__option:not(.sb-picker__more):not(.is-hidden) .sb-picker__label\')].map(label => label.textContent)';
 
-/** Opens the New menu item and times it until the search field has focus and the list has rows. */
+/**
+ * Opens the New menu item and times it until the picker has taken the focus and the list has rows. A fine pointer focuses the
+ * search field. A coarse pointer keeps the keyboard down, so the picker takes the focus on a control that is not a text field.
+ */
 async function openStartPicker(page, name) {
     await page.locator(NEW_MENU).click();
     const item = page.getByRole('menuitem', { name, exact: true });
     await expect(item).toBeVisible();
-    const finish = await startProbe(page, '() => Boolean(document.querySelector(\'.sb-picker__option:not(.is-hidden)\')) && document.activeElement === document.querySelector(\'.sb-picker__search\')');
+    const finish = await startProbe(page, `() => {
+        const active = document.activeElement;
+        const focused = matchMedia('(pointer: coarse)').matches
+            ? Boolean(active?.closest('.sb-picker, .sb-picker-sheet')) && !active.matches('input, textarea')
+            : active === document.querySelector('.sb-picker__search');
+        return focused && Boolean(document.querySelector('.sb-picker__option:not(.is-hidden)'));
+    }`);
     await item.click();
     const ms = await finish();
     await expect(page.locator(SEARCH)).toBeVisible();
+    await expectOpenFocus(page, page.locator(SEARCH), page.locator('.sb-picker-sheet .sb-action-sheet-title'));
     return ms;
 }
 
