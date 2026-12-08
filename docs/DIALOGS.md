@@ -1,0 +1,398 @@
+# Dialogs Reference
+
+SillyBunny shows overlays through one frame with three tiers: Alert, Dialog and Window. This page is
+the code reference for contributors and agents who build or change those surfaces, and menus,
+popovers, sheets and side panels. What a surface looks like, when to use it and how it behaves for
+the user is in [DESIGN.md](DESIGN.md#dialogs); this page gives only the API.
+
+Code lives under `public/scripts/`:
+
+- `sillybunny-editor/dialog.js`: `openDialog`, `openAlert`.
+- `sillybunny-editor/popup-frame.js`: `framePopup`, the hook that `popup.js` calls.
+- `sillybunny-editor/`: `overlay-host.js`, `page-chain.js`, `breakpoints.js`, `rows.js`,
+  `toggle-row.js`, `select-row.js`, `selection-mode.js`, `sheet-gestures.js`, `list-shell.js`,
+  `side-panel.js`, `dialog-aside.js` and `adapters/`.
+- `sillybunny-action-menu.js`: `openActionMenu`, `openPopover`.
+
+Dialog CSS is in `public/css/sillybunny-theme.css`. Each exported function has a JSDoc block with
+its full option list; this page names the options a caller usually needs.
+
+## Choosing a Tier
+
+The purpose and size of each tier are in [Dialogs](DESIGN.md#dialogs). In code:
+
+- **Alert:** `openAlert`.
+- **Dialog:** `openDialog`.
+- **Window:** `openDialog({ tier: 'window' })`.
+
+A `Popup` takes `tier: 'alert'`, `'dialog'` or `'window'`. Without it, `resolvePopupTier` decides in
+this order:
+
+1. CROP, `transparent` and image-zoom content keep their own frame above the overlay breakpoint. Under
+   it they are bottom sheets in the tier `resolveOwnFrameSheetTier` gives: a crop is a Dialog with
+   Cancel and Crop in the header, and a transparent popup or an enlarged picture is a Window with Close.
+2. `large` gives Window. `wide`, `wider` and DISPLAY give Dialog.
+3. Otherwise Alert, or Dialog after promotion.
+
+An Alert is promoted to a Dialog (`shouldPromoteAlert`) when:
+
+- its content and its `customInputs` hold more than one checkbox together;
+- `.popup-content` holds a `select`, a `textarea`, a `button`, a `.menu_button`, a `[role="button"]`,
+  or an `input` that is not a checkbox, hidden, button or submit input;
+- it is an INPUT with more than three rows;
+- or the content is taller than half the viewport.
+
+The main input, and `customInputs` that are not checkboxes, do not count. A Dialog never becomes a
+Window by itself. An explicit `tier` skips promotion, with one exception: DISPLAY has no responses,
+so `tier: 'alert'` becomes a Dialog to show Close.
+
+## openDialog and openAlert
+
+Examples import from a file in `public/scripts/`. `openDialog(options)` returns a handle.
+
+| Option | Default | Notes |
+|---|---|---|
+| `tier` | `'dialog'` | `'window'` selects Window. Any other value gives a Dialog. |
+| `title`, `subtitle` | none, `''` | Header title (required) and a dimmed line under it. |
+| `content` | `null` | An element, a fragment, or `(body) => void` that fills the scrolling body. |
+| `size` | `'fill'` | Window only. `'content'` follows the content; the height only grows while open. |
+| `className` | `''` | Added to the surface, or to the page when pushed. |
+| `responses` | `null` | `null` is immediate apply, with Close at the header end. |
+| `swipeToDismiss` | `true` | `false` removes the sheet's grab handle, so a drag neither closes the frame nor goes back a page. Read only by the call that opens the frame; a pushed page ignores it. |
+| `sheetQuery` | `OVERLAY_SHEET_QUERY` | The media query under which the frame is a bottom sheet. A picker opened as a dialog passes `MENU_SHEET_QUERY`, so it is a sheet wherever menus and pickers are. |
+
+`responses` is an object; any non-null value shows Cancel, even `{}`:
+
+- `cancel: { label }` at the header start. The label defaults to "Cancel"; the id is `'cancel'`.
+- `affirmative: { id, label, appearance, enabled }` at the header end. Defaults: id `'affirmative'`,
+  appearance `'suggested'`, enabled `true`. Use `'destructive'` for destructive actions.
+- `extra: [{ id, label, appearance, enabled }]` in a bottom bar, aligned to the end.
+
+`canClose(reason)` returns a boolean or a promise; `false` keeps the frame open. Reasons: `'close'`,
+`'cancel'`, `'back'`, `'affirmative'` (any affirmative id), an extra response id, `'escape'`,
+`'scrim'`, `'swipe'` and `'programmatic'`. While an async check is pending, other close attempts are
+ignored. For a frame that must never end on a swipe, set `swipeToDismiss: false`. Refusing `'swipe'`
+in `canClose` also keeps the frame open, but the drag springs back and the handle still invites it.
+
+`initialFocus` is `() => HTMLElement`. Without it, focus goes to the search field or toggle, the
+first focusable body control, Cancel, Close, and finally the first focusable header control.
+
+`search` takes:
+
+- `onChange(query)`, `placeholder`, `label` (default "Search") and `debounce` (`0`).
+- `collapsed`: hide the field until the toggle is used. `toggleLabel` (default "Search") is the
+  accessible name and tooltip of that toggle. When another control in the same frame is also named
+  "Search", give the toggle and `label` a more specific name that says what is searched.
+- `input`: adopt an existing input, which is returned on close.
+- `escapeClearsFirst` and `onEscape(event)` (return `true` to take the key).
+- `controls`: the list's sort or filter buttons, placed at the end of the search bar.
+- `closeEmptyOnBlur` (off by default): close an empty search when focus or a press leaves the bar.
+- `ariaAutocomplete`, `ariaControls` and `enterKeyHint`: set `aria-autocomplete`, `aria-controls` and
+  `enterkeyhint` on the search input, unless an adopted input already has them.
+
+`menu(trigger)` returns `openActionMenu` sections on every click. The ⋮ button is named `menuLabel`,
+or "Menu"; the menu title is `menuLabel`, or the page title.
+
+The handle has:
+
+- Elements: `root` (the `<dialog>`), `surface`, `page`, `header`, `headerStart`, `headerEnd`, `titles`,
+  `titleNode` and `body`. `menuButton`, `closeButton`, `search` (a `createListSearch` control),
+  `searchInput` and `searchToggle` are `null` when absent. `closeButton` is `null` with `responses`.
+- `setTitle(text)`, `setSubtitle(text)` and `setResponseEnabled(id, enabled)`.
+- `closed`, a promise of `{ response }`. Dismissal resolves `'cancel'` with responses and `'close'`
+  without. A response button resolves its id.
+- `close(response, reason = 'programmatic')` goes through `canClose` and returns a boolean or a
+  promise. `forceClose()` skips it. `push(spec)` opens a page. `isOpen` tells whether it is still open.
+
+```js
+import { t } from './i18n.js';
+import { openDialog } from './sillybunny-editor/dialog.js';
+import { createEntryRow, createPrefGroup } from './sillybunny-editor/rows.js';
+
+const name = createEntryRow({ label: t`Name`, field: 'profile-name' });
+const dialog = openDialog({
+    title: t`Create Profile`,
+    content: createPrefGroup({ field: 'profile', rows: [name] }).section,
+    responses: { affirmative: { id: 'create', label: t`Create` } },
+});
+const { response } = await dialog.closed;
+if (response === 'create') saveProfile(name.getValue());
+```
+
+`dialog.js` also exports `createIconButton(label, glyph, className)` for a header button, and
+`getTopmostDialog()`.
+
+`openAlert(options)` resolves with the id of the activated response. `heading` and `responses`
+(`[{ id, label, appearance, enabled }]`, in display order: Cancel first, the affirmative response
+last) are required. `appearance` is `'suggested'` or `'destructive'`. Optional: `body`, `bodyNode`
+(used instead of `body`), `extra` (a node below the body, for example one switch row),
+`defaultResponse` (`null`), `closeResponse` (`'cancel'`) and `preferWide` (`false`). Escape, a scrim
+click (floating only), a swipe or a native close resolve `closeResponse`. An Alert has no `canClose`
+and no input option; a one-field prompt is a `Popup` of type INPUT.
+
+Return activates `defaultResponse` only when focus is not on a button, textarea, select or link. For
+a destructive Alert, leave `defaultResponse` as `null` and give Cancel the id in `closeResponse`:
+focus then starts on Cancel and Return confirms nothing.
+
+```js
+const response = await openAlert({
+    heading: t`Delete Tag?`,
+    responses: [
+        { id: 'cancel', label: t`Cancel` },
+        { id: 'delete', label: t`Delete`, appearance: 'destructive' },
+    ],
+});
+if (response === 'delete') deleteTag();
+```
+
+## Popup in the Frame
+
+`Popup` takes four extra options: `tier` (default `null`), `title` (default `null`), `size` (`'fill'`
+or `'content'`, Window only) and `onOpening` (default `null`). The constructor calls `framePopup`.
+
+`onOpening(popup)` runs in the same task as `showModal()`: after the frame is built, if the popup has
+one, and before the first paint. An error it throws is logged, and the dialog opens anyway. `onOpen`
+runs after the opening animation. Reshape content, move controls and set classes in `onOpening`; keep
+reads of bounding rects and scrolling in `onOpen`, because the opening animation scales or slides the
+dialog.
+
+A given `title` becomes the heading and does not remove a heading that the content has, so adapters
+remove it. Without `title`, a Dialog or Window moves the leading `h2`, `h3` or `.popup-header` of the
+content into its header (the element itself, so `data-i18n` stays). An Alert keeps it in place.
+
+For third-party extensions the guarantee is functional, not visual
+(`tests/unit/popup-contract.test.js`):
+
+- **Guaranteed:** the constructor signature, `POPUP_TYPE`, `POPUP_RESULT`, return values,
+  `inputResults` keyed by id, `onOpen`, `onClosing` and `onClose` timing, the public element
+  properties, and the classes `.popup`, `.popup-body`, `.popup-content`, `.popup-controls`,
+  `.popup-input`, `.popup-inputs` and the OK, Cancel and Close classes. OK stays before Cancel in DOM
+  order, `dlg` stays the native modal, and caller content stays directly inside `.popup-content`.
+- **Not guaranteed:** where controls sit. Dialog and Window move `.popup-controls` into the header, so
+  `.popup-body > .popup-controls` no longer matches; Alert moves it after the body. In a Dialog or
+  Window the leading heading leaves `.popup-content`. The default CONFIRM negative button is
+  relabelled "Cancel" unless the caller passes `cancelButton`. `customInputs` checkboxes become switch
+  rows around the same input and id; other `customInputs` types keep their markup.
+- **Tab order:** the frame draws Cancel first with CSS `order`, so Tab in a framed Popup reaches OK
+  before Cancel. `openAlert` and `openDialog` build their responses in drawn order, so Tab follows the
+  layout there.
+
+## Moving a Popup Caller to the Frame
+
+An adapter takes the upstream markup and returns `Popup` options, as `utilityFormOptions` and
+`accountFormOptions` do. Callers spread the result: `new Popup(html, type, '', { okButton, ...options })`.
+
+1. Keep the upstream template as the markup source. Put the adapter in `sillybunny-editor/adapters/`
+   and return an explicit `tier`, and a `title` when the content has no leading heading.
+2. Adopt controls, never clone them. Pass `input`, `select` or `inputs` to the factory so `id`, `name`,
+   `value`, `data-*` and listeners survive. `field` is only a `data-sb-editor-field` marker. Move
+   caption nodes into `.ds-row-label` with `moveCaption(target, source, options)` from `rows.js`. It
+   copies `data-i18n` and removes the emptied source. `copyId`, `keepSource` and `stripColon`
+   cover the adapters that need more. `adoptEditorFields` and `adoptExpanderRow` adopt whole groups.
+3. Reshape Popup-built controls in `onOpening(popup)`: move `popup.mainInput` into a row, then empty
+   and hide `popup.inputControls`. Popup still reads `inputResults` by id.
+4. In `onClose`, call `releaseRowIds(popup.content)` and `row.destroy()`. Destroying a select row
+   puts the adopted select, and its select2 container, back where it was, so code that reads the
+   select after the dialog resolves finds it.
+5. For a destructive confirmation, spread `confirmVerb(label, { destructive: true })` from
+   `sillybunny-delete-confirm.js`. It sets `defaultResult: POPUP_RESULT.NEGATIVE` and adds
+   `is-destructive` to `popup.okButton` in `onOpening`, so the button is red from the first frame.
+   Its `negative` option names the negative response, which stops the frame from renaming it "Cancel".
+6. An edit to an upstream-origin call site needs a `SillyBunny:` marker and an entry in
+   [UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md).
+
+```js
+export function renameOptions() {
+    return {
+        tier: 'dialog',
+        title: t`Rename`,
+        onOpening(popup) {
+            const row = createEntryRow({ label: t`Name`, field: 'rename', input: popup.mainInput });
+            popup.content.append(createPrefGroup({ field: 'rename-fields', rows: [row] }).section);
+            popup.inputControls.style.display = 'none';
+        },
+        onClose(popup) { releaseRowIds(popup.content); },
+    };
+}
+```
+
+Which control suits which choice is in [Selection Controls](DESIGN.md#selection-controls) and
+[Boxed Lists and Rows](DESIGN.md#boxed-lists-and-rows). The factories:
+
+| Control | Factory |
+|---|---|
+| Switch | `createSwitchRow` |
+| Check | `createCheckRow` |
+| Toggle group | `createToggleRow` (`choices`, `fill`, `inputs`), in `toggle-row.js` |
+| Drop-down | `createComboRow`, or `createSelectRow` over an adopted select (`select-row.js`) |
+| Text, number | `createEntryRow` (`floating`, `secret`), `createSpinRow` (`normalize: false` keeps upstream validation), `createTextAreaField` |
+| Read-only value | `createPropertyRow` |
+| Section, action | `createExpanderRow`, `createButtonRow` (`danger`), `createRow({ activatable: true })` |
+| Group of rows | `createPrefGroup({ title, subtitle, rows, headingLevel })`, then use `.section` |
+
+Every factory returns `{ row, setDisabled, setVisible, destroy }`, plus `control` when there is one.
+Rows that hold an editable value add `getValue()` and `setValue(value, { silent = true })`; a
+property row has `setValue(value)` only.
+
+A group title is an `h3` by default, which suits a group under a page's `h2`. When the heading above
+the group has another level, pass `headingLevel` (a whole number from 1 to 6) so the outline steps
+down one level at a time, for example `4` under an `h3`. Any other value throws a `RangeError`.
+
+## Stacking and Pages
+
+The rules a user sees are in [Dialogs](DESIGN.md#dialogs) (Pages and stacking). In code:
+
+- One Alert may open above any surface. It is its own host, never a page.
+- `openDialog` called while an `openDialog` frame is on top pushes a page into that frame and returns
+  a page handle. `tier` and `size` are ignored and the page takes the parent's geometry.
+  `handle.push(spec)` does the same.
+- A page handle has `closed`, `close`, `pop` (the same as `close`), `forceClose`, `push` and
+  `isOpen`. Its default response is `'cancel'` with responses and `'back'` without.
+- Page headers: with explicit responses, Cancel acts as Back and the affirmative stays at the end,
+  with no Close. Without responses, Back is at the start and Close at the end.
+- A `Popup` Dialog or Window opened over a frame stays its own native `<dialog>`. `framePopup` places
+  it over the parent surface (`sb-dialog--page`) and makes the parent inert. Without responses it
+  shows Back and Close; with OK and Cancel it shows neither, and Cancel goes back. An `openDialog`
+  called while a framed Popup Dialog or Window is on top presents as a page over that Popup in the
+  same way, never as a second visible frame.
+- A chain level is a native `<dialog>`: a framed Popup or an `openDialog` frame
+  (`sillybunny-editor/page-chain.js`). Pages pushed inside one frame share its level.
+- Close walks the chain from the top level down to the chain root, one level at a time. Each level
+  closes through its own path: a Popup completes with its cancel result, so `onClosing` can veto; an
+  `openDialog` frame runs its root `canClose('close')`, not the `canClose` of a page pushed inside it,
+  and closes with all its pages. The walk stops at the first level that refuses.
+- When code removes a level that others cover, the levels above it close as Back would, from the top.
+  A level that refuses stays open on its own, keeps its last position and dims itself.
+- Escape closes an open search first. Then it pops the top page through that page's
+  `canClose('escape')`. Only the last page asks the root `canClose('escape')`. Scrim clicks and swipes
+  take the same path. Menus, pickers and popovers handle Escape before the frame does.
+- Responses: Back, Escape and code resolve an `openDialog` page with `'back'` (`'cancel'` with
+  responses). A chain Close resolves every page of a frame with that frame's close response: `'close'`,
+  or `'cancel'` when the frame's root has responses. A Popup page resolves with its cancel result
+  either way.
+- Each page has `isolation: isolate`, so a `z-index` inside one page cannot paint over another while
+  pages slide. Do not depend on z-index across pages.
+- A modal `<dialog>` makes everything outside it inert. Mount floating layers that open from a dialog
+  with `hostOverlayLayer(layer)`; `releaseOverlayLayers` moves them back on close. A surface that opens
+  from inside a menu, such as a picker, calls `linkChildLayer(surface, owner, onParentClosed)`, so a
+  press on it does not close the menu under it.
+
+## Selection Mode, Menus and Popovers
+
+Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIGN.md#menus-and-popovers).
+
+- `createSelectionMode({ root, list, actionBar, actions, ... })` needs `root`, `list` and
+  `actionBar`, and a standalone `header` unless `headerSlots` is given.
+  - `headerSlots` (`header`, `headerStart`, `headerEnd`, `titleNode`, and optionally `search` and
+    `closeButton`) puts Cancel, Select All and the count in a dialog header. It is read on every
+    entry, so the caller may point it at another page between selections.
+  - `actions` are `{ id, label, icon, danger, onActivate(keys) }`. `iconOnlyAtNarrow: true` hides
+    their labels under the overlay breakpoint.
+  - `range: true` enables Shift ranges. `getAllKeys` gives Select All the keys of every filtered
+    page, and `getRangeKeys` gives a range the rows that a windowed list has not mounted.
+  - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `decorate` and
+    `destroy`, the read-only `isActive`, `selectedKeys` and `count`, and the elements
+    `cancelButton`, `selectAllButton` and `selectionTitle`.
+- `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose })`
+  opens a popover, or a bottom sheet under `MENU_SHEET_QUERY`. A second call for the same trigger
+  closes it, unless `point` is given. Sections are `{ items: [{ label, icon, danger, onSelect }] }`.
+  From a dialog, pass `bounds: dialog.surface`, except in a Window that is sized by its content:
+  a short list there would squeeze the menu. `point: { x, y }` opens the menu at a pointer
+  position, for a context menu, and `keyboard: true` puts focus on the first row.
+  `closeActionMenu({ animate, restoreFocus })` closes it from code.
+- `openPopover({ trigger, content, title, bounds, initialFocus, onClose })` shows an element the same
+  way and returns `{ close, isOpen }`.
+- `trackTrigger: false`, on either function, leaves `aria-expanded` and `aria-controls` of the
+  trigger alone, for a trigger whose `aria-expanded` already says something else.
+- For a new bottom sheet, use `createSheetHandle()` and
+  `bindSheetSwipeClose({ sheet, backdrop, headerSelector, close })` from
+  `sillybunny-editor/sheet-gestures.js`, or `bindSheetGestures` for full control.
+  `presentMenuAsSheet({ node, getTrigger, close, getTitle })` presents a popover that a library
+  positions as a sheet under `MENU_SHEET_QUERY`.
+- `createListEditor(config)` (`list-shell.js`) builds a [List → Split Editor](DESIGN.md#list--split-editor)
+  in `config.container`, which may be a dialog body. Await `loadListEditorStyles()` before revealing
+  it. `collapseAt` (default `720`) is the root width under which the panes stack; they also stack in
+  the mobile layout. `isListEditorCollapsed({ viewportMobile, width, collapseAt })` is the same rule,
+  for code that must agree with the editor. `transitionItemSwitch` (default `true`) cross-fades the
+  detail when the open item changes, and `escapeCloses` (default `true`) closes the detail on Escape;
+  an editor inside a dialog that handles both itself sets them to `false`.
+
+## Side Panels
+
+Rules, widths and the sheet conditions: [Side Panels](DESIGN.md#side-panels). In `side-panel.js`:
+
+- `registerSidePanel({ id, element, title, defaultSide, onOpen, onClose })`. `id` and `title` are
+  non-empty strings, `defaultSide` is `'left'` or `'right'`, and `onOpen` and `onClose` are optional.
+  `element` must already be attached. Registering wraps it in a panel shell, and `unregister()` puts
+  it back. A second registration of one `id` throws.
+- It returns `{ isOpen, open({ opener }), close({ restoreFocus, notify }), moveToOtherSide(),
+  unregister() }`. `open` is async because it waits for the lazy stylesheet and the layout.
+  `openSidePanel(id)`, `closeSidePanel(id, options)` and `unregisterSidePanel(id)` do the same by id.
+- The side is saved under the panel `id` in `movingUIState` through
+  `configureMovingUIState({ getState, setState })`. The open state is not saved.
+- `computeSidePanelLayout` decides docking. The chat keeps its configured width beside docked panels
+  while that width fits; when it does not, the chat narrows to the room that is left. In the phone
+  layout (`LAYOUT_MOBILE_QUERY`) a panel is always a sheet. Above it, when the chat would drop under
+  360px, the latest open panel becomes a sheet and the others close. A landscape phone is wider than
+  768px, so it is not in the phone layout.
+- Escape goes through `closeTopmostSidePanelOnEscape(event)`.
+- The chat moves with a transition only when a panel docks, changes side or leaves
+  (`data-sb-dock-moving` on `#sheld`, set by `transitionChange()` in `sillybunny-motion.js`). A window
+  resize never animates it.
+- `git grep 'registerSidePanel('` lists the registered panels.
+
+## Content Beside the Main Column
+
+A Dialog or Window that shows something beside its main column, such as an illustration, is wider
+by that width ([Dialogs](DESIGN.md#dialogs), Tiers). The tier width rules in
+`css/sillybunny-theme.css` add `--sb-dialog-aside`, and `sillybunny-editor/dialog-aside.js` sets and
+reads it (`writeDialogAside(surface, px)`, `readDialogAside(surface)`). A sheet ignores it, because
+its width is the screen.
+
+## Breakpoints
+
+From `sillybunny-editor/breakpoints.js`. The conditions themselves are design rules
+([Layout](DESIGN.md#4-layout), Breakpoints); use these constants in script, and the same condition in
+`@media` in CSS.
+
+- `OVERLAY_SHEET_QUERY`: `(max-width: 450px), (max-height: 360px)`. Alerts, Dialogs and Windows.
+- `MENU_SHEET_QUERY`: `(max-width: 768px), (max-height: 360px)`. Menus, pickers and popovers
+  (`openActionMenu`, `openPopover`, the shared picker, `presentMenuAsSheet`).
+- `LAYOUT_MOBILE_QUERY`: `(max-width: 768px)`. Layout: the settings sidebar and the list editor
+  collapse, and a side panel is a sheet. The message action row and touch target size follow
+  `(pointer: coarse)` instead.
+- `BOTTOM_BAR_COMPACT_QUERY`: `(max-width: 768px), (pointer: coarse) and (max-height: 450px)`. It
+  switches the shell to its mobile bottom bar (`data-sb-mobile-ui-mode`).
+- `MOBILE_QUERY` in `sillybunny-action-menu.js` is a deprecated alias of `MENU_SHEET_QUERY`.
+
+## Testing Checklist
+
+- Playwright starts its own server on a free port with a throwaway data root (see `AGENTS.md`,
+  Commands). With `SILLYBUNNY_TEST_BASE_URL` set it uses that server instead, and it refuses
+  `http://127.0.0.1:4444`, the default address of a normal install, outside CI unless
+  `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1`. Never run a spec against a server that holds real data.
+- Call `protectMaintainerServer(page)` from `tests/helpers/maintainer-server.js` before each test. It
+  stubs settings, chat, character, group, preset, secret and agent writes and hides toasts
+  (`showToasts(page)` shows them again). Add your own `page.route` after it for any other write or
+  destructive endpoint, and assert that Cancel never reaches it. The route added last runs first,
+  so end a catch-all handler with `route.fallback()`, not `route.continue()`, to keep the protection
+  under it.
+- In a route handler that reads the real response, use `fetchJsonOrSkip(route)` or
+  `fetchBodyOrSkip(route, readBody)` from `tests/helpers/route-fetch.js`. A plain `route.fetch()`
+  throws when the test ends while the request is still in flight.
+- A spec that asserts motion sets `power_user.reduced_motion` to `false` through settings
+  interception. With motion on, a closing `dialog.popup` keeps `[open]` with `[closing]` until it is
+  removed, so match `:not([closing])`.
+- Sizes: 1440×900 (floating), 390×844 (sheet) and 844×390. At 390px tall a landscape phone is not a
+  sheet, because the height condition stops at 360px; use 360px or less to test the landscape sheet.
+  Check menus, pickers and popovers at 768px and 769px wide too.
+- The last content is reachable: scroll the body to the end, with and without the keyboard inset, and
+  confirm the bottom bar does not cover the last row.
+- Responses and focus follow [Dialogs](DESIGN.md#dialogs) (Headers, Keyboard, Destructive actions): assert the position
+  of Cancel and the affirmative response, the focus of a destructive default, what Escape, a scrim
+  click and a swipe resolve, that focus returns to the opener, and that Escape pops a page before it
+  closes the frame.
+- Suites to extend: in `tests/unit/`, `sillybunny-dialog`, `sillybunny-popup-frame`, `popup-contract`,
+  `side-panel` and the `*-dialogs` adapter tests; in `tests/`, the `sillybunny-dialog-frame`,
+  `sillybunny-dialog-tiers`, `popup-scroll`, `native-dialog-replacements`, `side-panel-engine` and
+  `*-dialogs` e2e specs.

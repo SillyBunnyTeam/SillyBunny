@@ -1,0 +1,15 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a Question
+    url: https://github.com/SillyBunnyTeam/SillyBunny/discussions/new?category=q-a
+    about: Ask how to use SillyBunny in our Discussions.
+  - name: Support Guide
+    url: https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/SUPPORT.md
+    about: Find out how to get help.
+  - name: Security Vulnerability
+    url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
+    about: Report a security problem in private, not in a public issue.
+  - name: SillyTavern Issues
+    url: https://github.com/SillyTavern/SillyTavern/issues
+    about: Report a problem that also happens in SillyTavern to the upstream project.
+  # TODO(copy): add a link to the Discord server here when the invite exists.

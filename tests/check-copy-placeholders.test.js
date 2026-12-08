@@ -17,6 +17,7 @@ describe('check-copy-placeholders', () => {
             'src/server-main.js',
             'default/content/index.json',
             'NOTICE',
+            'README.md',
             'scripts/bootstrap/install.sh',
             'public/scripts/extensions/example/README.md',
             'android/app/src/main/res/values/strings_app.xml',
@@ -28,13 +29,14 @@ describe('check-copy-placeholders', () => {
             'tests/foo.test.js',
             'android/app/src/test/java/io/github/sillybunnyteam/sillybunny/runtime/NpmArchiveTest.kt',
             'android/app/src/androidTest/java/io/github/sillybunnyteam/sillybunny/SmokeTest.kt',
-            'docs/upstream-touch-ledger.md',
+            'docs/UPSTREAM-TOUCH-LEDGER.md',
             'scripts/copy-strings.js',
             '.github/workflows/release-checks.yml',
-            'assets-src/branding/README.md',
+            'assets-src/art/NOTICE.md',
             'AGENTS.md',
-            'LESSONS.md',
-            'DESIGN.json',
+            'CLAUDE.md',
+            'docs/LESSONS.md',
+            'docs/DESIGN.json',
         ]) {
             expect([file, isExcluded(file)]).toEqual([file, true]);
         }

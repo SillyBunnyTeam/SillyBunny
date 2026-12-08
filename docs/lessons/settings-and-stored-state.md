@@ -1,0 +1,45 @@
+# Settings, stored keys and boot-time state
+
+**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
+
+## Version of a migration marker
+
+- **Rule:** Raise `GROUPS_MIGRATION_VERSION` in `src/endpoints/groups.js` when `migrateGroupChatsMetadataFormat()` gains or changes a step. A pass that skips a group that still needs migration sets `migrationClean = false` and writes no marker.
+- **Why:** The marker is `v<version>:` plus each group file's name, size and mtime. Without a new version, a user with unchanged files never runs the changed migration.
+- **Guard:** partial: `tests/perf-caching-compression-markers.test.js` (no marker after a skipped group; a marker once the group is fixed; a marker of an older version runs the migration again and is rewritten with the current version); nothing notices a changed migration with the old version
+
+## Retired setting keys
+
+- **Rule:** When a setting is retired, nothing reads or writes its stored keys (`sb-paper-texture-enabled`, `sb-topbar-scale-desktop`) or sets its `data-` attribute. Do not list them in `public/scripts/sillybunny-retired-keys.js`, which deletes keys at every start. Keep the public shell methods that took it: `setTopbarScale()` does nothing, `getTopbarScale()` returns 100.
+- **Why:** A public method that goes away breaks extensions. A user theme that targets the old attribute must match nothing.
+- **Guard:** partial: `tests/topbar-scale-retired.test.js`, `tests/paper-texture-retired.test.js` (boot reads and writes no retired key and sets no attribute); nothing stops a listing of a retired key in `sillybunny-retired-keys.js`.
+
+## A folder scope in `power_user.sb_folders`
+
+- **Rule:** A new folder scope stays lazy: `normalizeFoldersData()` keeps it only when the saved data has it, and writers create it on first write. Never prune members at load. Count only the entities a list still holds (`liveMemberCount()`).
+- **Why:** Settings saved before the scope existed must load and save back unchanged, and pruning at load rewrites other scopes.
+- **Guard:** `tests/unit/sillybunny-folders.test.js` (a scope the source lacks stays absent and saves byte for byte; `creates the scope on the first write…`; `loading keeps a membership whose persona no longer exists…`), `tests/unit/sillybunny-folder-manager.test.js` (`the %s folder count leaves out members that no longer exist`)
+
+## Account storage before it is initialised
+
+- **Rule:** Do not rely on `accountStorage.setItem()` before `getSettings()` has run, because `accountStorage.init(state)` merges the saved settings over the current state. Keep an early value in memory and write it again on `SETTINGS_LOADED`, as `sillybunny-chat-mode-memory.js` does.
+- **Why:** The saved value replaces the early write.
+- **Guard:** partial: `tests/unit/sillybunny-chat-mode-memory.test.js` ("keeps a mode recorded before the account storage loads"; it covers that module only)
+
+## Boot code that runs before settings
+
+- **Rule:** The inline boot script and the splash read `localStorage` only, because they run before modules and settings. Mirror each value that they need into `localStorage` when settings load and on each save (`sillybunny-splash-preferences.js`, `rememberBootSurface()` in `public/script.js`).
+- **Why:** A value that sits only in account settings is not there for the first paint.
+- **Guard:** partial: `tests/unit/sillybunny-splash-preferences.test.js`, `tests/splash.e2e.js` (the boot surface is stored and painted)
+
+## An unset slot of a saved array
+
+- **Rule:** When you rebuild an array that is saved as JSON, give each slot a value or leave the slot out. `mergeWorldInfoData()` in `public/scripts/world-info.js` keeps only plain card records and then calls `repairCardRecords()`.
+- **Why:** JSON saves `undefined` and a hole as `null`, and a later read of a property of that slot throws.
+- **Guard:** partial: `tests/world-info-save.test.js` (a merge saves no `null`) covers World Info only.
+
+## One lookup for the card record of a lorebook entry
+
+- **Rule:** Find the card record of an entry of an imported lorebook with `findCardRecordIndex()` in `public/scripts/world-info-character-book.js`. A card ID can equal the UID of another entry, so a search of `originalData.entries` by card ID is wrong.
+- **Why:** A write then changes the record of another entry, and the character card keeps old text.
+- **Guard:** partial: `tests/world-info-character-book.test.js` (the lookup); nothing finds a new search by card ID.

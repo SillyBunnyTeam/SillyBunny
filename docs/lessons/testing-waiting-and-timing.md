@@ -1,0 +1,87 @@
+# Testing: waits, timers, clocks and animation
+
+**Read this when you change:** `tests/.eslintrc.cjs`, `tests/helpers/app-ready.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
+
+## Predicates of `waitForFunction()`
+
+- **Rule:** Pass `waitForFunction()` a synchronous predicate, or use `expect.poll(() => page.evaluate(async () => ...))`. Wrap a call that can throw while the app starts (`getContext()`) in `try`/`catch` and return `false`, as `waitForAppReady()` does.
+- **Why:** Playwright takes a returned Promise as true, so an `async` predicate never waits. A predicate that throws fails the wait on a slow page.
+- **Guard:** partial: `tests/.eslintrc.cjs` bans an `async` function as predicate, not one that returns a Promise. Nothing finds a bare `getContext()?.eventSource…has('app_ready')` (`tests/koboldcpp-chat-controls.e2e.js`).
+
+## One read right after an action
+
+- **Rule:** Poll a value that a frame, an observer or a lazy builder settles: `expect.poll()`, `expect(...).toPass()` or `settledRead()` (`tests/helpers/settled-read.js`). This covers row lists, a page's groups, observer counts, fitted box heights, `scrollLeft`, a fill under a transition, and the current chat.
+- **Why:** A one-shot read passes on a quiet machine and fails under load. A Tab walk on a page that is still `aria-busy` runs past the last control.
+- **Guard:** none: `expectNames()` and `expectHeadingLabels()` in `tests/helpers/conversation-list-steps.js` wait for the Conversation list, and a spec that reloads waits for `waitForAppReady()` first; a one-shot read still passes on a quiet machine.
+
+## A chat open can load the chat twice
+
+- **Rule:** After a Home card or a Recent Chats entry opens a chat, poll until `getCurrentChatId()` is the requested chat, or count `chatLoaded` events from before the click (`openChatWithToastRecorder()` in `tests/request-errors.e2e.js`). Do not read once or send at once.
+- **Why:** `openRecentCharacterChat()` and `openRoleplayChat()` select the character first, so a default chat is current for a moment. A second load can end a generation that the test started.
+- **Guard:** none: `tests/home-mode-memory.e2e.js` polls; other specs that send after an open may race.
+
+## Races with app timers
+
+- **Rule:** To reproduce a race with a timer that a chat load starts, hold the request that starts it with `page.route()` and release it after the step. Or start a page timer with the delay of the app timer (`scrollMessageNearTopBeforeQueuedChatLoadPin()`).
+- **Why:** A step can land between an app timer and the frame it queued. The failure is rare on a local run.
+- **Guard:** none: a pattern.
+
+## Inline style that app code rewrites
+
+- **Rule:** To hold an element visible that app code hides on a timer, inject a `<style>` rule with `!important` and remove it in cleanup (`tests/side-panel-engine.e2e.js`). Do not set an inline `display`.
+- **Why:** The Expressions worker sets inline `display: none` on `#visual-novel-wrapper` while a character chat is open, so an inline value is overwritten within moments.
+- **Guard:** none: no test covers it.
+
+## Focus and scroll that the app moves after a load
+
+- **Rule:** After a spec loads a chat, wait until `#send_textarea` or a visible input has focus before it opens a menu or popover. Before it scrolls, turn the wheel over `#chat` (`takeOverChatScroll()` in `tests/helpers/surfaces/chat-steps.js`).
+- **Why:** The app focuses the composer and rescrolls on timers after a load. The focus closes a menu that closes on outside focus, and a late timer undoes `scrollIntoView()`.
+- **Guard:** none: the helpers apply it, and `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
+
+## Escape right after an overlay opens
+
+- **Rule:** After a click opens a sheet or menu, wait for focus inside it before you press Escape, and for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`).
+- **Why:** Overlays take focus in a `requestAnimationFrame` and handle Escape on themselves, so an early Escape is lost and the open backdrop catches the next click.
+- **Guard:** none: no test covers it.
+
+## Waits that an endless animation or a lazy image holds
+
+- **Rule:** Wait for animations with `settle()` (`tests/helpers/surfaces/steps.js`), which counts only animations that end. Count a lazy `<img>` only when it is shown inside the viewport (`homeSettled()` in `tests/helpers/surfaces/home.js`). Wait for `running` transitions, each with a limit (`settleTransitions()`).
+- **Why:** `getAnimations().length === 0` is never true while a spinner runs, and an off-screen lazy image never completes. The wait then lasts until the test timeout.
+- **Guard:** none: the helpers are the guard.
+
+## Frame counts need quiet frames first
+
+- **Rule:** Before a test counts or times the frames of a motion, call `waitForQuietFrames(page)` (`tests/helpers/quiet-frames.js`).
+- **Why:** WebKit keeps its main thread busy after `APP_READY`, so the first frames come seconds apart and the boot work reads as a stall.
+- **Guard:** none: `tests/welcome-transitions.e2e.js` is the pattern.
+
+## The Playwright clock: exact time
+
+- **Rule:** Pause the clock for an exact-time check (`pauseClockSoon()` in `tests/helpers/page-clock.js`). Pin it with `setFixedTime` only inside the test that needs it. Patch `setTimeout`, `requestAnimationFrame` or `performance` after the first `page.clock` call.
+- **Why:** Any `page.clock` call, `setFixedTime` too, injects the whole fake clock (`Date`, timers, `requestAnimationFrame`, `performance`). It runs on real time until paused, so a timed picture drifts. A patch made before the injection is replaced.
+- **Guard:** none: the Why follows from the source of `playwright-core` (`_installIfNeeded()`). No test reproduces the wider race in `tests/home-layout.e2e.js`.
+
+## The Playwright clock: proving that no write happened
+
+- **Rule:** After a fake clock moves past a debounce, wait a short real tail before you assert that no write was sent (`WRITE_TAIL_MS` in `tests/sillybunny-preset-autosave.e2e.js`). Poll for a write that you expect.
+- **Why:** `runFor()` returns when the page's timer callbacks have run, and it does not wait for a request that they start. That request reaches the route handler later, in real time.
+- **Guard:** none: no test covers it.
+
+## A gesture that Playwright grants
+
+- **Rule:** To test "no tap opened this", start the code from a timer longer than the activation and do not poll meanwhile (`tests/mobile-touch-autofocus.e2e.js`). To emit without a gesture, use CDP `Runtime.evaluate` with `userGesture: false` (`emitWithoutGesture` in `tests/getting-started.e2e.js`).
+- **Why:** `page.evaluate()` and locator polling count as user activations for a few seconds, so `navigator.userActivation.isActive` is true.
+- **Guard:** none: no test covers it.
+
+## `locator.focus()` on a control without a box
+
+- **Rule:** Before `focus()` or `press()` on a control that a page shows late, wait until it is visible.
+- **Why:** `focus()` on a control with no box does nothing, and `press()` then goes to the element that has focus, such as the shell's Close button.
+- **Guard:** none: `tests/getting-started.e2e.js` waits for the select first.
+
+## A journey near its timeout
+
+- **Rule:** When a test fails only at its limit, time its steps against an older tree before you raise the limit. A journey about data may run with `reducedMotion: 'reduce'` if the motion has its own test and the spec stubs the settings save.
+- **Why:** A raised limit hides a slow product change, and a long journey fails when the app slows slightly.
+- **Guard:** none: no test covers it.

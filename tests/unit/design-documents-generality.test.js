@@ -42,7 +42,7 @@ function featureNamesIn(text) {
 
 describe('the design documents state patterns, not features', () => {
     test.each(['DESIGN.md', 'DESIGN.json'])('%s names no feature of the application', file => {
-        const found = featureNamesIn(fs.readFileSync(path.join(repoRoot, file), 'utf8'));
+        const found = featureNamesIn(fs.readFileSync(path.join(repoRoot, 'docs', file), 'utf8'));
 
         // Reword the sentence as a pattern that a new element can follow, or move it to where the feature lives.
         expect(found.map(hit => `${file}:${hit.line} names "${hit.name}": …${hit.excerpt}…`)).toEqual([]);
