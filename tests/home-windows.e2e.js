@@ -16,6 +16,7 @@ import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
 import { parseReleaseNotes } from '../public/scripts/sillybunny-release-notes.js';
 import { WHATS_NEW } from '../public/scripts/sillybunny-whats-new.js';
+import { HELP_SECTION_DESCRIPTIONS } from '../public/scripts/sillybunny-help/help-copy.generated.js';
 
 // A describe whose tests assert how many Getting Started steps are finished sets this, so the library holds only the cards that ship with SillyBunny.
 const test = base.extend({ bundledCardsOnly: [false, { option: true }] });
@@ -1028,10 +1029,12 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                 await expect(view).toHaveAttribute('data-sb-help-view', 'index');
                 await expectIntro(view, 'help-reisen', { text: HOME_COPY.helpIntro });
-                await expectSlots(view, [...FEATURED_IDS.map(id => `HELP-TOPIC-${id}-DESC`), ...SECTION_IDS.map(id => `HELP-SECTION-${id}-DESC`)]);
+                await expectSlots(view, FEATURED_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
                 await expect(view.getByRole('group', { name: 'Featured Topics' }).locator('.ds-row-label')).toHaveText(FEATURED_TITLES);
                 const sections = view.getByRole('group', { name: 'All Sections' });
                 await expect(sections.locator('.ds-row-label')).toHaveText(SECTION_TITLES);
+                await expect(sections.locator('.ds-row-subtitle')).toHaveText(SECTION_IDS.map(id => HELP_SECTION_DESCRIPTIONS[id].text));
+                await expect(sections.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 await expect(sections.locator('.sbHelpRowIcon')).toHaveCount(12);
                 await expect(view.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
                 await expectNoUnmarkedPlaceholder(host);
@@ -1045,7 +1048,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const view = helpView(host);
                 await expect(view).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Models and Connections');
-                await expectSlots(view, ['HELP-SECTION-models-and-connections-DESC', ...MODELS_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`)]);
+                await expectSlots(view, MODELS_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
+                await expect(view.locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS['models-and-connections'].text);
                 await expect(view.getByRole('group', { name: 'Models and Connections' }).locator('.ds-row-label')).toHaveText(MODELS_TOPIC_TITLES);
                 await expectNoUnmarkedPlaceholder(host);
             });
@@ -1058,7 +1062,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const view = helpView(host);
                 await expect(view).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Conversations');
-                await expectSlots(view, ['HELP-SECTION-conversations-DESC', ...CONVERSATION_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`)]);
+                await expectSlots(view, CONVERSATION_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
+                await expect(view.locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS.conversations.text);
                 await expect(view.locator('button.ds-row .ds-row-label')).toHaveText(CONVERSATION_TOPIC_TITLES);
                 for (const [heading, topics] of CONVERSATION_GROUPS) {
                     const group = view.getByRole('group', { name: heading, exact: true });
@@ -1100,7 +1105,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                 await expect(helpView(host)).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Troubleshooting');
-                await expectSlots(helpView(host), ['HELP-SECTION-troubleshooting-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
+                await expectSlots(helpView(host), ['HELP-TOPIC-fix-a-connection-problem-DESC']);
+                await expect(helpView(host).locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS.troubleshooting.text);
             });
 
             test('a featured topic row on the front page shows the topic page', async ({ page }) => {
@@ -1124,8 +1130,10 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(view).toHaveAttribute('data-sb-help-view', 'topic');
                 await expect(helpTitle(host)).toHaveText('Connect to a Model');
                 await expect(view.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button')).toHaveText(['Help', 'Models and Connections']);
-                await expectSlots(view, ['HELP-TOPIC-connect-to-a-model', 'HELP-SECTION-models-and-connections-DESC', 'HELP-TOPIC-choose-a-preset-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
-                await expect(view.getByRole('group', { name: 'More Information' }).locator('.ds-row-label')).toHaveText(['Models and Connections']);
+                await expectSlots(view, ['HELP-TOPIC-connect-to-a-model', 'HELP-TOPIC-choose-a-preset-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
+                const moreInfo = view.getByRole('group', { name: 'More Information' });
+                await expect(moreInfo.locator('.ds-row-label')).toHaveText(['Models and Connections']);
+                await expect(moreInfo.locator('.ds-row-subtitle')).toHaveText([HELP_SECTION_DESCRIPTIONS['models-and-connections'].text]);
                 await expect(view.getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['Choose a Preset', 'A Connection Error Appears']);
                 await expectNoUnmarkedPlaceholder(host);
             });

@@ -83,16 +83,16 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
 });
 
 export const HELP_SECTION_DESCRIPTIONS = Object.freeze({
-    'getting-around': { text: 'TODO(copy)', written: false },
-    'models-and-connections': { text: 'TODO(copy)', written: false },
-    'characters-and-personas': { text: 'TODO(copy)', written: false },
-    'chatting': { text: 'TODO(copy)', written: false },
-    'conversations': { text: 'TODO(copy)', written: false },
-    'presets-and-prompts': { text: 'TODO(copy)', written: false },
-    'world-info': { text: 'TODO(copy)', written: false },
-    'agents': { text: 'TODO(copy)', written: false },
-    'appearance': { text: 'TODO(copy)', written: false },
-    'extensions': { text: 'TODO(copy)', written: false },
-    'data-and-updates': { text: 'TODO(copy)', written: false },
-    'troubleshooting': { text: 'TODO(copy)', written: false },
+    'getting-around': { text: 'Find menus, chat modes, settings search, built-in assistants, phone navigation, and keyboard shortcuts', written: true },
+    'models-and-connections': { text: 'Connect SillyBunny to cloud providers or local model servers, store API keys, and save reusable connection profiles', written: true },
+    'characters-and-personas': { text: 'Import or build character cards, write your own persona, and sort your library using tags and folders', written: true },
+    'chatting': { text: 'Chat in Roleplay mode: retry or edit replies, branch conversations, run group chats, and manage saved chat files', written: true },
+    'conversations': { text: 'Chat in messenger-style Conversation mode with direct or group threads, folders, character profiles, emoji, and reactions', written: true },
+    'presets-and-prompts': { text: 'Pick a preset and tune how the model replies: sampling parameters, prompt order, instruct templates, formatting, and prompt caching', written: true },
+    'world-info': { text: 'Keep lore and background notes in World Info books that trigger automatically when keywords appear in chat', written: true },
+    'agents': { text: 'Run In-Chat Agents, companions, agent groups, and Pathfinder alongside your chats to track states, or pull lore', written: true },
+    'appearance': { text: 'Customise themes, chat styles, fonts, custom CSS, backgrounds, and screen layout', written: true },
+    'extensions': { text: 'Install and manage extensions, browse Bundled Extras, and reference system extensions, slash commands, and macros', written: true },
+    'data-and-updates': { text: 'Move your library over from SillyTavern, back up or restore your data, update SillyBunny, and enable user accounts', written: true },
+    'troubleshooting': { text: 'Track down connection errors, unsent messages, cut-off or repeating replies, slow responses, phone issues, and broken extensions', written: true },
 });

@@ -1,47 +1,47 @@
 ## getting-around
 
-TODO(copy)
+Find menus, chat modes, settings search, built-in assistants, phone navigation, and keyboard shortcuts
 
 ## models-and-connections
 
-TODO(copy)
+Connect SillyBunny to cloud providers or local model servers, store API keys, and save reusable connection profiles
 
 ## characters-and-personas
 
-TODO(copy)
+Import or build character cards, write your own persona, and sort your library using tags and folders
 
 ## chatting
 
-TODO(copy)
+Chat in Roleplay mode: retry or edit replies, branch conversations, run group chats, and manage saved chat files
 
 ## conversations
 
-TODO(copy)
+Chat in messenger-style Conversation mode with direct or group threads, folders, character profiles, emoji, and reactions
 
 ## presets-and-prompts
 
-TODO(copy)
+Pick a preset and tune how the model replies: sampling parameters, prompt order, instruct templates, formatting, and prompt caching
 
 ## world-info
 
-TODO(copy)
+Keep lore and background notes in World Info books that trigger automatically when keywords appear in chat
 
 ## agents
 
-TODO(copy)
+Run In-Chat Agents, companions, agent groups, and Pathfinder alongside your chats to track states, or pull lore
 
 ## appearance
 
-TODO(copy)
+Customise themes, chat styles, fonts, custom CSS, backgrounds, and screen layout
 
 ## extensions
 
-TODO(copy)
+Install and manage extensions, browse Bundled Extras, and reference system extensions, slash commands, and macros
 
 ## data-and-updates
 
-TODO(copy)
+Move your library over from SillyTavern, back up or restore your data, update SillyBunny, and enable user accounts
 
 ## troubleshooting
 
-TODO(copy)
+Track down connection errors, unsent messages, cut-off or repeating replies, slow responses, phone issues, and broken extensions
