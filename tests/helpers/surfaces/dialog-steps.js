@@ -8,6 +8,7 @@
  * `:not([data-sb-covered])` guard picks the page that is on top.
  */
 
+import { hasCoarsePointer } from '../coarse-pointer.js';
 import { FIXTURES } from './fixture-data.js';
 import { settle } from './steps.js';
 
@@ -140,12 +141,20 @@ export async function openAuditGroupChat(page) {
 }
 
 /**
- * Waits until the focus is in a visible input or textarea. `getChat()` clicks and focuses the composer a moment after a chat
+ * On a fine pointer, waits until the focus is in a visible input or textarea. `getChat()` clicks and focuses the composer a moment after a chat
  * loads unless a visible text input has focus, and that click closes any menu through an outside-click handler, so nothing may
  * be opened on a freshly loaded chat before it. The app skips the focus while the settings shell is open, so then nothing is awaited.
  * @param {import('@playwright/test').Page} page
  */
 export async function waitForTextFocus(page) {
+    // A coarse pointer never gets that focus (the app keeps the soft keyboard down), so no text input takes it and nothing
+    // moves the focus later. The step then checks that no text input holds the focus.
+    if (await hasCoarsePointer(page)) {
+        if (await page.evaluate(() => Boolean(document.activeElement?.matches('input, textarea')))) {
+            throw new Error('A text input has the focus after the chat loaded, on a coarse pointer.');
+        }
+        return;
+    }
     await page.waitForFunction(() => {
         const active = document.activeElement;
         return document.documentElement.dataset.sbSettingsOpen === 'true'
