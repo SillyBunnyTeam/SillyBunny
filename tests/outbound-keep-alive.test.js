@@ -504,6 +504,24 @@ describe('proxied outbound keep-alive idle timeout', () => {
         expect(proxy.connections.opened).toBe(2);
     });
 
+    test('every plain-http request on a reused HTTP proxy socket is sent with the absolute URL', async () => {
+        const upstream = await listen((req, res) => res.end('upstream'));
+        // A proxy that records the request target, since a forward proxy needs the absolute URL and not the path.
+        const requestTargets = [];
+        const proxy = await listen((req, res) => {
+            requestTargets.push(req.url);
+            res.end('proxied');
+        });
+        const proxyAgent = createConfiguredProxyAgent(`http://127.0.0.1:${proxy.port}`, true, 5000);
+
+        for (let i = 0; i < 3; i++) {
+            expect(await get(proxyAgent, upstream.port, '/a?b=1')).toEqual({ body: 'proxied', timedOut: false });
+        }
+
+        expect(proxy.connections.opened).toBe(1);
+        expect(requestTargets).toEqual(Array(3).fill(`http://127.0.0.1:${upstream.port}/a?b=1`));
+    });
+
     test('HTTPS CONNECT proxy closes idle pooled tunnels despite HttpsProxyAgent overwriting this.options', async () => {
         const upstream = await listenHttps((req, res) => {
             if (req.url === '/slow') {

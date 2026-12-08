@@ -17,6 +17,9 @@ const idleTimeoutWrappedAgents = new WeakSet();
 /** @type {WeakSet<object>} */
 const queueDrainWrappedAgents = new WeakSet();
 
+/** @type {WeakSet<object>} */
+const requestTargetRefreshedAgents = new WeakSet();
+
 /** @type {WeakMap<object, { replacedAgents: WeakMap<object, object>, idleTimeoutMs: number, poolingEnabled: boolean }>} */
 const proxyAgentConfigState = new WeakMap();
 
@@ -258,6 +261,33 @@ function attachIdleSocketTimeout(agent, idleTimeoutMs) {
 }
 
 /**
+ * Makes an `HttpProxyAgent` send the absolute URL on every request, also on a reused pooled socket.
+ * `HttpProxyAgent.addRequest()` turns `req.path` into the absolute URL, but a request that was already ended has queued its
+ * header text with the relative path. Only `HttpProxyAgent.connect()` rewrites that text, and a request that takes a free
+ * pooled socket never reaches `connect()`, so the proxy would get a path where it needs the URL. This does the same rewrite
+ * as `connect()`, with the same `ClientRequest` internals.
+ * @param {any} agent A sub-agent that `ProxyAgent` returned.
+ */
+function attachProxyRequestTargetRefresh(agent) {
+    if (typeof agent?.setRequestProps !== 'function' || typeof agent.addRequest !== 'function' || requestTargetRefreshedAgents.has(agent)) {
+        return;
+    }
+    requestTargetRefreshedAgents.add(agent);
+
+    const originalAddRequest = agent.addRequest;
+    agent.addRequest = function addRequestWithAbsoluteTarget(req, ...args) {
+        const result = originalAddRequest.call(this, req, ...args);
+        if (req?.outputData?.length > 0 && String(req.path).includes('://') && typeof req._implicitHeader === 'function') {
+            req._header = null;
+            req._implicitHeader();
+            const queued = req.outputData[0].data;
+            req.outputData[0].data = req._header + queued.substring(queued.indexOf('\r\n\r\n') + 4);
+        }
+        return result;
+    };
+}
+
+/**
  * Configures a ProxyAgent to deduplicate concurrent cold-cache sub-agent creation and, when keep-alive is enabled
  * with a positive finite `idleTimeoutMs`, to keep the outer router uncapped while sub-agents enforce `maxSockets`,
  * close idle sockets after `idleTimeoutMs`, and drain queued requests after failed connects.
@@ -307,6 +337,7 @@ export function configureProxyAgentKeepAlive(proxyAgent, enableKeepAlive, idleTi
                     attachIdleSocketTimeout(result, configState.idleTimeoutMs);
                 }
                 attachAgentBaseQueueDrain(result);
+                attachProxyRequestTargetRefresh(result);
             }
             return result;
         };
