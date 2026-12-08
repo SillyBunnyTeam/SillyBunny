@@ -96,7 +96,7 @@ describe('pull request checks workflow', () => {
         const bunJob = workflow.jobs['run-bun-checks'];
         expect(bunJob.name).toBe('✅ Check Bun Runtime');
         expect(bunJob['timeout-minutes']).toBe(10);
-        expect(bunJob.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
+        expect(bunJob.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.5');
 
         const bunParityStep = bunJob.steps.find(step => step.name === 'Run Bun runtime parity checks');
         expect(bunParityStep.run).toBe('bun tests/runtime-parity.js --runtime bun --log-file "$RUNNER_TEMP/bun-parity-server.log"');
@@ -170,7 +170,7 @@ describe('pull request checks workflow', () => {
         });
         expect(job.env).not.toHaveProperty('SILLYBUNNY_TEST_BASE_URL');
         expect(job.steps.find(step => step.uses?.startsWith('actions/setup-node@')).with['node-version']).toBe(24);
-        expect(job.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.4');
+        expect(job.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.4.5');
         const installStep = job.steps.find(step => step.name === 'Install test dependencies');
         expect(installStep.env).toEqual({ NPM_CONFIG_USERCONFIG: '${{ github.workspace }}/.npmrc' });
 
