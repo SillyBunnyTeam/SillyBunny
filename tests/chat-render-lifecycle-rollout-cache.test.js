@@ -26,7 +26,7 @@ function createFixture({ search = '', storedValue = null } = {}) {
     const cache = createChatRenderLifecycleRolloutCache({
         location,
         storage: { getItem },
-        addEventListener: (type, listener) => listeners.push([type, listener]),
+        target: { addEventListener: (type, listener) => listeners.push([type, listener]) },
     });
 
     return {
@@ -135,7 +135,7 @@ describe('chat render lifecycle rollout cache', () => {
 
     test('a storage read that throws yields the default', () => {
         const getItem = jest.fn(() => { throw new Error('storage is blocked'); });
-        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '' }, storage: { getItem }, addEventListener: () => {} });
+        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '' }, storage: { getItem }, target: {} });
 
         expect(cache.isEnabled(ROUTE)).toBe(true);
         expect(cache.isEnabled(ROUTE)).toBe(true);
@@ -144,7 +144,7 @@ describe('chat render lifecycle rollout cache', () => {
 
     test('a query string that cannot be parsed yields the default', () => {
         const parse = jest.spyOn(globalThis, 'URLSearchParams').mockImplementation(() => { throw new TypeError('bad query'); });
-        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '?broken' }, storage: { getItem: () => null }, addEventListener: () => {} });
+        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '?broken' }, storage: { getItem: () => null }, target: {} });
 
         expect(cache.isEnabled(ROUTE)).toBe(true);
         expect(parse).toHaveBeenCalled();
@@ -169,30 +169,44 @@ describe('chat render lifecycle rollout cache', () => {
         expect(globalThis.__sbResetChatRenderLifecycleRolloutCache).toBeUndefined();
     });
 
+    test('the storage listener is bound to the target it was added to, so a real event target works', () => {
+        const target = new window.EventTarget();
+        const storage = { value: null, getItem() { return this.value; } };
+        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '' }, storage, target });
+        expect(cache.isEnabled(ROUTE)).toBe(true);
+
+        storage.value = 'false';
+        target.dispatchEvent(Object.assign(new window.Event('storage'), { key: CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY }));
+
+        expect(cache.isEnabled(ROUTE)).toBe(false);
+    });
+
     test('without injected dependencies the cache reads the global location, storage and listener at the time of the call', () => {
         delete globalThis.__sbResetChatRenderLifecycleRolloutCache;
         const addListener = jest.spyOn(window, 'addEventListener');
         const cache = createChatRenderLifecycleRolloutCache();
-        expect(addListener).toHaveBeenCalledWith('storage', expect.any(Function));
-        expect(globalThis.__sbResetChatRenderLifecycleRolloutCache).toBeUndefined();
-        expect(cache.isEnabled(ROUTE)).toBe(true);
-
-        localStorage.setItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY, 'false');
-        window.dispatchEvent(new window.StorageEvent('storage', { key: CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY }));
-        expect(cache.isEnabled(ROUTE)).toBe(false);
-
-        window.history.replaceState(null, '', `/?${CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY}=true`);
-        expect(cache.isEnabled(ROUTE)).toBe(true);
-    });
-
-    test('without an addEventListener on the host the cache is still created', () => {
-        const original = globalThis.addEventListener;
-        globalThis.addEventListener = undefined;
+        const storageRegistration = addListener.mock.calls.find(([type]) => type === 'storage');
         try {
-            const cache = createChatRenderLifecycleRolloutCache({ location: { search: '' }, storage: { getItem: () => null } });
+            expect(storageRegistration).toBeDefined();
+            expect(globalThis.__sbResetChatRenderLifecycleRolloutCache).toBeUndefined();
+            expect(cache.isEnabled(ROUTE)).toBe(true);
+
+            localStorage.setItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY, 'false');
+            window.dispatchEvent(new window.StorageEvent('storage', { key: CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY }));
+            expect(cache.isEnabled(ROUTE)).toBe(false);
+
+            window.history.replaceState(null, '', `/?${CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY}=true`);
             expect(cache.isEnabled(ROUTE)).toBe(true);
         } finally {
-            globalThis.addEventListener = original;
+            if (storageRegistration) {
+                window.removeEventListener(storageRegistration[0], storageRegistration[1], storageRegistration[2]);
+            }
         }
+    });
+
+    test('a target without addEventListener still gives a working cache', () => {
+        const cache = createChatRenderLifecycleRolloutCache({ location: { search: '' }, storage: { getItem: () => null }, target: {} });
+
+        expect(cache.isEnabled(ROUTE)).toBe(true);
     });
 });

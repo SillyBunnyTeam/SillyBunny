@@ -101,14 +101,15 @@ export function resolveChatRenderLifecycleRollout({
  * Creates the memoized rollout check that the scroll, stream and resize hot paths call.
  * The query string, the storage value and each route's answer are cached until `location.search` changes,
  * a `storage` event for the rollout key arrives, or `reset()` runs.
- * Every default is read at call time, because tests and embedders replace `globalThis` members after import.
+ * `location` and `storage` are read at call time when they are not given, because tests and embedders replace
+ * `globalThis` members after import.
  * @param {object} [options] Options.
  * @param {{search?: string}} [options.location] Replaces `globalThis.location`.
  * @param {{getItem: (key: string) => string|null}} [options.storage] Replaces `globalThis.localStorage`.
- * @param {(type: string, listener: (event?: {key?: string|null}) => void) => void} [options.addEventListener] Replaces `globalThis.addEventListener`.
+ * @param {{addEventListener?: Function}} [options.target] Event target that receives the `storage` listener.
  * @returns {{isEnabled: (route?: string|null) => boolean, reset: () => void}}
  */
-export function createChatRenderLifecycleRolloutCache({ location, storage, addEventListener } = {}) {
+export function createChatRenderLifecycleRolloutCache({ location, storage, target = globalThis } = {}) {
     let cachedLifecycleRolloutSearch = null;
     let cachedLifecycleRolloutQueryValue = null;
     let cachedLifecycleRolloutStorageLoaded = false;
@@ -123,15 +124,12 @@ export function createChatRenderLifecycleRolloutCache({ location, storage, addEv
         cachedLifecycleRolloutByRoute.clear();
     }
 
-    const onStorage = (event) => {
-        if (!event || !event.key || event.key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) {
-            resetChatRenderLifecycleRolloutCache();
-        }
-    };
-    if (addEventListener) {
-        addEventListener('storage', onStorage);
-    } else if (typeof globalThis.addEventListener === 'function') {
-        globalThis.addEventListener('storage', onStorage);
+    if (typeof target.addEventListener === 'function') {
+        target.addEventListener('storage', (event) => {
+            if (!event || !event.key || event.key === CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY) {
+                resetChatRenderLifecycleRolloutCache();
+            }
+        });
     }
 
     function getChatRenderLifecycleRolloutQueryValue() {
@@ -169,7 +167,7 @@ export function createChatRenderLifecycleRolloutCache({ location, storage, addEv
     });
 
     function isChatRenderLifecycleRolloutEnabled(route = null) {
-        // SillyBunny: memoize rollout evaluation per route so scroll, stream, and resize hot paths avoid URLSearchParams and localStorage reads.
+        // Memoize rollout evaluation per route so scroll, stream, and resize hot paths avoid URLSearchParams and localStorage reads.
         const queryValue = getChatRenderLifecycleRolloutQueryValue();
         const cacheKey = route ?? '';
         if (cachedLifecycleRolloutByRoute.has(cacheKey)) {

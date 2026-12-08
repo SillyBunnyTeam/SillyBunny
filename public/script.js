@@ -2951,7 +2951,7 @@ function waitForNextFrame() {
     return new Promise(resolve => requestAnimationFrame(() => resolve()));
 }
 
-// SillyBunny: the rollout cache lives in the lifecycle module. Keeping the old name leaves every call site unchanged, and the global stays for console use and extensions.
+// SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
 const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
 globalThis.__sbResetChatRenderLifecycleRolloutCache = chatRenderLifecycleRolloutCache.reset;
 const isChatRenderLifecycleRolloutEnabled = chatRenderLifecycleRolloutCache.isEnabled;

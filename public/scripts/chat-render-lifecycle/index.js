@@ -129,7 +129,6 @@ export function createChatRenderLifecycle() {
             route: CHAT_RENDER_LIFECYCLE_ROUTE,
             routeDefaults: CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
             resolve: resolveChatRenderLifecycleRollout,
-            createCache: createChatRenderLifecycleRolloutCache,
         },
         renderBatch: {
             render: renderMessagesInBatches,
