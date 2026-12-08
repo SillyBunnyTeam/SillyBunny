@@ -37,9 +37,12 @@ import {
 } from './e2e-servers.js';
 import {
     PRIMED_WORLD_INFO_ALERT_FLAGS,
+    copyPrimedUserFiles,
     parsePrimeCliArgs,
     seedPrimedAccountStorageFlags,
+    trackThumbnailRequests,
 } from './e2e-servers-prime.js';
+import { EventEmitter } from 'node:events';
 
 const SERVERS = [
     { url: 'http://127.0.0.1:5001', port: 5001, dataRoot: '/tmp/sillybunny-test-data-a' },
@@ -556,6 +559,109 @@ describe('e2e servers', () => {
             for (const flag of PRIMED_WORLD_INFO_ALERT_FLAGS) {
                 expect(workerSeeded.accountStorage[flag]).toBe('true');
             }
+        });
+    });
+    describe('worker account files of the prime', () => {
+        let dataRoot;
+
+        beforeEach(() => {
+            dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-primed-copy-'));
+        });
+
+        afterEach(() => {
+            fs.rmSync(dataRoot, { recursive: true, force: true });
+        });
+
+        const write = (relativePath, text) => {
+            const target = path.join(dataRoot, relativePath);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, text);
+        };
+
+        test('gives a worker account the settings, the agent definitions and the thumbnails of the primed account, and nothing else', () => {
+            write('default-user/settings.json', '{"firstRun":false}');
+            write('default-user/InChatAgents/agent.json', 'agent');
+            write('default-user/thumbnails/avatar/mobile/default_AssistantTewi.png', 'thumbnail');
+            write('default-user/thumbnails/persona/user-default.png', 'persona');
+            write('default-user/secrets.json', 'secret');
+            write('worker-0/settings.json', '{}');
+
+            copyPrimedUserFiles(dataRoot, 'worker-0');
+
+            expect(fs.readFileSync(path.join(dataRoot, 'worker-0/settings.json'), 'utf8')).toBe('{"firstRun":false}');
+            expect(fs.readFileSync(path.join(dataRoot, 'worker-0/InChatAgents/agent.json'), 'utf8')).toBe('agent');
+            expect(fs.readFileSync(path.join(dataRoot, 'worker-0/thumbnails/avatar/mobile/default_AssistantTewi.png'), 'utf8')).toBe('thumbnail');
+            expect(fs.readFileSync(path.join(dataRoot, 'worker-0/thumbnails/persona/user-default.png'), 'utf8')).toBe('persona');
+            expect(fs.existsSync(path.join(dataRoot, 'worker-0/secrets.json'))).toBe(false);
+        });
+
+        test('copies a thumbnail after the characters of the account, so that the server counts it as current', () => {
+            write('default-user/settings.json', '{}');
+            write('default-user/thumbnails/avatar/default_AssistantTewi.png', 'thumbnail');
+            write('worker-0/settings.json', '{}');
+            write('worker-0/characters/default_AssistantTewi.png', 'card');
+            const cardTime = new Date(Date.now() - 5000);
+            fs.utimesSync(path.join(dataRoot, 'worker-0/characters/default_AssistantTewi.png'), cardTime, cardTime);
+
+            copyPrimedUserFiles(dataRoot, 'worker-0');
+
+            const card = fs.statSync(path.join(dataRoot, 'worker-0/characters/default_AssistantTewi.png'));
+            const thumbnail = fs.statSync(path.join(dataRoot, 'worker-0/thumbnails/avatar/default_AssistantTewi.png'));
+            // The server regenerates a thumbnail when the card is modified after the ctime of the thumbnail.
+            expect(card.mtimeMs).toBeLessThanOrEqual(thumbnail.ctimeMs);
+        });
+
+        test('copies the settings of an account that has no thumbnails yet', () => {
+            write('default-user/settings.json', '{"firstRun":false}');
+            write('worker-0/settings.json', '{}');
+
+            copyPrimedUserFiles(dataRoot, 'worker-0');
+
+            expect(fs.existsSync(path.join(dataRoot, 'worker-0/thumbnails'))).toBe(false);
+            expect(fs.readFileSync(path.join(dataRoot, 'worker-0/settings.json'), 'utf8')).toBe('{"firstRun":false}');
+        });
+    });
+
+    describe('thumbnail requests of the prime page', () => {
+        const createPage = () => Object.assign(new EventEmitter(), {});
+        const createRequest = url => ({ url: () => url });
+
+        test('settles at once when the page asked for no thumbnail', async () => {
+            const page = createPage();
+            const thumbnails = trackThumbnailRequests(page);
+            page.emit('request', createRequest('http://127.0.0.1:5101/api/settings/get'));
+
+            await thumbnails.settled({ timeoutMs: 100, intervalMs: 5 });
+        });
+
+        test('waits until every thumbnail request has finished or failed, and no other request', async () => {
+            const page = createPage();
+            const thumbnails = trackThumbnailRequests(page);
+            const first = createRequest('http://127.0.0.1:5101/thumbnail?type=avatar&file=default_AssistantTewi.png&preset=mobile');
+            const second = createRequest('http://127.0.0.1:5101/thumbnail?type=persona&file=user-default.png');
+            page.emit('request', first);
+            page.emit('request', second);
+            page.emit('request', createRequest('http://127.0.0.1:5101/api/chats/recent'));
+            let settled = false;
+            const wait = thumbnails.settled({ timeoutMs: 5000, intervalMs: 5 }).then(() => {
+                settled = true;
+            });
+
+            page.emit('requestfinished', first);
+            await new Promise(resolve => setTimeout(resolve, 40));
+            expect(settled).toBe(false);
+
+            page.emit('requestfailed', second);
+            await wait;
+            expect(settled).toBe(true);
+        });
+
+        test('fails with the number of requests that never ended', async () => {
+            const page = createPage();
+            const thumbnails = trackThumbnailRequests(page);
+            page.emit('request', createRequest('http://127.0.0.1:5101/thumbnail?type=bg&file=a.png'));
+
+            await expect(thumbnails.settled({ timeoutMs: 30, intervalMs: 5 })).rejects.toThrow('1 thumbnail requests');
         });
     });
 });

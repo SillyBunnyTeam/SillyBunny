@@ -19,7 +19,7 @@ import {
 } from './e2e-servers.js';
 
 const LAUNCHERS = { chromium, firefox, webkit };
-const PRIMED_SUBDIRECTORIES = ['InChatAgents', 'InChatAgentGroups'];
+const PRIMED_SUBDIRECTORIES = ['InChatAgents', 'InChatAgentGroups', 'thumbnails'];
 export const PRIMED_WORLD_INFO_ALERT_FLAGS = Object.freeze([
     'AlertWI_default_AssistantNahida.png',
     'AlertWI_default_AssistantReisen.png',
@@ -72,6 +72,35 @@ async function loginAccount(baseURL, handle) {
 }
 
 /**
+ * Follows the thumbnail requests of a page. The server answers them after it has written the thumbnail, so once none is
+ * pending, the thumbnails that the page asked for are on disk.
+ * @param {{ on: (event: string, listener: (request: { url: () => string }) => void) => unknown }} page
+ * @returns {{ settled: (options?: { timeoutMs?: number, intervalMs?: number }) => Promise<void> }}
+ */
+export function trackThumbnailRequests(page) {
+    const pending = new Set();
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/thumbnail') {
+            pending.add(request);
+        }
+    });
+    const end = request => pending.delete(request);
+    page.on('requestfinished', end);
+    page.on('requestfailed', end);
+    return {
+        async settled({ timeoutMs = 60_000, intervalMs = 50 } = {}) {
+            const deadline = Date.now() + timeoutMs;
+            while (pending.size > 0) {
+                if (Date.now() >= deadline) {
+                    throw new Error(`${pending.size} thumbnail requests of the prime page were still pending after ${timeoutMs / 1000} s.`);
+                }
+                await new Promise(resolve => setTimeout(resolve, intervalMs));
+            }
+        },
+    };
+}
+
+/**
  * Marks bundled character World Info alerts as seen in settings.json so embedded lorebook popups do not block specs.
  * @param {string} dataRoot
  * @param {string} [handle]
@@ -99,12 +128,14 @@ export function seedPrimedAccountStorageFlags(dataRoot, handle = DEFAULT_USER_HA
 }
 
 /**
- * Copies the primed first-run settings and bundled agent definitions from default-user into a worker account.
+ * Copies the primed first-run settings, bundled agent definitions and avatar thumbnails from default-user into a worker account.
+ * The server makes the thumbnails of an account on its first Home load, which takes seconds, and the first test of a worker
+ * would pay for it. A copy is a valid cache because it is newer than the account's own copies of the characters.
  * Per-account secrets, stats and backups stay untouched so each worker keeps its own CSRF secret and clean state.
  * @param {string} dataRoot
  * @param {string} handle
  */
-function copyPrimedUserFiles(dataRoot, handle) {
+export function copyPrimedUserFiles(dataRoot, handle) {
     const sourceRoot = path.join(dataRoot, DEFAULT_USER_HANDLE);
     const targetRoot = path.join(dataRoot, handle);
     fs.copyFileSync(path.join(sourceRoot, 'settings.json'), path.join(targetRoot, 'settings.json'));
@@ -156,10 +187,14 @@ export async function primeServerList(servers, browserName = 'chromium', options
                     try {
                         // All servers do their first boot at the same time, which can take longer than the default 30 s.
                         context.setDefaultTimeout(180_000);
-                        await testSetup.awaitST({ page: await context.newPage() });
+                        const page = await context.newPage();
+                        const thumbnails = trackThumbnailRequests(page);
+                        await testSetup.awaitST({ page });
                         // The app saves the end of the first run after a delay. A page that closes before that save leaves
                         // the first run open, and each later boot shows the first-run prompt.
                         await waitUntilFirstRunIsOver(dataRoot);
+                        // The thumbnails that Home asks for are copied to the worker accounts below, so they must be written first.
+                        await thumbnails.settled();
                     } finally {
                         await context.close();
                     }
