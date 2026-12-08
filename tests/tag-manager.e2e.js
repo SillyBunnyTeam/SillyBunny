@@ -69,6 +69,14 @@ test.describe('coarse-pointer Tag Manager close target', () => {
             const close = await manager(page).locator('.sb-dialog__close').boundingBox();
             expect(close).toMatchObject({ width: 44, height: 44 });
         });
+
+        test(`focuses the name field when a tap opens Create a New Tag at ${width}px`, async ({ page }) => {
+            await prepare(page, width);
+            await openFromList(page);
+            await manager(page).getByRole('button', { name: 'Create a New Tag', exact: true }).tap();
+            const name = page.locator(`.sb-custom-popover:visible, ${OPEN_ACTION_SHEET}`).getByRole('textbox', { name: 'Create a New Tag', exact: true });
+            await expect(name).toBeFocused();
+        });
     }
 });
 

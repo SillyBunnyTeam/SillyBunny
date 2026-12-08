@@ -76,6 +76,8 @@ export function createSheetController({ sheet, backdrop, getInitialFocus, getRet
         animateIn(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...SPRING_SHEET, styles: { 'will-change': 'transform' } });
         animateIn(backdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, styles: { 'will-change': 'opacity' } });
         requestAnimationFrame(() => {
+            // An opener that focused a field inside the sheet during the tap keeps that focus.
+            if (sheet.contains(document.activeElement)) return;
             const target = resolveAutoFocusTarget(getInitialFocus(), sheet);
             if (target === sheet && !sheet.hasAttribute('tabindex')) {
                 sheet.tabIndex = -1;
