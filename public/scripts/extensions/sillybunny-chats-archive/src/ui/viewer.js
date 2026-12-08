@@ -194,8 +194,8 @@ export async function openViewer(ctx, state, row, ui) {
         if (state.viewerAbort === controller) {
             const failure = createStatusPage({
                 state: 'error',
-                // HUMAN: replace — a title that names the error, with the next step in the description; a sentence with a full stop is not a heading.
-                title: tr(ctx, 'Could not read this chat. Refresh the archive or scan for orphaned files again.'),
+                title: tr(ctx, 'Chat Not Loaded'),
+                description: tr(ctx, 'Could not read this chat. Refresh the archive or scan for orphaned files again.'),
                 compact: true,
                 actions: [{ label: tr(ctx, 'Try Again'), primary: true, onActivate: () => void openViewer(ctx, state, row, ui) }],
             });

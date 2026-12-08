@@ -5782,9 +5782,8 @@ function setCharacterEditorEmptyState(visible) {
             const page = createStatusPage({
                 state: 'empty',
                 icon: 'address-card',
-                // HUMAN: replace — a title in header capitalisation that names the state, and a description that says what to do next.
                 title: t`No Character Selected`,
-                description: t`Please pick a character card from the character menu, or create a new character`,
+                description: t`Choose a character from the list, or create a new one`,
                 compact: true,
                 actions: [
                     { id: 'sb_character_empty_browse', label: t`Browse Characters`, primary: true, onActivate: () => { void showCharacterListView(); } },
@@ -5930,8 +5929,7 @@ function revealDeferredCharacterPanel(host, content, mount, panelId) {
     })().catch(error => {
         if (isCurrent()) {
             state.requested = false;
-            // HUMAN: add — a description of what to do next.
-            status.update({ state: 'error', title: t`Page Not Loaded` });
+            status.update({ state: 'error', title: t`Page Not Loaded`, description: t`Reload the page or reopen Characters to try again` });
         }
         throw error;
     });
@@ -10735,8 +10733,7 @@ function openPersonaPicker({ focus = true, place = null } = {}) {
 
     if (!keys.length) {
         const empty = createElement('div', { className: 'sb-persona-option-empty' });
-        // HUMAN: replace — a title in header capitalisation that names the state, and a description that says what to do next.
-        empty.append(createStatusPage({ state: 'empty', icon: 'user', title: 'No Personas Defined', compact: true }).element);
+        empty.append(createStatusPage({ state: 'empty', icon: 'user', title: t`No Personas`, description: t`Open Characters ▸ Persona to create one`, compact: true }).element);
         optionsList.appendChild(empty);
     } else {
         for (const avatarId of keys) {

@@ -1881,16 +1881,16 @@ This ledger tracks intentional SillyBunny divergence in upstream-origin files. I
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` (the capability icons of the Electron Hub, Chutes and NanoGPT model templates); `public/scripts/group-chats.js` (`syncGroupListEmptyPage()`). |
+| File | `public/scripts/openai.js` (the capability icons of the Electron Hub, Chutes and NanoGPT model templates); `public/scripts/group-chats.js` (`syncGroupListEmptyPage()`, `printGroupCandidates()`, `printGroupMembers()`). |
 | Area | Connections model pickers; the group editor's member and candidate lists. |
-| Divergence reason | `TODO(copy)` |
-| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page. |
-| Adapter shape | Since 2026-11-18 (UI polish sweep, task 14.6h; the user's choices on F-101 and F-138): each capability icon is `role="img"` with an `aria-label` equal to its tooltip, because a `title` is not an accessible name; a member list search without a match shows "Try a different search" as the page's description. |
-| Protecting tests | `tests/unit/select2-model-templates.test.js`; the surface audit of the `status` family. |
-| Validation | 2026-11-18: root and tests lint, the full unit run, budgets, contracts and design rules, the audit of the `status` family and the changed surfaces, the related e2e specs. |
-| Rollback path | `TODO(copy)` |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6h). |
-| Owner | `TODO(copy)` |
+| Divergence reason | Accessible names for provider capability icons and DESIGN.md status-page titles and next-step descriptions on group member/candidate empty states. |
+| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page and `rows.dataset.emptyText`. |
+| Adapter shape | Since 2026-11-18 (UI polish sweep, task 14.6h; the user's choices on F-101 and F-138): each capability icon is `role="img"` with an `aria-label` equal to its tooltip, because a `title` is not an accessible name; a member list search without a match shows "Try a different search" as the page's description; `printGroupCandidates()` and `printGroupMembers()` set header-capitalised status-page titles (`No Results`, `No Characters Available`, `Empty Group`). |
+| Protecting tests | `tests/unit/select2-model-templates.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`; the surface audit of the `status` family. |
+| Validation | 2026-12-09: root and tests lint, focused unit tests, frontend build/budgets/design rules, group-editor-member-lists E2E, and the `status.group.members-empty` smoke/copy audit. |
+| Rollback path | Revert `role="img"` and `aria-label` on the capability icons in `public/scripts/openai.js`, remove the no-match description in `syncGroupListEmptyPage()`, and restore the original empty-text strings in `public/scripts/group-chats.js`. |
+| Last reviewed | 2026-12-09, v2.0 placeholder and copy polish (PR #1092). |
+| Owner | SillyBunny maintainers. |
 
 ### Spinners in upstream-origin files, and two unused keyframes
 

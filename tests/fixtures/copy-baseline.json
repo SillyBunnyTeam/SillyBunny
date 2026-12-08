@@ -1759,8 +1759,7 @@
         {"surface":"settings.persona.global","role":"row title","text":"Allow multiple persona connections per character","expected":"Allow Multiple Persona Connections per Character","target":"span#sb-persona-settings-persona_allow_multi_connections-label.ds-row-label"},
         {"surface":"settings.persona.global","role":"row title","text":"Auto-lock a chosen persona to the chat","expected":"Auto-Lock a Chosen Persona to the Chat","target":"span#sb-persona-settings-persona_auto_lock-label.ds-row-label"},
         {"surface":"settings.persona.global","role":"row title","text":"Show notifications on switching personas","expected":"Show Notifications on Switching Personas","target":"span#sb-persona-settings-persona_show_notifications-label.ds-row-label"},
-        {"surface":"settings.worldinfo.global","role":"drop-down item","text":"Character Lore First","expected":"Character lore first","target":"div.ds-pref-group > div.ds-row.ds-select-row > span.ds-row-suffix > button.ds-select-row__trigger"},
-        {"surface":"status.group.members-empty","role":"heading","text":"Group is empty.","expected":"Group is empty","target":"h3#sb-status-page-6-title.sb-status-page__title.title-2"}
+        {"surface":"settings.worldinfo.global","role":"drop-down item","text":"Character Lore First","expected":"Character lore first","target":"div.ds-pref-group > div.ds-row.ds-select-row > span.ds-row-suffix > button.ds-select-row__trigger"}
     ],
     "sillybunny": [
         {"surface":"chat.bottom-bar","role":"accessible name","text":"Ask the LLM to name this chat","expected":"Ask the LLM to Name This Chat","target":"div#sb-bottom-chat-secondary-row.sb-bottom-chat-secondary-row > div.sb-bottom-chat-management-actions > button.sb-bottom-chat-btn"},
@@ -2056,10 +2055,6 @@
         {"surface":"settings.customize.messages","state":"expanded","role":"tooltip","text":"Use basic markdown formatting during streaming without full sanitization. Improves performance while keeping some formatting. Final render uses full formatting.","expected":"","target":"div#sb-messages-content.sb-settings-tab-content > section.sb-settings-flat-section.sb-settings-category > div.sb-settings-category-body.ds-pref-group > label.checkbox_label.ds-row.ds-row-switch"},
         {"surface":"settings.customize.messages","state":"expanded","role":"tooltip","text":"Use normal SSE chunks instead of per-character smooth streaming on iOS WebKit","expected":"","target":"div#sb-messages-content.sb-settings-tab-content > section.sb-settings-flat-section.sb-settings-category > div.sb-settings-category-body.ds-pref-group > label.checkbox_label.ds-row.ds-row-switch"},
         {"surface":"settings.customize.messages","state":"expanded","role":"tooltip","text":"Use the lighter live DOM patch path instead of stream fade-in segmentation on iOS WebKit","expected":"","target":"div#sb-messages-content.sb-settings-tab-content > section.sb-settings-flat-section.sb-settings-category > div.sb-settings-category-body.ds-pref-group > label.checkbox_label.ds-row.ds-row-switch"},
-        {"surface":"status.archive.empty","role":"heading","text":"No chat files were found.","expected":"No chat files were found","target":"h3#sb-status-page-10-title.sb-status-page__title.title-2"},
-        {"surface":"status.archive.error","role":"heading","text":"The chat list could not be loaded.","expected":"The chat list could not be loaded","target":"h3#sb-status-page-9-title.sb-status-page__title.title-2"},
-        {"surface":"status.conversation.start-direct-conversation-no-matches","role":"heading","text":"No matching characters found.","expected":"","target":"h3#sb-status-page-5-title.sb-status-page__title.title-2"},
-        {"surface":"status.conversation.start-direct-conversation-no-matches","state":"new-group","role":"heading","text":"No matching characters found.","expected":"","target":"h3#sb-status-page-8-title.sb-status-page__title.title-2"},
         {"surface":"status.home.recent-empty","role":"heading","text":"Oops! You don't have any chats yet. Unlucky you.","expected":"","target":"div.noRecentChat.sbHomeEmpty.sbArtHost > h3.sbHomeEmptyTitle"}
     ]
 }
