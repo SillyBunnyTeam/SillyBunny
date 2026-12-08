@@ -7,6 +7,7 @@ import {
     fireEvent,
     installScrollGeometry,
     makeChatMessage,
+    recordAnimationFrameRequests,
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
@@ -58,7 +59,7 @@ describe('mobile manual-scroll guard through script.js', () => {
         runtime.script.scrollChatToBottom();
         expect(geom.writes).toHaveLength(0);
 
-        await jest.advanceTimersByTimeAsync(2);
+        await jest.advanceTimersByTimeAsync(1);
         runtime.script.scrollChatToBottom();
         expect(geom.writes).toHaveLength(1);
         expect(geom.getScrollTop()).toBe(geom.bottom());
@@ -77,7 +78,7 @@ describe('mobile manual-scroll guard through script.js', () => {
     });
 
     test.each([
-        [30, 0],
+        [25, 0],
         [24, 1],
     ])('after touchend a view %i px above the bottom is scrolled %i time(s) inside the window', async (distance, expectedWrites) => {
         const { runtime, chatEl, geom } = await startMobileChat(distance);
@@ -91,6 +92,7 @@ describe('mobile manual-scroll guard through script.js', () => {
 
     test.each([
         [MANUAL_SCROLL_WINDOW_MS - 1, 0],
+        [MANUAL_SCROLL_WINDOW_MS, 1],
         [MANUAL_SCROLL_WINDOW_MS + 1, 1],
     ])('a tail append %i ms after touchend pins %i time(s) at once', async (elapsed, immediateWrites) => {
         const { runtime, chatEl, geom } = await startMobileChat(10);
@@ -197,16 +199,17 @@ async function startMobileStream(options = {}) {
     started.runtime.script.addOneMessage(started.runtime.script.chat[0]);
     await jest.advanceTimersByTimeAsync(SEND_SETTLE_MS + FRAME_MS);
 
+    const frameRequests = recordAnimationFrameRequests();
     const generation = started.runtime.script.Generate('normal');
     await jest.advanceTimersByTimeAsync(50);
 
     const smoothPins = () => started.geom.writes.filter(write => write.behavior === 'smooth');
-    return { ...started, stream, generation, smoothPins };
+    return { ...started, stream, generation, smoothPins, frameRequests };
 }
 
 describe('mobile streaming bottom pin through script.js', () => {
-    test('the first tick pins at the next frame and a tick inside 750 ms is deferred to the first frame after 750 ms from that pin', async () => {
-        const { geom, stream, generation, smoothPins } = await startMobileStream();
+    test('the first tick pins at the next frame and a tick inside 750 ms is deferred by a timer that fires 750 ms after that pin', async () => {
+        const { geom, stream, generation, smoothPins, frameRequests } = await startMobileStream();
 
         stream.push('Hello');
         await jest.advanceTimersByTimeAsync(FRAME_MS);
@@ -219,10 +222,11 @@ describe('mobile streaming bottom pin through script.js', () => {
         await advanceToAfterFirstPin(STREAMING_PIN_INTERVAL_MS - FRAME_MS);
         expect(smoothPins()).toHaveLength(1);
 
-        // The pin timer fires at 750 ms and its frame lands on the next 16 ms boundary, 752 ms after the first pin.
-        await advanceToAfterFirstPin(STREAMING_PIN_INTERVAL_MS + 1);
-        expect(smoothPins()).toHaveLength(1);
-        await advanceToAfterFirstPin(STREAMING_PIN_INTERVAL_MS + 2);
+        // The throttle timer asks for the pin frame in its own callback, so the request time is the timer's firing time.
+        await advanceToAfterFirstPin(STREAMING_PIN_INTERVAL_MS + FRAME_MS);
+        expect(frameRequests).toContain(firstPinAt + STREAMING_PIN_INTERVAL_MS);
+        expect(frameRequests).not.toContain(firstPinAt + STREAMING_PIN_INTERVAL_MS - 1);
+        expect(frameRequests).not.toContain(firstPinAt + STREAMING_PIN_INTERVAL_MS + 1);
         expect(smoothPins()).toHaveLength(2);
         expect(geom.getScrollTop()).toBe(geom.bottom());
 

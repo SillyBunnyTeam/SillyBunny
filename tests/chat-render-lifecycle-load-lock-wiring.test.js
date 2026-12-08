@@ -8,6 +8,7 @@ import {
     installScrollGeometry,
     loadChatUnderFakeTimers,
     makeChatMessage,
+    recordAnimationFrameRequests,
 } from './util/chat-scroll-runtime.js';
 
 afterEach(() => {
@@ -27,8 +28,9 @@ describe('chat-load bottom lock through script.js', () => {
     test.each([
         ['mobile', true],
         ['desktop', false],
-    ])('%s: the load pins again at each of the six settle delays, each at the first frame after its timer', async (_label, isMobile) => {
-        const { geom, advanceToAfterLoad } = await loadChatUnderFakeTimers({ isMobile });
+    ])('%s: the load pins again at each of the six settle delays, each timer fires on its delay and its frame writes', async (_label, isMobile) => {
+        const { geom, loadedAt, advanceToAfterLoad } = await loadChatUnderFakeTimers({ isMobile });
+        const frameRequests = recordAnimationFrameRequests();
 
         const writesAtLoad = geom.writes.length;
         await advanceToAfterLoad(FRAME_MS);
@@ -42,6 +44,11 @@ describe('chat-load bottom lock through script.js', () => {
             await advanceToAfterLoad(delayMs + FRAME_MS);
             expectedWrites += 1;
             expect(geom.writes).toHaveLength(expectedWrites);
+        }
+
+        // A settle timer asks for its pin frame in its own callback, so the request time is the timer's firing time.
+        for (const delayMs of LOAD_SETTLE_DELAYS_MS) {
+            expect(frameRequests).toContain(loadedAt + delayMs);
         }
 
         await advanceToAfterLoad(LOAD_LOCK_MS + 1000);

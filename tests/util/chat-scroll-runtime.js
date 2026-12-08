@@ -76,6 +76,61 @@ export function installScrollGeometry(el, { scrollHeight = 2000, clientHeight = 
     };
 }
 
+/**
+ * Wraps the real timer and frame functions of the window so that every handle they return can be cleared at teardown.
+ * `script.js` starts timers of its own at start-up (deferred style sheets, a font-load limit), and a test must not
+ * leave them behind for a later test. The wrappers call the original function and look nothing up at import time,
+ * so fake timers that a test installs afterwards replace them like they replace the originals.
+ * @returns {() => void} Clears every handle that is still pending and puts the original functions back.
+ */
+function trackRealTimers() {
+    const original = {
+        setTimeout: window.setTimeout,
+        clearTimeout: window.clearTimeout,
+        requestAnimationFrame: window.requestAnimationFrame,
+        cancelAnimationFrame: window.cancelAnimationFrame,
+    };
+    const timeouts = new Set();
+    const frames = new Set();
+
+    window.setTimeout = (callback, delay, ...args) => {
+        const id = original.setTimeout.call(window, (...callbackArgs) => {
+            timeouts.delete(id);
+            return callback(...callbackArgs);
+        }, delay, ...args);
+        timeouts.add(id);
+        return id;
+    };
+    window.clearTimeout = (id) => {
+        timeouts.delete(id);
+        return original.clearTimeout.call(window, id);
+    };
+    window.requestAnimationFrame = (callback) => {
+        const id = original.requestAnimationFrame.call(window, (...callbackArgs) => {
+            frames.delete(id);
+            return callback(...callbackArgs);
+        });
+        frames.add(id);
+        return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+        frames.delete(id);
+        return original.cancelAnimationFrame.call(window, id);
+    };
+
+    return () => {
+        for (const id of timeouts) {
+            original.clearTimeout.call(window, id);
+        }
+        for (const id of frames) {
+            original.cancelAnimationFrame.call(window, id);
+        }
+        timeouts.clear();
+        frames.clear();
+        Object.assign(window, original);
+    };
+}
+
 let activeRuntime = null;
 
 /**
@@ -123,6 +178,7 @@ export async function createChatScrollRuntime({
         window.history.replaceState(null, '', `/?${CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY}=${rolloutQuery}`);
     }
 
+    const releaseRealTimers = trackRealTimers();
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = jest.fn((query) => ({
         matches: narrowViewport && query === '(max-width: 1000px)',
@@ -164,6 +220,7 @@ export async function createChatScrollRuntime({
 
     activeRuntime = {
         cleanup() {
+            releaseRealTimers();
             loaded.cleanup();
             window.matchMedia = originalMatchMedia;
             if (installVisualViewport) {
@@ -304,4 +361,20 @@ export async function loadChatUnderFakeTimers(options = {}) {
 
     const advanceToAfterLoad = (elapsed) => jest.advanceTimersByTimeAsync(loadedAt + elapsed - Date.now());
     return { runtime, chatEl, geom, loadedAt, advanceToAfterLoad };
+}
+
+/**
+ * Records the fake-clock time of every `requestAnimationFrame` call from now on. A timer callback that asks for a
+ * frame shows its own firing time this way, without the up-to-16 ms rounding of the frame that follows.
+ * Call it after `jest.useFakeTimers()`; `jest.restoreAllMocks()` undoes it.
+ * @returns {number[]} Request times, appended as frames are requested.
+ */
+export function recordAnimationFrameRequests() {
+    const requestTimes = [];
+    const requestFrame = window.requestAnimationFrame;
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+        requestTimes.push(Date.now());
+        return requestFrame.call(window, callback);
+    });
+    return requestTimes;
 }

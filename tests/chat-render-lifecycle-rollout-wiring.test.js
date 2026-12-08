@@ -38,6 +38,9 @@ function dispatchStorageEvent(key) {
     window.dispatchEvent(new window.StorageEvent('storage', key === undefined ? {} : { key }));
 }
 
+// Longer than the last chat-load settle timer (2400 ms), so that no timer of the load is left pending.
+const LOAD_TIMERS_DONE_MS = 3000;
+
 describe('chat render lifecycle rollout switch through script.js', () => {
     test('the lifecycle is on when nothing is set', async () => {
         const { probeRoute } = await startRolloutProbe();
@@ -105,6 +108,7 @@ describe('chat render lifecycle rollout switch through script.js', () => {
 
     test('the storage key is read once between invalidations, across many checks of several routes', async () => {
         const { runtime, probeRoute } = await startRolloutProbe();
+        jest.useFakeTimers();
         runtime.script.chat.push(makeChatMessage(0), makeChatMessage(1));
         dispatchStorageEvent(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY);
         const getItem = jest.spyOn(Storage.prototype, 'getItem');
@@ -112,7 +116,9 @@ describe('chat render lifecycle rollout switch through script.js', () => {
         for (let i = 0; i < 50; i++) {
             probeRoute();
         }
-        await runtime.script.printMessages();
+        const printing = runtime.script.printMessages();
+        await jest.advanceTimersByTimeAsync(LOAD_TIMERS_DONE_MS);
+        await printing;
         for (let i = 0; i < 50; i++) {
             probeRoute();
         }

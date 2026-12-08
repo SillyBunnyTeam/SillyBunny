@@ -266,7 +266,7 @@ describe('mobile viewport suppression through script.js', () => {
         expect(geom.writes).toHaveLength(1);
     });
 
-    // The Phase 6 commit that fixes the rollout-off viewport lifecycle turns this green; remove `.failing` there.
+    // With the lifecycle off, clearChat does not reset the reader suppression. Remove `.failing` when that is fixed.
     test.failing('clearChat resets the reader suppression when the lifecycle is off', async () => {
         const { runtime, chatEl, geom } = await startViewportChat({ rolloutEnabled: false });
 
@@ -278,23 +278,32 @@ describe('mobile viewport suppression through script.js', () => {
         expect(geom.writes).toHaveLength(1);
     });
 
-    test('the lifecycle removes its visualViewport listeners when the page unloads', async () => {
+    const addedViewportListenerTypes = () => window.visualViewport.addEventListener.mock.calls.map(([type]) => type).sort();
+    /** Types of the `visualViewport` listeners that were added and were not removed again by the same function. */
+    const viewportListenerTypesNotRemoved = () => {
+        const removed = window.visualViewport.removeEventListener.mock.calls;
+        return window.visualViewport.addEventListener.mock.calls
+            .filter(([type, listener]) => !removed.some(([removedType, removedListener]) => removedType === type && removedListener === listener))
+            .map(([type]) => type);
+    };
+
+    test('the lifecycle removes the visualViewport listeners that it added when the page unloads', async () => {
         const { runtime } = await startViewportChat({ rolloutEnabled: true });
 
-        await runtime.script.clearChat();
         runtime.$(window).trigger('beforeunload');
 
-        expect(window.visualViewport.removeEventListener).toHaveBeenCalled();
+        expect(addedViewportListenerTypes()).toEqual(['resize', 'scroll']);
+        expect(viewportListenerTypesNotRemoved()).toEqual([]);
     });
 
-    // The Phase 6 commit that fixes the rollout-off viewport lifecycle turns this green; remove `.failing` there.
-    test.failing('the legacy path removes its visualViewport listeners when the page unloads', async () => {
+    // With the lifecycle off, the visualViewport listeners are never removed. Remove `.failing` when that is fixed.
+    test.failing('the legacy path removes the visualViewport listeners that it added when the page unloads', async () => {
         const { runtime } = await startViewportChat({ rolloutEnabled: false });
 
-        await runtime.script.clearChat();
         runtime.$(window).trigger('beforeunload');
 
-        expect(window.visualViewport.removeEventListener).toHaveBeenCalled();
+        expect(addedViewportListenerTypes()).toEqual(['resize', 'scroll']);
+        expect(viewportListenerTypesNotRemoved()).toEqual([]);
     });
 });
 
