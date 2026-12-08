@@ -122,7 +122,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
-- [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (10): Popup adapters, dialog pages, Window rows
+- [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (11): Popup adapters, dialog pages, Window rows
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (6): popovers, pickers, glyph boxes, context-menu key, secondary click
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
@@ -134,10 +134,10 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Conversation details window](lessons/conversation-details-window.md) (6): row writer, signatures, bulk actions, icons
 - [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) (11): list redraws, switch guard, drafts, message menu
 - [Derived art files](lessons/art-pipeline.md) (5): masters, derive, managed versions, cache keys
-- [Home page and art in the app](lessons/home-and-art-in-the-app.md) (5): Home render, thumbnails, pixel art, login art
+- [Home page and art in the app](lessons/home-and-art-in-the-app.md) (6): Home render, thumbnails, pixel art, login art, window width
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (11): shared data root, save stubs, seen flags
-- [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (14): polling, timers, clocks, animation waits
+- [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (15): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
@@ -145,5 +145,5 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
-- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (9): page slides, toasts, reduced motion
+- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (10): page slides, toasts, reduced motion
 - [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (14): fit helpers, scale, art pictures, chat specs

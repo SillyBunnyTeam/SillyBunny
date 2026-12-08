@@ -61,3 +61,9 @@
 - **Rule:** Name the start response of an explicit-action Dialog or Window after the outcome, such as "Discard Changes", only where closing goes ahead with the unedited input, as in the prompt inspector. Everywhere else it is Cancel.
 - **Why:** "Discard" on a response that abandons the operation tells the user that closing does something it does not.
 - **Guard:** partial: `tests/unit/sillybunny-dialog-responses.test.js` and `tests/unit/sillybunny-destructive-confirm.test.js` test verbs and Cancel focus on confirms; no test reads the name of a Dialog's start response.
+
+## A motion that continues takes the start time of the one it replaces
+
+- **Rule:** A retarget that continues an animation (`playSizeMotion()` in `dialog.js`) sets `startTime` to the document time less the time played, not `currentTime`. Bound the restart height by the start height of the motion.
+- **Why:** A new animation stays pending until the next frame and holds its time, so each retarget moves the end back a frame. A bound that ignores the start height rejects every shrinking retarget.
+- **Guard:** `tests/welcome-transitions.e2e.js` (`a page whose height keeps changing…`; `About to Troubleshooting and back…` in WebKit)

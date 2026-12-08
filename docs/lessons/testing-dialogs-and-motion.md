@@ -55,3 +55,9 @@
 - **Rule:** Make the finished state the base style, and let the animation only hold the element hidden until its turn (a `backwards` fill with `steps(1, end)`), as `public/css/loader.css` does. Do not use a `forwards` fill to reveal it.
 - **Why:** The theme's global reduced-motion rule and `body.reduced-motion *` remove a `forwards` fill, so an element that starts hidden stays hidden.
 - **Guard:** partial: `tests/splash.e2e.js` adds `body.reduced-motion` mid-reveal and expects every letter and sparkle visible. Other components have no such check.
+
+## A live slide is judged by its states and its schedule
+
+- **Rule:** In a real-time test of a slide, require frames with the sliding page part-way, and read the start and end of each motion on the document timeline (`scheduledSlideLength()`). Do not count all frames or time the slide to its last frame.
+- **Why:** The frame rate and a late first frame belong to the machine, and WebKit can paint the first frame over 100 ms late. A schedule does not move.
+- **Guard:** `tests/welcome-transitions.e2e.js` (`expectLiveSlide()`, `Shared page chain`)

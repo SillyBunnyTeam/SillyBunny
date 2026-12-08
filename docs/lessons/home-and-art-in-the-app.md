@@ -31,3 +31,9 @@
 - **Rule:** `public/scripts/login.js` loads `sillybunny-login-art.js` with a dynamic `import()` and a `catch`, never a static import. The art module catches its own failures too.
 - **Why:** A static import puts the module and the Home modules it imports on the path of the login form, so a 404 or a throw in the first draw leaves the form dead.
 - **Guard:** `tests/unit/login-page.test.js` (accounts list and password field work when the art throws or does not load)
+
+## A window with art opens at its settled width
+
+- **Rule:** Widen a window for its content (`writeDialogAside()`) in the task that opens it, never from a frame callback. A layout inside that follows the width a frame later listens for `DIALOG_ASIDE_EVENT`.
+- **Why:** A write after the first frame paints the plain width first. A page that slides has a frozen width, so the art reads no gain and picks the banner.
+- **Guard:** `tests/art-panels.e2e.js` and `tests/settings-content-clamp.e2e.js` (`opens at the width it settles at`, through `tests/helpers/window-first-frame.js`)

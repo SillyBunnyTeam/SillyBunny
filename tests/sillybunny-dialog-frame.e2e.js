@@ -1242,10 +1242,13 @@ test.describe('the surface shadow while pages slide', () => {
         expect(resting.map(sample => sample.shadow)).toEqual(resting.map(() => restingShadow));
         expect(await page.locator(SURFACE).evaluate(node => node.classList.contains('is-paging'))).toBe(false);
 
-        // The way back is a slide too.
-        await page.evaluate(() => window.qaChild.close());
-        await expect(page.locator(SURFACE)).toHaveClass(/is-paging/);
-        await expect.poll(() => page.locator(SURFACE).evaluate(node => getComputedStyle(node).boxShadow)).toBe('none');
+        // The way back is a slide too. The state is read in the task that starts it: the shadow is back when the pop
+        // ends, which in WebKit comes before the next round trip of the test.
+        const closing = await page.locator(SURFACE).evaluate((node) => {
+            window.qaChild.close();
+            return { paging: node.classList.contains('is-paging'), shadow: getComputedStyle(node).boxShadow };
+        });
+        expect(closing).toEqual({ paging: true, shadow: 'none' });
         await expect.poll(() => page.locator(SURFACE).evaluate(node => getComputedStyle(node).boxShadow), { timeout: 5000 }).toBe(restingShadow);
     });
 

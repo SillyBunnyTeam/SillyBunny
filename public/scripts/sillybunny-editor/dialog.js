@@ -992,7 +992,10 @@ export function openDialog({
         const start = Math.min(from, full);
         const end = Math.min(to, full);
         sizeRun = { timeline, from: start, to: end };
-        if (elapsed > 0) timeline.currentTime = elapsed;
+        // A continuation takes the start time of the motion it replaces. Setting its current time would leave it pending
+        // until the next frame, which holds that time and moves its end back by the length of the wait.
+        const startedAt = elapsed > 0 ? Number(document.timeline.currentTime) - elapsed : null;
+        if (startedAt !== null) timeline.startTime = startedAt;
         if (Math.abs(start - full) < 0.5 && Math.abs(end - full) < 0.5) return true;
 
         const sheet = host.dataset.presentation === 'sheet';
@@ -1049,7 +1052,7 @@ export function openDialog({
         }
         const handle = surface.querySelector(':scope > .sb-dialog__handle');
         if (sheet && handle) clipped.push(handle.animate([{ translate: `50% ${offset(start)}px` }, { translate: `50% ${offset(end)}px` }], options));
-        if (elapsed > 0) for (const animation of clipped) animation.currentTime = elapsed;
+        if (startedAt !== null) for (const animation of clipped) animation.startTime = startedAt;
 
         // A change of the space the surface may take, such as the on-screen keyboard, moves the larger size under the clip.
         if (typeof ResizeObserver !== 'undefined') {
@@ -1178,6 +1181,7 @@ export function openDialog({
         const current = visibleHeight();
         const progress = sizeRun?.timeline.effect?.getComputedTiming().progress ?? 1;
         const elapsed = Number(sizeRun?.timeline.currentTime ?? 0);
+        const startedFrom = sizeRun?.from ?? 0;
         // Stopping the motion can end the last hold, and the read below would then run with the shadow on.
         const keepPaging = holdPaging(surface);
         try {
@@ -1192,7 +1196,9 @@ export function openDialog({
             }
             pinPage(incoming, to);
             const from = (current - surfaceTo * progress) / (1 - progress);
-            if (progress < LAST_RETARGET_PROGRESS && from >= 0 && from <= Math.max(current, surfaceTo)) playSizeMotion(from, surfaceTo, surfaceTo - to, elapsed);
+            // The start of the motion can be no higher than a height it has had. A shrinking motion starts above the
+            // height that shows now and above its target, so its own start height is part of the bound.
+            if (progress < LAST_RETARGET_PROGRESS && from >= 0 && from <= Math.max(current, surfaceTo, startedFrom) + 0.5) playSizeMotion(from, surfaceTo, surfaceTo - to, elapsed);
             else playSizeMotion(current, surfaceTo, surfaceTo - to);
         } finally {
             retargeting = false;
