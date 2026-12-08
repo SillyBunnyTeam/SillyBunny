@@ -13,10 +13,11 @@
 import fs from 'node:fs';
 
 /**
- * The longest time, in milliseconds, in which two writes to one file can still get the same timestamp. File system
- * clocks tick at most this slowly: a Linux kernel tick is 1 to 10 ms and an NTFS tick is about 15.6 ms.
+ * Minimum age, in milliseconds, before a file's newest timestamp counts as settled.
+ * Keeps wide headroom above Linux kernel ticks (1 to 10 ms), Windows NTFS ticks (about 15.6 ms),
+ * and slower virtualized clocks.
  */
-export const RACY_WINDOW_MS = 20;
+export const RACY_WINDOW_MS = 100;
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
 
