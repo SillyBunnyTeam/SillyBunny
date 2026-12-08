@@ -38,11 +38,11 @@
 - **Why:** The app focuses the composer and rescrolls on timers after a load. The focus closes a menu that closes on outside focus, and a late timer undoes `scrollIntoView()`.
 - **Guard:** none: the helpers apply it, and `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
 
-## Escape right after an overlay opens
+## A key press or a row focus right after an overlay opens
 
-- **Rule:** After a click opens a sheet or menu, wait for focus inside it before you press Escape, and for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`).
-- **Why:** Overlays take focus in a `requestAnimationFrame` and handle Escape on themselves, so an early Escape is lost and the open backdrop catches the next click.
-- **Guard:** none: no test covers it.
+- **Rule:** After a click or key opens a sheet, menu or panel, wait for focus inside it before you press Escape or focus a row, and for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`, `waitForMenuFocus()` in `tests/helpers/dialog-accessibility-surfaces.js`).
+- **Why:** Overlays take focus in a `requestAnimationFrame`, which takes it back from a row focused earlier. An early Escape is lost, and the open backdrop catches the next click.
+- **Guard:** partial: `tests/dialogs-accessibility.e2e.js` waits through `waitForMenuFocus()`; another spec can repeat the mistake.
 
 ## Waits that an endless animation or a lazy image holds
 
