@@ -87,6 +87,9 @@ You need these tools only for work in `android/`:
 - **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. Small PRs are preferred for fixes and small additions/removals.
 - **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Do not add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception.
+- **Keep a module deep.** A new behaviour lives in one module with a small set of exports. Other files call those exports; they do not read or change the module's state.
+- **Write only what the change needs.** Add a setting, an option, a fallback or a compatibility path only when the task asks for one.
+- **Replace, do not layer.** When new code takes over from old code, remove the old code and its tests in the same PR.
 - **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
   1. Put a comment on the divergence that starts with `SillyBunny:` and gives the reason. Use `// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS and `<!-- SillyBunny: <why> -->` in HTML.
   2. Add or update the file's entry in [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), the table of every upstream file we changed. Fill in every field of the entry.
