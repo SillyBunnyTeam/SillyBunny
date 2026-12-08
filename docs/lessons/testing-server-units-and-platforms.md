@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -67,6 +67,12 @@
 - **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-slim-lib.test.js` does.
 - **Why:** `server.close()` ends idle connections once. A client socket with an unread body stays busy until the keep-alive timeout, so the test fails with Jest's timeout after every assertion passed.
 - **Guard:** none: a test that closes the other way passes on a fast disk and fails now and then.
+
+## Removing a temp folder in a teardown
+
+- **Rule:** Remove a temp folder with `removeTempDir()` (`tests/util/remove-temp-dir.js`) when the test started a server, a lock or a background write. A plain `fs.rmSync(directory, { recursive: true, force: true })` does not retry.
+- **Why:** Work that is still closing can write into the folder while it is removed, and the remove fails with `ENOTEMPTY`, `EBUSY` or `EPERM` after every assertion passed.
+- **Guard:** none: most teardowns still call `fs.rmSync()` without `maxRetries`.
 
 ## Temp folders that a native path must match
 

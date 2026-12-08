@@ -1,10 +1,10 @@
 # Testing: locators, routes and asserted values
 
-**Read this when you change:** `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js`, `tests/helpers/dialog-pages.js`, `tests/helpers/frontend-asset-url.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/dialog-entry-parity.js`, `tests/streaming-render-work.e2e.js`, `tests/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
+**Read this when you change:** `tests/helpers/action-sheet.js`, `tests/helpers/open-picker.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js`, `tests/helpers/dialog-pages.js`, `tests/helpers/frontend-asset-url.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/dialog-entry-parity.js`, `tests/streaming-render-work.e2e.js`, `tests/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
 
 ## A locator that matches an element that is leaving
 
-- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/helpers/action-sheet.js`), or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
+- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/helpers/action-sheet.js`), `openPicker()` (`tests/helpers/open-picker.js`) or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
 - **Why:** With motion on, a closing popup, sheet or popover stays in the DOM until its exit ends, so a bare locator matches two elements and strict mode fails. Role matching does not skip inert nodes.
 - **Guard:** none: the specs and `tests/helpers/action-sheet.js` apply it.
 
