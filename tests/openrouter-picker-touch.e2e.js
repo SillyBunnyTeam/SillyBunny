@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
@@ -61,7 +62,7 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
     await expect(select).toHaveAttribute('tabindex', '-1');
     await expect(trigger).toBeVisible();
     await trigger.scrollIntoViewIfNeeded();
-    return { select, trigger, menu: page.locator('.sb-picker-sheet, .sb-picker') };
+    return { select, trigger, menu: page.locator(`${OPEN_PICKER_SHEET}, ${OPEN_PICKER_POPOVER}`) };
 }
 
 async function settleScroll(select) {

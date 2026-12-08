@@ -19,6 +19,7 @@ import {
     seedConversationList,
 } from './helpers/conversation-list-steps.js';
 import { DETAILS_HOST } from './helpers/conversation-details.js';
+import { openPicker } from './helpers/open-picker.js';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
@@ -115,7 +116,7 @@ test.describe('the list at a desktop width', () => {
         await page.locator(NEW_MENU).click();
         await expect(page.getByRole('menuitem')).toHaveText(['New Conversation', 'New Group', 'New Folder…']);
         await chooseMenuItem(page, 'New Conversation');
-        await expect(page.locator('.sb-picker')).toBeVisible();
+        await expect(openPicker(page)).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('.sb-picker')).toHaveCount(0);
 

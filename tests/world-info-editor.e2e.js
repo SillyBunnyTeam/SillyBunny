@@ -10,6 +10,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { openPicker } from './helpers/open-picker.js';
 
 const BOOK = `WI_EDITOR_E2E_${Date.now()}`;
 const TARGET_BOOK = `${BOOK}_TARGET`;
@@ -364,7 +365,7 @@ test.describe('World Info editor', () => {
         const editor = await openBook(page);
         const picker = editor.locator('.sb-wi-book-switcher');
         await picker.click();
-        const popover = page.locator('.sb-picker');
+        const popover = openPicker(page);
         await expect(popover).toBeVisible();
         await expect(picker).toHaveCSS('transform', 'none');
         await expect(picker).toHaveAttribute('aria-expanded', 'true');
@@ -511,7 +512,7 @@ test.describe('World Info without a book picked', () => {
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-list-status .sb-status-page__action')).toHaveText(['Worlds/Lorebooks']);
         await editor.locator('.sb-wi-list-status .sb-status-page__action').click();
-        const picker = page.locator('.sb-picker');
+        const picker = openPicker(page);
         await expect(picker.locator('.sb-picker__footer-item')).toHaveText(['New', 'Import World Info']);
         await page.keyboard.press('Escape');
         await expect(picker).toBeHidden();
