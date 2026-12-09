@@ -155,6 +155,64 @@ describe('createMessageSelection confirm dialog races', () => {
     });
 });
 
+describe('createMessageSelection when the list changes under the mode', () => {
+    function buildList({ isStale }) {
+        const root = document.createElement('div');
+        const header = document.createElement('div');
+        const list = document.createElement('div');
+        const actionBar = document.createElement('div');
+        const addRow = key => {
+            const row = document.createElement('div');
+            row.className = 'msg';
+            row.dataset.id = key;
+            row.textContent = key;
+            list.append(row);
+            return row;
+        };
+        addRow('m1');
+        addRow('m2');
+        root.append(header, list, actionBar);
+        document.body.append(root);
+        const selection = createMessageSelection({
+            root, list, rowSelector: '.msg', getKey: row => row.dataset.id ?? null, rowLabel: row => row.textContent ?? '', header, actionBar, isStale, onDelete: jest.fn(),
+        });
+        return { list, selection, addRow };
+    }
+
+    test('ends the mode and clears its marks when the list renders for another chat', async () => {
+        let stale = false;
+        const { list, selection, addRow } = buildList({ isStale: () => stale });
+        selection.enter('m1');
+        expect(list.querySelector('.is-selection-selected')?.dataset.id).toBe('m1');
+        expect(list.querySelectorAll('.msg[tabindex]')).toHaveLength(2);
+
+        stale = true;
+        addRow('other-chat-1');
+        await Promise.resolve();
+
+        expect(selection.isActive).toBe(false);
+        expect(list.querySelector('.is-selection-selected')).toBeNull();
+        expect(list.querySelector('.msg[tabindex]')).toBeNull();
+        selection.destroy();
+    });
+
+    test('keeps the mode when the list renders for the same chat, drops the choice of a row that went and marks a new row', async () => {
+        const { list, selection, addRow } = buildList({ isStale: () => false });
+        selection.enter('m1');
+        selection.selection.select(['m1', 'm2']);
+
+        list.querySelector('[data-id="m1"]').remove();
+        const added = addRow('m3');
+        await Promise.resolve();
+
+        expect(selection.isActive).toBe(true);
+        expect([...selection.selection.selectedKeys]).toEqual(['m2']);
+        expect(added.hasAttribute('tabindex')).toBe(true);
+        expect(list.querySelector('[data-id="m2"]').classList.contains('is-selection-selected')).toBe(true);
+        selection.destroy();
+    });
+});
+
 describe('roleplay message selection async races and window controls', () => {
     function mountRoleplayDom(messageCount) {
         document.body.innerHTML = `
