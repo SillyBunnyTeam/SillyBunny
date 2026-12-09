@@ -666,6 +666,7 @@ export const SURFACES = [
             await openCharacterList(page);
             const opener = await openCharacterListMenu(page);
             await waitForSurface(page, page.locator(OPEN_ACTION_SHEET));
+            await waitForFocusInside(page, OPEN_ACTION_SHEET);
             return opener;
         },
         escapes: [{ closes: true, async check() {} }],
