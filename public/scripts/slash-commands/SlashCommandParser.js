@@ -798,7 +798,7 @@ export class SlashCommandParser {
         }
     }
 
-    replaceGetvar(value) {
+    replaceGetvar(value, offset) {
         // Not needed with the new parser.
         if (getParserSettings().experimentalMacroEngine) {
             return value;
@@ -806,8 +806,9 @@ export class SlashCommandParser {
         return value.replace(/{{(get(?:global)?var)::([^}]+)}}/gi, (match, cmd, name, idx) => {
             name = name.trim();
             cmd = cmd.toLowerCase();
-            const startIdx = this.index - value.length + idx;
-            const endIdx = this.index - value.length + idx + match.length;
+            // SillyBunny: the caller passes where the value starts in the source, because the index is already past the value.
+            const startIdx = offset + idx;
+            const endIdx = offset + idx + match.length;
             // store pipe
             const pipeName = `_PARSER_PIPE_${uuidv4()}`;
             const storePipe = new SlashCommandExecutor(startIdx); {
@@ -1282,6 +1283,8 @@ export class SlashCommandParser {
         const wasSplit = split;
         // SillyBunny: when splitting, an escaped first character belongs to the first value, and the split branches take it.
         /**@type {SlashCommandClosure|String}*/
+        // SillyBunny: macro positions come from the source span of the value, because escapes and REPLACE_GETVAR make the value a different length.
+        let valueStart = this.index;
         let value = !split && this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         let isList = split;
         let listValues = [];
@@ -1318,7 +1321,7 @@ export class SlashCommandParser {
             if (this.testClosure()) {
                 isList = true;
                 if (value.length > 0) {
-                    this.indexMacros(this.index - value.length, value);
+                    this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
                     assignment.value = value;
                     listValues.push(assignment);
                     listQuoted.push(false);
@@ -1373,11 +1376,13 @@ export class SlashCommandParser {
                 }
                 this.discardWhitespace();
             } else {
+                if (value.length == 0) valueStart = this.index;
                 value += this.take();
                 assignment.end = this.index;
             }
         }
         if (isList && value.length > 0) {
+            this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
             assignment.value = value;
             listValues.push(assignment);
             listQuoted.push(false);
@@ -1426,12 +1431,11 @@ export class SlashCommandParser {
             }
             return listValues;
         }
-        this.indexMacros(this.index - value.length, value);
-        value = value.trim();
+        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        assignment.value = value;
+        assignment.value = value.trim();
         return [assignment];
     }
 
@@ -1451,16 +1455,16 @@ export class SlashCommandParser {
     }
     parseQuotedValue() {
         this.take(); // discard opening quote
+        const valueStart = this.index;
         let value = '';
         while (!this.testQuotedValueEnd()) value += this.take(); // take all chars until closing quote
-        // SillyBunny: the value ends before the closing quote, so macro positions are counted back from there.
         const valueEnd = this.index;
         // SillyBunny: in lenient mode the value can end at a pipe or a closure end, and that symbol belongs to the command, so only a quote is discarded.
         if (this.testSymbol('"')) this.take(); // discard closing quote
+        this.indexMacros(valueStart, this.text.slice(valueStart, valueEnd));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(valueEnd - value.length, value);
         return value;
     }
 
@@ -1472,13 +1476,14 @@ export class SlashCommandParser {
         return this.testSymbol(']');
     }
     parseListValue() {
+        const valueStart = this.index;
         let value = this.take(); // take the already tested opening bracket
         while (!this.testListValueEnd()) value += this.take(); // take all chars until closing bracket
         value += this.take(); // take closing bracket
+        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(this.index - value.length, value);
         return value;
     }
 
@@ -1490,12 +1495,13 @@ export class SlashCommandParser {
         return this.testCommandEnd();
     }
     parseValue() {
+        const valueStart = this.index;
         let value = this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         while (!this.testValueEnd()) value += this.take(); // take all chars until value end
+        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(this.index - value.length, value);
         return value;
     }
 
