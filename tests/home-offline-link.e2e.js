@@ -477,6 +477,23 @@ for (const { name, options } of VIEWPORTS) {
                 expect(await page.evaluate(async () => (await import('/script.js')).online_status)).toBe('no_connection');
             });
 
+            sizeFreeTest('a change of the main API while a check is held ends the loading state, so Connect can be pressed', async ({ page }) => {
+                const world = await boot(page, { library: LIBRARY, accountStorage: {}, connection: 'held' });
+                await expect.poll(() => world.statusRequests).toBeGreaterThan(0);
+                const readLoading = () => page.evaluate(() => ({
+                    cancelButtonsShown: [...document.querySelectorAll('.api_loading')].filter(button => getComputedStyle(button).display !== 'none').length,
+                    connectButtonsDisabled: document.querySelectorAll('.api_button.disabled').length,
+                }));
+                await expect.poll(async () => (await readLoading()).connectButtonsDisabled, 'the held check holds the loading state').toBeGreaterThan(0);
+
+                await page.evaluate(() => $('#main_api').val('textgenerationwebui').trigger('change'));
+
+                await expect.poll(readLoading).toEqual({ cancelButtonsShown: 0, connectButtonsDisabled: 0 });
+                world.answerStatus('ok');
+                await expect(connectionOf(page)).toHaveAttribute(ATTRIBUTE, 'offline');
+                expect(await readLoading()).toEqual({ cancelButtonsShown: 0, connectButtonsDisabled: 0 });
+            });
+
             sizeFreeTest('never shows the button when that check connects', async ({ page }) => {
                 const world = await boot(page, { library: LIBRARY, accountStorage: {}, connection: 'held' });
                 await expect.poll(() => world.statusRequests).toBeGreaterThan(0);

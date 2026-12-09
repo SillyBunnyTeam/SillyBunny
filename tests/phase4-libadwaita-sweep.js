@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { auditLibadwaita, LIBADWAITA_AUDIT_ALLOWLIST } from './helpers/libadwaita-audit.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitUntilReady } from './support/app/boot.js';
 
 const baseURL = process.env.SILLYBUNNY_TEST_BASE_URL || 'http://127.0.0.1:4444';
-const outputPath = process.env.PHASE4_AUDIT_OUTPUT || '/tmp/opencode/phase4-libadwaita-audit.json';
+const outputPath = process.env.PHASE4_AUDIT_OUTPUT || resolve('test-results', 'phase4-libadwaita-audit.json');
 const screenshotDirectory = process.env.PHASE4_VISUAL_OUTPUT;
 const backendTabs = [
     { id: 'connections', label: 'Connections', shell: 'left' },

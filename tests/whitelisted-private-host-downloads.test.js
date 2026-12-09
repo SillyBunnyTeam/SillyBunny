@@ -18,6 +18,12 @@ const configPath = path.join(tempRoot, 'config.yaml');
 fs.writeFileSync(configPath, fs.readFileSync(path.join(repoRoot, 'default', 'config.yaml'), 'utf8'));
 setConfigFilePath(configPath);
 
+// fetchUntrustedUrl() imports its helpers at the same moment on its first call. Jest's module linker can fail that with
+// "request for 'node:net' can not be resolved ... that is not linked" when the helpers share a dependency, so a test
+// loads them one after the other first and the call finds them in the registry.
+await import('node-fetch');
+await import('../src/external-media-import.js');
+await import('../src/private-request-filter.js');
 const { fetchUntrustedUrl } = await import('../src/provider-url-validation.js');
 const { router: assetsRouter } = await import('../src/endpoints/assets.js');
 const { router: contentRouter } = await import('../src/endpoints/content-manager.js');
@@ -34,6 +40,8 @@ let fixturePort;
 let localhostBase;
 /** @type {string[]} */
 let fixtureHits;
+/** What the routes logged as an error or a warning during the test, so a failure says why the route answered as it did. */
+let serverLog = [];
 /** @type {http.Server} */
 let appServer;
 let appBase;
@@ -78,8 +86,13 @@ beforeAll(async () => {
 
 beforeEach(() => {
     fixtureHits = [];
+    serverLog = [];
     for (const method of ['debug', 'error', 'info', 'log', 'warn']) {
-        jest.spyOn(console, method).mockImplementation(() => {});
+        jest.spyOn(console, method).mockImplementation((...args) => {
+            if (method === 'error' || method === 'warn') {
+                serverLog.push(args.map(arg => (arg instanceof Error ? arg.stack : String(arg))).join(' '));
+            }
+        });
     }
 });
 
@@ -100,14 +113,16 @@ describe('a host that the operator put in whitelistImportDomains may be private'
     test('POST /api/assets/download stores a file from the whitelisted localhost', async () => {
         const reply = await postJson('/api/assets/download', { url: `${localhostBase}/song.mp3`, category: 'bgm', filename: 'song.mp3' });
 
-        expect(reply.status).toBe(200);
+        // The log is in the object so that a failure shows why the route answered as it did.
+        expect({ status: reply.status, serverLog }).toMatchObject({ status: 200 });
         expect(fs.readFileSync(path.join(directories.assets, 'bgm', 'song.mp3')).equals(PNG_BYTES)).toBe(true);
     });
 
     test('POST /api/content/importURL returns the card bytes from the whitelisted localhost', async () => {
         const reply = await postJson('/api/content/importURL', { url: `${localhostBase}/card.png` });
 
-        expect(reply.status).toBe(200);
+        // The log is in the object so that a failure shows why the route answered as it did.
+        expect({ status: reply.status, serverLog }).toMatchObject({ status: 200 });
         expect(reply.bytes.equals(PNG_BYTES)).toBe(true);
     });
 });

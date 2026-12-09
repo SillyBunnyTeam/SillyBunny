@@ -407,7 +407,9 @@ describe('mountEditorChrome shared header', () => {
 test('entity-scoped draft dismissal leaves another editor recovery toast untouched', () => {
     let hidden;
     const toast = { find: jest.fn(() => ({ on: jest.fn() })) };
+    const globalOnHidden = jest.fn();
     global.toastr = {
+        options: { onHidden: globalOnHidden },
         info: jest.fn((_body, _title, options) => { hidden = options.onHidden; return toast; }),
         clear: jest.fn(() => hidden()),
     };
@@ -417,6 +419,8 @@ test('entity-scoped draft dismissal leaves another editor recovery toast untouch
         expect(global.toastr.clear).not.toHaveBeenCalled();
         dismissDraftRecoveryToast('group:g1');
         expect(global.toastr.clear).toHaveBeenCalledWith(toast, { force: true });
+        // The per-toast hook replaces the global one that keeps the toast container alive inside open dialogs.
+        expect(globalOnHidden).toHaveBeenCalledTimes(1);
     } finally {
         dismissDraftRecoveryToast();
         delete global.toastr;

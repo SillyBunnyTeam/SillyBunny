@@ -671,26 +671,17 @@ function buildGeneratePayload(row, upstreamUrl, overrides = {}) {
 }
 
 function assertNonStreamErrorResponse(style, upstreamStatus, clientResponse, { malformed = false } = {}) {
-    if (style === 'shared') {
-        const expectedStatus = upstreamStatus >= 400 && upstreamStatus < 500 ? upstreamStatus : 502;
-        expect(clientResponse.status).toBe(expectedStatus);
-        expect(clientResponse.json?.error?.message).toBeTruthy();
-        return;
-    }
-
-    if (style === 'claude') {
-        const expectedStatus = upstreamStatus === 401 ? 400 : upstreamStatus;
-        expect(clientResponse.status).toBe(expectedStatus);
-        expect(clientResponse.json?.error?.message).toBeTruthy();
-        if (upstreamStatus === 401) {
-            expect(clientResponse.headers['x-upstream-status']).toBe('401');
+    if (style === 'shared' || style === 'claude' || style === 'passthrough-status') {
+        // 'shared' maps every other status outside 4xx to 502; the others keep the provider's status.
+        const keptStatus = style === 'shared' && !(upstreamStatus >= 400 && upstreamStatus < 500) ? 502 : upstreamStatus;
+        expect(clientResponse.status).toBe(keptStatus === 401 ? 400 : keptStatus);
+        if (style === 'passthrough-status') {
+            expect(clientResponse.json?.error).toBeTruthy();
+        } else {
+            expect(clientResponse.json?.error?.message).toBeTruthy();
         }
-        return;
-    }
-
-    if (style === 'passthrough-status') {
-        expect(clientResponse.status).toBe(upstreamStatus);
-        expect(clientResponse.json?.error).toBeTruthy();
+        // A 401 would make the browser drop its Basic auth credentials.
+        expect(clientResponse.headers['x-upstream-status']).toBe(upstreamStatus === 401 ? '401' : undefined);
         return;
     }
 
@@ -922,6 +913,35 @@ describe('Chat Completion provider contract matrix', () => {
             expect(response.json).toEqual({ error: true });
             expect(upstream.requests).toHaveLength(0);
         });
+    });
+
+    describe('status route provider errors', () => {
+        const STATUS_BODIES = {
+            [CHAT_COMPLETION_SOURCES.AZURE_OPENAI]: {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.AZURE_OPENAI,
+                azure_base_url: 'https://azure-resource.example.com',
+                azure_deployment_name: 'deployment-one',
+                azure_api_version: '2024-10-21',
+            },
+            [CHAT_COMPLETION_SOURCES.WORKERS_AI]: {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.WORKERS_AI,
+                workers_ai_account_id: 'account-one',
+            },
+        };
+
+        test.each(Object.keys(STATUS_BODIES).flatMap(source => [401, 403, 429, 500].map(status => [source, status])))(
+            '%s reports a provider HTTP %i to the browser without a 401',
+            async (source, status) => {
+                upstream.replyJson(status, { error: { message: 'Provider refused' } });
+
+                const response = await app.postJson(STATUS_ROUTE, STATUS_BODIES[source]);
+
+                expect(upstream.requests).toHaveLength(1);
+                expect(response.status).toBe(status === 401 ? 400 : status);
+                expect(response.json?.error).toBe(true);
+                expect(response.headers['x-upstream-status']).toBe(status === 401 ? '401' : undefined);
+            },
+        );
     });
 
     describe('provider routing variants', () => {

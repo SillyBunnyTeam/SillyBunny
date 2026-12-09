@@ -1060,6 +1060,28 @@ function forwardResumableFetchBody(from, to, generation, onDisconnect = null) {
 }
 
 /**
+ * SillyBunny: the one place that picks the status a provider's answer is sent to the browser with.
+ * Every route that relays a provider's status goes through it, and the original status stays in a header.
+ * @param {import('express').Response} to The Express response the status is sent with.
+ * @param {number} status The provider's status.
+ * @returns {number} The status to send.
+ */
+export function getRelayedStatus(to, status) {
+    // Avoid sending 401 responses as they reset the client Basic auth.
+    // This can produce an interesting artifact as "400 Unauthorized", but it's not out of spec.
+    // https://www.rfc-editor.org/rfc/rfc9110.html#name-overview-of-status-codes
+    // "The reason phrases listed here are only recommendations -- they can be replaced by local
+    //  equivalents or left out altogether without affecting the protocol."
+    if (status === 401) {
+        // The browser reads the real status from this header, so it can still point the user at the API key.
+        to.setHeader?.('X-Upstream-Status', '401');
+        return 400;
+    }
+
+    return status;
+}
+
+/**
  * Pipe a fetch() response to an Express.js Response, including status code.
  * @param {import('node-fetch').Response} from The Fetch API response to pipe from.
  * @param {import('express').Response} to The Express response to pipe to.
@@ -1071,16 +1093,8 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
     let statusCode = from.status;
     let statusText = from.statusText;
 
-    // Avoid sending 401 responses as they reset the client Basic auth.
-    // This can produce an interesting artifact as "400 Unauthorized", but it's not out of spec.
-    // https://www.rfc-editor.org/rfc/rfc9110.html#name-overview-of-status-codes
-    // "The reason phrases listed here are only recommendations -- they can be replaced by local
-    //  equivalents or left out altogether without affecting the protocol."
-    if (statusCode === 401) {
-        statusCode = 400;
-        // SillyBunny: the browser reads the real status from this header, so it can still point the user at the API key.
-        to.setHeader?.('X-Upstream-Status', '401');
-    }
+    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+    statusCode = getRelayedStatus(to, statusCode);
 
     to.statusCode = statusCode;
     to.statusMessage = statusText;

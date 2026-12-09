@@ -1,5 +1,4 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The phone and the desktop present the same menus differently. */
-import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { DESKTOP, PHONE, bootMiscWithChat } from './helpers/dialog-accessibility-surfaces.js';
 
@@ -9,7 +8,6 @@ import { DESKTOP, PHONE, bootMiscWithChat } from './helpers/dialog-accessibility
  * goes in and comes back to the trigger.
  */
 
-const SHOTS = '/tmp/opencode/composer-menu-sheets';
 const MENUS = [
     { name: 'Options menu', node: '#options', trigger: '#options_button', row: '#options .options-content a:visible', title: 'Chat Actions', role: 'group', desktopRole: null },
     { name: 'wand menu', node: '#extensionsMenu', trigger: '#extensionsMenuButton', row: '#extensionsMenu > .extension_container > div:visible, #extensionsMenu > .list-group-item:visible', title: 'Extensions', role: 'list', desktopRole: 'list' },
@@ -66,8 +64,7 @@ test.describe('on a phone', () => {
     test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
 
     for (const menu of MENUS) {
-        test(`the ${menu.name} is a bottom sheet with a handle and a scrim, and Escape closes it and returns the focus`, async ({ page, baseURL }) => {
-            mkdirSync(SHOTS, { recursive: true });
+        test(`the ${menu.name} is a bottom sheet with a handle and a scrim, and Escape closes it and returns the focus`, async ({ page, baseURL }, testInfo) => {
             await boot(page, baseURL, PHONE);
             if (menu.trigger === '#options_button') {
                 await expect(page.locator(menu.trigger)).toHaveRole('button');
@@ -101,7 +98,7 @@ test.describe('on a phone', () => {
             expect(scrim.height).toBeCloseTo(PHONE.height, 0);
             const rowHeight = await page.locator(menu.row).first().evaluate(row => row.getBoundingClientRect().height);
             expect(rowHeight).toBeGreaterThanOrEqual(44);
-            await page.screenshot({ path: `${SHOTS}/${menu.node.slice(1)}-390x844.png` });
+            await page.screenshot({ path: testInfo.outputPath(`${menu.node.slice(1)}-390x844.png`) });
 
             await closeMenuWithEscape(page, menu);
             await expect(page.locator(`${menu.node} > .sb-dialog__handle`)).toHaveCount(0);
@@ -274,8 +271,7 @@ test.describe('on a desktop', () => {
     test.use({ viewport: DESKTOP });
 
     for (const menu of MENUS) {
-        test(`the ${menu.name} stays a popover that Popper places, and Escape closes it and returns the focus`, async ({ page, baseURL }) => {
-            mkdirSync(SHOTS, { recursive: true });
+        test(`the ${menu.name} stays a popover that Popper places, and Escape closes it and returns the focus`, async ({ page, baseURL }, testInfo) => {
             await boot(page, baseURL, DESKTOP);
             await openMenu(page, menu);
             await waitForFocusIn(page, menu);
@@ -288,7 +284,7 @@ test.describe('on a desktop', () => {
             expect(placement.inlineTransform).not.toBe('');
             expect(placement.transform).not.toBe('none');
             expect(placement.width).toBeLessThan(placement.viewportWidth / 2);
-            await page.screenshot({ path: `${SHOTS}/${menu.node.slice(1)}-1440x900.png` });
+            await page.screenshot({ path: testInfo.outputPath(`${menu.node.slice(1)}-1440x900.png`) });
 
             await closeMenuWithEscape(page, menu);
         });

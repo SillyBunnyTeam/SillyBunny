@@ -42,6 +42,10 @@ const SUPPORT_MODULE_GUARDS = [
         selector: 'Property[key.name=\'tag\'] Literal[value=/^@/]:not([value=/^@(engines|no-firefox|no-webkit|smoke)$/])',
         message: 'GUARD-6 tag: the test tags are @engines (use inEngines() of tests/support/engines.js), @no-firefox, @no-webkit and @smoke. Any other tag matches no config.',
     },
+    {
+        selector: ':matches(Literal[value=/^\\x2ftmp\\x2f/], TemplateElement[value.raw=/^\\x2ftmp\\x2f/])',
+        message: 'GUARD-7 /tmp: write the files of a spec under testInfo.outputPath(name), and those of a script under a folder that an argument or an environment variable names, with a default in test-results/. A fixed path in /tmp is shared by every run. A path that a test only types or compares has an eslint-disable-next-line with that reason.',
+    },
 ];
 
 module.exports = {

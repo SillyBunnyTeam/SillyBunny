@@ -12,7 +12,7 @@ import {
     FEATHERLESS_KEYS,
     OPENAI_KEYS,
 } from '../../constants.js';
-import { abortOnRequestClose, forwardFetchResponse, trimV1, getConfigValue, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
+import { abortOnRequestClose, forwardFetchResponse, getRelayedStatus, trimV1, getConfigValue, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
 import { getResumableGeneration } from '../../resumable-generations.js';
 import { setAdditionalHeaders } from '../../additional-headers.js';
 import { createHash } from 'node:crypto';
@@ -513,8 +513,9 @@ async function handleTextCompletionsGenerate(request, response) {
                 const text = await completionsReply.text();
                 const errorBody = { error: true, status: completionsReply.status, response: text };
 
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
                 return !response.headersSent
-                    ? response.status(getSafeCompletionErrorStatus(completionsReply.status)).send(errorBody)
+                    ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(completionsReply.status))).send(errorBody)
                     : response.end();
             }
         }
@@ -524,8 +525,9 @@ async function handleTextCompletionsGenerate(request, response) {
         let value = { error: true, status: status, response: text };
         console.error('Endpoint error:', error);
 
+        // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
         return !response.headersSent
-            ? response.status(getSafeCompletionErrorStatus(status)).send(value)
+            ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(status))).send(value)
             : response.end();
     }
 }

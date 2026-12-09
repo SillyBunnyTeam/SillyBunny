@@ -30,7 +30,7 @@
 
 - **Rule:** Write screenshots, JSON and other files that a spec produces to `testInfo.outputPath(name)`, as `tests/helpers/q56-review.js` does. Never write to a fixed folder in a home or temporary directory.
 - **Why:** A recursive `mkdir` under a home folder that does not exist throws `EACCES`, so the spec fails on every other machine.
-- **Guard:** none: `tests/composer-menu-sheets.e2e.js` and `tests/phase4-libadwaita-sweep.js` still write to `/tmp/opencode`.
+- **Guard:** partial: `tests/eslint-support-guards.cjs` (GUARD-7 refuses a string that starts with `/tmp/` in a spec or a helper); a path built from `os.tmpdir()` or from a home folder is not found.
 
 ## Removing `serial` mode can expose a test that never ran
 

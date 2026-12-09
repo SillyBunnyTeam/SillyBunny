@@ -8,7 +8,7 @@ import lodash from 'lodash';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { GEMINI_SAFETY, VERTEX_SAFETY } from '../constants.js';
-import { abortOnRequestClose, delay, getConfigValue, trimTrailingSlash, tryParse } from '../util.js';
+import { abortOnRequestClose, delay, getConfigValue, getRelayedStatus, trimTrailingSlash, tryParse } from '../util.js';
 import { isGoogleImageGenerationModel } from '../../public/scripts/image-model-catalogs.js';
 // SillyBunny: validate Vertex regions, project IDs, and model names before building Google API URLs.
 import { encodeSafePathSegment, InvalidProviderParameterError, isSafeVertexRegion } from '../provider-url-validation.js';
@@ -592,7 +592,8 @@ router.post('/generate-native-tts', async (request, response) => {
             console.error(`${apiName} TTS API error: ${result.status} ${result.statusText}`, errorText);
             // SillyBunny: a gateway can answer with HTML, so a body that is not JSON keeps the upstream status instead of throwing.
             const errorMessage = tryParse(errorText)?.error?.message || 'TTS generation failed.';
-            return response.status(result.status).json({ error: errorMessage });
+            // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+            return response.status(getRelayedStatus(response, result.status)).json({ error: errorMessage });
         }
 
         /** @type {any} */

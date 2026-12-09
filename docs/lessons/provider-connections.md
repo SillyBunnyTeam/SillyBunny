@@ -6,7 +6,7 @@
 
 - **Rule:** `cancelStatusCheck()` aborts the check and sets `no_connection`, but it keeps the loading state. Code that calls it and starts no new check must end the state with `resultCheckStatus()` or `stopStatusLoading()`.
 - **Why:** The Cancel button stays visible and every `.api_button` stays disabled, so the user cannot connect again.
-- **Guard:** partial: `tests/openai-status-reconnect.test.js` (the Cancel click hides loading and enables Connect), `tests/home-offline-link.e2e.js` (Cancel on a pending check ends it), `tests/sillybunny-koboldcpp-models.test.js` (a model switch that ends on abort, in both modes); the `#main_api` change handler (`public/script.js`) has no test of its own.
+- **Guard:** partial: `tests/openai-status-reconnect.test.js` (the Cancel click and a switch of `#main_api` end the loading state), `tests/home-offline-link.e2e.js` (Cancel on a pending check; a switch of the API during a held check), `tests/sillybunny-koboldcpp-models.test.js` (a model switch that ends on abort, in both modes); a new caller of `cancelStatusCheck()` is not found.
 
 ## Offline at boot is not offline
 
@@ -22,9 +22,9 @@
 
 ## Provider 401 is sent to the browser as 400
 
-- **Rule:** A route that forwards a provider error maps 401 to 400 and sets `X-Upstream-Status: 401`, as `forwardFetchResponse()` in `src/util.js` does. The browser reads the original status through `getFailureStatus()`.
+- **Rule:** A route that sends a provider's error status to the browser takes it from `getRelayedStatus()` in `src/util.js`, which maps 401 to 400 and sets `X-Upstream-Status: 401`. The browser reads the original status through `getFailureStatus()`.
 - **Why:** A 401 resets the browser's Basic authentication. Without the header the toast cannot point the user at the API key.
-- **Guard:** partial: `tests/util.test.js`, `tests/provider-contract-chat-completions.test.js`, and `tests/request-errors.e2e.js` (Chat Completion, streamed and Text Completion 401 rows reach the toast with the key hint) cover `forwardFetchResponse()` only. `forwardResponsesApiStream()`, `forwardInteractionStream()` and the non-streamed `sendClaudeRequest()` (`src/endpoints/backends/chat-completions.js`) map the status and send no header.
+- **Guard:** `tests/provider-status-relay-sites.test.js` (a computed status in `src/endpoints/` outside `getRelayedStatus()` fails), `tests/util.test.js`, and the provider contract tests (`provider-contract-chat-completions`, `-text-completions`, `-anthropic`, `lower-risk-speech-contract`, `image-model-discovery`) assert 400 and the header for a 401, and the status kept for 403, 429 and 500. `tests/request-errors.e2e.js` covers the toast.
 
 ## New failed-response sites show the provider message
 

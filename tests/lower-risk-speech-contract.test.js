@@ -517,7 +517,8 @@ describe('Speech and TTS endpoint contract matrix', () => {
             expect(rateRes.json).toEqual({ error: 'Quota exceeded' });
 
             const authRes = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
-            expect(authRes.status).toBe(401);
+            expect(authRes.status).toBe(400);
+            expect(authRes.headers.get('x-upstream-status')).toBe('401');
             expect(authRes.json).toEqual({ error: 'Bad key' });
         });
 
