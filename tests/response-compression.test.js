@@ -873,10 +873,14 @@ describe('compressed static revalidation parity, capture, and warm concurrency c
                     });
                 }
 
-                const doubleWeak = await sendHttpRequest(`${cachedBaseUrl}/app.js`, {
-                    headers: { ...PROXIED_BR_HEADERS, 'If-None-Match': `W/${etag}` },
-                });
+                // RFC 9110 section 8.8.3 gives an entity tag one optional `W/` prefix, so `W/W/"..."` is not an entity tag.
+                // The cache treats it as no match and sends the body. `fresh`, behind `express.static`, accepts it and answers 304.
+                // This stays the one known difference from the route: an extra body is safe, a 304 for a malformed tag is not asked for.
+                const doubleWeakHeaders = { ...PROXIED_BR_HEADERS, 'If-None-Match': `W/${etag}` };
+                const doubleWeak = await sendHttpRequest(`${cachedBaseUrl}/app.js`, { headers: doubleWeakHeaders });
+                const doubleWeakRef = await sendHttpRequest(`${referenceBaseUrl}/app.js`, { headers: doubleWeakHeaders });
                 expect(doubleWeak.statusCode).toBe(200);
+                expect(doubleWeakRef.statusCode).toBe(304);
 
                 const warmHead200 = await sendHttpRequest(`${cachedBaseUrl}/app.js`, { method: 'HEAD', headers: PROXIED_BR_HEADERS });
                 expect(warmHead200.statusCode).toBe(200);
@@ -2045,4 +2049,46 @@ describe('compressed static revalidation parity, capture, and warm concurrency c
             openRequests.clear();
         }
     }, 20_000);
+
+    test('warms a file whose compressed output passes the capture bound but fits the cache', async () => {
+        // The capture bound has a fixed ceiling, so only a file whose compressed form passes it can reach this path.
+        const bigRoot = makeTempDir('sb-static-capture-over-bound-');
+        const bigFile = path.join(bigRoot, 'big.js');
+        fs.writeFileSync(bigFile, crypto.randomBytes(22_500_000).toString('base64'), 'utf8');
+        const bigStat = fs.statSync(bigFile);
+
+        const bigCache = createStaticCompressionCache({ maxBytes: MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES * 4 });
+        const bigWarmSpy = jest.spyOn(bigCache, 'warm');
+        let pendingFinish = Promise.resolve();
+        const bigApp = express();
+        bigApp.use((_request, response, next) => {
+            pendingFinish = new Promise((resolve) => {
+                response.once('finish', resolve);
+                response.once('close', resolve);
+            });
+            next();
+        });
+        bigApp.use(getResponseCompressionMiddleware({ env: {} }));
+        bigApp.use(createCompressedStaticMiddleware(bigRoot, { cache: bigCache, preferGzip: false, env: {} }));
+        bigApp.use(express.static(bigRoot));
+
+        const gzipProxied = { 'Accept-Encoding': 'gzip', 'Via': '1.1 edge' };
+        try {
+            await withServer(bigApp, async (baseUrl) => {
+                const cold = await sendHttpRequest(`${baseUrl}/big.js`, { headers: gzipProxied, timeoutMs: 20_000 });
+                await pendingFinish;
+                await new Promise(resolve => setImmediate(resolve));
+
+                expect(cold.statusCode).toBe(200);
+                expect(cold.headers['content-encoding']).toBe('gzip');
+                expect(cold.body.byteLength).toBeGreaterThan(MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES);
+                expect(bigWarmSpy).toHaveBeenCalledTimes(1);
+                await bigWarmSpy.mock.results[0].value;
+                expect(bigCache.get(bigFile, bigStat, 'gzip')).not.toBeNull();
+            });
+        } finally {
+            bigCache.clear();
+            await Promise.allSettled(bigWarmSpy.mock.results.map(result => result.value));
+        }
+    }, 30_000);
 });
