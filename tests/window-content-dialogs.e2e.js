@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
+import { openPage } from './support/app/open.js';
 import {
     bootWindowContentDialogs, CUSTOM_BODY_YAML, EXPOSED_SECRET_SENTINEL, expectDialogFrame, expectWindowFrame,
     interceptExposedSecretViewer, openAccountProfile, openAdminPanel, SNAPSHOT_FIXTURE,
@@ -86,8 +86,7 @@ async function openCharacterEditor(page) {
 }
 
 async function openConnectionsPanel(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
-    await page.locator('button[data-sb-settings-tab="connections"]').evaluate(button => button.click());
+    await openPage(page, 'left:connections');
     const panel = page.locator('[data-sb-panel="connections"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;
@@ -148,7 +147,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     const size = `${viewport.width}×${viewport.height}`;
 
     test(`Account Profile and Settings Snapshots keep their source content and safe restore defaults at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const state = await bootWindowContentDialogs(page, viewport);
         const profile = await openAccountProfile(page);
         await expectDialogFrame(profile, viewport);
@@ -217,7 +215,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Admin Window keeps the four original new-user fields and blocks account writes at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const adminUsers = [
             { handle: 'other-user', name: 'Other User', admin: true, enabled: true, password: true, created: 0, avatar: '/img/ai4.png' },
             { handle: 'disabled-user', name: 'Disabled User', admin: false, enabled: false, password: false, created: 1, avatar: '/img/ai4.png' },
@@ -327,7 +324,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Short Windows and the pages pushed over them follow their content at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const adminUsers = [{ handle: 'other-user', name: 'Other User', admin: true, enabled: true, password: true, created: 0, avatar: '/img/ai4.png' }];
         await bootWindowContentDialogs(page, viewport, { admin: true, adminUsers });
         const admin = await openAdminPanel(page);
@@ -360,7 +356,7 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
         await admin.locator('.sb-dialog__close:not(.sb-dialog__back)').click();
         await expect(page.locator('dialog.popup')).toHaveCount(0);
 
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+        await openPage(page, 'right:data-security');
         await page.locator('#settings_snapshots_button').dispatchEvent('click');
         const snapshots = await openWindow(page, '.snapshotList > .snapshot');
         await expectWindowFrame(snapshots, viewport);
@@ -368,7 +364,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Scenario overrides preserve metadata and render stacked textarea rows at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         await bootWindowContentDialogs(page, viewport);
         await page.evaluate(async () => {
             const app = await import('/script.js');
@@ -396,7 +391,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Maximized text editor and Creator's Notes use the shared Window frame at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         await bootWindowContentDialogs(page, viewport);
         await openCharacterEditor(page);
         const description = page.locator('#description_textarea');
@@ -436,7 +430,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Prompt Itemization is a reachable Window at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         await bootWindowContentDialogs(page, viewport);
         const itemization = await openItemization(page, viewport);
         await expect(itemization).toBeVisible();
@@ -444,7 +437,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Custom endpoint parameters retain YAML, select values and settings persistence at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const state = await bootWindowContentDialogs(page, viewport);
         const panel = await openConnectionsPanel(page);
         await page.evaluate(() => {
@@ -478,7 +470,6 @@ for (const viewport of WINDOW_CONTENT_VIEWPORTS) {
     });
 
     test(`Exposed secrets viewer stays in the Window without logging or saving response values at ${size}`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const state = await bootWindowContentDialogs(page, viewport);
         await interceptExposedSecretViewer(page, state);
         let secretWasLogged = false;
@@ -534,7 +525,6 @@ test('Long account lists keep the shared Window at its large-list height', async
         created: 1_700_000_000_000 + index,
         avatar: '/img/ai4.png',
     }));
-    await protectMaintainerServer(page);
     await bootWindowContentDialogs(page, viewport, { admin: true, adminUsers });
     const admin = await openAdminPanel(page);
     await expectWindowFrame(admin, viewport);
@@ -548,7 +538,6 @@ test('Long account lists keep the shared Window at its large-list height', async
 test('A short Window leaves room for the action menu of its rows', async ({ page }) => {
     const viewport = { width: 1440, height: 900, presentation: 'floating' };
     const adminUsers = [{ handle: 'other-user', name: 'Other User', admin: true, enabled: true, password: true, created: 0, avatar: '/img/ai4.png' }];
-    await protectMaintainerServer(page);
     await bootWindowContentDialogs(page, viewport, { admin: true, adminUsers });
     const admin = await openAdminPanel(page);
     await expectWindowFrame(admin, viewport);
@@ -569,7 +558,6 @@ test('A short Window leaves room for the action menu of its rows', async ({ page
 
 test('Raw desktop prompt stays inside its itemization Window at 1440×900', async ({ page }) => {
     const viewport = { width: 1440, height: 900, presentation: 'floating' };
-    await protectMaintainerServer(page);
     await bootWindowContentDialogs(page, viewport);
     const itemization = await openItemization(page, viewport);
     await itemization.locator('#showRawPrompt').click();
@@ -583,7 +571,6 @@ test('Raw mobile prompt opens as a pushed Window page and Back restores itemizat
         configurable: true,
         get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
     }));
-    await protectMaintainerServer(page);
     await bootWindowContentDialogs(page, viewport);
     const itemization = await openItemization(page, viewport);
     await itemization.locator('#showRawPrompt').click();
@@ -599,7 +586,6 @@ test('Raw mobile prompt opens as a pushed Window page and Back restores itemizat
 
 test('mobile keyboard inset keeps the maximized editor surface above the visual viewport', async ({ page }) => {
     const viewport = { width: 390, height: 844, presentation: 'sheet' };
-    await protectMaintainerServer(page);
     await bootWindowContentDialogs(page, viewport);
     await openCharacterEditor(page);
     await page.locator('#description_textarea').fill(Array.from({ length: 160 }, (_, index) => `Caret visibility line ${index + 1}`).join('\n'));

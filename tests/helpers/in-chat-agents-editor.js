@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { agentFixture, toolFixture } from '../fixtures/in-chat-agents-editor.js';
 import { bootApp } from '../support/app/boot.js';
+import { openPage } from '../support/app/open.js';
 import { assertIsolatedServer } from './maintainer-server.js';
 
 const READS = new Set([
@@ -164,15 +165,26 @@ export async function seedEditorAgents(page) {
             });
             (await import('/scripts/extensions/in-chat-agents/ui/agent-list.js')).refreshAgentsPanels();
             window.$('#themes').val('Libadwaita Dark').trigger('change');
-            await window.SillyBunnyShell.openTab('left', 'agents');
         },
         agents,
     );
-    await page.locator('button[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+    await openPage(page, 'left:agents');
     await expect(page.locator('.ica-agents-editor')).toBeVisible();
 }
 
-export async function openEditorAgents(page, baseURL, width, { seed = true } = {}) {
+/**
+ * Boots the app and opens the Agents page. The context route of this helper records every write that it does not let
+ * through (`driver.writes`, `driver.saves()`), so it already keeps writes from the server.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} baseURL
+ * @param {number} width
+ * @param {object} options
+ * @param {'stubbed' | 'real'} options.writes `bootApp()`'s `writes`. `'real'` leaves the recording to this helper's route, so a
+ *   test can read what it wrote. `'stubbed'` puts the stubs of `bootApp()` in front of that route, which then records nothing
+ *   (and the page starts with Welcome closed and toasts hidden).
+ * @param {boolean} [options.seed] Whether to load the editor's agents; without it the page shows the agents that the account has.
+ */
+export async function openEditorAgents(page, baseURL, width, { seed = true, writes: writeMode } = {}) {
     assertIsolatedServer(baseURL, 'Agent editor');
     const origin = new URL(baseURL).origin;
     const writes = [];
@@ -232,12 +244,10 @@ export async function openEditorAgents(page, baseURL, width, { seed = true } = {
             },
         );
     });
-    // The routes above guard every write, so the writes are real to bootApp().
-    await bootApp(page, { writes: 'real' });
+    await bootApp(page, { writes: writeMode });
     if (seed) await seedEditorAgents(page);
     else {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
-        await page.locator('button[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+        await openPage(page, 'left:agents');
         await expect(page.locator('.ica-agents-editor')).toBeVisible();
     }
     writes.length = 0;

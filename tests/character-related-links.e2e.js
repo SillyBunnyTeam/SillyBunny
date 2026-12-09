@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const CHARACTER = 'qa-related-character.png';
 const PERSONA = 'qa-related-persona.png';
@@ -75,9 +76,9 @@ test.afterEach(async ({ page }) => {
 });
 
 async function openCharacter(page) {
+    await openPage(page, 'characters:characters');
     expect(await page.evaluate(async avatar => {
         const app = await import('/script.js');
-        await window.SillyBunnyShell.openTab('characters', 'characters');
         return app.selectCharacterById(app.characters.findIndex(character => character.avatar === avatar), { switchMenu: true });
     }, CHARACTER)).toBe(true);
     await expect(page.locator('#sb_character_related')).toBeVisible();

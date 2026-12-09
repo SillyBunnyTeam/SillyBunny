@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
 import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
+import { reloadApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120000 });
@@ -61,7 +62,7 @@ test.describe('the parts of Conversation Mode that load after the page has start
         await bootConversationPage(page, baseURL);
         const { seraphina } = await getCharacterAvatars(page);
         await seedConversation(page, { avatar: seraphina, chats: [{ messages: [{ role: 'character', mes: 'Hello' }] }] });
-        await page.reload({ waitUntil: 'domcontentloaded' });
+        await reloadApp(page);
         await waitForStart(page);
 
         await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-conversation/state.js')).conversationState.autoWorkerStarted)).toBe(true);

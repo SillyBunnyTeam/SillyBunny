@@ -91,6 +91,7 @@ for (const width of [1440, 390]) {
         await settleNavigation(page);
         for (const tab of ['groups', 'characters', 'editor', 'world-info', 'persona', 'import', 'characters']) {
             const state = await page.evaluate(async tab => {
+                // openPage() returns after the animations have ended, and this test reads the ones that the switch starts.
                 await window.SillyBunnyShell.openTab('characters', tab);
                 const panels = [...document.querySelectorAll('#right-nav-panel .right_menu')].filter(panel => getComputedStyle(panel).display !== 'none');
                 return {
@@ -137,6 +138,7 @@ for (const width of [1440, 390]) {
                     });
                     if (window.__p5Sampling) requestAnimationFrame(sample);
                 };
+                // The opening is held on the stylesheet gate and sampled from its first frame, which openPage() would wait out.
                 window.__p5Opening = window.SillyBunnyShell.openTab('characters', tab);
                 requestAnimationFrame(sample);
             }, { tab, hostId });
@@ -183,6 +185,7 @@ for (const width of [1440, 390]) {
                     window.__p2Frames.push({ loading, visible, width: rect?.width, height: rect?.height, mounted: tab === 'import' ? host.dataset.mounted === 'true' : Boolean(root && !root.hidden) });
                     if (window.__p2Sampling) requestAnimationFrame(sample);
                 };
+                // The opening is held on the stylesheet gate and sampled from its first frame, which openPage() would wait out.
                 window.__p2Opening = window.SillyBunnyShell.openTab('characters', tab);
                 requestAnimationFrame(sample);
             }, { tab, hostId });

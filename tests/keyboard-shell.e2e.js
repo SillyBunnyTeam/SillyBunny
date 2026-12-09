@@ -183,8 +183,7 @@ for (const viewport of VIEWPORTS) {
 
         test('Customize: no Tab stop without a box, and focus never falls to the page body', async ({ page }) => {
             await openFromToggle(page, 'sb-right-shell-toggle');
-            if (viewport.name === 'phone') await openPage(page, 'right:appearance');
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'backgrounds'));
+            await openPage(page, 'right:appearance');
             // The Appearance module builds its groups after the page opens and keeps aria-busy until then. Tab before that
             // walks only the controls that are mounted, passes the last of them and leaves the page for the body.
             await expect(page.locator('#sb-appearance-content')).not.toHaveAttribute('aria-busy', 'true');

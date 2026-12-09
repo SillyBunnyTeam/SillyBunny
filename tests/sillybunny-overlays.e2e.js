@@ -4,6 +4,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // The overlays are measured and queried the moment they open. The app turns its own reduced-motion setting on from
 // this media query at boot, so the result does not depend on what the server's saved settings hold.
@@ -627,8 +628,8 @@ async function prepareCharacterList(page) {
         );
         tags.tag_map['qa-overlay-character.png'] = ['qa-overlay-tag'];
         await app.printCharacters(false);
-        await window.SillyBunnyShell.openTab('characters', 'characters');
     });
+    await openPage(page, 'characters:characters');
     await expect(page.locator('.sb-character-list .character_select')).toBeVisible();
     return { settingsSaves };
 }

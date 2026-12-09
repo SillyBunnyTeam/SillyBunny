@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openPage } from './support/app/open.js';
 import { BOOK, bootImport, currentAvatar, installImportFixtures, upload } from './helpers/character-import-fixtures.js';
 
 const fixtures = new WeakMap();
@@ -168,10 +169,8 @@ for (const width of [1440, 768, 390]) {
             });
         });
         for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
-            await page.evaluate(async theme => {
-                window.$('#themes').val(theme).trigger('change');
-                await window.SillyBunnyShell.openTab('characters', 'import');
-            }, theme);
+            await page.evaluate(theme => window.$('#themes').val(theme).trigger('change'), theme);
+            await openPage(page, 'characters:import');
             const suffix = `${width}-${theme.replaceAll(' ', '-')}`;
             const importHeading = await page.locator('#sb_character_import_panel [data-sb-editor-field="import-file"] .ds-pref-group-heading').evaluate(typography);
             const importFrame = await page.locator('#sb_character_import_panel .ds-pref-group').first().evaluate(frame);

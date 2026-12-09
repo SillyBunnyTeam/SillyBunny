@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
 import { chooseAgentTemplate, expectAgentMenuIcons } from './helpers/in-chat-agents-editor.js';
 import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from './helpers/q56-review.js';
-import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { toastWithText } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,7 +25,8 @@ const selectionLayout = {
     390: { titleX: 92, descriptionRight: 360, truncated: false },
 };
 
-async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}) {
+// The context route below records the writes and is their guard, so they are real unless a test has it stubbed instead.
+async function openAgents(page, baseURL, width = 1440, { withChat = false, writes: writeMode = 'real' } = {}) {
     const origin = new URL(baseURL).origin;
     assertIsolatedServer(baseURL, 'Agents');
     const writes = [];
@@ -36,16 +37,6 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            applyWelcomeSettings(settings);
-            settings.main_api = 'openai';
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (!url.pathname.startsWith('/api/') || request.method() === 'GET') return route.continue();
         if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
         if (/^\/api\/chats\/(?:group\/)?get$/.test(url.pathname) && request.postDataJSON()?.allow_create !== true) return route.continue();
@@ -64,8 +55,7 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}
             document.head.append(style);
         });
     });
-    await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
+    await bootApp(page, { writes: writeMode, backend: 'openai', settings: settings => applyWelcomeSettings(settings) });
     if (withChat) await selectSampleCharacter(page);
     await page.evaluate(async () => {
         window.$('#themes').val('Libadwaita Dark').trigger('change');
@@ -77,9 +67,8 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false } = {}
         })));
         store.setGlobalSettings({ enabled: true, separateRecentChats: false });
         (await import('/scripts/extensions/in-chat-agents/ui/agent-list.js')).refreshAgentsPanels();
-        await window.SillyBunnyShell.openTab('left', 'agents');
     });
-    await page.locator('button[data-sb-settings-tab="agents"]').evaluate(button => button.click());
+    await openPage(page, 'left:agents');
     const root = page.locator('.ica-agents-editor');
     await expect(root).toBeVisible();
     await expect(root.locator('.ica-agent-row[data-agent-id="qa-bravo"]')).toBeVisible();
@@ -105,7 +94,7 @@ async function back(root) {
     await expect(root).toHaveAttribute('data-open', 'false');
 }
 
-async function openPage(page, root, label) {
+async function openMenuPage(page, root, label) {
     await menu(page, root);
     await page.getByRole('menuitem', { name: label, exact: true }).click();
 }
@@ -124,8 +113,7 @@ test('stage headings match Connections group headings and categories are smaller
     });
     const stage = await typography('.ica-agents-stage:visible');
     const category = await typography('.ica-agents-category');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
-    await page.locator('button[data-sb-settings-tab="connections"]').evaluate(node => node.click());
+    await openPage(page, 'left:connections');
     const connections = await typography('.sb-connections-panel .ds-pref-group-heading');
     expect(stage).toEqual(connections);
     expect(parseFloat(category.size)).toBeLessThan(parseFloat(stage.size));
@@ -137,8 +125,7 @@ test('stage headings match Connections group headings and categories are smaller
 for (const width of [1440, 390]) {
     test(`${width}px Agents selection header is as tall as the list header`, async ({ page, baseURL }) => {
         const { root } = await openAgents(page, baseURL, width);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
-        await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+        await openPage(page, 'left:agents');
         const height = selector => root.locator(selector).first().evaluate(node => node.getBoundingClientRect().height);
         const listHeader = await height('.sb-list-header');
         expect(listHeader).toBe(60);
@@ -175,8 +162,7 @@ for (const width of [1440, 390]) {
     test(`q56 ${width}px Agents selection raises both header text buttons, Select All like Cancel`, async ({ page, baseURL }, testInfo) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const reference = await promptButtonReference(page);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
-        await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+        await openPage(page, 'left:agents');
         await selectMode(page, root);
         const selection = {
             cancel: await buttonStates(root.locator('.sb-selection-cancel')),
@@ -197,8 +183,7 @@ for (const width of [1440, 390]) {
 
 for (const width of [1440, 390]) {
     test(`${width}px prompt and feedback previews use Window frames and one scroll area`, async ({ page, baseURL }) => {
-        const { root, saves, errors } = await openAgents(page, baseURL, width);
-        await protectMaintainerServer(page);
+        const { root, saves, errors } = await openAgents(page, baseURL, width, { writes: 'stubbed' });
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.evaluate(async () => {
             const store = await import('/scripts/extensions/in-chat-agents/agent-store.js');
@@ -295,7 +280,7 @@ test('search header toggle, Ctrl+F, type-to-search and Escape follow the prompt 
     await root.locator('.ica-agent-row').first().focus();
     await expect(search).toBeHidden();
     await expect(root.locator('.ica-agent-row').first()).toBeFocused();
-    await openPage(page, root, 'Settings');
+    await openMenuPage(page, root, 'Settings');
     await back(root);
     expect(saves()).toHaveLength(0);
 });
@@ -476,8 +461,7 @@ for (const width of [1440, 390]) {
         if (withToken) await root.locator('.ica-agent-row .ica-agent-token').first().waitFor();
         const agents = await read('agents', { box: '.ica-agents-box', token: withToken && '.ica-agent-row .ica-agent-token', menu: '.ica-agent-row .ds-entity-row__button' });
         expect(await root.locator('.ica-agent-row > .ds-entity-row__badge').first().evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
-        await page.locator('button[data-sb-settings-tab="editor"]').evaluate(button => button.click());
+        await openPage(page, 'left:editor');
         await expect(page.locator('[data-sb-panel="editor"] .sb-prompt-row').first()).toBeVisible();
         const prompt = await read('editor', { box: '.sb-prompt-box', token: withToken && '.sb-prompt-token', menu: '.sb-prompt-row-menu' });
         expect(agents).toEqual(prompt);
@@ -507,13 +491,13 @@ for (const width of [1440, 768, 390, 360]) {
         await page.evaluate(() => document.documentElement.style.setProperty('--mainFontSize', '32px'));
         expect(await root.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         await page.evaluate(() => document.documentElement.style.removeProperty('--mainFontSize'));
-        await openPage(page, root, 'Settings');
+        await openMenuPage(page, root, 'Settings');
         await expect(root.locator('#ica--helperPrefillMessages')).toBeVisible();
         const sidebarWidth = await root.locator('.sb-list-editor__sidebar').evaluate(node => node.clientWidth);
         expect(sidebarWidth >= 400 || await root.locator('.ica-agent-token:visible').count() === 0).toBe(true);
         expect(await root.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
         await back(root);
-        await openPage(page, root, 'Agent Groups');
+        await openMenuPage(page, root, 'Agent Groups');
         await expect(root.getByRole('button', { name: 'Save Agents as Group…', exact: true })).toHaveClass(/ds-button-row/);
         expect(await root.getByRole('button', { name: 'Turn On', exact: true }).first().evaluate(node => getComputedStyle(node).whiteSpace)).toBe('nowrap');
         await back(root);
@@ -894,7 +878,7 @@ test('390px coarse controls meet 44px and interim pages keep shell and in-pane B
         await expect(switchTarget.getByRole('switch')).toBeChecked();
         await expect(page.locator('dialog[open]')).toHaveCount(0);
         for (const label of ['Settings', 'Agent Groups']) {
-            await openPage(page, root, label);
+            await openMenuPage(page, root, label);
             const paneBack = root.getByRole('button', { name: 'Back', exact: true });
             await expect(paneBack).toBeVisible();
             const box = await paneBack.boundingBox();
@@ -1049,7 +1033,7 @@ test('template editor Save materialises once and a later saved edit retains its 
 
 test('Agent Groups create, additive Turn On and menu Delete retain single-level confirmation', async ({ page, baseURL }) => {
     const { root, writes, saves } = await openAgents(page, baseURL, 390);
-    await openPage(page, root, 'Agent Groups');
+    await openMenuPage(page, root, 'Agent Groups');
     await root.getByRole('button', { name: 'Save Agents as Group…', exact: true }).click();
     await page.locator('#ica--grp-name').fill('QA group roundtrip');
     await page.locator('dialog[open] .popup-button-ok').click();
