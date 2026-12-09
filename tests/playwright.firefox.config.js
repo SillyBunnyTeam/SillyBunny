@@ -29,6 +29,5 @@ export default defineConfig({
             storageState: restartCacheClearStatePath(baseConfig.use.baseURL),
         },
     }),
-    // As in the WebKit config: a request that the app's service worker handles skips `page.route` stubs.
-    projects: getBrowserProjects('firefox', { serviceWorkers: 'block' }),
+    projects: getBrowserProjects('firefox'),
 });

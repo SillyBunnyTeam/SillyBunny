@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
 
 import { SMOKE_SPECS, SMOKE_TAGGED_SPECS } from './e2e-smoke-specs.js';
+import baseConfig from './playwright.config.js';
 import smokeConfig from './playwright.smoke.config.js';
+import auditConfig from './playwright.audit.config.js';
 import webkitConfig, { TIMING_SPECS } from './playwright.webkit.config.js';
 import firefoxConfig from './playwright.firefox.config.js';
 import { parsePrimeCliArgs, resolvePrimeBrowser } from './e2e-servers-prime.js';
@@ -52,7 +54,17 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         }
     });
 
-    test('WebKit and Firefox configs block service workers and keep browser projects explicit', () => {
+    test('every config that spreads the base blocks service workers, and no project says otherwise', () => {
+        expect(baseConfig.use.serviceWorkers).toBe('block');
+        for (const config of [smokeConfig, webkitConfig, firefoxConfig, auditConfig]) {
+            expect(config.use.serviceWorkers).toBe('block');
+            for (const project of config.projects ?? []) {
+                expect(project.use).not.toHaveProperty('serviceWorkers');
+            }
+        }
+    });
+
+    test('WebKit and Firefox configs keep browser projects explicit', () => {
         // Timing specs need the CPU alone, so a local run starts the two projects one after the other.
         for (const browser of ['webkit', 'firefox']) {
             const base = `playwright test --config playwright.${browser}.config.js`;
@@ -62,7 +74,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         for (const [browser, config] of [['webkit', webkitConfig], ['firefox', firefoxConfig]]) {
             expect(config.projects.map(project => project.name)).toEqual([browser, `${browser}-timing`]);
             for (const project of config.projects) {
-                expect(project.use).toEqual({ browserName: browser, serviceWorkers: 'block' });
+                expect(project.use).toEqual({ browserName: browser });
             }
         }
         expect(webkitConfig.timeout).toBe(60_000);

@@ -22,14 +22,13 @@ const timingGlobs = TIMING_SPECS.map(name => `**/${name}.e2e.js`);
  * Gets the two projects of a browser: the main one without the timing specs, and the timing one that a run starts on
  * its own with `--project <browser>-timing --workers=1`. A project replaces the `testIgnore` of the config, so both carry it.
  * @param {string} browserName Playwright browser name, which is also the project name
- * @param {object} use Fixtures that both projects share
  * @returns {object[]}
  */
-export function getBrowserProjects(browserName, use) {
+export function getBrowserProjects(browserName) {
     return [
-        { name: browserName, testIgnore: [...SUITE_IGNORE, ...timingGlobs], use: { browserName, ...use } },
+        { name: browserName, testIgnore: [...SUITE_IGNORE, ...timingGlobs], use: { browserName } },
         // A project's `workers` limit does not keep the workers of other projects away, so a run must select this project alone.
-        { name: `${browserName}-timing`, testMatch: timingGlobs, testIgnore: [...SUITE_IGNORE], workers: 1, use: { browserName, ...use } },
+        { name: `${browserName}-timing`, testMatch: timingGlobs, testIgnore: [...SUITE_IGNORE], workers: 1, use: { browserName } },
     ];
 }
 
@@ -40,8 +39,5 @@ export default defineConfig({
     timeout: 60_000,
     grep: /@engines/,
     grepInvert: /@no-webkit/,
-    // Playwright's `page.route` does not see a request that a service worker handles. The app's worker claims
-    // the page, so stubs are skipped for the requests it takes over, and a destructive call such as
-    // /api/users/reset-settings reaches the real server. Blocking the worker keeps every request routable.
-    projects: getBrowserProjects('webkit', { serviceWorkers: 'block' }),
+    projects: getBrowserProjects('webkit'),
 });

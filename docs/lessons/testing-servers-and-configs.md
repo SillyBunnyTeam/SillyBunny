@@ -10,9 +10,9 @@
 
 ## A new subset config sets its own projects
 
-- **Rule:** A Playwright config that spreads `baseConfig` sets `projects` itself: explicit projects as in `tests/playwright.smoke.config.js`, or `getBrowserProjects(browser, { serviceWorkers: 'block' })` for a browser. A non-Chromium config also sets `timeout: 60_000`.
+- **Rule:** A Playwright config that spreads `baseConfig` sets `projects` itself: explicit projects as in `tests/playwright.smoke.config.js`, or `getBrowserProjects(browser)` for a browser. A non-Chromium config also sets `timeout: 60_000`.
 - **Why:** Inherited `sequential` and `parallel` projects of `e2e-servers.js` carry their own `testMatch` and pull in specs outside the subset. Slower boots then pass the 30 s default.
-- **Guard:** partial: `tests/e2e-smoke-config.test.js` (`smoke config uses Chromium…`, `WebKit and Firefox configs block service workers…`) covers the three existing configs, not a new one.
+- **Guard:** partial: `tests/e2e-smoke-config.test.js` (`smoke config uses Chromium…`, `every config that spreads the base blocks service workers…`) covers the existing configs, not a new one.
 
 ## `sizeFreeTest` or `test`
 
