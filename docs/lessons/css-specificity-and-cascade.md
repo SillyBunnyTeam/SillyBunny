@@ -30,7 +30,7 @@
 
 - **Rule:** A selected row, sidebar item or shell button uses `--sb-flat-selected-bg` and keeps `--sb-flat-selected-hover-bg` on hover. Write that hover rule so it outranks the generic row hover.
 - **Why:** The generic hover wins over the selected fill, and the selected row loses its mark under the pointer.
-- **Guard:** partial: `tests/home-windows.e2e.js` (the selected Help sidebar row keeps the selected hover fill); `tests/character-shell-tab-hover-css.test.js` matches CSS text only.
+- **Guard:** partial: `tests/home-windows.e2e.js` (the selected Help sidebar row), `tests/settings-style-guards.e2e.js` (the selected settings sidebar tab, computed); `tests/character-shell-tab-hover-css.test.js` matches CSS text of tabs that are never drawn.
 
 ## Global element rules beat a class
 
@@ -78,7 +78,7 @@
 
 - **Rule:** Keep `#user-settings-block [name="MiscellaneousToggles"] { display: flex; flex-direction: column }` in `public/css/sillybunny-theme.css`. It has the specificity of the upstream `display: contents` rule in `public/style.css`.
 - **Why:** A list with no box makes the settings inventory read every control in it as clipped.
-- **Guard:** none: only the settings inventory audit (`tests/audit/settings-inventory.e2e.js`, run by hand) reads those controls.
+- **Guard:** `tests/settings-style-guards.e2e.js` (the group is a flex column on the Interface page at both widths)
 
 ## `#dialogue_popup_ok` needs two ids to win
 
