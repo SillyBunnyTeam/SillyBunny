@@ -2525,7 +2525,8 @@ function recoverFileWriteOnceSync(filePath) {
                     fs.unlinkSync(restoreTempPath);
                 } catch (error) {
                     if (error?.code !== 'ENOENT') {
-                        console.warn(`Failed to clean up recovery temp file for ${filePath}.`, error?.code);
+                        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+                        console.warn('Failed to clean up recovery temp file for %s.', filePath, error?.code);
                     }
                 }
             }
@@ -2831,7 +2832,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                     fs.closeSync(fileDescriptor);
                 } catch (error) {
                     if (!operationFailed) {
-                        console.warn(`Failed to close ${filePath} after its data was flushed.`, error?.code);
+                        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+                        console.warn('Failed to close %s after its data was flushed.', filePath, error?.code);
                     }
                 }
             }
@@ -2903,7 +2905,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                     fs.unlinkSync(createdTempPath);
                 } catch (error) {
                     if (error?.code !== 'ENOENT') {
-                        console.warn(`Failed to clean up temp write file for ${filePath}.`, error?.code);
+                        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+                        console.warn('Failed to clean up temp write file for %s.', filePath, error?.code);
                     }
                 }
             }
@@ -2918,7 +2921,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
     }
 
     if (lastError) {
-        console.debug(`Atomic write failed for ${filePath}. Falling back to a temp file rename.`, lastError?.code);
+        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+        console.debug('Atomic write failed for %s. Falling back to a temp file rename.', filePath, lastError?.code);
     }
 
     // SillyBunny: keep the existing file intact while retrying a Windows-safe replacement.
@@ -2929,7 +2933,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                 fs.unlinkSync(tempFilePath);
             }
         } catch (error) {
-            console.warn(`Failed to clean up temp write file for ${filePath}.`, error?.code);
+            // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+            console.warn('Failed to clean up temp write file for %s.', filePath, error?.code);
         }
     };
 
@@ -2945,7 +2950,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             return;
         }
 
-        console.warn(`Temp file rename failed for ${filePath}. Falling back to a copy replacement.`, lastError?.code);
+        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+        console.warn('Temp file rename failed for %s. Falling back to a copy replacement.', filePath, lastError?.code);
         if (runWithWindowsRetries(() => fs.copyFileSync(tempFilePath, filePath))) {
             if (durable) {
                 finishDurableWriteSync(filePath);
@@ -2953,7 +2959,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             return;
         }
 
-        console.warn(`Temp file copy failed for ${filePath}. Falling back to a direct write.`, lastError?.code);
+        // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+        console.warn('Temp file copy failed for %s. Falling back to a direct write.', filePath, lastError?.code);
         if (runWithWindowsRetries(() => fs.writeFileSync(filePath, data, options))) {
             if (durable) {
                 finishDurableWriteSync(filePath);

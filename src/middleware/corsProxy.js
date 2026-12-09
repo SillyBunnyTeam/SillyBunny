@@ -1,5 +1,30 @@
 import fetch from 'node-fetch';
 import { forwardFetchResponse } from '../util.js';
+// SillyBunny: unmap IPv4-mapped IPv6 addresses so [::ffff:127.0.0.1] cannot bypass the circular-request loopback check.
+import { unmapIpv4Address } from '../private-address-forms.js';
+
+// SillyBunny: normalize origin host, port, and loopback aliases so scheme casing, default ports, or localhost aliases cannot bypass the circular-request check.
+function normalizePort(urlObj) {
+    if (urlObj.port) {
+        return urlObj.port;
+    }
+    return urlObj.protocol === 'https:' ? '443' : '80';
+}
+
+function normalizeHostname(hostname) {
+    const stripped = hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '');
+    return unmapIpv4Address(stripped) || stripped;
+}
+
+function isLoopbackHost(hostname) {
+    return hostname === 'localhost'
+        || hostname.endsWith('.localhost')
+        || hostname === '::1'
+        || hostname === '0:0:0:0:0:0:0:1'
+        || /^127(?:\.\d{1,3}){3}$/.test(hostname)
+        || hostname === '0.0.0.0'
+        || hostname === '::';
+}
 
 /**
  * Middleware to proxy requests to a different domain
@@ -9,10 +34,32 @@ import { forwardFetchResponse } from '../util.js';
 export default async function corsProxyMiddleware(req, res) {
     const url = req.params.url; // get the url from the request path
 
+    // SillyBunny: parse and enforce HTTP(S) before comparing normalized target and server origins.
+    let targetUrl;
+    try {
+        targetUrl = new URL(url);
+    } catch {
+        return res.status(400).send('Invalid proxy URL');
+    }
+
+    if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+        return res.status(400).send('Invalid proxy URL protocol');
+    }
+
     // Disallow circular requests
-    const serverUrl = req.protocol + '://' + req.get('host');
-    if (url.startsWith(serverUrl)) {
-        return res.status(400).send('Circular requests are not allowed');
+    const hostHeader = req.get('host');
+    if (hostHeader) {
+        try {
+            const serverUrl = new URL(`${req.protocol}://${hostHeader}`);
+            const targetHost = normalizeHostname(targetUrl.hostname);
+            const serverHost = normalizeHostname(serverUrl.hostname);
+            const sameHost = targetHost === serverHost || (isLoopbackHost(targetHost) && isLoopbackHost(serverHost));
+            if (sameHost && normalizePort(targetUrl) === normalizePort(serverUrl)) {
+                return res.status(400).send('Circular requests are not allowed');
+            }
+        } catch {
+            return res.status(400).send('Invalid request host');
+        }
     }
 
     try {
@@ -34,7 +81,7 @@ export default async function corsProxyMiddleware(req, res) {
 
         const bodyMethods = ['POST', 'PUT', 'PATCH'];
 
-        const response = await fetch(url, {
+        const response = await fetch(targetUrl.toString(), {
             method: req.method,
             headers: headers,
             body: bodyMethods.includes(req.method) ? JSON.stringify(req.body) : undefined,

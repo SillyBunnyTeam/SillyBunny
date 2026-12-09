@@ -1,6 +1,6 @@
 # Prompt assembly, macros and prompt caching
 
-**Read this when you change:** `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, `public/scripts/world-info.js`, `src/prompt-caching.js`, `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `tests/fixtures/golden-prompts/`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `public/scripts/slash-commands.js`.
+**Read this when you change:** `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, `public/scripts/world-info.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `src/prompt-caching.js`, `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `tests/fixtures/golden-prompts/`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `public/scripts/slash-commands.js`.
 
 ## Prompt sections that change without an error
 
@@ -43,3 +43,9 @@
 - **Rule:** Build every `SlashCommandParserError` with the message, the whole script text and the index: `new SlashCommandParserError(message, this.text, index)`.
 - **Why:** The error handler of `executeSlashCommandsWithOptions()` reads `.line`, `.column` and `.hint` from the error. Without the text it throws a `TypeError`, and the user sees no parser error.
 - **Guard:** partial: `tests/frontend/StscriptParserFixes.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text); no test covers every throw site
+
+## Estimated token counts never enter the stored cache
+
+- **Rule:** Every server fallback or error reply in `src/endpoints/tokenizers.js` that returns a count must mark it (`estimated: true` for single counts, an `estimated` boolean array for batches). Every client path in `public/scripts/tokenizers.js` must check `parseServerTokenCount()` and `isSingleCountEstimated()` or `isBatchEntryEstimated()` before it calls `setCachedTokenCount()`, or store the count through `storeTokenCount()`, which makes that choice. An estimate may stay only in the in-memory memo for `ESTIMATED_TOKEN_COUNT_TTL_MS`, never in the cache or IndexedDB.
+- **Why:** A fallback guess that is saved in memory and IndexedDB as exact keeps serving the wrong count after the real tokenizer recovers. Without the short memo, a tokenizer that stays unavailable receives one request per text on every count.
+- **Guard:** partial: `tests/tokenizer-estimated-cache.test.js`, `tests/perf-hot-apis-and-lazy-routers.test.js` (existing routes and client paths; does not cover new routes or call sites, live `/remote/*` routes, every server catch, or `saveTokenCache()`)

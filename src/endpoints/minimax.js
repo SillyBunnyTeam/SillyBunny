@@ -4,6 +4,13 @@ import { readSecret, SECRET_KEYS } from './secrets.js';
 
 export const router = express.Router();
 
+// SillyBunny: restrict MiniMax TTS apiHost to official MiniMax origins so the stored API key cannot be exfiltrated.
+const ALLOWED_MINIMAX_HOSTS = new Map([
+    ['https://api.minimax.io', 'https://api.minimax.io'],
+    ['https://api.minimaxi.chat', 'https://api.minimaxi.chat'],
+    ['https://api.minimax.chat', 'https://api.minimax.chat'],
+]);
+
 // Audio format MIME type mapping
 const getAudioMimeType = (format) => {
     const mimeTypes = {
@@ -40,6 +47,13 @@ router.post('/generate-voice', async (request, response) => {
             return response.status(400).json({ error: 'Missing required parameters: text, voiceId, and apiKey are required' });
         }
 
+        const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replace(/\/+$/, '') : '';
+        const resolvedApiHost = ALLOWED_MINIMAX_HOSTS.get(normalizedApiHost);
+        if (!resolvedApiHost) {
+            console.warn('MiniMax TTS: Invalid API host');
+            return response.status(400).json({ error: 'Invalid MiniMax API host' });
+        }
+
         const requestBody = {
             model: model,
             text: text,
@@ -63,7 +77,7 @@ router.post('/generate-voice', async (request, response) => {
             requestBody.lang = language;
         }
 
-        const apiUrl = `${apiHost}/v1/t2a_v2`;
+        const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;
 
         console.debug('MiniMax TTS Request:', {
             url: apiUrl,

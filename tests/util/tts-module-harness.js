@@ -246,6 +246,12 @@ export async function loadTtsModule(options = {}) {
 
     await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
         delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
+        escapeHtml: value => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;'),
         escapeRegex: text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
         getBase64Async: jest.fn(async () => 'data:audio/wav;base64,'),
         getStringHash: text => {

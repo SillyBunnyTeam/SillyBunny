@@ -1727,7 +1727,8 @@ function applyCustomCSS() {
         style.setAttribute('id', styleId);
         document.head.appendChild(style);
     }
-    style.innerHTML = power_user.custom_css;
+    // SillyBunny: write CSS via textContent instead of innerHTML to avoid HTML parsing on the style element.
+    style.textContent = power_user.custom_css;
     applyCustomThemeStyleEntries();
     updateThemeCssSaveState();
 }

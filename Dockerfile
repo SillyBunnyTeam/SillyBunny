@@ -1,7 +1,7 @@
 # SillyBunny: multi-stage build installs devDependencies (including terser) only in the builder stage so the final runtime image stays production-only.
 ARG APP_HOME=/home/bun/app
 
-FROM oven/bun:1.4.4-alpine AS builder
+FROM oven/bun:1.4.5-alpine AS builder
 
 ARG APP_HOME
 
@@ -31,7 +31,7 @@ RUN \
   mkdir -p dist && \
   chown -R bun:bun dist
 
-FROM oven/bun:1.4.4-alpine
+FROM oven/bun:1.4.5-alpine
 
 # Arguments
 # SillyBunny: inherits default from the global ARG APP_HOME above.

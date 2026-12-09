@@ -7,6 +7,8 @@ import chalk from 'chalk';
 import isDocker from 'is-docker';
 import { isBunRuntime, isNativeTermuxEnvironment } from './src/runtime.js';
 import { serverDirectory } from './src/server-directory.js';
+// SillyBunny: share the vendor-bundle input list and portable LF-normalized hash with prebuilt lib seeding so cacheVersion matches across checkouts.
+import { computePublicLibInputsHash } from './src/prebuilt-lib.js';
 
 const color = chalk;
 const moduleRequire = createRequire(import.meta.url);
@@ -241,29 +243,6 @@ export function buildPublicLibMinimizer({
     ];
 }
 
-function hashFileIfPresent(hasher, filePath) {
-    if (!fs.existsSync(filePath)) {
-        hasher.update(`${filePath}:missing`);
-        return;
-    }
-
-    hasher.update(filePath);
-    hasher.update(fs.readFileSync(filePath));
-}
-
-function getPublicLibInputsSignature() {
-    const hasher = crypto.createHash('sha256');
-
-    // SillyBunny: invalidate cached /lib.js when the webpack config changes.
-    hashFileIfPresent(hasher, path.join(serverDirectory, 'webpack.config.js'));
-    hashFileIfPresent(hasher, path.join(serverDirectory, 'public', 'lib.js'));
-    hashFileIfPresent(hasher, path.join(serverDirectory, 'package.json'));
-    hashFileIfPresent(hasher, path.join(serverDirectory, 'package-lock.json'));
-    hashFileIfPresent(hasher, path.join(serverDirectory, 'bun.lock'));
-
-    return hasher.digest('hex');
-}
-
 /**
  * Generate a cache version string based on the application version, Webpack version, runtime, and public lib inputs.
  * @returns {string} The cache version string.
@@ -274,13 +253,14 @@ function getWebpackCacheVersion() {
         return cachedWebpackVersionEntry.value;
     }
 
+    // SillyBunny: use the shared portable input hash so cacheVersion does not depend on checkout paths or line endings.
     const value = crypto.createHash('shake256', { outputLength: 8 })
         .update(JSON.stringify([
             appPkgVersion,
             webpackVersion,
             PUBLIC_LIB_CONFIG_SIGNATURE,
             runtimeKey,
-            getPublicLibInputsSignature(),
+            computePublicLibInputsHash({ rootDir: serverDirectory }),
         ]))
         .digest('hex');
 

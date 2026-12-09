@@ -531,11 +531,13 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
         if (result.success) {
             return { path: pathToCachedFile, aspectRatio: result.aspectRatio ?? null, resolution: result.resolution ?? null };
         } else {
-            console.error(`[generateThumbnail] Failed to process image ${file}:`, result.error);
+            // SillyBunny: use a static format string so filenames with percent sequences are logged literally.
+            console.error('[generateThumbnail] Failed to process image %s:', file, result.error);
             return { path: null, aspectRatio: null, resolution: null };
         }
     } catch (error) {
-        console.error(`[generateThumbnail] Unexpected error processing ${file}:`, error);
+        // SillyBunny: use a static format string so filenames with percent sequences are logged literally.
+        console.error('[generateThumbnail] Unexpected error processing %s:', file, error);
         return { path: null, aspectRatio: null, resolution: null };
     }
 }
@@ -607,7 +609,8 @@ async function processSingleImage(file, originalFolder, thumbnailFolder, type, p
 
         return { success: true, aspectRatio, resolution: thumbnailResolution };
     } catch (error) {
-        console.warn(`[Thumbnails] Failed to process image ${file}:`, error);
+        // SillyBunny: use a static format string so filenames with percent sequences are logged literally.
+        console.warn('[Thumbnails] Failed to process image %s:', file, error);
         return { success: false, filename: file, error: error.message };
     }
 }
