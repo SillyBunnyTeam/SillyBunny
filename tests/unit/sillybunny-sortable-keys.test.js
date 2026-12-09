@@ -507,3 +507,19 @@ describe('adoptUpstreamSortables', () => {
         expect(entry.options.movable(row)).toBe(false);
     });
 });
+
+describe('the start-up order of the sortable helpers', () => {
+    // Nothing but the order of two calls in `script.js` can be observed here, so this reads the source.
+    test('script.js adopts the upstream sortables right after the handle classes are batched, in the same start-up function', () => {
+        const source = readFileSync(new URL('../../public/script.js', import.meta.url), 'utf8');
+        const calls = [...source.matchAll(/^\s+(batchSortableHandleClasses|adoptUpstreamSortables)\(\);/gm)].map(match => match[1]);
+
+        expect(calls).toEqual(['batchSortableHandleClasses', 'adoptUpstreamSortables']);
+        const batch = source.indexOf('        batchSortableHandleClasses();');
+        const adopt = source.indexOf('        adoptUpstreamSortables();');
+        const firstLoadInit = source.lastIndexOf('async function firstLoadInit', batch);
+        expect(firstLoadInit).toBeGreaterThan(-1);
+        expect(source.slice(batch, adopt)).not.toMatch(/\bawait\b|\.sortable\(/);
+        expect(source.indexOf('\nasync function ', firstLoadInit + 1)).toBeGreaterThan(adopt);
+    });
+});
