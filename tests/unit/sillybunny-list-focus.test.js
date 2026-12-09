@@ -106,6 +106,27 @@ describe('bindListFocus', () => {
         expect(document.activeElement).toBe(rows[0]);
     });
 
+    test('an arrow key scrolls the new row into view, without a smooth scroll, before it takes focus without scrolling', () => {
+        const { container, rows } = buildList(3);
+        handle = bindListFocus(container, { rowSelector: '.row' });
+        rows[0].focus();
+        const calls = [];
+        rows[1].scrollIntoView = options => calls.push(['scroll', options]);
+        const focus = rows[1].focus.bind(rows[1]);
+        rows[1].focus = options => {
+            calls.push(['focus', options]);
+            focus(options);
+        };
+
+        press(rows[0], 'ArrowDown');
+
+        expect(calls).toEqual([
+            ['scroll', { block: 'nearest', inline: 'nearest', behavior: 'instant' }],
+            ['focus', { preventScroll: true }],
+        ]);
+        expect(document.activeElement).toBe(rows[1]);
+    });
+
     test('arrow keys pressed on a control of a row do not leave the row', () => {
         const { container, rows } = buildList(3);
         handle = bindListFocus(container, { rowSelector: '.row' });
