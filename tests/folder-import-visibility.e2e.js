@@ -95,7 +95,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         // The client asks for /api/users/me after it turns the account controls on, so isAdmin() is false from then until the answer.
         const userDataRequested = page.waitForRequest('**/api/users/me');
-        // The test holds the answer of /api/users/me while it reads the page, so the boot cannot be waited for yet.
+        // eslint-disable-next-line no-restricted-syntax -- The test holds the answer of /api/users/me while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await userDataRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
@@ -124,7 +124,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
         const settingsRequested = page.waitForRequest('**/api/settings/get');
-        // The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
+        // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await settingsRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);

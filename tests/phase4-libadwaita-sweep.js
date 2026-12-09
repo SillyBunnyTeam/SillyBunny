@@ -241,6 +241,7 @@ async function setTheme(page, theme) {
 }
 
 async function openSettingsTab(page, tab) {
+    // eslint-disable-next-line no-restricted-syntax -- A maintenance script, not a spec: it waits for each panel itself.
     await page.evaluate(({ shell, id }) => window.SillyBunnyShell.openTab(shell, id), { shell: tab.shell, id: tab.id });
     const button = page.locator(`button[data-sb-settings-tab="${tab.id}"]`);
     await button.evaluate(element => element.click());

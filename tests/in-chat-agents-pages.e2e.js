@@ -351,8 +351,9 @@ for (const width of [1440, 390]) {
                     const root = await destination(page, driver, label, id);
                     await expect(root.locator('.ds-pref-group')).toHaveCount(groups);
                     const before = await root.locator('.ds-row-subtitle').allTextContents();
-                    // openPage() waits for each page to settle, and this test switches away and back while the page it leaves may still be working.
+                    // eslint-disable-next-line no-restricted-syntax -- openPage() waits for each page to settle, and this test switches away and back while the page it leaves may still be working.
                     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+                    // eslint-disable-next-line no-restricted-syntax -- The same switch back to the page that was left.
                     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
                     await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
                     await expect(root).toBeVisible();

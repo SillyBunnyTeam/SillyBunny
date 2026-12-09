@@ -78,7 +78,7 @@ test.describe('managed e2e server and worker isolation', () => {
         expect(baseUrlAtLoad).toBe(expected);
         expect(new URL(baseURL).port).not.toBe('4444');
 
-        // The test reads the response of the load to see which server answered, and bootApp() returns none.
+        // eslint-disable-next-line no-restricted-syntax -- The test reads the response of the load to see which server answered, and bootApp() returns none.
         const response = await page.goto('/');
         expect(new URL(response.url()).origin).toBe(expected);
         expect(new URL(response.url()).pathname).not.toBe('/login');

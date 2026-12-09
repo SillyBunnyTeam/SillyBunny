@@ -54,7 +54,7 @@ async function openSplash(page, { variant, reducedMotionMirror = false }) {
         localStorage.setItem('sb-splash-character', chosen);
         if (mirror) localStorage.setItem('sb-reduced-motion', 'true');
     }, { chosen: variant, mirror: reducedMotionMirror });
-    // The boot is held, so the page is read as the splash and is not started through bootApp().
+    // eslint-disable-next-line no-restricted-syntax -- The boot is held, so the page is read as the splash and is not started through bootApp().
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(splashPicture(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
 }
@@ -591,7 +591,7 @@ for (const { name, options } of VIEWPORTS) {
             await stubWrites(nextStart, { titlePath: test.info().titlePath });
             const releaseBoot = await holdBoot(nextStart);
             try {
-                // The boot is held, so the page is read as the splash and is not started through bootApp().
+                // eslint-disable-next-line no-restricted-syntax -- The boot is held, so the page is read as the splash and is not started through bootApp().
                 await nextStart.goto('/', { waitUntil: 'domcontentloaded' });
                 await expect(nextStart.locator('#preloader .sb-boot-mascot')).toHaveAttribute('data-variant', 'both', { timeout: STARTUP_TIMEOUT });
             } finally {
@@ -678,7 +678,7 @@ test.describe('Splash colours', () => {
         expect(contrastOf(over(seeded.bg, { r: 255, g: 255, b: 255 }), { r: 0, g: 0, b: 0 }), 'the session was a light one').toBeGreaterThan(10);
 
         releaseBoot = await holdBoot(page);
-        // The next start is held, so the page is read as the splash and is not started through bootApp().
+        // eslint-disable-next-line no-restricted-syntax -- The next start is held, so the page is read as the splash and is not started through bootApp().
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await expect(splashPicture(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
         await expect(page.locator('.sb-boot-line-text')).not.toBeEmpty();

@@ -132,7 +132,7 @@ test('failed optional import can be retried without reloading the app', async ({
         else await route.fallback();
     });
     await openApp(page);
-    // openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
+    // eslint-disable-next-line no-restricted-syntax -- openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
     const panel = page.locator('[data-sb-panel="data-security"]');
     await panel.getByRole('button', { name: 'Retry', exact: true }).click();

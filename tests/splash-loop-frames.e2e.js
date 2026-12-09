@@ -49,7 +49,7 @@ async function openSplash(page, variant, { stopped = false, sameLine = false } =
     // A clock that has stopped before the page starts moves only when the test moves it.
     if (stopped) await page.clock.pauseAt(new Date(2026, 9, 30, 12, 0, 1));
     await page.addInitScript((chosen) => localStorage.setItem('sb-splash-character', chosen), variant);
-    // The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
+    // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     return release;
 }

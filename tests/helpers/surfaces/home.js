@@ -1105,6 +1105,7 @@ async function leaveLogin(page) {
         await page.unroute(LOGIN_PATTERN, stub.handler);
         loginStubs.delete(page);
     }
+    // eslint-disable-next-line no-restricted-syntax -- reloadApp() loads the page that it is on, and this page is on the login page.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitUntilReady(page);
 }

@@ -122,7 +122,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
             await new Promise(resolve => setTimeout(resolve, 2500));
             await route.fallback();
         });
-        // openPage() returns once the page is built, and this test needs the page while its module is still loading.
+        // eslint-disable-next-line no-restricted-syntax -- openPage() returns once the page is built, and this test needs the page while its module is still loading.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
         const busy = page.locator('[data-sb-panel="appearance"] [aria-busy="true"], [data-sb-panel="appearance"][aria-busy="true"]');
         await expect(busy.first()).toBeAttached();

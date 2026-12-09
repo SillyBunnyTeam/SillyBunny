@@ -225,6 +225,7 @@ test('settings page opens with sidebar tabs and switches content', async ({ page
 
     // A named page is the page to show: openTab() with a tab id opens that page in the content view, as the top-bar toggle
     // restores the last one, and Back reaches the navigation list.
+    // eslint-disable-next-line no-restricted-syntax -- A named page is the page to show: this test proves that openTab() with a tab id opens it in the content view with no click on the sidebar, which openPage() adds.
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
     await expect(settingsPage).not.toHaveAttribute('hidden');
     await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
@@ -266,6 +267,7 @@ test('settings page opens with sidebar tabs and switches content', async ({ page
     await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
     await page.locator('#sb-settings-close').click();
     await expect(settingsPage).toHaveAttribute('hidden');
+    // eslint-disable-next-line no-restricted-syntax -- The same proof after a close: a named page reopens in the content view with no click on the sidebar, which openPage() adds.
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
     await expect(settingsPage).not.toHaveAttribute('hidden');
     await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
