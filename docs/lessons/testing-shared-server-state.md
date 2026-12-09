@@ -4,7 +4,7 @@
 
 ## A spec must not save into the shared data root
 
-- **Rule:** A spec that changes settings, presets, keys or chats starts with `bootApp(page, { writes: 'stubbed' })` and lets through only the one real route that it needs. `keepSavesInPage()` replays the spec's own saves on the next read, so a save and reload spec works.
+- **Rule:** A spec that changes settings, presets, keys or chats starts with `bootApp(page, { writes: 'stubbed' })` and lets through only the one real route that it needs. `keepSavesInPage()` keeps the spec's own saves, and its `kept.replay` in `settings` gives them back on each read.
 - **Why:** A saved fake connection, key or option reaches every later boot on that server, and real saves at the same time meet the settings conflict prompt.
 - **Guard:** none: a spec that skips the helpers passes alone. `SILLYBUNNY_SETTINGS_AUDIT` makes the stubbed writes log each settings save.
 
@@ -58,7 +58,7 @@
 
 ## Specs that share one server
 
-- **Rule:** All specs of a run share one server. Use `bootApp(page, { writes: 'stubbed' })`, which installs `isolateConversations()`. A spec that answers `/api/settings/get` itself sets `uniquePersona()` as `settings.user_avatar`. Seed through the routes (`seedConversation()`). Call `conversationData.flush()` before a spec counts writes.
+- **Rule:** All specs of a run share one server. Use `bootApp(page, { writes: 'stubbed' })`, which installs `isolateConversations()` for the browser context. A spec that patches the settings sets `uniquePersona()` as `settings.user_avatar` in its `settings` function. Seed through the routes (`seedConversation()`). Call `conversationData.flush()` before a spec counts writes.
 - **Why:** Another spec's conversations change a count (Recent Chats on Home), and a debounced write lands in a count of writes.
 - **Guard:** none: the helpers apply the rule, and no test fails when a spec skips them.
 
