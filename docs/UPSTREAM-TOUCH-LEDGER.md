@@ -3589,19 +3589,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, PR #1115 skip caching server-estimated token counts. |
 | Owner | Frontend runtime integrator. |
 
-### `src/middleware/webpack-serve.js` - prebuilt vendor bundle seeding
+### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding
 
 | Field | Value |
 | --- | --- |
-| File | `src/middleware/webpack-serve.js` [`trySeedPrebuiltPublicLib` import; call in `compilePublicLib()` before `Reusing precompiled frontend libraries...`] |
+| File | `src/middleware/webpack-serve.js` [`trySeedPrebuiltPublicLib` import; call in `compilePublicLib()` before `Reusing precompiled frontend libraries...`]; `webpack.config.js` [`getWebpackCacheVersion()` via `computePublicLibInputsHash()`] |
 | Area | Frontend vendor bundle (`lib.js`) startup caching. |
 | Divergence reason | Upstream compiles `public/lib.js` with Webpack on the first boot of each fresh install or version bump, which is slow and memory-heavy on Android/Termux and low-power machines. SillyBunny seeds a verified release-built `dist/lib/lib.js` and falls back to live compilation, with one log line naming the reason, on any mismatch. |
 | Target seam | `src/prebuilt-lib.js` (`computePublicLibInputsHash()`, `trySeedPrebuiltPublicLib()`, `tryReusePrebuiltPublicLib()`). |
-| Adapter shape | One marked import and one marked `trySeedPrebuiltPublicLib()` call ahead of the `Reusing precompiled frontend libraries...` check in `compilePublicLib()`. A missing, stale, symlinked or corrupted artefact falls back to live Webpack. The seed checks `inputsHash`, `webpackVersion`, `cacheVersion` (Node.js only) and SHA-256. |
-| Protecting tests | `tests/perf-prebuilt-lib-and-zip.test.js`. |
-| Validation | 2026-11-26: root and `tests/` lint; `npm run test:unit --prefix tests -- --maxWorkers=2 perf-prebuilt-lib-and-zip.test.js`; Bun 1.4.4 and Node 24.22.1 seeding parity checks. |
-| Rollback path | Remove the marked import and call, delete `src/prebuilt-lib.js` and `scripts/build-prebuilt-lib.js`, and remove the prebuilt-lib step from `.github/workflows/release.yml`. `webpack-serve.js` then compiles live. No user data changes. |
-| Last reviewed | 2026-11-26, PR `#1040`. |
+| Adapter shape | One marked import and one marked `trySeedPrebuiltPublicLib()` call ahead of the `Reusing precompiled frontend libraries...` check in `compilePublicLib()`, plus `webpack.config.js` delegating `getWebpackCacheVersion()` input hashing to `computePublicLibInputsHash()` so Node.js `cacheVersion` stays portable across checkout paths and line endings. A missing, stale, symlinked or corrupted artefact falls back to live Webpack. The seed checks `inputsHash`, `webpackVersion`, `cacheVersion` (Node.js only) and SHA-256. |
+| Protecting tests | `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/perf-startup-webpack-version.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, server typecheck, `tests/perf-prebuilt-lib-and-zip.test.js`, `tests/perf-startup-webpack-version.test.js`, and Bun/Node.js seeding parity checks. |
+| Rollback path | Remove the marked import and call in `webpack-serve.js`, restore local input hashing in `webpack.config.js`, delete `src/prebuilt-lib.js` and `scripts/build-prebuilt-lib.js`, and remove the prebuilt-lib step from `.github/workflows/release.yml`. `webpack-serve.js` then compiles live. No user data changes. |
+| Last reviewed | 2026-12-09, shared `computePublicLibInputsHash()` in `webpack.config.js`. |
 | Owner | Runtime and release integrator. |
 
 ### `src/users.js` - lazy streaming fflate backup ZIP with ZIP64 fallback
@@ -3612,11 +3612,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
 | Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
-| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, symlink and secret exclusions, `ENOENT` tolerance. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
+| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, symlink and secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished files and subdirectories, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
 | Protecting tests | `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/zip-native-deflate.test.js`; `tests/users-backup-restore-names.test.js`; `tests/users-private-routes.test.js`; `tests/users-folder-guards.test.js`; `tests/users-backup-zip-failures.test.js`. |
-| Validation | 2026-11-28: root and `tests/` lint; `npm run test:unit` for the backup, user-route and `server-parity` suites; Node 24.22.3 and Bun 1.4.4 probes with `unzip -t` and Python `zipfile`. |
+| Validation | 2026-12-09: root and `tests/` lint, server typecheck, backup ZIP Jest suites on Windows and Linux, and live Node/Bun backup checks. |
 | Rollback path | Restore the top-level `archiver` import and the previous `createBackupArchive()` body, and remove the backup ZIP tests from `tests/perf-prebuilt-lib-and-zip.test.js`. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-11-28, PR `#1040`. |
+| Last reviewed | 2026-12-09, mid-stream ZIP32 bounds, vanished directories, and `..` entry normalization. |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init
@@ -3638,11 +3638,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `webpack.config.js` [vendor aliases on Bun; `getPublicLibInputsSignature()`]; `public/scripts/extensions.js` [`prefetchExtensionAsset()`, `addExtensionScript()`]; `default/config.yaml` [`performance.frontendBuild.enabled`]; `src/server-main.js` [`GET /`; `/frontend-assets/` compressed static mount] |
+| File | `webpack.config.js` [vendor aliases on Bun]; `public/scripts/extensions.js` [`prefetchExtensionAsset()`, `addExtensionScript()`]; `default/config.yaml` [`performance.frontendBuild.enabled`]; `src/server-main.js` [`GET /`; `/frontend-assets/` compressed static mount] |
 | Area | Frontend asset pipeline, `/lib.js` bundling, deferred CSS adoption and extension module loading. |
 | Divergence reason | Upstream chains 19 serial CSS `@import` requests from `style.css` and serves hundreds of unhashed ESM modules that force warm-reload `304` revalidations. SillyBunny flattens the CSS and serves content-hashed immutable ESM assets through one `<script type="importmap">` that keeps singleton identity for unbundled third-party extensions. |
 | Target seam | `scripts/build-frontend-assets.js`, `src/frontend-assets.js` and `src/middleware/frontend-assets.js` (`canServeImmutable()`, `resolveStaticRequest()` from `src/middleware/response-compression.js`). |
-| Adapter shape | `webpack.config.js`: aliases large vendor packages to official pre-minified builds on Bun; hashes the config in `getPublicLibInputsSignature()`. `extensions.js`: built-in extension URLs resolve through `import.meta.resolve()`. `config.yaml`: `performance.frontendBuild.enabled` defaults to `auto`. `server-main.js`: `GET /` serves RAM-cached `readRewrittenFrontendHtml()` when prebuilt assets are active, falls back to `sendFile()`, answers the plain page for `sbRawFrontend=1`, and passes `canServe: frontendAssetMiddleware.canServeImmutable` to the `/frontend-assets/` compressed cache. `src/middleware/frontend-assets.js` takes each file from `resolveStaticRequest()` and refuses unsafe segments through `hasUnsafeStaticPathSegment()`. |
+| Adapter shape | `webpack.config.js`: aliases large vendor packages to official pre-minified builds on Bun. `extensions.js`: built-in extension URLs resolve through `import.meta.resolve()`. `config.yaml`: `performance.frontendBuild.enabled` defaults to `auto`. `server-main.js`: `GET /` serves RAM-cached `readRewrittenFrontendHtml()` when prebuilt assets are active, falls back to `sendFile()`, answers the plain page for `sbRawFrontend=1`, and passes `canServe: frontendAssetMiddleware.canServeImmutable` to the `/frontend-assets/` compressed cache. `src/middleware/frontend-assets.js` takes each file from `resolveStaticRequest()` and refuses unsafe segments through `hasUnsafeStaticPathSegment()`. |
 | Protecting tests | `tests/perf-esm-importmap-and-frontend-build.test.js` (cases u to y: hashed-name spellings, directory requests, comparison with `express.static`); `tests/frontend-assets.test.js`; `tests/frontend-asset-middleware.test.js`; `tests/script-module-identity.test.js`; `tests/startup-module-graph.test.js`; `tests/markdown-engine-wiring.test.js`; `tests/extension-boot-lifecycle.test.js`; `tests/extension-boot-lifecycle-wiring.test.js`; `tests/perf-caching-compression-markers.test.js` (`canServe`); `tests/response-compression.test.js`. |
 | Validation | 2026-11-29 (PR #1072): throwaway Bun and Node.js servers with built `dist/frontend` answered 404 for tampered hashed files under alias spellings; `tests/frontend-asset-middleware.test.js`, `tests/response-compression.test.js`, `tests/perf-esm-importmap-and-frontend-build.test.js`. |
 | Rollback path | Set `performance.frontendBuild.enabled: false` or `SB_DEV=1` for raw `public/` serving. For a code rollback, revert the marked `SillyBunny:` hunks in the four files, `scripts/build-frontend-assets.js`, `src/frontend-assets.js`, `src/middleware/frontend-assets.js` and `.github/workflows/release.yml`, and remove `tests/perf-esm-importmap-and-frontend-build.test.js`. `dist/frontend/` is gitignored; no user data changes. |
