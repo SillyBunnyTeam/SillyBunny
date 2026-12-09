@@ -2479,6 +2479,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.6). |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - the settings page block
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb-settings-page`: the sidebar (title, search toggle, Close, search row, tab list), the content header (Back, title, subtitle, Close) and the body with `#sb-settings-shell-host`] |
+| Area | Settings page: the full-screen page that holds the settings panels. |
+| Divergence reason | Upstream shows settings as drawers in the top bar. SillyBunny shows them in one page with a sidebar of tabs, so the markup for that page is new and upstream has no counterpart. |
+| Target seam | `public/scripts/sillybunny-tabs.js` (fills the tab list, mounts each panel in `#sb-settings-shell-host`, opens and closes the page); `public/css/sillybunny-tabs.css` (layout and phone views). |
+| Adapter shape | Static markup, hidden until the page opens, with `role="dialog"`, `aria-modal` and an accessible name. The ids are the contract for the script and the styles. The two sub-entries below cover the search input and the sidebar Close. |
+| Protecting tests | `tests/sillybunny-overlays.e2e.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/sillybunny-settings-pane-focus.e2e.js`; `tests/sillybunny-settings-search.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
+| Validation | 2026-12-09: written from the markup and the tests named; no code changed. |
+| Rollback path | Delete the block, `initSettingsPageClose()` and the page code in `sillybunny-tabs.js`, and the page rules in `sillybunny-tabs.css`. The upstream drawers open as before. |
+| Last reviewed | 2026-12-09, entry for the settings page block. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` - settings sidebar search row
 
 | Field | Value |
