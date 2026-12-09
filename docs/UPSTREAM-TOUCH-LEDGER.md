@@ -1493,15 +1493,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/data-maid.js` [`#collectImages()`: `getKeptExternalMediaPaths()` import and call] |
+| File | `src/endpoints/data-maid.js` [`#collectImages()`: `getKeptExternalMediaPaths()` import and call; `recordMessage()` in `#collectChatAndGroupReferences()`: names that `mes` and `swipes` hold] |
 | Area | The loose image list of the Data Maid report. |
 | Divergence reason | Data Maid treats a file under `user/images/` as known only when a chat message names it. A file stored by an external media import is named by a card or lorebook, so upstream's check would offer it for deletion while the card still points to it. |
 | Target seam | `src/external-media-manifest.js`. |
-| Adapter shape | `#collectImages()` calls `getKeptExternalMediaPaths()` once and skips each file of a subfolder that the result holds. The result holds each `.external-media.json` and each listed file whose local URL a card or lorebook names. When a card or lorebook cannot be read, it holds every listed file. |
+| Adapter shape | `#collectImages()` calls `getKeptExternalMediaPaths()` once and skips each file of a subfolder that the result holds. The result holds each `.external-media.json` and each listed file whose local URL a card, a lorebook or a chat message (`mes`, `swipes`) names. When a card or lorebook cannot be read, it holds every listed file. |
 | Protecting tests | `tests/data-maid-external-media.test.js`, `tests/data-maid-fonts.test.js` |
 | Validation | `npm run test:unit --prefix tests -- data-maid-external-media.test.js data-maid-fonts.test.js`, `npm run lint`. |
-| Rollback path | Remove the import, the `getKeptExternalMediaPaths()` call and its condition in `#collectImages()`. Data Maid then lists the stored files as loose again. |
-| Last reviewed | 2026-11-21, PR `#1002` review fixes. |
+| Rollback path | Remove the import, the `getKeptExternalMediaPaths()` call and its condition in `#collectImages()`, and the `mes` and `swipes` lines of `recordMessage()`. Data Maid then lists the stored files as loose again. |
+| Last reviewed | 2026-12-09, chat messages count as naming a stored file. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/users.js` - headers of the stored images route

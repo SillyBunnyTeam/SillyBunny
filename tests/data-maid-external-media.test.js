@@ -88,6 +88,37 @@ describe('Data Maid and external media that an import stored', () => {
         expect(await looseImages()).toEqual([]);
     });
 
+    test('a file that a chat holds in a copied greeting or a swipe is not loose, one that nothing names still is', async () => {
+        const inSwipe = 'swipe-0123456789abcdef.png';
+        storeMedia('Folder', [NAMED_BY_CARD, inSwipe, NAMED_BY_NOTHING]);
+        const chatFolder = path.join(directories.chats, 'Alice');
+        fs.mkdirSync(chatFolder, { recursive: true });
+        fs.writeFileSync(path.join(chatFolder, 'chat.jsonl'), [
+            JSON.stringify({ chat_metadata: {}, user_name: 'You', character_name: 'Alice' }),
+            JSON.stringify({ name: 'Alice', mes: `![a](/user/images/Folder/${NAMED_BY_CARD})`, swipes: ['other', `<img src="/user/images/Folder/${inSwipe}">`] }),
+        ].join('\n'));
+
+        expect(await looseImages()).toEqual([`Folder/${NAMED_BY_NOTHING}`]);
+    });
+
+    test('a file that a conversation chat holds in a message is not loose', async () => {
+        storeMedia('Folder', [NAMED_BY_CARD, NAMED_BY_NOTHING]);
+        const chatFolder = path.join(directories.conversations, 'conv_1700000000000_abcdef0123', 'chats');
+        fs.mkdirSync(chatFolder, { recursive: true });
+        fs.writeFileSync(path.join(chatFolder, 'main.jsonl'), JSON.stringify({ id: 'm1', mes: `/user/images/Folder/${NAMED_BY_CARD}` }));
+
+        expect(await looseImages()).toEqual([`Folder/${NAMED_BY_NOTHING}`]);
+    });
+
+    test('a chat that names a file by a remote URL or by a longer name keeps nothing', async () => {
+        storeMedia('Folder', [NAMED_BY_CARD]);
+        const chatFolder = path.join(directories.chats, 'Alice');
+        fs.mkdirSync(chatFolder, { recursive: true });
+        fs.writeFileSync(path.join(chatFolder, 'chat.jsonl'), JSON.stringify({ mes: `https://example.com/user/images/Folder/${NAMED_BY_CARD} /user/images/Folder/x${NAMED_BY_CARD}` }));
+
+        expect(await looseImages()).toEqual([`Folder/${NAMED_BY_CARD}`]);
+    });
+
     test('a path in a remote URL or in a longer name does not keep a file', async () => {
         storeMedia('Folder', [NAMED_BY_CARD]);
         storeCard('Alice.png', `https://example.com/user/images/Folder/${NAMED_BY_CARD} and /user/images/Folder/x${NAMED_BY_CARD}`);

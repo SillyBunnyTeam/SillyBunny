@@ -8,7 +8,7 @@ import { getSettingsBackupFilePrefix } from './settings.js';
 import { CHAT_BACKUPS_PREFIX } from './chats.js';
 import { isPathUnderParent, recoverFileWriteSync, tryParse } from '../util.js';
 import { SETTINGS_FILE } from '../constants.js';
-import { getKeptExternalMediaPaths } from '../external-media-manifest.js';
+import { getKeptExternalMediaPaths, noteNamedExternalMedia } from '../external-media-manifest.js';
 import { readConversationChatMessages } from '../conversation-media-references.js';
 // SillyBunny: NovelAI Precise Reference PNGs stored as user files are listed in settings.json.
 import { normalizeNovelAIPreciseReferencePath } from '../../public/scripts/novelai-precise-reference.js';
@@ -305,7 +305,7 @@ export class DataMaidService {
 
         /** @type {DataMaidRawReport} */
         const report = {
-            images: await this.#collectImages(references.knownImages),
+            images: await this.#collectImages(references.knownImages, references.namedExternalMedia),
             files: await this.#collectFiles(references.knownFiles, settings),
             chats: await this.#collectChats(),
             groupChats: await this.#collectGroupChats(references.knownGroupChats),
@@ -345,12 +345,13 @@ export class DataMaidService {
      * SillyBunny: single-pass streaming scan of all group definitions and .jsonl chat files
      * collecting image, file, and group-chat references without retaining full chats in memory.
      * Rejects when any of them cannot be read or a group definition cannot be parsed as a JSON object, so referenced files are never listed as loose.
-     * @returns {Promise<{ knownImages: Set<string>, knownFiles: Set<string>, knownGroupChats: Set<string> }>}
+     * @returns {Promise<{ knownImages: Set<string>, knownFiles: Set<string>, knownGroupChats: Set<string>, namedExternalMedia: Set<string> }>}
      */
     async #collectChatAndGroupReferences() {
         const knownImages = new Set();
         const knownFiles = new Set();
         const knownGroupChats = new Set();
+        const namedExternalMedia = new Set();
         const addKnownGroupChat = (chatId) => {
             if (typeof chatId === 'string' && chatId) {
                 knownGroupChats.add(chatId);
@@ -380,6 +381,17 @@ export class DataMaidService {
         };
 
         const recordMessage = (message) => {
+            // SillyBunny: a new chat copies the greeting of a card, so its text can be the only place that names an external media file.
+            if (typeof message?.mes === 'string') {
+                noteNamedExternalMedia(message.mes, this.directories.userImages, namedExternalMedia);
+            }
+            if (Array.isArray(message?.swipes)) {
+                for (const swipe of message.swipes) {
+                    if (typeof swipe === 'string') {
+                        noteNamedExternalMedia(swipe, this.directories.userImages, namedExternalMedia);
+                    }
+                }
+            }
             const extra = message?.extra;
             if (!extra || typeof extra !== 'object') {
                 return;
@@ -500,7 +512,7 @@ export class DataMaidService {
             recordMessage(record);
         }
 
-        return { knownImages, knownFiles, knownGroupChats };
+        return { knownImages, knownFiles, knownGroupChats, namedExternalMedia };
     }
 
 
@@ -547,9 +559,11 @@ export class DataMaidService {
      * Collects loose user images from the provided directories.
      * Images are considered loose if they exist in the user images directory
      * but are not referenced in any chat messages.
+     * @param {Set<string>} knownImages
+     * @param {Set<string>} namedExternalMedia
      * @returns {Promise<string[]>} List of paths to loose user images
      */
-    async #collectImages(knownImages) {
+    async #collectImages(knownImages, namedExternalMedia) {
         const result = [];
 
         try {
@@ -561,7 +575,7 @@ export class DataMaidService {
                 knownImageFullPaths.add(path.normalize(path.join(this.directories.root, image)));
             });
             // SillyBunny: a file that an external media import stored is named by card and lorebook text, which the chat scan above cannot see.
-            const keptExternalMedia = await getKeptExternalMediaPaths(this.directories);
+            const keptExternalMedia = await getKeptExternalMediaPaths(this.directories, namedExternalMedia);
             const images = await fs.promises.readdir(this.directories.userImages, { withFileTypes: true });
             for (const dirent of images) {
                 const direntPath = path.join(dirent.parentPath, dirent.name);
