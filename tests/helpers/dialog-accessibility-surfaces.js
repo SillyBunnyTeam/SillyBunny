@@ -21,11 +21,10 @@ import {
 import { installProbes, settleTransitions } from './dialog-accessibility.js';
 import { waitForFocusInside } from './overlay-focus.js';
 import { applyHomeTestSettings } from './getting-started-state.js';
-import { protectMaintainerServer } from './maintainer-server.js';
 import { LANDSCAPE_PHONE, SHEET_BOUNDARY_PHONE } from './matrix.js';
 import { bootMiscDialogs, openMiscFixtureChat } from './misc-dialogs.js';
-import { fetchJsonOrSkip } from './route-fetch.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
+import { openPage } from '../support/app/open.js';
 
 export const DESKTOP = { width: 1440, height: 900 };
 export const PHONE = { width: 390, height: 844 };
@@ -182,26 +181,25 @@ function recentChatEntries(count) {
  */
 async function bootHome(page, baseURL, viewport, options, { firstRun = false, assistants = null, recentChats = 0 } = {}) {
     const { context, configureSettings, reducedMotion } = await prepareBoot(page, baseURL, { ...options, guard: false });
-    await protectMaintainerServer(page);
     if (recentChats > 0) await page.route('**/api/chats/recent', route => route.fulfill({ json: recentChatEntries(recentChats) }));
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion });
     const pinAccount = assistants ? await pinAssistants(page, assistants) : () => {};
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        // A first run has no stored checklist, which is how Getting Started tells it from an old account.
-        applyHomeTestSettings(settings, firstRun ? { firstRun: true, value: null, welcome: 'never-seen' } : {});
-        configureSettings(settings);
-        pinAccount(settings);
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        // A first run keeps Welcome open: it is the first thing on the page, and the persona has no name yet.
+        firstRun: firstRun ? 'show' : undefined,
+        timeout: HOME_READY_TIMEOUT,
+        settings: (settings) => {
+            // A first run has no stored checklist, which is how Getting Started tells it from an old account.
+            applyHomeTestSettings(settings, firstRun ? { firstRun: true, value: null, welcome: 'never-seen' } : {});
+            configureSettings(settings);
+            pinAccount(settings);
+        },
     });
-    await page.goto('/');
     if (firstRun) {
         await expect(page.locator(OPEN_DIALOG)).toBeVisible({ timeout: HOME_READY_TIMEOUT });
     } else {
-        await waitForAppReady(page, { timeout: HOME_READY_TIMEOUT });
         await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: HOME_READY_TIMEOUT });
         await expect(page.locator('#chat > .welcomePanel .sbHomeTile').first()).toBeVisible();
     }
@@ -247,7 +245,7 @@ export async function pressKey(page, key) {
 async function openCharacterList(page) {
     await page.locator('#sb-character-toggle').focus();
     await pressKey(page, 'Enter');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+    await openPage(page, 'characters:characters');
     await expect(page.locator('.sb-character-list [data-action-id="more"]')).toBeVisible();
 }
 
@@ -565,7 +563,7 @@ export const SURFACES = [
         boot: bootMisc,
         // The Data & Security tab opens through the shell, which has no keyboard path to a tab from here.
         async open(page) {
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const opener = page.locator('#clear_cookies_cache_button');
             await expect(opener).toBeVisible();
             // The button listens only after the tab binds it.
@@ -597,7 +595,7 @@ export const SURFACES = [
         // Account Info is a Popup Dialog and Change Password is a form Popup shown over it. The settings tab
         // opens through the shell, which has no keyboard path to a tab from here.
         async open(page) {
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const accountButton = page.locator('#account_button');
             await expect(accountButton).toBeVisible();
             await accountButton.focus();
@@ -629,7 +627,7 @@ export const SURFACES = [
         isOpen: page => page.locator('dialog[open]:not([closing])'),
         async boot(page, baseURL, viewport, options) {
             const context = await bootMisc(page, baseURL, viewport, options);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await prepareTags(page);
             return context;
         },

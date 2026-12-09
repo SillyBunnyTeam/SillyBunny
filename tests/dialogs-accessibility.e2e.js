@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { dialog as archiveDialog, isCollapsed, rows, waitForDetail } from './helpers/chats-archive.js';
 import { a11yShot, expectSingleFocusRing, settleTransitions, tabUntil, walkTabOrder } from './helpers/dialog-accessibility.js';
+import { openPage } from './support/app/open.js';
 import { DESKTOP, PHONE, SURFACES, TEXT_SCALE, bootHomeWithDeletedReisen, bootMisc, bootMiscWithChat, openArchiveList, pressKey } from './helpers/dialog-accessibility-surfaces.js';
 
 /**
@@ -350,7 +351,7 @@ test.describe('The Restore button of a deleted assistant card', () => {
 test.describe('One focus ring on a button', () => {
     test('the Editor Presets button shows one ring, not an outline beside the shared ring', async ({ page, baseURL }) => {
         await bootMisc(page, baseURL, DESKTOP, { motion: false });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+        await openPage(page, 'left:editor');
         const action = page.locator('#sb-settings-page [data-sb-editor-presets]');
         await expect(action).toBeVisible();
         await expect(action).toHaveClass(/sb-list-header__button/);
@@ -391,7 +392,7 @@ test.describe('Forced colours keep a focus indicator on controls that hide their
 test.describe('Enter on a real button', () => {
     const openDataSecurity = async (page, baseURL) => {
         await bootMisc(page, baseURL, DESKTOP, { motion: false });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+        await openPage(page, 'right:data-security');
     };
 
     test('activates it once', async ({ page, baseURL }) => {

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
+import { reloadApp } from './support/app/boot.js';
 
 // The top bar's three tracks, its title, and what it gives up as the width runs out: the title shortens,
 // the labels drop, the title hides, then Quick Access moves into the overflow menu. The bar is the same in the labelled mode and
@@ -607,7 +608,7 @@ test.describe('top bar on a phone', () => {
         await bootBar(page, {});
         // The first load of a page measures the title before the fonts settle, so each reading follows a reload.
         const readAfterReload = async () => {
-            await page.reload({ waitUntil: 'domcontentloaded' });
+            await reloadApp(page);
             await expect(page.locator('#sb-topbar-inner')).toBeVisible();
             await settleFit(page);
             return readBar();
