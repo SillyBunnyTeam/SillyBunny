@@ -1,10 +1,12 @@
 /** @jest-environment jsdom */
-import { expect, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+const UPSTREAM_REF = 'refs/remotes/upstream/release';
+const fixtureUrl = new URL('../fixtures/upstream-template-attributes.json', import.meta.url);
 const templates = [
     'public/scripts/templates/dataMaidCategory.html',
     'public/scripts/templates/dataMaidDialog.html',
@@ -41,14 +43,43 @@ function templateAttributes(html) {
     };
 }
 
+function upstreamRefExists() {
+    try {
+        execFileSync('git', ['cat-file', '-e', `${UPSTREAM_REF}:${templates[0]}`], { cwd: repositoryRoot, stdio: 'ignore' });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** The classes, ids and translation keys of each template as upstream SillyTavern has them, read from the local upstream ref. */
+function readUpstreamAttributes() {
+    return Object.fromEntries(templates.map(path => {
+        const html = execFileSync('git', ['show', `${UPSTREAM_REF}:${path}`], { cwd: repositoryRoot, encoding: 'utf8' });
+        const attributes = templateAttributes(html);
+        return [path, Object.fromEntries(Object.entries(attributes).map(([name, values]) => [name, [...values].sort()]))];
+    }));
+}
+
+// A checkout in CI has no upstream ref, so the baseline is a fixture of what upstream has. The fixture is refreshed at each upstream sync.
 test.each(templates)('%s retains every upstream class, id and i18n key', path => {
-    const upstream = execFileSync('git', ['show', `HEAD:${path}`], { cwd: repositoryRoot, encoding: 'utf8' });
+    const recorded = JSON.parse(readFileSync(fixtureUrl, 'utf8'))[path];
     const working = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-    const original = templateAttributes(upstream);
     const current = templateAttributes(working);
 
     for (const attribute of ['classes', 'ids', 'i18n']) {
         const removed = REMOVED_ON_PURPOSE[path]?.[attribute] ?? [];
-        expect([...current[attribute]]).toEqual(expect.arrayContaining([...original[attribute]].filter(value => !removed.includes(value))));
+        expect([...current[attribute]]).toEqual(expect.arrayContaining(recorded[attribute].filter(value => !removed.includes(value))));
     }
+});
+
+const describeWhenUpstreamRefExists = upstreamRefExists() ? describe : describe.skip;
+describeWhenUpstreamRefExists('with the local upstream ref', () => {
+    test('the fixture holds what the ref has', () => {
+        const upstream = readUpstreamAttributes();
+        if (process.env.WRITE_UPSTREAM_TEMPLATE_FIXTURE) {
+            writeFileSync(fixtureUrl, `${JSON.stringify(upstream, null, 4)}\n`);
+        }
+        expect(JSON.parse(readFileSync(fixtureUrl, 'utf8'))).toEqual(upstream);
+    });
 });
