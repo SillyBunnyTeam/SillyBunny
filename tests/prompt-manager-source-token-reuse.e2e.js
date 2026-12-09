@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 test.describe('prompt manager source token counts', () => {
-    test.beforeEach(testSetup.awaitST);
+    test.beforeEach(async ({ page }) => {
+        await bootApp(page, { writes: 'real' });
+    });
 
     test('reuses the runtime substitution and re-evaluates edited prompts', async ({ page }) => {
         const result = await page.evaluate(async () => {
