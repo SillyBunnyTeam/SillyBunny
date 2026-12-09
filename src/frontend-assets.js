@@ -451,45 +451,41 @@ export function isManifestFresh(manifest, {
         return false;
     }
 
-    const version = Number(manifest.version ?? 1);
-    const hasInputsHash = typeof manifest.inputsHash === 'string' && manifest.inputsHash.length > 0;
-
-    if (version >= FRONTEND_MANIFEST_VERSION && !hasInputsHash) {
+    // Without the inputs hash the build cannot be matched to the current public/ files.
+    if (typeof manifest.inputsHash !== 'string' || manifest.inputsHash.length === 0) {
         return false;
     }
 
-    if (hasInputsHash) {
-        const defaultPublicRoot = path.join(serverDirectory, 'public');
-        const usesDefaultPaths = repoRoot === serverDirectory && publicRoot === defaultPublicRoot;
+    const defaultPublicRoot = path.join(serverDirectory, 'public');
+    const usesDefaultPaths = repoRoot === serverDirectory && publicRoot === defaultPublicRoot;
 
-        const currentStatStamp = usesDefaultPaths
-            ? getCachedFrontendStatStamp()
-            : computeFrontendStatStamp({ repoRoot, publicRoot });
-        const storedStamp = readFrontendInputsStamp(distRoot);
-        if (storedStamp && storedStamp.inputsHash === manifest.inputsHash && storedStamp.statStamp === currentStatStamp) {
-            return true;
-        }
-
-        const expectedHash = usesDefaultPaths
-            ? getCachedFrontendInputsHash()
-            : computeFrontendInputsHash({ repoRoot, publicRoot });
-        if (manifest.inputsHash !== expectedHash) {
-            const mismatchKey = `${manifest.inputsHash}:${expectedHash}`;
-            if (warnedMismatchHash !== mismatchKey) {
-                warnedMismatchHash = mismatchKey;
-                console.warn('Frontend asset manifest inputsHash mismatch; falling back to raw public/ assets.');
-            }
-            return false;
-        }
-
-        // Persist the stat stamp after a verified content check so subsequent boots skip reading all public/ bytes.
-        writeFrontendInputsStamp(manifest.inputsHash, {
-            distRoot,
-            repoRoot,
-            publicRoot,
-            statStamp: currentStatStamp,
-        });
+    const currentStatStamp = usesDefaultPaths
+        ? getCachedFrontendStatStamp()
+        : computeFrontendStatStamp({ repoRoot, publicRoot });
+    const storedStamp = readFrontendInputsStamp(distRoot);
+    if (storedStamp && storedStamp.inputsHash === manifest.inputsHash && storedStamp.statStamp === currentStatStamp) {
+        return true;
     }
+
+    const expectedHash = usesDefaultPaths
+        ? getCachedFrontendInputsHash()
+        : computeFrontendInputsHash({ repoRoot, publicRoot });
+    if (manifest.inputsHash !== expectedHash) {
+        const mismatchKey = `${manifest.inputsHash}:${expectedHash}`;
+        if (warnedMismatchHash !== mismatchKey) {
+            warnedMismatchHash = mismatchKey;
+            console.warn('Frontend asset manifest inputsHash mismatch; falling back to raw public/ assets.');
+        }
+        return false;
+    }
+
+    // Persist the stat stamp after a verified content check so subsequent boots skip reading all public/ bytes.
+    writeFrontendInputsStamp(manifest.inputsHash, {
+        distRoot,
+        repoRoot,
+        publicRoot,
+        statStamp: currentStatStamp,
+    });
 
     return true;
 }

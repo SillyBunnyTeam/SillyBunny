@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { clearFrontendManifestCache, FRONTEND_MANIFEST_FILE, loadFrontendManifest } from '../src/frontend-assets.js';
+import { clearFrontendManifestCache, computeFrontendInputsHash, FRONTEND_MANIFEST_FILE, FRONTEND_MANIFEST_VERSION, loadFrontendManifest } from '../src/frontend-assets.js';
 import { getFrontendAssetMiddleware, setPublicAssetHeaders } from '../src/middleware/frontend-assets.js';
 
 function getHeadersFor(requestPath) {
@@ -129,7 +129,8 @@ describe('canServeImmutable defense-in-depth', () => {
         const dirName = 'fake-0123456789ab.js';
         fs.mkdirSync(path.join(distDir, dirName), { recursive: true });
         fs.writeFileSync(path.join(distDir, FRONTEND_MANIFEST_FILE), JSON.stringify({
-            version: 1,
+            version: FRONTEND_MANIFEST_VERSION,
+            inputsHash: computeFrontendInputsHash(),
             assets: {
                 'app.js': { output: intactRel },
             },
