@@ -89,6 +89,19 @@ describe('private request filter', () => {
             .toThrow('Blocked request to private IP address: 127.0.0.1');
     });
 
+    test.each([
+        '100.64.0.1',
+        '100.100.100.100',
+        '100.127.255.254',
+        '::ffff:100.64.0.1',
+    ])('does not block the shared address space of Tailscale: %s', async (host) => {
+        const agent = initAgent({ privateAddressWhitelist: [] });
+
+        await agent.connect({}, { host, secureEndpoint: false });
+
+        expect(mockNetConnect).toHaveBeenCalledWith(expect.objectContaining({ host }));
+    });
+
     test('resolves hostnames and blocks when DNS returns private IP', async () => {
         mockLookup.mockResolvedValue({ address: '192.168.1.8' });
         const agent = initAgent();
