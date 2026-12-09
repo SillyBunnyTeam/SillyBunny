@@ -166,7 +166,7 @@
         "sillybunny": "./src/server-global.js",
         "sillytavern": "./src/server-global.js"
     },
-    "packageManager": "bun@1.4.4",
+    "packageManager": "bun@1.4.5",
     "main": "server.js",
     "devDependencies": {
         "@types/archiver": "^6.0.3",
