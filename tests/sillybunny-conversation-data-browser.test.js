@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const download = jest.fn();
+const compressRequest = jest.fn(async init => init);
 const requests = [];
 const answers = new Map();
 
 await jest.unstable_mockModule('../public/script.js', () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }) }));
-await jest.unstable_mockModule('../public/scripts/request-compression.js', () => ({ compressRequest: async init => init }));
+await jest.unstable_mockModule('../public/scripts/request-compression.js', () => ({ compressRequest }));
 await jest.unstable_mockModule('../public/scripts/utils.js', () => ({ download }));
 
 const { conversationData, downloadConversationChat, fetchJson, installConversationDataHooks, reloadPageOnce } = await import('../public/scripts/sillybunny-conversation/conversation-data-browser.js');
@@ -40,6 +41,7 @@ afterEach(() => {
     delete globalThis.document;
     delete globalThis.fetch;
     download.mockClear();
+    compressRequest.mockClear();
 });
 
 describe('the hooks of the page', () => {
@@ -125,6 +127,39 @@ describe('browser adapter safety', () => {
         };
         expect(reloadPageOnce('test_reload_flag_2')).toBe(false);
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    describe('fetchJson for a request that must outlive the page', () => {
+        // JSON.stringify of a string adds two quotes, so a body of `characters - 2` characters has a request body of `characters`.
+        const bodyOf = characters => 'a'.repeat(characters - 2);
+        const lastRequest = () => requests.at(-1).init;
+
+        test('sends a body under the keepalive limit of the browser with keepalive, and not through the compression of requests', async () => {
+            respond('/chat/save', { json: { ok: true } });
+
+            await fetchJson('/chat/save', bodyOf(59_999), { keepalive: true });
+
+            expect(lastRequest().keepalive).toBe(true);
+            expect(compressRequest).not.toHaveBeenCalled();
+        });
+
+        test('sends a body at the keepalive limit without the flag, through the compression of requests', async () => {
+            respond('/chat/save', { json: { ok: true } });
+
+            await fetchJson('/chat/save', bodyOf(60_000), { keepalive: true });
+
+            expect(lastRequest()).not.toHaveProperty('keepalive');
+            expect(compressRequest).toHaveBeenCalledTimes(1);
+        });
+
+        test('sends a small body without keepalive when the caller did not ask for it', async () => {
+            respond('/chat/save', { json: { ok: true } });
+
+            await fetchJson('/chat/save', bodyOf(100));
+
+            expect(lastRequest()).not.toHaveProperty('keepalive');
+            expect(compressRequest).toHaveBeenCalledTimes(1);
+        });
     });
 
     test('fetchJson serializes the request body before awaiting dynamic imports', async () => {
