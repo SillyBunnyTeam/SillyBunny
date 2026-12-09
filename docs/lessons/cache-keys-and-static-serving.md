@@ -24,7 +24,7 @@
 
 - **Rule:** Put a cache or an integrity check in front of a static route only on the file that `resolveStaticRequest()` names, never on the raw `req.path`. Pass the route's refusals to the cache as `canServe`. Add each new request-path form to the parity list of the test.
 - **Why:** A spelling such as `big-<hash>%2ejs` skips a check on the raw path, and a refused file is served from a warm cache as `immutable`.
-- **Guard:** `tests/perf-caching-compression-markers.test.js` ("answers every request path like express.static", "canServe option"), `tests/perf-esm-importmap-and-slim-lib.test.js` (cases (q) to (y)), `tests/response-compression.test.js` (`resolveStaticRequest`)
+- **Guard:** `tests/perf-caching-compression-markers.test.js` ("answers every request path like express.static", "canServe option"), `tests/perf-esm-importmap-and-frontend-build.test.js` (cases (q) to (y)), `tests/response-compression.test.js` (`resolveStaticRequest`)
 
 ## Cache-clear value of an extension change
 

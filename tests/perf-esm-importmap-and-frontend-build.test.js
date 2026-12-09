@@ -196,7 +196,7 @@ function parseTarEntryNames(tarBuffer) {
     return entries;
 }
 
-describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', () => {
+describe('extension-safe ESM importmap, flattened CSS, and frontend asset build', () => {
     let tmpWorkDir;
     let tmpDistDir;
     let tmpTarballPath;
@@ -208,7 +208,7 @@ describe('PR 13: extension-safe ESM importmap, flattened CSS, and slim lib.js', 
 
     beforeAll(() => {
         repositoryDistBefore = snapshotRepositoryDist();
-        tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-pr13-test-'));
+        tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-frontend-build-test-'));
         tmpDistDir = path.join(tmpWorkDir, 'dist', 'frontend');
         tmpTarballPath = path.join(tmpWorkDir, 'sillybunny-frontend-assets.tar.gz');
 
