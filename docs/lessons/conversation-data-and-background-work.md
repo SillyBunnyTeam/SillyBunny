@@ -54,7 +54,7 @@
 
 - **Rule:** Every path that writes an automatic message passes a `validateTarget` from `createAutomaticTargetCheck()` to its writer. The writer calls it before it writes and between bubbles. Delete Chat and Delete Conversation announce `onRemoval` first, which cancels replies in progress and drops queue items by `chatId` and `conversationKey`.
 - **Why:** The writers skip the check when none is given. A reply generated while its chat was deleted then lands in a new chat.
-- **Guard:** partial: `tests/sillybunny-conversation-worker-guards.test.js`, `tests/sillybunny-conversation-deletion-guards.test.js`, `tests/conversation-chatter-after-delete.e2e.js`. A new writer without the check is not caught.
+- **Guard:** partial: `tests/sillybunny-conversation-writer-targets.test.js` (every caller of `postCharacterReply()`, `postMemberConversationReply()` and `generateSelfieFromContext()` passes the check), `tests/sillybunny-conversation-deletion-guards.test.js`, `tests/conversation-chatter-after-delete.e2e.js`. A path that calls `appendConversationMessage()` itself is not caught.
 
 ## Messages that the server writes after the page closed
 
