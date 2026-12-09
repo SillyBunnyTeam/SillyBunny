@@ -743,6 +743,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
 }
 
 async function enterSelection(page) {
+    // A menu that an earlier step used stays in the page for the length of its exit motion, and while it does a second menu
+    // makes "Select" match two rows.
+    await expect(page.locator('.sb-action-sheet, .sb-action-popover')).toHaveCount(0);
     await list(page).locator('.sb-character-list__header [data-action-id="more"]').click();
     await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
     await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');
