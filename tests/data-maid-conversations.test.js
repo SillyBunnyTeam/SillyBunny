@@ -157,3 +157,63 @@ describe('Data Maid and the chats of conversations', () => {
         consoleError.mockRestore();
     });
 });
+
+describe('Data Maid and the conversations that are still in settings.json', () => {
+    function writeSettings(conversationStore) {
+        fs.writeFileSync(path.join(directories.root, 'settings.json'), JSON.stringify({ extension_settings: { sillybunny_conversation: conversationStore } }));
+    }
+
+    test('an image, a file and a group avatar that the old store names are in use, a file that nothing names is loose', async () => {
+        store('user/images/Nova/generated.png');
+        store('user/images/Nova/uploaded.png');
+        store('user/images/Nova/swipe.png');
+        store('user/images/Nova/branch.png');
+        store('user/images/Nova/attached-image.png');
+        store('user/images/groups/team.png');
+        store('user/images/Nova/loose.png');
+        store('user/files/notes.txt');
+        store('user/files/report.pdf');
+        store('user/files/attached.dat');
+        store('user/files/loose.txt');
+        writeSettings({
+            characters: {
+                'Nova.png': {
+                    messages: [
+                        { extra: { image_url: '/user/images/Nova/generated.png' } },
+                        { extra: { media: [{ url: '/user/images/Nova/uploaded.png' }], file: { url: '/user/files/notes.txt' } } },
+                        { extra: { image_swipes: ['/user/images/Nova/swipe.png'] } },
+                        { extra: { attachments: [
+                            { url: '/user/images/Nova/attached-image.png', type: 'image', mime: 'image/png' },
+                            { url: '/user/files/report.pdf', mime: 'application/pdf' },
+                            { url: '/user/files/attached.dat' },
+                        ] } },
+                    ],
+                    branches: { alt: { messages: [{ extra: { image: '/user/images/Nova/branch.png' } }] } },
+                },
+            },
+            groups: [{ avatar_url: '/user/images/groups/team.png' }],
+        });
+
+        expect(await report()).toEqual({ images: ['Nova/loose.png'], files: ['loose.txt'] });
+    });
+
+    test('a remote address and a damaged store name no file and do not stop the scan', async () => {
+        store('user/images/Nova/loose.png');
+        writeSettings({
+            characters: {
+                'Nova.png': { messages: [null, 'text', { extra: { image_url: 'https://example.com/user/images/Nova/loose.png' } }], branches: { broken: null } },
+                'Orion.png': null,
+            },
+            groups: [null, { avatar_url: 42 }],
+        });
+
+        expect((await report()).images).toEqual(['Nova/loose.png']);
+    });
+
+    test('a settings file without the old store keeps nothing', async () => {
+        store('user/images/Nova/loose.png');
+        fs.writeFileSync(path.join(directories.root, 'settings.json'), JSON.stringify({ extension_settings: {} }));
+
+        expect((await report()).images).toEqual(['Nova/loose.png']);
+    });
+});
