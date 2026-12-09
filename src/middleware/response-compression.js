@@ -1196,6 +1196,7 @@ function attachStaticCompressionCapture(request, response) {
  * Express middleware that serves pre-compressed static files from a bounded LRU cache.
  * Cold GET misses capture the compressed response stream when the outer compression middleware
  * produces the same encoding, and otherwise queue bounded background warming after completion.
+ * A captured entry keeps the compression quality of the outer middleware, not the quality options of the cache.
  * @param {string} rootDir Static root directory
  * @param {object} [options]
  * @param {ReturnType<typeof createStaticCompressionCache>} [options.cache]

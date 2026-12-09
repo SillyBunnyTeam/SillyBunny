@@ -2050,6 +2050,147 @@ describe('compressed static revalidation parity, capture, and warm concurrency c
         }
     }, 20_000);
 
+    test('with preferGzip, as on Bun, a cold file is sent as br, warmed as gzip by the deferred warm, and answered from the cache as gzip', async () => {
+        // The outer compression middleware answers br to a browser, while the static negotiation picks gzip under Bun.
+        // The encodings differ, so nothing is captured from the cold response and the warm compresses the file again.
+        // A change that lets the capture work on Bun makes this test fail on purpose, so the new behaviour is chosen in the open.
+        const staticRoot = makeTempDir('sb-static-prefer-gzip-');
+        const filePath = path.join(staticRoot, 'app.js');
+        fs.writeFileSync(filePath, STATIC_BODY, 'utf8');
+        const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+        const setSpy = jest.spyOn(cache, 'set');
+        const warmSpy = jest.spyOn(cache, 'warm');
+        let pendingFinish = Promise.resolve();
+
+        const app = express();
+        app.use((_request, response, next) => {
+            pendingFinish = new Promise((resolve) => {
+                response.once('finish', resolve);
+                response.once('close', resolve);
+            });
+            next();
+        });
+        app.use(getResponseCompressionMiddleware({ env: {} }));
+        app.use(createCompressedStaticMiddleware(staticRoot, { cache, preferGzip: true, env: {} }));
+        app.use(express.static(staticRoot));
+
+        const browserHeaders = { 'Accept-Encoding': 'gzip, deflate, br', 'Via': '1.1 edge' };
+        await withServer(app, async (baseUrl) => {
+            const cold = await sendHttpRequest(`${baseUrl}/app.js`, { headers: browserHeaders });
+            await pendingFinish;
+            await new Promise(resolve => setImmediate(resolve));
+
+            expect(cold.statusCode).toBe(200);
+            expect(cold.headers['content-encoding']).toBe('br');
+            expect(zlib.brotliDecompressSync(cold.body).toString('utf8')).toBe(STATIC_BODY);
+            expect(setSpy).not.toHaveBeenCalled();
+            expect(warmSpy).toHaveBeenCalledTimes(1);
+            await warmSpy.mock.results[0].value;
+            expect(cache.stats().entries).toBe(1);
+            expect(cache.get(filePath, fs.statSync(filePath), 'gzip')).not.toBeNull();
+            expect(cache.get(filePath, fs.statSync(filePath), 'br')).toBeNull();
+
+            const warm = await sendHttpRequest(`${baseUrl}/app.js`, { headers: browserHeaders });
+            await pendingFinish;
+            expect(warm.statusCode).toBe(200);
+            expect(warm.headers['content-encoding']).toBe('gzip');
+            expect(warm.headers.etag).toBe(cold.headers.etag);
+            expect(zlib.gunzipSync(warm.body).toString('utf8')).toBe(STATIC_BODY);
+            expect(warmSpy).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test('a warm 304 carries no Content-Type, even when the route sets one before the freshness check', async () => {
+        const staticRoot = makeTempDir('sb-static-304-content-type-');
+        fs.writeFileSync(path.join(staticRoot, 'app.js'), STATIC_BODY, 'utf8');
+        const setHeaders = (res) => {
+            res.setHeader('Content-Type', 'text/plain; charset=UTF-8');
+        };
+        const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+
+        const cachedApp = express();
+        cachedApp.use(getResponseCompressionMiddleware({ env: {} }));
+        cachedApp.use(createCompressedStaticMiddleware(staticRoot, { cache, preferGzip: false, env: {}, setHeaders }));
+        cachedApp.use(express.static(staticRoot, { setHeaders }));
+
+        const referenceApp = express();
+        referenceApp.use(getResponseCompressionMiddleware({ env: {} }));
+        referenceApp.use(express.static(staticRoot, { setHeaders }));
+
+        await withServer(cachedApp, async (cachedBaseUrl) => {
+            await withServer(referenceApp, async (referenceBaseUrl) => {
+                const cold = await sendHttpRequest(`${cachedBaseUrl}/app.js`, { headers: PROXIED_BR_HEADERS });
+                expect(cold.statusCode).toBe(200);
+                await new Promise(resolve => setImmediate(resolve));
+                expect(cache.stats().entries).toBe(1);
+
+                const headers = { ...PROXIED_BR_HEADERS, 'If-None-Match': cold.headers.etag };
+                const warm304 = await sendHttpRequest(`${cachedBaseUrl}/app.js`, { headers });
+                const reference304 = await sendHttpRequest(`${referenceBaseUrl}/app.js`, { headers });
+
+                expect(cache.stats().hits).toBe(1);
+                expect(reference304.statusCode).toBe(304);
+                expect(reference304.headers['content-type']).toBeUndefined();
+                expect(warm304.statusCode).toBe(304);
+                expect(warm304.headers['content-type']).toBeUndefined();
+            });
+        });
+    });
+
+    test('cache.clear() during a warm compression leaves the cache empty', async () => {
+        const staticRoot = makeTempDir('sb-static-clear-during-warm-');
+        const filePath = path.join(staticRoot, 'app.js');
+        fs.writeFileSync(filePath, STATIC_BODY, 'utf8');
+        const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+
+        // The raw buffer skips every read and stat, so the job reaches the compression call within the
+        // microtasks below, and the compression result cannot arrive before the next event loop turn.
+        const job = cache.warm(filePath, fs.statSync(filePath), 'gzip', Buffer.from(STATIC_BODY));
+        await Promise.resolve();
+        await Promise.resolve();
+        cache.clear();
+
+        expect(await job).toBeNull();
+        expect(cache.stats().entries).toBe(0);
+    });
+
+    test('does not capture a response whose ETag differs from the one that the cache planned for', async () => {
+        const staticRoot = makeTempDir('sb-static-capture-etag-');
+        fs.writeFileSync(path.join(staticRoot, 'app.js'), STATIC_BODY, 'utf8');
+        const cache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+        const warmSpy = jest.spyOn(cache, 'warm');
+        let pendingFinish = Promise.resolve();
+
+        const app = express();
+        app.use((_request, response, next) => {
+            pendingFinish = new Promise((resolve) => {
+                response.once('finish', resolve);
+                response.once('close', resolve);
+            });
+            next();
+        });
+        app.use(getResponseCompressionMiddleware({ env: {} }));
+        app.use(createCompressedStaticMiddleware(staticRoot, { cache, preferGzip: false, env: {} }));
+        // A later handler may set another ETag for an unchanged file; the cache would then answer with the wrong validator.
+        app.use((_request, response) => {
+            response.setHeader('Content-Type', 'application/javascript; charset=UTF-8');
+            response.setHeader('ETag', 'W/"set-after-the-cache-planned"');
+            response.end(STATIC_BODY);
+        });
+
+        await withServer(app, async (baseUrl) => {
+            const res = await sendHttpRequest(`${baseUrl}/app.js`, { headers: PROXIED_BR_HEADERS });
+            await pendingFinish;
+            await new Promise(resolve => setImmediate(resolve));
+
+            expect(res.statusCode).toBe(200);
+            expect(res.headers.etag).toBe('W/"set-after-the-cache-planned"');
+            expect(zlib.brotliDecompressSync(res.body).toString('utf8')).toBe(STATIC_BODY);
+            expect(cache.stats().entries).toBe(0);
+            expect(warmSpy).not.toHaveBeenCalled();
+        });
+    });
+
     test('warms a file whose compressed output passes the capture bound but fits the cache', async () => {
         // The capture bound has a fixed ceiling, so only a file whose compressed form passes it can reach this path.
         const bigRoot = makeTempDir('sb-static-capture-over-bound-');
