@@ -183,6 +183,7 @@ test.describe('mobile inline message editing', () => {
             return g.formSheldDisplay === 'none'
                 && g.headerRect.top >= g.chatRect.top - 1
                 && g.textareaRect.bottom <= g.chatRect.bottom + 1
+                && g.textareaRect.bottom <= g.visibleBottom + 1
                 && g.textareaMaxScrollTop > 50
                 && g.textareaScrollTop >= g.textareaMaxScrollTop - 24;
         }, { timeout: 5000 }).toBe(true);
