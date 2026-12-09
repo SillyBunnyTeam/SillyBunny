@@ -143,8 +143,6 @@ const NOT_COVERED_YET = {
     '/api/sillybunny-conversation/*': 'ids and file names of conversations; no hostile-name row',
     '/api/sillybunny/themes/*': 'the theme id is looked up in an allow list; no hostile-name row',
     '/api/sillybunny/managed-content/*': 'the file name is looked up in a manifest; no hostile-name row',
-    'POST /api/characters/regenerate-thumbnail': 'takes avatar_url; no hostile-name row',
-    'POST /api/vector/query-multi': 'takes collectionIds, as /api/vector/query takes collectionId; no hostile-name row',
 };
 
 const routeFilePath = relative => fileURLToPath(new URL(relative, import.meta.url));

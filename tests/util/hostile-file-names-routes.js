@@ -116,6 +116,8 @@ export const ROUTE_TABLE = [
     post('/api/characters', '/chats', 'file_name', { fixed: { avatar_url: 'seed.png' }, plain: 'seed', reject: [400], sanitized: EVERY_INPUT }),
     post('/api/characters', '/import', 'preserved_name', { transport: 'multipart', fixed: { file_type: 'png' }, file: CARD_FILE, plain: 'plain', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, DOTS, EMPTY], writes: ['characters', 'entity-date-added.json'] }),
     post('/api/characters', '/import', 'originalname', { transport: 'filename', fixed: { file_type: 'png' }, fileContent: CARD_FILE.content, plain: 'plain.png', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, LONG, MULTIPART], serverError: [NUL_BYTE], writes: ['characters', 'entity-date-added.json'] }),
+    post('/api/characters', '/regenerate-thumbnail', 'avatar_url', { plain: 'seed.png', reject: [400, 403, 404], writes: ['thumbnails'] }),
+    post('/api/characters', '/regenerate-thumbnail', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 403, 404], writes: ['thumbnails'] }),
     post('/api/characters', '/duplicate', 'avatar_url', { plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/export', 'avatar_url', { variant: 'JSON', fixed: { format: 'json' }, plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/export', 'avatar_url', { variant: 'PNG', fixed: { format: 'png' }, plain: 'seed.png', reject: [400, 404] }),
@@ -209,6 +211,7 @@ export const ROUTE_TABLE = [
     post('/api/vector', '/insert', 'collectionId', { fixed: { source: 'webllm', model: 'model', items: [] }, plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
     post('/api/vector', '/insert', 'source', { fixed: { collectionId: 'collection', model: 'model', items: [] }, plain: 'webllm', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG, EMPTY], writes: ['vectors'] }),
     post('/api/vector', '/query', 'collectionId', { fixed: { source: 'webllm', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
+    post('/api/vector', '/query-multi', 'collectionIds', { fixed: { source: 'webllm', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, wrap: value => ({ collectionIds: [value] }), plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
     post('/api/vector', '/query', 'source', { fixed: { collectionId: 'collection', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, plain: 'webllm', reject: [400], sanitized: [EMPTY], serverError: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
 
     post('/api/in-chat-agents', '/save', 'id', { plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, DOTS], serverError: [RESERVED, LONG], writes: ['InChatAgents'] }),
