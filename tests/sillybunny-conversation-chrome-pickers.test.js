@@ -193,7 +193,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/charac
 const { CHROME_IDS } = await import('../public/scripts/sillybunny-conversation/constants.js');
 const { conversationState } = await import('../public/scripts/sillybunny-conversation/state.js');
 const { runConversationAction, setConversationInterfaceActive } = await import('../public/scripts/sillybunny-conversation/chrome.js');
-const { editUserPersonaStatus, showConversationPicker } = await import('../public/scripts/sillybunny-conversation/pickers.js');
+const { editUserPersonaStatus, showConversationPicker, toggleConversationGroupPicker, toggleStartDirectConversationPicker } = await import('../public/scripts/sillybunny-conversation/pickers.js');
 
 describe('chrome.js and pickers.js regressions', () => {
     beforeEach(() => {
@@ -286,5 +286,40 @@ describe('chrome.js and pickers.js regressions', () => {
         expect(picker.hidden).toBe(true);
         expect(backdrop.dataset.open).toBe('false');
         expect(anchor.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    describe('the start pickers, which share one trigger', () => {
+        const titleOfLastOpen = () => openPicker.mock.lastCall[0].title;
+
+        test('close the one that is open before the other opens, because the shared picker would toggle shut when it is reopened from its own trigger', () => {
+            const trigger = document.createElement('button');
+            document.body.append(trigger);
+
+            toggleStartDirectConversationPicker(trigger);
+            expect(titleOfLastOpen()).toBe('New Conversation');
+            expect(closePicker).not.toHaveBeenCalled();
+
+            toggleConversationGroupPicker({ anchor: trigger });
+            expect(openPicker).toHaveBeenCalledTimes(2);
+            expect(titleOfLastOpen()).toBe('New Group');
+            expect(closePicker).toHaveBeenCalledTimes(1);
+            expect(closePicker.mock.invocationCallOrder[0]).toBeLessThan(openPicker.mock.invocationCallOrder[1]);
+
+            toggleStartDirectConversationPicker(trigger);
+            expect(openPicker).toHaveBeenCalledTimes(3);
+            expect(titleOfLastOpen()).toBe('New Conversation');
+            expect(closePicker).toHaveBeenCalledTimes(2);
+        });
+
+        test('close the open picker, and open nothing, when its own item is chosen again', () => {
+            const trigger = document.createElement('button');
+            document.body.append(trigger);
+
+            toggleConversationGroupPicker({ anchor: trigger });
+            toggleConversationGroupPicker({ anchor: trigger });
+
+            expect(openPicker).toHaveBeenCalledTimes(1);
+            expect(closePicker).toHaveBeenCalledWith({ animate: false, restoreFocus: true });
+        });
     });
 });
