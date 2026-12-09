@@ -72,7 +72,7 @@
 
 - **Rule:** Name each character-scoped reference key in all five of `cloneCharScopedState()`, `applyCharScopedStateToGenerationSettings()`, `clearCharacterReferenceSettings()`, `applyCharScopedState()` and `getGlobalConfigurationSettings()`. During an override `getGlobalConfigurationSettings()` reads the key from `charSettingsBaseState`, outside one from the live settings.
 - **Why:** A key that one of them misses goes into a saved configuration with the character's value, and `loadConfiguration()` then stores that value as the global base.
-- **Guard:** partial: `tests/sillybunny-extension-media-integration.test.js` (a saved configuration holds the global references during an override; the base state keeps them across a load; live references outside an override); `naiPreciseReference` only, so a new key has no test
+- **Guard:** `tests/unit/quick-image-gen-character-keys.test.js` (the five functions name the keys of `cloneCharScopedState()`, read from the syntax tree), `tests/sillybunny-extension-media-integration.test.js` (a saved configuration holds the global references during an override; the base state keeps them across a load; live references outside an override; `naiPreciseReference` only)
 
 ## Shared rows inside a legacy extension container
 
