@@ -109,5 +109,32 @@ for (const { name, viewport } of VIEWPORTS) {
             await expect(group).toBeAttached();
             expect(await group.evaluate(node => { const style = getComputedStyle(node); return [style.display, style.flexDirection]; })).toEqual(['flex', 'column']);
         });
+        test('the selected tab of the settings sidebar takes the selected hover fill, not the hover fill of the other tabs', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            await openPage(page, 'right:interface');
+            await showSettingsSidebar(page);
+            const selected = page.locator('button.sb-settings-tab[aria-selected="true"]');
+            const other = page.locator('button.sb-settings-tab[aria-selected="false"]').first();
+            await expect(selected).toBeVisible();
+            await expect(other).toBeVisible();
+
+            /** What a fill variable resolves to where the tabs are: the computed value of a probe that paints it. */
+            const resolveFill = variable => selected.evaluate((tab, name) => {
+                const probe = document.createElement('div');
+                probe.style.background = `var(${name})`;
+                tab.parentElement.append(probe);
+                const fill = getComputedStyle(probe).backgroundColor;
+                probe.remove();
+                return fill;
+            }, variable);
+            const selectedHoverFill = await resolveFill('--sb-flat-selected-hover-bg');
+            const hoverFill = await resolveFill('--sb-flat-hover-bg');
+            expect(selectedHoverFill).not.toBe(hoverFill);
+
+            await selected.hover();
+            await expect.poll(() => selected.evaluate(tab => getComputedStyle(tab).backgroundColor)).toBe(selectedHoverFill);
+            await other.hover();
+            await expect.poll(() => other.evaluate(tab => getComputedStyle(tab).backgroundColor)).toBe(hoverFill);
+        });
     });
 }
