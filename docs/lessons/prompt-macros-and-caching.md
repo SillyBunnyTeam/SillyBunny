@@ -46,6 +46,6 @@
 
 ## Estimated token counts never enter the stored cache
 
-- **Rule:** Every server fallback or error reply in `src/endpoints/tokenizers.js` that returns a count must mark it (`estimated: true` for single counts, an `estimated` boolean array for batches). Every client path in `public/scripts/tokenizers.js` must check `parseServerTokenCount()` and `isSingleCountEstimated()` or `isBatchEntryEstimated()` before it calls `setCachedTokenCount()`, or store the count through `storeTokenCount()`, which makes that choice. An estimate may stay only in the in-memory memo for `ESTIMATED_TOKEN_COUNT_TTL_MS`, never in the cache or IndexedDB.
-- **Why:** A fallback guess that is saved in memory and IndexedDB as exact keeps serving the wrong count after the real tokenizer recovers. Without the short memo, a tokenizer that stays unavailable receives one request per text on every count.
-- **Guard:** partial: `tests/tokenizer-estimated-cache.test.js`, `tests/perf-hot-apis-and-lazy-routers.test.js` (existing routes and client paths; does not cover new routes or call sites, live `/remote/*` routes, every server catch, or `saveTokenCache()`)
+- **Rule:** A fallback or error reply in `src/endpoints/tokenizers.js` marks its count with `estimated`. A client path in `public/scripts/tokenizers.js` checks `parseServerTokenCount()` and that flag before `setCachedTokenCount()`, or stores through `storeTokenCount()`. An estimate stays only in the in-memory memo, never in IndexedDB.
+- **Why:** A guess saved as exact serves the wrong count after the tokenizer recovers. Without the memo, an unavailable tokenizer gets a request for each text on every count.
+- **Guard:** partial: `tests/tokenizer-estimated-cache.test.js`, `tests/perf-hot-apis-and-lazy-routers.test.js` (existing routes and client paths; not new routes or call sites, live `/remote/*` routes, or `saveTokenCache()`)

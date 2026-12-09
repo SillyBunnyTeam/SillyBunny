@@ -34,6 +34,6 @@
 
 ## A backup write advances its mtime, and the prune keeps the file it wrote
 
-- **Rule:** After a chat backup write, call `ensureBackupMtimeAfterSync()` (`tryHardLinkPreWriteBackupSync()` bumps a hard link itself), cache only the stat tuple read after the bump in `backupDedupeCache`, and pass `{ preserveFilePath: backupFile }` to every `pruneBackupsByPrefix()` and `removeOldRegularChatBackups()` call that follows (`src/endpoints/chats.js`). Build `backupFile` from the directory that the prune lists, because the match is by resolved path.
-- **Why:** The prune sorts by modification time. Saves within one clock tick, a coarse clock, or a file system that refuses timestamp updates make the new backup tie with its peers or trail them, and the prune deletes it.
-- **Guard:** partial: `tests/chat-backup-ring-prune.test.js` (each of the five prune calls in `backupChat()` and `backupChatPreWrite()` fails a test without the option), `tests/chat-save-fastpath-differential.test.js` (`trySaveChat()` and the fast-path helpers). A new backup writer is not covered, and no test reads the tuples in `backupDedupeCache`.
+- **Rule:** After a chat backup write, call `ensureBackupMtimeAfterSync()`, cache only the stat tuple read after it in `backupDedupeCache`, and pass `{ preserveFilePath: backupFile }` to every prune that follows. Build `backupFile` from the directory that the prune lists.
+- **Why:** The prune sorts by modification time. Saves within one clock tick make the new backup tie with its peers, and the prune deletes it.
+- **Guard:** partial: `tests/chat-backup-ring-prune.test.js` (each of the five prune calls), `tests/chat-save-fastpath-differential.test.js`. A new backup writer is not covered.
