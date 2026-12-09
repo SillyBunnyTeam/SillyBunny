@@ -30,8 +30,29 @@ import { sameFileIdentity } from './file-identity.js';
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
 const VERSION_CACHE_TTL_MS = 30_000;
 const GIT_VERSION_TIMEOUT_MS = 5_000;
-// SillyBunny: strip caller repository variables so version lookup always reads this install.
-const GIT_REPOSITORY_ENV_NAMES = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']);
+// SillyBunny: strip caller repository and inline-config variables so version lookup always reads this install.
+const GIT_REPOSITORY_ENV_NAMES = new Set([
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_CEILING_DIRECTORIES',
+    'GIT_COMMON_DIR',
+    'GIT_CONFIG',
+    'GIT_CONFIG_COUNT',
+    'GIT_CONFIG_PARAMETERS',
+    'GIT_DIR',
+    'GIT_GRAFT_FILE',
+    'GIT_IMPLICIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_NAMESPACE',
+    'GIT_NO_REPLACE_OBJECTS',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_PREFIX',
+    'GIT_QUARANTINE_PATH',
+    'GIT_REPLACE_REF_BASE',
+    'GIT_SHALLOW_FILE',
+    'GIT_SUPER_PREFIX',
+    'GIT_WORK_TREE',
+]);
+const GIT_INLINE_CONFIG_ENV_PATTERN = /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/;
 
 /**
  * Parsed config object.
@@ -235,15 +256,16 @@ function readGitStateSnapshot(baseDir) {
     };
 }
 
-// SillyBunny: getVersion() must report the checkout that holds the server, so git does not inherit variables that point it at another repository.
+// SillyBunny: getVersion() must report the checkout that holds the server, so git does not inherit repository or inline-config variables.
 /**
  * Windows treats variable names case-insensitively, so the names are compared in upper case.
- * @returns {NodeJS.ProcessEnv} Copy of the process environment without the variables that select a repository
+ * @returns {NodeJS.ProcessEnv} Copy of the process environment without repository or inline-config variables
  */
 function getGitVersionEnvironment() {
     const env = {};
     for (const [name, value] of Object.entries(process.env)) {
-        if (!GIT_REPOSITORY_ENV_NAMES.has(name.toUpperCase())) {
+        const upper = name.toUpperCase();
+        if (!GIT_REPOSITORY_ENV_NAMES.has(upper) && !GIT_INLINE_CONFIG_ENV_PATTERN.test(upper)) {
             env[name] = value;
         }
     }
