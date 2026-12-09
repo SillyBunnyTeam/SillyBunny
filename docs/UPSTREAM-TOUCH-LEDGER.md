@@ -3949,6 +3949,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/horde.js` - NSFW flag of Horde image requests
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/horde.js` [`/generate-image`] |
+| Area | Image Generation backend: `POST /api/horde/generate-image`. |
+| Divergence reason | Upstream reads `request.body.nfsw`, a misspelling that no client sends, so the NSFW setting never reached Horde. SillyBunny reads `request.body.nsfw`, which the Image Generation extension sends. |
+| Target seam | `POST /api/horde/generate-image` and the job request it sends to the Horde `generate/async` endpoint. |
+| Adapter shape | The `nsfw` field of the job request is the `nsfw` field of the client request. |
+| Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (`Horde image NSFW flag`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract`. |
+| Rollback path | Read `request.body.nfsw` again. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

@@ -370,6 +370,35 @@ describe('Image generation endpoint contract matrix', () => {
         });
     });
 
+    describe('Horde image NSFW flag', () => {
+        test.each([
+            [true, true],
+            [false, false],
+            [undefined, undefined],
+        ])('sends nsfw %s to Horde as %s, the field name the client uses', async (sent, expected) => {
+            fakeServer.enqueue(
+                jsonReply({ id: 'horde-job-1' }),
+                jsonReply({ done: true, faulted: false }),
+                jsonReply({ generations: [{ img: SAMPLE_PNG_B64 }] }),
+            );
+
+            const res = await app.postJson('/api/horde/generate-image', {
+                prompt: 'a garden',
+                negative_prompt: 'blurry',
+                model: 'AlbedoBase XL',
+                sampler: 'k_euler_a',
+                width: 512,
+                height: 512,
+                steps: 20,
+                scale: 7,
+                nsfw: sent,
+            });
+
+            expect(res.status).toBe(200);
+            expect(fakeServer.requests[0].json.nsfw).toBe(expected);
+        });
+    });
+
     describe('Asynchronous image jobs that never finish', () => {
         test('BFL answers 504 when the job is still pending after the last poll', async () => {
             fakeServer.enqueue(jsonReply({ id: 'bfl-1', polling_url: 'https://api.bfl.ai/v1/get_result?id=bfl-1' }));
