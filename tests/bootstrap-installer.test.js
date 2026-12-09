@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bootstrapDir = path.join(repoRoot, 'scripts', 'bootstrap');
@@ -127,17 +128,8 @@ describePosix('install.sh against a fixture repository', () => {
     let fixtureRepo;
     let homeDir;
 
-    const gitEnv = {
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_AUTHOR_NAME: 'test',
-        GIT_AUTHOR_EMAIL: 'test@example.com',
-        GIT_COMMITTER_NAME: 'test',
-        GIT_COMMITTER_EMAIL: 'test@example.com',
-    };
-
     function git(cwd, ...args) {
-        const result = spawnSync('git', args, { cwd, env: { ...process.env, ...gitEnv }, encoding: 'utf8' });
+        const result = spawnSync('git', args, { cwd, env: isolatedGitEnv(), encoding: 'utf8' });
         if (result.status !== 0) {
             throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
         }
@@ -150,7 +142,7 @@ describePosix('install.sh against a fixture repository', () => {
     }
 
     function runInstaller(args, extraEnv = {}) {
-        const env = { ...process.env, ...gitEnv, HOME: homeDir, ...extraEnv };
+        const env = isolatedGitEnv({ HOME: homeDir, ...extraEnv });
         delete env.TERMUX_VERSION;
         delete env.PREFIX;
         Object.assign(env, extraEnv);
@@ -308,7 +300,7 @@ describePosix('install.sh against a fixture repository', () => {
         writeFile(copiedInstaller, installerSource);
         const result = spawnSync('bash', [copiedInstaller, '--repo', fixtureRepo, '--dir', target, '--no-start'], {
             cwd: workDir,
-            env: { ...process.env, ...gitEnv, HOME: homeDir },
+            env: isolatedGitEnv({ HOME: homeDir }),
             encoding: 'utf8',
         });
         expect(result.status).not.toBe(0);

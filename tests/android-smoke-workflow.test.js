@@ -8,6 +8,7 @@ import { describe, expect, test } from '@jest/globals';
 import { parse } from 'yaml';
 
 import { OPTIONS } from './android-smoke/run-smoke.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const WORKFLOWS = path.join(repoRoot, '.github', 'workflows');
@@ -120,15 +121,7 @@ function git(cwd, args) {
     const result = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {
         cwd,
         encoding: 'utf8',
-        env: {
-            ...process.env,
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_CONFIG_GLOBAL: os.devNull,
-            GIT_AUTHOR_NAME: 'Smoke',
-            GIT_AUTHOR_EMAIL: 'smoke@sillybunny.invalid',
-            GIT_COMMITTER_NAME: 'Smoke',
-            GIT_COMMITTER_EMAIL: 'smoke@sillybunny.invalid',
-        },
+        env: isolatedGitEnv(),
     });
     if (result.status !== 0) {
         throw new Error(`git ${args.join(' ')}: ${result.stderr}`);

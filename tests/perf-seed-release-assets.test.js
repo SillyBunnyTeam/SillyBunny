@@ -16,6 +16,7 @@ import {
     parseSha256Sums,
     seedReleaseAssets,
 } from '../scripts/seed-release-assets.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -119,20 +120,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
     let server = null;
 
     function makeGitEnv(extraEnv = {}) {
-        const env = {
-            ...process.env,
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_CONFIG_GLOBAL: emptyGitConfigPath,
-            GIT_AUTHOR_NAME: 'Test Author',
-            GIT_AUTHOR_EMAIL: 'test@example.com',
-            GIT_COMMITTER_NAME: 'Test Author',
-            GIT_COMMITTER_EMAIL: 'test@example.com',
-            ...extraEnv,
-        };
-        delete env.GIT_DIR;
-        delete env.GIT_WORK_TREE;
-        delete env.GIT_INDEX_FILE;
-        return env;
+        return isolatedGitEnv({ GIT_CONFIG_GLOBAL: emptyGitConfigPath, ...extraEnv });
     }
 
     function git(cwd, ...args) {

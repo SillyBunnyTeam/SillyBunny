@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const launcherSource = readFileSync(path.join(repoRoot, 'start.sh'), 'utf8');
@@ -19,7 +20,7 @@ function extractShellFunction(source, name) {
 }
 
 function launcherEnv(extraEnv = {}) {
-    const env = { ...process.env };
+    const env = isolatedGitEnv();
     for (const key of Object.keys(env)) {
         if (key.startsWith('SILLYBUNNY_') || ['TERMUX_VERSION', 'PREFIX', 'BASH_ENV', 'ENV'].includes(key)) {
             delete env[key];
@@ -533,7 +534,7 @@ describePosix('Android app runtime switch keeps the previous packages', () => {
 
     test('a failed install also puts back the tracked lock file that it rewrote, so the old marker still matches', () => {
         const dir = checkout('node-production');
-        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8', env: isolatedGitEnv() });
         writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\ncalls\n.sillybunny-runtime-switch/\n');
         expect(git(['init', '-q']).status).toBe(0);
         expect(git(['add', '.gitignore', 'package.json', 'bun.lock', 'package-lock.json', 'start.sh']).status).toBe(0);
@@ -635,7 +636,7 @@ describePosix('Android app runtime switch keeps the previous packages', () => {
         writeFileSync(path.join(dir, '.gitignore'), readFileSync(path.join(repoRoot, '.gitignore'), 'utf8'));
         mkdirSync(path.join(keepDir(dir), 'node_modules', 'old-pkg'), { recursive: true });
         writeFileSync(path.join(keepDir(dir), 'node_modules', 'old-pkg', 'package.json'), '{}\n');
-        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+        const git = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: dir, encoding: 'utf8', env: isolatedGitEnv() });
         expect(git(['init', '-q']).status).toBe(0);
         expect(git(['add', '.gitignore', 'package.json', 'bun.lock', 'package-lock.json', 'start.sh']).status).toBe(0);
         expect(git(['commit', '-q', '-m', 'files']).status).toBe(0);

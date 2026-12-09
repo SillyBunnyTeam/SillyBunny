@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const selfUpdateJsPath = path.join(repoRoot, 'scripts', 'self-update.js');
@@ -74,7 +75,7 @@ function toPosixShellPath(bashExecutable, targetPath) {
 }
 
 function makeGitEnv(extraEnv = {}) {
-    const env = { ...process.env };
+    const env = isolatedGitEnv({ GIT_CONFIG_GLOBAL: emptyGitConfigPath });
     const setCaseInsensitive = (key, value) => {
         if (process.platform === 'win32') {
             const lower = key.toLowerCase();
@@ -91,20 +92,8 @@ function makeGitEnv(extraEnv = {}) {
         }
     };
 
-    const defaults = {
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: emptyGitConfigPath,
-        GIT_AUTHOR_NAME: 'Test Author',
-        GIT_AUTHOR_EMAIL: 'test@example.com',
-        GIT_COMMITTER_NAME: 'Test Author',
-        GIT_COMMITTER_EMAIL: 'test@example.com',
-        ...extraEnv,
-    };
-    for (const [key, value] of Object.entries(defaults)) {
+    for (const [key, value] of Object.entries(extraEnv)) {
         setCaseInsensitive(key, value);
-    }
-    for (const removed of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
-        setCaseInsensitive(removed, undefined);
     }
     return env;
 }

@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/util/isolated-git-env.js`, `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -40,21 +40,21 @@
 
 ## A suite that git starts writes to the real repository
 
-- **Rule:** Run the unit suite from a normal shell, not from `git rebase --exec` or a hook. A test that runs `git` in a temporary repository removes `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` from its environment, as `tests/release-asset-attestation.test.js` does.
+- **Rule:** Run the unit suite from a normal shell, not from `git rebase --exec` or a hook. A test that runs `git` in a temporary repository passes `isolatedGitEnv()` (`tests/util/isolated-git-env.js`), which drops every `GIT_` variable.
 - **Why:** git exports those variables to `--exec` commands and hooks, and a child `git` follows `GIT_DIR`, not its working directory. `git init --bare` in a temporary folder then re-initialises the real repository.
-- **Guard:** none: `tests/server-plugin-manager.test.js`, `tests/bootstrap-installer.test.js` and `tests/list-sb-class-changes.test.js` keep the inherited environment.
+- **Guard:** `tests/unit/isolated-git-env.test.js` (the helper, and a scan that fails for a test file that creates a repository without it). Not covered: `readFilesAtRef()` in `scripts/list-sb-class-changes.js` starts `git` with the real environment.
 
 ## A temporary repository ignores the user's git configuration
 
-- **Rule:** A test that commits in a temporary repository runs `git` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` set to `/dev/null`, as `tests/release-notes.test.js` does (`ISOLATED_ENV`).
+- **Rule:** A test that commits in a temporary repository runs `git` with `isolatedGitEnv()`, which sets `GIT_CONFIG_GLOBAL` to the null device and `GIT_CONFIG_NOSYSTEM`.
 - **Why:** A developer's hooks and signing settings then cannot change the result.
-- **Guard:** none: nothing checks that a new test that commits in a temporary repository sets them.
+- **Guard:** the scan in `tests/unit/isolated-git-env.test.js`.
 
 ## CRLF fixtures in a temporary repository
 
-- **Rule:** Pass `-c core.autocrlf=false` to every `git` call of a temporary repository that commits CRLF fixtures (`tests/list-sb-class-changes.test.js`).
+- **Rule:** Start `git` for a temporary repository that commits CRLF fixtures with `isolatedGitEnv()`, or pass `-c core.autocrlf=false` (`tests/list-sb-class-changes.test.js`).
 - **Why:** Git for Windows defaults to `core.autocrlf=true`, which strips `\r` from committed blobs when the repository has no `.gitattributes`.
-- **Guard:** none: the failure shows on Windows only.
+- **Guard:** `tests/unit/isolated-git-env.test.js` (a machine setting of `core.autocrlf=true` does not reach the helper's `git`). The failure of a call without it shows on Windows only.
 
 ## A test file leaves the working directory unchanged
 

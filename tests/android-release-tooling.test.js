@@ -33,6 +33,7 @@ import {
     runtimeVersionsFromLock,
     verifyApksWithTools,
 } from '../android/release/update-manifest.mjs';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 // Temporary git repositories and CLI child processes are slow on Windows.
 jest.setTimeout(120_000);
@@ -54,20 +55,9 @@ beforeAll(() => {
     const home = path.join(workDir, 'home');
     mkdirSync(home);
     writeFileSync(path.join(home, 'gitconfig'), '');
-    gitEnv = { ...process.env };
-    for (const key of Object.keys(gitEnv)) {
-        if (key.startsWith('GIT_')) {
-            delete gitEnv[key];
-        }
-    }
-    Object.assign(gitEnv, {
-        GIT_CONFIG_NOSYSTEM: '1',
+    gitEnv = isolatedGitEnv({
         GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig'),
         GIT_DEFAULT_HASH: 'sha1',
-        GIT_AUTHOR_NAME: 'test',
-        GIT_AUTHOR_EMAIL: 'test@example.invalid',
-        GIT_COMMITTER_NAME: 'test',
-        GIT_COMMITTER_EMAIL: 'test@example.invalid',
         HOME: home,
         XDG_CONFIG_HOME: home,
     });

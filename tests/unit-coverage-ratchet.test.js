@@ -32,6 +32,7 @@ import {
     serializeBaseline,
     validateBaseline,
 } from '../scripts/check-unit-coverage.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scriptPath = path.join(repoRoot, 'scripts', 'check-unit-coverage.js');
@@ -554,7 +555,7 @@ describe('unit coverage CLI', () => {
 
     test('--base-ref reads the base baseline with git and skips when the base has none', () => {
         withTempDirectory((tmpRoot) => {
-            const git = (...args) => spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: tmpRoot, encoding: 'utf8' });
+            const git = (...args) => spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: tmpRoot, encoding: 'utf8', env: isolatedGitEnv() });
             const baselineRelative = path.join('scripts', 'unit-coverage-baseline.json');
             const baselineFile = path.join(tmpRoot, baselineRelative);
             fs.mkdirSync(path.dirname(baselineFile), { recursive: true });
@@ -568,7 +569,7 @@ describe('unit coverage CLI', () => {
             git('add', baselineRelative);
             expect(git('commit', '-q', '-m', 'baseline').status).toBe(0);
 
-            const guard = ref => runScript(['--root', tmpRoot, '--base-ref', ref]);
+            const guard = ref => runScript(['--root', tmpRoot, '--base-ref', ref], { env: isolatedGitEnv() });
             expect(guard('HEAD').status).toBe(0);
             expect(guard('before-baseline').stdout).toContain('skipped');
             expect(guard('missing-ref').status).toBe(1);
