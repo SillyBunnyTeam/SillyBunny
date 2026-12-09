@@ -40,6 +40,6 @@
 
 ## Provider URL segments and Bun-safe untrusted fetches
 
-- **Rule:** Validate caller regions, subdomains, and path segments with `src/provider-url-validation.js` before interpolating into provider URLs, and fetch untrusted URLs through `fetchUntrustedUrl()`.
+- **Rule:** Validate caller regions, subdomains, and path segments with `src/provider-url-validation.js` before interpolating into provider URLs. Fetch untrusted URLs through `fetchUntrustedUrl()`, which refuses private addresses. Only a host from `whitelistImportDomains`, checked on every hop, passes `allowPrivateAddresses: true`.
 - **Why:** Raw URL interpolation redirects stored API keys or traverses provider paths, and Bun ignores `options.agent` on `node-fetch`.
-- **Guard:** `tests/security-ssrf-and-provider-urls.test.js`, `tests/search-visit.test.js`
+- **Guard:** `tests/security-ssrf-and-provider-urls.test.js`, `tests/search-visit.test.js`, `tests/whitelisted-private-host-downloads.test.js`

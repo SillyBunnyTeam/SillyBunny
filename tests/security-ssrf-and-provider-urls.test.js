@@ -658,7 +658,7 @@ describe('Tier 3: /visit redirect parity, assets SSRF and JSON responses, and co
         }
     });
 
-    test('/api/assets/download validates redirects with the untrusted agent and /get + /character return application/json', async () => {
+    test('/api/assets/download validates every hop against the whitelist without the private-address agent and /get + /character return application/json', async () => {
         fetchMock.mockResolvedValueOnce(makeMockResponse(302, '', { location: 'https://evil.example/payload.mp3' }));
         const dlRes = await postJson('/api/assets/download', {
             url: 'https://files.catbox.moe/song.mp3',
@@ -667,7 +667,7 @@ describe('Tier 3: /visit redirect parity, assets SSRF and JSON responses, and co
         });
         expect(dlRes.status).toBe(500);
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(fetchMock.mock.calls[0][1].agent).toBe(getUntrustedRequestAgent());
+        expect(fetchMock.mock.calls[0][1].agent).toBeUndefined();
         expect(fetchMock.mock.calls[0][1].redirect).toBe('manual');
 
         const getRes = await postJson('/api/assets/get', {});

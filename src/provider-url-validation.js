@@ -247,6 +247,7 @@ export function discardUntrustedResponseBody(response) {
  * @param {number} [options.timeoutMs=30000] Timeout in milliseconds for connect, redirect hops, and response headers
  * @param {((url: URL) => boolean | void | Promise<boolean | void>) | null} [options.validateUrl=null] Optional validator invoked on the initial URL and every redirect hop
  * @param {Function | null} [options.requestImpl=null] Optional request transport override for tests
+ * @param {boolean} [options.allowPrivateAddresses=false] Skip the strict agent so a private or loopback target connects. Only for a target that the operator has whitelisted, which `validateUrl` must enforce on every hop.
  * @returns {Promise<{ok: boolean, status: number, statusText: string, url: string, headers: {get: (name: string) => string|null}, body: any, text: () => Promise<string>, arrayBuffer: () => Promise<ArrayBuffer>}>}
  */
 export async function fetchUntrustedUrl(initialUrl, {
@@ -255,6 +256,7 @@ export async function fetchUntrustedUrl(initialUrl, {
     timeoutMs = DEFAULT_TIMEOUT_MS,
     validateUrl = null,
     requestImpl = null,
+    allowPrivateAddresses = false,
 } = {}) {
     if (typeof initialUrl !== 'string' && !(initialUrl instanceof URL)) {
         throw new Error('Invalid URL');
@@ -289,7 +291,7 @@ export async function fetchUntrustedUrl(initialUrl, {
         for (let redirectCount = 0; ; redirectCount++) {
             const response = await performRequest(currentUrl.toString(), {
                 headers: requestHeaders,
-                agent: getUntrustedRequestAgent(),
+                agent: allowPrivateAddresses ? undefined : getUntrustedRequestAgent(),
                 redirect: 'manual',
                 signal: controller.signal,
             });

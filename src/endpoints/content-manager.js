@@ -1844,9 +1844,11 @@ function parseAICC(url) {
  */
 async function downloadGenericPng(url) {
     try {
-        // SillyBunny: fetch generic card URLs with the strict untrusted agent and keep redirect hops inside whitelistImportDomains on both Node and Bun.
+        // SillyBunny: fetch generic card URLs through fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
+        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
         const result = await fetchUntrustedUrl(url, {
             validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
+            allowPrivateAddresses: true,
         });
 
         if (result.ok) {
