@@ -2,9 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForQuietFrames } from './helpers/quiet-frames.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'no-preference' } });
 test.describe.configure({ timeout: 120_000 });
@@ -18,16 +16,9 @@ const VIEWPORTS = [
 ];
 
 /** The saved Reduced Motion setting would turn the slide off, so the settings the page loads say it is off. */
-async function useMotion(page) {
-    await page.route('**/api/settings/get', async (route) => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        applyHomeTestSettings(settings);
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
+function useMotion(settings) {
+    settings.power_user.reduced_motion = false;
+    applyHomeTestSettings(settings);
 }
 
 /**
@@ -300,10 +291,8 @@ const PINNED_PAGES = () => [...document.querySelectorAll('dialog.sb-dialog-host 
     .filter(node => node.getAnimations().some(animation => animation.effect.getKeyframes().some(frame => frame.flexShrink !== undefined))).length;
 
 async function openFromMenu(page, item, title) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await useMotion(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: useMotion });
     await page.locator('#chat > .welcomePanel .sbHomeMenuButton').click();
     await page.getByRole('menuitem', { name: item, exact: true }).click();
     await expect(page.locator(HOST)).toBeVisible();
@@ -470,10 +459,8 @@ function expectLiveSlide({ before, samples }, { contentChanges = false, steady =
 
 /** Opens a plain dialog whose root page is 160px high; `window.__block(n)` makes content of any height. */
 async function openChain(page) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await useMotion(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: useMotion });
     await page.evaluate(async () => {
         const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
         const block = (height) => {

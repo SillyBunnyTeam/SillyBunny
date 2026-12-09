@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { getHeroCentre, getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { settledRead } from './helpers/settled-read.js';
-import { stubTheme } from './helpers/theme-stub.js';
+import { themeSettings } from './helpers/theme-stub.js';
 
 /*
  * The hero of Home is pixel art on the lavender panel of the art panels. It is drawn at the fixed step of the screen when
@@ -38,9 +38,8 @@ const RATIOS = [1, 1.5, 2, 3];
 
 async function startHome(page, hour) {
     await page.clock.setFixedTime(new Date(2026, 9, 30, hour, 0));
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: STARTUP_TIMEOUT });
     await expect(page.locator('.welcomePanel .sbHomeHeroArt img')).toBeVisible();
     await expect.poll(() => page.locator('.welcomePanel .sbHomeHeroArt img').evaluate(image => image.complete && image.naturalWidth)).toBeGreaterThan(0);
@@ -276,10 +275,8 @@ test.describe('the backdrop of the hero', () => {
         for (const themeName of ['Libadwaita Dark', 'Libadwaita Light']) {
             test(`behind the ${hero.art.id} hero is the lavender of a window's panel in ${themeName}, as a fade from about 20% to about 5%`, async ({ page }) => {
                 await page.clock.setFixedTime(new Date(2026, 9, 30, hero.hour, 0));
-                await protectMaintainerServer(page);
                 await installFixtureChats(page);
-                await stubTheme(page, themeName);
-                await openQuietChatForSmoke(page, { selectCharacter: false });
+                await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: [settings => applyHomeTestSettings(settings), themeSettings(themeName)] });
                 await expect(page.locator('.welcomePanel .sbHomeHeroArt img')).toBeVisible({ timeout: STARTUP_TIMEOUT });
 
                 const read = await readBackdrop(page);

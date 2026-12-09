@@ -5,7 +5,7 @@ import { makeCharacterCard, withoutAssistantAccount } from './helpers/assistant-
 import { assistantRestoreError, assistantUpdateError } from './helpers/copy-home.js';
 import { installFixtureChats, registerFixtureChat } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { DESKTOP, matrixViewports } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -85,7 +85,6 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
     };
     const statusOf = filename => ({ status: 'current', updateAvailable: false, ...world.status.get(filename) });
 
-    await protectMaintainerServer(page);
     // Counts how often the card of Reisen is put into the page, which tells a render that made the cards twice from one that made them once.
     await page.addInitScript(() => {
         window.qaCardMounts = 0;
@@ -136,20 +135,19 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
         if (action === 'restore' && [REISEN, TEWI].includes(filename)) world.library.add(filename);
         return route.fulfill({ json: { backup: 'managed/backup' } });
     });
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...MIGRATED, ...accountStorage };
-        if (theme) {
-            const { name, ...palette } = data.themes.find(entry => entry.name === theme);
-            settings.power_user = { ...settings.power_user, ...palette, theme: name };
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
 
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...MIGRATED, ...accountStorage };
+            if (theme) {
+                const { name, ...palette } = answer.themes.find(entry => entry.name === theme);
+                settings.power_user = { ...settings.power_user, ...palette, theme: name };
+            }
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(page.locator(HOME)).toBeAttached({ timeout: STARTUP_TIMEOUT });
     await showToasts(page);

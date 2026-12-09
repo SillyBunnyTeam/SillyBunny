@@ -1,12 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 /**
  * Character expressions in the picture slot of the Echo, Whisper and Ripple chat styles. The sprites are the packs of
@@ -41,17 +40,7 @@ test.beforeEach(({ baseURL }) => {
  * @param {{ chatDisplay: number, withoutSprites?: boolean, hiddenLabels?: string[] }} options
  */
 async function openChat(page, { chatDisplay, withoutSprites = false, hiddenLabels = [] }) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.power_user.chat_display = chatDisplay;
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     if (withoutSprites || hiddenLabels.length) {
         await page.route('**/api/sprites/get*', async (route) => {
             if (withoutSprites) return route.fulfill({ json: [] });
@@ -60,8 +49,14 @@ async function openChat(page, { chatDisplay, withoutSprites = false, hiddenLabel
             return route.fulfill({ response, json: sprites.filter(sprite => !hiddenLabels.includes(sprite.label)) });
         });
     }
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.power_user.chat_display = chatDisplay;
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+        },
+    });
     const card = page.locator('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]');
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: STARTUP_TIMEOUT });
     await card.locator('.sbHomeFootButton').first().click();

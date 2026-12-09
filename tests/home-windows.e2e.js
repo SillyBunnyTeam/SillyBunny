@@ -10,10 +10,10 @@ import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { expectDialogAnimated, watchDialogAnimations } from './helpers/animation-watch.js';
 import { copiedText, trackClipboard } from './helpers/browser-neutral.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { ABOUT_LOGO, expectRealLogo } from './helpers/logo.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
-import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
 import { parseReleaseNotes } from '../public/scripts/sillybunny-release-notes.js';
 import { WHATS_NEW } from '../public/scripts/sillybunny-whats-new.js';
@@ -374,16 +374,9 @@ const readToken = (page, names) => page.evaluate((properties) => {
 const aboutRow = (host, field) => host.locator(`[data-sb-editor-field="${field}"]`);
 
 /** The test data turns the reduced-motion setting on, which would skip every spring. */
-async function useMotion(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        applyHomeTestSettings(settings);
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
+function useMotion(settings) {
+    settings.power_user.reduced_motion = false;
+    applyHomeTestSettings(settings);
 }
 
 for (const { name, sheet, options } of VIEWPORTS) {
@@ -406,10 +399,13 @@ for (const { name, sheet, options } of VIEWPORTS) {
         test.use(options);
 
         test.beforeEach(async ({ page, bundledCardsOnly }) => {
-            await protectMaintainerServer(page);
+            await installFixtureChats(page, { bundledCardsOnly });
             // The third assistant card is Choose Assistant only while the account has no assistant of its own.
-            await installFixtureChats(page, { bundledCardsOnly, accountStorage: PINNED_ASSISTANT_ACCOUNT });
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, {
+                selectCharacter: false,
+                writes: 'stubbed',
+                settings: settings => applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT }),
+            });
             await expectHome(page);
         });
 
@@ -2571,10 +2567,8 @@ test.describe('Home windows with motion on a phone', () => {
     });
 
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
-        await useMotion(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: useMotion });
         await expectHome(page);
         await watchDialogAnimations(page);
     });
@@ -2649,9 +2643,8 @@ test.describe('Intros on a 360px phone', () => {
     test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
 
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await expectHome(page);
     });
 
@@ -2680,9 +2673,8 @@ test.describe('Intros with a larger type size on a desktop', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('the Help line stays beside the art at 20px', async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await expectHome(page);
         await page.evaluate(() => document.documentElement.style.setProperty('--fontScale', String(20 / 15)));
         const host = await openFromMenu(page, 'Help');
@@ -2699,8 +2691,7 @@ test.describe('About on a 360px phone', () => {
     test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
 
     test('shows Reisen as the banner above the logo, without leaving the sheet, where Tewi\'s face has no room above the fade', async ({ page }) => {
-        await protectMaintainerServer(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
         await expectHome(page);
 
         const host = await openFromMenu(page, 'About SillyBunny');
@@ -2714,8 +2705,7 @@ test.describe('Welcome on a landscape phone', () => {
     test.use({ viewport: { width: 740, height: 340 }, isMobile: true, hasTouch: true });
 
     test('is a bottom sheet whose last row and Next stay reachable', async ({ page }) => {
-        await protectMaintainerServer(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
         await expectHome(page);
 
         const host = await openFromMenu(page, 'Show Welcome');

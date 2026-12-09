@@ -1,10 +1,11 @@
 import { chromium, expect, test, webkit } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { pauseClockSoon } from './helpers/page-clock.js';
 import { measureEvenness, measureLayeredEvenness, readFigures } from './helpers/pixel-evenness.js';
 import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
+import { stubWrites } from './support/app/writes.js';
 
 /*
  * Pixel art is even only when one art pixel is a whole number of real device pixels. Playwright's `deviceScaleFactor`
@@ -93,9 +94,8 @@ async function expectLaunched(page, { scale, width, height }) {
 }
 
 async function startHome(page, { scale, width, height }) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: STARTUP_TIMEOUT });
     await expectLaunched(page, { scale, width, height });
 }
@@ -291,7 +291,8 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
         test(`the splash draws every art pixel as an even block at ${width}x${height} on a screen of scale ${scale}`, async ({}, testInfo) => {
             const { browser, page } = await launch(testInfo, { scale, width, height });
             try {
-                await protectMaintainerServer(page);
+                // The app starts for real once the hold is released, so its writes stay stubbed.
+                await stubWrites(page, { titlePath: testInfo.titlePath });
                 let releaseBoot = () => {};
                 const released = new Promise((resolve) => { releaseBoot = resolve; });
                 await page.route('**/api/settings/get', async (route) => {
@@ -299,6 +300,7 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
                     await route.fallback();
                 });
                 await page.addInitScript(() => localStorage.setItem('sb-splash-character', 'both'));
+                // The splash is read while the boot is held, so the page is not started through bootApp(), which waits for the app.
                 await page.goto('/', { waitUntil: 'domcontentloaded' });
                 const mascot = page.locator('#preloader .sb-boot-mascot');
                 await expect(mascot).toBeVisible({ timeout: STARTUP_TIMEOUT });

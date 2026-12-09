@@ -1,31 +1,26 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { decodeClip, GLYPH_CONTRAST, contrastOf } from './helpers/page-contrast.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 async function bootRoleplayChat(page, { theme = null } = {}) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
-        if (theme) {
-            const { name, ...palette } = data.themes.find(entry => entry.name === theme);
-            settings.power_user = { ...settings.power_user, ...palette, theme: name };
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.route('**/api/chats/save', route => route.fulfill({ json: { result: 'ok' } }));
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+            if (theme) {
+                const { name, ...palette } = answer.themes.find(entry => entry.name === theme);
+                settings.power_user = { ...settings.power_user, ...palette, theme: name };
+            }
+        },
+    });
     const card = page.locator('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]');
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: 30000 });
     await card.locator('.sbHomeFootButton').first().click();

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 /**
  * The cards that ship in `default/content`, read through the real server: nothing here stubs the library, so a
@@ -38,18 +37,14 @@ test.beforeEach(({ baseURL }) => {
  * @param {import('@playwright/test').Page} page
  */
 async function boot(page) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = withoutAssistantAccount(settings.accountStorage);
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = withoutAssistantAccount(settings.accountStorage);
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(cardOf(page, 'assistant-reisen')).toBeVisible({ timeout: STARTUP_TIMEOUT });
 }

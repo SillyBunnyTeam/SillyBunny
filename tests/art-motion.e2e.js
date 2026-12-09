@@ -4,7 +4,8 @@ import { LAYER_EDGE_BIAS_CSS_PX } from '../public/scripts/sillybunny-home/pixel-
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
+import { stubWrites } from './support/app/writes.js';
 
 /*
  * The player of the idle motion of the art, in a real browser. The scene here is a fixture: two figures on a backdrop,
@@ -61,7 +62,7 @@ const MANIFEST = {
 
 /** Opens the bare page with the clock installed, serving the fixture pictures. `requests` collects what the player asks for. */
 async function openFixturePage(page, { failing = [] } = {}) {
-    await protectMaintainerServer(page);
+    await stubWrites(page, { titlePath: test.info().titlePath });
     const requests = [];
     await page.route('**/__art-motion-fixture', route => route.fulfill({ contentType: 'text/html', body: PAGE }));
     await page.route('**/img/sillybunny/fixture-*.png*', (route) => {
@@ -347,7 +348,6 @@ const ABOUT_SCENE = {
 async function openHomeWithMovingHero(page, { scene = HERO_SCENE, moving: extra = {} } = {}) {
     const requests = [];
     await page.clock.setFixedTime(new Date(2026, 9, 30, 12, 0));
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
     await page.route(assetRouteRegex('/scripts/sillybunny-home/art-sources.js'), async (route) => {
         const url = new URL(route.request().url());
@@ -379,7 +379,7 @@ async function openHomeWithMovingHero(page, { scene = HERO_SCENE, moving: extra 
         requests.push(new URL(route.request().url()).pathname.split('/').pop());
         return route.fulfill({ contentType: 'image/png', body: ONE_PIXEL_PNG });
     });
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: 30_000 });
     return requests;
 }

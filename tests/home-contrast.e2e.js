@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { stubTheme } from './helpers/theme-stub.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
+import { themeSettings } from './helpers/theme-stub.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -62,10 +62,8 @@ function recentChatEntries(characters) {
 }
 
 async function bootHome(page, theme, { wallpaper = false, tint } = {}) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await stubTheme(page, theme, { tint });
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: [settings => applyHomeTestSettings(settings), themeSettings(theme, { tint })] });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     const characters = await pickFixtureCharacters(page, 3);
     await page.route('**/api/chats/recent', route => route.fulfill({ json: recentChatEntries(characters) }));

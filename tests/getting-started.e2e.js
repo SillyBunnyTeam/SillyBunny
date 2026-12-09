@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { CHARACTER_DONE_LINES, HOME_COPY, STEP_BODIES, STEP_DONE_LINES } from './helpers/copy-home.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
-import { captureAccountStorageSaves, gettingStartedValue, savedGettingStarted, stubGettingStarted } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings, captureAccountStorageSaves, gettingStartedValue, savedGettingStarted } from './helpers/getting-started-state.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { BUNDLED_THEME_NAMES, GLYPH_CONTRAST, readChipsContrast, resolveColor, selectTheme } from './helpers/page-contrast.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
+import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -108,18 +108,29 @@ async function openWhatsNext(page) {
     return shown;
 }
 
+/** The checklist that the settings answer of a page serves, which a test changes before it loads the page again. */
+const storedChecklists = new WeakMap();
+
+/** Loads the page again with `value` as the stored checklist. */
+async function reloadHome(page, value) {
+    storedChecklists.get(page).value = value;
+    await reloadApp(page);
+}
+
 /**
  * Boots Home with a stored checklist (by default shown with every step open) or with none (`value: null`, an account
  * from before Getting Started). The saved connection and the library of the account do not reach the test.
  */
 async function bootHome(page, { value, firstRun } = {}) {
-    await protectMaintainerServer(page);
+    const stored = { value, firstRun };
+    storedChecklists.set(page, stored);
     await installFixtureChats(page, { bundledCardsOnly: true });
-    if (value !== undefined || firstRun !== undefined) {
-        await stubGettingStarted(page, { value, firstRun, bundledCardsOnly: true });
-    }
     const captured = await captureAccountStorageSaves(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: settings => applyHomeTestSettings(settings, stored),
+    });
     await expectHome(page);
     await showToasts(page);
     return captured;
@@ -552,10 +563,7 @@ for (const { name, options, checksColours } of VIEWPORTS) {
                 await expect.poll(() => savedGettingStarted(captured), { timeout: SAVE_TIMEOUT }).toMatchObject({ hidden: false, steps: { chat: 'done' } });
                 const stored = JSON.stringify(savedGettingStarted(captured));
 
-                await stubGettingStarted(page, { value: stored, bundledCardsOnly: true });
-                await page.reload({ waitUntil: 'domcontentloaded' });
-                await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: STARTUP_TIMEOUT });
-                await testSetup.waitForAppReady({ page });
+                await reloadHome(page, stored);
                 await showToasts(page);
                 await expectHome(page);
 
@@ -732,10 +740,7 @@ for (const { name, options, checksColours } of VIEWPORTS) {
             await expect.poll(() => savedGettingStarted(captured)?.steps.connect, { timeout: SAVE_TIMEOUT }).toBe('done');
             const stored = JSON.stringify(savedGettingStarted(captured));
 
-            await stubGettingStarted(page, { value: stored, bundledCardsOnly: true });
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: STARTUP_TIMEOUT });
-            await testSetup.waitForAppReady({ page });
+            await reloadHome(page, stored);
             await showToasts(page);
             await expectHome(page);
             await expect(progressOf(page)).toHaveText('1 of 4');
