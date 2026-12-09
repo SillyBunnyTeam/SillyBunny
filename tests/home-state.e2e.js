@@ -26,6 +26,15 @@ async function expectChat(page) {
     await expect(page.locator('#sb-home-toggle')).not.toHaveAttribute('aria-current', /.*/);
 }
 
+/**
+ * The app puts the focus in the composer 200 ms after a chat loads, except on a device that would open a touch keyboard.
+ * A key that is pressed before that goes to the composer, and a shortcut does not act on a key pressed in a text field.
+ */
+async function waitForComposerAutofocus(page) {
+    const focuses = await page.evaluate(async () => !(await import('/scripts/sillybunny-editor/touch-focus.js')).avoidsAutoTextFocus());
+    if (focuses) await expect(page.locator('#send_textarea')).toBeFocused();
+}
+
 async function closeChatWithComposerFocused(page) {
     await page.evaluate(async () => {
         document.getElementById('send_textarea').focus();
@@ -83,6 +92,7 @@ for (const { name, options } of VIEWPORTS) {
         test('Ctrl+O from a chat returns to Home with the composer hidden and unfocused', async ({ page }) => {
             await selectSampleCharacter(page);
             await expectChat(page);
+            await waitForComposerAutofocus(page);
             await page.locator('#chat').click({ position: { x: 4, y: 4 } });
 
             await page.keyboard.press('Control+O');

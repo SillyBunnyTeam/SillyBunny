@@ -34,9 +34,9 @@
 
 ## Focus and scroll that the app moves after a load
 
-- **Rule:** After a spec loads a chat, wait until `#send_textarea` or a visible input has focus before it opens a menu or popover. Before it scrolls, turn the wheel over `#chat` (`takeOverChatScroll()` in `tests/helpers/surfaces/chat-steps.js`).
-- **Why:** The app focuses the composer and rescrolls on timers after a load. The focus closes a menu that closes on outside focus, and a late timer undoes `scrollIntoView()`.
-- **Guard:** none: the helpers apply it, and `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
+- **Rule:** After a spec loads a chat, wait until `#send_textarea` has focus before it opens a menu or presses a shortcut, unless `avoidsAutoTextFocus()` is true (`waitForComposerAutofocus()` in `tests/home-state.e2e.js`). Before it scrolls, turn the wheel over `#chat` (`takeOverChatScroll()`).
+- **Why:** The app focuses the composer on a timer after a load. That focus closes a menu, and a shortcut such as Ctrl+O does nothing in a text field. A late timer undoes `scrollIntoView()`.
+- **Guard:** none: `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
 
 ## A key press or a fill right after an overlay opens
 

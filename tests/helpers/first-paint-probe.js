@@ -1,7 +1,8 @@
 /**
- * Records what each popup looks like in every animation frame, from the frame in which it is first open.
- * The sampler runs in `requestAnimationFrame`, which the browser calls just before it paints, so a frame
- * holds the DOM that the user sees. Only a popup that appears after `startPaintProbe` is recorded.
+ * Records what each popup looks like in every animation frame, from the frame in which it is first open, and once
+ * more at the end of its opening phase. The frame sampler runs in `requestAnimationFrame`, which the browser calls
+ * just before it paints, so a frame holds the DOM that the user sees. Only a popup that appears after
+ * `startPaintProbe` is recorded.
  */
 export async function startPaintProbe(page) {
     await page.evaluate(() => {
@@ -9,22 +10,6 @@ export async function startPaintProbe(page) {
         const popups = new Map();
         const probe = { popups, stopped: false };
         window.__paintProbe = probe;
-
-        // WebKit resolves the start time of a new animation to the timeline time of an earlier rendering update.
-        // After a long task that time can be a second old, so the opening animation has ended before its first frame
-        // and `opening` is gone when the sampler first runs. Each new popup's animations are held at their start and
-        // play again once the first frame has been recorded.
-        const heldAnimations = new Map();
-        new MutationObserver(records => {
-            for (const { target } of records) {
-                if (!(target instanceof HTMLDialogElement) || !target.matches('dialog.popup[opening]')) continue;
-                const id = target.dataset.id;
-                if (preexisting.has(id) || heldAnimations.has(id)) continue;
-                const animations = target.getAnimations();
-                animations.forEach(animation => animation.pause());
-                heldAnimations.set(id, animations);
-            }
-        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['opening'] });
 
         const isShown = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
         const outline = element => `${element.tagName.toLowerCase()}.${[...element.classList].sort().join('.')}`;
@@ -51,14 +36,33 @@ export async function startPaintProbe(page) {
             };
         }
 
-        function sample() {
-            for (const dialog of document.querySelectorAll('dialog.popup[open]')) {
-                const id = dialog.dataset.id;
-                if (preexisting.has(id)) continue;
-                if (!popups.has(id)) popups.set(id, []);
-                popups.get(id).push(describe(dialog));
-                if (popups.get(id).length === 1) heldAnimations.get(id)?.forEach(animation => animation.play());
+        function record(dialog) {
+            const id = dialog.dataset.id;
+            if (preexisting.has(id)) return;
+            if (!popups.has(id)) popups.set(id, []);
+            popups.get(id).push(describe(dialog));
+        }
+
+        // `Popup.show()` ends the opening phase after the animation, or after 500 ms when the animation has not ended,
+        // and runs `onOpen` in the same call. A frame can be later than that: WebKit can delay the first frame of a
+        // new dialog by more than 500 ms under load, and then the first frame sees a dialog that is no longer opening.
+        // This sample is taken in that call, before `onOpen`, so the recording always holds the layout that an
+        // adapter has to have reached by the end of the opening phase, whatever the timing of the frames.
+        const hooked = new WeakSet();
+        new MutationObserver(records => {
+            for (const { target } of records) {
+                if (!(target instanceof HTMLDialogElement) || !target.matches('dialog.popup[open][opening]') || hooked.has(target)) continue;
+                hooked.add(target);
+                const removeAttribute = target.removeAttribute;
+                target.removeAttribute = function (name) {
+                    if (name === 'opening' && this.hasAttribute('open')) record(this);
+                    return removeAttribute.call(this, name);
+                };
             }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['opening'] });
+
+        function sample() {
+            for (const dialog of document.querySelectorAll('dialog.popup[open]')) record(dialog);
             if (!probe.stopped) requestAnimationFrame(sample);
         }
         requestAnimationFrame(sample);
