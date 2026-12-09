@@ -240,12 +240,13 @@ test.describe('waitUntilReady', () => {
     });
 
     test('waits for the app that starts under an open Welcome dialog, and leaves the dialog open', async ({ page }) => {
+        // An account that has finished its first run opens Welcome at startup and goes on starting under it.
         await bootApp(page, {
             writes: 'stubbed',
             firstRun: 'show',
             settings: (settings) => {
-                settings.firstRun = true;
-                applyWelcomeSettings(settings, { welcome: 'never-seen' });
+                settings.firstRun = false;
+                applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
             },
         });
         await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
