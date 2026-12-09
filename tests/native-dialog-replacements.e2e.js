@@ -6,6 +6,9 @@ import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
+// eslint-disable-next-line no-restricted-syntax -- a path typed into a field and read back from the dialog; the import is intercepted, so nothing reads or writes it
+const IMPORT_FOLDER = '/tmp/sillytavern-fixture';
+
 const readOnlyPosts = new Set([
     '/api/settings/get', '/api/presets/defaults', '/api/avatars/get',
     '/api/backgrounds/folders', '/api/image-metadata/all', '/api/tokenizers/openai/count',
@@ -67,11 +70,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             });
             await openPage(page, 'right:data-security');
             const panel = page.locator('[data-sb-panel="data-security"]');
-            await panel.locator('#sb-import-path-input').fill('/tmp/sillytavern-fixture');
+            await panel.locator('#sb-import-path-input').fill(IMPORT_FOLDER);
             await activateButton(page, panel.getByRole('button', { name: 'Import Folder', exact: true }), browserName);
 
             const alert = await expectAlert(page);
-            await expect(alert).toContainText('/tmp/sillytavern-fixture');
+            await expect(alert).toContainText(IMPORT_FOLDER);
             await expect(alert.locator('[data-response="cancel"]')).toBeFocused();
             await expect(alert.locator('[data-response="import"]')).toHaveClass(/is-destructive/);
             await page.keyboard.press('Enter');

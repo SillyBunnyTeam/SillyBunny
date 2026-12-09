@@ -37,6 +37,10 @@ const SUPPORT_MODULE_GUARDS = [
         selector: 'CallExpression[callee.property.name=\'continue\'][callee.object.name=\'route\']',
         message: 'GUARD-5 route.continue: end a route handler in route.fallback(). continue() sends the request to the server and skips the stubbed writes of bootApp(); fallback() hands it to them, and to the server when no route is left.',
     },
+    {
+        selector: ':matches(Literal[value=/^\\x2ftmp\\x2f/], TemplateElement[value.raw=/^\\x2ftmp\\x2f/])',
+        message: 'GUARD-6 /tmp: write the files of a spec under testInfo.outputPath(name), and those of a script under a folder that an argument or an environment variable names, with a default in test-results/. A fixed path in /tmp is shared by every run. A path that a test only types or compares has an eslint-disable-next-line with that reason.',
+    },
 ];
 
 module.exports = {
