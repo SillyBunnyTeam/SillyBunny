@@ -2488,7 +2488,9 @@ test.describe('Home while its template loads', () => {
             await route.continue();
         });
 
-        await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
+        // The app is not ready while the template is held, and the test opens a chat in that time, so the boot is awaited after the release.
+        const booted = bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
+        booted.catch(() => {});
         await page.waitForFunction(() => {
             try {
                 return Boolean(window.SillyTavern?.getContext?.().characters?.some(character => character?.avatar));
@@ -2505,6 +2507,7 @@ test.describe('Home while its template loads', () => {
         await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId() !== undefined)).toBe(true);
 
         releaseTemplate();
+        await booted;
         await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
 
         await expect(page.locator('#chat > .welcomePanel')).toHaveCount(0);
