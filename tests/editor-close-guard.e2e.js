@@ -1,9 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const CARD = 'qa-close-guard-card.png';
@@ -42,7 +39,6 @@ function makeEntry(uid, comment) {
 
 /** Serves a card, a group and a lorebook from memory and records the writes the editors could send. */
 async function bootFixtures(page) {
-    await protectMaintainerServer(page);
     const characters = [
         makeCharacter(CARD, 'QA Close Guard Card', SAVED),
         makeCharacter('qa-other-card.png', 'QA Other Card'),
@@ -57,14 +53,6 @@ async function bootFixtures(page) {
     const book = { entries: { 0: makeEntry(0, 'Alpha'), 1: makeEntry(1, 'Beta') } };
     const writes = { cardEdits: [], groupEdits: [], worldInfoEdits: [], settings: [] };
 
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = { ...JSON.parse(data.settings), firstRun: false };
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ json: { ...data, world_names: [BOOK] } });
-    });
     await page.route('**/api/settings/save', route => {
         const payload = requestJson(route.request());
         writes.settings.push(payload);
@@ -109,11 +97,8 @@ async function bootFixtures(page) {
     return writes;
 }
 
-async function bootApp(page) {
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
-}
+/** Starts the app on the fixtures of `bootFixtures()`, which lists one lorebook. */
+const startApp = page => bootApp(page, { writes: 'stubbed', settings: (settings, answer) => { answer.world_names = [BOOK]; } });
 
 async function showList(page, view) {
     await openPage(page, `characters:${view}`);
@@ -179,7 +164,7 @@ async function closeWithEdits(page, choice) {
 
 test('closing Settings over an unsaved card edit asks first, Cancel keeps the edit and Discard keeps the saved card', async ({ page }) => {
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     await openCardEditor(page);
     const description = page.locator('#description_textarea');
     const dirty = page.locator('#sb_character_editor_dirty');
@@ -200,7 +185,7 @@ test('closing Settings over an unsaved card edit asks first, Cancel keeps the ed
 
 test('Save in the close dialog saves the card once and then closes Settings', async ({ page }) => {
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     await openCardEditor(page);
     await page.locator('#description_textarea').fill(EDITED);
 
@@ -211,7 +196,7 @@ test('Save in the close dialog saves the card once and then closes Settings', as
 
 test('a clean card editor closes Settings without asking', async ({ page }) => {
     await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     await openCardEditor(page);
     await settle(page);
     await expect(page.locator('#sb_character_editor_save')).toBeDisabled();
@@ -223,7 +208,7 @@ test('a clean card editor closes Settings without asking', async ({ page }) => {
 
 test('closing Settings over an unsaved group edit asks first and Discard sends no group edit', async ({ page }) => {
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     await openGroupEditor(page);
     await page.locator('#rm_group_chat_name').fill(`${GROUP_NAME} renamed`);
 
@@ -234,7 +219,7 @@ test('closing Settings over an unsaved group edit asks first and Discard sends n
 
 test('closing Settings over an unsaved persona edit asks first and Discard saves no settings with it', async ({ page }) => {
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     const entry = await openPersonaEditor(page);
     await entry.getByRole('textbox', { name: 'Persona Description', exact: true }).fill(EDITED);
 
@@ -246,7 +231,7 @@ test('closing Settings over an unsaved persona edit asks first and Discard saves
 
 test('closing Settings over an unsaved World Info entry asks first and Discard saves no entry', async ({ page }) => {
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     const content = await openBookEntry(page);
     await content.fill(EDITED);
 
@@ -264,7 +249,7 @@ for (const [name, open, fill] of [
     test(`at 390px, going Back to the sidebar over an unsaved ${name} edit still asks before another tab opens`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await bootFixtures(page);
-        await bootApp(page);
+        await startApp(page);
         await fill(await open(page));
         await page.locator('#sb-settings-back').click();
         await expect(page.locator('#sb-settings-content')).toHaveJSProperty('inert', true);
@@ -277,7 +262,7 @@ for (const [name, open, fill] of [
 test('closing Settings over an unsaved card edit asks first at 390px and Discard sends no card edit', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const writes = await bootFixtures(page);
-    await bootApp(page);
+    await startApp(page);
     await openCardEditor(page);
     await page.locator('#description_textarea').fill(EDITED);
 

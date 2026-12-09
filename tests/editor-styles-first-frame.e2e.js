@@ -2,10 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 // The editors' shared rules live in a deferred sheet. The sheet is held back here until the test lets it go, so an
 // editor that painted before the sheet applied would show its header unstyled. A service worker would answer the held
@@ -19,23 +16,18 @@ const STARTUP_TIMEOUT = 60_000;
 const BOOK = `EDITOR_FIRST_FRAME_${Date.now()}`;
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 
+const withBook = (settings, answer) => {
+    settings.power_user.world_import_dialog = false;
+    settings.power_user.reduced_motion = false;
+    answer.world_names = [BOOK];
+};
+
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const entry = (uid, comment) => ({
         uid, comment, key: [comment.toLowerCase()], keysecondary: [], content: `${comment} content`,
         constant: false, vectorized: false, selective: true, order: 100, position: 0, disable: false, displayIndex: uid,
     });
     const books = new Map([[BOOK, { entries: { 0: entry(0, 'Alpha'), 1: entry(1, 'Beta') } }]]);
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.power_user.world_import_dialog = false;
-        settings.power_user.reduced_motion = false;
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings), world_names: [...books.keys()] } });
-    });
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
         const buffer = route.request().postDataBuffer();
@@ -60,8 +52,7 @@ test.beforeEach(async ({ page }) => {
  */
 async function bootWithHeldSheet(page, viewport) {
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: STARTUP_TIMEOUT });
+    await bootApp(page, { writes: 'stubbed', settings: withBook, timeout: STARTUP_TIMEOUT });
     const requested = [];
     let release;
     const released = new Promise(resolve => { release = resolve; });
@@ -71,8 +62,7 @@ async function bootWithHeldSheet(page, viewport) {
         await route.continue().catch(() => {});
     });
     // The held request keeps the load event from firing, so the boot is awaited by its own signal.
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
+    await reloadApp(page);
     return { requested, release };
 }
 

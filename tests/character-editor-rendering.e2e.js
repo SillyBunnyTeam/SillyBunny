@@ -2,26 +2,21 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
+/**
+ * The bundled characters carry a World/Lorebook. Opening one asks to import it, and that popup covers the editor.
+ * Settings saves are stubbed, so the "seen" flag would never persist on a fresh data root. The motion tests need motion
+ * on, and the shared data root may have saved reduced motion.
+ */
+const withEditorSettings = (settings) => {
+    settings.power_user.world_import_dialog = false;
+    settings.power_user.reduced_motion = false;
+};
+
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    // The bundled characters carry a World/Lorebook. Opening one asks to import it, and that popup covers the
-    // editor. Settings saves are stubbed below, so the "seen" flag would never persist on a fresh data root.
-    // The motion tests need motion on, and the shared data root may have saved reduced motion.
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.power_user.world_import_dialog = false;
-        settings.power_user.reduced_motion = false;
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     // Browser QA must not change the running instance's saved preferences.
     await page.route('**/api/settings/save', route => {
         const request = route.request();
@@ -36,8 +31,6 @@ const STARTUP_TIMEOUT = 30_000;
 
 /** Opens the first character's editor on a page whose app document has just loaded. */
 async function openFirstCharacter(page) {
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: STARTUP_TIMEOUT });
-    // The preloader goes before the character list is filled, so selecting index 0 at once finds nothing.
     // Take the module into `window` first: a predicate that awaits the import would never wait.
     await page.evaluate(async () => { window.qaApp = await import('/script.js'); });
     await page.waitForFunction(() => window.qaApp.characters.length > 0, null, { timeout: STARTUP_TIMEOUT });
@@ -50,7 +43,7 @@ async function openFirstCharacter(page) {
 }
 
 async function openEditor(page) {
-    await page.goto('/');
+    await bootApp(page, { writes: 'stubbed', settings: withEditorSettings });
     await openFirstCharacter(page);
 }
 
@@ -505,9 +498,8 @@ test('dirty draft recovers after page reload', async ({ page }) => {
     const initialName = await name.inputValue();
     await name.fill('Draft Recovery Test');
     await expect(page.locator('#sb_character_editor_dirty')).toBeVisible();
-    // beforeunload writes the draft and arms the browser's leave prompt; accept it.
-    page.on('dialog', dialog => dialog.accept());
-    await page.reload();
+    // beforeunload writes the draft and arms the browser's leave prompt; reloadApp() accepts it.
+    await reloadApp(page);
     await openFirstCharacter(page);
     await showToasts(page);
     await page.locator('#sb_draft_restore_btn').click();
