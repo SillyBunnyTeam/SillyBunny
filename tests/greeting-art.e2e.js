@@ -4,6 +4,7 @@ import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
+import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { contrastOf, decodeClip, GLYPH_CONTRAST } from './helpers/page-contrast.js';
 import { OPENING_HOLD_MS } from '../public/scripts/sillybunny-home/greeting-art-opening.js';
@@ -60,12 +61,15 @@ async function boot(page, { lastMode = 'roleplay', theme = null } = {}) {
     });
 
     await installFixtureChats(page);
-    await page.route(/\/api\/chats\/save$/, (route) => {
+    await page.route(/\/api\/chats\/save$/, async (route) => {
         const request = route.request();
         const buffer = request.postDataBuffer();
         const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(buffer) : buffer;
         world.saves.push(body.toString());
-        return route.fallback();
+        // The tests read the saved chat back from the server, so the save goes there on purpose: fallback() would hand it to the stub of bootApp().
+        const sent = await fetchBodyOrSkip(route, response => response.body());
+        if (!sent) return;
+        await route.fulfill({ response: sent.response, body: sent.body });
     });
     await page.route('**/api/backends/chat-completions/generate', (route) => {
         world.generations.push(route.request().postDataJSON());
