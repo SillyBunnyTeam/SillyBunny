@@ -26,10 +26,74 @@ function loadDecoder() {
             const { RawImage } = await import('sillytavern-transformers');
             const { Jimp } = await import('./jimp.js');
             /**
-             * RawImage that resizes with the server's jimp. On the browser code path, which sillytavern-transformers
-             * takes under Bun, RawImage.resize() needs OffscreenCanvas, which Bun lacks.
+             * RawImage that resizes with the server's jimp and cuts and pads with plain pixel copies. On the browser
+             * code path, which sillytavern-transformers takes under Bun, RawImage.resize(), crop(), center_crop() and
+             * pad() need OffscreenCanvas, which Bun lacks.
              */
             class JimpRawImage extends RawImage {
+                /**
+                 * Copies this image into a new transparent black RGBA image. Pixels that fall outside the new image are cut.
+                 * @param {number} width Width of the new image
+                 * @param {number} height Height of the new image
+                 * @param {number} offsetX Column of the new image that receives the left edge of this image
+                 * @param {number} offsetY Row of the new image that receives the top edge of this image
+                 * @returns {RawImage} New image with the same number of channels as this one
+                 */
+                #placeInto(width, height, offsetX, offsetY) {
+                    const rgba = this.channels === 4 ? this : this.clone().rgba();
+                    const data = new Uint8ClampedArray(width * height * 4);
+                    const fromX = Math.max(0, -offsetX);
+                    const count = Math.min(this.width, width - offsetX) - fromX;
+                    for (let sourceY = Math.max(0, -offsetY); sourceY < this.height && sourceY + offsetY < height && count > 0; sourceY++) {
+                        const start = (sourceY * this.width + fromX) * 4;
+                        data.set(rgba.data.subarray(start, start + count * 4), ((sourceY + offsetY) * width + fromX + offsetX) * 4);
+                    }
+                    return new JimpRawImage(data, width, height, 4).convert(this.channels);
+                }
+
+                /**
+                 * @param {number[]} bounds Left, top, right and bottom pixel of the area to keep, inclusive
+                 * @returns {Promise<RawImage>} Cropped image
+                 */
+                async crop([xMin, yMin, xMax, yMax]) {
+                    xMin = Math.max(xMin, 0);
+                    yMin = Math.max(yMin, 0);
+                    xMax = Math.min(xMax, this.width - 1);
+                    yMax = Math.min(yMax, this.height - 1);
+                    if (xMin === 0 && yMin === 0 && xMax === this.width - 1 && yMax === this.height - 1) {
+                        return this;
+                    }
+                    return this.#placeInto(xMax - xMin + 1, yMax - yMin + 1, -xMin, -yMin);
+                }
+
+                /**
+                 * @param {number} cropWidth Width of the result
+                 * @param {number} cropHeight Height of the result
+                 * @returns {Promise<RawImage>} Image with the middle of this one, padded where the target is larger
+                 */
+                async center_crop(cropWidth, cropHeight) {
+                    if (this.width === cropWidth && this.height === cropHeight) {
+                        return this;
+                    }
+                    // An odd difference leaves half a pixel, which goes to the right and the bottom.
+                    return this.#placeInto(cropWidth, cropHeight, Math.trunc((cropWidth - this.width) / 2), Math.trunc((cropHeight - this.height) / 2));
+                }
+
+                /**
+                 * @param {number[]} padding Pixels to add on the left, right, top and bottom
+                 * @returns {Promise<RawImage>} Image with the added border
+                 */
+                async pad([left, right, top, bottom]) {
+                    left = Math.max(left, 0);
+                    right = Math.max(right, 0);
+                    top = Math.max(top, 0);
+                    bottom = Math.max(bottom, 0);
+                    if (left === 0 && right === 0 && top === 0 && bottom === 0) {
+                        return this;
+                    }
+                    return this.#placeInto(this.width + left + right, this.height + top + bottom, left, top);
+                }
+
                 /**
                  * @param {number} width New width
                  * @param {number} height New height

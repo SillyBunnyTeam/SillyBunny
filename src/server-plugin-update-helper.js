@@ -50,7 +50,7 @@ function lstatIfPresent(targetPath) {
 
 function validateRegularDirectory(directoryPath, description) {
     const stat = fs.lstatSync(directoryPath);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(directoryPath) !== directoryPath) {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync.native(directoryPath) !== directoryPath) {
         throw new Error(`${description} must be a regular directory.`);
     }
 }
@@ -411,7 +411,7 @@ export function discardQueuedServerPluginRelease(payload) {
 }
 
 export function discardPreparedServerPluginRelease(payload) {
-    const pluginsRoot = fs.realpathSync(path.resolve(String(payload?.pluginsRoot ?? '')));
+    const pluginsRoot = fs.realpathSync.native(path.resolve(String(payload?.pluginsRoot ?? '')));
     const journalPath = path.resolve(String(payload?.journalPath ?? ''));
     const record = validateRecoveryRecord(readLatestJournal(journalPath), pluginsRoot, journalPath);
     if (record.state !== 'staged' || record.transactionId !== payload?.transactionId) {
@@ -579,7 +579,7 @@ function isProcessAlive(pid) {
 }
 
 export function recoverInterruptedServerPluginUpdates(pluginsRoot) {
-    const root = fs.realpathSync(path.resolve(pluginsRoot));
+    const root = fs.realpathSync.native(path.resolve(pluginsRoot));
     validateRegularDirectory(root, 'Plugins root');
     const updatesRoot = path.join(root, SERVER_PLUGIN_UPDATE_DIRECTORY);
     if (!fs.existsSync(updatesRoot)) {

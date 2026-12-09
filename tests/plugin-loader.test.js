@@ -149,6 +149,24 @@ describe('plugin loader diagnostics', () => {
         expect(logSpy.mock.calls.flat().join('\n')).toContain('Skipping mutable auto-update for release-pinned plugin pinned-plugin');
     });
 
+    test('records the plugin folder as the native resolver spells it, which the supervisor compares with the manager', async () => {
+        const pluginsPath = createPluginsDirectory();
+        const pluginPath = path.join(pluginsPath, 'short-plugin');
+        fs.mkdirSync(pluginPath);
+        fs.writeFileSync(path.join(pluginPath, 'index.mjs'), [
+            'export const info = { id: "short_plugin", name: "Short", description: "Test" };',
+            'export function init() {}',
+        ].join('\n'));
+        const longSpelling = path.join(pluginsPath, 'Short-Plugin-Long-Name');
+        const resolveNative = fs.realpathSync.native;
+        jest.spyOn(fs.realpathSync, 'native').mockImplementation(target => (String(target) === pluginPath ? longSpelling : resolveNative(target)));
+        const { getLoadedServerPlugins, loadPlugins } = await importPluginLoader({ enableServerPlugins: true });
+
+        await loadPlugins(createApp(), pluginsPath);
+
+        expect(getLoadedServerPlugins()).toContainEqual({ id: 'short_plugin', directoryPath: longSpelling });
+    });
+
     test('continues to load dot-prefixed plugins that are not updater storage', async () => {
         const pluginsPath = createPluginsDirectory();
         const pluginPath = path.join(pluginsPath, '.custom-plugin');
@@ -165,7 +183,7 @@ describe('plugin loader diagnostics', () => {
         expect(getLoadedServerPluginIds()).toContain('hidden_plugin');
         expect(getLoadedServerPlugins()).toContainEqual({
             id: 'hidden_plugin',
-            directoryPath: fs.realpathSync(pluginPath),
+            directoryPath: fs.realpathSync.native(pluginPath),
         });
     });
 });

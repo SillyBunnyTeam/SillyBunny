@@ -27,6 +27,7 @@ import { getSuspiciousEmptyCharacterDefinitionFields } from '../character-save-g
 import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
+import { ensureMigrated } from '../conversation-migration.js';
 import { CharacterIndex } from '../character-index.js';
 import { createEntityDateAdded, ensureEntityDateAdded, prepareEntityDateAddedMove, reconcileEntityDateAdded, removeEntityDateAdded } from '../entity-date-added.js';
 import { getEntityLastChat, prepareEntityLastChatMove, readEntityLastChats, removeEntityLastChat, setEntityLastChat } from '../entity-last-chat.js';
@@ -1571,6 +1572,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
     if (!newAvatarPath || !newChatsPath) {
         return response.sendStatus(400);
     }
+    // SillyBunny: the migration skips a thread whose card file is gone, so conversations that are still in settings.json move to the store before the card file changes its name.
+    ensureMigrated(request.user);
     const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
     let dateAddedMoved = false;
     let chatsCopied = false;

@@ -849,6 +849,13 @@ describe('extension-safe ESM importmap, flattened CSS, and frontend asset build'
         }
     });
 
+    test('a manifest without an inputs hash is never fresh, whatever its version', () => {
+        for (const version of [undefined, 0, 1, FRONTEND_MANIFEST_VERSION, FRONTEND_MANIFEST_VERSION + 1]) {
+            expect(isManifestFresh({ version, assets: {}, importMap: { imports: {} } }, { distRoot: tmpDistDir })).toBe(false);
+        }
+        expect(isManifestFresh({ version: FRONTEND_MANIFEST_VERSION, inputsHash: '', assets: {} }, { distRoot: tmpDistDir })).toBe(false);
+    });
+
     test('(j) the HTML rewriter matches attribute names exactly and hashes data-sb-href placeholders on purpose', () => {
         setSbDev(undefined);
         const solid = `${FRONTEND_ASSET_PREFIX}${manifest.assets['css/solid.min.css'].output}`;

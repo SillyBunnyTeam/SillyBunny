@@ -1403,15 +1403,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
+| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
 | Divergence reason | A forwarded client address counts only when a listed proxy set it, because a proxy adds the address it saw at the right end of `X-Forwarded-For` and passes other forwarded headers through unchanged. Basic auth must refuse an empty or non-string configured username or password. |
 | Target seam | None yet. |
-| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
+| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
 | Protecting tests | `tests/forwarded-client-address.test.js`, `tests/basic-auth-configured-credentials.test.js`, `tests/host-whitelist-enabled-switch.test.js`, `tests/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
 | Validation | `npm run test:unit -- tests/forwarded-client-address.test.js tests/require-https-client-address.test.js tests/basic-auth-configured-credentials.test.js tests/host-whitelist-enabled-switch.test.js`, lint in the root and `tests/`, boot with `bun server.js` and `node server.js`. |
 | Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch), or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-11-05, forwarded client addresses, configured basic auth credentials and forwarded header comments. |
+| Last reviewed | 2026-12-09, Docker hosts resolved once. |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1493,15 +1493,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/data-maid.js` [`#collectImages()`: `getKeptExternalMediaPaths()` import and call] |
+| File | `src/endpoints/data-maid.js` [`#collectImages()`: `getKeptExternalMediaPaths()` import and call; `recordMessage()` in `#collectChatAndGroupReferences()`: names that `mes` and `swipes` hold] |
 | Area | The loose image list of the Data Maid report. |
 | Divergence reason | Data Maid treats a file under `user/images/` as known only when a chat message names it. A file stored by an external media import is named by a card or lorebook, so upstream's check would offer it for deletion while the card still points to it. |
 | Target seam | `src/external-media-manifest.js`. |
-| Adapter shape | `#collectImages()` calls `getKeptExternalMediaPaths()` once and skips each file of a subfolder that the result holds. The result holds each `.external-media.json` and each listed file whose local URL a card or lorebook names. When a card or lorebook cannot be read, it holds every listed file. |
+| Adapter shape | `#collectImages()` calls `getKeptExternalMediaPaths()` once and skips each file of a subfolder that the result holds. The result holds each `.external-media.json` and each listed file whose local URL a card, a lorebook or a chat message (`mes`, `swipes`) names. When a card or lorebook cannot be read, it holds every listed file. |
 | Protecting tests | `tests/data-maid-external-media.test.js`, `tests/data-maid-fonts.test.js` |
 | Validation | `npm run test:unit --prefix tests -- data-maid-external-media.test.js data-maid-fonts.test.js`, `npm run lint`. |
-| Rollback path | Remove the import, the `getKeptExternalMediaPaths()` call and its condition in `#collectImages()`. Data Maid then lists the stored files as loose again. |
-| Last reviewed | 2026-11-21, PR `#1002` review fixes. |
+| Rollback path | Remove the import, the `getKeptExternalMediaPaths()` call and its condition in `#collectImages()`, and the `mes` and `swipes` lines of `recordMessage()`. Data Maid then lists the stored files as loose again. |
+| Last reviewed | 2026-12-09, chat messages count as naming a stored file. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/users.js` - headers of the stored images route
@@ -2198,15 +2198,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`sb_fonts` default; `loadFontsModule()` and `normalizeFontSettings()` called from `loadPowerUserSettings`; `applyGoogleFont` hands a saved or imported font to the fonts module and keeps a no-module path for default settings; `#google_font_custom` and `#apply_google_font` handlers and `buildGoogleFontHref` removed]; `public/index.html` [Custom row and apply button removed from the Font group; Preset subtitle; `Presets` optgroup; hidden `#sb_font_import_input`]; `src/endpoints/data-maid.js` [file names starting `sb-font-` skipped in the loose-file scan, beside the Chat Archive exclusion] |
+| File | `public/scripts/power-user.js` [`sb_fonts` default; `loadFontsModule()` and `normalizeFontSettings()` called from `loadPowerUserSettings`; `applyGoogleFont` hands a saved or imported font to the fonts module and keeps a no-module path for default settings; `#google_font_custom` and `#apply_google_font` handlers and `buildGoogleFontHref` removed]; `public/index.html` [Custom row and apply button removed from the Font group; Preset subtitle; `Presets` optgroup; hidden `#sb_font_import_input`]; `src/endpoints/data-maid.js` [file names starting `sb-font-` skipped in the loose-file scan unless `power_user.sb_fonts` is readable and does not name them, beside the Chat Archive exclusion] |
 | Area | Customize, Appearance, Font Settings: bundled presets, imported font files, an earlier Google Fonts name. |
-| Divergence reason | Font Settings is one select row of bundled presets and imported fonts, with import and removal in its menu, in place of upstream's Custom Google Fonts row. Imported files live in the account's files and in `power_user.sb_fonts`, and Data Maid leaves them alone. |
+| Divergence reason | Font Settings is one select row of bundled presets and imported fonts, with import and removal in its menu, in place of upstream's Custom Google Fonts row. Imported files live in the account's files and in `power_user.sb_fonts`, and Data Maid leaves the files that the list names alone. |
 | Target seam | `public/scripts/sillybunny-fonts.js` (loaded on demand: import and removal through `/api/files/upload` and `/api/files/delete`, `sb_fonts` normaliser, `@font-face`, naming dialog); `public/scripts/sillybunny-appearance.js` (profile select row); `public/webfonts/` (preset files). |
 | Adapter shape | `power_user.google_font` stays the choice and holds a family name. `power_user.sb_fonts` lists imported files as `{ id, family, file, weight, style, format }`. A choice resolves to an imported family, else a bundled preset (a name that differs only by case or spaces is rewritten at load), else the Google stylesheet, kept only for names saved before the Custom row was removed. Default settings load no module and no font file. |
 | Protecting tests | `tests/unit/sillybunny-fonts.test.js`; `tests/unit/sillybunny-fonts-page.test.js`; `tests/font-routes.test.js` (Node.js and Bun); `tests/data-maid-fonts.test.js`; `tests/font-import.e2e.js`; `tests/dialog-header-metrics.e2e.js`; `tests/frontend-performance.e2e.js`. |
 | Validation | 2026-11-18: lint, full unit run, route tests on Node.js and Bun, Bun and Node boots, `font-import.e2e.js` at 1440x900 and 390x844, settings inventory, budgets, contracts, design rules. |
-| Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 13.8b). |
+| Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip and `savedFontFiles` in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
+| Last reviewed | 2026-12-09, Data Maid reads the saved font list. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
@@ -3297,11 +3297,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | `POST /api/characters/delete` and `POST /api/characters/rename`: what each does to the user's conversation folders. |
 | Divergence reason | A conversation names its characters by avatar file. Upstream's routes change the card, its chats, backups and thumbnail only, so a conversation would keep a gone or old file name. SillyBunny deletes the conversations of a card deleted with its chats, and rewrites the avatar file name on rename. |
 | Target seam | `src/conversation-cleanup.js` (`deleteConversationsOfCharacter()`, `renameCharacterInConversations()`), built on `src/conversation-store.js`. |
-| Adapter shape | One import. In `/rename`, one `await renameCharacterInConversations()` after the card is renamed and before the answer. In `/delete`, one `deleteConversationsOfCharacter()` call after the card and its metadata go, only when `delete_chats` is true. Each call answers a count and never throws. |
+| Adapter shape | Two imports. In `/rename`, one `ensureMigrated()` call before the card file changes its name, so that conversations still in `settings.json` are in the store, and one `await renameCharacterInConversations()` after the card is renamed and before the answer. In `/delete`, one `deleteConversationsOfCharacter()` call after the card and its metadata go, only when `delete_chats` is true. Each call answers a count and never throws. |
 | Protecting tests | `tests/conversation-cleanup-routes.test.js` (real routes); `tests/conversation-cleanup.test.js`; `tests/character-route-inputs.test.js` (route guards). |
 | Validation | 2026-11-25: root lint; `npm run test:unit` in `tests/`; `e2e-related --run e58d6e751`; `bun server.js` and `node server.js` with `curl` to `/rename` and `/delete`; each route test fails with its call removed. |
-| Rollback path | Remove the import, the `/rename` call, and the `/delete` call with its `delete_chats` condition. Deleted cards leave their conversation folders on disk, and renamed cards leave the old file name in conversations. No stored data changes. |
-| Last reviewed | 2026-11-25, conversation mode rework, task 3A. |
+| Rollback path | Remove the imports, the two `/rename` calls, and the `/delete` call with its `delete_chats` condition. Deleted cards leave their conversation folders on disk, and renamed cards leave the old file name in conversations. No stored data changes. |
+| Last reviewed | 2026-12-09, migration runs before a card rename. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/avatars.js` - conversations of a deleted persona
@@ -3728,15 +3728,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/server-startup.js` [`lazyRouter` and the `app.use()` mounts that call it]; `src/plugin-loader.js` [reserved-name constants, `updatePlugins`] |
+| File | `src/server-startup.js` [`lazyRouter` and the `app.use()` mounts that call it]; `src/plugin-loader.js` [reserved-name constants, `updatePlugins`, `initPlugin()` record of the plugin folder] |
 | Area | Server startup memory and router initialisation. |
 | Divergence reason | Upstream imports every non-boot Express router at cold start, which adds idle memory and start-up time on low-memory devices. |
 | Target seam | `lazyRouter()` (also exported as `createLazyRouter`) in `src/server-startup.js`; deferred `simple-git` and `command-exists` imports in `updatePlugins()` in `src/plugin-loader.js`. |
-| Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. |
+| Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. `initPlugin()` records the plugin folder with `fs.realpathSync.native()`, as the plugin manager does. |
 | Protecting tests | `tests/perf-memory-media-platform.test.js` (`createLazyRouter` defers loading; answers through `next(error)`); `tests/plugin-loader.test.js`; `tests/conversation-mode-scoped-profile.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, focused Jest suites, Bun and Node.js direct and supervised boot smokes (`/version`, `/`, `/style.css`). |
-| Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`. Mount paths and plugin contracts stay the same. |
-| Last reviewed | 2026-11-26, Wave-2 Track B (`perf/pr16-memory-media-platform`). |
+| Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`, and `fs.realpathSync()` in `initPlugin()`. Mount paths and plugin contracts stay the same. |
+| Last reviewed | 2026-12-09, plugin folder uses the native resolver. |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/groups.js`, `src/endpoints/sprites.js`, and `src/endpoints/assets.js` - bounded file-stamp read caches

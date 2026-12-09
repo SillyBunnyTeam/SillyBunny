@@ -548,6 +548,34 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
             expect(idWith(deepEnough)).toBe(idWith(deepEnough));
         });
 
+        test('one entry budget covers every extension of every directory, and an exhausted budget counts as changed', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            writeExtension(thirdParty, 'aaa-bundled');
+            writeExtension(path.join(dataRoot, 'alice', 'extensions'), 'bbb-own');
+            const idWith = maxTotalEntries => computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits: { maxTotalEntries } });
+
+            // Each directory lists one extension, and each extension holds manifest.json and main.js: 6 entries.
+            expect(idWith(6)).toBe(idWith(6));
+            expect(() => idWith(5)).not.toThrow();
+            expect(idWith(5)).not.toBe(idWith(5));
+        });
+
+        test('a start with many large extensions reads a bounded number of entries', () => {
+            const { root, dataRoot, thirdParty } = makeServerRoot();
+            for (let extension = 0; extension < 40; extension++) {
+                for (let file = 0; file < 40; file++) {
+                    fs.mkdirSync(path.join(thirdParty, `ext${extension}`), { recursive: true });
+                    fs.writeFileSync(path.join(thirdParty, `ext${extension}`, `f${file}.js`), 'x');
+                }
+            }
+
+            const calls = recordFsCalls();
+            computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits: { maxTotalEntries: 100 } });
+            jest.restoreAllMocks();
+
+            expect(calls.filter(({ call }) => call === 'lstatSync').length).toBeLessThan(300);
+        });
+
         test('stops listing an extension at the entry bound and still hashes the extensions after it', () => {
             const { root, dataRoot, thirdParty } = makeServerRoot();
             const big = writeExtension(thirdParty, 'bbb-big');

@@ -335,9 +335,10 @@ async function initPlugin(app, plugin, exitHooks, pluginDirectoryPath) {
 
     await init(router);
 
+    // SillyBunny: the supervisor compares this path with the one of the plugin manager, so both use the native resolver (Windows 8.3 names and letter case).
     loadedPlugins.set(id, {
         plugin,
-        directoryPath: fs.realpathSync(pluginDirectoryPath),
+        directoryPath: fs.realpathSync.native(pluginDirectoryPath),
     });
 
     // Add API routes to the app if the plugin registered any

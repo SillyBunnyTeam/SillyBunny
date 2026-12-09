@@ -1,13 +1,16 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for plain functions. */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, test } from '@jest/globals';
 
 import { MANIFEST_FILE_NAME, fingerprintCard } from '../src/sillybunny-managed-content.js';
 import { parseArguments, updateManagedManifest } from '../scripts/build-managed-manifest.js';
 import { createCard, createCardFile, createSpriteFile } from './fixtures/managed-content/fixture-builder.js';
+import { createDirectoryLink } from './util/platform-capabilities.js';
 
 const REISEN = 'default_AssistantReisen.png';
 const SPRITES = 'Assistant Reisen';
@@ -93,5 +96,21 @@ describe('the manifest script', () => {
 
     test('is refused without items when there is no manifest to take them from', () => {
         expect(() => updateManagedManifest({ bundledDirectory: makeBundle(), entries: [] })).toThrow(/no items/i);
+    });
+});
+
+describe('the manifest script started through a directory link', () => {
+    test('still writes the manifest', () => {
+        const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+        const directory = makeBundle();
+        const linkRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-manifest-link-'));
+        temporaryRoots.push(linkRoot);
+        createDirectoryLink(path.join(repoRoot, 'scripts'), path.join(linkRoot, 'scripts-link'));
+
+        const result = spawnSync(process.execPath, [path.join(linkRoot, 'scripts-link', 'build-managed-manifest.js'), directory, `character:${REISEN}`], { encoding: 'utf8' });
+
+        expect(result.stdout).toContain('Wrote ');
+        expect(result.status).toBe(0);
+        expect(fs.existsSync(path.join(directory, MANIFEST_FILE_NAME))).toBe(true);
     });
 });

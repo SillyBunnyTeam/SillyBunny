@@ -464,6 +464,24 @@ describe('server plugin release manager', () => {
         expect(() => getServerPluginReleaseDigest(releaseRoot)).toThrow('unsafe symbolic link');
     });
 
+    test('resolves the plugins folder and a release folder with the native resolver, which expands Windows 8.3 names', () => {
+        const root = createTempDirectory();
+        const releaseRoot = path.join(root, 'release');
+        fs.mkdirSync(path.join(releaseRoot, 'lib'), { recursive: true });
+        fs.writeFileSync(path.join(releaseRoot, 'lib', 'a.js'), 'export const a = 1;\n');
+        const shortRoot = path.join(root, 'RELEAS~1');
+        const shortPlugins = path.join(root, 'PLUGIN~1');
+        // Only the native resolver knows the long names behind the short ones, as on Windows.
+        const resolveNative = fs.realpathSync.native;
+        jest.spyOn(fs.realpathSync, 'native').mockImplementation(target => ({
+            [shortRoot]: releaseRoot,
+            [shortPlugins]: root,
+        })[String(target)] ?? resolveNative(target));
+
+        expect(getServerPluginReleaseDigest(shortRoot)).toBe(getServerPluginReleaseDigest(releaseRoot));
+        expect(recoverInterruptedServerPluginUpdates(shortPlugins)).toEqual([]);
+    });
+
     test('refuses dirty tracked files and downgrades', async () => {
         const dirtyRepository = createReleaseRepository();
         fs.appendFileSync(path.join(dirtyRepository.pluginPath, 'index.js'), '// local change\n');

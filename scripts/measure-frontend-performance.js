@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { BOOT_MARK_NAMES } from '../public/scripts/sillybunny-boot-marks.js';
+import { isEntryPoint } from './ratchet-common.js';
 
 const require = createRequire(import.meta.url);
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -1300,11 +1301,7 @@ export async function run({
     return result;
 }
 
-function isDirectRun() {
-    return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-}
-
-if (isDirectRun()) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     run().catch((error) => {
         console.error(error);
         process.exitCode = 1;

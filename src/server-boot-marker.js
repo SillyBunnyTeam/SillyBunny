@@ -136,10 +136,17 @@ function updatePublicSubdirsHash(hash, rootDir) {
 /**
  * Limits of the extension fingerprint walk. `maxEntries` counts every directory entry that the walk
  * lists, for one extension folder, and for the list of extension folders in one extensions
- * directory. `maxDepth` counts directory levels below an extension folder. Both sit far above any
- * bundled or common extension, so a real extension never reaches them.
+ * directory. `maxDepth` counts directory levels below an extension folder. `maxTotalEntries` counts the
+ * entries of all extensions of all extension directories together, so many large extensions cannot
+ * add up to a long start. All three sit far above any bundled or common set of extensions, so a real
+ * install never reaches them.
  */
-export const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12 });
+export const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12, maxTotalEntries: 100_000 });
+
+/**
+ * @typedef {typeof EXTENSION_WALK_LIMITS & { totalEntriesLeft: number }} ExtensionWalkBudget
+ * The limits plus a counter that every directory listing of one fingerprint run draws from.
+ */
 
 // `.git` has its own signature (`readGitHeadSignature`). A `node_modules` folder is not served as part of
 // the extension, and it is the one folder that is routinely large.
@@ -207,7 +214,7 @@ function listDirectoryNames(directory, limit) {
  * result takes a changed token (see `createChangedToken`); the rest of the walk still runs after an
  * unreadable entry, so that entry only affects its own part of the result.
  * @param {string} extensionPath Extension folder, or a link to it
- * @param {{ maxEntries: number, maxDepth: number }} limits Bounds of the walk
+ * @param {ExtensionWalkBudget} limits Bounds of the walk
  * @returns {string}
  */
 function readExtensionTreeSignature(extensionPath, limits) {
@@ -218,8 +225,9 @@ function readExtensionTreeSignature(extensionPath, limits) {
     const markUnverified = relativePath => hash.update(`${relativePath}=unverified:${createChangedToken()};`);
 
     const walk = (directory, relativePrefix, depth) => {
-        const { names, status } = listDirectoryNames(directory, entriesLeft);
+        const { names, status } = listDirectoryNames(directory, Math.min(entriesLeft, limits.totalEntriesLeft));
         entriesLeft -= names.length;
+        limits.totalEntriesLeft -= names.length;
         if (status !== 'ok') {
             markUnverified(relativePrefix);
             stopped = status === 'limit';
@@ -277,11 +285,12 @@ function readExtensionTreeSignature(extensionPath, limits) {
  * Digest of every extension folder in one extensions directory, or `absent` when it cannot be listed.
  * Each folder contributes on its own, so one that cannot be read does not change what the others add.
  * @param {string} extensionsDir Extensions directory
- * @param {{ maxEntries: number, maxDepth: number }} limits Bounds of the walk
+ * @param {ExtensionWalkBudget} limits Bounds of the walk
  * @returns {string}
  */
 function readExtensionsDirectorySignature(extensionsDir, limits) {
-    const { names, status } = listDirectoryNames(extensionsDir, limits.maxEntries);
+    const { names, status } = listDirectoryNames(extensionsDir, Math.min(limits.maxEntries, limits.totalEntriesLeft));
+    limits.totalEntriesLeft -= names.length;
     if (names.length === 0 && status === 'error') {
         return 'absent';
     }
@@ -346,7 +355,8 @@ function readPerUserExtensionsSignature(dataRoot, limits) {
  * @returns {string}
  */
 export function computeContentBootId({ rootDir = serverDirectory, dataRoot, extensionWalkLimits } = {}) {
-    const limits = { ...EXTENSION_WALK_LIMITS, ...extensionWalkLimits };
+    const walkLimits = { ...EXTENSION_WALK_LIMITS, ...extensionWalkLimits };
+    const limits = { ...walkLimits, totalEntriesLeft: walkLimits.maxTotalEntries };
     const effectiveDataRoot = dataRoot !== undefined
         ? dataRoot
         : (rootDir === serverDirectory && typeof globalThis.DATA_ROOT === 'string' && globalThis.DATA_ROOT

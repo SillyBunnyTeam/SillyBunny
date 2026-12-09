@@ -6,9 +6,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, tes
 
 import { createCardPng, createV2Card } from './util/card-corpus.js';
 import { startCharacterRouter } from './util/character-router-harness.js';
+import { branch, keyFor, lines, thread } from './util/conversation-legacy-fixture.js';
 import { header, line } from './util/conversation-store-sandbox.js';
 
-const { createConversation, readCharacterState, readConversation, loadChat, updateCharacterState } = await import('../src/conversation-store.js');
+const { createConversation, listConversations, readCharacterState, readConversation, loadChat, updateCharacterState } = await import('../src/conversation-store.js');
 const { conversationIndex } = await import('../src/conversation-index.js');
 
 const CARD = createCardPng(createV2Card());
@@ -156,6 +157,26 @@ describe('the character routes call the conversation store', () => {
             expect(readConversation(user, 'conv_3_trio').characters).toEqual(['Renamed.png', 'Other.png']);
             expect(loadChat(user, 'conv_3_trio', 'main')[2].extra.member_avatar).toBe('Renamed.png');
             expect(readCharacterState(user).characters).toEqual({ 'Renamed.png': { statusOverride: 'dnd' } });
+        });
+
+        test('moves the conversations that are still in settings.json to the store before the card file changes its name', async () => {
+            fs.writeFileSync(path.join(harness.root, 'settings.json'), JSON.stringify({
+                user_avatar: PERSONA,
+                power_user: { personas: { [PERSONA]: 'Persona One' } },
+                extension_settings: {
+                    sillybunny_conversation: {
+                        version: 1,
+                        localStorageMigrated: true,
+                        characters: { [keyFor(PERSONA, 'Probe.png')]: thread('solo', [branch('main', 'Main', lines(3, { prefix: 'probe' }))], { settings: { enabled: true }, avatar: 'Probe.png' }) },
+                        groups: [],
+                    },
+                },
+            }));
+
+            const answer = await post('rename', { avatar_url: 'Probe.png', new_name: 'Renamed' });
+
+            expect(answer).toEqual({ status: 200, body: { avatar: 'Renamed.png' } });
+            expect(listConversations(user).conversations.map(conversation => conversation.characters)).toEqual([['Renamed.png']]);
         });
 
         test('still renames the card and answers with the new name when a conversation cannot be changed', async () => {

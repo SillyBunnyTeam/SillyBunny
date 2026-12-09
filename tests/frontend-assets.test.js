@@ -8,11 +8,13 @@ import {
     FRONTEND_ASSET_PREFIX,
     HASHED_FRONTEND_ASSET_RE,
     clearFrontendManifestCache,
+    computeFrontendInputsHash,
     getFrontendManifestPath,
     rewriteFrontendHtml,
 } from '../src/frontend-assets.js';
 
 describe('frontend asset manifest rewriting', () => {
+    const inputsHash = computeFrontendInputsHash();
     let distRoot;
 
     function rewrite(html, options = {}) {
@@ -22,6 +24,7 @@ describe('frontend asset manifest rewriting', () => {
     beforeEach(() => {
         distRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-frontend-assets-test-'));
         fs.writeFileSync(getFrontendManifestPath(distRoot), JSON.stringify({
+            inputsHash,
             assets: {
                 'style.css': { output: 'style-abc123.css' },
                 'css/sillybunny-mobile-shell.css': { output: 'css/sillybunny-mobile-shell-def456.css' },

@@ -465,10 +465,22 @@ const upstreamPathCases = [
         setup: cloneDir => appendGitConfig(cloneDir, '[core]\n\teditor = vim # my editor'),
     },
     {
-        name: 'a value with a backslash',
-        fast: false,
+        name: 'a backslash in a value that the lookup does not read',
+        fast: true,
         upstream: 'origin/release',
         setup: cloneDir => appendGitConfig(cloneDir, '[core]\n\teditor = C:\\\\tools\\\\vim'),
+    },
+    {
+        name: 'a backslash in the URL of the remote',
+        fast: true,
+        upstream: 'origin/release',
+        setup: cloneDir => appendGitConfig(cloneDir, '[remote "origin"]\n\turl = C:\\\\mirror\\\\repo.git'),
+    },
+    {
+        name: 'a value that continues on the next line',
+        fast: false,
+        upstream: 'origin/release',
+        setup: cloneDir => appendGitConfig(cloneDir, '[core]\n\teditor = vim \\\n\t-f'),
     },
     {
         name: 'a second fetch refspec for the remote',
