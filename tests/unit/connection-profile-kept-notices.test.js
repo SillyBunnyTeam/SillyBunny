@@ -43,6 +43,7 @@ let generating;
 let applied;
 let fullRead;
 let toasts;
+let fixToastrForDialogs;
 let ask;
 let pickOutcome;
 let select;
@@ -159,7 +160,8 @@ beforeEach(async () => {
         isGenerating: () => generating,
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
-    await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({ fixToastrForDialogs: jest.fn() }));
+    fixToastrForDialogs = jest.fn();
+    await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({ fixToastrForDialogs }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: ask }));
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
         t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
@@ -353,6 +355,16 @@ describe('the Restore notification', () => {
         expect(toast.options.timeOut).toBe(0);
         expect(toast.options.extendedTimeOut).toBe(0);
         expect(toast.options.escapeHtml).toBe(false);
+    });
+
+    test('a toast that goes keeps the toast container alive inside open dialogs, because its own onHidden replaces the global one', async () => {
+        await leaveWithUnsavedValues();
+        await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
+        expect(fixToastrForDialogs).not.toHaveBeenCalled();
+
+        lastToast().options.onHidden();
+
+        expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
     test('the profile\'s name is never read as markup', async () => {
