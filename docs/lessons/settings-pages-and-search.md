@@ -42,4 +42,4 @@
 
 - **Rule:** Load `public/scripts/sillybunny-settings-search.js` through `createDeferredModule` (`loadSettingsSearchModule` in `sillybunny-tabs.js`), never through a static import. Opening the search field preloads it.
 - **Why:** A static import adds a request to every start.
-- **Guard:** partial: `tests/frontend-performance.e2e.js` counts startup requests against `STARTUP_RESOURCE_LIMIT` and does not name this module, so a start that has room under the limit passes with the import.
+- **Guard:** `tests/startup-module-graph.test.js` (the module is not reachable by static import), `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT`)
