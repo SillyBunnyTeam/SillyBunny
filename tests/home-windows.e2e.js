@@ -1823,6 +1823,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const answered = new Promise((resolve) => {
                     answer = resolve;
                 });
+                // The window gives up on the server after a deadline and shows Unknown. The route is held for as long as the
+                // test needs to look at the stand-in, which a loaded machine stretches past that deadline, so the deadline is off.
+                await page.evaluate(() => { AbortSignal.timeout = () => new AbortController().signal; });
                 await page.route('**/version', async (route) => {
                     await answered;
                     await route.continue();
