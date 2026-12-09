@@ -260,6 +260,23 @@ describe('Translation endpoint contract matrix', () => {
             const res = await app.postJson('/api/translate/lingva', { text: 'Hi', lang: 'de' });
             expect(res.status).toBe(500);
         });
+
+        test('reads a failed answer once, so the route logs no translation error for it', async () => {
+            const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+                fakeServer.enqueue(jsonReply({ error: 'overloaded' }, 503));
+
+                const res = await app.postJson('/api/translate/lingva', { text: 'Hi', lang: 'de' });
+
+                expect(res.status).toBe(500);
+                expect(errorSpy).not.toHaveBeenCalled();
+                expect(warnSpy).toHaveBeenCalledWith('Lingva error: ', expect.anything(), expect.stringContaining('overloaded'));
+            } finally {
+                errorSpy.mockRestore();
+                warnSpy.mockRestore();
+            }
+        });
     });
 
     describe('DeepL (/api/translate/deepl)', () => {

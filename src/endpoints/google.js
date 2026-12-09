@@ -8,7 +8,7 @@ import lodash from 'lodash';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { GEMINI_SAFETY, VERTEX_SAFETY } from '../constants.js';
-import { abortOnRequestClose, delay, getConfigValue, trimTrailingSlash } from '../util.js';
+import { abortOnRequestClose, delay, getConfigValue, trimTrailingSlash, tryParse } from '../util.js';
 import { isGoogleImageGenerationModel } from '../../public/scripts/image-model-catalogs.js';
 // SillyBunny: validate Vertex regions, project IDs, and model names before building Google API URLs.
 import { encodeSafePathSegment, InvalidProviderParameterError, isSafeVertexRegion } from '../provider-url-validation.js';
@@ -399,11 +399,17 @@ export async function getGoogleApiConfig(request, model, endpoint = 'generateCon
     } else {
         // Google AI Studio
         const apiKey = request.body.reverse_proxy ? request.body.proxy_password : readSecret(request.user.directories, SECRET_KEYS.MAKERSUITE);
+        // SillyBunny: only a reverse proxy may run without a key, as in chat completions; otherwise Google would answer an unauthenticated request.
+        if (!apiKey && !request.body.reverse_proxy) {
+            throw new Error('Google AI Studio API key is missing.');
+        }
         const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_MAKERSUITE);
         const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
         baseUrl = getGoogleApiBaseUrl(apiUrl, apiVersion);
         url = `${baseUrl}/models/${encodedModel}:${encodedEndpoint}`;
-        headers['x-goog-api-key'] = apiKey;
+        if (apiKey) {
+            headers['x-goog-api-key'] = apiKey;
+        }
     }
 
     return { url, headers, apiName, baseUrl, safetySettings };
@@ -583,7 +589,8 @@ router.post('/generate-native-tts', async (request, response) => {
         if (!result.ok) {
             const errorText = await result.text();
             console.error(`${apiName} TTS API error: ${result.status} ${result.statusText}`, errorText);
-            const errorMessage = JSON.parse(errorText).error?.message || 'TTS generation failed.';
+            // SillyBunny: a gateway can answer with HTML, so a body that is not JSON keeps the upstream status instead of throwing.
+            const errorMessage = tryParse(errorText)?.error?.message || 'TTS generation failed.';
             return response.status(result.status).json({ error: errorMessage });
         }
 

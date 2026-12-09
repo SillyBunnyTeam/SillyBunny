@@ -13,6 +13,7 @@ import {
     createFakeUpstreamServer,
     createLoopbackNetworkGuard,
     createZipWithFile,
+    htmlErrorReply,
     initContractConfig,
     jsonReply,
     startContractApp,
@@ -38,6 +39,13 @@ await jest.unstable_mockModule('node-fetch', () => ({
 await jest.unstable_mockModule('../src/util.js', () => ({
     ...actualUtil,
     delay: () => Promise.resolve(),
+}));
+
+// The image download helper refuses loopback addresses, and the network guard serves every CDN host from a loopback fake server.
+const actualPrivateRequestFilter = await import('../src/private-request-filter.js');
+await jest.unstable_mockModule('../src/private-request-filter.js', () => ({
+    ...actualPrivateRequestFilter,
+    getUntrustedRequestAgent: () => undefined,
 }));
 
 const contractConfig = await initContractConfig('sillybunny-image-gen-cfg-');
@@ -347,6 +355,69 @@ describe('Image generation endpoint contract matrix', () => {
             expect(genReq.pathname).toBe('/sdapi/v1/txt2img');
             expect(genReq.headers.authorization).toBe(`Basic ${Buffer.from('dt:secret').toString('base64')}`);
             expect(genReq.json).toEqual({ prompt: 'draw me a rabbit', steps: 20 });
+        });
+
+        test.each([
+            ['/api/sd/get-model'],
+            ['/api/sd/drawthings/get-model'],
+            ['/api/sd/drawthings/get-upscaler'],
+        ])('%s answers 500 when the backend answers with an error status', async (route) => {
+            fakeServer.enqueue(jsonReply({ error: 'backend failure' }, 500));
+
+            const res = await app.postJson(route, { url: fakeServer.baseUrl });
+
+            expect(res.status).toBe(500);
+        });
+    });
+
+    describe('Horde image NSFW flag', () => {
+        test.each([
+            [true, true],
+            [false, false],
+            [undefined, undefined],
+        ])('sends nsfw %s to Horde as %s, the field name the client uses', async (sent, expected) => {
+            fakeServer.enqueue(
+                jsonReply({ id: 'horde-job-1' }),
+                jsonReply({ done: true, faulted: false }),
+                jsonReply({ generations: [{ img: SAMPLE_PNG_B64 }] }),
+            );
+
+            const res = await app.postJson('/api/horde/generate-image', {
+                prompt: 'a garden',
+                negative_prompt: 'blurry',
+                model: 'AlbedoBase XL',
+                sampler: 'k_euler_a',
+                width: 512,
+                height: 512,
+                steps: 20,
+                scale: 7,
+                nsfw: sent,
+            });
+
+            expect(res.status).toBe(200);
+            expect(fakeServer.requests[0].json.nsfw).toBe(expected);
+        });
+    });
+
+    describe('Asynchronous image jobs that never finish', () => {
+        test('BFL answers 504 when the job is still pending after the last poll', async () => {
+            fakeServer.enqueue(jsonReply({ id: 'bfl-1', polling_url: 'https://api.bfl.ai/v1/get_result?id=bfl-1' }));
+            fakeServer.setHandler(() => jsonReply({ status: 'Pending' }));
+
+            const res = await app.postJson('/api/sd/bfl/generate', { model: 'flux-dev', prompt: 'harbor', width: 512, height: 512 });
+
+            expect(res.status).toBe(504);
+            expect(fakeServer.requests).toHaveLength(101);
+        });
+
+        test('Fal.ai answers 504 when the job is still queued after the last poll', async () => {
+            fakeServer.enqueue(jsonReply({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/req-1/status' }));
+            fakeServer.setHandler(() => jsonReply({ status: 'IN_QUEUE' }));
+
+            const res = await app.postJson('/api/sd/falai/generate', { model: 'flux/schnell', prompt: 'harbor', width: 512, height: 512 });
+
+            expect(res.status).toBe(504);
+            expect(fakeServer.requests).toHaveLength(101);
         });
     });
 
@@ -880,6 +951,29 @@ describe('Image generation endpoint contract matrix', () => {
 
             const badRes = await app.postJson('/api/sd/electronhub/sizes', { model: 'flux-pro' });
             expect(badRes.status).toBe(500);
+        });
+
+        test('ElectronHub /sizes answers 500 when the provider answers with a body that is not JSON', async () => {
+            fakeServer.enqueue(htmlErrorReply(200, '<html>not json</html>'));
+
+            const res = await app.postJson('/api/sd/electronhub/sizes', { model: 'flux-pro' });
+
+            expect(res.status).toBe(500);
+        });
+
+        test('Fal.ai /models lists the models of every page, the last one included', async () => {
+            fakeServer.enqueue(
+                jsonReply({ page: 1, pages: 2, items: [{ title: 'Alpha', modelUrl: 'https://fal.ai/models/fal-ai/alpha' }] }),
+                jsonReply({ page: 2, pages: 2, items: [{ title: 'Beta', modelUrl: 'https://fal.ai/models/fal-ai/beta' }] }),
+            );
+
+            const res = await app.postJson('/api/sd/falai/models', {});
+
+            expect(res.json).toEqual([
+                { value: 'alpha', text: 'Alpha (alpha)' },
+                { value: 'beta', text: 'Beta (beta)' },
+            ]);
+            expect(fakeServer.requests).toHaveLength(2);
         });
 
         test('image-models.js catalogs (/openai/models, /xai/models, /google/models) handle pagination, status codes, and Vertex Express 501', async () => {

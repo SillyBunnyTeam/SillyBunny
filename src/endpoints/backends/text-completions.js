@@ -64,19 +64,29 @@ async function parseOllamaStream(jsonStream, request, response, onDisconnect = n
                 return;
             }
 
-            const chunk = data.toString();
-            partialData += chunk;
-            while (true) {
+            // SillyBunny: one chunk can hold several NDJSON lines or the start of the next one, so frame by newline.
+            const writeFrame = (/** @type {string} */ line) => {
                 let json;
                 try {
-                    json = JSON.parse(partialData);
-                } catch (e) {
-                    break;
+                    json = JSON.parse(line);
+                } catch {
+                    return false;
                 }
                 const text = json.response || '';
                 const thinking = json.thinking || '';
                 const chunk = { choices: [{ text, thinking }] };
                 response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+                return true;
+            };
+
+            const lines = (partialData + data.toString()).split('\n');
+            partialData = lines.pop() ?? '';
+            for (const line of lines) {
+                if (line.trim() && !writeFrame(line)) {
+                    console.warn('Ollama stream line is not valid JSON.');
+                }
+            }
+            if (writeFrame(partialData)) {
                 partialData = '';
             }
         });
@@ -471,6 +481,10 @@ async function handleTextCompletionsGenerate(request, response) {
 
         if (request.body.api_type === TEXTGEN_TYPES.OLLAMA && request.body.stream) {
             const stream = await fetch(url, args);
+            if (!stream.ok) {
+                // SillyBunny: an error answer is not a generation, so relay it as the other stream sources do.
+                return await forwardFetchResponse(stream, response, request);
+            }
             parseOllamaStream(stream, request, response, () => controller.abort());
         } else if (request.body.stream) {
             const completionsStream = await fetch(url, args);

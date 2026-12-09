@@ -1,0 +1,233 @@
+import { Buffer } from 'node:buffer';
+import { Readable } from 'node:stream';
+import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+
+const fetchMock = jest.fn();
+const readSecretMock = jest.fn();
+const mockUntrustedAgent = { isUntrustedAgent: true };
+const SECRET_NAMES = {
+    TOGETHERAI: 'api_key_togetherai',
+    BFL: 'api_key_bfl',
+    FALAI: 'api_key_falai',
+    AIMLAPI: 'api_key_aimlapi',
+    ZAI: 'api_key_zai',
+};
+const API_KEY = 'provider-secret-key';
+const actualUtil = await import('../src/util.js');
+
+jest.unstable_mockModule('node-fetch', () => ({ default: fetchMock }));
+jest.unstable_mockModule('../src/endpoints/secrets.js', () => ({
+    readSecret: readSecretMock,
+    SECRET_KEYS: SECRET_NAMES,
+}));
+jest.unstable_mockModule('../src/private-request-filter.js', () => ({
+    getUntrustedRequestAgent: jest.fn(() => mockUntrustedAgent),
+}));
+// Polling and retry sleeps would take minutes in a real run.
+jest.unstable_mockModule('../src/util.js', () => ({
+    ...actualUtil,
+    delay: () => Promise.resolve(),
+}));
+
+/**
+ * Builds a provider answer that carries a JSON body.
+ * @param {any} body Body
+ * @param {object} [overrides] Fields that replace the defaults
+ * @returns {object} Response
+ */
+function jsonResponse(body, overrides = {}) {
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body), ...overrides };
+}
+
+/**
+ * Builds a response of the shape that the download helper reads.
+ * @param {Buffer} bytes Body
+ * @param {object} [overrides] Fields that replace the defaults
+ * @returns {object} Response
+ */
+function imageResponse(bytes, overrides = {}) {
+    return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: Readable.from([bytes]),
+        ...overrides,
+    };
+}
+
+describe('Image URLs that a provider returns are downloaded through the image download helper', () => {
+    /** @type {import('node:http').Server} */
+    let server;
+    let baseUrl;
+
+    beforeAll(async () => {
+        const { default: express } = await import('express');
+        const { router } = await import('../src/endpoints/stable-diffusion.js');
+        const app = express();
+        app.use(express.json());
+        app.use((req, _res, next) => {
+            req.user = { directories: { root: '/tmp/test-user' } };
+            next();
+        });
+        app.use(router);
+        server = app.listen(0, '127.0.0.1');
+        await new Promise(resolve => server.once('listening', resolve));
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
+    });
+
+    afterAll(async () => {
+        await new Promise(resolve => server.close(resolve));
+    });
+
+    beforeEach(() => {
+        fetchMock.mockReset();
+        readSecretMock.mockReset();
+        readSecretMock.mockImplementation(() => API_KEY);
+    });
+
+    /**
+     * Posts to a route of the image router.
+     * @param {string} route Route
+     * @param {object} body Request body
+     * @returns {Promise<Response>} Route response
+     */
+    function post(route, body) {
+        return fetch(`${baseUrl}${route}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+    }
+
+    /**
+     * Asserts that a call fetched the image URL through the strict agent, with manual redirects and no credential.
+     * @param {any[]} call One entry of `fetchMock.mock.calls`
+     * @param {string} expectedUrl Address of the image
+     */
+    function expectStrictDownload(call, expectedUrl) {
+        const [downloadUrl, downloadOptions] = call;
+        expect(String(downloadUrl)).toBe(expectedUrl);
+        expect(downloadOptions.agent).toBe(mockUntrustedAgent);
+        expect(downloadOptions.redirect).toBe('manual');
+        expect(downloadOptions.signal).toBeInstanceOf(AbortSignal);
+        const headers = JSON.stringify(downloadOptions.headers ?? {});
+        expect(headers).not.toContain(API_KEY);
+        expect(headers.toLowerCase()).not.toContain('authorization');
+        expect(headers.toLowerCase()).not.toContain('x-key');
+    }
+
+    /**
+     * One entry per provider: how to reach the point where the provider has named an image URL.
+     */
+    const providers = [
+        {
+            name: 'TogetherAI',
+            route: '/together/generate',
+            body: { prompt: 'a rabbit' },
+            enqueueAnswer: (/** @type {string} */ url) => {
+                fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ url }] }));
+            },
+            expectedFormat: { format: 'jpg' },
+        },
+        {
+            name: 'BFL',
+            route: '/bfl/generate',
+            body: { prompt: 'a rabbit', model: 'flux-dev', width: 512, height: 512 },
+            enqueueAnswer: (/** @type {string} */ url) => {
+                fetchMock
+                    .mockResolvedValueOnce(jsonResponse({ id: 'job-1', polling_url: 'https://api.bfl.ai/v1/get_result?id=job-1' }))
+                    .mockResolvedValueOnce(jsonResponse({ status: 'Ready', result: { sample: url } }));
+            },
+            expectedFormat: {},
+        },
+        {
+            name: 'fal.ai',
+            route: '/falai/generate',
+            body: { prompt: 'a rabbit', model: 'flux/schnell', width: 512, height: 512 },
+            enqueueAnswer: (/** @type {string} */ url) => {
+                fetchMock
+                    .mockResolvedValueOnce(jsonResponse({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1/status' }))
+                    .mockResolvedValueOnce(jsonResponse({ status: 'COMPLETED', response_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1' }))
+                    .mockResolvedValueOnce(jsonResponse({ images: [{ url }] }));
+            },
+            expectedFormat: {},
+        },
+        {
+            name: 'AI/ML API',
+            route: '/aimlapi/generate-image',
+            body: { prompt: 'a rabbit', model: 'flux/schnell' },
+            enqueueAnswer: (/** @type {string} */ url) => {
+                fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ url }] }));
+            },
+            expectedFormat: { format: 'png' },
+        },
+    ];
+
+    describe.each(providers)('$name', ({ route, body, enqueueAnswer, expectedFormat }) => {
+        test('downloads the returned image through the strict agent without any API key', async () => {
+            enqueueAnswer('https://cdn.example.com/generated/out.png');
+            fetchMock.mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post(route, body);
+            const json = /** @type {any} */ (await response.json());
+
+            expect(response.status).toBe(200);
+            expect(json.image ?? json.data).toBe('BwgJ');
+            expect(json).toMatchObject(expectedFormat);
+            const lastCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+            expectStrictDownload(lastCall, 'https://cdn.example.com/generated/out.png');
+        });
+
+        test('refuses a returned URL that is not HTTPS without requesting it', async () => {
+            enqueueAnswer('http://127.0.0.1:8000/internal.png');
+
+            const response = await post(route, body);
+
+            expect(response.status).toBe(500);
+            const requested = fetchMock.mock.calls.map(call => String(call[0]));
+            expect(requested.filter(url => url.includes('127.0.0.1:8000'))).toEqual([]);
+        });
+    });
+
+    describe('Z.AI', () => {
+        const zaiBody = { prompt: 'a rabbit', model: 'cogview-4', quality: 'standard', size: '1024x1024' };
+
+        test('downloads the returned image through the strict agent without any API key', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ data: [{ url: 'https://cdn.z.ai/out/image.webp' }] }))
+                .mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post('/zai/generate', zaiBody);
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ image: 'BwgJ', format: 'webp' });
+            expectStrictDownload(fetchMock.mock.calls[1], 'https://cdn.z.ai/out/image.webp');
+        });
+
+        test('retries a 404 of the image URL and then succeeds', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ data: [{ url: 'https://cdn.z.ai/out/late.png' }] }))
+                .mockResolvedValueOnce(imageResponse(Buffer.alloc(0), { ok: false, status: 404 }))
+                .mockResolvedValueOnce(imageResponse(Buffer.alloc(0), { ok: false, status: 404 }))
+                .mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post('/zai/generate', zaiBody);
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ image: 'BwgJ', format: 'png' });
+            expect(fetchMock).toHaveBeenCalledTimes(4);
+            expectStrictDownload(fetchMock.mock.calls[3], 'https://cdn.z.ai/out/late.png');
+        });
+
+        test('answers 500 without retrying when the image URL fails with another status', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ data: [{ url: 'https://cdn.z.ai/out/denied.png' }] }))
+                .mockResolvedValueOnce(imageResponse(Buffer.alloc(0), { ok: false, status: 403 }));
+
+            const response = await post('/zai/generate', zaiBody);
+
+            expect(response.status).toBe(500);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        });
+    });
+});

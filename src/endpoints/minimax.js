@@ -1,6 +1,7 @@
 import express from 'express';
 import fetch from 'node-fetch';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { tryParse } from '../util.js';
 
 export const router = express.Router();
 
@@ -98,36 +99,35 @@ router.post('/generate-voice', async (request, response) => {
             let errorMessage = `HTTP ${apiResponse.status}`;
 
             try {
-                // Try to parse JSON error response
+                // SillyBunny: read the body once as text, because a body that `json()` rejected cannot be read again.
+                const errorText = await apiResponse.text();
                 /** @type {any} */
-                const errorData = await apiResponse.json();
-                console.error('MiniMax TTS API error (JSON):', errorData);
+                const errorData = tryParse(errorText);
+                if (errorData && typeof errorData === 'object') {
+                    console.error('MiniMax TTS API error (JSON):', errorData);
 
-                // Check for MiniMax specific error format
-                const baseResp = errorData?.base_resp;
-                if (baseResp && baseResp.status_code !== 0) {
-                    if (baseResp.status_code === 1004) {
-                        errorMessage = 'Authentication failed - Please check your API key and API host';
+                    // Check for MiniMax specific error format
+                    const baseResp = errorData.base_resp;
+                    if (baseResp && baseResp.status_code !== 0) {
+                        if (baseResp.status_code === 1004) {
+                            errorMessage = 'Authentication failed - Please check your API key and API host';
+                        } else {
+                            errorMessage = `API Error: ${baseResp.status_msg}`;
+                        }
                     } else {
-                        errorMessage = `API Error: ${baseResp.status_msg}`;
+                        errorMessage = errorData.error?.message || errorData.message || errorData.detail || `HTTP ${apiResponse.status}`;
                     }
                 } else {
-                    errorMessage = errorData.error?.message || errorData.message || errorData.detail || `HTTP ${apiResponse.status}`;
-                }
-            } catch (jsonError) {
-                // If not JSON, try to read text
-                try {
-                    const errorText = await apiResponse.text();
                     console.error('MiniMax TTS API error (Text):', errorText);
                     if (errorText && errorText.length > 500) {
                         errorMessage = `HTTP ${apiResponse.status}: Response too large (${errorText.length} characters)`;
                     } else {
                         errorMessage = errorText || `HTTP ${apiResponse.status}`;
                     }
-                } catch (textError) {
-                    console.error('MiniMax TTS: Failed to read error response:', textError);
-                    errorMessage = `HTTP ${apiResponse.status}: Unable to read error details`;
                 }
+            } catch (textError) {
+                console.error('MiniMax TTS: Failed to read error response:', textError);
+                errorMessage = `HTTP ${apiResponse.status}: Unable to read error details`;
             }
 
             console.error('MiniMax TTS API request failed:', errorMessage);

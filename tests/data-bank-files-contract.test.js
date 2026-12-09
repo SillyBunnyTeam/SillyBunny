@@ -158,7 +158,15 @@ describe('Data Bank files endpoint contract', () => {
             expect(res.text).toBe('No fileName specified');
         });
 
-        // Omit the missing-fileName assertion until /sanitize-filename validates request.body.fileName before String() coercion.
+        test.each([
+            ['is missing', {}],
+            ['is null', { fileName: null }],
+        ])('returns 400 when fileName %s', async (_label, body) => {
+            const res = await postJson('/api/files/sanitize-filename', body);
+
+            expect(res.status).toBe(400);
+            expect(res.text).toBe('No fileName specified');
+        });
     });
 
     describe('POST /api/files/upload', () => {

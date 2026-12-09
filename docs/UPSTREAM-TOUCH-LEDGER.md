@@ -3904,20 +3904,170 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-28, PR #1053 review. |
 | Owner | Server and data compatibility integrator. |
 
-### `src/endpoints/stable-diffusion.js` - NanoGPT URL image download and upstream error forwarding
+### `src/endpoints/stable-diffusion.js` - provider image URL downloads and upstream error forwarding
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/stable-diffusion.js` [`nanogpt.post('/generate')`, `downloadProviderImage` import] |
-| Area | Image Generation backend: `POST /api/sd/nanogpt/generate`. |
-| Divergence reason | Early port of upstream SillyTavern PR #6107, adapted. Upstream downloads the returned URL with a bare `fetch(choice.url)`. SillyBunny treats the URL as remote data: HTTPS only, no credentials, every redirect checked, no API key sent, 30 s and 25 MiB limits. |
+| File | `src/endpoints/stable-diffusion.js` [`nanogpt`, `together`, `bfl`, `falai`, `aimlapi` and `zai` image download, `downloadProviderImage` import] |
+| Area | Image Generation backend: image URLs that NanoGPT, TogetherAI, BFL, fal.ai, AI/ML API and Z.AI return. |
+| Divergence reason | Early port of upstream SillyTavern PR #6107, adapted. Upstream downloads the returned URL with a bare `fetch()`. SillyBunny treats the URL as remote data: HTTPS only, no credentials, every redirect checked, no API key sent, 30 s and 25 MiB limits. |
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
-| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `NanoGPT <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL and fal.ai handlers keep a bare `fetch()`, as upstream does. |
-| Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
+| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. |
+| Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-url-downloads.test.js` (other routes); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
 | Validation | No date recorded: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-download`, `stable-diffusion`, `external-media-import`, `private-request-filter`; hand check on Node.js and Bun. |
-| Rollback path | Restore upstream's block (bare `fetch(choice.url)`, `sendStatus(500)`), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
-| Last reviewed | 2026-11-28, PR #1061 review. |
+| Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and image-generation provider integrator. |
+
+### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` [`/get-model`, `drawthings` `/get-model` and `/get-upscaler`, `falai` `/models`, `bfl` and `falai` `/generate`] |
+| Area | Image Generation backend: option reads, Fal.ai model list, BFL and fal.ai jobs. |
+| Divergence reason | Upstream parses an error answer as options and answers 200 with an empty body, skips the last Fal.ai model page, and leaves the client request open when a BFL or fal.ai job stays pending after the last poll. |
+| Target seam | Express routes under `/api/sd`; the fake upstream server of `tests/util/lower-risk-contract-harness.js`. |
+| Adapter shape | The three option reads throw on a non-OK answer, so the existing `catch` answers 500. The Fal.ai loop runs while `page <= pages`. After the last poll, BFL and fal.ai answer 504, as Horde does. |
+| Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (option reads, last page, 504, Electron Hub `/sizes`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract` and `provider-image-url-downloads`. |
+| Rollback path | Remove the three `ok` checks, restore `page < modelsResponse.pages`, and remove the two `sendStatus(504)` lines. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and image-generation provider integrator. |
+
+### `src/endpoints/backends/text-completions.js` - Ollama stream framing and error answers
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/text-completions.js` [`parseOllamaStream()`, Ollama streaming branch of `handleTextCompletionsGenerate()`] |
+| Area | Text Completion backend: Ollama streaming generation. |
+| Divergence reason | Upstream parses the whole receive buffer as one JSON value, so two lines in one chunk stop the stream, and it parses an error answer as a generation. SillyBunny frames by newline and relays an error answer. |
+| Target seam | `POST /api/backends/text-completions/generate` with `api_type` Ollama and `stream`; `forwardFetchResponse()` in `src/util.js`. |
+| Adapter shape | `parseOllamaStream()` splits the buffer on newlines, writes each complete line, and keeps the tail until it completes. A non-OK Ollama answer goes through `forwardFetchResponse()`, as for the other stream sources. |
+| Protecting tests | `tests/provider-contract-text-completions.test.js` (error cases, `Ollama NDJSON framing`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-text-completions`. |
+| Rollback path | Restore the single `JSON.parse(partialData)` loop and remove the `stream.ok` check before `parseOllamaStream()`. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/horde.js` - NSFW flag of Horde image requests
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/horde.js` [`/generate-image`] |
+| Area | Image Generation backend: `POST /api/horde/generate-image`. |
+| Divergence reason | Upstream reads `request.body.nfsw`, a misspelling that no client sends, so the NSFW setting never reached Horde. SillyBunny reads `request.body.nsfw`, which the Image Generation extension sends. |
+| Target seam | `POST /api/horde/generate-image` and the job request it sends to the Horde `generate/async` endpoint. |
+| Adapter shape | The `nsfw` field of the job request is the `nsfw` field of the client request. |
+| Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (`Horde image NSFW flag`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract`. |
+| Rollback path | Read `request.body.nfsw` again. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/stats.js` - meridiem date months and save timer
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stats.js` [`convertFromMeridiemBased()`, `init()`] |
+| Area | Statistics backend: chat date parsing and the periodic save. |
+| Divergence reason | Upstream builds `2023-6-19T14:20:00` for a `June 19, 2023 2:20pm` date, which `new Date()` rejects, so `date_first_chat` becomes `NaN` for months January to September. It also leaves the save timer ref'd. |
+| Target seam | `POST /api/stats/recreate` and `init()` of `src/endpoints/stats.js`. |
+| Adapter shape | `convertFromMeridiemBased()` pads the month to two digits. `init()` calls `unref?.()` on the five-minute save timer. |
+| Protecting tests | `tests/lower-risk-stats-contract.test.js` (recreate across timestamp formats; `init does not keep the process alive`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-stats-contract`. |
+| Rollback path | Remove the `padStart` on `monthNum` and the `unref?.()` call. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/google.js` - missing Google AI Studio key and non-JSON TTS errors
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/google.js` [`getGoogleApiConfig()` Google AI Studio branch, `/generate-native-tts` error branch] |
+| Area | Google backend: key check for AI Studio requests and TTS error answers. |
+| Divergence reason | Upstream sends a Google AI Studio request with no key, or with the header `undefined`, and throws from `JSON.parse()` on a TTS error body that is not JSON, which hides the upstream status. |
+| Target seam | `getGoogleApiConfig()`; `POST /api/google/generate-native-tts`. |
+| Adapter shape | `getGoogleApiConfig()` throws when no key is stored and no reverse proxy is set, as chat completions answer 400 for it, and sets `x-goog-api-key` only when a key exists. The TTS route parses the error body with `tryParse()` and keeps the upstream status. |
+| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`Gemini /generate-native-tts` cases). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`, `lower-risk-image-gen-contract`, `provider-contract-chat-completions`. |
+| Rollback path | Remove the key check and the `if (apiKey)` guard, and restore `JSON.parse(errorText)`. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/files.js` - missing fileName of the sanitize route
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/files.js` [`/sanitize-filename`] |
+| Area | Data Bank files backend: `POST /api/files/sanitize-filename`. |
+| Divergence reason | Upstream turns `request.body.fileName` into text before it checks for an empty value, so a missing name becomes the text `undefined` and the route answers 200. |
+| Target seam | `POST /api/files/sanitize-filename`. |
+| Adapter shape | The route answers 400 `No fileName specified` for a missing, null or empty `fileName` before it converts the value to text. |
+| Protecting tests | `tests/data-bank-files-contract.test.js` (`POST /api/files/sanitize-filename`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `data-bank-files-contract`. |
+| Rollback path | Restore `String(request.body.fileName)` before the empty check. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/translate.js` - failed Lingva answer
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/translate.js` [`/lingva`] |
+| Area | Translate backend: `POST /api/translate/lingva`. |
+| Divergence reason | Upstream reads the body of a failed Lingva answer as text and then as JSON, so the second read throws `body used already` and the log shows a translation error. |
+| Target seam | `POST /api/translate/lingva`. |
+| Adapter shape | After the failed answer is logged, the route answers 500 and does not read the body again, as `/yandex` and `/onering` do. |
+| Protecting tests | `tests/lower-risk-translate-contract.test.js` (`reads a failed answer once`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-translate-contract`. |
+| Rollback path | Remove the `return response.sendStatus(500)` line. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/minimax.js` - error body of a failed MiniMax TTS request
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/minimax.js` [`/generate-voice` error branch] |
+| Area | MiniMax TTS backend: error answers of `POST /api/minimax/generate-voice`. |
+| Divergence reason | Upstream reads the error body with `json()` and, when that fails, with `text()`. The body is already consumed, so a body that is not JSON always ends as `Unable to read error details`. |
+| Target seam | `POST /api/minimax/generate-voice` with a failed MiniMax answer. |
+| Adapter shape | The route reads the error body once as text, parses it with `tryParse()`, and keeps the JSON and text messages of the earlier branches. |
+| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`reports the HTTP error of`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
+| Rollback path | Restore the `json()` then `text()` reads. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/vectors.js` - batches of the webllm and koboldcpp sources
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/vectors.js` [`getBatchVector()`] |
+| Area | Vector backend: embeddings of the inline webllm and koboldcpp sources. |
+| Divergence reason | Upstream adds the embeddings of all texts in every batch of ten, so an insert of more than ten items collects `texts.length` entries for each batch. |
+| Target seam | `POST /api/vector/insert` with `source` webllm or koboldcpp. |
+| Adapter shape | The two cases map the current batch, as the other sources do. |
+| Protecting tests | `tests/lower-risk-vectors-contract.test.js` (`inline local vector sources with more than one batch`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-vectors-contract`. |
+| Rollback path | Map `texts` again in both cases. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/anthropic.js` - image check and empty content of the caption route
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/anthropic.js` [`/caption-image`] |
+| Area | Anthropic backend: `POST /api/anthropic/caption-image`. |
+| Divergence reason | Upstream calls `split()` on `request.body.image` and reads `content[0].text` without a check, so a missing image or an empty content array throws and the route answers a generic 500. |
+| Target seam | `POST /api/anthropic/caption-image`. |
+| Adapter shape | A missing or non-string `image` answers 400 before any request. A reply with no `content[0].text` answers 500 `No caption found`. |
+| Protecting tests | `tests/provider-contract-anthropic.test.js` (image check; empty content array). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-anthropic`. |
+| Rollback path | Remove the `typeof` check and restore `generateResponseJson.content[0].text`. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
 
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
