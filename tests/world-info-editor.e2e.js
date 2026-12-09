@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
         const payload = JSON.parse(body.toString());
         return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
     });
-    await bootApp(page, { writes: 'stubbed', settings: listBooks });
+    await bootApp(page, { writes: 'stubbed', backend: 'openai', settings: listBooks });
     await page.evaluate(async name => {
         for (const key of Object.keys(localStorage)) if (key.startsWith('sb-wi-editor-draft-') && key.includes(encodeURIComponent(name))) localStorage.removeItem(key);
     }, BOOK);
