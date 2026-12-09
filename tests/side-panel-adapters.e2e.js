@@ -5,9 +5,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { restoreAnimationSpeed, slowAnimations } from './helpers/animation-speed.js';
 import { keysFromLastRadioToFirst } from './helpers/browser-neutral.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 
 const VIEWPORTS = [
     { width: 1920, height: 1080 },
@@ -410,20 +408,12 @@ function colourAlpha(colour) {
 }
 
 async function boot(page, viewport, { motion = false } = {}) {
-    await protectMaintainerServer(page);
-    if (motion) {
-        // The test data turns the reduced-motion setting on, which would skip the sheet spring.
-        await page.route('**/api/settings/get', async route => {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            settings.power_user.reduced_motion = false;
-            return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-        });
-    }
     await page.setViewportSize(viewport);
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, {
+        writes: 'stubbed',
+        // The test data turns the reduced-motion setting on, which would skip the sheet spring.
+        settings: motion ? (settings) => { settings.power_user.reduced_motion = false; } : undefined,
+    });
     await page.route('**/api/characters/chats', route => route.fulfill({ json: RECENT_CHAT_FIXTURES }));
     // The shell keeps the chat list it has read until an event says that the chats changed, and a character that has a
     // chat on the server (another spec of the same run may have saved one) lets the page read it before this mock is in place.

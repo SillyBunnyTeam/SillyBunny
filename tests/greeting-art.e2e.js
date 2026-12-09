@@ -1,14 +1,13 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { contrastOf, decodeClip, GLYPH_CONTRAST } from './helpers/page-contrast.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { OPENING_HOLD_MS } from '../public/scripts/sillybunny-home/greeting-art-opening.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 /**
  * The greeting picture of the bundled assistants, in the real app against the cards that the server seeded. Nothing
@@ -60,20 +59,7 @@ async function boot(page, { lastMode = 'roleplay', theme = null } = {}) {
         if (pathname.startsWith('/img/sillybunny/greeting-')) world.pictures.push(pathname);
     });
 
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: lastMode };
-        if (theme) {
-            const { name, ...palette } = data.themes.find(entry => entry.name === theme);
-            settings.power_user = { ...settings.power_user, ...palette, theme: name };
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.route(/\/api\/chats\/save$/, (route) => {
         const request = route.request();
         const buffer = request.postDataBuffer();
@@ -86,8 +72,17 @@ async function boot(page, { lastMode = 'roleplay', theme = null } = {}) {
         return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: REPLY }, finish_reason: 'stop' }], model: 'qa-model' } });
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: lastMode };
+            if (theme) {
+                const { name, ...palette } = answer.themes.find(entry => entry.name === theme);
+                settings.power_user = { ...settings.power_user, ...palette, theme: name };
+            }
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: STARTUP_TIMEOUT });
     await page.evaluate(async () => {
@@ -375,8 +370,7 @@ for (const { name, options } of VIEWPORTS) {
             const file = await currentChat(page);
             await saved;
 
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await testSetup.waitForAppReady({ page });
+            await reloadApp(page);
             await page.evaluate(async (chatFile) => {
                 const script = await import('/script.js');
                 const id = script.characters.findIndex(character => character.avatar === 'default_AssistantReisen.png');
@@ -789,8 +783,7 @@ test.describe('a chat that holds only the greeting, on desktop 1440x900', () => 
         const file = await currentChat(page);
         await saved;
 
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await testSetup.waitForAppReady({ page });
+        await reloadApp(page);
         await page.evaluate(async (chatFile) => {
             const script = await import('/script.js');
             const id = script.characters.findIndex(character => character.avatar === 'default_AssistantReisen.png');

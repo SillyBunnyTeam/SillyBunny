@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { SETTINGS_COPY } from './helpers/copy-settings.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { contrastOf, over, resolveColor, TEXT_CONTRAST } from './helpers/page-contrast.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { settledRead } from './helpers/settled-read.js';
-import { stubTheme } from './helpers/theme-stub.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { themeSettings } from './helpers/theme-stub.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
@@ -26,11 +24,14 @@ const ART = {
 const TALLEST_ROWS = 371;
 const HEIGHT_SHARE = 0.42;
 
-/** Holds the settings read so the preloader stays up until the returned function runs. */
+/**
+ * Holds the settings read so the preloader stays up until the returned function runs. The tests that read the splash load the
+ * page with `goto()` and not with `bootApp()`, which waits for the app and so for the end of the hold.
+ */
 async function holdBoot(page) {
     let release;
     const released = new Promise((resolve) => { release = resolve; });
-    // Registered after protectMaintainerServer, so it runs first and falls back to the real route.
+    // A page route answers before the routes of the context, and `fallback()` hands the read on to them.
     await page.route('**/api/settings/get', async (route) => {
         await released;
         await route.fallback();
@@ -51,6 +52,7 @@ async function openSplash(page, { variant, reducedMotionMirror = false }) {
         localStorage.setItem('sb-splash-character', chosen);
         if (mirror) localStorage.setItem('sb-reduced-motion', 'true');
     }, { chosen: variant, mirror: reducedMotionMirror });
+    // The boot is held, so the page is read as the splash and is not started through bootApp().
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(splashPicture(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
 }
@@ -162,7 +164,6 @@ for (const { name, options } of VIEWPORTS) {
         let releaseBoot;
 
         test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
             releaseBoot = await holdBoot(page);
         });
 
@@ -458,7 +459,6 @@ for (const { width, height, ratio, fit, step, px } of SIZE_TABLE) {
 
         for (const variant of ['reisen', 'tewi', 'both']) {
             test(`draws ${variant} ${fit === 'smooth' ? 'shrunk to 42% of the height, smooth' : `at ${step} device pixel${step === 1 ? '' : 's'} per art pixel`}`, async ({ page }) => {
-                await protectMaintainerServer(page);
                 const releaseBoot = await holdBoot(page);
                 try {
                     await openSplash(page, { variant });
@@ -487,7 +487,6 @@ test.describe('Splash on a window that changes size', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('draws the picture again at the step of the new height, without a new request for the file', async ({ page }) => {
-        await protectMaintainerServer(page);
         const releaseBoot = await holdBoot(page);
         const requests = [];
         page.on('request', request => requests.push(request.url()));
@@ -523,19 +522,15 @@ const APP_STARTUP_TIMEOUT = 60_000;
  * Boots the app past the splash. `account` is merged over the saved account storage and `reducedMotion`, when given,
  * replaces the saved setting, so a test does not depend on what the test data holds. An `undefined` value removes a key.
  */
-async function bootApp(page, { account = {}, reducedMotion } = {}) {
-    await protectMaintainerServer(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.accountStorage = { ...settings.accountStorage, ...account };
-        if (reducedMotion !== undefined) settings.power_user.reduced_motion = reducedMotion;
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+async function bootPastSplash(page, { account = {}, reducedMotion } = {}) {
+    await bootApp(page, {
+        writes: 'stubbed',
+        timeout: APP_STARTUP_TIMEOUT,
+        settings: (settings) => {
+            settings.accountStorage = { ...settings.accountStorage, ...account };
+            if (reducedMotion !== undefined) settings.power_user.reduced_motion = reducedMotion;
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: APP_STARTUP_TIMEOUT });
 }
 
 async function openInterface(page) {
@@ -558,7 +553,7 @@ for (const { name, options } of VIEWPORTS) {
         const sizeFreeTest = sizeFreeTestFor(test, options.viewport);
 
         test('Splash Character sits in Customize, Interface, with its four choices and a copy placeholder subtitle', async ({ page }) => {
-            await bootApp(page, { account: { [SPLASH_ACCOUNT_KEY]: undefined } });
+            await bootPastSplash(page, { account: { [SPLASH_ACCOUNT_KEY]: undefined } });
             await page.evaluate(key => localStorage.removeItem(key), SPLASH_CHARACTER_KEY);
 
             const row = await openInterface(page);
@@ -578,7 +573,7 @@ for (const { name, options } of VIEWPORTS) {
         });
 
         sizeFreeTest('choosing a character stores it in this browser and in the account, and the next start shows it', async ({ page }) => {
-            await bootApp(page, { account: { [SPLASH_ACCOUNT_KEY]: undefined } });
+            await bootPastSplash(page, { account: { [SPLASH_ACCOUNT_KEY]: undefined } });
             const row = await openInterface(page);
 
             await row.getByRole('button', { name: /Splash Character/ }).click();
@@ -588,9 +583,9 @@ for (const { name, options } of VIEWPORTS) {
             expect(await readAccount(page, SPLASH_ACCOUNT_KEY)).toBe('both');
 
             const nextStart = await page.context().newPage();
-            await protectMaintainerServer(nextStart);
             const releaseBoot = await holdBoot(nextStart);
             try {
+                // The boot is held, so the page is read as the splash and is not started through bootApp().
                 await nextStart.goto('/', { waitUntil: 'domcontentloaded' });
                 await expect(nextStart.locator('#preloader .sb-boot-mascot')).toHaveAttribute('data-variant', 'both', { timeout: STARTUP_TIMEOUT });
             } finally {
@@ -600,7 +595,7 @@ for (const { name, options } of VIEWPORTS) {
         });
 
         sizeFreeTest('a new browser copies the account character after the settings load, and shows it in the row', async ({ page }) => {
-            await bootApp(page, { account: { [SPLASH_ACCOUNT_KEY]: 'reisen' } });
+            await bootPastSplash(page, { account: { [SPLASH_ACCOUNT_KEY]: 'reisen' } });
 
             await expect.poll(() => readLocal(page, SPLASH_CHARACTER_KEY)).toBe('reisen');
             const row = await openInterface(page);
@@ -609,7 +604,7 @@ for (const { name, options } of VIEWPORTS) {
         });
 
         sizeFreeTest('Reduced Motion is mirrored to this browser when the settings load and on every save', async ({ page }) => {
-            await bootApp(page, { reducedMotion: false });
+            await bootPastSplash(page, { reducedMotion: false });
             const setReducedMotion = checked => page.evaluate((value) => {
                 const box = document.querySelector('#reduced_motion');
                 box.checked = value;
@@ -624,7 +619,7 @@ for (const { name, options } of VIEWPORTS) {
         });
 
         test('the four boot marks are made in order, and About, Troubleshooting lists them', async ({ page }) => {
-            await bootApp(page);
+            await bootPastSplash(page);
 
             const marks = await page.evaluate(names => Object.fromEntries(names.map(mark => [mark, performance.getEntriesByName(mark).map(entry => entry.startTime)])), BOOT_MARKS);
             for (const mark of BOOT_MARKS) expect(marks[mark], mark).toHaveLength(1);
@@ -670,16 +665,14 @@ test.describe('Splash colours', () => {
     }
 
     test('the line reads at 4.5:1 on the surface that a Libadwaita Light session leaves for the next start', async ({ page }) => {
-        await protectMaintainerServer(page);
-        await stubTheme(page, 'Libadwaita Light');
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page, { timeout: 60_000 });
+        await bootApp(page, { writes: 'stubbed', timeout: 60_000, settings: themeSettings('Libadwaita Light') });
         await expect.poll(() => page.evaluate(() => localStorage.getItem('sb-boot-surface'))).not.toBeNull();
         const surface = JSON.parse(await page.evaluate(() => localStorage.getItem('sb-boot-surface')));
         const seeded = { bg: await resolveColor(page, surface.bg), fg: await resolveColor(page, surface.fg) };
         expect(contrastOf(over(seeded.bg, { r: 255, g: 255, b: 255 }), { r: 0, g: 0, b: 0 }), 'the session was a light one').toBeGreaterThan(10);
 
         releaseBoot = await holdBoot(page);
+        // The next start is held, so the page is read as the splash and is not started through bootApp().
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await expect(splashPicture(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
         await expect(page.locator('.sb-boot-line-text')).not.toBeEmpty();
@@ -700,7 +693,6 @@ test.describe('Splash colours', () => {
             // Playwright's emulation makes the media query match and changes nothing else, and Safari never matches it.
             // eslint-disable-next-line playwright/no-skipped-test -- an engine gap, not a pending test
             test.skip(browserName === 'webkit', 'WebKit has no forced-colours palette to replace the seeded colours with Canvas');
-            await protectMaintainerServer(page);
             releaseBoot = await holdBoot(page);
             await openSplash(page, { variant: 'both' });
             await expect.poll(async () => (await readMascot(page)).loaded).toBe(ART.both.width);

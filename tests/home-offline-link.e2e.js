@@ -3,7 +3,6 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { makeCharacterCard, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats, registerFixtureChat } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 
@@ -90,7 +89,6 @@ async function boot(page, { library, accountStorage = {}, connection = 'none' })
     });
 
     await page.addInitScript(installRecorder);
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
     for (const avatar of library) {
         registerFixtureChat(page, { avatar, name: NAMES[avatar] ?? avatar, chat: `qa-${avatar}` });
@@ -100,17 +98,6 @@ async function boot(page, { library, accountStorage = {}, connection = 'none' })
         const real = await fetchJsonOrSkip(route);
         if (!real) return;
         return route.fulfill({ json: [...real.filter(entry => !bundled.includes(entry.avatar)), ...library.map(avatar => makeCharacterCard(avatar, NAMES[avatar] ?? avatar))] });
-    });
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...MIGRATED, ...accountStorage };
-        if (connection === 'held') {
-            settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'deepseek' };
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
     });
     await page.route('**/api/secrets/read', async (route) => {
         const secrets = await fetchJsonOrSkip(route);
@@ -131,7 +118,17 @@ async function boot(page, { library, accountStorage = {}, connection = 'none' })
         world.held.splice(0).forEach(release => release());
     };
 
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...MIGRATED, ...accountStorage };
+            if (connection === 'held') {
+                settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'deepseek' };
+            }
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(page.locator(HOME)).toBeAttached({ timeout: STARTUP_TIMEOUT });
     await expect(page.locator(`${HOME} .sbHomeCards > .sbHomeCard`)).toHaveCount(3, { timeout: STARTUP_TIMEOUT });

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 90_000 });
@@ -50,7 +49,6 @@ async function boot(page, { library, accountStorage = {} }) {
         if (pathname === '/api/characters/create') world.creates.push(request.url());
     });
 
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
     await page.route('**/api/characters/all', async (route) => {
         const real = await fetchJsonOrSkip(route);
@@ -61,17 +59,14 @@ async function boot(page, { library, accountStorage = {} }) {
         world.library.add(NAHIDA);
         return route.fulfill({ json: { file_name: NAHIDA.replace(/\.png$/, '') } });
     });
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...accountStorage };
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), ...accountStorage };
+        },
+    });
     // The emitter records app_ready only after every listener has finished, so the ensure loop and the pointer migration
     // are done by now: what a test finds not to have happened did not happen at startup, and no wait is needed.
     expect(await page.evaluate(async () => {

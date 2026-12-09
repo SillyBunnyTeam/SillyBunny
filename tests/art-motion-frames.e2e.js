@@ -4,7 +4,7 @@ import { getPixelArt, getPixelMotionFile } from '../public/scripts/sillybunny-ho
 import { LAYER_EDGE_BIAS_CSS_PX } from '../public/scripts/sillybunny-home/pixel-art.js';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 
 /*
  * The shipped frames, played by the shipped player: nothing is served by the test. What is read from the folder of the
@@ -63,9 +63,8 @@ const motionFilesOf = requests => requests.filter(file => file.includes('--') &&
 async function openHome(page, { hour }) {
     const watched = watch(page);
     await page.clock.setFixedTime(new Date(2026, 9, 30, hour, 0));
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: PLAYING_TIMEOUT });
     return watched;
 }

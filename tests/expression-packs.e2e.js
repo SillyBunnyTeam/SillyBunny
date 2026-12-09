@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { assertIsolatedServer, protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 /**
  * The expression packs of Reisen and Tewi, read through the real server and the real Expressions extension. Like the
@@ -64,18 +63,14 @@ test.describe('the expression packs that the server seeded', () => {
  * @param {string} key The Home key of the assistant.
  */
 async function openChatWith(page, key) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
     const card = page.locator(`#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-${key}"]`);
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: STARTUP_TIMEOUT });
     await card.locator('.sbHomeFootButton').first().click();

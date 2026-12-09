@@ -25,15 +25,21 @@ export function gettingStartedValue({ hidden = false, hiddenBy, steps = {}, char
  * finish Connect a Model before the test starts. The bypass is decided before any request goes out, so the settings
  * themselves have to name a source that has none; `stubGettingStarted` also answers the status request with an error.
  * @param {Record<string, any>} settings The parsed `settings` of `/api/settings/get`, changed in place.
- * @param {{ value?: string | null, firstRun?: boolean }} [options] `value` is the stored checklist, and `null` leaves none.
- *   `firstRun` is left as it is when it is not given.
+ * @param {{ value?: string | null, firstRun?: boolean, accountStorage?: Record<string, string | null> }} [options] `value` is the
+ *   stored checklist, and `null` leaves none. `firstRun` is left as it is when it is not given. `accountStorage` pins account
+ *   storage keys (`null` removes a key), for a spec whose Home must not depend on what the account of the maintainer holds,
+ *   such as the character that the assistant pointer names.
  */
-export function applyGettingStartedSettings(settings, { value = gettingStartedValue(), firstRun } = {}) {
+export function applyGettingStartedSettings(settings, { value = gettingStartedValue(), firstRun, accountStorage = {} } = {}) {
     settings.accountStorage = { ...settings.accountStorage };
     if (value === null) {
         delete settings.accountStorage[GETTING_STARTED_KEY];
     } else {
         settings.accountStorage[GETTING_STARTED_KEY] = value;
+    }
+    for (const [key, pinned] of Object.entries(accountStorage)) {
+        if (pinned === null) delete settings.accountStorage[key];
+        else settings.accountStorage[key] = pinned;
     }
     if (firstRun !== undefined) {
         settings.firstRun = firstRun;
@@ -55,32 +61,19 @@ export function applyHomeTestSettings(settings, { welcome, ...gettingStarted } =
 }
 
 /**
- * Decides what the page loads for Getting Started, and keeps the rest of the account out of the way:
- * - the stored checklist: by default shown with every step open, which is what a spec about Home expects (an account
- *   with no stored value is an existing one, and its checklist starts hidden; pass `value: null` for that account);
- * - the saved connection, which is neutralised (see `applyGettingStartedSettings`), and its status request fails;
+ * Keeps the rest of the account out of the way of a spec about Getting Started. The settings that decide what the page
+ * loads are `applyHomeTestSettings`, which a spec passes in the `settings` of `bootApp()`; this adds the two answers that
+ * no settings patch can give:
+ * - the status request of the saved connection fails, so no status check finishes Connect a Model before the test starts;
  * - the library of cards, only with `bundledCardsOnly`: it then holds only the cards that ship with SillyBunny, so a card
  *   of the maintainer does not finish Get a Character Card. A spec that asserts a count of finished steps needs it; a test
- *   that needs another card adds it in the page;
- * - the account storage keys that the spec pins (`null` removes a key), for a spec whose Home must not depend on what the
- *   account of the maintainer holds, such as the character that the assistant pointer names.
- * Call it after `protectMaintainerServer` and after any other route that reads `/api/settings/get` itself: the last
- * route registered answers first, and a route that fetches the real response does not pass through the others.
+ *   that needs another card adds it in the page.
+ * Register it after any route that answers `/api/characters/all` itself: a route that fetches the real response does not
+ * pass through the others.
  * @param {import('@playwright/test').Page} page
- * @param {{ value?: string | null, firstRun?: boolean, bundledCardsOnly?: boolean, accountStorage?: Record<string, string | null> }} [options]
+ * @param {{ bundledCardsOnly?: boolean }} [options]
  */
-export async function stubGettingStarted(page, { value = gettingStartedValue(), firstRun, bundledCardsOnly = false, accountStorage = {} } = {}) {
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings, { value, firstRun });
-        for (const [key, pinned] of Object.entries(accountStorage)) {
-            if (pinned === null) delete settings.accountStorage[key];
-            else settings.accountStorage[key] = pinned;
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
+export async function stubGettingStarted(page, { bundledCardsOnly = false } = {}) {
     await page.route('**/api/backends/chat-completions/status', route => route.fulfill({ json: { error: true } }));
     if (!bundledCardsOnly) {
         return;

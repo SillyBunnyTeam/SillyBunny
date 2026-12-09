@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { acceptPopup } from './helpers/popup.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // End-to-end coverage for the connection profile change notice: one summary toast per user switch,
@@ -122,25 +122,6 @@ async function loadApp(page, { autosave = true, profiles = PROFILES } = {}) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.main_api = 'openai';
-            settings.power_user.sb_preset_autosave = autosave;
-            settings.extension_settings.connectionManager = { profiles: structuredClone(profiles), folders: [], selectedProfile: null };
-            settings.extension_settings.regex_presets = structuredClone([REGEX_PRESET_A, REGEX_PRESET_B]);
-            data.settings = JSON.stringify(settings);
-            // Cloned from the bundled defaults, so the suite never depends on local preset files.
-            data.openai_settings.push(data.openai_settings[data.openai_setting_names.indexOf('Default')]);
-            data.openai_setting_names.push(SECOND_PRESET);
-            data.textgenerationwebui_presets.push(data.textgenerationwebui_presets[data.textgenerationwebui_preset_names.indexOf('Default')]);
-            data.textgenerationwebui_preset_names.push(SECOND_PRESET);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/presets/save') {
             const body = request.postDataJSON();
             saves.push(body);
@@ -155,8 +136,24 @@ async function loadApp(page, { autosave = true, profiles = PROFILES } = {}) {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    // The catch-all above is the write guard, so the writes are the real ones as far as `bootApp()` is concerned.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.main_api = 'openai';
+            settings.power_user.sb_preset_autosave = autosave;
+            settings.extension_settings.connectionManager = { profiles: structuredClone(profiles), folders: [], selectedProfile: null };
+            settings.extension_settings.regex_presets = structuredClone([REGEX_PRESET_A, REGEX_PRESET_B]);
+            // Cloned from the bundled defaults, so the suite never depends on local preset files.
+            answer.openai_settings.push(answer.openai_settings[answer.openai_setting_names.indexOf('Default')]);
+            answer.openai_setting_names.push(SECOND_PRESET);
+            answer.textgenerationwebui_presets.push(answer.textgenerationwebui_presets[answer.textgenerationwebui_preset_names.indexOf('Default')]);
+            answer.textgenerationwebui_preset_names.push(SECOND_PRESET);
+        },
+    });
     return { saves };
 }
 

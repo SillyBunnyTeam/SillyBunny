@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR } from './helpers/assistant-library.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -81,11 +81,14 @@ async function pressAndHold(page, element, target, during) {
 
 test.describe('Pressing a surface of Home', () => {
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
-        await installFixtureChats(page, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+        await installFixtureChats(page);
         // A card without a file has no menu button, so the surfaces below need cards that have one whatever the data root holds.
         await stubAssistantCards(page, [REISEN_AVATAR, TEWI_AVATAR]);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, {
+            selectCharacter: false,
+            writes: 'stubbed',
+            settings: settings => applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT }),
+        });
         const characters = await pickFixtureCharacters(page, 3);
         await page.route('**/api/chats/recent', route => route.fulfill({ json: recentChatEntries(characters) }));
         await page.evaluate(async () => {

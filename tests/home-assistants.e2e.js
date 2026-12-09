@@ -6,10 +6,11 @@ import { HOME_COPY } from './helpers/copy-home.js';
 import { TC_COPY } from './helpers/copy-temporary-chat.js';
 import { installFixtureChats, registerFixtureChat } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR } from './helpers/toasts.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -68,7 +69,6 @@ async function boot(page, { library, accountStorage = {}, lastMode = 'roleplay',
         if (pathname === '/api/characters/last-chat') world.lastChats.push(request.postDataJSON());
     });
 
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
     // Every character already has a chat, so a new chat is told from the one that opens with the character.
     for (const avatar of library) {
@@ -92,16 +92,15 @@ async function boot(page, { library, accountStorage = {}, lastMode = 'roleplay',
         if (!real) return;
         return route.fulfill({ json: [...real.filter(entry => !bundled.includes(entry.avatar)), ...[...world.library].map(card)] });
     });
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), [MODE_KEY]: lastMode, ...MIGRATED, ...accountStorage };
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
 
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), [MODE_KEY]: lastMode, ...MIGRATED, ...accountStorage };
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(page.locator(HOME)).toBeAttached({ timeout: STARTUP_TIMEOUT });
     return world;
@@ -1126,7 +1125,7 @@ for (const { name, portrait, options } of VIEWPORTS) {
 
                 sizeFreeTest('Set as assistant shows the badge in the character list on the new assistant and takes it from the old one, again when toggled off', async ({ page }) => {
                     await boot(page, { library: LIBRARY, accountStorage: { assistant: 'Alice.png' }, exact: true });
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+                    await openPage(page, 'characters:characters');
                     await expect(page.locator('.sb-character-list[data-mounted="true"]')).toBeVisible();
                     const badged = () => page.locator('.sb-character-list .character_select', { has: page.locator('.ch_assistant') }).locator('.ch_name');
                     await expect(badged()).toHaveText(['Alice']);

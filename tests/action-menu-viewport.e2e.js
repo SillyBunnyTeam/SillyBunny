@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
+import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR } from './helpers/assistant-library.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * The shared action menu (sillybunny-action-menu.js) as a popover in a short window, and as a bottom
@@ -20,30 +18,18 @@ const UI_TIMEOUT = 5_000;
 const SHEET_LEFTOVERS = '.sb-action-sheet, .sb-action-sheet-backdrop, #sb-action-menu';
 const homeMenuButton = page => page.locator('#chat > .welcomePanel .sbHomeMenuButton');
 
-// The test data turns the reduced-motion setting on; the animated variants switch it off again.
-async function allowMotion(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        // This route answers instead of the one of the fixtures, so it applies the Home settings and pins the assistant pointer itself.
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_AssistantPointerMigrated: 'true' };
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
-}
-
 async function bootHome(page, { motion = false } = {}) {
-    await protectMaintainerServer(page);
-    await installFixtureChats(page, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+    await installFixtureChats(page);
     // A card without a file has no Assistant Menu, so the specs below need cards that have one whatever the data root holds.
     await stubAssistantCards(page, [REISEN_AVATAR, TEWI_AVATAR]);
-    if (motion) await allowMotion(page);
-    await page.goto('/');
-    await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: 60_000 });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            // The test data turns the reduced-motion setting on; the animated variants switch it off again.
+            if (motion) settings.power_user.reduced_motion = false;
+            applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(homeMenuButton(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
 }

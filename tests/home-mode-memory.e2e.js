@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { installFixtureChats, pickFixtureCharacters, registerFixtureChat } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { DESKTOP, matrixViewports } from './helpers/matrix.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { reloadApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
@@ -93,10 +91,20 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
     test.describe(`Home mode memory at ${name}`, () => {
         test.use(options);
 
+        /** What the app saved before a reload, which the settings answer serves again. */
+        let remembered;
+
         test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
+            remembered = {};
             await installFixtureChats(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, {
+                selectCharacter: false,
+                writes: 'stubbed',
+                settings: (settings) => {
+                    settings.accountStorage = { ...settings.accountStorage, ...remembered };
+                    applyHomeTestSettings(settings);
+                },
+            });
             await expectHome(page);
         });
 
@@ -132,17 +140,8 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
             await expect.poll(() => saved.accountStorage[STORAGE_KEY], { timeout: STARTUP_TIMEOUT }).toBe('conversation');
 
-            await page.route('**/api/settings/get', async route => {
-                const data = await fetchJsonOrSkip(route);
-                if (!data) return;
-                const settings = JSON.parse(data.settings);
-                settings.accountStorage = { ...settings.accountStorage, ...saved.accountStorage };
-                applyHomeTestSettings(settings);
-                return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-            });
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: STARTUP_TIMEOUT });
-            await testSetup.waitForAppReady({ page });
+            remembered = saved.accountStorage;
+            await reloadApp(page);
 
             await expectHome(page);
             await expect(page.locator('#sb-mode-toggle')).toHaveAttribute('aria-label', modeTitle('conversation'));

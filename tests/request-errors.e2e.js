@@ -1,14 +1,13 @@
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { PHONE, quickOr } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -68,16 +67,7 @@ async function startFailingProvider() {
 
 /** Opens the first chat with the toast recorder installed, so every row of the table starts from the same page. */
 async function openChatWithToastRecorder(page) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.route('**/api/chats/save', route => route.fulfill({ json: { result: 'ok' } }));
     await page.addInitScript(() => {
         window.requestErrorToasts = [];
@@ -98,8 +88,13 @@ async function openChatWithToastRecorder(page) {
             }).observe(document.body, { childList: true, subtree: true });
         });
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+        },
+    });
     const card = page.locator('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]');
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: 30000 });
     // The card selects the character, which creates its first chat when it has none, and starts a new chat only when

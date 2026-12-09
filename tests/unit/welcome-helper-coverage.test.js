@@ -10,8 +10,8 @@ const TESTS_ROOT = new URL('../', import.meta.url);
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'unit', 'fixtures', '__snapshots__', 'test-results', 'playwright-report']);
 /** The helpers that define the Welcome settings; they name the pattern in their own documentation. */
 const DEFINITIONS = new Set(['helpers/welcome-dialog.js', 'helpers/getting-started-state.js']);
-/** Each of these closes Welcome for the settings it serves: the two functions edit them, the stub serves them. */
-const WELCOME_HELPERS = ['applyWelcomeSettings', 'applyHomeTestSettings', 'stubGettingStarted'];
+/** Each of these closes Welcome for the settings it serves. */
+const WELCOME_HELPERS = ['applyWelcomeSettings', 'applyHomeTestSettings'];
 /** `firstRun = false` and `firstRun: false`, which is how a file serves or seeds the settings of an existing account. */
 const FIRST_RUN_FALSE = /\bfirstRun\s*[:=]\s*false\b/;
 const NAMED_IMPORT = /import\s*\{([^}]*)\}\s*from\s*'([^']+)'/g;
@@ -65,7 +65,6 @@ describe('the guard that keeps Welcome closed in browser tests', () => {
     test.each([
         ['applyWelcomeSettings', 'import { applyWelcomeSettings } from \'./helpers/welcome-dialog.js\';'],
         ['applyHomeTestSettings', 'import { applyHomeTestSettings } from \'./helpers/getting-started-state.js\';'],
-        ['stubGettingStarted', 'import { stubGettingStarted } from \'./helpers/getting-started-state.js\';'],
         ['a renamed import', 'import { applyWelcomeSettings as keepClosed } from \'../helpers/welcome-dialog.js\';'],
     ])('accepts a file that imports %s', (_label, importLine) => {
         expect(findFilesThatLeaveWelcomeOpen({ 'a.e2e.js': `${importLine}\nsettings.firstRun = false;` })).toEqual([]);

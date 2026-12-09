@@ -5,7 +5,7 @@ import { EXTRA_DESCRIPTIONS, HOME_COPY } from './helpers/copy-home.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { BUNDLED_THEME_NAMES, readChipContrast, selectTheme } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -87,7 +87,6 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
         }
     });
 
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
 
     await page.route('**/api/extensions/discover*', async (route) => {
@@ -152,28 +151,26 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
         world.settingsSaves.push(readPayload(route.request()));
         return route.fulfill({ json: { result: 'ok', version: (world.settingsSaves.at(-1)._version ?? 0) + 1 } });
     });
-    // This route answers last-registered first and fetches the real response, so it also applies the Home test settings.
-    await page.route('**/api/settings/get', async (route) => {
-        world.settingsReads += 1;
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        settings.accountStorage = { ...settings.accountStorage };
-        delete settings.accountStorage.extensionInstallationWarningShown;
-        settings.extension_settings = {
-            ...settings.extension_settings,
-            disabledExtensions: [...world.folders].filter(([, enabled]) => !enabled).map(([folder]) => `third-party/${folder}`),
-        };
-        const keep = data.openai_setting_names.map(name => !world.missingPresets.has(name));
-        data.openai_setting_names = data.openai_setting_names.filter((_, index) => keep[index]);
-        data.openai_settings = data.openai_settings.filter((_, index) => keep[index]);
-        const themeTemplate = data.themes[0];
-        data.themes = [...data.themes, ...world.savedThemes.map(name => ({ ...themeTemplate, name, custom_css: themeTemplate.custom_css ?? '' }))];
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
 
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            world.settingsReads += 1;
+            applyHomeTestSettings(settings);
+            settings.accountStorage = { ...settings.accountStorage };
+            delete settings.accountStorage.extensionInstallationWarningShown;
+            settings.extension_settings = {
+                ...settings.extension_settings,
+                disabledExtensions: [...world.folders].filter(([, enabled]) => !enabled).map(([folder]) => `third-party/${folder}`),
+            };
+            const keep = answer.openai_setting_names.map(name => !world.missingPresets.has(name));
+            answer.openai_setting_names = answer.openai_setting_names.filter((_, index) => keep[index]);
+            answer.openai_settings = answer.openai_settings.filter((_, index) => keep[index]);
+            const themeTemplate = answer.themes[0];
+            answer.themes = [...answer.themes, ...world.savedThemes.map(name => ({ ...themeTemplate, name, custom_css: themeTemplate.custom_css ?? '' }))];
+        },
+    });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: STARTUP_TIMEOUT });
     return world;

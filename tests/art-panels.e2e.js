@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
+import { themeSettings } from './helpers/theme-stub.js';
 import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
-import { stubTheme } from './helpers/theme-stub.js';
 import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 
 /*
@@ -162,9 +162,8 @@ async function readLayout(page) {
 }
 
 async function startHome(page) {
-    await protectMaintainerServer(page);
     await installFixtureChats(page);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: STARTUP_TIMEOUT });
 }
 
@@ -495,10 +494,8 @@ test.describe('the backdrop of a panel', () => {
 
     for (const [themeName, windowName] of THEME_AND_WINDOW) {
         test(`reads against the ${windowName} window in ${themeName}, as a lavender that fades from about 20% to about 5%`, async ({ page }) => {
-            await protectMaintainerServer(page);
             await installFixtureChats(page);
-            await stubTheme(page, themeName);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: [settings => applyHomeTestSettings(settings), themeSettings(themeName)] });
             await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: STARTUP_TIMEOUT });
             await openWindow(page, windowNamed(windowName));
 

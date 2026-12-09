@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR } from './helpers/assistant-library.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 90_000 });
@@ -179,11 +179,14 @@ const isVersionBelow = page => page.evaluate(() => document.querySelector('#chat
 test.describe('Home observers', () => {
     test.beforeEach(async ({ page }) => {
         await page.addInitScript(trackObservers);
-        await protectMaintainerServer(page);
-        await installFixtureChats(page, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+        await installFixtureChats(page);
         // The footers belong to the assistant cards, so the library holds Reisen and Tewi whatever the data root holds.
         await stubAssistantCards(page, [REISEN_AVATAR, TEWI_AVATAR]);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, {
+            selectCharacter: false,
+            writes: 'stubbed',
+            settings: settings => applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT }),
+        });
         await expectHome(page);
     });
 

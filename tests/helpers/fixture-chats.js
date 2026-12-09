@@ -3,8 +3,9 @@ import { stubGettingStarted } from './getting-started-state.js';
 
 /**
  * Chats that exist only in the browser, so a spec that opens a character's chat does not depend on what the
- * server has saved. Call `installFixtureChats` after `protectMaintainerServer`: a request for a chat that is
- * not a fixture falls through to the routes below it. It also gives the account a shown Getting Started checklist.
+ * server has saved. A request for a chat that is not a fixture falls through to the routes below it. The settings of
+ * the account (a shown Getting Started checklist, a closed Welcome) are not set here: a spec passes
+ * `applyHomeTestSettings` in the `settings` of `bootApp()`.
  */
 
 const FIXTURE_EPOCH = Date.UTC(2026, 0, 1);
@@ -48,11 +49,10 @@ function buildChatRecords({ name }) {
  * file, the list of a character's chat files that the app reads before it opens one, and the note of the last
  * opened chat, which would otherwise be written next to the character on the server.
  * @param {import('@playwright/test').Page} page
- * @param {{ bundledCardsOnly?: boolean, accountStorage?: Record<string, string | null> }} [options] `bundledCardsOnly`
- *   limits the library to the cards that ship with SillyBunny, for a spec that asserts a count of finished Getting
- *   Started steps. `accountStorage` pins account storage keys (see `stubGettingStarted`).
+ * @param {{ bundledCardsOnly?: boolean }} [options] `bundledCardsOnly` limits the library to the cards that ship with
+ *   SillyBunny, for a spec that asserts a count of finished Getting Started steps.
  */
-export async function installFixtureChats(page, { bundledCardsOnly = false, accountStorage } = {}) {
+export async function installFixtureChats(page, { bundledCardsOnly = false } = {}) {
     if (chatsByPage.has(page)) {
         return;
     }
@@ -68,8 +68,8 @@ export async function installFixtureChats(page, { bundledCardsOnly = false, acco
         return fixtures.length ? route.fulfill({ json: fixtures.map(describeChatFile) }) : route.fallback();
     });
     await page.route('**/api/characters/last-chat', route => route.fulfill({ json: {} }));
-    // The account of a spec has no stored checklist, so it would count as an old account whose checklist is hidden.
-    await stubGettingStarted(page, { bundledCardsOnly, accountStorage });
+    // The connection of the account must not report a status, or it finishes Connect a Model before the test starts.
+    await stubGettingStarted(page, { bundledCardsOnly });
 }
 
 /**

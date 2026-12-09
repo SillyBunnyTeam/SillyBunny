@@ -1,19 +1,17 @@
 import { expect, test as base } from '@playwright/test';
 import { getHeroCentre, getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { PINNED_ASSISTANT_ACCOUNT, REISEN_AVATAR, stubAssistantCards, TEWI_AVATAR } from './helpers/assistant-library.js';
 import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-chats.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { HOME_COPY } from './helpers/copy-home.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { DESKTOP, GEOMETRY_ONLY_SIZES, matrixViewports, PHONE, sizeFreeTestFor, SMALL_PHONE } from './helpers/matrix.js';
 import { HOME_LOGO, expectRealLogo } from './helpers/logo.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { settledRead } from './helpers/settled-read.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 // A test that asserts how many Getting Started steps are finished sets this, so the library holds only the cards that ship with SillyBunny.
 const test = base.extend({ bundledCardsOnly: [false, { option: true }] });
@@ -400,12 +398,22 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
         // so it does not run at the sizes that only check the geometry.
         const sizeFreeTest = sizeFreeTestFor(test, options.viewport, GEOMETRY_ONLY_SIZES);
 
+        /** What the app saved before a reload, which the settings answer serves again. */
+        let remembered;
+
         test.beforeEach(async ({ page, bundledCardsOnly }) => {
-            await protectMaintainerServer(page);
-            await installFixtureChats(page, { bundledCardsOnly, accountStorage: PINNED_ASSISTANT_ACCOUNT });
+            remembered = {};
+            await installFixtureChats(page, { bundledCardsOnly });
             // The cards of Home depend on the library, so it holds Reisen and Tewi and no other assistant, whatever the data root holds.
             await stubAssistantCards(page, [REISEN_AVATAR, TEWI_AVATAR], { bundledOnly: bundledCardsOnly });
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, {
+                selectCharacter: false,
+                writes: 'stubbed',
+                settings: (settings) => {
+                    settings.accountStorage = { ...settings.accountStorage, ...remembered };
+                    applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+                },
+            });
             await expectHome(page);
         });
 
@@ -723,18 +731,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
             await chooseMode(page, 'compact');
             await expect.poll(() => saved.accountStorage[MODE_KEY], { timeout: STARTUP_TIMEOUT }).toBe('compact');
 
-            await page.route('**/api/settings/get', async (route) => {
-                const data = await fetchJsonOrSkip(route);
-                if (!data) return;
-                const settings = JSON.parse(data.settings);
-                settings.accountStorage = { ...settings.accountStorage, ...saved.accountStorage };
-                applyHomeTestSettings(settings);
-                return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-            });
+            remembered = saved.accountStorage;
             await page.evaluate(key => localStorage.removeItem(key), MODE_KEY);
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: STARTUP_TIMEOUT });
-            await testSetup.waitForAppReady({ page });
+            await reloadApp(page);
 
             await expectHome(page);
             await expect(page.locator('#chat > .welcomePanel')).toHaveAttribute('data-home-panel-mode', 'compact');
@@ -2010,10 +2009,13 @@ for (const { name, options } of WIDE_VIEWPORTS) {
         test.use(options);
 
         test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
-            await installFixtureChats(page, { accountStorage: PINNED_ASSISTANT_ACCOUNT });
+            await installFixtureChats(page);
             await stubAssistantCards(page, [REISEN_AVATAR, TEWI_AVATAR]);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, {
+                selectCharacter: false,
+                writes: 'stubbed',
+                settings: settings => applyHomeTestSettings(settings, { accountStorage: PINNED_ASSISTANT_ACCOUNT }),
+            });
             await expectHome(page);
         });
 
@@ -2257,7 +2259,6 @@ test.describe('Home filtered empty state', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('stays invisible until the shared styles of the status page arrive, then shows styled', async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
         let releaseSheet = () => {};
         const sheetGate = new Promise((resolve) => { releaseSheet = resolve; });
@@ -2265,7 +2266,7 @@ test.describe('Home filtered empty state', () => {
             await sheetGate;
             await route.continue();
         });
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await expectHome(page);
         await page.waitForFunction(() => {
             try {
@@ -2342,9 +2343,8 @@ test.describe('Home Recent Chats empty states', () => {
             test.use({ viewport: { width: viewport.width, height: viewport.height }, ...(viewport.isMobile ? TOUCH : {}) });
 
             test.beforeEach(async ({ page }) => {
-                await protectMaintainerServer(page);
                 await installFixtureChats(page);
-                await page.goto('/', { waitUntil: 'domcontentloaded' });
+                await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
                 await expectHome(page);
                 await page.waitForFunction(() => {
                     try {
@@ -2434,9 +2434,8 @@ test.describe('Home Recent Chats group row', () => {
             test.use({ viewport });
 
             test('a group chat avatar is as large as an individual avatar and its text starts at the same inset', async ({ page }) => {
-                await protectMaintainerServer(page);
                 await installFixtureChats(page);
-                await page.goto('/', { waitUntil: 'domcontentloaded' });
+                await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
                 await expectHome(page);
                 await page.waitForFunction(() => {
                     try {
@@ -2478,7 +2477,6 @@ test.describe('Home while its template loads', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('a chat that opens during the first template request is not covered by the Home panel', async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
         await page.route('**/api/chats/save', route => route.fulfill({ status: 200, json: {} }));
         let releaseTemplate = () => {};
@@ -2490,7 +2488,7 @@ test.describe('Home while its template loads', () => {
             await route.continue();
         });
 
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await page.waitForFunction(() => {
             try {
                 return Boolean(window.SillyTavern?.getContext?.().characters?.some(character => character?.avatar));
@@ -2516,9 +2514,8 @@ test.describe('Home while its template loads', () => {
 
 test.describe('Home Recent Chats when the request fails', () => {
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
         await installFixtureChats(page);
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await expectHome(page);
         await page.waitForFunction(() => {
             try {

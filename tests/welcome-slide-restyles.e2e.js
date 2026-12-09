@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { installSlideProbe } from './helpers/slide-frames.js';
 
 /*
@@ -57,16 +55,9 @@ async function keepHeroStill(page) {
 }
 
 /** The saved Reduced Motion setting would turn the slide off, so the settings the page loads say it is off. */
-async function useMotion(page) {
-    await page.route('**/api/settings/get', async (route) => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        applyHomeTestSettings(settings);
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
+function useMotion(settings) {
+    settings.power_user.reduced_motion = false;
+    applyHomeTestSettings(settings);
 }
 
 async function openWelcome(page) {
@@ -160,10 +151,8 @@ for (const { name, options } of VIEWPORTS) {
         test.use(options);
 
         test('a Welcome page slide makes no restyling write beyond the header variable, and the art plays when it has ended', async ({ page }) => {
-            await protectMaintainerServer(page);
             await installFixtureChats(page);
-            await useMotion(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: useMotion });
             await openWelcome(page);
             await installSlideProbe(page);
             await expect(page.locator(ART_FIGURE('welcome-both'))).toHaveAttribute('data-sb-art-motion', 'playing', { timeout: PLAYING_TIMEOUT });
@@ -189,11 +178,9 @@ for (const { name, options } of VIEWPORTS) {
 
         test('smoke: a Welcome page slide restyles the whole document at most a handful of times', async ({ page, browserName }) => {
             test.skip(browserName !== 'chromium', 'The trace comes from the Chrome DevTools Protocol.');
-            await protectMaintainerServer(page);
             await installFixtureChats(page);
-            await useMotion(page);
             await keepHeroStill(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: useMotion });
             await page.addStyleTag({ content: BODY_HAS_PROBE });
             const stopTrace = await startTrace(page);
 

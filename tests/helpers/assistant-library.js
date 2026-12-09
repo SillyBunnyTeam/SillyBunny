@@ -23,7 +23,7 @@ export function makeCharacterCard(avatar, name = avatar.replace(/^default_/, '')
 /**
  * Account storage that keeps the assistant pointer of the maintainer out of Home: no character is pointed at, and the
  * pointer migration counts as done, so it does not move the pointer when a spec's library holds Reisen.
- * Pass it to `installFixtureChats` as `accountStorage`.
+ * Pass it to `applyHomeTestSettings` as `accountStorage`.
  */
 export const PINNED_ASSISTANT_ACCOUNT = Object.freeze({ assistant: null, WelcomePage_AssistantPointerMigrated: 'true' });
 
