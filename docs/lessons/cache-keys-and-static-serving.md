@@ -20,6 +20,12 @@
 - **Why:** The first load after an update shows the old file.
 - **Guard:** partial: `tests/unit/webfonts-format.test.js` (a key is present; the links of `index.html` and `login.html` carry the key of the sheet; it does not check that the key changed), `scripts/art/test/keys.test.js` (art files only)
 
+## The key of the service worker's caches
+
+- **Rule:** When a change of `public/sw.js` alters what its caches hold or the routes it serves, set a new `SB_SW_CACHE_VERSION` in `sw.js` and in the `?v=` of its registration in `script.js`. A change that leaves every stored entry as it was keeps the key.
+- **Why:** The browser reinstalls a changed worker, but its old caches stay until the key changes.
+- **Guard:** `tests/service-worker-cache-refresh.test.js` ("the cache version moves with sw.js"; it makes every edit of `sw.js` update `tests/fixtures/sw-cache-version.json`, and cannot tell which edits need the new key)
+
 ## A static cache answers like the route behind it
 
 - **Rule:** Put a cache or an integrity check in front of a static route only on the file that `resolveStaticRequest()` names, never on the raw `req.path`. Pass the route's refusals to the cache as `canServe`. Add each new request-path form to the parity list of the test.

@@ -74,3 +74,32 @@ describe('dependency pins', () => {
         expect(bunLockLine('bing-translate-api')).toContain('"bing-translate-api@4.1.0"');
     });
 });
+
+describe('lock file parity', () => {
+    /** Every package version that package-lock.json installs, as "name@version" (an npm alias is named by its real package). */
+    function npmPackages() {
+        const names = new Set();
+        for (const [key, entry] of Object.entries(npmLock)) {
+            if (key && !entry.link) {
+                names.add(`${entry.name ?? key.split('node_modules/').pop()}@${entry.version}`);
+            }
+        }
+        return names;
+    }
+
+    /** Every package version that bun.lock holds, as "name@version" (bun.lock is JSON with trailing commas). */
+    function bunPackages() {
+        const parsed = JSON.parse(bunLock.replace(/,(\s*[}\]])/g, '$1'));
+        return new Set(Object.values(parsed.packages).map(([id]) => id));
+    }
+
+    // Bun and npm installs must resolve to the same versions, so a floor read from one lock file holds for the other.
+    test('package-lock.json and bun.lock hold the same package versions', () => {
+        const npm = npmPackages();
+        const bun = bunPackages();
+        expect({
+            onlyInPackageLock: [...npm].filter(id => !bun.has(id)).sort(),
+            onlyInBunLock: [...bun].filter(id => !npm.has(id)).sort(),
+        }).toEqual({ onlyInPackageLock: [], onlyInBunLock: [] });
+    });
+});

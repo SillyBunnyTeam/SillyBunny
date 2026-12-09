@@ -114,11 +114,11 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (12): launchers, Bun and Node.js differences, Windows files
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
-- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
+- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (14): layout reads, pollers, `:has()`, long lists, containment
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (16): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (17): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels

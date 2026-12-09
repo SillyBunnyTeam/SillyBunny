@@ -2254,6 +2254,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-19, UI polish sweep (task 14.10c). |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/power-user.js` - placeholder contrast share
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`applyThemeColor()`: one `setProperty` of `--sb-placeholder-body-share`; `getPlaceholderBodyShare` import] |
+| Area | Customize, Appearance: the colours of every theme. |
+| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, which must keep 4.5:1 on the surfaces of any theme, including one the user colours. A fixed share of the body colour cannot do that for every theme. |
+| Target seam | `getPlaceholderBodyShare()` in `public/scripts/sillybunny-theme-css.js`; the token in `public/css/sillybunny-theme.css`. |
+| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets `--sb-placeholder-body-share` from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with that share and falls back to 78%. No new stored key. |
+| Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/sillybunny-conversation-theme-contrast.test.js`. |
+| Validation | 2026-12-09: root and tests lint, unit suite, contrast tests over 56 bundled themes. |
+| Rollback path | Remove the `setProperty` line and the import in `power-user.js`, then the `var()` in `--sb-input-placeholder`. |
+| Last reviewed | 2026-12-09, OW-031.1 placeholder token. |
+| Owner | UI overhaul integrator. |
+
 ### `public/scripts/power-user.js` - bundled theme text repair
 
 | Field | Value |

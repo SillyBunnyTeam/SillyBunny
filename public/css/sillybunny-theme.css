@@ -231,7 +231,8 @@
     --sb-warning-border: color-mix(in srgb, var(--color-danger, var(--sb-color-error)) 42%, var(--SmartThemeBorderColor) 58%);
     --sb-input-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, transparent);
     --sb-input-border: color-mix(in srgb, var(--SmartThemeBorderColor) 92%, transparent);
-    --sb-input-placeholder: color-mix(in srgb, var(--SmartThemeBodyColor) 78%, var(--SmartThemeBlurTintColor) 22%);
+    /* power-user.js sets --sb-placeholder-body-share from the theme's colours, so the placeholder reaches 4.5:1 in every theme. */
+    --sb-input-placeholder: color-mix(in srgb, var(--SmartThemeBodyColor) var(--sb-placeholder-body-share, 78%), var(--SmartThemeBlurTintColor));
     /* The ring and the field focus edge draw this at 78%: about 55% of the accent, as libadwaita's ring, and 66% on the
        light tone, where 55% gives 2.5:1 on white. */
     --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 70%, transparent);
@@ -6000,6 +6001,18 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
 }
 
 .sb-dialog * {
+    text-shadow: none;
+}
+
+/* Upstream's `* { text-shadow }` gives every element a halo of the theme's shadow colour. These surfaces draw libadwaita's text, which has none; the chat keeps the halo that a theme sets for its messages. */
+#top-bar,
+#top-bar *,
+#sb-toast-overlay,
+#sb-toast-overlay *,
+#toast-container,
+#toast-container *,
+.welcomePanel,
+.welcomePanel * {
     text-shadow: none;
 }
 

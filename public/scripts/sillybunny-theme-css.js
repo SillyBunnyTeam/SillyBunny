@@ -181,3 +181,59 @@ export const THEME_RESET_DEFAULTS = Object.freeze({
     shadow_width: 2,
     google_font: '',
 });
+
+/** The share of the body colour in `--sb-input-placeholder` that the stylesheet starts from, when a theme has the contrast without more. */
+const PLACEHOLDER_BASE_BODY_SHARE = 78;
+/** The weight of the body colour in the deepest layer that `sillybunny-theme.css` mixes (`--sb-layer-popover-source`), which is the surface that a placeholder sits on with the least contrast. */
+const DEEPEST_LAYER_BODY_SHARE = 0.082;
+const PLACEHOLDER_CONTRAST = 4.5;
+
+const channelsOf = color => String(color ?? '').match(/[\d.]+/g)?.map(Number);
+const mixChannels = (first, second, firstWeight) => [0, 1, 2].map(index => first[index] * firstWeight + second[index] * (1 - firstWeight));
+
+function luminanceOf(channels) {
+    const [red, green, blue] = channels.map(value => {
+        const unit = Math.min(255, Math.max(0, value)) / 255;
+        return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastOf(first, second) {
+    const [lighter, darker] = [luminanceOf(first), luminanceOf(second)].sort((a, b) => b - a);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * The share of the body colour that `--sb-input-placeholder` mixes over the blur tint, as a CSS percentage: the stylesheet's
+ * own 78% where that reaches 4.5:1 on every surface that the tints make, and the smallest share above it that does where it
+ * does not (100% is the body colour itself). The surfaces are the two tints and each of them in the deepest layer mix, which
+ * bound the layers and the entry fills that a placeholder sits on.
+ * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
+ * @param {string} blurTintColor Blur tint of the theme.
+ * @param {string} chatTintColor Chat tint of the theme.
+ * @returns {string|null} The share such as `84%`, or null when a colour is not readable.
+ */
+export function getPlaceholderBodyShare(mainTextColor, blurTintColor, chatTintColor) {
+    const body = channelsOf(mainTextColor);
+    const blur = channelsOf(blurTintColor);
+    const chat = channelsOf(chatTintColor);
+    if (!body?.length || !blur?.length || !chat?.length) {
+        return null;
+    }
+
+    const surfaces = [blur, chat].flatMap(tint => [tint.slice(0, 3), mixChannels(body, tint, DEEPEST_LAYER_BODY_SHARE)]);
+    const [bodyAlpha, blurAlpha] = [body[3] ?? 1, blur[3] ?? 1];
+    // `color-mix()` weights each colour by its alpha, and what the mix leaves transparent shows the surface under it.
+    const painted = (surface, percent) => {
+        const bodyWeight = (percent / 100) * bodyAlpha;
+        const blurWeight = (1 - percent / 100) * blurAlpha;
+        return [0, 1, 2].map(index => body[index] * bodyWeight + blur[index] * blurWeight + surface[index] * (1 - bodyWeight - blurWeight));
+    };
+    for (let percent = PLACEHOLDER_BASE_BODY_SHARE; percent < 100; percent++) {
+        if (surfaces.every(surface => contrastOf(painted(surface, percent), surface) >= PLACEHOLDER_CONTRAST)) {
+            return `${percent}%`;
+        }
+    }
+    return '100%';
+}

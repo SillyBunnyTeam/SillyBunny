@@ -16,7 +16,8 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     workers: 1,
     outputDir: process.env.SB_UI_ARTIFACTS || 'test-results/foundation',
-    use: { baseURL, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
+    // A service worker answers a request before `page.route()` sees it, so a stub would be skipped.
+    use: { baseURL, serviceWorkers: 'block', screenshot: 'only-on-failure', trace: 'retain-on-failure' },
     projects: ['chromium', 'webkit'].flatMap(browserName => sizes.map(([size, width, height]) => ({
         name: `${browserName}-${size}`,
         use: { browserName, viewport: { width, height }, isMobile: width <= 768, hasTouch: width <= 768 },

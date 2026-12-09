@@ -7,6 +7,7 @@ import { SMOKE_SPECS, SMOKE_TAGGED_SPECS } from './e2e-smoke-specs.js';
 import baseConfig from './playwright.config.js';
 import smokeConfig from './playwright.smoke.config.js';
 import auditConfig from './playwright.audit.config.js';
+import foundationConfig from './playwright.foundation.config.js';
 import webkitConfig, { TIMING_SPECS } from './playwright.webkit.config.js';
 import firefoxConfig from './playwright.firefox.config.js';
 import { parsePrimeCliArgs, resolvePrimeBrowser } from './e2e-servers-prime.js';
@@ -54,9 +55,9 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         }
     });
 
-    test('every config that spreads the base blocks service workers, and no project says otherwise', () => {
+    test('every config blocks service workers, and no project says otherwise', () => {
         expect(baseConfig.use.serviceWorkers).toBe('block');
-        for (const config of [smokeConfig, webkitConfig, firefoxConfig, auditConfig]) {
+        for (const config of [smokeConfig, webkitConfig, firefoxConfig, auditConfig, foundationConfig]) {
             expect(config.use.serviceWorkers).toBe('block');
             for (const project of config.projects ?? []) {
                 expect(project.use).not.toHaveProperty('serviceWorkers');

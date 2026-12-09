@@ -16,40 +16,6 @@ const themes = themeFiles.map(file => JSON.parse(readFileSync(new URL(file, them
 const TEXT_CONTRAST = 4.5;
 const NON_TEXT_CONTRAST = 3;
 
-/**
- * The placeholder of the search entry is `--sb-input-placeholder`, which every search field of the app uses and which is
- * under 4.5:1 on its tint in these themes: the same gap that sillybunny-conversation-theme-contrast.test.js lists for the
- * secondary text of the list. No rule of the chooser can raise it without a token of its own, which is for the
- * maintainers to decide. The test stays green and lists them: a theme that stops failing makes its test fail until it is
- * taken out here, and a new failure fails until it is fixed or added.
- */
-const PLACEHOLDER_BELOW_THE_FLOOR = [
-    'Dracula',
-    'Everforest Light',
-    'Glacier',
-    'Lime',
-    'Magenta',
-    'Mint',
-    'Nord Light',
-    'Rose',
-    'Rosé Pine Dawn',
-    'Slate',
-    'Solarized Dark',
-    'Solarized Light',
-    'Sonokai Andromeda Light',
-    'Sonokai Atlantis Light',
-    'Sonokai Atlantis',
-    'Sonokai Default Light',
-    'Sonokai Espresso Light',
-    'Sonokai Maia Light',
-    'Tokyo Night Day',
-];
-
-const BELOW_THE_FLOOR = {
-    'search placeholder on the popover': PLACEHOLDER_BELOW_THE_FLOOR,
-    'search placeholder on the sheet': PLACEHOLDER_BELOW_THE_FLOOR,
-};
-
 const LAYERS = [['popover', '--sb-layer-popover'], ['sheet', '--sb-layer-drawer']];
 
 /** The pairs of a theme: [name, ratio, floor]. */
@@ -78,7 +44,6 @@ function pairsOf(theme) {
 }
 
 const failingOf = theme => pairsOf(theme).filter(([, value, floor]) => value < floor).map(([name]) => name);
-const knownFor = themeName => Object.entries(BELOW_THE_FLOOR).filter(([, names]) => names.includes(themeName)).map(([pair]) => pair);
 
 const chooserCss = parse(readFileSync(new URL('../public/css/sillybunny-emoji-chooser.css', import.meta.url), 'utf8'));
 const colourOfRule = (selector, property = 'color') => {
@@ -93,21 +58,8 @@ describe('the emoji chooser on every bundled theme', () => {
         expect(new Set(themes.map(toneOf))).toEqual(new Set(['dark', 'light']));
     });
 
-    test('lists a known gap only for a theme that has the bundled file', () => {
-        const names = new Set(themes.map(theme => theme.name));
-        for (const listed of Object.values(BELOW_THE_FLOOR).flat()) {
-            expect(names.has(listed)).toBe(true);
-        }
-    });
-
-    test.each(themes.map(theme => [theme.name, theme]))('%s keeps the text at 4.5:1 and the icons and rings at 3:1, but for the gap that is listed', (_name, theme) => {
-        const failing = failingOf(theme);
-        const known = knownFor(theme.name);
-
-        expect({
-            belowAndNotListed: failing.filter(pair => !known.includes(pair)),
-            listedAndNowHolding: known.filter(pair => !failing.includes(pair)),
-        }).toEqual({ belowAndNotListed: [], listedAndNowHolding: [] });
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps the text at 4.5:1 and the icons and rings at 3:1', (_name, theme) => {
+        expect(failingOf(theme)).toEqual([]);
     });
 
     test('reads the same pairs for every theme', () => {

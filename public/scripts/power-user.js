@@ -87,7 +87,7 @@ import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
 import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
-import { THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, getGeneratedCustomCss, getRenamedBundledThemeName, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
+import { THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, getGeneratedCustomCss, getPlaceholderBodyShare, getRenamedBundledThemeName, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
 // SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
 import { resolveMovingUIViewportState, scaleMovingUIViewportState, subscribeMovingUIViewport } from './moving-ui-viewport.js';
@@ -1585,6 +1585,7 @@ function applyThemeColor(type) {
         applyLandingContrastPalette();
     }
     applyAccentContrastPalette();
+    document.documentElement.style.setProperty('--sb-placeholder-body-share', getPlaceholderBodyShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the placeholder keeps 4.5:1 on the theme's surfaces; a null removes the property and the stylesheet's default holds.
 }
 
 function syncThemeColorPickersFromState() {

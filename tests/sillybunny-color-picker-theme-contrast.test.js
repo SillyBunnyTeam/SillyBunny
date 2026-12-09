@@ -13,7 +13,7 @@ import { rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
 //
 // Not measured here: the border and the fill of a field, which are 1.09:1 and 1.01:1 against the layer at the lowest, in
 // every theme. They are the look that every field of the app has (`--sb-input-border`, `--sb-input-bg`), and a field of
-// the picker is no different; a change belongs to the shared input, which is for the maintainers to decide.
+// the picker is no different. The maintainers accepted that look; a change would belong to the shared input, for every field.
 const themesDirectory = new URL('../default/content/themes/', import.meta.url);
 const themeFiles = readdirSync(themesDirectory).filter(file => file.endsWith('.json')).sort();
 const themes = themeFiles.map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));
