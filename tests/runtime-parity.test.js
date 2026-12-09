@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from '@jest/globals';
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { parseParityCliArgs } from './runtime-parity.js';
@@ -285,5 +287,26 @@ describe('runtime parity check time limit', () => {
         const checks = [{ id: 'broken', title: 'Broken', run: async () => { throw new Error('assertion failed'); } }];
 
         await expect(runChecksWithLimit(checks, { checkTimeoutMs: 1_000 })).rejects.toThrow('assertion failed');
+    });
+});
+
+describe('imports of the parity files', () => {
+    // run-bun-checks and run-node-checks do not install tests/, so any import of a package fails both runtime jobs.
+    const PARITY_FILES = ['runtime-parity.js', 'util/runtime-parity-harness.js'];
+    const parityPath = file => fileURLToPath(new URL(`./${file}`, import.meta.url));
+
+    function specifiersOf(file) {
+        const source = fs.readFileSync(parityPath(file), 'utf8');
+        const patterns = [/^\s*import\s[^'"]*?from\s*['"]([^'"]+)['"]/gm, /^\s*import\s*['"]([^'"]+)['"]/gm, /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g, /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g, /^\s*export\s[^'"]*?from\s*['"]([^'"]+)['"]/gm];
+        return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => match[1]));
+    }
+
+    test.each(PARITY_FILES)('%s imports only node built-ins and the other parity file', (file) => {
+        const specifiers = specifiersOf(file);
+        const isParityFile = specifier => specifier.startsWith('.') && PARITY_FILES.some(other => parityPath(other) === path.resolve(path.dirname(parityPath(file)), specifier));
+        const allowed = specifier => specifier.startsWith('node:') || isParityFile(specifier);
+
+        expect(specifiers.length).toBeGreaterThan(0);
+        expect(specifiers.filter(specifier => !allowed(specifier))).toEqual([]);
     });
 });
