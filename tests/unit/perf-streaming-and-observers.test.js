@@ -1003,13 +1003,11 @@ describe('PR 8 — SmoothEventSourceStream, Incremental Block Streaming, and Clo
             });
             const hugeReasoning = 'Think step by step 𠮷 '.repeat(550); // > 11,000 UTF-16 code units
 
-            const startedAt = performance.now();
             const events = await runSmoothFrames(SmoothEventSourceStream, [
                 { choices: [{ index: 0, delta: { reasoning_content: hugeReasoning, content: '' } }] },
                 { choices: [{ index: 0, delta: { content: 'Ok' } }] },
                 '[DONE]',
             ]);
-            const elapsedMs = performance.now() - startedAt;
 
             // Reasoning passed through as ONE event + 2 content events ('O', 'k') + '[DONE]' = 4 events total!
             expect(events).toHaveLength(4);
@@ -1019,7 +1017,6 @@ describe('PR 8 — SmoothEventSourceStream, Incremental Block Streaming, and Clo
             expect(cloneSpy).not.toHaveBeenCalled();
             // Zero delays during the 11,000-char reasoning chunk (only 2 pauses before 'O' and 'k')
             expect(delayCalls).toHaveLength(2);
-            expect(elapsedMs).toBeLessThan(100);
         });
 
         test('StreamPacer coalesces sub-frame waits onto rAF and keeps the configured pause however many characters one event holds', async () => {

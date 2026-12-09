@@ -473,27 +473,34 @@ describe('memoized getVersion and util hotfixes', () => {
         execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore' });
         execFileSync('git', ['commit', '-m', 'init'], { cwd: tempDir, stdio: 'ignore' });
 
+        // The real git answers, and the count of its spawns tells whether a call was served from the memo.
+        let gitSpawns = 0;
+        const execGit = async (baseDir, args) => {
+            gitSpawns++;
+            return execFileSync('git', args, { cwd: baseDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        };
         const [first, concurrent] = await Promise.all([
-            getVersion({ baseDir: tempDir }),
-            getVersion({ baseDir: tempDir }),
+            getVersion({ baseDir: tempDir, execGit, useCache: true }),
+            getVersion({ baseDir: tempDir, execGit, useCache: true }),
         ]);
         expect(first.gitBranch).toBe('main');
         expect(first.gitRevision).toBeTruthy();
         expect(concurrent).toEqual(first);
+        // One lookup runs the commit and upstream queries together; the second concurrent call shares it.
+        expect(gitSpawns).toBe(2);
 
-        const t0 = performance.now();
-        const cached = await getVersion({ baseDir: tempDir });
-        const elapsedMs = performance.now() - t0;
+        const cached = await getVersion({ baseDir: tempDir, execGit, useCache: true });
         expect(cached).toEqual(first);
-        expect(elapsedMs).toBeLessThan(15);
+        expect(gitSpawns).toBe(2);
 
         fs.writeFileSync(path.join(tempDir, 'package.json'), JSON.stringify({ version: '2.0.1-repo' }), 'utf8');
         execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore' });
         execFileSync('git', ['commit', '-m', 'bump'], { cwd: tempDir, stdio: 'ignore' });
 
-        const updated = await getVersion({ baseDir: tempDir });
+        const updated = await getVersion({ baseDir: tempDir, execGit, useCache: true });
         expect(updated.pkgVersion).toBe('2.0.1-repo');
         expect(updated.gitRevision).not.toBe(first.gitRevision);
+        expect(gitSpawns).toBe(4);
     });
 
     test('reads the checkout that holds the server and ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment', async () => {

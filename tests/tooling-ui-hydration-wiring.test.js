@@ -386,12 +386,16 @@ describe('tooling UI hydration wiring', () => {
                 await new Promise((resolve) => {
                     img.onload = () => resolve();
                     img.src = `data:image/svg+xml;charset=utf-8,${encodedMarker}`;
-                    setTimeout(() => {
-                        if (/^data:image\/svg\+xml;.*base64,/.test(img.src)) {
-                            imageLoadedWithBase64 = true;
+                    // The FileReader sets the data URI when it has read the blob, so the image is read once that has happened.
+                    const onceBase64 = () => {
+                        if (!/^data:image\/svg\+xml;.*base64,/.test(img.src)) {
+                            setTimeout(onceBase64, 0);
+                            return;
                         }
+                        imageLoadedWithBase64 = true;
                         img.onload?.({});
-                    }, 30);
+                    };
+                    onceBase64();
                 });
 
                 return createMockCanvas();

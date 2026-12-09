@@ -444,18 +444,12 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             expect(bodyReads).toBe(list.length);
 
             bodyReads = 0;
-            const rounds = 10;
-            const primStart = performance.now();
-            for (let iter = 0; iter < rounds; iter++) {
-                for (const entry of list) worldInfoRowSignature(entry, false);
-            }
-            const primElapsed = (performance.now() - primStart) / rounds;
+            for (const entry of list) worldInfoRowSignature(entry, false);
 
             expect(bodyReads).toBe(0);
-            expect(primElapsed).toBeLessThan(10);
         });
 
-        test('virtualizes 1,000-entry pages, updates toggle state in place under 10 ms, and preserves ARIA setsize/posinset + keyboard focus', async () => {
+        test('virtualizes 1,000-entry pages, updates toggle state in place, and preserves ARIA setsize/posinset + keyboard focus', async () => {
             const container = setupWorldInfoDom();
             const data = makeLargeBook(1000, 4096);
             wiLiveState = { name: 'Perf Lorebook', data };
@@ -481,19 +475,20 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             switchInput.dispatchEvent(new Event('change', { bubbles: true }));
             await settle();
 
-            const samples = [];
+            // An update in place leaves the mounted rows where they are; a render of the list would replace them.
+            const rowChanges = new MutationObserver(() => {});
+            rowChanges.observe(listBody, { childList: true, subtree: true });
             for (let round = 0; round < 5; round++) {
-                const nextChecked = round % 2 === 0;
-                const t0 = performance.now();
-                switchInput.checked = nextChecked;
+                switchInput.checked = round % 2 === 0;
                 switchInput.dispatchEvent(new Event('change', { bubbles: true }));
                 await settle();
-                samples.push(performance.now() - t0);
             }
-            samples.sort((a, b) => a - b);
-            const medianToggleMs = samples[Math.floor(samples.length / 2)];
+            const changedRows = rowChanges.takeRecords()
+                .flatMap(record => [...record.addedNodes, ...record.removedNodes])
+                .filter(node => node instanceof Element && node.matches('.sb-wi-row'));
+            rowChanges.disconnect();
 
-            expect(medianToggleMs).toBeLessThan(10);
+            expect(changedRows).toHaveLength(0);
             expect(container.querySelector('.sb-wi-row[data-uid="0"]')).toBe(rowZeroBefore);
             expect(rowZeroBefore.classList.contains('is-disabled')).toBe(false);
 
@@ -1139,6 +1134,25 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             expect(index.findMember('char_900.png')).toBe(charLibrary[5]);
             expect(index.findByAvatar('char_900.png')).toBe(charLibrary[900]);
 
+            // A lookup that scanned the library would read the name and the avatar of every character for each member.
+            let characterFieldReads = 0;
+            for (const character of charLibrary) {
+                for (const key of ['name', 'avatar']) {
+                    let value = character[key];
+                    Object.defineProperty(character, key, {
+                        configurable: true,
+                        enumerable: true,
+                        get() {
+                            characterFieldReads++;
+                            return value;
+                        },
+                        set(next) {
+                            value = next;
+                        },
+                    });
+                }
+            }
+
             groupLibrary.length = 0;
             const groupEntities = [];
             for (let g = 0; g < 200; g++) {
@@ -1166,12 +1180,12 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             };
 
             getGroupRowDataSpy.mockClear();
-            const t0 = performance.now();
             const idx = buildGroupMemberIndex(charLibrary);
+            characterFieldReads = 0;
             const resolvedAll = groupLibrary.map(group => resolveGroupRowData(group, idx, activeSelectedGroup));
-            const mapResolveMs = performance.now() - t0;
 
-            expect(mapResolveMs).toBeLessThan(50);
+            // 200 groups x 10 members, with room for the few fields that a row reads per member: far below the 2 x 1,000 x 2,000 of a scan.
+            expect(characterFieldReads).toBeLessThan(200 * 10 * 20);
             expect(resolvedAll[0].memberCount).toBe(10);
             expect(resolvedAll[0].avatarInfo.memberAvatars).toHaveLength(4);
             expect(resolvedAll[180].active).toBe(true);
