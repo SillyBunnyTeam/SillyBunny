@@ -172,7 +172,37 @@ describe('Anthropic endpoint contract (/api/anthropic/caption-image)', () => {
         expect(res.text).toBe('No caption found');
     });
 
-    // Omit missing-image and empty-content-array assertions until /caption-image validates request.body.image and guards content[0] instead of throwing TypeError.
+    test.each([
+        ['is missing', undefined],
+        ['is a number', 42],
+        ['is an object', { url: 'data:image/png;base64,AAAA' }],
+    ])('returns 400 without calling upstream when the image %s', async (_label, image) => {
+        const res = await app.postJson(CAPTION_ROUTE, {
+            model: 'claude-3-5-sonnet-20241022',
+            prompt: 'Describe this',
+            image,
+        });
+
+        expect(res.status).toBe(400);
+        expect(fakeServer.requests).toHaveLength(0);
+    });
+
+    test.each([
+        ['an empty content array', { content: [] }],
+        ['no content field', {}],
+    ])('returns 500 No caption found when upstream returns %s', async (_label, payload) => {
+        fakeServer.enqueue(jsonReply(payload, 200));
+
+        const res = await app.postJson(CAPTION_ROUTE, {
+            model: 'claude-3-5-sonnet-20241022',
+            prompt: 'Describe this',
+            image: `data:image/png;base64,${SAMPLE_PNG_BASE64}`,
+        });
+
+        expect(res.status).toBe(500);
+        expect(res.text).toBe('No caption found');
+    });
+
     test('returns 500 Internal server error on malformed non-JSON 200 body', async () => {
         fakeServer.enqueue(htmlErrorReply(200, '<html>not json</html>'));
 

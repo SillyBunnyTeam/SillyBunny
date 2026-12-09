@@ -4054,6 +4054,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/anthropic.js` - image check and empty content of the caption route
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/anthropic.js` [`/caption-image`] |
+| Area | Anthropic backend: `POST /api/anthropic/caption-image`. |
+| Divergence reason | Upstream calls `split()` on `request.body.image` and reads `content[0].text` without a check, so a missing image or an empty content array throws and the route answers a generic 500. |
+| Target seam | `POST /api/anthropic/caption-image`. |
+| Adapter shape | A missing or non-string `image` answers 400 before any request. A reply with no `content[0].text` answers 500 `No caption found`. |
+| Protecting tests | `tests/provider-contract-anthropic.test.js` (image check; empty content array). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-anthropic`. |
+| Rollback path | Remove the `typeof` check and restore `generateResponseJson.content[0].text`. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |
