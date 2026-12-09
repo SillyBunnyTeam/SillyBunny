@@ -1,8 +1,19 @@
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from '../helpers/action-sheet.js';
+import { fetchJsonOrSkip } from '../helpers/route-fetch.js';
 
 const LONG_NAME = 'Seraphina, Guardian of the Eldoria Forest, Keeper of the Moonlit Glade, Warden of the Silver Springs, and Protector of Every Quiet Path';
 const target = '#chat .mes[mesid="4"]';
+
+// The layout of these tests is the one of the default chat style. A save of an earlier page can reach the server of the run
+// with no route to answer it and leave another style in its settings, which every later page then boots with.
+async function pinChatStyle(route) {
+    const answer = await fetchJsonOrSkip(route);
+    if (!answer) return;
+    const settings = JSON.parse(answer.settings);
+    settings.power_user.chat_display = 0;
+    return route.fulfill({ json: { ...answer, settings: JSON.stringify(settings) } });
+}
 
 test.beforeEach(async ({ page, baseURL }) => {
     // A settings save without a version token makes the app show an error toast, which can cover the control under test.
@@ -17,6 +28,9 @@ test.beforeEach(async ({ page, baseURL }) => {
         }
         if (url.pathname === '/api/chats/save') {
             return route.fulfill({ json: {} });
+        }
+        if (url.pathname === '/api/settings/get') {
+            return pinChatStyle(route);
         }
         return route.continue();
     });
