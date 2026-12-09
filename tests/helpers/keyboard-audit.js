@@ -197,7 +197,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }, opener?.id);
     /** Closes the surface with Esc (up to four presses), and says whether it closed. */
     async function escapeFromSurface() {
-        if (!await ev(() => window.__kb.hasFocusInside())) {
+        // A type-ahead list belongs to its text field, which keeps the focus: Esc is pressed there.
+        if (!TYPE_AHEAD.test(surface.id) && !await ev(() => window.__kb.hasFocusInside())) {
             const firstStop = (await ev(() => window.__kb.collect())).find(candidate => candidate.tabIndex >= 0)?.id;
             if (firstStop !== undefined) {
                 await ev(id => window.__kb.focusId(id), firstStop);
@@ -532,20 +533,27 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     if (group.anchor === null || !await stillOpen()) {
                         continue;
                     }
-                    for (const key of ['ArrowDown', 'ArrowRight']) {
-                        const overlaysBefore = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
-                        const chain = await arrowChain(key, group.anchor);
-                        const reached = chain.landed.filter(id => group.members.includes(id));
-                        if (reached.length) {
-                            chain.landed.forEach(id => viaArrows.add(id));
-                            const peers = await ev(([landed, members]) => window.__kb.rovingPeers(landed, members), [reached[0], group.members]);
-                            peers.forEach(id => viaArrows.add(id));
+                    let reachedGroup = false;
+                    for (const anchor of group.anchors) {
+                        for (const key of ['ArrowDown', 'ArrowRight']) {
+                            const overlaysBefore = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
+                            const chain = await arrowChain(key, anchor);
+                            const reached = chain.landed.filter(id => group.members.includes(id));
+                            if (reached.length) {
+                                chain.landed.forEach(id => viaArrows.add(id));
+                                const peers = await ev(([landed, members]) => window.__kb.rovingPeers(landed, members), [reached[0], group.members]);
+                                peers.forEach(id => viaArrows.add(id));
+                                reachedGroup = true;
+                            }
+                            const after = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
+                            if (after.some(id => !overlaysBefore.includes(id))) {
+                                await press('Escape');
+                            }
+                            if (reachedGroup || chain.closed) {
+                                break;
+                            }
                         }
-                        const after = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
-                        if (after.some(id => !overlaysBefore.includes(id))) {
-                            await press('Escape');
-                        }
-                        if (reached.length || chain.closed) {
+                        if (reachedGroup || !await stillOpen()) {
                             break;
                         }
                     }

@@ -420,9 +420,10 @@ export function installKeyboardProbe() {
             const element = els[id];
             const stops = reached.filter(stop => !stop.matches(FORM_VALUE) && stop !== element && !element.contains(stop));
             const score = stop => commonDepth(stop, element) * 100 + (sameKind(stop, element) ? 50 : 0) - Math.min(40, Math.abs(stop.getBoundingClientRect().top - element.getBoundingClientRect().top) / 50);
-            const anchor = stops.sort((x, y) => score(y) - score(x))[0];
+            const ranked = stops.sort((x, y) => score(y) - score(x));
+            const anchor = ranked[0];
             if (!anchor || commonDepth(anchor, element) <= depthOf(kb.root) - 1) {
-                groups.push({ anchor: null, container: null, members: [id] });
+                groups.push({ anchor: null, anchors: [], container: null, members: [id] });
                 assigned.add(id);
                 continue;
             }
@@ -430,7 +431,8 @@ export function installKeyboardProbe() {
             while (container && !container.contains(anchor)) container = container.parentElement;
             const members = unreachedIds.filter(other => !assigned.has(other) && container.contains(els[other]));
             members.forEach(member => assigned.add(member));
-            groups.push({ anchor: reg(anchor), container: reg(container), members, anchorSel: pathOf(anchor) });
+            // A row and the controls inside it are stops of one list, and the arrow keys act on the row, not on a button in it: the three nearest stops are tried.
+            groups.push({ anchor: reg(anchor), anchors: ranked.filter(stop => container.contains(stop)).slice(0, 3).map(stop => reg(stop)), container: reg(container), members, anchorSel: pathOf(anchor) });
         }
         return groups;
     };
