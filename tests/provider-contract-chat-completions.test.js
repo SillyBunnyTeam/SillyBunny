@@ -682,6 +682,9 @@ function assertNonStreamErrorResponse(style, upstreamStatus, clientResponse, { m
         const expectedStatus = upstreamStatus === 401 ? 400 : upstreamStatus;
         expect(clientResponse.status).toBe(expectedStatus);
         expect(clientResponse.json?.error?.message).toBeTruthy();
+        if (upstreamStatus === 401) {
+            expect(clientResponse.headers['x-upstream-status']).toBe('401');
+        }
         return;
     }
 
@@ -711,10 +714,9 @@ function assertStreamErrorResponse(style, upstreamStatus, clientResponse, expect
     expect(clientResponse.status).toBe(expectedStatus);
     expect(clientResponse.text).toContain(expectedFragment);
 
-    if (upstreamStatus === 401 && style === 'forwardFetchResponse') {
+    if (upstreamStatus === 401) {
         expect(clientResponse.headers['x-upstream-status']).toBe('401');
     }
-    // Omit the X-Upstream-Status check for forwardResponsesApiStream and forwardInteractionStream until they set that header when remapping 401 to 400.
 }
 
 function parseSseDataObjects(sseText) {
