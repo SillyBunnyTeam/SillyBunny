@@ -18,12 +18,19 @@ function toRegExp(pattern) {
 }
 
 /**
- * A stand-in for a `BrowserContext`: the routes that its pages share. Pass one to several pages to make them one context.
- * @returns {{ routes: { pattern: string | RegExp, handler: Function }[], route: (pattern: string | RegExp, handler: Function) => Promise<void> }}
+ * A stand-in for a `BrowserContext`: the routes that its pages share, and the listeners of its `response` events, which a
+ * page's `send()` emits. Pass one to several pages to make them one context.
+ * @returns {{ routes: { pattern: string | RegExp, handler: Function }[], route: (pattern: string | RegExp, handler: Function) => Promise<void>, on: (event: string, handler: Function) => void, emit: (event: string, payload: unknown) => void }}
  */
 export function createFakeContext() {
     const routes = [];
-    return { routes, route: async (pattern, handler) => { routes.unshift({ pattern, handler }); } };
+    const listeners = new Map();
+    return {
+        routes,
+        route: async (pattern, handler) => { routes.unshift({ pattern, handler }); },
+        on: (event, handler) => { listeners.set(event, [...(listeners.get(event) ?? []), handler]); },
+        emit: (event, payload) => { for (const handler of listeners.get(event) ?? []) handler(payload); },
+    };
 }
 
 /**
@@ -78,7 +85,9 @@ export function createFakePage({ context = createFakeContext(), url = 'http://ap
         },
 
         /**
-         * Sends a request through the routes and reports how the last route to answer ended it.
+         * Sends a request through the routes and reports how the last route to answer ended it. Like a browser, it then
+         * tells the context's `response` listeners about the response, unless the request was aborted. The response has a
+         * server address only when the request went on to the server (`continue()`, or no route answered).
          * @param {string} address
          * @param {{ method?: string, body?: unknown, headers?: Record<string, string> }} [request]
          * @returns {Promise<{ type: 'fulfill' | 'abort' | 'continue' | 'unanswered', options?: any, fetched?: any }>}
@@ -118,7 +127,17 @@ export function createFakePage({ context = createFakeContext(), url = 'http://ap
                 await chain[index].handler(route);
                 return outcome ?? { type: 'unanswered' };
             };
-            return run(0);
+            const outcome = await run(0);
+            if (outcome.type !== 'abort') {
+                const reachedServer = outcome.type === 'continue' || outcome.type === 'unanswered';
+                const request = { url: () => address, method: () => method, headers: () => headers, postDataBuffer: () => buffer };
+                context.emit('response', {
+                    url: () => address,
+                    request: () => request,
+                    serverAddr: async () => (reachedServer ? { ipAddress: '127.0.0.1', port: 4444 } : null),
+                });
+            }
+            return outcome;
         },
     };
     return page;

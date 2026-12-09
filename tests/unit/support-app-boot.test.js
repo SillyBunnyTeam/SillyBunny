@@ -243,7 +243,7 @@ describe('writes: \'stubbed\'', () => {
         const page = createFakePage();
         await bootApp(page, { writes: 'stubbed' });
 
-        expect((await page.send('http://app.test/api/chats/get', { body: { file_name: 'a' } })).type).toBe('continue');
+        expect((await page.send('http://app.test/api/chats/get', { body: { file_name: 'a' } })).type).toBe('unanswered');
     });
 
     test('the page hides toasts until a test asks for them', async () => {
