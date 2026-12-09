@@ -52,6 +52,17 @@ describe('a reminder that is due', () => {
         expect(view.reminders[0].fired).toBe(true);
     });
 
+    test('is not followed by a picture, with every picture setting on, because a reminder is not a spontaneous message', async () => {
+        conversationWith([remind()], { settings: { image_gen_enabled: true, spontaneous_selfies: true } });
+        world.spies.generateConversationImage.mockResolvedValue('/img.png');
+
+        await expect(checkConversationReminders(NOW)).resolves.toBe(true);
+
+        expect(postCharacterReply).toHaveBeenCalledTimes(1);
+        expect(world.spies.generateConversationImage).not.toHaveBeenCalled();
+        expect(world.spies.appendConversationMessage).not.toHaveBeenCalled();
+    });
+
     test('is not delivered while the user is Invisible, and is delivered when the user is back', async () => {
         const view = conversationWith([remind()]);
         world.userStatus = 'offline';

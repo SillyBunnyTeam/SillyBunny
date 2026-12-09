@@ -300,6 +300,22 @@ describe('with messaging first on, in a group', () => {
         expect(world.entryOf(view).followupCount).toBe(3);
     });
 
+    test('no picture follows the talk of the members, with every picture setting on, while the check-in before it may carry one', async () => {
+        group({ quietMinutes: 60, settings: { ...ON, image_gen_enabled: true, spontaneous_selfies: true } });
+        generateConversationImage.mockResolvedValue('/img.png');
+
+        await tick();
+        const imagesAfterCheckIn = generateConversationImage.mock.calls.length;
+        clock += 120 * MINUTE;
+        await tick();
+        clock += 240 * MINUTE;
+        await tick();
+
+        expect(postedFlags()).toEqual(['conversation_mode_auto', 'conversation_mode_auto_chat', 'conversation_mode_auto_chat']);
+        expect(imagesAfterCheckIn).toBe(1);
+        expect(generateConversationImage).toHaveBeenCalledTimes(imagesAfterCheckIn);
+    });
+
     test('the talk of the members stops at the same maximum as the check-ins, because they count together', async () => {
         group({ quietMinutes: 60, settings: { ...ON, max_followups: 2 } });
 

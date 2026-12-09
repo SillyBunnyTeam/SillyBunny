@@ -66,7 +66,7 @@
 
 - **Rule:** A picture may follow an automatic message only when the caller passes `spontaneousImage: true`. The check-in to the user does (`auto-engine.js`); a reminder and the talk of members do not (the default is false). The selfie that goes with a reply to a user message is a reply and is not behind the messaging-first switch.
 - **Why:** A picture that nobody asked for would follow a reminder or the members' talk.
-- **Guard:** partial: `tests/sillybunny-conversation-worker-messaging-first.test.js` (switch off: no image; a check-in may carry one). No case for a reminder or members' talk.
+- **Guard:** `tests/sillybunny-conversation-worker-messaging-first.test.js` (switch off: no image; a check-in may carry one; members' talk carries none), `tests/sillybunny-conversation-worker-reminders.test.js` (a reminder carries none).
 
 ## Status of a character
 
