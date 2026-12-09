@@ -2,16 +2,20 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { REISEN_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
+import { installFixtureChats, registerFixtureChat } from './helpers/fixture-chats.js';
+import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from './support/app/boot.js';
+import { openChatFromHome } from './support/app/chat.js';
 import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
 
 /*
- * The behaviour of `bootApp()` and `openPage()` that a fake page cannot show: what the app does with the answers that they
+ * The behaviour of `bootApp()`, `openPage()` and `openChatFromHome()` that a fake page cannot show: what the app does with the answers that they
  * install, and what the page has finished when they return. The options and ids that they refuse are in
- * tests/unit/support-app-boot.test.js and tests/unit/support-app-open.test.js.
+ * tests/unit/support-app-boot.test.js, tests/unit/support-app-open.test.js and tests/unit/support-app-chat.test.js.
  */
 
 test.setTimeout(120_000);
@@ -365,5 +369,103 @@ inEngines(() => {
 
             await expect(openPage(page, 'right:backgrounds')).rejects.toThrow(/known ids are left:connections/);
         });
+    });
+    test.describe('openChatFromHome', () => {
+        const CARD = '#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]';
+        const EXISTING_CHAT = 'qa-existing-chat';
+
+        /**
+         * Starts Home with a Reisen card that already has a chat file, so that Start New Chat loads twice: the chat she has,
+         * then a new one. A chat prints its messages first and then waits for every listener of `CHAT_CHANGED` before the load
+         * ends (`CHAT_LOADED`), and an extension can be slow there. A listener that the test adds holds the second load at that
+         * point: until `release()` the new chat's greeting is on screen and the load has not ended.
+         */
+        async function bootWithSlowSecondLoad(page) {
+            await installFixtureChats(page);
+            registerFixtureChat(page, { avatar: REISEN_AVATAR, name: 'Assistant Reisen', chat: EXISTING_CHAT });
+            await bootApp(page, {
+                writes: 'stubbed',
+                settings: (settings) => {
+                    applyHomeTestSettings(settings);
+                    settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+                },
+            });
+            await expect(page.locator(`${CARD} .sbHomeCardOpen`)).toBeEnabled();
+            await page.evaluate(async () => {
+                const { eventSource, event_types } = await import('/scripts/events.js');
+                let changes = 0;
+                let release = () => {};
+                const gate = new Promise((resolve) => { release = resolve; });
+                window.sbSecondLoad = { release, held: false };
+                eventSource.on(event_types.CHAT_CHANGED, () => {
+                    changes += 1;
+                    if (changes !== 2) return undefined;
+                    window.sbSecondLoad.held = true;
+                    return gate;
+                });
+            });
+            return {
+                held: () => page.evaluate(() => window.sbSecondLoad.held),
+                release: () => page.evaluate(() => window.sbSecondLoad.release()),
+            };
+        }
+
+        const loadsOf = page => page.evaluate(() => window.sbOpenChatFromHome.loads);
+        const chatIdOf = page => page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId());
+        const startNewChat = page => page.locator(`${CARD} .sbHomeFootButton`).first();
+
+        test('does not return while the new chat shows its greeting and its load has not ended, and returns when it has', async ({ page }) => {
+            const { held, release } = await bootWithSlowSecondLoad(page);
+
+            let returned = false;
+            const opening = openChatFromHome(page, startNewChat(page), { avatar: REISEN_AVATAR }).then(() => { returned = true; });
+            await expect.poll(held).toBe(true);
+
+            // What a wait for the greeting sees here: the greeting, shown, in a chat whose load is still running.
+            await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
+            expect(await loadsOf(page)).toBe(1);
+            expect(returned).toBe(false);
+
+            await release();
+            await opening;
+
+            expect(await loadsOf(page)).toBe(2);
+            await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
+        });
+
+        test('a message sent after it returns stays in the open chat', async ({ page }) => {
+            const { held, release } = await bootWithSlowSecondLoad(page);
+
+            const opening = openChatFromHome(page, startNewChat(page), { avatar: REISEN_AVATAR });
+            await expect.poll(held).toBe(true);
+            await release();
+            await opening;
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/send Hello there.'));
+
+            await expect(page.locator('#chat .mes[is_user="true"]')).toHaveCount(1);
+            expect(await page.evaluate(() => window.SillyTavern.getContext().chat.filter(message => message.is_user).length)).toBe(1);
+        });
+
+        for (const [name, control, options, check] of [
+            ['a character that has no chat file after its one load', 0, { avatar: REISEN_AVATAR }, async page => expect(await page.evaluate(() => window.sbOpenChatFromHome.loads)).toBe(1)],
+            ['a temporary chat after its one load', 1, { temporary: true }, async page => expect(await chatIdOf(page)).toMatch(/^Temporary Chat: /)],
+        ]) {
+            test(`returns for ${name}`, async ({ page }) => {
+                await page.route(/\/api\/characters\/chats$/, route => route.fulfill({ json: [] }));
+                await bootApp(page, {
+                    writes: 'stubbed',
+                    settings: (settings) => {
+                        applyHomeTestSettings(settings);
+                        settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: 'roleplay' };
+                    },
+                });
+                await expect(page.locator(`${CARD} .sbHomeCardOpen`)).toBeEnabled();
+
+                await openChatFromHome(page, page.locator(`${CARD} .sbHomeFootButton`).nth(control), options);
+
+                await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
+                await check(page);
+            });
+        }
     });
 });
