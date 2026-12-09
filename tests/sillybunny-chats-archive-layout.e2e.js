@@ -66,7 +66,9 @@ async function holdOrphanScan(page) {
 
 inEngines(() => {
     for (const viewport of LAYOUT_VIEWPORTS) {
-        test.describe(`${viewport.width}x${viewport.height}`, () => {
+        // `bootArchive()` calls `page.setViewportSize()` before the first navigation, and that call never settles in a Firefox context
+        // with `isMobile`. `hasTouch` alone is fine, and so is a viewport that is set after the page has loaded.
+        test.describe(`${viewport.width}x${viewport.height}`, isTouch(viewport) ? { tag: '@no-firefox' } : {}, () => {
             test.use({ hasTouch: isTouch(viewport), isMobile: isTouch(viewport) });
 
             test('every archive state keeps its controls apart and its labels whole', async ({ page }) => {
@@ -219,7 +221,8 @@ inEngines(() => {
         });
     }
 
-    test.describe('the phone flow', () => {
+    // The phone viewport makes an `isMobile` context, as the touch sizes above do.
+    test.describe('the phone flow', { tag: '@no-firefox' }, () => {
         test.use({ hasTouch: true, isMobile: true });
 
         test('locations lead to the chat list, the list to a chat, and Back walks the same way out', async ({ page }) => {
@@ -268,7 +271,8 @@ inEngines(() => {
         });
     });
 
-    test.describe('the selection title on a phone', () => {
+    // The phone viewport makes an `isMobile` context, as the touch sizes above do.
+    test.describe('the selection title on a phone', { tag: '@no-firefox' }, () => {
         test.use({ hasTouch: true, isMobile: true });
 
         test('the count shows in full beside Cancel, Select All and Close', async ({ page }) => {

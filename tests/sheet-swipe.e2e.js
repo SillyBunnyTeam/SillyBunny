@@ -240,9 +240,12 @@ async function openSettled(surface, page, baseURL, { reducedMotion = false } = {
 }
 
 inEngines(() => {
+    // Every test tagged `@no-firefox` in this file drags a sheet down past the bottom edge of the viewport. Firefox clamps a drag
+    // that ends there: the sheet stops following the pointer and no pointerup arrives, so it neither closes nor reaches the drag
+    // distance. Chromium and WebKit deliver both.
     for (const surface of SURFACES) {
         test.describe(`${surface.name} swipe at 390×844`, () => {
-            test('the handle sits at the top edge and a mid-drag sheet follows the finger', async ({ page, baseURL }) => {
+            test('the handle sits at the top edge and a mid-drag sheet follows the finger', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                 const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
                 const handleBox = await handle.boundingBox();
                 expect(handleBox.width).toBe(80);
@@ -255,7 +258,7 @@ inEngines(() => {
                 await page.mouse.up();
             });
 
-            test('a long swipe closes through the normal path and leaves the result unchanged', async ({ page, baseURL }) => {
+            test('a long swipe closes through the normal path and leaves the result unchanged', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                 const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL);
                 // The action-menu sheet and the popover form sheet leave the DOM once they have closed, so keep the element to read the drag state from.
                 const sheetNode = await sheet.elementHandle();
@@ -269,7 +272,7 @@ inEngines(() => {
             });
 
             if (surface.exitContinuesFromDrag) {
-                test('the exit animation continues from the dragged position', async ({ page, baseURL }) => {
+                test('the exit animation continues from the dragged position', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                     const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
                     await dragDown(page, handle, 300);
                     // A slowed page keeps the exit running long enough to read the sheet's position.
@@ -283,7 +286,7 @@ inEngines(() => {
 
             // The Conversation pickers have no header bar, so only the handle starts a swipe there.
             if (surface.hasHeader !== false) {
-                test('a swipe that starts on the header closes, and one that starts on the Close button does not move the sheet', async ({ page, baseURL }) => {
+                test('a swipe that starts on the header closes, and one that starts on the Close button does not move the sheet', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                     const { sheet, title, closeButton, restTop } = await openSettled(surface, page, baseURL);
                     await dragDown(page, closeButton, 120);
                     expect(await topOf(sheet)).toBe(restTop);
@@ -296,7 +299,7 @@ inEngines(() => {
                 });
             }
 
-            test('under reduced motion a long swipe closes at once, clears the drag and restores focus', async ({ page, baseURL }) => {
+            test('under reduced motion a long swipe closes at once, clears the drag and restores focus', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                 await page.emulateMedia({ reducedMotion: 'reduce' });
                 const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL, { reducedMotion: true });
                 const sheetNode = await sheet.elementHandle();
@@ -367,7 +370,8 @@ inEngines(() => {
             expect(await page.evaluate(() => window.qaHides)).toBe(1);
         }
 
-        test('the persona picker keeps one handle when its renderer wipes it while open, and one swipe closes it once', async ({ page, baseURL }) => {
+        // Drags past the bottom edge of the viewport, as the surface tests above do.
+        test('the persona picker keeps one handle when its renderer wipes it while open, and one swipe closes it once', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
             await bootConversation(page, baseURL);
             const picker = await openPicker(page, 'sb_conversation_persona_picker');
             await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
@@ -397,7 +401,7 @@ inEngines(() => {
         });
 
         for (const { name, id } of PICKERS) {
-            test(`the ${name} slides out from the drag position and leaves clean state`, async ({ page, baseURL }) => {
+            test(`the ${name} slides out from the drag position and leaves clean state`, { tag: '@no-firefox' }, async ({ page, baseURL }) => {
                 await bootConversation(page, baseURL);
                 const picker = await openPicker(page, id);
                 const backdrop = page.locator('#sb_conversation_picker_backdrop');

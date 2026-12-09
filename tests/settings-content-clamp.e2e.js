@@ -41,6 +41,7 @@ function expectColumn(read, expected, label) {
     expect(Math.abs(read.before - read.after), `${label} is centred: ${read.before} before, ${read.after} after`).toBeLessThanOrEqual(1);
 }
 
+// It measures the layout that settings pages, windows and panels share: percentage padding, `vw` widths and transitions.
 inEngines(() => {
     test.describe('Settings content width at 3440×1440', () => {
         test.beforeEach(async ({ page }) => boot(page, { width: 3440, height: 1440 }));

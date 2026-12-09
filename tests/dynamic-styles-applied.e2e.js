@@ -17,6 +17,8 @@ const SOURCES = [
     { name: 'a deferred preload placeholder', markup: href => `<link rel="preload" as="style" data-sb-deferred-style href="${href}" data-sb-media="all">` },
 ];
 
+// WebKit restarts a `<link>` load when its `media` changes, so whether a sheet applies when the loader's promise resolves
+// differs per engine.
 inEngines(() => {
     test.beforeEach(async ({ page }) => {
         await page.route(`**${PAGE_PATH}`, route => route.fulfill({

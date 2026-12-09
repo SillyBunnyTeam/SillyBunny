@@ -105,6 +105,8 @@ const saveMarkerFromPage = (page, value) => page.evaluate(async ({ key, marker }
     return { status: saved.status, answer: await saved.json(), version: settings._version };
 }, { key: MARKER_KEY, marker: value });
 
+// Start-up timing differs most between the engines (the first-run Welcome walk, the end of the preloader, a settings page
+// that scales in), and `bootApp()` and `openPage()` are the start of the app and of a settings page for every spec.
 inEngines(() => {
     test.describe('bootApp', () => {
         test('a fresh account that shows Welcome is answered and booted to ready', async ({ page }) => {

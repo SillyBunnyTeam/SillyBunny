@@ -93,6 +93,7 @@ async function sweep(page, expectedWidth) {
     return reads.filter(({ read, expected }) => Math.abs(read - expected) > 1).map(({ width, read, expected }) => `${width}: ${read}px, expected ${expected}`);
 }
 
+// It measures the layout that settings pages, windows and panels share: percentage padding, `vw` widths and transitions.
 inEngines(() => {
     for (const pageWidth of [30, 55]) {
         test(`the chat column has the width of its window within two frames, with animations on, at Page Width ${pageWidth}`, async ({ page }) => {

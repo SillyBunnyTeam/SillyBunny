@@ -72,6 +72,7 @@ async function dragRowToFavorites(page, name) {
     await page.mouse.up();
 }
 
+// The drag of a row by pointer events, the one Tab stop of the list and its menu keys differ per engine.
 inEngines(() => {
     test.describe('the list at a desktop width', () => {
         test('has the persona, New and the main menu in its header, no title, and one section until a row is a favourite', async ({ page, baseURL }) => {

@@ -67,6 +67,7 @@ async function hasNativePicker(page) {
     });
 }
 
+// The roving grid, the bottom sheet, the long press and the colour font differ per engine.
 inEngines(() => {
     test.describe('with a pointer at 1440x900', () => {
         test('the Emoji button opens a popover that has the focus in its search, inserts at the caret and closes', async ({ page, baseURL }, testInfo) => {

@@ -51,6 +51,7 @@ async function openFoldersList(page, baseURL, { folders = [], members = {}, clos
 
 const section = (page, key) => page.locator(`${LIST} ${SECTION}[data-section="${key}"]`);
 
+// The drop of a row on a folder, the Alt keys across the sections and the menu of a heading differ per engine.
 inEngines(() => {
     test.describe('the folders in the list', () => {
         test('read the file only when the workspace opens, and not before', async ({ page, baseURL }) => {

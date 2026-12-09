@@ -23,6 +23,9 @@ import { inEngines } from './support/engines.js';
 
 test.setTimeout(60_000);
 
+// The engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside
+// the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view
+// in another engine.
 inEngines(() => {
 // The tests change chat settings to different values at the same time on one server. Saved for real, a page that
 // loaded before another test's save would get the settings conflict prompt over the chat.

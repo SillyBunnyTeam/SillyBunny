@@ -107,6 +107,9 @@ async function readRoleplayEditGeometry(page, mesId, keyboardInset) {
     }, { id: mesId, inset: keyboardInset });
 }
 
+// The engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside
+// the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view
+// in another engine.
 inEngines(() => {
     test.describe('mobile inline message editing', () => {
         test.use({

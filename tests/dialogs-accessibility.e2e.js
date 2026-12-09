@@ -362,7 +362,9 @@ inEngines(() => {
     });
 
     test.describe('Forced colours keep a focus indicator on controls that hide their outline', () => {
-        test('the composer buttons and the Options and Extensions menu rows', async ({ page, baseURL, browserName }) => {
+        // After a mouse click, a lone Shift press does not make Gecko treat a later `focus()` as keyboard focus, so `:focus-visible`
+        // does not match and the row shows no ring. Chromium counts the Shift press.
+        test('the composer buttons and the Options and Extensions menu rows', { tag: '@no-firefox' }, async ({ page, baseURL, browserName }) => {
         // These rows keep a transparent outline that the engine repaints in forced colours. WebKit has no
         // forced-colours palette, so its emulation leaves the outline transparent.
         // eslint-disable-next-line playwright/no-skipped-test -- an engine gap, not a pending test

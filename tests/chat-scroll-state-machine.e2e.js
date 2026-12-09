@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { inEngines } from './support/engines.js';
 
+// The engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside
+// the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view
+// in another engine.
 inEngines(() => {
     test.describe('chat scroll state machine', () => {
         test.beforeEach(async ({ page }) => {

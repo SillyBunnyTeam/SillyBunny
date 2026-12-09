@@ -54,6 +54,8 @@ async function openChatsPage(page, options = {}) {
     return { ...seeded, avatars };
 }
 
+// Selection mode on the window's header, the long press and Shift-click of a grid, the Escape key and the sheet of a phone
+// are handled differently by the engines.
 inEngines(() => {
     test.describe('Chats', () => {
         test('Select turns the header into the selection header, a row press and Shift-press choose rows, and Select All covers every chat', async ({ page }) => {

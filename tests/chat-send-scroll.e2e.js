@@ -12,6 +12,9 @@ async function submitChatInput(page) {
     await page.locator('#send_textarea').press('Enter');
 }
 
+// The engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside
+// the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view
+// in another engine.
 inEngines(() => {
     test.describe('chat send scroll', () => {
         test('scrolls to the latest user message immediately after send', async ({ page }) => {

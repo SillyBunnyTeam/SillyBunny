@@ -63,7 +63,9 @@ const sectionNamed = (page, heading) => page.locator('.sbca-organization-content
 const alert = (page, text) => page.getByRole('alert').filter({ hasText: text });
 
 inEngines(() => {
-    test.describe('on a touch phone', () => {
+    // `bootArchive()` calls `page.setViewportSize()` before the first navigation, and that call never settles in a Firefox context
+    // with `isMobile`. `hasTouch` alone is fine, and so is a viewport that is set after the page has loaded.
+    test.describe('on a touch phone', { tag: '@no-firefox' }, () => {
         test.use({ hasTouch: true, isMobile: true });
 
         // The Characters list shell shows extension buttons as icons, so the accessible name and tooltip carry the label.

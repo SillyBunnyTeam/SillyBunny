@@ -68,6 +68,8 @@ async function centreOfPlane(page) {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
 }
 
+// The engines dispatch the click that ends a drag differently, and a dialog or sheet that closes on a click of its scrim
+// would close on a drag that began inside it.
 inEngines(() => {
     test.describe('the colour picker of a folder, in the popover of the list on a desktop', () => {
         test('stays open on a press on its plane, through a drag out of it and the release outside, and gives the colour that the drag chose', async ({ page, baseURL }) => {

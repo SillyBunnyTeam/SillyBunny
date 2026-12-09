@@ -82,6 +82,7 @@ function readLayout(page) {
 
 const SIDES = { one: ['left'], two: ['left', 'right'] };
 
+// It measures the layout that settings pages, windows and panels share: percentage padding, `vw` widths and transitions.
 inEngines(() => {
     for (const pageWidth of [30, 55, 100]) {
         for (const [name, sides] of Object.entries(SIDES)) {
