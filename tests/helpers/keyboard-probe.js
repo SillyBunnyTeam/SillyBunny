@@ -273,20 +273,24 @@ export function installKeyboardProbe() {
         }
     };
 
-    /** Called after a Tab: waits for the transitions that the focus started, then reads the ring signatures of the focused control and its carriers. */
-    kb.snapStop = async () => {
+    /**
+     * Called after a Tab. Without `withRing` it only says where the focus is. With it, it waits for the transitions that the focus started on the
+     * control and its carriers, then reads their ring signatures.
+     */
+    kb.snapStop = async (withRing = true) => {
         const active = document.activeElement;
-        if (!active || active === document.body || active.hasAttribute(SENTINEL)) {
+        if (!withRing || !active || active === document.body || active.hasAttribute(SENTINEL)) {
             return kb.active();
         }
-        await Promise.all(document.getAnimations()
+        const carriers = kb.root.contains(active) ? carriersOf(active) : [active];
+        await Promise.all(carriers.flatMap(carrier => carrier.getAnimations())
             .filter(animation => animation instanceof window.CSSTransition && animation.playState === 'running')
             .map(animation => animation.finished.catch(() => {})));
         const id = reg(active);
         if (kb.root.contains(active) && !stopData.has(id)) {
             stopData.set(id, {
                 focusVisible: active.matches(':focus-visible'),
-                carriers: carriersOf(active).map(carrier => ({ element: carrier, focused: sigOf(carrier) })),
+                carriers: carriers.map(carrier => ({ element: carrier, focused: sigOf(carrier) })),
             });
         }
         return kb.active();
@@ -524,7 +528,7 @@ export function installKeyboardProbe() {
     };
 
     // ---- Samples for the activation probe -----------------------------------------------------------------------------------
-    const UNSAFE = /\b(delet|remov|reset|clear|restor|import|install|updat|log ?out|sign ?out|send|trash|eras|wip|discard|purg|revok|disconnect|reconnect|save|apply|submit|upload|generat|regenerat|continue|stop|abort|export|download|close|cancel|back|ok|confirm|yes|no|done|create|new|add|duplicat|renam|edit|favorit|star|pin|archiv|mov|swap|convert|bulk|select all|merge|retry|refresh|sync|fetch|test|connect|login|log in|start|run|execut|translat|summar|impersonat|swipe|copy|paste|cut|print|share|exit|quit|logout|shutdown|restart|kill|reload|unlink|detach|forget|replace|overwrite)/i;
+    const UNSAFE = /\b(delet|remov|reset|clear|restor|import|install|updat|log ?out|sign ?out|send|trash|eras|wip|discard|purg|revok|disconnect|reconnect|save|apply|submit|upload|generat|regenerat|continue|stop|abort|export|download|close|cancel|back|ok|confirm|yes|no|done|create|new|add|duplicat|renam|edit|favorit|star|pin|archiv|mov|swap|convert|bulk|select all|merge|retry|refresh|sync|fetch|test|connect|login|log in|start|run|execut|translat|summar|impersonat|swipe|copy|paste|cut|print|share|exit|quit|logout|shutdown|restart|kill|reload|unlink|detach|forget|replace|overwrite|next|skip|finish|begin|get started|launch|proceed|later|dismiss)/i;
     kb.pickSamples = (menuFamily = false) => {
         const out = { a: null, b: null, c: null };
         // A group container or a splitter takes the focus to hold its arrow keys, and Return and Space do nothing on it.
@@ -570,6 +574,11 @@ export function installKeyboardProbe() {
         for (const element of kb.root.querySelectorAll(ROWISH)) {
             const box = element.getBoundingClientRect();
             if (!isVisible(element) || !/^(DIV|LI|TR|A|BUTTON|ARTICLE|SECTION|LABEL)$/.test(element.tagName) || box.width * box.height < 400 || box.height > 280 || box.width < 40 || element.closest('[inert]') || element.matches('.ds-row-text, .ds-row-suffix, [class*="__text"], [class*="__suffix"]')) {
+                continue;
+            }
+            // Only the outermost row counts, and not a list that a message's own text holds.
+            const outer = element.parentElement?.closest(ROWISH);
+            if ((outer && kb.root.contains(outer)) || element.closest('.mes_text, [class*="message-text"], [class*="message-body"], .markdown, [contenteditable]')) {
                 continue;
             }
             const kind = part(element);

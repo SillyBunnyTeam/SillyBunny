@@ -31,6 +31,8 @@ export const WALK_LIMIT = 60;
 /** The controls that a ring check confirms with pixels, and the presses of an arrow chain. Counts, so that a run is the same every time. */
 const PIXEL_SUSPECTS = 40;
 const ARROW_CHAIN = 80;
+/** The stops of one description (the same selector) whose ring is read: the buttons of a long transcript look alike, and three of them show it. */
+const RING_SAMPLES = 3;
 const ESCAPE_PRESSES = 4;
 /** Surfaces whose keyboard use is a type-ahead list driven from a text field (its own test), not a menu or a dialog. */
 /** The surface that is the primary menu, and the viewport that has a key board for F10: F10 is probed once, on the page as it boots, and recorded on this surface. */
@@ -102,7 +104,7 @@ export async function quiet(page, pending, before = new Set()) {
 /**
  * Runs the checks on one surface, or one state of it (opened on top of the surface, as the registry defines), at one viewport.
  * @param {{ page: import('@playwright/test').Page, baseURL: string, surface: import('./surfaces/index.js').Surface, viewport: string, pending: Set<unknown>, stateId?: string, progress?: { step?: string } }} input `progress.step` names the step that the audit is in, for the message of a stall.
- * @returns {Promise<{ observations: object[], notes: string[], judged: Record<string, boolean> }>} `judged` says which checks could run; a check that could not is no gap.
+ * @returns {Promise<{ observations: object[], notes: string[], judged: Record<string, boolean>, opener: object | null, fault?: string }>} `judged` says which checks could run; a check that could not is no gap. `fault` is a fault of the registry (an overlay with no opener that is not explained), not a gap.
  */
 export async function auditSurface({ page, baseURL, surface, viewport, pending, stateId, progress = {} }) {
     const variant = { viewport };
@@ -231,7 +233,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     /** Starts again from a fresh page and, for an overlay that has an opener, opens it from the opener with the keyboard. The ids that the page handed out belong to the old page. */
     async function reopenAsUser() {
         await reopen();
-        if (overlay && opener?.focusable && await escapeFromSurface() && !await openFromOpener()) {
+        if (!stateId && overlay && opener?.focusable && await escapeFromSurface() && !await openFromOpener()) {
             await reopen();
         }
     }
@@ -261,16 +263,18 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
     if (NOT_INTERACTIVE.test(surface.id)) {
         note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
-        return { observations, notes, judged };
+        return { observations, notes, judged, opener: null };
     }
     // An overlay opens from a control that a user clicks or presses, or the registry says why not: the focus goes back to that control.
+    const openerState = opener ? { sel: opener.sel, via: opener.via, trusted: opener.trusted, focusable: opener.focusable } : null;
     if (overlay) {
-        const reason = OPENERLESS[`${surface.id}${stateId ? `~${stateId}` : ''}`];
-        if (!opener && !reason) {
-            throw new Error(`${label}: no click or key of the open step reached a visible control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`);
-        }
-        if (opener && reason) {
-            throw new Error(`${label}: the open step reaches ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).`);
+        const unitKey = `${surface.id}${stateId ? `~${stateId}` : ''}`;
+        const reason = OPENERLESS[`${unitKey}@${viewport}`] ?? OPENERLESS[unitKey];
+        const fault = !opener && !reason
+            ? `${label}: no click or key of the open step reached a shown control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`
+            : opener && reason ? `${label}: the open step reaches ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).` : null;
+        if (fault) {
+            return { observations, notes, judged, fault, opener: openerState };
         }
     }
 
@@ -283,24 +287,23 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         if (!await escapeFromSurface()) {
             gap('escape', 'no-close', rootDescription);
         } else {
+            let where = 'no-opener';
             if (opener?.focusable) {
                 // A click that a step made through the DOM does not focus the control, as a user's click does, so the focus return is judged for a trusted opener.
-                const where = opener.trusted ? await focusAfterClose() : 'not-judged';
+                where = opener.trusted ? await focusAfterClose() : 'not-judged';
                 if (where === 'body') {
                     gap('escape', 'focus-lost', opener);
                 } else if (where === 'elsewhere') {
                     gap('escape', 'focus-elsewhere', opener);
+                } else if (where === 'not-judged') {
+                    note('escape: the open step clicked the opener through the DOM, which does not focus it as a click does, so "the focus goes back to the opener" is not judged');
                 }
-                if (where !== 'opener-gone') {
-                    if (where === 'not-judged') {
-                        note('escape: the open step clicked the opener through the DOM, which does not focus it as a click does, so "the focus goes back to the opener" is not judged');
-                    }
-                    step('keyboard open');
-                    if (!await openFromOpener()) {
-                        gap(opener.via === 'contextmenu' ? 'menu' : 'reach', opener.via === 'contextmenu' ? 'shift-f10' : 'no-keyboard-open', opener, { native: opener.native });
-                        await reopen();
-                    }
-                } else {
+            }
+            // A state is opened by its own steps on top of the surface, so only a surface is opened again from its opener.
+            if (!stateId && opener?.focusable && where !== 'opener-gone') {
+                step('keyboard open');
+                if (!await openFromOpener()) {
+                    gap(opener.via === 'contextmenu' ? 'menu' : 'reach', opener.via === 'contextmenu' ? 'shift-f10' : 'no-keyboard-open', opener, { native: opener.native });
                     await reopen();
                 }
             } else {
@@ -315,13 +318,17 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         if (overlay && !TYPE_AHEAD.test(surface.id)) {
             judged.reach = true;
             if (initial.kind !== 'inside') {
-                gap('reach', 'no-initial-focus', rootDescription);
+                gap('reach', 'no-initial-focus', rootDescription, { dialogRoot: /dialog/.test(rootDescription.sel) });
             }
         }
         step('open, walk');
         // A type-ahead list is driven from its text field, whose own spec tests it; Esc and the focus return are the checks that apply to it.
         const candidates = TYPE_AHEAD.test(surface.id) ? [] : await ev(() => window.__kb.collect());
-        await ev(ids => window.__kb.readRest(ids), candidates.map(candidate => candidate.id));
+        const restCounts = new Map();
+        await ev(ids => window.__kb.readRest(ids), candidates.filter(candidate => {
+            restCounts.set(candidate.sel, (restCounts.get(candidate.sel) ?? 0) + 1);
+            return restCounts.get(candidate.sel) <= RING_SAMPLES + 1;
+        }).map(candidate => candidate.id));
         const viaArrows = new Set();
 
         /** From a stop, a chain of one arrow key: the controls that it lands on (an `aria-activedescendant` counts). */
@@ -332,7 +339,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             const landed = new Set();
             for (let count = 0; count < ARROW_CHAIN; count++) {
                 await page.keyboard.press(key);
-                const state = await ev(() => window.__kb.snapStop());
+                const state = await snap();
                 const descendant = await ev(() => window.__kb.activeDescendant());
                 const next = state.kind === 'inside' && state.id !== anchorId ? state.id : descendant;
                 if (next === null || next === undefined || landed.has(next)) {
@@ -346,6 +353,17 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         let forward = { stops: [], end: 'not-run' };
         let backward = { stops: [], end: 'not-run' };
         let walkStart;
+        const ringSeen = new Map();
+        /** Reads the ring of a stop unless three stops with its description were read: the first three of a kind stand for the rest. */
+        const snap = async () => {
+            const state = await ev(() => window.__kb.snapStop(false));
+            if (state.kind !== 'inside') {
+                return state;
+            }
+            const seen = ringSeen.get(state.d.sel) ?? 0;
+            ringSeen.set(state.d.sel, seen + 1);
+            return seen < RING_SAMPLES ? ev(() => window.__kb.snapStop(true)) : state;
+        };
         const walk = async direction => {
             const key = direction === 'forward' ? 'Tab' : 'Shift+Tab';
             const stops = [];
@@ -353,7 +371,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             let end = 'limit';
             for (let count = 0; count < WALK_LIMIT; count++) {
                 await page.keyboard.press(key);
-                const state = await ev(() => window.__kb.snapStop());
+                const state = await snap();
                 if (state.kind === 'start' || state.kind === 'end') {
                     end = `sentinel-${state.kind}`;
                     break;
@@ -446,7 +464,10 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 await ev(id => window.__kb.focusId(id), first.id);
                 const run = await walk('forward');
                 forward = { stops: [first.id, ...run.stops.filter(id => id !== first.id)], end: run.end };
-                if (await stillOpen() && await ev(id => window.__kb.focusId(id), first.id)) {
+                if (run.end === 'limit') {
+                    // Over the limit already: the surface is a gap, and the walk back would only repeat the stops.
+                    backward = { stops: [first.id], end: 'skipped' };
+                } else if (await stillOpen() && await ev(id => window.__kb.focusId(id), first.id)) {
                     const back = await walk('backward');
                     backward = { stops: [first.id, ...back.stops.filter(id => id !== first.id)], end: back.end };
                 } else {
@@ -462,12 +483,12 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 await ev(() => { window.__kb.removeSentinels(); document.activeElement?.blur?.(); });
                 forward = await walk('forward');
                 await ev(() => document.activeElement?.blur?.());
-                backward = await walk('backward');
+                backward = forward.end === 'limit' ? { stops: [], end: 'skipped' } : await walk('backward');
             } else if (await stillOpen()) {
                 walkStart = 'sentinel';
                 forward = await walk('forward');
                 await ev(() => window.__kb.focusSentinel('end'));
-                backward = await walk('backward');
+                backward = forward.end === 'limit' ? { stops: [], end: 'skipped' } : await walk('backward');
             } else {
                 walkStart = 'closed-on-focus-move';
                 note('reach: the surface closed when the focus left the opener, so its stops are not walked');
@@ -650,26 +671,35 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         for (const sample of Object.values(samples).filter(Boolean)) {
             const keys = sample.link ? ['Enter'] : sample.toggle ? ['Space'] : ['Enter', 'Space'];
             for (const key of keys) {
-                if (!await ev(id => window.__kb.focusId(id), sample.id)) {
-                    continue;
-                }
-                judged.activate = true;
-                await ev(id => window.__kb.beginMeasure(id), sample.id);
-                await press(key === 'Space' ? ' ' : 'Enter');
-                const measured = await ev(() => window.__kb.endMeasure());
-                if (!(measured.clicks > 0 || measured.stateChanged || measured.overlayDelta > 0 || measured.keyHandled)) {
-                    gap('activate', key === 'Space' ? 'space' : 'enter', sample, { native: sample.native });
-                }
-                if (!measured.rootVisible) {
-                    // The key left the surface; the samples of the new page are not the ones that were picked.
-                    break;
-                }
-                // Put the surface back: an overlay that the key opened is closed, a toggle is toggled again.
-                if (measured.overlayDelta > 0) {
-                    await press('Escape');
-                } else if (measured.stateChanged) {
-                    await ev(id => window.__kb.focusId(id), sample.id);
+                try {
+                    if (!await ev(id => window.__kb.focusId(id), sample.id)) {
+                        continue;
+                    }
+                    judged.activate = true;
+                    await ev(id => window.__kb.beginMeasure(id), sample.id);
                     await press(key === 'Space' ? ' ' : 'Enter');
+                    const measured = await ev(() => window.__kb.endMeasure());
+                    if (!(measured.clicks > 0 || measured.stateChanged || measured.overlayDelta > 0 || measured.keyHandled)) {
+                        gap('activate', key === 'Space' ? 'space' : 'enter', sample, { native: sample.native });
+                    }
+                    if (!measured.rootVisible) {
+                        // The key left the surface; the samples of the new page are not the ones that were picked.
+                        break;
+                    }
+                    // Put the surface back: an overlay that the key opened is closed, a toggle is toggled again.
+                    if (measured.overlayDelta > 0) {
+                        await press('Escape');
+                    } else if (measured.stateChanged) {
+                        await ev(id => window.__kb.focusId(id), sample.id);
+                        await press(key === 'Space' ? ' ' : 'Enter');
+                    }
+                } catch (error) {
+                    // The key made the page load another one (a reload, a Welcome page that goes on): it did activate the control.
+                    if (!/Execution context was destroyed|Cannot read properties of undefined|navigat/.test(error.message)) {
+                        throw error;
+                    }
+                    await page.waitForLoadState('load');
+                    break;
                 }
             }
             if (!await stillOpen()) {
@@ -679,5 +709,5 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }
 
     step('done');
-    return { observations, notes, judged };
+    return { observations, notes, judged, opener: openerState };
 }

@@ -9,6 +9,7 @@
  * @property {boolean} [native] The control is a native button, link, input, select, textarea or summary.
  * @property {string} [controlKind] How the probe found the control: `native`, `role`, `class`, `tabindex`, `tabindex-1` or `pointer`.
  * @property {string} [why] For an unreached control: `tabindex=-1`, `not-focusable` or `focusable-but-not-reached`.
+ * @property {boolean} [dialogRoot] The root of the surface is a dialog frame, whatever the surface's family.
  * @property {boolean} [beyondTrap] Tab is stuck on a control of the surface, and this control lies beyond it.
  *
  * @typedef {object} GapObservation
@@ -51,7 +52,7 @@ export function causeOf(gap) {
     if (check === 'reach' && kind === 'too-many-stops') {
         return 'K-3';
     }
-    if (check === 'reach' && kind === 'no-initial-focus' && surface.startsWith('dialog.')) {
+    if (check === 'reach' && kind === 'no-initial-focus' && (surface.startsWith('dialog.') || hints.dialogRoot)) {
         return 'K-5';
     }
     if (check === 'reach' && kind === 'no-keyboard-open' && hints.native === false) {

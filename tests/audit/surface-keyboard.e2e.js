@@ -128,7 +128,9 @@ for (const { surface, state, viewports } of runnable) {
                 const result = await stalledAfter(CELL_TIMEOUT_MS, `${surface.id}${state ? ` state ${state.id}` : ''} at ${viewport}`, progress, auditSurface({ page, baseURL, surface, viewport, pending, stateId: state?.id, progress }));
                 results.push({ viewport, ...result });
                 fs.mkdirSync(OUTPUT, { recursive: true });
-                fs.writeFileSync(path.join(OUTPUT, `${surface.id}${state ? `~${state.id}` : ''}@${viewport}.json`), `${JSON.stringify({ surface: surface.id, ...(state && { state: state.id }), owner: surface.owner, viewport, judged: result.judged, notes: result.notes, gaps: result.observations }, null, 2)}\n`);
+                fs.writeFileSync(path.join(OUTPUT, `${surface.id}${state ? `~${state.id}` : ''}@${viewport}.json`), `${JSON.stringify({ surface: surface.id, ...(state && { state: state.id }), owner: surface.owner, viewport, judged: result.judged, opener: result.opener, ...(result.fault && { fault: result.fault }), notes: result.notes, gaps: result.observations }, null, 2)}\n`);
+                // A fault of the registry is not a gap: it fails the unit with its message, and nothing is judged.
+                expect.soft(result.fault, 'the registry names an opener for the overlay').toBeUndefined();
                 for (const note of result.notes) {
                     test.info().annotations.push({ type: 'not-judged', description: note });
                 }

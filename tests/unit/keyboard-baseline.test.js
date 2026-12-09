@@ -289,6 +289,7 @@ describe('causeOf', () => {
         [{ check: 'reach', kind: 'too-many-stops', target: 'div#chat' }, 'K-3'],
         [{ check: 'reach', kind: 'no-initial-focus', surface: 'dialog.window.token-counter' }, 'K-5'],
         [{ check: 'reach', kind: 'no-initial-focus', surface: 'panel.side.cfg' }, ''],
+        [{ check: 'reach', kind: 'no-initial-focus', surface: 'status.assistant-picker.empty', hints: { dialogRoot: true } }, 'K-5'],
         [{ check: 'reach', kind: 'no-arrow-keys' }, 'K-8'],
         [{ check: 'reach', kind: 'no-keyboard-open', hints: { native: false } }, 'K-2'],
         [{ check: 'reach', kind: 'no-keyboard-open', hints: { native: true } }, ''],

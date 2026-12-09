@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { isOverlaySurface } from '../helpers/surface-matrix.js';
+import { isOverlaySurface, viewportsFor } from '../helpers/surface-matrix.js';
 import { SURFACES } from '../helpers/surfaces/index.js';
 import { OPENERLESS } from '../helpers/surfaces/openerless.js';
 
@@ -10,8 +10,13 @@ const overlays = new Map(SURFACES.flatMap(surface => [
 ]));
 
 describe('the overlays that no user opens', () => {
-    test('every entry names an overlay of the registry, or a state of one', () => {
-        expect(Object.keys(OPENERLESS).filter(key => !overlays.has(key))).toEqual([]);
+    test('every entry names an overlay of the registry, or a state of one, and a viewport that it exists at', () => {
+        const unknown = Object.keys(OPENERLESS).filter(key => {
+            const [unit, viewport] = key.split('@');
+            const surface = overlays.get(unit);
+            return !surface || (viewport !== undefined && !viewportsFor(surface).includes(viewport));
+        });
+        expect(unknown).toEqual([]);
     });
 
     test('every entry says why', () => {
