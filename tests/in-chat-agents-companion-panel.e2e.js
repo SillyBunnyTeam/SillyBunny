@@ -17,7 +17,7 @@ for (const width of [1440, 390]) {
         test.use({ hasTouch: width === 390, isMobile: width === 390 });
 
         test('uses shell cards and flat circular actions without browser button fills', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedCompanionPanel(page);
             const reference = await driver.root.locator('.ica-agents-box').first().evaluate(appearance);
             await page.evaluate(() => window.$('#themes').val('Libadwaita Light').trigger('change'));
@@ -94,7 +94,7 @@ for (const width of [1440, 390]) {
         });
 
         test('the grip of a section opens a menu with Move Up and Move Down, left out at the ends', async ({ page, baseURL }) => {
-            await openEditorAgents(page, baseURL, width);
+            await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedCompanionPanel(page);
             await page.locator('#sb-settings-close').click();
             await page.locator('#ica_tracker_panel_wand_item').evaluate(node => node.click());
@@ -119,7 +119,7 @@ for (const width of [1440, 390]) {
         });
 
         test('docks beside the chat on a wide window and is a sheet above the composer on a phone', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedCompanionPanel(page);
             await page.locator('#sb-settings-close').click();
             await page.locator('#ica_tracker_panel_wand_item').evaluate(node => node.click());
@@ -167,7 +167,7 @@ for (const width of [1440, 390]) {
         });
 
         test('destructive companion actions default to Cancel and ignore Return', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedCompanionPanel(page);
             await page.locator('#sb-settings-close').click();
             const card = page.locator('.ica--companion-card').first();

@@ -88,7 +88,7 @@ async function seedNotes(page) {
 }
 
 test('q56 Settings profile rows and Group menus toggle closed without writes', async ({ page, baseURL }, testInfo) => {
-    const driver = await openEditorAgents(page, baseURL, 1440);
+    const driver = await openEditorAgents(page, baseURL, 1440, { writes: 'real' });
     const settings = await destination(page, driver, 'Settings', 'settings');
     const trace = [];
     for (const row of await settings.locator('.ds-profile-row').all()) {
@@ -122,7 +122,7 @@ for (const width of [1440, 390]) {
     test.describe(`Agents pages ${width}`, () => {
         test('every setting is searchable before mount and after reopen, with live visible focus', async ({ page, baseURL }) => {
             test.setTimeout(90000);
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await expect(driver.root.locator('[data-agent-page]')).toHaveCount(0);
             const descriptors = await page.evaluate(async () => {
                 const { getAgentsPanelSearchEntries } = await import('/scripts/extensions/in-chat-agents/ui/agent-list.js');
@@ -162,7 +162,7 @@ for (const width of [1440, 390]) {
 
         test('all eleven settings apply once, keep native handlers and survive guarded serialization/reload', async ({ page, baseURL }) => {
             test.setTimeout(90000);
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             // Startup migrations may already have queued a debounced settings snapshot.
             await page.waitForTimeout(1500);
             let saved;
@@ -227,7 +227,7 @@ for (const width of [1440, 390]) {
         });
 
         test('setting search includes label, help and location without mounting Settings', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
             const search = page.locator('#sb-universal-search input');
             for (const [id] of fields) {
@@ -244,7 +244,7 @@ for (const width of [1440, 390]) {
         });
 
         test('search cancellation leaves a dirty editor mounted and never focuses hidden Settings', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await driver.open('pre');
             await driver.name.fill('QA dirty editor');
             await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
@@ -261,7 +261,7 @@ for (const width of [1440, 390]) {
         });
 
         test('Reset zero/cancel/confirm preserves Q49 identity, profile/model, scope and custom agents', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await page.evaluate(async () => {
                 const store = await import('/scripts/extensions/in-chat-agents/agent-store.js');
                 store.loadAgents([{ ...store.getAgentById('editor-pre'), id: 'qa-custom' }]);
@@ -302,7 +302,7 @@ for (const width of [1440, 390]) {
         });
 
         test('switching Separate Agents Between Individual and Group Chats on and back off leaves the saved lists as they were (F-113)', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             const settings = await destination(page, driver, 'Settings', 'settings');
             const read = () => page.evaluate(async () => {
                 const { getGlobalSettings } = await import('/scripts/extensions/in-chat-agents/agent-store.js');
@@ -323,7 +323,7 @@ for (const width of [1440, 390]) {
         });
 
         test('Run All empty-state notifications and Panel route never make a model request', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await page.evaluate(async () => {
                 (await import('/script.js')).chat.splice(0);
                 (await import('/scripts/extensions/in-chat-agents/agent-store.js')).loadAgents([]);
@@ -343,7 +343,7 @@ for (const width of [1440, 390]) {
         });
 
         test('repeated page/tab activation preserves generated groups and tears down queued results', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedNotes(page);
             const baseline = await listenerCount(page);
             for (let iteration = 0; iteration < 3; iteration++) {
@@ -370,7 +370,7 @@ for (const width of [1440, 390]) {
         });
 
         test('overview preserves note order/macros/tokens, edit origin, Conversation Mode and chat-only Jump', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedNotes(page);
             const baseline = await listenerCount(page);
             await page.locator('#ica_companions_wand_item').evaluate(node => node.click());
@@ -413,7 +413,7 @@ for (const width of [1440, 390]) {
         });
 
         test('overview refresh uses newest pending/error tokens and ignores system/sentinel notes', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedNotes(page);
             const overview = await destination(page, driver, 'Companions Overview', 'companions');
             const companion = overview.locator('[data-companion-key="companion:editor-companion"]');
@@ -437,7 +437,7 @@ for (const width of [1440, 390]) {
         });
 
         test('Groups counts/descriptions, additive snapshots and safe Delete failure retain boundaries', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             await seedGroups(page);
             const groups = await destination(page, driver, 'Agent Groups', 'groups');
             const row = key => groups.locator(`[data-sb-editor-field="${key}"]`);
@@ -472,7 +472,7 @@ for (const width of [1440, 390]) {
         });
 
         test('Save Agents as Group prechecks, validates and saves ID-free snapshots; Cancel cannot save', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width);
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             const agentCount = await driver.root.locator('.ica-agent-row').count();
             const groups = await destination(page, driver, 'Agent Groups', 'groups');
             await groups.getByRole('button', { name: 'Save Agents as Group…', exact: true }).click();

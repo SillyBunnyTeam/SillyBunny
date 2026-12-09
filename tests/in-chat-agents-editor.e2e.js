@@ -28,7 +28,7 @@ test.use({
 const mounted = new WeakMap();
 
 async function setup(page, baseURL, width) {
-    const editor = await openEditorAgents(page, baseURL, width);
+    const editor = await openEditorAgents(page, baseURL, width, { writes: 'real' });
     mounted.set(page, editor);
     return editor;
 }
@@ -185,7 +185,7 @@ for (const width of [360, 390, 430, 768]) {
 
 test('q56 real saved long tracker prompt stays useful across phone widths and container breakpoints', async ({ page, baseURL }, testInfo) => {
     test.setTimeout(90000);
-    const editor = await openEditorAgents(page, baseURL, 430, { seed: false });
+    const editor = await openEditorAgents(page, baseURL, 430, { seed: false, writes: 'real' });
     mounted.set(page, editor);
     const savedAgents = () => page.evaluate(async () => JSON.stringify((await import('/scripts/extensions/in-chat-agents/agent-store.js')).getAgents()));
     await expect.poll(async () => JSON.parse(await savedAgents()).length).toBeGreaterThan(0);
@@ -1456,9 +1456,9 @@ for (const width of [1440, 390]) {
             await expect.poll(async () => (await sample(editor.detail)).back['background-color']).toBe('rgba(0, 0, 0, 0)');
             const agent = await sample(editor.detail);
             await editor.back();
+            await openPage(page, 'characters:persona');
             await page.evaluate(async () => {
                 const { user_avatar } = await import('/scripts/personas.js');
-                await window.SillyBunnyShell.openTab('characters', 'persona');
                 await (await import('/scripts/sillybunny-persona-editor.js')).openPersonaEditor({ avatarId: user_avatar });
             });
             const persona = page.locator('#PersonaManagement .sb-persona-entry');
