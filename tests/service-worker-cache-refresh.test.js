@@ -3,6 +3,7 @@
  * @jest-environment-options {"url": "https://sillybunny.local/"}
  */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -246,6 +247,25 @@ describe('service worker cache refresh and iOS clear flow (#380)', () => {
         expect(respondWith).not.toHaveBeenCalled();
         expect(waitUntil).not.toHaveBeenCalled();
         expect(sw.fetch).not.toHaveBeenCalled();
+    });
+
+    test('the cache version moves with sw.js, so a change of the worker does not keep the caches of the old one', () => {
+        // A new version drops every cache of the old worker on activate. The fixture holds the version and the hash that were last
+        // checked together; the hash is taken over the text with LF line ends, whatever the checkout does to them.
+        const recorded = JSON.parse(readFileSync(path.join(repoRoot, 'tests', 'fixtures', 'sw-cache-version.json'), 'utf8'));
+        const swSource = readFileSync(swPath, 'utf8');
+        const version = swSource.match(/const SB_SW_CACHE_VERSION = '([^']+)'/)?.[1];
+        const sha256 = createHash('sha256').update(swSource.replace(/\r\n/g, '\n')).digest('hex');
+        const record = `{ "version": "<the key>", "sha256": "${sha256}" }`;
+        const problems = [];
+
+        if (recorded.sha256 !== sha256 && recorded.version === version) {
+            problems.push(`public/sw.js changed and SB_SW_CACHE_VERSION is still ${version}. A change of what the caches hold or of a route needs a new key: set it in public/sw.js and in the ?v= of the registration in public/script.js. Then write ${record} to tests/fixtures/sw-cache-version.json. A change that leaves every stored entry as it was keeps the key; write the new hash only.`);
+        } else if (recorded.sha256 !== sha256 || recorded.version !== version) {
+            problems.push(`The fixture is out of date. Write ${record} to tests/fixtures/sw-cache-version.json.`);
+        }
+
+        expect(problems).toEqual([]);
     });
 
     test('script.js startup registers the matching sw.js version with updateViaCache none and triggers update()', async () => {
