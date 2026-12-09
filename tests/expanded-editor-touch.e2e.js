@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { bootWindowContentDialogs } from './helpers/window-content-dialogs.js';
 
 const definition = Array.from({ length: 120 }, (_, index) => `Character definition line ${index + 1}.`).join('\n');
@@ -48,6 +49,8 @@ async function openCharacterEditor(page) {
         app.select_selected_character(0);
     });
     await expect(page.locator('#sb_character_editor_header')).toBeVisible();
+    // The editor takes the focus into `#right-nav-panel` in an animation frame, and a `fill()` before that frame can lose its text.
+    await waitForFocusInside(page, '#right-nav-panel');
 }
 
 test.describe('expanded editor touch handling', () => {
