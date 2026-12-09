@@ -24,7 +24,7 @@
 
 - **Rule:** A send, or an action that writes to or starts work in the selected conversation, returns while `isComposerHeld()` is true. The held send leaves the draft in the box and asks for a draw. Add such an action to `ACTIONS_ON_THE_CONVERSATION_ON_SCREEN` in `chrome.js` (now `new-chat`, `quick-selfie`, `quick-remind`, `quick-summarize`, `force-response`).
 - **Why:** After a selection change the state names the new conversation for one frame, while the screen still shows the old one.
-- **Guard:** partial: `tests/conversation-switch-guard.e2e.js` (a send in that frame goes nowhere and the draft stays). No test covers the five actions.
+- **Guard:** `tests/conversation-switch-guard.e2e.js` (a send in that frame goes nowhere and the draft stays), `tests/sillybunny-conversation-chrome-pickers.test.js` (each of the five actions does nothing while the composer is held).
 
 ## State that belongs to one conversation
 
@@ -66,4 +66,4 @@
 
 - **Rule:** `reconcileConversationMessageNodes()` places each message by `timeline.children[index]`. Detach any other row first (`detachPinEventRows()`) and put the same elements back after the day dividers (`placePinEventRows()`). A new kind of row in the timeline does the same.
 - **Why:** A foreign row shifts the indexes and messages swap places. A new element loses the focus of its button.
-- **Guard:** partial: `tests/sillybunny-conversation-pin-events-ui.test.js` (same element, focus kept; detach leaves only messages). No unit test runs the whole render with a row present; `tests/conversation-pins.e2e.js` covers a later message.
+- **Guard:** `tests/sillybunny-conversation-pin-events-ui.test.js` (same element, focus kept; detach leaves only messages), `tests/sillybunny-conversation-focus-and-popovers.test.js` (the whole render with a line: same nodes, order, a message before or after the line), `tests/conversation-pins.e2e.js`.

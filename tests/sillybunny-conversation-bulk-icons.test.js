@@ -1,16 +1,24 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
 
 // A Font Awesome class that the bundled stylesheet does not define draws nothing, and an icon-only button (the action bar on a
-// phone) is then an empty button. This reads the icons that the bulk actions name and looks each one up in the stylesheet.
-const read = path => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
-const FONT_AWESOME = read('css/fontawesome.min.css');
-const SOURCES = [
-    'scripts/sillybunny-conversation/details/pages/chats.js',
-    'scripts/sillybunny-conversation/details/pages/shared.js',
-    'scripts/sillybunny-conversation/details/bulk-selection.js',
-    'scripts/sillybunny-conversation/details/window.js',
-];
+// phone) is then an empty button. This reads the icons that every file of Conversation Mode names and looks each one up in
+// the stylesheet.
+const MODE_DIRECTORY = fileURLToPath(new URL('../public/scripts/sillybunny-conversation/', import.meta.url));
+const FONT_AWESOME = readFileSync(new URL('../public/css/fontawesome.min.css', import.meta.url), 'utf8');
+
+function listSources(directory) {
+    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            // The emoji tables are data and hold no code.
+            return entry.name === 'data' ? [] : listSources(file);
+        }
+        return entry.name.endsWith('.js') ? [file] : [];
+    });
+}
 
 function iconsNamedIn(source) {
     const names = new Set();
@@ -22,13 +30,22 @@ function iconsNamedIn(source) {
     return [...names];
 }
 
-describe('bulk actions: the icons that a button or a menu item names are in the bundled font', () => {
-    for (const path of SOURCES) {
-        test(`${path} names only icons that the font has`, () => {
-            const names = iconsNamedIn(read(path));
-            expect(names.length).toBeGreaterThan(0);
-            const missing = names.filter(name => !FONT_AWESOME.includes(`.fa-${name}`));
-            expect(missing).toEqual([]);
-        });
-    }
+const named = listSources(MODE_DIRECTORY).map(file => ({ file: path.relative(MODE_DIRECTORY, file), names: iconsNamedIn(readFileSync(file, 'utf8')) }));
+
+describe('Conversation Mode: the icons that a button or a menu item names are in the bundled font', () => {
+    test('no file of the mode names an icon that the font lacks', () => {
+        const missing = named.flatMap(({ file, names }) => names.filter(name => !FONT_AWESOME.includes(`.fa-${name}`)).map(name => `${file}: fa-${name}`));
+
+        expect(missing).toEqual([]);
+    });
+
+    test('the scan reads the icons of the bulk actions and of the other files, so that a pattern that stops matching shows up here', () => {
+        const bulk = ['details/pages/chats.js', 'details/pages/shared.js', 'details/bulk-selection.js', 'details/window.js'];
+
+        for (const file of bulk) {
+            expect(named.find(item => item.file === file)?.names.length).toBeGreaterThan(0);
+        }
+        expect(named.filter(item => !item.file.startsWith('details/') && item.names.length > 0).length).toBeGreaterThan(5);
+        expect(named.length).toBeGreaterThan(80);
+    });
 });

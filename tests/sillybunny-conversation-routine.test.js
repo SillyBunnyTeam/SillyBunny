@@ -262,4 +262,22 @@ describe('what a character is doing', () => {
         expect(getCharacterStatus('char.png', MONDAY_NINE)).toEqual({ status: 'idle', activity: 'commuting', source: 'override' });
         expect(getCharacterStatus('char.png', MONDAY_THIRTEEN)).toMatchObject({ status: 'online', source: 'manual' });
     });
+
+    test('is what the character set for itself over its routine, for as long as that lasts', async () => {
+        await setRoutineEnabled('char.png', true, { character: CARD });
+        setRoutineText('char.png', routineText);
+        runtimeStatusOverrides.set(getConversationRuntimeStatusKey('char.png', 'persona-a.png'), { status: 'idle', activity: 'commuting', expiresAt: MONDAY_NINE.getTime() + 60_000 });
+
+        expect(getCharacterStatus('char.png', MONDAY_NINE)).toEqual({ status: 'idle', activity: 'commuting', source: 'override' });
+        expect(getCharacterStatus('char.png', new Date(MONDAY_NINE.getTime() + 120_000))).toEqual({ status: 'dnd', activity: 'baking', source: 'schedule' });
+    });
+
+    test('is the override of the user over what the character set for itself and over its routine', async () => {
+        await setRoutineEnabled('char.png', true, { character: CARD });
+        setRoutineText('char.png', routineText);
+        runtimeStatusOverrides.set(getConversationRuntimeStatusKey('char.png', 'persona-a.png'), { status: 'idle', activity: 'commuting', expiresAt: MONDAY_NINE.getTime() + 60_000 });
+        setStatusOverride('char.png', 'offline');
+
+        expect(getCharacterStatus('char.png', MONDAY_NINE)).toEqual({ status: 'offline', activity: null, source: 'manual' });
+    });
 });

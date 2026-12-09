@@ -24,7 +24,7 @@
 
 - **Rule:** `onRemoval(listener)` fires before the request that removes a conversation or chat, and again when the cache loses it. A listener accepts the same target twice. An automatic path checks the conversation id with `createTargetCheck()`, not the chat id alone.
 - **Why:** A new conversation of the same character also starts with the chat id `main`, so a reply to a deleted conversation would land in the new one.
-- **Guard:** partial: `tests/sillybunny-conversation-deletion-guards.test.js` (queue, generations, target check), `tests/sillybunny-conversation-core-data-regressions.test.js` (a deleted chat names no address). No test makes a new conversation with the same chat id.
+- **Guard:** `tests/sillybunny-conversation-deletion-guards.test.js` (queue, generations, target check, two conversations with the chat id `main`), `tests/sillybunny-conversation-core-data-regressions.test.js` (a deleted chat names no address).
 
 ## A reply landed by two tabs
 
@@ -42,19 +42,19 @@
 
 - **Rule:** `markRead()` sets the marker to the last message that is not pending. The timeline, the prompt and the search skip it (`isPendingServerReply()`). Do not teach `hasConversationMessageContent()` about it.
 - **Why:** A marker on a message that the finalizer replaces counts no unread message for good. Content that counts it makes a save drop the message.
-- **Guard:** partial: `tests/sillybunny-conversation-data-reload.test.js` (`markRead`), `tests/sillybunny-conversation-pending-hidden.test.js` (timeline, pinned, search). The prompt and the save case have no test.
+- **Guard:** `tests/sillybunny-conversation-data-reload.test.js` (`markRead`), `tests/sillybunny-conversation-pending-hidden.test.js` (timeline, pinned, search, the content helpers, a read of stored messages), `tests/sillybunny-conversation-prompt-identity.test.js` (transcript, memory summary).
 
 ## Reading a chat from the server
 
 - **Rule:** Detect that a chat was read with `conversationData.onChatRead()`, not with `chat` events. Do not refresh the whole interface for a `chat` event with `local: true`.
 - **Why:** `emit()` merges events by type in one tick, so a load can vanish behind another event. A full refresh drops the writer's pending timeline render.
-- **Guard:** partial: `tests/sillybunny-conversation-data-reload.test.js` (`onChatRead`). The `local` rule has none: `tests/conversation-action-sheet-focus.e2e.js` is the nearest and does not assert it.
+- **Guard:** `tests/sillybunny-conversation-data-reload.test.js` (`onChatRead`), `tests/sillybunny-conversation-data.test.js` (a writer's event carries `local`), `tests/sillybunny-conversation-persona-runtime.test.js` (a `local` chat event draws nothing).
 
 ## Writers of automatic messages and a deleted target
 
 - **Rule:** Every path that writes an automatic message passes a `validateTarget` from `createAutomaticTargetCheck()` to its writer. The writer calls it before it writes and between bubbles. Delete Chat and Delete Conversation announce `onRemoval` first, which cancels replies in progress and drops queue items by `chatId` and `conversationKey`.
 - **Why:** The writers skip the check when none is given. A reply generated while its chat was deleted then lands in a new chat.
-- **Guard:** partial: `tests/sillybunny-conversation-worker-guards.test.js`, `tests/sillybunny-conversation-deletion-guards.test.js`, `tests/conversation-chatter-after-delete.e2e.js`. A new writer without the check is not caught.
+- **Guard:** partial: `tests/sillybunny-conversation-writer-targets.test.js` (every caller of `postCharacterReply()`, `postMemberConversationReply()` and `generateSelfieFromContext()` passes the check), `tests/sillybunny-conversation-deletion-guards.test.js`, `tests/conversation-chatter-after-delete.e2e.js`. A path that calls `appendConversationMessage()` itself is not caught.
 
 ## Messages that the server writes after the page closed
 
@@ -66,10 +66,10 @@
 
 - **Rule:** A picture may follow an automatic message only when the caller passes `spontaneousImage: true`. The check-in to the user does (`auto-engine.js`); a reminder and the talk of members do not (the default is false). The selfie that goes with a reply to a user message is a reply and is not behind the messaging-first switch.
 - **Why:** A picture that nobody asked for would follow a reminder or the members' talk.
-- **Guard:** partial: `tests/sillybunny-conversation-worker-messaging-first.test.js` (switch off: no image; a check-in may carry one). No case for a reminder or members' talk.
+- **Guard:** `tests/sillybunny-conversation-worker-messaging-first.test.js` (switch off: no image; a check-in may carry one; members' talk carries none), `tests/sillybunny-conversation-worker-reminders.test.js` (a reminder carries none).
 
 ## Status of a character
 
 - **Rule:** `getCharacterStatus()` answers in this order: the user's override (`statusOverride`), what the character set for itself with `[schedule_update]` while that lasts (`runtimeStatusOverrides`, read in `getCurrentActivityFromSchedule()`), the routine, and online with `source: 'manual'`.
 - **Why:** In any other order a routine hides a status that the user or the character set.
-- **Guard:** partial: `tests/sillybunny-conversation-routine.test.js` (override over routine; routine again when the override goes; self-set status alone, then it runs out). Self-set over routine, and user override over self-set, have no case.
+- **Guard:** `tests/sillybunny-conversation-routine.test.js` (override over routine; routine again when the override goes; self-set status alone, over the routine, and until it runs out; override over self-set).

@@ -139,6 +139,35 @@ describe('bulk actions: app actions', () => {
         expect(afterAbort).toBe(false);
     });
 
+    test('downloadAttachmentsArchive gives the address of the archive back to the browser 30 seconds after the download starts, and not before', async () => {
+        window.JSZip = class FakeJSZip {
+            file() {}
+            async generateAsync() {
+                return new Uint8Array([80, 75, 5, 6]);
+            }
+        };
+        URL.createObjectURL = jest.fn(() => 'blob:http://localhost/zip');
+        URL.revokeObjectURL = jest.fn();
+        jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        window.fetch = jest.fn(async url => ({ ok: true, status: 200, url: `${window.location.origin}${url}`, arrayBuffer: async () => new Uint8Array([1]).buffer }));
+        jest.useFakeTimers();
+        try {
+            const saved = await downloadAttachmentsArchive({ id: 'conv-1', name: 'Ada', characters: ['ada.png'] }, [{ kind: 'image', url: '/img/ok.png' }], 'Media');
+            expect(saved).toBe(true);
+            expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+            expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(29_999);
+            expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1);
+            expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/zip');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test('removeAttachmentsFromChat skips rendering when the attachment disappeared while the alert was open', async () => {
         views.set('conv-1', { id: 'conv-1', activeChatId: 'c1', chats: [{ id: 'c1' }] });
         const loaded = { messages: [{ id: 'm1', mes: 'hi', extra: { media: [{ url: '/a.png', type: 'image' }] } }] };

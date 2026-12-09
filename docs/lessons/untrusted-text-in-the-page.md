@@ -24,4 +24,4 @@
 
 - **Rule:** Pass an attachment or image URL from a chat record through `toSafeAttachmentUrl()` before it reaches `href` or `src`. Keep `safe-url.js` free of imports.
 - **Why:** A record can hold `javascript:`, `vbscript:` or `data:` links. An import there breaks prompt tests that mock `constants.js`.
-- **Guard:** partial: `tests/sillybunny-conversation-details-logic.test.js` (the function and its callers in the details logic). Render sites are not all covered.
+- **Guard:** `tests/sillybunny-conversation-details-logic.test.js` (the function and its callers in the details logic), `tests/sillybunny-conversation-url-sinks.test.js` (every `src` and `href` of the mode is gated or listed), `tests/sillybunny-conversation-focus-and-popovers.test.js` (the attachments and the picture in the timeline).

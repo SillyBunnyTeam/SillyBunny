@@ -10,6 +10,8 @@ const selectConversation = jest.fn();
 const updateModeToggleUnread = jest.fn();
 const scheduleInterfaceRefresh = jest.fn();
 const windowHandlers = new Map();
+const dataListeners = [];
+let activeConversationKey = '';
 let hasUsage = false;
 const conversationState = {
     autoWorkerStarted: false,
@@ -51,7 +53,7 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
 await jest.unstable_mockModule('../public/scripts/group-chats.js', () => ({ selected_group: null }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
-    conversationData: { onRemoval: jest.fn(), subscribe: jest.fn(), whenReady: () => Promise.resolve() },
+    conversationData: { onRemoval: jest.fn(), subscribe: listener => dataListeners.push(listener), whenReady: () => Promise.resolve() },
     installConversationDataHooks: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/legacy-import.js', () => ({ importLegacyLocalStorage: jest.fn(async () => 'none') }));
@@ -82,7 +84,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
     getRoleplayGroupById: () => null,
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/notifications.js', () => ({
-    getActiveConversationKey: () => '',
+    getActiveConversationKey: () => activeConversationKey,
     updateConversationNotificationIndicators: jest.fn(),
     updateModeToggleUnread,
 }));
@@ -231,5 +233,51 @@ describe('conversation persona runtime', () => {
         init();
 
         expect(windowHandlers.has('beforeunload')).toBe(false);
+    });
+
+    describe('a chat event of the data module', () => {
+        const address = { conversationId: 'conv_1_direct01', chatId: 'main' };
+
+        function emitChat(extra = {}) {
+            for (const listener of dataListeners) {
+                listener({ type: 'chat', address, ...extra });
+            }
+        }
+
+        test('draws the interface again when the open conversation has a chat that another page or a read changed', () => {
+            init();
+            conversationState.conversationWorkspaceOpen = true;
+            activeConversationKey = address.conversationId;
+            scheduleInterfaceRefresh.mockClear();
+
+            emitChat();
+
+            expect(scheduleInterfaceRefresh).toHaveBeenCalledTimes(1);
+        });
+
+        test('does not draw the interface again for a chat event with local: true, because that draw drops the pending timeline render of the writer', () => {
+            init();
+            conversationState.conversationWorkspaceOpen = true;
+            activeConversationKey = address.conversationId;
+            scheduleInterfaceRefresh.mockClear();
+
+            emitChat({ local: true });
+
+            expect(scheduleInterfaceRefresh).not.toHaveBeenCalled();
+        });
+
+        test('does not draw the interface again for the chat of a conversation that is not open, or while the workspace is closed', () => {
+            init();
+            conversationState.conversationWorkspaceOpen = true;
+            activeConversationKey = 'conv_2_other';
+            scheduleInterfaceRefresh.mockClear();
+            emitChat();
+
+            conversationState.conversationWorkspaceOpen = false;
+            activeConversationKey = address.conversationId;
+            emitChat();
+
+            expect(scheduleInterfaceRefresh).not.toHaveBeenCalled();
+        });
     });
 });

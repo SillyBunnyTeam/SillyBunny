@@ -176,6 +176,38 @@ describe('bulk actions: fetching the files of an archive', () => {
         expect(peak).toBeLessThanOrEqual(3);
     });
 
+    test('has four requests in flight at once when no limit is given, and starts the next one as each ends', async () => {
+        const candidates = Array.from({ length: 12 }, (_, index) => ({ name: `f${index}`, source: `/f${index}` }));
+        const pending = [];
+        let inFlight = 0;
+        let peak = 0;
+        const settle = async () => {
+            for (let tick = 0; tick < 5; tick++) {
+                await Promise.resolve();
+            }
+        };
+
+        const done = fetchArchiveEntries(candidates, () => new Promise((resolve) => {
+            inFlight += 1;
+            peak = Math.max(peak, inFlight);
+            pending.push(() => {
+                inFlight -= 1;
+                resolve(new Uint8Array([0]));
+            });
+        }));
+        await settle();
+        expect(pending).toHaveLength(4);
+
+        while (pending.length) {
+            pending.shift()();
+            await settle();
+        }
+        const result = await done;
+
+        expect(peak).toBe(4);
+        expect(result.entries).toHaveLength(12);
+    });
+
     test('stops fetching remaining candidates once its signal is aborted', async () => {
         const controller = new AbortController();
         const fetched = [];

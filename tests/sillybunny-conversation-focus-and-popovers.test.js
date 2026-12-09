@@ -349,6 +349,136 @@ describe('timeline reconciliation focus preservation and More Reactions stabilit
     });
 });
 
+describe('a timeline that draws the attachments of a message', () => {
+    let timeline;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        document.body.replaceChildren();
+        timeline = document.createElement('div');
+        timeline.id = 'sb_conversation_timeline';
+        document.body.append(timeline);
+        conversationState.lastTimelineFingerprint = '';
+        conversationState.lastRenderedConversationKey = '';
+        conversationState.lastRenderedAvatar = null;
+        conversationState.lastRenderedMessageCount = 0;
+        conversationState.conversationTimelineSearchQuery = '';
+        window.matchMedia = jest.fn(() => ({ matches: false }));
+    });
+
+    const withExtra = extra => [{ id: 'm1', role: 'character', name: 'Aster', mes: 'Hello', created_at: 1000, extra }];
+    const urlsOf = () => [...timeline.querySelectorAll('[src], [href]')].flatMap(node => [node.getAttribute('src'), node.getAttribute('href')]).filter(Boolean);
+
+    test('puts no unsafe address of a generated picture, a media item or a file on any node', () => {
+        currentMessages = withExtra({
+            image_url: 'javascript:alert(1)',
+            media: [{ url: 'vbscript:msgbox(1)', type: 'image', title: 'media' }],
+            files: [{ url: 'data:text/html,<script>alert(1)</script>', name: 'page.html', size: 1 }],
+        });
+
+        renderConversationTimeline();
+
+        const node = timeline.querySelector('.sb-conversation-message[data-message-id="m1"]');
+        expect(node).not.toBeNull();
+        expect(node.querySelector('.sb-conversation-image-preview')).toBeNull();
+        expect(node.querySelector('.sb-conversation-attachments')).toBeNull();
+        expect(urlsOf().filter(url => /^(?:javascript|vbscript|data:text)/i.test(url.trim()))).toEqual([]);
+    });
+
+    test('draws the generated picture for a safe address, and for a raster data address, and not for an svg data address', () => {
+        const previewSources = () => [...timeline.querySelectorAll('.sb-conversation-image-preview img')].map(img => img.getAttribute('src'));
+
+        currentMessages = withExtra({ image_url: '/user/images/selfie.png' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual(['/user/images/selfie.png']);
+
+        currentMessages = withExtra({ image_url: 'data:image/png;base64,iVBORw0KGgo=' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual(['data:image/png;base64,iVBORw0KGgo=']);
+
+        currentMessages = withExtra({ image_url: 'data:image/svg+xml;base64,PHN2Zz4=' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual([]);
+    });
+});
+
+describe('a timeline that holds the line of a pin', () => {
+    let timeline;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        document.body.replaceChildren();
+        timeline = document.createElement('div');
+        timeline.id = 'sb_conversation_timeline';
+        document.body.append(timeline);
+        conversationState.lastTimelineFingerprint = '';
+        conversationState.lastRenderedConversationKey = '';
+        conversationState.lastRenderedAvatar = null;
+        conversationState.lastRenderedMessageCount = 0;
+        conversationState.conversationTimelineSearchQuery = '';
+        window.matchMedia = jest.fn(() => ({ matches: false }));
+    });
+
+    // The pin of m2 is newer than m2 and older than m3, so its line follows m2.
+    const message = (id, at, extra = {}) => ({ id, role: 'character', name: 'Aster', mes: `text ${id}`, created_at: at, extra });
+    const pinned = id => ({ ...message(id, 2000), extra: { conversation_pinned: true, conversation_pinned_at: 2500 } });
+    const rowsOf = () => [...timeline.children].filter(node => !node.classList.contains('sb-conversation-day-divider'));
+    const orderOf = () => rowsOf().map(node => (node.classList.contains('sb-conversation-event') ? `line:${node.dataset.messageId}` : node.dataset.messageId));
+    const nodesByKey = () => new Map(rowsOf().map((node, index) => [orderOf()[index], node]));
+
+    test('draws the line after the message that the pin follows, and keeps the same message nodes and the same line when a message comes after it', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3']);
+        const before = nodesByKey();
+
+        currentMessages = [...currentMessages, message('m4', 4000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3', 'm4']);
+        const after = nodesByKey();
+        for (const key of ['m1', 'm2', 'line:m2', 'm3']) {
+            expect(after.get(key)).toBe(before.get(key));
+        }
+    });
+
+    test('keeps the order of the messages and the line when a message comes before the line', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        const line = timeline.querySelector('.sb-conversation-event');
+
+        currentMessages = [message('m1', 1000), message('m1b', 1500), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm1b', 'm2', 'line:m2', 'm3']);
+        expect(timeline.querySelector('.sb-conversation-event')).toBe(line);
+    });
+
+    test('takes the line away when the message is unpinned', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        expect(orderOf()).toContain('line:m2');
+
+        currentMessages = [message('m1', 1000), message('m2', 2000), message('m3', 3000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm2', 'm3']);
+    });
+
+    test('draws no line while a search is shown, and draws it again when the search ends', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+
+        conversationState.conversationTimelineSearchQuery = 'text';
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'm3']);
+
+        conversationState.conversationTimelineSearchQuery = '';
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3']);
+    });
+});
+
 describe('reaction chips ContextMenu suppression', () => {
     beforeAll(() => {
         bindReactionChips();
