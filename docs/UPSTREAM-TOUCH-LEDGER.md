@@ -289,6 +289,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-18, UI polish sweep (task 10.1c). |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/extensions/regex/index.js` - chat reload after a regex change
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
+| Area | Regex extension: redrawing the chat after a script change. |
+| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
+| Target seam | None: one local helper in the file. |
+| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
+| Protecting tests | `tests/regex-preset-reload-guard.test.js`. |
+| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
+| Last reviewed | 2026-12-09, six unguarded chat reloads. |
+| Owner | UI overhaul integrator. |
+
 ### The Regex, Quick Reply, Summarize and Vector Storage extensions - settings rows and script rows
 
 | Field | Value |
