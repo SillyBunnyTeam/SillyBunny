@@ -41,7 +41,8 @@ function makeHost(initial = []) {
         setFonts: next => { list = next; },
         getChoice: () => choice,
         setChoice: name => { choice = name; },
-        save: jest.fn(),
+        save: jest.fn(async () => host.saved),
+        saved: true,
         apply: jest.fn(),
         getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
         uuid: (() => { let count = 0; return () => `0000000${++count}-aaaa-bbbb-cccc-dddddddddddd`; })(),
@@ -231,6 +232,19 @@ describe('importing files', () => {
         expect(global.toastr.success).toHaveBeenCalledWith('Font imported', 'Made Up');
     });
 
+    test('a failed save of the list deletes the files it just uploaded and leaves the list as it was', async () => {
+        const host = makeHost([entry({ family: 'Dup', file: '/user/files/sb-font-aaaaaaaaaaaa.ttf' })]);
+        const before = host.getFonts();
+        host.saved = false;
+        const added = await fonts.importFontFiles([font({ family: 'Dup' }, 'again.ttf'), font({ family: 'Other One' }, 'other.ttf')], host);
+        expect(added).toEqual([]);
+        expect(host.getFonts()).toEqual(before);
+        expect(deletes.map(body => body.path).sort()).toEqual(uploads.map(body => `/user/files/${body.name}`).sort());
+        expect(deletes.map(body => body.path)).not.toContain('/user/files/sb-font-aaaaaaaaaaaa.ttf');
+        expect(host.apply).not.toHaveBeenCalled();
+        expect(global.toastr.success).not.toHaveBeenCalled();
+    });
+
     test('a file that fails the checks is named in one error and is never uploaded', async () => {
         const host = makeHost();
         const files = [fileOf(Buffer.from('MZ not a font'), 'virus.exe'), fileOf(Buffer.from('<svg></svg>'), 'fake.woff2'), fileOf(Buffer.from('ttcf....'), 'collection.ttf')];
@@ -360,6 +374,18 @@ describe('deleting', () => {
         expect(host.getChoice()).toBe('');
         expect(host.save).toHaveBeenCalledTimes(1);
         expect(deletes.map(body => body.path).sort()).toEqual([FILE, '/user/files/sb-font-bbbbbbbbbbbb.woff2']);
+    });
+
+    test('a failed save of the list deletes no file and gives the list and the choice back', async () => {
+        const host = makeHost([entry()]);
+        host.setChoice('Test Face');
+        host.saved = false;
+        alertResponse.mockResolvedValueOnce('delete');
+        expect(await fonts.removeFontFamily('Test Face', host)).toBe(false);
+        expect(deletes).toEqual([]);
+        expect(host.getFonts()).toEqual([entry()]);
+        expect(host.getChoice()).toBe('Test Face');
+        expect(host.apply).not.toHaveBeenCalled();
     });
 
     test('cancelling the confirmation changes and deletes nothing', async () => {
