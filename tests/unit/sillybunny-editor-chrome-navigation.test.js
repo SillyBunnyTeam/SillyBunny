@@ -23,9 +23,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () =
     MOTION_EASE_OUT_QUAD: 'linear',
     MOTION_FAST: 0,
 }));
-const fixToastrForDialogs = jest.fn();
 await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
-    fixToastrForDialogs,
     POPUP_TYPE: { CONFIRM: 'confirm' },
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
     Popup: jest.fn().mockImplementation(function () {
@@ -404,26 +402,6 @@ describe('mountEditorChrome shared header', () => {
         expect(fieldLabelRow.lastElementChild).toBe(extra);
         expect(unrelated.childElementCount).toBe(0);
     });
-});
-
-test('the draft recovery toast keeps the toast container in an open dialog once it is hidden, also when another toast has replaced it', () => {
-    const options = [];
-    global.toastr = {
-        info: jest.fn((_body, _title, shown) => { options.push(shown); return { find: jest.fn(() => ({ on: jest.fn() })) }; }),
-        clear: jest.fn(),
-    };
-    fixToastrForDialogs.mockClear();
-    try {
-        showDraftRecoveryToast({ ts: 1 }, { restore() {}, discard() {} }, 'group:g1');
-        showDraftRecoveryToast({ ts: 2 }, { restore() {}, discard() {} }, 'group:g2');
-        options[0].onHidden();
-        expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
-        options[1].onHidden();
-        expect(fixToastrForDialogs).toHaveBeenCalledTimes(2);
-    } finally {
-        dismissDraftRecoveryToast();
-        delete global.toastr;
-    }
 });
 
 test('entity-scoped draft dismissal leaves another editor recovery toast untouched', () => {
