@@ -37,7 +37,7 @@ function loadDecoder() {
                  * @param {number} height Height of the new image
                  * @param {number} offsetX Column of the new image that receives the left edge of this image
                  * @param {number} offsetY Row of the new image that receives the top edge of this image
-                 * @returns {RawImage} New image with the same number of channels as this one
+                 * @returns {InstanceType<typeof RawImage>} New image with the same number of channels as this one
                  */
                 #placeInto(width, height, offsetX, offsetY) {
                     const rgba = this.channels === 4 ? this : this.clone().rgba();
@@ -53,7 +53,7 @@ function loadDecoder() {
 
                 /**
                  * @param {number[]} bounds Left, top, right and bottom pixel of the area to keep, inclusive
-                 * @returns {Promise<RawImage>} Cropped image
+                 * @returns {Promise<InstanceType<typeof RawImage>>} Cropped image
                  */
                 async crop([xMin, yMin, xMax, yMax]) {
                     xMin = Math.max(xMin, 0);
@@ -69,7 +69,7 @@ function loadDecoder() {
                 /**
                  * @param {number} cropWidth Width of the result
                  * @param {number} cropHeight Height of the result
-                 * @returns {Promise<RawImage>} Image with the middle of this one, padded where the target is larger
+                 * @returns {Promise<InstanceType<typeof RawImage>>} Image with the middle of this one, padded where the target is larger
                  */
                 async center_crop(cropWidth, cropHeight) {
                     if (this.width === cropWidth && this.height === cropHeight) {
@@ -81,7 +81,7 @@ function loadDecoder() {
 
                 /**
                  * @param {number[]} padding Pixels to add on the left, right, top and bottom
-                 * @returns {Promise<RawImage>} Image with the added border
+                 * @returns {Promise<InstanceType<typeof RawImage>>} Image with the added border
                  */
                 async pad([left, right, top, bottom]) {
                     left = Math.max(left, 0);
@@ -97,7 +97,7 @@ function loadDecoder() {
                 /**
                  * @param {number} width New width
                  * @param {number} height New height
-                 * @returns {Promise<RawImage>} Resized image with the same number of channels
+                 * @returns {Promise<InstanceType<typeof RawImage>>} Resized image with the same number of channels
                  */
                 async resize(width, height) {
                     const rgba = this.channels === 4 ? this : this.clone().rgba();
