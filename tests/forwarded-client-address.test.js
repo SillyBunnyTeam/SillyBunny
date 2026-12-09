@@ -236,4 +236,124 @@ describe('rate limits behind a proxy', () => {
             expect(await logIn('198.51.100.3')).toBe(429);
         }, MODULE_RELOAD_TIMEOUT_MS);
     });
+
+    // Each route counts a failed attempt against the client address, so each one reads the address the same way as login.
+    describe.each([
+        {
+            name: 'recover step 1',
+            limitKey: 'SILLYTAVERN_RATELIMITING_ACCOUNTSRECOVERMAXATTEMPTS',
+            load: async () => (await import('../src/endpoints/users-public.js')).router,
+            path: 'recover-step1',
+            body: { handle: 'alice' },
+            counted: 204,
+        },
+        {
+            name: 'recover step 2 with an unknown handle',
+            limitKey: 'SILLYTAVERN_RATELIMITING_ACCOUNTSRECOVERMAXATTEMPTS',
+            load: async () => (await import('../src/endpoints/users-public.js')).router,
+            path: 'recover-step2',
+            body: { handle: 'nobody', code: '000000' },
+            counted: 404,
+        },
+        {
+            name: 'reset step 2 with a wrong code',
+            limitKey: 'SILLYTAVERN_RATELIMITING_ACCOUNTSRESETMAXATTEMPTS',
+            load: async () => (await import('../src/endpoints/users-private.js')).router,
+            path: 'reset-step2',
+            body: { code: '000000' },
+            counted: 400,
+        },
+    ])('$name', ({ limitKey, load, path, body, counted }) => {
+        let accountsRoot;
+
+        beforeAll(() => {
+            accountsRoot = createTempDirectory('sillybunny-forwarded-accounts-');
+        });
+
+        afterAll(() => {
+            removeTempDirectory(accountsRoot);
+        });
+
+        async function startRoute(whitelist = [LOCAL]) {
+            await resetServerModules({
+                [limitKey]: '1',
+                SILLYTAVERN_WHITELIST: JSON.stringify(whitelist),
+                ...PREFER_REAL_IP,
+            });
+            await seedAccounts(accountsRoot);
+            const router = await load();
+            const signedIn = (request, _response, next) => {
+                request.user = { profile: { handle: 'carol', name: 'Carol', password: '' }, directories: { root: accountsRoot } };
+                next();
+            };
+            return startApp(express.json(), signedIn, router);
+        }
+
+        async function send(app, headers) {
+            return (await fetch(`${app.url}${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: JSON.stringify(body),
+            })).status;
+        }
+
+        test('counts attempts against the proxy when X-Real-IP and X-Forwarded-For name different clients', async () => {
+            const app = await startRoute();
+
+            expect(await send(app, { 'X-Real-IP': '198.51.100.1', 'X-Forwarded-For': CLIENT })).toBe(counted);
+            expect(await send(app, { 'X-Real-IP': '198.51.100.2', 'X-Forwarded-For': CLIENT })).toBe(429);
+        }, MODULE_RELOAD_TIMEOUT_MS);
+
+        test('counts attempts against the socket address when the socket is not listed', async () => {
+            const app = await startRoute([LISTED]);
+
+            expect(await send(app, { 'X-Real-IP': '198.51.100.1' })).toBe(counted);
+            expect(await send(app, { 'X-Real-IP': '198.51.100.2' })).toBe(429);
+        }, MODULE_RELOAD_TIMEOUT_MS);
+
+        test('keeps separate counts for clients behind a listed proxy', async () => {
+            const app = await startRoute();
+
+            expect(await send(app, { 'X-Forwarded-For': CLIENT })).toBe(counted);
+            expect(await send(app, { 'X-Forwarded-For': CLIENT })).toBe(429);
+            expect(await send(app, { 'X-Forwarded-For': OTHER_CLIENT })).toBe(counted);
+        }, MODULE_RELOAD_TIMEOUT_MS);
+    });
+
+    describe('reset step 1', () => {
+        let accountsRoot;
+
+        beforeAll(() => {
+            accountsRoot = createTempDirectory('sillybunny-forwarded-accounts-');
+        });
+
+        afterAll(() => {
+            removeTempDirectory(accountsRoot);
+        });
+
+        // Step 1 only reads the count that step 2 keeps, so the count of a failed code shows which address step 1 reads.
+        test('locks out the address that failed step 2 and not a client that the proxy names', async () => {
+            await resetServerModules({
+                SILLYTAVERN_RATELIMITING_ACCOUNTSRESETMAXATTEMPTS: '1',
+                SILLYTAVERN_WHITELIST: JSON.stringify([LOCAL]),
+                ...PREFER_REAL_IP,
+            });
+            await seedAccounts(accountsRoot);
+            const { router } = await import('../src/endpoints/users-private.js');
+            const signedIn = (request, _response, next) => {
+                request.user = { profile: { handle: 'carol', name: 'Carol', password: '' }, directories: { root: accountsRoot } };
+                next();
+            };
+            const app = await startApp(express.json(), signedIn, router);
+            const send = async (path, headers) => (await fetch(`${app.url}${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: JSON.stringify({ code: '000000' }),
+            })).status;
+
+            expect(await send('reset-step2', { 'X-Real-IP': '198.51.100.1', 'X-Forwarded-For': CLIENT })).toBe(400);
+            expect(await send('reset-step1', { 'X-Real-IP': '198.51.100.2', 'X-Forwarded-For': CLIENT })).toBe(429);
+            expect(await send('reset-step1', { 'X-Forwarded-For': OTHER_CLIENT })).toBe(204);
+        }, MODULE_RELOAD_TIMEOUT_MS);
+    });
 });
