@@ -18,7 +18,8 @@ import {
     MOBILE_LAYOUT_VIEWPORTS, PROPERTY_SHEETS, WIDE_LAYOUT_VIEWPORTS, closeBottomChatSheet, closePropertySheet,
     closeSidePanelById, openBottomChatSheet, openPropertySheet, openSidePanelById,
 } from './panel-steps.js';
-import { chooseMenuItem, openSettingsTab, settle } from './steps.js';
+import { chooseMenuItem, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const CSS = 'public/css';
@@ -123,7 +124,7 @@ const SETTINGS_PAGE = '#sb-settings-page';
 const EXTENSIONS_PANEL = '[data-sb-panel="extensions"]';
 
 async function openSettingsPage(page) {
-    await openSettingsTab(page, { shell: 'right', tab: 'appearance' });
+    await openPage(page, 'right:appearance');
     await shown(page, '#sb-settings-content-header');
 }
 
@@ -396,7 +397,7 @@ export const surfaces = [
         root: `${EXTENSIONS_PANEL} .sb-subpage-detail[aria-hidden="false"] .sb-subpage-detail-bar`,
         ready: `${EXTENSIONS_PANEL} .sb-subpage-detail[aria-hidden="false"] .sb-subpage-detail-title:not(:empty)`,
         async open(page) {
-            await openSettingsTab(page, { shell: 'right', tab: 'extensions' });
+            await openPage(page, 'right:extensions');
             await page.locator(`${EXTENSIONS_PANEL} .sb-subpage-row:visible`).first().click();
             await shown(page, `${EXTENSIONS_PANEL} .sb-subpage-detail[aria-hidden="false"]`);
             await settle(page);

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit, request as playwrightRequest } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 import { fetchRestartCacheClearCookies } from './helpers/restart-cache-clear-seed.js';
 import {
     ALLOW_MAINTAINER_SERVER_VARIABLE,
@@ -189,7 +189,8 @@ export async function primeServerList(servers, browserName = 'chromium', options
                         context.setDefaultTimeout(180_000);
                         const page = await context.newPage();
                         const thumbnails = trackThumbnailRequests(page);
-                        await testSetup.awaitST({ page });
+                        // The writes are real: the first run has to end in this data root, and the app saves its end after a delay.
+                        await bootApp(page, { writes: 'real', timeout: 180_000 });
                         // The app saves the end of the first run after a delay. A page that closes before that save leaves
                         // the first run open, and each later boot shows the first-run prompt.
                         await waitUntilFirstRunIsOver(dataRoot);

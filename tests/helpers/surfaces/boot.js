@@ -2,15 +2,14 @@
  * Boots the app for a surface run and opens a surface. For specs under `tests/audit/` that iterate over the registry.
  *
  * A run reads the seeded throwaway server (`seedServer()` in `fixtures.js`) and saves nothing: settings, chat and
- * character writes are answered by `protectMaintainerServer()`, and the settings of the boot carry the settings-side
- * fixtures for the surface's `needs`.
+ * character writes are answered by `bootApp(page, { writes: 'stubbed' })`, and the settings of the boot carry the
+ * settings-side fixtures for the surface's `needs`.
  */
 
 import { gunzipSync } from 'node:zlib';
 import { applyVariant, densityInitScript } from '../surface-matrix.js';
-import { assertIsolatedServer, protectMaintainerServer } from '../maintainer-server.js';
-import { fetchJsonOrSkip } from '../route-fetch.js';
-import { applyWelcomeSettings } from '../welcome-dialog.js';
+import { assertIsolatedServer } from '../maintainer-server.js';
+import { bootApp, reloadApp } from '../../support/app/boot.js';
 import { applyAnswerFixtures, applySettingsFixtures } from './fixture-data.js';
 import { SERVER_ADMIN_FIXED, SERVER_ADMIN_FIXED_ROUTE } from './server-admin-fixed.js';
 import { seedFailuresOf } from './seed-guard.js';
@@ -53,52 +52,26 @@ export async function bootSurfaceApp(page, baseURL, { variant, needs = [] } = {}
     if (unseeded.length) {
         throw new Error(`Fixture data is missing, because seeding failed: ${unseeded.map(([need, message]) => `${need} (${message})`).join('; ')}`);
     }
-    await protectMaintainerServer(page);
     await keepArchiveOrganizationOffServer(page);
     await page.addInitScript(...densityInitScript(variant));
-    let failBoot;
-    const bootFailed = new Promise((_, reject) => { failBoot = reject; });
-    bootFailed.catch(() => {});
-    await page.route('**/api/settings/get', async route => {
-        try {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) {
-                return;
-            }
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            applySettingsFixtures(settings, needs);
-            await route.fulfill({ json: applyAnswerFixtures({ ...data, settings: JSON.stringify(settings) }, needs) });
-        } catch (error) {
-            failBoot(new Error(`The settings of the boot could not be built for needs [${needs.join(', ')}]: ${error?.message ?? error}`));
-            await route.abort().catch(() => {});
-        }
-    });
     // The page that shows the server's state reads the git state of the checkout, which differs between checkouts and moments.
     await page.route(SERVER_ADMIN_FIXED_ROUTE, route => route.fulfill({ json: SERVER_ADMIN_FIXED[new URL(route.request().url()).pathname] }));
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await finishBoot(page, variant, bootFailed);
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            applySettingsFixtures(settings, needs);
+            applyAnswerFixtures(answer, needs);
+        },
+    });
+    await finishBoot(page, variant);
 }
 
 /**
- * Waits until the app that a page loaded is ready, and puts it in `variant`.
+ * Puts a booted page in `variant`.
  * @param {import('@playwright/test').Page} page
  * @param {Partial<import('../surface-matrix.js').Variant> | undefined} variant
- * @param {Promise<never>} [bootFailed] Rejects when the settings of the boot cannot be built.
  */
-async function finishBoot(page, variant, bootFailed) {
-    // getContext() throws while the app's modules are still initialising, so a throw means not ready yet.
-    const ready = page.waitForFunction(() => {
-        try {
-            return Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'));
-        } catch {
-            return false;
-        }
-    }, null, { timeout: 60_000 });
-    ready.catch(() => {});
-    await Promise.race(bootFailed ? [ready, bootFailed] : [ready]);
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+async function finishBoot(page, variant) {
     // Scrolling is not an animation that `settle()` can see, so reads of a scroll position must not wait for a smooth one.
     await page.addStyleTag({ content: '*, *::before, *::after { scroll-behavior: auto !important; }' });
     await applyVariant(page, variant);
@@ -113,15 +86,7 @@ async function finishBoot(page, variant, bootFailed) {
  * @param {{ variant?: Partial<import('../surface-matrix.js').Variant> }} [options]
  */
 export async function rebootSurfaceApp(page, { variant } = {}) {
-    // An editor with a draft that is not saved asks "leave site?", and a dialog that nobody answers is dismissed, which
-    // cancels the reload and leaves it waiting.
-    const leave = dialog => dialog.accept().catch(() => {});
-    page.on('dialog', leave);
-    try {
-        await page.reload({ waitUntil: 'domcontentloaded' });
-    } finally {
-        page.off('dialog', leave);
-    }
+    await reloadApp(page);
     await finishBoot(page, variant);
 }
 

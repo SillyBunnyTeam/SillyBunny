@@ -1,10 +1,10 @@
 # Testing: waits, timers, clocks and animation
 
-**Read this when you change:** `tests/.eslintrc.cjs`, `tests/helpers/app-ready.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/.eslintrc.cjs`, `tests/helpers/app-ready.js`, `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## Predicates of `waitForFunction()`
 
-- **Rule:** Pass `waitForFunction()` a synchronous predicate, or use `expect.poll(() => page.evaluate(async () => ...))`. Wrap a call that can throw while the app starts (`getContext()`) in `try`/`catch` and return `false`, as `waitForAppReady()` does.
+- **Rule:** Pass `waitForFunction()` a synchronous predicate, or use `expect.poll(() => page.evaluate(async () => ...))`. Wrap a call that can throw while the app starts (`getContext()`) in `try`/`catch` and return `false`, as `bootApp()` does.
 - **Why:** Playwright takes a returned Promise as true, so an `async` predicate never waits. A predicate that throws fails the wait on a slow page.
 - **Guard:** partial: `tests/.eslintrc.cjs` bans an `async` function as predicate, not one that returns a Promise. Nothing finds a bare `getContext()?.eventSource…has('app_ready')` (`tests/koboldcpp-chat-controls.e2e.js`).
 
@@ -12,7 +12,7 @@
 
 - **Rule:** Poll a value that a frame, an observer or a lazy builder settles: `expect.poll()`, `expect(...).toPass()` or `settledRead()` (`tests/helpers/settled-read.js`). This covers row lists, a page's groups, observer counts, fitted box heights, `scrollLeft`, a fill under a transition, and the current chat.
 - **Why:** A one-shot read passes on a quiet machine and fails under load. A Tab walk on a page that is still `aria-busy` runs past the last control.
-- **Guard:** none: `expectNames()` and `expectHeadingLabels()` in `tests/helpers/conversation-list-steps.js` wait for the Conversation list, and a spec that reloads waits for `waitForAppReady()` first; a one-shot read still passes on a quiet machine.
+- **Guard:** none: `expectNames()` and `expectHeadingLabels()` in `tests/helpers/conversation-list-steps.js` wait for the Conversation list, and a spec that reloads waits for `reloadApp()` or `waitForAppReady()` first; a one-shot read still passes on a quiet machine.
 
 ## A chat open can load the chat twice
 
@@ -46,7 +46,7 @@
 
 ## Waits that an endless animation or a lazy image holds
 
-- **Rule:** Wait for animations with `settle()` (`tests/helpers/surfaces/steps.js`), which counts only animations that end. Count a lazy `<img>` only when it is shown inside the viewport (`homeSettled()` in `tests/helpers/surfaces/home.js`). Wait for `running` transitions, each with a limit (`settleTransitions()`).
+- **Rule:** Wait for animations with `settle()` (`tests/helpers/surfaces/settle.js`), which counts only animations that end. Count a lazy `<img>` only when it is shown inside the viewport (`homeSettled()` in `tests/helpers/surfaces/home.js`). Wait for `running` transitions, each with a limit (`settleTransitions()`).
 - **Why:** `getAnimations().length === 0` is never true while a spinner runs, and an off-screen lazy image never completes. The wait then lasts until the test timeout.
 - **Guard:** none: the helpers are the guard.
 
@@ -82,9 +82,9 @@
 
 ## A click while a Settings page opens
 
-- **Rule:** Before a test clicks a control of a Settings page that it has just opened, wait until `#sb-settings-page` has lost `sb-settings-page--opening` (`openCustomizeInterface()` in `tests/pull-to-reload.e2e.js`).
+- **Rule:** Open a Settings page with `openPage()` (`tests/support/app/open.js`), which returns after `#sb-settings-page` has lost `sb-settings-page--opening`. A test that opens the page by another route waits for that itself (`openCustomizeInterface()` in `tests/pull-to-reload.e2e.js`).
 - **Why:** The page scales in, so Playwright finds the control not stable and retries the click with a forced scroll alignment. That leaves the panel scrolled, and a later gesture that needs a page at its top fails.
-- **Guard:** none: most specs call `SillyBunnyShell.openTab()` and act at once.
+- **Guard:** partial: `tests/support-modules.e2e.js` (`openPage()` returns after a slowed animation); a spec that calls `SillyBunnyShell.openTab()` and acts at once is not caught.
 
 ## Waiting for a settings save
 

@@ -7,7 +7,8 @@
  */
 
 import { openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, isBottomBarChipRow, openCharactersTab, openSettingsTab, selectBackend, settle } from './steps.js';
+import { chooseMenuItem, isBottomBarChipRow, selectBackend, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 export const shown = (page, selector) => page.locator(selector).first().waitFor({ state: 'visible' });
 export const gone = (page, selector) => page.locator(selector).first().waitFor({ state: 'hidden' });
@@ -269,7 +270,7 @@ export const personaSearch = { input: `${PERSONAS} .sb-persona-search`, toggle: 
 /** Shows the Persona list. From `persona-editor.e2e.js` (`openList`). */
 export async function openPersonaList(page) {
     await closeOverlays(page);
-    await openCharactersTab(page, 'persona');
+    await openPage(page, 'characters:persona');
     await leaveDetail(page, `${PERSONAS} .sb-persona-detail-back`);
     await shown(page, `${PERSONAS} .sb-persona-row`);
     await clearSearch(page, personaSearch);
@@ -289,7 +290,7 @@ export const promptSearch = { input: '.sb-prompt-editor .sb-prompt-search', togg
 export async function openPromptList(page, backend) {
     await closeOverlays(page);
     await selectBackend(page, backend);
-    await openSettingsTab(page, { shell: 'left', tab: 'editor' });
+    await openPage(page, 'left:editor');
     await leaveDetail(page, '.sb-prompt-detail .sb-prompt-detail-header [aria-label="Back to Prompt List"]');
     await shown(page, '.sb-prompt-editor .sb-prompt-list-header');
     await clearSearch(page, promptSearch);
@@ -307,7 +308,7 @@ export const agentSearch = { input: `${AGENTS} .ica-agents-search-input`, toggle
 /** Shows the agent list. From `in-chat-agents-list.e2e.js`. */
 export async function openAgentList(page) {
     await closeOverlays(page);
-    await openSettingsTab(page, { shell: 'left', tab: 'agents' });
+    await openPage(page, 'left:agents');
     await leaveDetail(page, `${AGENTS} .ica-agent-detail .sb-persona-detail-back`);
     await clickIfShown(page, `${AGENTS} .sb-selection-cancel`);
     await shown(page, `${AGENTS} .sb-list-header, ${AGENTS} .sb-selection-header`);
@@ -484,7 +485,7 @@ export async function openSwipePicker(page) {
  * view. From `helpers/window-dialogs.js` (`openRegex`).
  */
 export async function openExtensionBlock(page, { row, container, list }) {
-    await openSettingsTab(page, { shell: 'right', tab: 'extensions' });
+    await openPage(page, 'right:extensions');
     const section = page.locator(container);
     if (!await section.isVisible()) {
         await page.locator(`[data-sb-subpage-row="${row}"]`).click();
@@ -513,7 +514,7 @@ export async function openBackgrounds(page) {
  */
 export async function openSamplingList(page, { backend, list, rows }) {
     await selectBackend(page, backend);
-    await openSettingsTab(page, { shell: 'left', tab: 'sampling' });
+    await openPage(page, 'left:sampling');
     await page.locator(list).first().evaluate(node => {
         const drawer = node.closest('.inline-drawer');
         const content = drawer?.querySelector(':scope > .inline-drawer-content');

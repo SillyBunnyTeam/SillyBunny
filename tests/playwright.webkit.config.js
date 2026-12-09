@@ -12,7 +12,9 @@ import { SUITE_IGNORE } from './e2e-servers.js';
 // `dynamic-styles-applied` is here because WebKit restarts a `<link>` load when its `media` changes, so whether a sheet applies when the loader's promise resolves differs per engine.
 // The four chat scroll specs (`chat-scroll-regressions`, `chat-send-scroll`, `mobile-message-edit`, `chat-scroll-state-machine`) are here because the engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view in another engine.
 // `colour-picker-dismissal` is here because the engines dispatch the click that ends a drag differently, and a dialog or sheet that closes on a click of its scrim would close on a drag that began inside it.
+// `support-modules` is here because start-up timing differs most between the engines (the first-run Welcome walk, the end of the preloader, a settings page that scales in), and `bootApp()` and `openPage()` are the start of the app and of a settings page for every spec.
 export const DIALOG_SPECS = [
+    'support-modules',
     'dynamic-styles-applied',
     'conversation-emoji-chooser',
     'colour-picker-dismissal',

@@ -21,7 +21,8 @@ import {
     MENU_ROOT, appendToField, clearOverlays, closePopups, discardEdits, gone, leaveDetail, leaveDirtyDetail, renameInHeader,
     scrollSectionIntoView, scrollToTop, settleOverlay, settled, shown, showPreview,
 } from './editor-steps.js';
-import { expandAll, openCharactersTab, openSettingsTab, selectBackend, settle } from './steps.js';
+import { expandAll, selectBackend, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const CSS = 'public/css';
@@ -253,7 +254,7 @@ const PERSONA = {
 async function openPersonaDetail(page) {
     await clearOverlays(page);
     await discardEdits(page, PERSONA);
-    await openCharactersTab(page, 'persona');
+    await openPage(page, 'characters:persona');
     await leaveDetail(page, PERSONA.back);
     await page.evaluate(async avatarId => {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
@@ -307,7 +308,7 @@ const PROMPT = {
 async function openPromptList(page) {
     await clearOverlays(page);
     await discardEdits(page, PROMPT);
-    await openSettingsTab(page, { shell: 'left', tab: 'editor' });
+    await openPage(page, 'left:editor');
     await leaveDetail(page, PROMPT.back);
     await shown(page, '.sb-prompt-editor .sb-prompt-list-header');
     await settle(page);
@@ -361,7 +362,7 @@ const makeAgentDirty = page => appendToField(page, AGENT.name);
 async function openAgentDetail(page) {
     await clearOverlays(page);
     await discardEdits(page, AGENT);
-    await openSettingsTab(page, { shell: 'left', tab: 'agents' });
+    await openPage(page, 'left:agents');
     await leaveDetail(page, AGENT.back);
     await shown(page, `${AGENTS} .sb-list-header`);
     await page.locator(`${AGENTS} [data-sb-list-key="agent:${FIXTURES.agents.tracker.id}"]`).evaluate(node => node.click());

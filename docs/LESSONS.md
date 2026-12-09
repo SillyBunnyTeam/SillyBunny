@@ -85,8 +85,8 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | If you | Read |
 |---|---|
 | Start servers, pick a config, use the size matrix or a performance budget: `tests/e2e-servers.js`, `tests/playwright*.config.js`, `tests/helpers/matrix.js` | [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) |
-| Stub or save settings, chats, a Welcome flag or the data root: `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
-| Wait, poll, use timers, the Playwright clock or animation: `tests/helpers/app-ready.js`, `tests/helpers/settled-read.js`, `tests/helpers/page-clock.js` | [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) |
+| Stub or save settings, chats, a Welcome flag or the data root: `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
+| Wait, poll, use timers, the Playwright clock or animation: `tests/helpers/app-ready.js`, `tests/support/app/open.js`, `tests/helpers/settled-read.js`, `tests/helpers/page-clock.js` | [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) |
 | Run in WebKit or Firefox, emulate a phone, a keyboard or forced colours: `tests/helpers/browser-neutral.js`, `tests/mobile-*.e2e.js` | [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) |
 | Write a locator, a `page.route()` stub or an assertion on a record: `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js` | [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) |
 | Test a browser module with Jest, a module mock, jsdom or a VM context: `tests/util/script-harness.js`, `tests/util/tabs-harness.js` | [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) |

@@ -31,7 +31,8 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
 import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
 import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
-import { openSettingsTab, settle } from './helpers/surfaces/steps.js';
+import { settle } from './helpers/surfaces/steps.js';
+import { openPage } from './support/app/open.js';
 import { PHONE, DESKTOP } from './helpers/matrix.js';
 import { THEMES } from './helpers/surface-matrix.js';
 
@@ -149,7 +150,7 @@ async function saveConversationThreads(page, { tewi, reisen, conversation, secon
 const AGENT_COUNT = 5;
 const AGENTS_ON = 3;
 const AGENT_ROWS = '.ica-agents-editor [data-saved="true"]';
-const openAgentsPage = page => openSettingsTab(page, { shell: 'left', tab: 'agents' });
+const openAgentsPage = page => openPage(page, 'left:agents');
 
 /** The list draws its rows again after a switch, so a click that comes during that is lost and is made again. */
 async function switchAgentOn(page, row) {
@@ -255,7 +256,7 @@ const VIEWS = [
         name: 'settings',
         viewports: ['desktop'],
         ready: '[data-sb-panel="interface"]',
-        open: page => openSettingsTab(page, { shell: 'right', tab: 'interface' }),
+        open: page => openPage(page, 'right:interface'),
     },
     {
         name: 'characters',

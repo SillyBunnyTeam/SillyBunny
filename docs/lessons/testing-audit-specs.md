@@ -22,7 +22,7 @@
 
 ## Registry roots in Playwright selector syntax
 
-- **Rule:** A registry `root` may use `:visible` or `:has-text()`. Code that queries a root inside the page resolves it through a locator first, as `settle()` in `tests/helpers/surfaces/steps.js` does.
+- **Rule:** A registry `root` may use `:visible` or `:has-text()`. Code that queries a root inside the page resolves it through a locator first, as `settle()` in `tests/helpers/surfaces/settle.js` does.
 - **Why:** `document.querySelector` throws on Playwright-only syntax, so a helper that queries the root in the page fails for those surfaces only.
 - **Guard:** none: `settle()` handles it; no test passes such a root to another helper.
 
@@ -36,7 +36,7 @@
 
 - **Rule:** An open step that must not move the page behind a dialog opens the page with a DOM click or a helper such as `openExtensionsList()`, not a Playwright `click()` on a covered control.
 - **Why:** The scroll-into-view moves the clipped page behind the dialog sideways, so a capture that includes that page differs between runs.
-- **Guard:** none: bare `openTab('right', …)` opens remain in `dialog-alert.js`, `dialog-extensions.js`, `dialog-form.js`, `dialog-window.js`, `editor.js` and `list-steps.js`.
+- **Guard:** none: `openPage()` opens with a DOM click, and a step that clicks a covered control itself is not caught.
 
 ## Audit steps for the list
 
