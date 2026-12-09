@@ -842,6 +842,26 @@ describe('Chat completions backend prompt caching integration', () => {
         expect((await send(CHAT_COMPLETION_SOURCES.OPENAI, 'gpt-5', { chat_id: 'secret-chat', cacheScope: 'none' })).prompt_cache_key).toBeUndefined();
     });
 
+    test('OpenRouter still sends its session_id when a reverse proxy is set, because the route never uses the proxy', async () => {
+        nodeFetchMock.mockClear();
+        const res = await post('/api/backends/chat-completions/generate', {
+            chat_completion_source: CHAT_COMPLETION_SOURCES.OPENROUTER,
+            model: 'anthropic/claude-sonnet-4-6',
+            stream: false,
+            max_tokens: 64,
+            messages: [{ role: 'user', content: 'Hi' }],
+            chat_id: 'private-chat-name',
+            reverse_proxy: 'https://proxy.example/v1',
+            proxy_password: 'proxy-key',
+        });
+
+        expect(res.status).toBe(200);
+        const [url, options] = nodeFetchMock.mock.calls.find(([target]) => String(target).endsWith('/chat/completions'));
+        expect(new URL(String(url)).hostname).toBe('openrouter.ai');
+        expect(JSON.parse(options.body).session_id).toMatch(/^sb_[a-f0-9]{32}$/);
+        expect(options.body).not.toContain('private-chat-name');
+    });
+
     test('OpenRouter Gemini places its system marker on a quiet request too', async () => {
         mergeCachingConfig({ gemini: { enableSystemPromptCache: true } });
         nodeFetchMock.mockClear();
