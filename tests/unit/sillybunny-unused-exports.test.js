@@ -4,10 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Exclude this file from callers because EXCEPTIONS names every allowed export.
 const thisFile = path.relative(repoRoot, fileURLToPath(import.meta.url)).split(path.sep).join('/');
 
-// Folders that hold the code of a possible caller, as repository-relative paths. This file is no caller: its exceptions name the
-// exports that it allows.
 const CALLER_ROOTS = ['public', 'src', 'scripts', 'tests', 'plugins', 'default'];
 const CALLER_EXTENSIONS = /\.(?:js|mjs|cjs|ts|html)$/;
 // The page calls the hooks that an extension manifest names as module[name], so a manifest is a caller.
@@ -15,7 +14,21 @@ const EXTENSION_MANIFEST = /^public\/scripts\/extensions\/[^/]+\/manifest\.json$
 // The Android fixtures import server modules. The folder holds build output that is large or absent, so it is read for `.mjs` files only.
 const ANDROID_ROOT = 'android';
 const ANDROID_CALLER_EXTENSIONS = /\.mjs$/;
-const SKIPPED_FOLDERS = new Set(['node_modules', '.git', 'dist', 'build', '.gradle']);
+const SKIPPED_FOLDERS = new Set([
+    'node_modules',
+    '.git',
+    'dist',
+    'build',
+    '.gradle',
+    'coverage',
+    'playwright-report',
+    'test-results',
+    'out',
+    'node-out',
+    'bun-out',
+    'npm-out',
+    'cache',
+]);
 
 // Vendored code is neither a SillyBunny module nor a caller of one. Bundled copies of third-party extensions belong here:
 // a change in them adds to the difference that the next vendoring must carry.
@@ -25,20 +38,15 @@ const VENDORED_FOLDERS = [
     'public/scripts/extensions/guided-generations/',
     'public/scripts/extensions/input-history/',
 ];
-// These two folders are no modules of the project either, but their code keeps counting as a caller.
+// Keep Quick Image Gen and third-party extensions as callers because they can import SillyBunny helpers, while excluding them from unused-export checks.
 const NOT_MODULE_FOLDERS = [...VENDORED_FOLDERS, 'public/scripts/extensions/quick-image-gen/', 'public/scripts/extensions/third-party/'];
 
-// A SillyBunny module is a file under `public/scripts/` or `src/` whose path holds a `sillybunny-` name,
-// or any file of the in-chat agents extension.
+// Restrict unused-export checks to SillyBunny-prefixed modules and in-chat-agents so upstream SillyTavern files are not flagged.
 const MODULE_ROOTS = ['public/scripts/', 'src/'];
 const MODULE_NAME = /(?:^|\/)sillybunny-[^/]*/;
 const IN_CHAT_AGENTS_FOLDER = 'public/scripts/extensions/in-chat-agents/';
 
-/**
- * A name that stays exported without a caller. Each entry holds the file, the name and why it stays.
- * The test fails for an entry that is no longer needed.
- * @type {Array<{ file: string, name: string, reason: string }>}
- */
+/** @type {Array<{ file: string, name: string, reason: string }>} */
 const EXCEPTIONS = [
     { file: `${IN_CHAT_AGENTS_FOLDER}pathfinder/tree-store.js`, name: 'getTrackerUids', reason: 'Reader of the tracker UID map that sync fills; deleting the readers makes the map write-only, which needs its own change.' },
     { file: `${IN_CHAT_AGENTS_FOLDER}pathfinder/tree-store.js`, name: 'isTrackerUid', reason: 'Reader of the tracker UID map that sync fills; deleting the readers makes the map write-only, which needs its own change.' },
@@ -99,12 +107,25 @@ function exportedNames(text) {
     return names;
 }
 
-/** Reads every file once. Maps each identifier to the files that hold it, and each module to its exports. */
+function listRootFiles(isCaller) {
+    const found = [];
+    for (const entry of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+        if (!entry.isFile() || entry.isSymbolicLink()) {
+            continue;
+        }
+        if (isCaller(entry.name) && entry.name !== thisFile) {
+            found.push(entry.name);
+        }
+    }
+    return found;
+}
+
 function scanRepository() {
     const filesByIdentifier = new Map();
     const exportsByModule = new Map();
     const isSource = relativePath => CALLER_EXTENSIONS.test(relativePath) || EXTENSION_MANIFEST.test(relativePath);
     const callerFiles = [
+        ...listRootFiles(relativePath => CALLER_EXTENSIONS.test(relativePath)),
         ...CALLER_ROOTS.flatMap(root => listFiles(root, isSource, [])),
         ...listFiles(ANDROID_ROOT, relativePath => ANDROID_CALLER_EXTENSIONS.test(relativePath), []),
     ];
@@ -171,9 +192,13 @@ describe('exports of SillyBunny modules', () => {
         expect([...exportedNames(text)].sort()).toEqual(['alpha', 'delta', 'epsilon', 'gamma']);
     });
 
-    test('the scan finds the modules in scope', () => {
+    test('the scan finds the modules in scope and root entrypoints while skipping report folders', () => {
         expect(exportsByModule.has('src/sillybunny-managed-content.js')).toBe(true);
         expect(exportsByModule.has(`${IN_CHAT_AGENTS_FOLDER}agent-store.js`)).toBe(true);
         expect(exportsByModule.has('public/scripts/extensions/quick-image-gen/index.js')).toBe(false);
+        expect(filesByIdentifier.get('enableNodeCompileCache')?.has('server.js')).toBe(true);
+        for (const folder of ['coverage', 'playwright-report', 'test-results']) {
+            expect(SKIPPED_FOLDERS.has(folder)).toBe(true);
+        }
     });
 });
