@@ -1,16 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { acceptPopup } from './helpers/popup.js';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from './helpers/q56-review.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const BOOK = `WI_EDITOR_E2E_${Date.now()}`;
@@ -21,20 +18,20 @@ const selectionLayout = {
     390: { titleX: 50, descriptionRight: 360, truncated: false },
 };
 
+/** The books the server holds, and whether the test lets the settings answer list none of them. */
+let books = new Map();
+let listNoBooks = false;
+const listBooks = (settings, answer) => {
+    answer.world_names = listNoBooks ? [] : [...books.keys()];
+};
+
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
+    listNoBooks = false;
     const entry = (uid, comment, extra = {}) => ({
         uid, comment, key: [comment.toLowerCase()], keysecondary: [], content: `${comment} content`,
         constant: false, vectorized: false, selective: true, order: 100, position: 0, disable: false, displayIndex: uid, ...extra,
     });
-    const books = new Map([[BOOK, { entries: { 0: entry(0, 'Alpha'), 1: entry(1, 'Beta'), 2: entry(2, 'Gamma', { disable: true }) } }]]);
-    await page.route('**/api/settings/get', async route => {
-        const payload = await fetchJsonOrSkip(route);
-        if (!payload) return;
-        const settings = JSON.parse(payload.settings);
-        applyWelcomeSettings(settings);
-        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings), world_names: [...books.keys()] } });
-    });
+    books = new Map([[BOOK, { entries: { 0: entry(0, 'Alpha'), 1: entry(1, 'Beta'), 2: entry(2, 'Gamma', { disable: true }) } }]]);
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
         const buffer = route.request().postDataBuffer();
@@ -59,8 +56,7 @@ test.beforeEach(async ({ page }) => {
         const payload = JSON.parse(body.toString());
         return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
     });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed', settings: listBooks });
     await page.evaluate(async name => {
         for (const key of Object.keys(localStorage)) if (key.startsWith('sb-wi-editor-draft-') && key.includes(encodeURIComponent(name))) localStorage.removeItem(key);
     }, BOOK);
@@ -184,8 +180,7 @@ test.describe('World Info editor', () => {
         await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
         await expect.poll(async () => (await readEntries(page))[0].content).toBe('Edited content');
 
-        await page.reload();
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         const reopened = await openBook(page);
         await row(reopened, 'Alpha').click();
         await expect(reopened.locator('.sb-wi-entry-textarea')).toHaveValue('Edited content');
@@ -231,8 +226,7 @@ test.describe('World Info editor', () => {
         await entry.locator('.sb-wi-entry-save').click();
         await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
         expect((await readEntries(page))[0]).toMatchObject({ constant: true, vectorized: false, position: 4, role: 1, depth: 8, order: 250, probability: 45 });
-        await page.reload();
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         const reopened = await openBook(page);
         await row(reopened, 'Alpha').click();
         await expect(reopened.getByRole('spinbutton', { name: 'Depth', exact: true })).toHaveValue('8');
@@ -522,11 +516,7 @@ test.describe('World Info without a book picked', () => {
     });
 
     test('Global Settings with no book on the server hides the books section and its search', async ({ page }) => {
-        await page.route('**/api/settings/get', async route => {
-            const payload = await fetchJsonOrSkip(route);
-            if (!payload) return;
-            return route.fulfill({ json: { ...payload, world_names: [] } });
-        });
+        listNoBooks = true;
         await page.evaluate(async () => (await import('./scripts/world-info.js')).updateWorldInfoList());
         await openPage(page, 'characters:world-info');
         const editor = page.locator('#WorldInfo .sb-wi-editor');
@@ -607,8 +597,7 @@ test.describe('World Info editor on mobile', () => {
         await sheet.getByRole('button', { name: 'Close', exact: true }).click();
         await entry.locator('.sb-wi-entry-save').click();
         await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
-        await page.reload();
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         const reopened = await openBook(page);
         await row(reopened, 'Alpha').click();
         await expect(reopened.locator('.sb-wi-property-summary')).toContainText('mobile-outlet');
