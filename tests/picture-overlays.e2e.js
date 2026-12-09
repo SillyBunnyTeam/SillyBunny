@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { AVATAR_IMAGE } from './helpers/surfaces/need-kit.js';
 
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The pointer type and the width decide which layout a check expects. */
@@ -17,9 +16,8 @@ const SIZES = [
 const EDGE = 0.75;
 
 async function boot(page, viewport) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
 }
 
 async function openZoomedAvatar(page) {

@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 /* eslint-disable playwright/no-conditional-in-test -- The header shows the Search button at wide widths and folds it into More on a phone. */
 
@@ -20,7 +19,6 @@ const activeKind = page => page.evaluate(() => {
 });
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const characters = Array.from({ length: CHARACTER_COUNT }, (_, index) => {
         const name = `QA character ${String(index).padStart(2, '0')}`;
         const data = {
@@ -55,9 +53,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openCharacters(page, viewport, { grid = false } = {}) {
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await waitForAppReady(page);
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(async grid => {
         const { power_user } = await import('/scripts/power-user.js');
         power_user.bogus_folders = false;

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { openPage } from './support/app/open.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
@@ -61,27 +63,6 @@ async function connectKoboldCpp(page, baseURL, mode = 'text') {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/settings/get') {
-            const response = await route.fetch();
-            const data = await response.json();
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version = version;
-            settings.main_api = mode === 'chat' ? 'openai' : 'textgenerationwebui';
-            settings.power_user = { ...settings.power_user, auto_connect: false };
-            settings.textgenerationwebui_settings = {
-                ...settings.textgenerationwebui_settings,
-                type: 'koboldcpp',
-                server_urls: { ...settings.textgenerationwebui_settings?.server_urls, koboldcpp: OLD_URL, llamacpp: '' },
-            };
-            if (mode === 'chat') {
-                settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'koboldcpp', koboldcpp_url: OLD_URL };
-            }
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (url.pathname === '/api/extensions/discover') {
             const response = await route.fetch();
             // Quick Image Gen reads its settings back from the server at startup. This mock never stores a save, so the
@@ -109,9 +90,26 @@ async function connectKoboldCpp(page, baseURL, mode = 'text') {
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'), null, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings._version = version;
+            settings.main_api = mode === 'chat' ? 'openai' : 'textgenerationwebui';
+            settings.power_user = { ...settings.power_user, auto_connect: false };
+            settings.textgenerationwebui_settings = {
+                ...settings.textgenerationwebui_settings,
+                type: 'koboldcpp',
+                server_urls: { ...settings.textgenerationwebui_settings?.server_urls, koboldcpp: OLD_URL, llamacpp: '' },
+            };
+            if (mode === 'chat') {
+                settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'koboldcpp', koboldcpp_url: OLD_URL };
+            }
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
+    await openPage(page, 'left:connections');
     await page.locator(MODE_CONTROLS[mode].connect).click();
     await expect(page.locator(MODE_CONTROLS[mode].select)).toHaveValue('alpha.gguf');
     return polls;

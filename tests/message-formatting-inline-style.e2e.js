@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 test.describe('message formatting inline styles', () => {
     test('preserves safe inline CSS effects and strips dangerous CSS from rendered message spans', async ({ page }) => {
         // messageFormatting needs the markdown converter, which startup creates after the document loads.
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'real' });
 
         const result = await page.evaluate(async () => {
             const mod = await import('/script.js');
@@ -75,7 +75,7 @@ test.describe('message formatting inline styles', () => {
     });
 
     test('keeps message style blocks inside the message', async ({ page }) => {
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'real' });
 
         const result = await page.evaluate(async () => {
             const { messageFormatting } = await import('/script.js');

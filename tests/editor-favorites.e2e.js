@@ -4,6 +4,7 @@ import { protectMaintainerServer, showToasts } from './helpers/maintainer-server
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 const CARD = 'qa-favorite-card.png';
 const GROUP = 'qa-favorite-group';
@@ -90,7 +91,7 @@ async function bootFixtures(page) {
 }
 
 async function showList(page, view) {
-    await page.evaluate(view => window.SillyBunnyShell.openTab('characters', view), view);
+    await openPage(page, `characters:${view}`);
     await expect(page.locator('.sb-character-list[data-mounted="true"]')).toHaveAttribute('data-view', view);
 }
 

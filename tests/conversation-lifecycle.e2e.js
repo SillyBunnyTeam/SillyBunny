@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 // New Chat, Branch from Here, Delete Chat, Delete Conversation and the download of a chat, from the surfaces that the
 // mode has today. The members, the worker and the replies that a deletion stops are in `conversation-chatter-after-delete.e2e.js`.
@@ -22,18 +21,13 @@ const TALK = [
 
 /** @param {import('@playwright/test').Page} page */
 async function openApp(page) {
-    await protectMaintainerServer(page);
     const persona = uniquePersona();
-    await page.route('**/api/settings/get', async (route) => {
-        const response = await route.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.user_avatar = persona;
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
     const avatar = await page.evaluate(async () => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const context = window.SillyTavern.getContext();

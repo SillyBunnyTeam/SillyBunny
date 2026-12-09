@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 // A window resize is never animated, as libadwaita does not animate a layout on a resize: the chat column has the box
 // of its new window within two frames, with animations on. The column animates only when something else changes it: the way
@@ -11,9 +10,8 @@ const HOME_WIDTH = 1120;
 const WIDTHS = [1400, 1300, 1200, 1100, 1000, 900, 800];
 
 async function boot(page, { width, pageWidth, home }) {
-    await protectMaintainerServer(page);
     await page.setViewportSize({ width, height: 900 });
-    await openQuietChatForSmoke(page, { selectCharacter: !home });
+    await openQuietChatForSmoke(page, { selectCharacter: !home, writes: 'stubbed' });
     await page.evaluate(pageWidth => {
         // The saved setting can be on in a shared data root; this spec is about the default, animations on.
         document.body.classList.remove('reduced-motion');

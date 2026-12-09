@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { activateButton } from './helpers/browser-neutral.js';
 import { openMenuItem } from './helpers/chats-archive.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -41,7 +41,6 @@ test.beforeEach(async ({ page, baseURL }) => {
         }
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
     await page.route(/\/api\/(?:characters\/all|groups\/all|chats\/(?:group\/)?get|in-chat-agents\/groups\/list)$/, route => route.fulfill({ json: [] }));
     await page.route('**/api/backgrounds/all', route => route.fulfill({ json: { images: [], config: {} } }));
@@ -53,8 +52,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     await page.addInitScript(() => {
         window.SillyBunnyClearFrontendCache = async () => true;
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -67,7 +65,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 importRequests++;
                 return route.fulfill({ json: { message: 'Import intercepted for dialog verification.' } });
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const panel = page.locator('[data-sb-panel="data-security"]');
             await panel.locator('#sb-import-path-input').fill('/tmp/sillytavern-fixture');
             await activateButton(page, panel.getByRole('button', { name: 'Import Folder', exact: true }), browserName);
@@ -92,7 +90,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 clearRequests++;
                 return route.fulfill({ json: { success: true, expirationAttempts: 0 } });
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const button = page.locator('#clear_cookies_cache_button');
             await button.click();
 
@@ -146,7 +144,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 branchSwitchRequests++;
                 return route.fulfill({ status: 500, json: { message: 'Branch switch intercepted.' } });
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const panel = page.locator('[data-sb-panel="data-security"]');
             const editor = panel.locator('.sb-server-config-editor');
             await expect(editor).toHaveValue('fixture: true\n');
@@ -192,7 +190,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 clearRequests++;
                 return route.fulfill({ json: { message: 'Cache clear intercepted.' } });
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+            await openPage(page, 'right:data-security');
             const panel = page.locator('[data-sb-panel="data-security"]');
             await panel.getByRole('button', { name: 'Clear Cache Only', exact: true }).click();
 
@@ -225,7 +223,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 if (payload?.name === '_sbca_organization.json') uploads.push(payload);
                 return route.fulfill({ json: { result: 'ok' } });
             });
-            await page.evaluate(async () => await window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await page.locator('#sbca_drawer_button').click();
             await expect(page.locator('.sbca-dialog')).toBeVisible();
             await openMenuItem(page, 'Manage Organization');
@@ -282,7 +280,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 purgeRequests++;
                 return route.fulfill({ json: {} });
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+            await openPage(page, 'right:interface');
             await page.locator('#debug_menu').click();
             const debugMenu = page.getByRole('dialog').filter({ has: page.locator('#debug_table') });
             // The row runs the hidden source action `purge-everything` that shares its cell.
@@ -315,7 +313,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                     voiceMap: {},
                 };
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+            await openPage(page, 'right:extensions');
             await page.locator('[data-sb-panel="extensions"]').getByRole('button').filter({ hasText: 'Read chat messages aloud' }).click();
             await expect(page.locator('#tts_settings')).toBeVisible();
             const provider = page.locator('#tts_provider');

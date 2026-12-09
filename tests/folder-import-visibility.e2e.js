@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
+import { openPage } from './support/app/open.js';
 
 // The cases need a server with accounts off and one with accounts on, so each case is skipped without its settings:
 // SILLYBUNNY_TEST_BASE_URL for the server with accounts off, and SILLYBUNNY_TEST_ACCOUNTS_URL for the server with accounts on,
@@ -24,7 +25,7 @@ async function logIn(page, account) {
  * @param {import('@playwright/test').Page} page Page
  */
 async function openImportCard(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+    await openPage(page, 'right:data-security');
     await expect(page.locator('#sb-import-card')).toBeVisible();
 }
 
@@ -100,7 +101,7 @@ test.describe('folder import pane, accounts on', () => {
         await page.goto('/', { waitUntil: 'commit' });
         await userDataRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+        await openPage(page, 'right:data-security');
         await expect(page.locator('#sb-import-card')).toBeAttached();
         expect(await page.evaluate(async () => (await import('/scripts/user.js')).isAdmin())).toBe(false);
         await expect(folderPane(page)).toHaveCSS('display', 'none');
@@ -129,7 +130,7 @@ test.describe('folder import pane, accounts on', () => {
         await page.goto('/', { waitUntil: 'commit' });
         await settingsRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+        await openPage(page, 'right:data-security');
         await expect(page.locator('#sb-import-card')).toBeAttached();
         expect(await page.evaluate(async () => (await import('/scripts/user.js')).isAdmin())).toBe(true);
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');

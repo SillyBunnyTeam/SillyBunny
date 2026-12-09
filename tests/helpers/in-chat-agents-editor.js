@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { agentFixture, toolFixture } from '../fixtures/in-chat-agents-editor.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 import { assertIsolatedServer } from './maintainer-server.js';
 
 const READS = new Set([
@@ -232,8 +232,8 @@ export async function openEditorAgents(page, baseURL, width, { seed = true } = {
             },
         );
     });
-    await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-    await waitForEditorApp(page);
+    // The routes above guard every write, so the writes are real to bootApp().
+    await bootApp(page, { writes: 'real' });
     if (seed) await seedEditorAgents(page);
     else {
         await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
@@ -277,10 +277,6 @@ export async function openEditorAgents(page, baseURL, width, { seed = true } = {
             await expect(detail).toHaveCount(0);
         },
     };
-}
-
-export async function waitForEditorApp(page) {
-    await waitForAppReady(page);
 }
 
 export async function activatePromptAction(page, detail, label) {

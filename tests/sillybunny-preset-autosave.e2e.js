@@ -3,6 +3,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { WELCOME_SELECTOR, answerFirstRunWelcome, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { toastWithText } from './helpers/toasts.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -89,8 +90,7 @@ async function selectPreset(page, apiId, name) {
 }
 
 async function openPanel(page, tab) {
-    await page.evaluate(tab => window.SillyBunnyShell.openTab('left', tab), tab);
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    await openPage(page, `left:${tab}`);
     const panel = page.locator(`[data-sb-panel="${tab}"]`);
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;

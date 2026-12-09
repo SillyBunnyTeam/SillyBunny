@@ -1,9 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import { protectMaintainerServer } from './maintainer-server.js';
-import { fetchJsonOrSkip } from './route-fetch.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 
 export const BOOK = 'qa-import-book';
 const AVATAR = readFileSync(new URL('../../public/img/ai4.png', import.meta.url));
@@ -26,11 +24,14 @@ function payload(request) {
     return JSON.parse((request.headers()['content-encoding'] === 'gzip' ? gunzipSync(bytes) : bytes).toString());
 }
 
-/** All cards, books, groups and imported files exist in browser/request memory only. */
-export async function protectImportFixtures(page) {
-    await protectMaintainerServer(page);
+/** The lorebooks that a page's import has made, which the settings answer of `bootImport()` lists. */
+const booksByPage = new WeakMap();
+
+/** All cards, books, groups and imported files exist in browser/request memory only. Call `bootImport()` after it. */
+export async function installImportFixtures(page) {
     const characters = [card('QA existing', 'qa-existing.png'), card('QA bundled extra', 'default_QaBundledExtra.png')];
     const books = [];
+    booksByPage.set(page, books);
     const imports = [];
     await page.route('**/thumbnail?*', route => {
         const name = new URL(route.request().url()).searchParams.get('file');
@@ -68,20 +69,15 @@ export async function protectImportFixtures(page) {
         body: JSON.stringify(lorebook),
         headers: { 'Content-Type': 'application/json', 'X-Custom-Content-Type': 'lorebook', 'Content-Disposition': `attachment; filename="${BOOK}.json"` },
     }));
-    await page.route('**/api/settings/get', async route => {
-        const settings = await fetchJsonOrSkip(route);
-        if (!settings) return;
-        return route.fulfill({ json: { ...settings, world_names: [...books] } });
-    });
     await page.route('**/api/chats/get', route => route.fulfill({ json: [] }));
     await page.route('**/api/chats/group/get', route => route.fulfill({ json: [] }));
     return { imports };
 }
 
 export async function bootImport(page) {
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    const books = booksByPage.get(page);
+    if (!books) throw new Error('bootImport() needs installImportFixtures(page) first.');
+    await bootApp(page, { writes: 'stubbed', settings: (settings, answer) => { answer.world_names = [...books]; } });
     await page.evaluate(async () => {
         const { power_user } = await import('/scripts/power-user.js');
         power_user.tag_import_setting = 0;

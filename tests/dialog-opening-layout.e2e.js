@@ -7,6 +7,7 @@ import { bootUtilityDialogs, openUtilityDialog, UTILITY_SURFACES } from './helpe
 import { bootWindowContentDialogs, openAccountProfile, openAdminPanel } from './helpers/window-content-dialogs.js';
 import { bootWindowDialogs, openApiKeyManager, openDataBank, openRegex } from './helpers/window-dialogs.js';
 import { bootWindowToolsDialogs, currentToolPopup } from './helpers/window-tools-dialogs.js';
+import { openPage } from './support/app/open.js';
 
 /*
  * These checks keep motion on. With reduced motion, Popup runs `onOpen` in the same task as `show()`, so a dialog
@@ -78,12 +79,12 @@ for (const viewport of MISC_VIEWPORTS) {
         await bootWindowToolsDialogs(page, viewport, MOTION);
         await installOpeningSampler(page);
         await expectOpensAtFinalSize(page, 'Extensions', async () => {
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+            await openPage(page, 'right:extensions');
             await page.locator('#extensions_details').click();
             await currentToolPopup(page, '.extensions_info');
         });
         await expectOpensAtFinalSize(page, 'Data Maid', async () => {
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+            await openPage(page, 'right:interface');
             await page.locator('#data_maid_button').click();
             await currentToolPopup(page, '.dataMaidDialog');
         });

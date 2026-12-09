@@ -11,6 +11,7 @@ import { waitForAppReady } from './helpers/app-ready.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
+import { openPage } from './support/app/open.js';
 
 const BOOK = `WI_EDITOR_E2E_${Date.now()}`;
 const TARGET_BOOK = `${BOOK}_TARGET`;
@@ -333,7 +334,7 @@ test.describe('World Info editor', () => {
     });
 
     test('settings apply immediately with no book open', async ({ page }) => {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+        await openPage(page, 'characters:world-info');
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-settings-button')).toHaveCount(0);
         await editor.locator('.sb-wi-book-actions').click();
@@ -508,7 +509,7 @@ test.describe('World Info pressed fills', () => {
 
 test.describe('World Info without a book picked', () => {
     test('the empty page keeps one action; New and Import sit in the picker and Global Settings in the book menu', async ({ page }) => {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+        await openPage(page, 'characters:world-info');
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-list-status .sb-status-page__action')).toHaveText(['Worlds/Lorebooks']);
         await editor.locator('.sb-wi-list-status .sb-status-page__action').click();
@@ -527,7 +528,7 @@ test.describe('World Info without a book picked', () => {
             return route.fulfill({ json: { ...payload, world_names: [] } });
         });
         await page.evaluate(async () => (await import('./scripts/world-info.js')).updateWorldInfoList());
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+        await openPage(page, 'characters:world-info');
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-list-status')).toContainText('--- Pick to Edit ---');
         await selectSettings(page, editor);

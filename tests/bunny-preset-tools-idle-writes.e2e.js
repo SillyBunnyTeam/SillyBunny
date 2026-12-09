@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 // BunnyPresetTools re-syncs its panels and the animated background layer when the app reports that settings changed.
 // Nothing polls, so a step that changes the settings object from the page reports it like the app does after a save.
@@ -17,7 +17,7 @@ test.describe('BunnyPresetTools idle sync', () => {
         await page.route('https://example.invalid/**', route => route.abort());
         // Installed before the boot, so that the extension's timers use the fake clock. Time still flows during the boot.
         await page.clock.install();
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'real' });
     });
 
     test('writes nothing to the page while idle', async ({ page }) => {

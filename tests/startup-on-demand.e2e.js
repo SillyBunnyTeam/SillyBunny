@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const deferredScripts = new Map([
     ['sillybunny-server-tools.js', /\/sillybunny-server-tools(?:-[a-f0-9]{12})?\.js(?:\?[^#]*)?$/],
@@ -28,7 +29,6 @@ test.beforeEach(async ({ page, baseURL }) => {
         if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.continue();
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.context().route(/\/api\/(?:characters\/last-chat|quick-replies\/save)$/, route => route.fulfill({ body: 'ok' }));
     // Status also fetches Git refs and may restore generated install files in the server checkout.
     await page.context().route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
@@ -39,8 +39,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 async function openApp(page) {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
 }
 
@@ -85,12 +84,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
                     document.querySelector(`[data-i18n="${key}"]`).textContent = 'Übersetzte Überschrift';
                 }
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'settings'));
+            await openPage(page, 'right:appearance');
             await expect(page.locator('.sb-settings-tab-content')).not.toHaveCount(0);
             await expect(page.locator('#sb-theme-card')).toHaveCount(1);
             await expect(page.locator('#sb-appearance-content #AppearanceSection')).toHaveCount(1);
             await saveFirstUseScreenshot(page, viewport);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+            await openPage(page, 'left:sampling');
             await expect(page.locator('[data-sb-panel="sampling"] [data-sb-sampling-control]')).not.toHaveCount(0);
             const after = await page.evaluate(() => ({
                 theme: window.SillyBunnyShell.getTheme(),
@@ -99,7 +98,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
             }));
             expect(after).toEqual(before);
             await expect(page.locator('#temp_openai')).toHaveCount(1);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'settings'));
+            await openPage(page, 'right:appearance');
             await expect(page.locator('.sb-settings-tab-content')).not.toHaveCount(0);
             expect(requestedScripts).not.toContain('sillybunny-server-tools.js');
         });
@@ -133,6 +132,7 @@ test('failed optional import can be retried without reloading the app', async ({
         else await route.continue();
     });
     await openApp(page);
+    // openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
     const panel = page.locator('[data-sb-panel="data-security"]');
     await panel.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -144,9 +144,9 @@ test('Data & Security hosts the Import & Restore drawer', async ({ page }) => {
     await openApp(page);
     // Appearance initializes the settings panel before Data & Security exists; the import card must
     // wait for its own panel instead of falling back into Appearance's theme block.
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+    await openPage(page, 'right:appearance');
     await expect(page.locator('[data-sb-panel="appearance"] #sb-import-card')).toHaveCount(0);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+    await openPage(page, 'right:data-security');
     const panel = page.locator('[data-sb-panel="data-security"]');
     await expect(panel.locator('#SillyTavernImportSection')).toHaveCount(1);
     await expect(panel.locator('#sb-import-card')).toHaveCount(1);
@@ -158,7 +158,7 @@ test('Data & Security opens Usage Stats', async ({ page }) => {
         json: { 'usage.png': { user_msg_count: 4, non_user_msg_count: 9, total_swipe_count: 2 } },
     }));
     await openApp(page);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+    await openPage(page, 'right:data-security');
     await page.locator('[data-sb-panel="data-security"]').getByRole('button', { name: 'Usage Stats', exact: true }).click();
     const stats = page.locator('dialog[open] .rm_stat_block');
     await expect(stats.filter({ hasText: 'User Messages' })).toContainText('4');
@@ -168,7 +168,7 @@ test('Data & Security opens Usage Stats', async ({ page }) => {
 
 async function openExportCategory(page) {
     await openApp(page);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+    await openPage(page, 'right:data-security');
     return page.locator('[data-sb-panel="data-security"] [data-sb-category="export"]');
 }
 
@@ -215,7 +215,7 @@ test('Data & Security opens Settings Snapshots from Export', async ({ page }) =>
 
 test('Account popup opens without Settings Snapshots and Download Backup', async ({ page }) => {
     await openApp(page);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
+    await openPage(page, 'right:data-security');
     await page.locator('[data-sb-panel="data-security"] #account_button').click();
     const popup = page.locator('dialog[open]').filter({ has: page.locator('.userHandle') });
     await expect(popup.locator('.userHandle')).not.toBeEmpty();

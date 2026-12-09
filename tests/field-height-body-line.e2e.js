@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,30 +25,24 @@ const PAGES = [
 
 async function loadApp(page, baseURL) {
     const origin = new URL(baseURL).origin;
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ json: data });
-    });
     await page.route('**/*', route => (new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()));
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+        },
+    });
 }
 
-async function openPage(page, { shell, tab, api, source, built }) {
+async function openSettingsPage(page, { shell, tab, api, source, built }) {
     if (api) {
         await page.evaluate(({ api, source }) => {
             window.$('#main_api').val(api).trigger('change');
             window.$('#chat_completion_source').val(source).trigger('change');
         }, { api, source });
     }
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
-    await expect(page.locator(`[data-sb-panel="${tab}"]`)).toHaveAttribute('aria-hidden', 'false');
+    await openPage(page, `${shell}:${tab}`);
     if (built) await expect(page.locator(built)).toBeAttached();
 }
 
@@ -79,7 +73,7 @@ for (const viewport of VIEWPORTS) {
             await loadApp(page, baseURL);
             const checked = [];
             for (const target of PAGES) {
-                await openPage(page, target);
+                await openSettingsPage(page, target);
                 // A page builds its rows after it opens.
                 await expect.poll(async () => (await markFields(page)).length, { message: `${target.tab} has fields`, timeout: 30_000 }).toBeGreaterThan(0);
                 const names = await markFields(page);
@@ -113,7 +107,7 @@ test('the sort select of the upstream background header is not shown while the g
     // Without the gallery module nothing hides the select by script, so only the stylesheet can keep it out of the first frame.
     await page.route(assetRouteRegex('/scripts/sillybunny-background-gallery.js'), route => route.abort());
     await loadApp(page, baseURL);
-    await openPage(page, { shell: 'right', tab: 'appearance' });
+    await openSettingsPage(page, { shell: 'right', tab: 'appearance' });
 
     // The search field of the same header row is shown, so the header itself is on the page.
     await expect(page.locator('#bg-filter')).toBeVisible();

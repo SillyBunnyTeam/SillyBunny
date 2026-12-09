@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { SHORTCUTS_COPY } from './helpers/copy-about.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
@@ -69,21 +68,19 @@ async function watchTopicPages(page) {
  * @param {{ platform?: string }} [options] `platform` is what `navigator.platform` says, for a spec of the Apple modifier.
  */
 async function boot(page, { platform = null } = {}) {
-    await protectMaintainerServer(page);
     if (platform) {
         await page.addInitScript((value) => {
             Object.defineProperty(Navigator.prototype, 'platform', { get: () => value, configurable: true });
         }, platform);
     }
-    await testSetup.awaitST({ page });
+    await bootApp(page, { writes: 'stubbed' });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await recordKeydowns(page);
 }
 
 /** Starts the app with a chat open, so `#send_textarea` is on the page. */
 async function bootWithChat(page) {
-    await protectMaintainerServer(page);
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     await expect(page.locator('#send_textarea')).toBeVisible();
     await recordKeydowns(page);
 }

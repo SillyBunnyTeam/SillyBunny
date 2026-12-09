@@ -6,9 +6,8 @@
 
 import { deflateSync } from 'node:zlib';
 import { expect } from '@playwright/test';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 import { resetConversations, seedConversation, uniquePersona } from './conversation-seed.js';
-import { protectMaintainerServer } from './maintainer-server.js';
 
 const ROUTES = '/api/sillybunny-conversation';
 
@@ -30,18 +29,8 @@ export const shownPage = page => page.locator(DETAILS_HOST).locator(SHOWN_PAGE).
  * @returns {Promise<{ avatars: string[], names: Record<string, string> }>} Avatar files in the order of the library, and the name on each card.
  */
 export async function openDetailsApp(page) {
-    await protectMaintainerServer(page);
     const persona = uniquePersona();
-    await page.route('**/api/settings/get', async (route) => {
-        const response = await route.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed', settings: (settings) => { settings.user_avatar = persona; } });
     const cards = await page.evaluate(async () => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const context = window.SillyTavern.getContext();

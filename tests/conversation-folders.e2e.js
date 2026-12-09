@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { reloadApp } from './support/app/boot.js';
 import {
     ITEM,
     LIST,
@@ -130,8 +130,7 @@ test.describe('the folders in the list', () => {
 
         // Quick Image Gen asks about the browser-only settings of the first load on a second one, as it does not in a fresh test.
         await page.addInitScript(() => window.localStorage.clear());
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         await openConversationList(page);
         await expect(headingOf(page, work)).toHaveAttribute('aria-expanded', 'false');
         await expect(headingOf(page, friends)).toHaveAttribute('aria-expanded', 'false');
@@ -149,8 +148,7 @@ test.describe('the folders in the list', () => {
         await expect.poll(async () => (await readStoredFolders(page, persona))?.favoritesExpanded).toBe(false);
 
         await page.addInitScript(() => window.localStorage.clear());
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         await openConversationList(page);
         await expect(headingOf(page, 'favorites')).toHaveAttribute('aria-expanded', 'false');
         await expect(section(page, 'favorites').locator(ROW)).toHaveCount(0);

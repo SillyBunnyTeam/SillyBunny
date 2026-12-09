@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/toast-forms-fixture.js', import.meta.url));
 const STAY = { timeOut: 0, extendedTimeOut: 0 };
@@ -15,9 +15,7 @@ const EASE_OUT_BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => window.toastr.clear());

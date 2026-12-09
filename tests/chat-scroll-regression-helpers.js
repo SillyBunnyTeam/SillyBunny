@@ -1,14 +1,20 @@
 import { testSetup } from './frontend/frontent-test-utils.js';
-import { isMaintainerServerProtected } from './helpers/maintainer-server.js';
+import { bootApp, writesAreStubbed } from './support/app/boot.js';
 
 export const APP_URL = process.env.SILLYBUNNY_TEST_BASE_URL || '/';
 
 /**
  * Loads the app and waits until startup has finished on any profile, including a fresh one.
- * A first run holds startup on the Welcome dialog until the persona has a name, and `waitForAppReady` names it.
+ * With `bootOptions` (`writes` and the rest of the options of `bootApp()`) the app starts through `bootApp()`. A caller that
+ * has no `writes` yet still loads the page itself, after its own `protectMaintainerServer()` and routes.
  * @param {import('@playwright/test').Page} page
+ * @param {Partial<Parameters<typeof bootApp>[1]>} bootOptions
  */
-async function loadReadyApp(page) {
+async function loadReadyApp(page, bootOptions) {
+    if (bootOptions.writes) {
+        await bootApp(page, bootOptions);
+        return;
+    }
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
     await testSetup.waitForAppReady({ page });
@@ -50,7 +56,7 @@ export async function dismissOpenDialogIfPresent(page, { waitMs = 1000 } = {}) {
  * that `protectMaintainerServer()` guards.
  * @param {import('@playwright/test').Page} page
  */
-const bootDialogWaitMs = page => (isMaintainerServerProtected(page) ? 0 : 1000);
+const bootDialogWaitMs = page => (writesAreStubbed(page) ? 0 : 1000);
 
 export async function selectSampleCharacter(page) {
     const didSelectCharacter = await page.evaluate(async () => {
@@ -163,7 +169,12 @@ async function waitForChatRenderIdle(page, { idleMs = 750, timeoutMs = 30000, wa
     }, { idleMs, timeoutMs, waitForImages });
 }
 
-export async function openReadyChat(page, { chatSaveDelayMs = 0, selectCharacter = true } = {}) {
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {{ chatSaveDelayMs?: number, selectCharacter?: boolean } & Partial<Parameters<typeof bootApp>[1]>} [options] The
+ *   options of `bootApp()` start the app through it; without `writes` the page is loaded as before.
+ */
+export async function openReadyChat(page, { chatSaveDelayMs = 0, selectCharacter = true, ...bootOptions } = {}) {
     await page.route('**/api/chats/save', async route => {
         if (chatSaveDelayMs > 0) {
             await new Promise(resolve => setTimeout(resolve, chatSaveDelayMs));
@@ -172,7 +183,7 @@ export async function openReadyChat(page, { chatSaveDelayMs = 0, selectCharacter
         await route.fulfill({ status: 200, json: {} });
     });
 
-    await loadReadyApp(page);
+    await loadReadyApp(page, bootOptions);
     await dismissOpenDialogIfPresent(page, { waitMs: bootDialogWaitMs(page) });
     if (selectCharacter) {
         await selectSampleCharacter(page);
@@ -211,8 +222,12 @@ async function quietChatForSmoke(page) {
     });
 }
 
-export async function openQuietChatForSmoke(page, options = {}) {
-    const { chatSaveDelayMs = 0, selectCharacter = true } = options;
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {{ chatSaveDelayMs?: number, selectCharacter?: boolean } & Partial<Parameters<typeof bootApp>[1]>} [options] The
+ *   options of `bootApp()` start the app through it; without `writes` the page is loaded as before.
+ */
+export async function openQuietChatForSmoke(page, { chatSaveDelayMs = 0, selectCharacter = true, ...bootOptions } = {}) {
 
     await page.route('**/api/chats/save', async route => {
         if (chatSaveDelayMs > 0) {
@@ -222,7 +237,7 @@ export async function openQuietChatForSmoke(page, options = {}) {
         await route.fulfill({ status: 200, json: {} });
     });
 
-    await loadReadyApp(page);
+    await loadReadyApp(page, bootOptions);
     await quietChatForSmoke(page);
     await dismissOpenDialogIfPresent(page, { waitMs: bootDialogWaitMs(page) });
     if (selectCharacter) {

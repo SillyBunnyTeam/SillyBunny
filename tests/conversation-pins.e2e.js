@@ -2,10 +2,9 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { DETAILS_HOST, shownPage } from './helpers/conversation-details.js';
 import { seedConversation } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 // Pins of a conversation: the Pinned mark under a bubble, the line between the messages that says a message was pinned, the
 // time of the pin that the line is drawn from, and Pinned Messages in the header menu. The line is never a record of the chat,
@@ -70,13 +69,11 @@ class GatedModel {
 
 /** @type {GatedModel} */
 let model;
-let prefix;
 const persona = `qa-persona-${randomUUID().slice(0, 8)}.png`;
 
 test.beforeEach(async () => {
     model = new GatedModel();
     await model.start();
-    prefix = `qa-${randomUUID().slice(0, 8)}-`;
 });
 
 test.afterEach(async () => {
@@ -85,17 +82,12 @@ test.afterEach(async () => {
 
 /** The app on a page whose persona the test owns, pointed at the fake model. Returns the first two characters of the library. */
 async function openApp(page) {
-    await protectMaintainerServer(page, { conversationPrefix: prefix });
-    await page.route('**/api/settings/get', async (settingsRoute) => {
-        const response = await settingsRoute.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await settingsRoute.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.user_avatar = persona;
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
     return page.evaluate(async (base) => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const script = await import('/script.js');
@@ -253,8 +245,7 @@ test.describe('pinning with a pointer', () => {
 
         expect(await order(page)).toEqual(['m1', 'm2', 'm3', 'm4', 'event:m2', 'm5']);
 
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page);
+        await reloadApp(page);
         await openConversation(page, target);
         expect(await order(page)).toEqual(['m1', 'm2', 'm3', 'm4', 'event:m2', 'm5']);
     });

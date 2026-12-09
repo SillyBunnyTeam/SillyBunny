@@ -3,7 +3,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectBackend, settle } from './helpers/surfaces/steps.js';
 import { openPage } from './support/app/open.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,17 +25,6 @@ async function loadSettings(page, baseURL) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            settings.power_user.sb_preset_autosave = false;
-            applyWelcomeSettings(settings);
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             store.saved = route.request().postDataJSON();
             store.saves++;
@@ -48,8 +37,15 @@ async function loadSettings(page, baseURL) {
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+            settings.firstRun = false;
+            settings.power_user.sb_preset_autosave = false;
+            applyWelcomeSettings(settings);
+        },
+    });
     return store;
 }
 

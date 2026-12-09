@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { openEditorAgents, waitForEditorApp } from './helpers/in-chat-agents-editor.js';
+import { openEditorAgents } from './helpers/in-chat-agents-editor.js';
+import { reloadApp } from './support/app/boot.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -214,9 +216,8 @@ for (const width of [1440, 390]) {
                 (window.$._data(node, 'events')?.[node.tagName === 'TEXTAREA' ? 'input' : 'change'] ?? []).filter(handler => !handler.namespace).length));
             expect(handlers).toEqual(fields.map(() => 1));
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await waitForEditorApp(page);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
+            await reloadApp(page);
+            await openPage(page, 'left:agents');
             await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
             await destination(page, driver, 'Settings', 'settings');
             for (const { id, value } of changes) expect(await settings.locator(`#ica--${id}`).evaluate(node => node.type === 'checkbox' ? node.checked : node.value)).toBe(value);
@@ -340,6 +341,8 @@ for (const width of [1440, 390]) {
         });
 
         test('repeated page/tab activation preserves generated groups and tears down queued results', async ({ page, baseURL }) => {
+            // Eighteen page switches, and openPage() waits for each page to be built and settled.
+            test.setTimeout(60_000);
             const driver = await openEditorAgents(page, baseURL, width);
             await seedNotes(page);
             const baseline = await listenerCount(page);
@@ -348,9 +351,8 @@ for (const width of [1440, 390]) {
                     const root = await destination(page, driver, label, id);
                     await expect(root.locator('.ds-pref-group')).toHaveCount(groups);
                     const before = await root.locator('.ds-row-subtitle').allTextContents();
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
-                    await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+                    await openPage(page, 'left:connections');
+                    await openPage(page, 'left:agents');
                     await expect(root).toBeVisible();
                     expect(await root.locator('.ds-row-subtitle').allTextContents()).toEqual(before);
                     await expect(root.locator('.inline-drawer')).toHaveCount(0);

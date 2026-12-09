@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 const sessions = new WeakMap();
 
@@ -57,7 +58,7 @@ async function currentPersona(page) {
 }
 
 async function openList(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+    await openPage(page, 'characters:persona');
     const editor = editorFor(page);
     await expect(editor).toBeVisible();
     await expect(editor.getByRole('listitem').first()).toBeVisible();

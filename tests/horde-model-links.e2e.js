@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { APP_URL, dismissOpenDialogIfPresent } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { dismissOpenDialogIfPresent } from './chat-scroll-regression-helpers.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
-import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 import { openPicker } from './helpers/open-picker.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -27,9 +26,7 @@ for (const mobile of [false, true]) {
         test('links to the model page without choosing the model, and only when the catalogue gives a safe address', async ({ page, baseURL }) => {
             const origin = new URL(baseURL).origin;
             expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-            await protectMaintainerServer(page);
-            await keepSavesInPage(page);
-            await keepWelcomeClosed(page.context());
+            const kept = await keepSavesInPage(page);
             const requested = [];
             await page.context().route('**/*', async route => {
                 const url = new URL(route.request().url());
@@ -45,12 +42,10 @@ for (const mobile of [false, true]) {
                 }
                 return route.fallback();
             });
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, { writes: 'stubbed', settings: kept.replay });
             await dismissOpenDialogIfPresent(page);
             await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+            await openPage(page, 'left:connections');
             await expect(page.locator('#main_api')).toBeVisible();
             await page.locator('#main_api').selectOption('koboldhorde');
             await page.evaluate(async () => (await import('/scripts/horde.js')).getHordeModels(true));

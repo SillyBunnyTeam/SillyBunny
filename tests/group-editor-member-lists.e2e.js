@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
 import { openPicker } from './helpers/open-picker.js';
+import { bootApp } from './support/app/boot.js';
 
 const persistenceRequests = new WeakMap();
 const groupDefinitionKeys = [
@@ -12,7 +12,6 @@ const groupDefinitionKeys = [
 ];
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const requests = [];
     persistenceRequests.set(page, requests);
     page.on('request', request => {
@@ -71,8 +70,7 @@ async function expectOnlyLiveGroupPayloads(page) {
 }
 
 async function openCreateGroup(page, mobile) {
-    await page.goto('/');
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await page.locator('#sb-character-toggle').click();
     if (mobile) {

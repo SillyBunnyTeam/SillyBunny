@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { matchesAssetPath, normalizeAssetPathname } from './helpers/frontend-asset-url.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -72,8 +73,7 @@ test('a TTS provider setting is saved by the one tts/index.js module @smoke', as
     await testSetup.awaitST({ page });
     // The Extensions page shows each extension as a row that opens its settings page, and the provider select is a
     // select row that picks through the shared picker, so the provider is chosen there and not on the native select.
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
-    await page.locator('button[data-sb-settings-tab="extensions"]').evaluate(element => element.click());
+    await openPage(page, 'right:extensions');
     const panel = page.locator('[data-sb-panel="extensions"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     const row = panel.locator('.sb-subpage-row', { hasText: 'TTS' }).first();

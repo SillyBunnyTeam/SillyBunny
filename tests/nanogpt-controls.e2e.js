@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { APP_URL, dismissOpenDialogIfPresent, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { dismissOpenDialogIfPresent, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
-import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { expectOpenFocus } from './helpers/touch-focus.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -41,8 +40,7 @@ async function installRoutes(page, baseURL) {
     const held = [];
     const catalogue = { json: [{ id: 'chutes', label: 'Chutes' }, { id: 'cerebras', label: 'Cerebras' }] };
     // The spec saves settings, presets and a key, then reloads and reads them back, so they stay in the page and never reach the server.
-    await protectMaintainerServer(page);
-    await keepSavesInPage(page);
+    const kept = await keepSavesInPage(page);
     await page.context().route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
@@ -67,18 +65,16 @@ async function installRoutes(page, baseURL) {
             && !['/api/ping', '/api/extensions/discover'].includes(url.pathname)) {
             return route.abort();
         }
-        // A fallback, not a continue: the context route that keeps Welcome closed answers the settings request.
+        // A fallback, not a continue, so that the write stubs of bootApp() answer the saves.
         return route.fallback();
     });
-    return { discovery, held, catalogue };
+    return { discovery, held, catalogue, kept };
 }
 
 async function openApi(page) {
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
-    await testSetup.waitForAppReady({ page });
     await dismissOpenDialogIfPresent(page);
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     await expect(page.locator('#main_api')).toBeVisible();
 }
 
@@ -106,8 +102,7 @@ async function connectNanoGpt(page) {
 
 async function setupNanoGpt(page, baseURL) {
     const routes = await installRoutes(page, baseURL);
-    await keepWelcomeClosed(page.context());
-    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await bootApp(page, { writes: 'stubbed', settings: routes.kept.replay });
     await openApi(page);
     await loadRoutingSettings(page, { nanogpt_model: MODELS[0].id, bind_preset_to_connection: false });
     await connectNanoGpt(page);
@@ -417,7 +412,7 @@ for (const mobile of [false, true]) {
                 return JSON.parse((await response.json()).settings).oai_settings;
             });
             expect(stored).toMatchObject({ nanogpt_allowed_providers: ['chutes', NEW_PROVIDER], nanogpt_ignored_providers: ['cerebras'], nanogpt_payg_override: true });
-            await page.reload({ waitUntil: 'domcontentloaded' });
+            await reloadApp(page);
             await openApi(page);
             await connectNanoGpt(page);
             await expectRouting(page, ['chutes', NEW_PROVIDER], ['cerebras'], true);
@@ -549,7 +544,7 @@ test('NanoGPT runtime settings and presets retain defaults, legacy migration and
         await expectRouting(page, linked ? ['ImportedProvider-V2'] : ['chutes'], linked ? ['imported-ignored-v2'] : [], linked);
         expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.nanogpt_model)).toBe(MODELS[linked ? 1 : 0].id);
     }
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await reloadApp(page);
     await openApi(page);
     await connectNanoGpt(page);
     await expectRouting(page, ['ImportedProvider-V2'], ['imported-ignored-v2'], true);

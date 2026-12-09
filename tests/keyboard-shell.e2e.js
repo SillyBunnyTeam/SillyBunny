@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // Keyboard order of the shell: what a full-screen page covers, how its sidebar tabs move, and where Escape goes.
 // Every step is a key press; the pointer only opens the page where the test is about the toggle.
@@ -21,10 +21,8 @@ const TOGGLES = [
 ];
 
 async function loadApp(page, viewport) {
-    await protectMaintainerServer(page);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
@@ -161,7 +159,7 @@ for (const viewport of VIEWPORTS) {
 
         test('Characters: no Tab stop without a box, and focus never falls to the page body', async ({ page }) => {
             await openFromToggle(page, 'sb-character-toggle');
-            if (viewport.name === 'phone') await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            if (viewport.name === 'phone') await openPage(page, 'characters:characters');
             // The list mounts after the page opens; Tab before then walks a page that holds only its sidebar.
             await expect(page.locator('#rm_characters_block .sb-character-list .ds-entity-row').first()).toBeVisible();
             const stops = [];
@@ -185,7 +183,7 @@ for (const viewport of VIEWPORTS) {
 
         test('Customize: no Tab stop without a box, and focus never falls to the page body', async ({ page }) => {
             await openFromToggle(page, 'sb-right-shell-toggle');
-            if (viewport.name === 'phone') await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+            if (viewport.name === 'phone') await openPage(page, 'right:appearance');
             await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'backgrounds'));
             // The Appearance module builds its groups after the page opens and keeps aria-busy until then. Tab before that
             // walks only the controls that are mounted, passes the last of them and leaves the page for the body.
@@ -219,7 +217,7 @@ for (const viewport of VIEWPORTS) {
 
 test.describe('Persona editor Escape', () => {
     async function openPersonaEditorPage(page) {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+        await openPage(page, 'characters:persona');
         await expect(page.locator('#PersonaManagement .sb-persona-editor')).toBeVisible();
         await page.evaluate(async () => {
             const { user_avatar } = await import('./scripts/personas.js');

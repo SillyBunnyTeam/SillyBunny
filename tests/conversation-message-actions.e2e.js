@@ -3,7 +3,7 @@ import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,20 +25,6 @@ async function openConversation(page, baseURL, { ooc = false, text = 'A disposab
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            // This page sees only its own conversations, because the server's user is shared with the specs that run beside this one.
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            settings.power_user.reduced_motion = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
@@ -54,8 +40,17 @@ async function openConversation(page, baseURL, { ooc = false, text = 'A disposab
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.user_avatar = persona;
+            settings.power_user.auto_connect = false;
+            settings.power_user.reduced_motion = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     const avatar = await page.evaluate(() => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const character = window.SillyTavern.getContext().characters.find(entry => /Seraphina/.test(entry?.name ?? ''));

@@ -1,13 +1,10 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 /** The settings the app has sent to the server, newest last. */
 function recordSaves(page) {
@@ -23,30 +20,17 @@ function recordSaves(page) {
 }
 
 async function loadApp(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ response, json: data });
-    });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 async function openExtensions(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
-    await page.locator('button[data-sb-settings-tab="extensions"]').evaluate(element => element.click());
+    await openPage(page, 'right:extensions');
     const panel = page.locator('[data-sb-panel="extensions"]');
-    await expect(panel).toHaveAttribute('aria-hidden', 'false');
     await expect.poll(() => panel.locator('.sb-subpage-row').count(), { timeout: 30000 }).toBeGreaterThan(3);
     return panel;
 }
 
-async function openPage(panel, title) {
+async function openSubpage(panel, title) {
     await panel.locator('.sb-subpage-row', { hasText: title }).first().evaluate(element => element.click());
     const content = panel.locator('.sb-subpage-detail-content');
     await expect(content).toHaveCount(1);
@@ -88,7 +72,7 @@ test.describe('built-in extension settings rows', () => {
             document.getElementById('extensions_settings2').append(container);
         });
         await expect(panel.locator('.sb-subpage-row', { hasText: 'QA Third Party' })).toHaveCount(1);
-        const third = await openPage(panel, 'QA Third Party');
+        const third = await openSubpage(panel, 'QA Third Party');
         await expect(third.locator('#qa_tp_on')).toBeVisible();
         await expect(third.locator('.ds-row-switch, .ds-row-entry--floating, .ds-select-row, .ds-row--spin, [data-sb-adopted-label]')).toHaveCount(0);
         await expect(third.locator('#qa_tp_on')).not.toHaveAttribute('role', 'switch');
@@ -105,7 +89,7 @@ test.describe('built-in extension settings rows', () => {
             return Object.keys(window.__sbExtensionNodes);
         });
         expect(nodes).toHaveLength(4);
-        const vectors = await openPage(panel, 'Vector Storage');
+        const vectors = await openSubpage(panel, 'Vector Storage');
         // The secondary endpoint shows for the sources that need a URL, and a hidden field has no accessible name.
         await pick(page, vectors, 'vectors_source', 'Ollama');
         await expect(vectors.locator('.ds-row-switch input[type="checkbox"][role="switch"]')).not.toHaveCount(0);
@@ -135,7 +119,7 @@ test.describe('built-in extension settings rows', () => {
         const panel = await openExtensions(page);
 
         // Switches, a select and a spin row: Vector Storage.
-        const vectors = await openPage(panel, 'Vector Storage');
+        const vectors = await openSubpage(panel, 'Vector Storage');
         const queryBefore = await page.evaluate(() => Number(document.getElementById('vectors_query').value));
         await pick(page, vectors, 'vectors_source', 'OpenAI');
         await expect.poll(() => savedValue(saved, 'vectors', 'source')).toBe('openai');
@@ -154,7 +138,7 @@ test.describe('built-in extension settings rows', () => {
         await closePage(panel);
 
         // A text field in an adopted floating row: the Text-to-speech regex pattern, shown once the filter is on.
-        const tts = await openPage(panel, 'TTS');
+        const tts = await openSubpage(panel, 'TTS');
         await tts.locator('.ds-row-switch:has(#tts_apply_regex)').click();
         await expect(tts.locator('#tts_regex_block')).toBeVisible();
         await expect(tts.locator('.ds-row-entry--floating #tts_regex_pattern')).toBeVisible();
@@ -164,7 +148,7 @@ test.describe('built-in extension settings rows', () => {
         await closePage(panel);
 
         // A text field that has a Connect button beside it: Image Generation with the AUTOMATIC1111 source.
-        const sd = await openPage(panel, 'Image Generation');
+        const sd = await openSubpage(panel, 'Image Generation');
         await pick(page, sd, 'sd_source', 'Stable Diffusion Web UI (AUTOMATIC1111)');
         await expect.poll(() => savedValue(saved, 'sd', 'source')).toBe('auto');
         const url = sd.locator('.ds-row-entry--floating #sd_auto_url');
@@ -179,7 +163,7 @@ test.describe('built-in extension settings rows', () => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await loadApp(page);
         const panel = await openExtensions(page);
-        const tts = await openPage(panel, 'TTS');
+        const tts = await openSubpage(panel, 'TTS');
         await expect(tts.locator('#tts_provider_settings')).toBeAttached();
 
         await pick(page, tts, 'tts_provider', 'Azure');
@@ -217,7 +201,7 @@ test.describe('built-in extension settings rows', () => {
 
             const report = [];
             for (const title of BUILT_IN) {
-                const content = await openPage(panel, title);
+                const content = await openSubpage(panel, title);
                 const result = await content.evaluate(element => {
                     const visible = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
                     const detail = element.closest('.sb-subpage-detail');

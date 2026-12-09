@@ -3,7 +3,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 
 test.describe('chat scroll state machine', () => {
     test.beforeEach(async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'real' });
     });
 
     test('browser runtime module resolves manual and streaming-follow transitions', async ({ page }) => {

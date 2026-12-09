@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -71,7 +72,6 @@ async function boot(page, baseURL) {
         if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
     await page.route(/\/api\/(?:characters\/all|groups\/all|chats\/(?:group\/)?get|in-chat-agents\/groups\/list)$/, route => route.fulfill({ json: [] }));
     await page.route('**/api/backgrounds/all', route => route.fulfill({ json: { images: [], config: {} } }));
@@ -79,9 +79,8 @@ async function boot(page, baseURL) {
 }
 
 async function open(page, source) {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
+    await bootApp(page, { writes: 'stubbed' });
+    await openPage(page, 'left:prompting');
     await selectSource(page, source);
 }
 
@@ -318,8 +317,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(page.locator(IDS.master)).not.toBeChecked();
             const reads = server.reads;
             server.settings = structuredClone(ON);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
+            await openPage(page, 'left:sampling');
+            await openPage(page, 'left:prompting');
             await expect.poll(() => server.reads).toBeGreaterThan(reads);
             await expect(page.locator(IDS.master)).toBeChecked();
             await expect(page.locator(IDS.depth)).toHaveValue('2');

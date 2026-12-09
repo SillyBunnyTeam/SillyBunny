@@ -9,6 +9,7 @@ import { bootWindowContentDialogs, openAdminPanel } from './helpers/window-conte
 import { bootWindowDialogs } from './helpers/window-dialogs.js';
 import { bootWindowToolsDialogs } from './helpers/window-tools-dialogs.js';
 import { bootUtilityDialogs, triggerUtilityDialog, UTILITY_VIEWPORTS } from './helpers/utility-dialogs.js';
+import { openPage } from './support/app/open.js';
 
 test.setTimeout(90000);
 // Playwright's `page.route` does not see requests that the app's service worker handles.
@@ -198,7 +199,7 @@ const ADAPTER_SURFACES = [
         name: 'extensions manager', expect: { requireRows: false, only: ['classes', 'headerOutline', 'okClasses'], header: 'extensions-header-menus' },
         boot: (page, viewport) => bootWindowToolsDialogs(page, viewport),
         open: async page => {
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+            await openPage(page, 'right:extensions');
             await page.locator('#extensions_details').waitFor({ state: 'visible' });
             await page.locator('#extensions_details').click();
         },

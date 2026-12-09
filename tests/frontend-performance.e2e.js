@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { requireMetric } from './helpers/require-metric.js';
 import { IDLE_BEHIND_SETTINGS, runtimeBudgetsFor, STREAMING_REASONING } from './helpers/runtime-budget.js';
+import { openPage } from './support/app/open.js';
 import {
     createStreamingReasoningFixture,
     measureIdleActivity,
@@ -190,7 +191,7 @@ test.describe('frontend performance smoke', () => {
                     { message: 'the Home hero art never started to move', timeout: 30_000 },
                 ).toBe(true);
 
-                await page.evaluate(() => globalThis.SillyBunnyShell.openTab('right', 'appearance'));
+                await openPage(page, 'right:appearance');
                 await waitForPageQuiet(page);
 
                 const idle = await measureIdleActivity(page, { cdpSession, durationMs: 1500 });

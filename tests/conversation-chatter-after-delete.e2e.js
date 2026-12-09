@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { shownPage } from './helpers/conversation-details.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { MockServer } from './util/mock-server.js';
+import { bootApp } from './support/app/boot.js';
 
 // A group must not keep talking after the user deletes its chat or the conversation, a new group must stay silent until
 // the user writes, and Add Member must keep the group. Messaging first is off by default: with it off a group stays silent
@@ -71,20 +70,15 @@ async function advance(page, totalMs, stepMs = 30_000) {
  * @returns {Promise<string[]>} Names of the first three characters of the library
  */
 async function openApp(page) {
-    await protectMaintainerServer(page);
     // The server's user is shared with the specs that run beside this one, so this page has a persona of its own.
     const persona = uniquePersona();
-    await page.route('**/api/settings/get', async (route) => {
-        const response = await route.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.clock.install({ time: new Date() });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.user_avatar = persona;
+        },
+    });
     const names = await page.evaluate(async (base) => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const script = await import('/script.js');

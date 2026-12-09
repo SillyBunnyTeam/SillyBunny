@@ -6,6 +6,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { decodeClip, GLYPH_CONTRAST, contrastOf } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 async function bootRoleplayChat(page, { theme = null } = {}) {
     await protectMaintainerServer(page);
@@ -44,7 +45,7 @@ const notice = page => page.locator('.toast', { hasText: 'Not connected to API!'
 async function openEmptyKeyField(page, options) {
     await bootRoleplayChat(page, options);
     await goOffline(page);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+    await openPage(page, 'left:connections');
     await page.evaluate(() => {
         $('#main_api').val('openai').trigger('change');
         $('#chat_completion_source').val('openai').trigger('change');

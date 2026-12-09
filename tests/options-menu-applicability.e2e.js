@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -40,7 +38,7 @@ async function closeOptions(page) {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`the Options menu leaves out CFG Scale and Token Probabilities where they do not apply at ${viewport.width}x${viewport.height}`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'stubbed' });
         const counts = {};
         for (const backend of BACKENDS) {
             await selectBackend(page, backend);

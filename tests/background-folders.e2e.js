@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { scanStable } from './helpers/axe-scan.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // The Backgrounds gallery's folders. Backgrounds and folders are made on the server the test runs against, with names that
 // start with PREFIX, and removed again after each test.
@@ -56,8 +56,7 @@ const serverFolders = page => page.evaluate(async () => {
 });
 
 async function openGallery(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
-    await page.locator('button[data-sb-settings-tab="appearance"]').evaluate(button => button.click());
+    await openPage(page, 'right:appearance');
     await expect(page.locator('#bg_tabs')).toBeVisible();
     await expect(page.locator('#Backgrounds .sb-bg-search-field')).toBeVisible();
     await page.locator('#bg_tabs').scrollIntoViewIfNeeded();
@@ -69,9 +68,7 @@ const stored = page => page.evaluate(async () => structuredClone((await import('
 const currentBackground = page => page.evaluate(async () => (await import('./scripts/backgrounds.js')).background_settings.name);
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60_000 });
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 test.afterEach(async ({ page }) => {

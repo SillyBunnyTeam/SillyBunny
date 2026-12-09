@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 import {
     BUNDLED_INSTRUCT_MATRIX,
     GOLDEN_FIXTURE_MARKERS,
@@ -520,178 +518,9 @@ async function bootGoldenPage(page, config) {
     const fixtureAvatars = new Set(fixtureCards.map(card => card.avatar));
     const cardByAvatar = new Map(fixtureCards.map(card => [card.avatar, card]));
 
-    await protectMaintainerServer(page);
     // Freeze Date.now() / new Date() before boot so time macros stay stable while real UI timers still fire.
     await page.clock.setFixedTime(new Date(FIXTURE_SEND_EPOCH));
 
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-
-        settings.username = GOLDEN_FIXTURE_MARKERS.userName;
-        settings.user_avatar = 'user-default.png';
-        settings.active_character = null;
-        settings.active_group = null;
-        settings.main_api = mainApi;
-        settings.amount_gen = 300;
-        settings.max_context = 8192;
-
-        settings.world_info_settings = {
-            world_info: {
-                globalSelect: useWorldInfo ? [lorebookName] : [],
-            },
-            world_info_depth: worldInfoDepth,
-            world_info_min_activations: 0,
-            world_info_min_activations_depth_max: 0,
-            world_info_budget: 25,
-            world_info_include_names: true,
-            world_info_recursive: false,
-            world_info_overflow_alert: false,
-            world_info_case_sensitive: false,
-            world_info_match_whole_words: true,
-            world_info_use_group_scoring: false,
-            world_info_character_strategy: 1,
-            world_info_budget_cap: 0,
-            world_info_max_recursion_steps: 0,
-            world_info_timed_effects: false,
-        };
-
-        const instructPreset = data.instruct?.find(entry => entry.name === instructPresetName);
-        const contextPreset = data.context?.find(entry => entry.name === contextPresetName);
-        if (!instructPreset) {
-            throw new Error(`Bundled instruct preset "${instructPresetName}" not found in /api/settings/get.`);
-        }
-        if (!contextPreset) {
-            throw new Error(`Bundled context preset "${contextPresetName}" not found in /api/settings/get.`);
-        }
-
-        const instructFields = { ...instructPreset };
-        delete instructFields.name;
-        const contextFields = { ...contextPreset };
-        delete contextFields.name;
-
-        settings.power_user = {
-            ...settings.power_user,
-            world_import_dialog: false,
-            reduced_motion: true,
-            tokenizer: 99,
-            token_padding: 64,
-            collapse_newlines: false,
-            pin_examples: false,
-            strip_examples: false,
-            trim_sentences: false,
-            always_force_name2: true,
-            user_prompt_bias: '',
-            show_user_prompt_bias: true,
-            console_log_prompts: false,
-            prefer_character_prompt: true,
-            prefer_character_jailbreak: true,
-            continue_on_send: false,
-            trim_spaces: true,
-            request_token_probabilities: false,
-            experimental_macro_engine: true,
-            auto_fix_generated_markdown: false,
-            custom_stopping_strings: customStoppingStrings,
-            custom_stopping_strings_macro: true,
-            instruct_derived: false,
-            context_derived: false,
-            context_size_derived: false,
-            model_templates_mappings: {},
-            start_reply_with: '',
-            personas: {
-                'user-default.png': GOLDEN_FIXTURE_MARKERS.userName,
-            },
-            default_persona: 'user-default.png',
-            persona_descriptions: {
-                'user-default.png': {
-                    description: personaDescription,
-                    position: 0,
-                    depth: 2,
-                    role: 0,
-                    lorebook: '',
-                    title: '',
-                    appendices: [],
-                    activeAppendices: {},
-                },
-            },
-            persona_description: personaDescription,
-            persona_description_position: 0,
-            persona_description_depth: 2,
-            persona_description_role: 0,
-            persona_description_lorebook: '',
-            instruct: {
-                ...instructFields,
-                preset: instructPresetName,
-                enabled: instructEnabled,
-                bind_to_context: false,
-                ...instructOverrides,
-            },
-            context: {
-                ...contextFields,
-                preset: contextPresetName,
-                ...contextOverrides,
-            },
-            sysprompt: {
-                enabled: true,
-                name: 'Neutral - Chat',
-                content: 'Write {{char}}\'s next reply in a fictional chat between {{char}} and {{user}}.',
-                post_history: '',
-                ...syspromptOverrides,
-            },
-            reasoning: {
-                ...(settings.power_user?.reasoning ?? {}),
-                auto_parse: false,
-                auto_expand: false,
-                show_hidden: false,
-                add_to_prompts: false,
-                max_additions: 0,
-                prefix: '',
-                suffix: '',
-                separator: '\n\n',
-                name: 'Blank',
-            },
-            ...powerUserOverrides,
-        };
-
-        settings.oai_settings = buildDeterministicOaiSettings(data, oaiOverrides, oaiPromptTransform);
-        settings.textgenerationwebui_settings = buildDeterministicTextGenSettings(textGenOverrides);
-        settings.extension_settings = {
-            ...(settings.extension_settings ?? {}),
-            note: {
-                default: '',
-                chara: [],
-                wiAddition: [],
-                allowWIScan: false,
-            },
-            cfg: {
-                global: { guidance_scale: 1, negative_prompt: '' },
-                chara: [],
-            },
-            vectors: {
-                ...(settings.extension_settings?.vectors ?? {}),
-                enabled: false,
-                enabled_chats: false,
-            },
-            regex: [],
-        };
-
-        const worldNames = Array.isArray(data.world_names) ? [...data.world_names] : [];
-        if (!worldNames.includes(lorebookName)) {
-            worldNames.push(lorebookName);
-        }
-
-        return route.fulfill({
-            json: {
-                ...data,
-                world_names: worldNames,
-                settings: JSON.stringify(settings),
-            },
-        });
-    });
 
     await page.route('**/api/characters/all', async (route) => {
         const data = await fetchJsonOrSkip(route);
@@ -877,8 +706,157 @@ async function bootGoldenPage(page, config) {
         });
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            settings.username = GOLDEN_FIXTURE_MARKERS.userName;
+            settings.user_avatar = 'user-default.png';
+            settings.active_character = null;
+            settings.active_group = null;
+            settings.main_api = mainApi;
+            settings.amount_gen = 300;
+            settings.max_context = 8192;
+            settings.world_info_settings = {
+                world_info: {
+                    globalSelect: useWorldInfo ? [lorebookName] : [],
+                },
+                world_info_depth: worldInfoDepth,
+                world_info_min_activations: 0,
+                world_info_min_activations_depth_max: 0,
+                world_info_budget: 25,
+                world_info_include_names: true,
+                world_info_recursive: false,
+                world_info_overflow_alert: false,
+                world_info_case_sensitive: false,
+                world_info_match_whole_words: true,
+                world_info_use_group_scoring: false,
+                world_info_character_strategy: 1,
+                world_info_budget_cap: 0,
+                world_info_max_recursion_steps: 0,
+                world_info_timed_effects: false,
+            };
+            const instructPreset = answer.instruct?.find(entry => entry.name === instructPresetName);
+            const contextPreset = answer.context?.find(entry => entry.name === contextPresetName);
+            if (!instructPreset) {
+                throw new Error(`Bundled instruct preset "${instructPresetName}" not found in /api/settings/get.`);
+            }
+            if (!contextPreset) {
+                throw new Error(`Bundled context preset "${contextPresetName}" not found in /api/settings/get.`);
+            }
+            const instructFields = { ...instructPreset };
+            delete instructFields.name;
+            const contextFields = { ...contextPreset };
+            delete contextFields.name;
+            settings.power_user = {
+                ...settings.power_user,
+                world_import_dialog: false,
+                reduced_motion: true,
+                tokenizer: 99,
+                token_padding: 64,
+                collapse_newlines: false,
+                pin_examples: false,
+                strip_examples: false,
+                trim_sentences: false,
+                always_force_name2: true,
+                user_prompt_bias: '',
+                show_user_prompt_bias: true,
+                console_log_prompts: false,
+                prefer_character_prompt: true,
+                prefer_character_jailbreak: true,
+                continue_on_send: false,
+                trim_spaces: true,
+                request_token_probabilities: false,
+                experimental_macro_engine: true,
+                auto_fix_generated_markdown: false,
+                custom_stopping_strings: customStoppingStrings,
+                custom_stopping_strings_macro: true,
+                instruct_derived: false,
+                context_derived: false,
+                context_size_derived: false,
+                model_templates_mappings: {},
+                start_reply_with: '',
+                personas: {
+                    'user-default.png': GOLDEN_FIXTURE_MARKERS.userName,
+                },
+                default_persona: 'user-default.png',
+                persona_descriptions: {
+                    'user-default.png': {
+                        description: personaDescription,
+                        position: 0,
+                        depth: 2,
+                        role: 0,
+                        lorebook: '',
+                        title: '',
+                        appendices: [],
+                        activeAppendices: {},
+                    },
+                },
+                persona_description: personaDescription,
+                persona_description_position: 0,
+                persona_description_depth: 2,
+                persona_description_role: 0,
+                persona_description_lorebook: '',
+                instruct: {
+                    ...instructFields,
+                    preset: instructPresetName,
+                    enabled: instructEnabled,
+                    bind_to_context: false,
+                    ...instructOverrides,
+                },
+                context: {
+                    ...contextFields,
+                    preset: contextPresetName,
+                    ...contextOverrides,
+                },
+                sysprompt: {
+                    enabled: true,
+                    name: 'Neutral - Chat',
+                    content: 'Write {{char}}\'s next reply in a fictional chat between {{char}} and {{user}}.',
+                    post_history: '',
+                    ...syspromptOverrides,
+                },
+                reasoning: {
+                    ...(settings.power_user?.reasoning ?? {}),
+                    auto_parse: false,
+                    auto_expand: false,
+                    show_hidden: false,
+                    add_to_prompts: false,
+                    max_additions: 0,
+                    prefix: '',
+                    suffix: '',
+                    separator: '\n\n',
+                    name: 'Blank',
+                },
+                ...powerUserOverrides,
+            };
+            settings.oai_settings = buildDeterministicOaiSettings(answer, oaiOverrides, oaiPromptTransform);
+            settings.textgenerationwebui_settings = buildDeterministicTextGenSettings(textGenOverrides);
+            settings.extension_settings = {
+                ...(settings.extension_settings ?? {}),
+                note: {
+                    default: '',
+                    chara: [],
+                    wiAddition: [],
+                    allowWIScan: false,
+                },
+                cfg: {
+                    global: { guidance_scale: 1, negative_prompt: '' },
+                    chara: [],
+                },
+                vectors: {
+                    ...(settings.extension_settings?.vectors ?? {}),
+                    enabled: false,
+                    enabled_chats: false,
+                },
+                regex: [],
+            };
+            const worldNames = Array.isArray(answer.world_names) ? [...answer.world_names] : [];
+            if (!worldNames.includes(lorebookName)) {
+                worldNames.push(lorebookName);
+            }
+            answer.world_names = worldNames;
+        },
+    });
 
     await page.evaluate(() => {
         window.__goldenErrors = [];

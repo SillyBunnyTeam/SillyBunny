@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
+import { openPage } from './support/app/open.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
@@ -23,22 +24,6 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version = version;
-            settings.main_api = kind === 'chat' ? 'openai' : 'textgenerationwebui';
-            settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openrouter', openrouter_quantizations: ['fp16'] };
-            settings.textgenerationwebui_settings = { ...settings.textgenerationwebui_settings, type: 'openrouter', openrouter_quantizations: ['fp16'] };
-            settings.extension_settings ??= {};
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (url.pathname === '/api/extensions/discover') {
             const extensions = await fetchJsonOrSkip(route);
             if (!extensions) return;
@@ -53,9 +38,20 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings._version = version;
+            settings.main_api = kind === 'chat' ? 'openai' : 'textgenerationwebui';
+            settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openrouter', openrouter_quantizations: ['fp16'] };
+            settings.textgenerationwebui_settings = { ...settings.textgenerationwebui_settings, type: 'openrouter', openrouter_quantizations: ['fp16'] };
+            settings.extension_settings ??= {};
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
+    await openPage(page, 'left:connections');
     const select = page.locator(`#openrouter_quantizations_${kind}`);
     const trigger = page.locator(`[data-sb-editor-field="openrouter_quantizations_${kind}"] .ds-select-row__trigger`);
     await expect(select).toHaveAttribute('aria-hidden', 'true');

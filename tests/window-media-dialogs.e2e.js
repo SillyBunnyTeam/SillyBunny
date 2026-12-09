@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { showList } from './helpers/chats-archive.js';
 import { assetRouteRegex, readRawPublicAsset } from './helpers/frontend-asset-url.js';
 import { bootMiscDialogs } from './helpers/misc-dialogs.js';
+import { openPage } from './support/app/open.js';
 
 const VIEWPORTS = [
     { width: 1440, height: 900, presentation: 'floating' },
@@ -140,7 +141,7 @@ async function openPromptInspector(page, input) {
 
 /** Opens the archive the way a user does, through its button in the Characters list header. */
 async function openArchive(page) {
-    await page.evaluate(async () => { await window.SillyBunnyShell.openTab('characters', 'characters'); });
+    await openPage(page, 'characters:characters');
     await page.locator('#sbca_drawer_button').click();
     const surface = page.locator('.sbca-dialog');
     await expect(surface).toBeVisible();

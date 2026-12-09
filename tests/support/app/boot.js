@@ -14,7 +14,7 @@ import { hasStubbedWrites, stubWrites } from './writes.js';
 /** The values of `main_api` that the app knows (the options of `#main_api`). */
 const BACKENDS = Object.freeze(['openai', 'textgenerationwebui', 'novel', 'koboldhorde', 'kobold']);
 const WRITES = Object.freeze(['stubbed', 'real']);
-const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'conversationPrefix', 'timeout']);
+const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'timeout']);
 const DEFAULT_TIMEOUT = 60_000;
 
 /**
@@ -23,6 +23,8 @@ const DEFAULT_TIMEOUT = 60_000;
  * @type {WeakMap<import('@playwright/test').Page, { firstRun: 'show' | undefined, timeout: number, failure: { promise: Promise<never>, reject: (error: Error) => void } | null }>}
  */
 const bootedPages = new WeakMap();
+
+/** @typedef {(settings: Record<string, any>, answer: Record<string, any>) => unknown} SettingsPatch */
 
 /** @param {unknown} value */
 const describeValue = value => (typeof value === 'string' ? `'${value}'` : String(value));
@@ -48,8 +50,8 @@ function validateOptions(options) {
     if (options.backend !== undefined && !BACKENDS.includes(/** @type {string} */ (options.backend))) {
         throw new Error(`bootApp() \`backend\` is a value of \`main_api\`: ${BACKENDS.map(describeValue).join(', ')}. Got ${describeValue(options.backend)}.`);
     }
-    if (options.settings !== undefined && typeof options.settings !== 'function') {
-        throw new Error('bootApp() `settings` is a function (settings, answer) that edits the parsed settings, and the rest of the answer of /api/settings/get, in place.');
+    if (options.settings !== undefined && ![options.settings].flat().every(patch => typeof patch === 'function')) {
+        throw new Error('bootApp() `settings` is a function (settings, answer) that edits the parsed settings, and the rest of the answer of /api/settings/get, in place, or a list of such functions that run in order.');
     }
     if (options.timeout !== undefined && !(Number(options.timeout) > 0)) {
         throw new Error(`bootApp() \`timeout\` is a number of milliseconds. Got ${describeValue(options.timeout)}.`);
@@ -60,7 +62,7 @@ function validateOptions(options) {
  * The settings route patches the real answer and never replaces it, because a canned answer would hide the saved state of
  * the worker's account that the spec has not named (themes, presets, the character list's order).
  * @param {import('@playwright/test').Page} page
- * @param {{ firstRun: 'show' | undefined, writes: string, backend?: string, settings?: (settings: Record<string, any>, answer: Record<string, any>) => unknown }} plan
+ * @param {{ firstRun: 'show' | undefined, writes: string, backend?: string, settings?: SettingsPatch | SettingsPatch[] }} plan
  */
 async function patchSettingsAnswer(page, plan) {
     await page.route('**/api/settings/get', async (route) => {
@@ -78,7 +80,7 @@ async function patchSettingsAnswer(page, plan) {
                 applyWelcomeSettings(settings);
             }
             if (plan.backend) settings.main_api = plan.backend;
-            await plan.settings?.(settings, answer);
+            for (const patch of [plan.settings ?? []].flat()) await patch(settings, answer);
             answer.settings = JSON.stringify(settings);
         } catch (error) {
             bootedPages.get(page)?.failure?.reject(new Error(`The settings answer of the boot could not be built: ${error?.message ?? error}`));
@@ -194,29 +196,28 @@ async function waitUntilReady(page) {
  * @param {object} options
  * @param {'stubbed' | 'real'} options.writes No default. `'stubbed'` answers every request that writes settings, chats,
  *   characters, presets, secrets or agents without sending it to the server, hides toasts (`showToasts()` of
- *   `helpers/maintainer-server.js` shows them again), and gives the page conversations of its own;
+ *   `helpers/maintainer-server.js` shows them again), and gives the pages of its context conversations of their own;
  *   the settings answer then says that the first run is over, because no save can store its end. `'real'` lets writes reach
  *   the account of the worker, and leaves the account's own first-run state.
  * @param {'openai' | 'textgenerationwebui' | 'novel' | 'koboldhorde' | 'kobold'} [options.backend] The `main_api` of the
  *   settings. Prompt rows and sampler pages show only for the backend that owns them.
- * @param {(settings: Record<string, any>, answer: Record<string, any>) => unknown} [options.settings] Edits the parsed
- *   `settings` of the answer, and the other fields of the answer (`themes`, `world_names`, the preset lists), in place. It
- *   runs on every read of the settings, after the patches above, so a reload meets it again. Its return value is ignored. A
- *   function that throws fails the boot with its message.
+ * @param {SettingsPatch | SettingsPatch[]} [options.settings] Edits the parsed `settings` of the answer, and the other fields
+ *   of the answer (`themes`, `world_names`, the preset lists), in place. It runs on every read of the settings, after the
+ *   patches above, so a reload meets it again. A list runs in order, so that a helper's patch and a spec's own patch compose
+ *   without a second route. A return value is ignored. A function that throws fails the boot with its message.
  * @param {'show'} [options.firstRun] Leaves Welcome and the first-run state of the answer as they are, and does not answer
  *   Welcome, for a spec that tests the dialog. Without it, a Welcome dialog that opens is answered (the persona is named
  *   "Test User" and Show at Startup stays off), and the onboarding popup of upstream fails the boot.
- * @param {string} [options.conversationPrefix] With `writes: 'stubbed'`: the conversations that pages of one spec share.
  * @param {number} [options.timeout] How long the boot may take, 60 s without it. A first boot of a server that other servers
  *   boot beside it can need longer.
  */
 export async function bootApp(page, options) {
     validateOptions(options);
-    const { writes, backend, settings, firstRun, conversationPrefix, timeout = DEFAULT_TIMEOUT } = options;
+    const { writes, backend, settings, firstRun, timeout = DEFAULT_TIMEOUT } = options;
     bootedPages.set(page, { firstRun, timeout, failure: null });
     armFailure(page);
     if (writes === 'stubbed') {
-        await stubWrites(page, { conversationPrefix, titlePath: testTitlePath() });
+        await stubWrites(page, { titlePath: testTitlePath() });
     }
     await patchSettingsAnswer(page, { firstRun, writes, backend, settings });
     await page.goto('/', { waitUntil: 'domcontentloaded' });

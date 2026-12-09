@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { openPage } from './support/app/open.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(90000);
@@ -17,20 +19,6 @@ async function openChatCompletionSource(page, baseURL) {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/settings/get') {
-            const response = await route.fetch();
-            const data = await response.json();
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version = version;
-            settings.main_api = 'openai';
-            settings.extension_settings ??= {};
-            settings.extension_settings['quick-image-gen'] = { setupWizardSeen: true };
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (url.pathname === '/api/extensions/discover') {
             const response = await route.fetch();
             return route.fulfill({ json: (await response.json()).filter(extension => !extension.name.startsWith('third-party/')) });
@@ -44,9 +32,19 @@ async function openChatCompletionSource(page, baseURL) {
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'), null, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await bootApp(page, {
+        writes: 'real',
+        backend: 'openai',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings._version = version;
+            settings.extension_settings ??= {};
+            settings.extension_settings['quick-image-gen'] = { setupWizardSeen: true };
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
+    await openPage(page, 'left:connections');
     const source = page.locator('#chat_completion_source');
     await expect(source).toBeVisible();
     return source;

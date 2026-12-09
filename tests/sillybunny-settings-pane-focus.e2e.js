@@ -3,7 +3,8 @@ import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,17 +26,6 @@ async function loadApp(page, baseURL, { viewport }) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
@@ -43,8 +33,15 @@ async function loadApp(page, baseURL, { viewport }) {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.power_user.auto_connect = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
@@ -60,7 +57,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
     test.beforeEach(async ({ page, baseURL }) => {
         test.setTimeout(120000);
         await loadApp(page, baseURL, { viewport: { width: 390, height: 844 } });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+        await openPage(page, 'left:sampling');
         await expect(page.locator('button[data-sb-settings-tab="sampling"]')).toHaveAttribute('aria-selected', 'true');
         await showSettingsSidebar(page);
     });
@@ -125,6 +122,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
             await new Promise(resolve => setTimeout(resolve, 2500));
             await route.continue();
         });
+        // openPage() returns once the page is built, and this test needs the page while its module is still loading.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
         const busy = page.locator('[data-sb-panel="appearance"] [aria-busy="true"], [data-sb-panel="appearance"][aria-busy="true"]');
         await expect(busy.first()).toBeAttached();
@@ -155,7 +153,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
 test('on a desktop width Tab is left to the browser', async ({ page, baseURL }) => {
     test.setTimeout(120000);
     await loadApp(page, baseURL, { viewport: { width: 1440, height: 900 } });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+    await openPage(page, 'left:sampling');
     await page.locator('#sb-settings-search-toggle').click();
     const panes = new Set();
     for (let press = 0; press < 16; press++) {

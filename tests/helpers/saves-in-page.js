@@ -1,6 +1,5 @@
 import { gunzipSync } from 'node:zlib';
 import { fetchJsonOrSkip } from './route-fetch.js';
-import { applyWelcomeSettings } from './welcome-dialog.js';
 
 function readPayload(request) {
     const buffer = request.postDataBuffer();
@@ -10,14 +9,39 @@ function readPayload(request) {
 /**
  * Keeps what a spec saves in memory and gives it back on the next read, so a spec that saves settings, Chat Completion
  * presets and keys, then reloads or reads them again, works without a write to the server. The routes answer before the
- * ones of `protectMaintainerServer`, which still stubs every other write.
+ * stubs of `bootApp(page, { writes: 'stubbed' })`, which still answer every other write.
+ *
+ * The settings read is not a route of its own: pass `kept.replay` to `bootApp()` as (or in the list of) `settings`, so that
+ * what was saved is the state of every later boot and reload.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{ settings: Record<string, any> | null, presets: Map<string, Record<string, any>>, secrets: Map<string, object[]> }>}
- *   What the page saved: the settings object, the presets by name, and the key state by secret key.
+ * @returns {Promise<{ settings: Record<string, any> | null, presets: Map<string, Record<string, any>>, secrets: Map<string, object[]>, replay: (settings: Record<string, any>, answer: Record<string, any>) => void }>}
+ *   What the page saved: the settings object, the presets by name, and the key state by secret key; and the settings patch
+ *   that puts them back into the answer of a settings read. It changes nothing until the page has saved something.
  */
 export async function keepSavesInPage(page) {
-    const kept = { settings: null, presets: new Map(), secrets: new Map() };
     let version = 0;
+    const kept = {
+        settings: null,
+        presets: new Map(),
+        secrets: new Map(),
+        replay(settings, answer) {
+            if (kept.settings) {
+                // The settings object of the answer is edited in place, so it takes the saved one key by key.
+                for (const key of Object.keys(settings)) delete settings[key];
+                Object.assign(settings, kept.settings, { _version: version });
+            }
+            for (const [name, preset] of kept.presets) {
+                // The server sends each preset as the text of its file.
+                const index = answer.openai_setting_names.indexOf(name);
+                if (index >= 0) {
+                    answer.openai_settings[index] = JSON.stringify(preset);
+                } else {
+                    answer.openai_setting_names.push(name);
+                    answer.openai_settings.push(JSON.stringify(preset));
+                }
+            }
+        },
+    };
 
     await page.route('**/api/settings/save', (route) => {
         kept.settings = readPayload(route.request());
@@ -39,30 +63,6 @@ export async function keepSavesInPage(page) {
         const data = await fetchJsonOrSkip(route);
         if (!data) return;
         return route.fulfill({ json: { ...data, ...Object.fromEntries(kept.secrets) } });
-    });
-    await page.route('**/api/settings/get', async (route) => {
-        if (!kept.settings && kept.presets.size === 0) return route.fallback();
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        if (kept.settings) {
-            data.settings = JSON.stringify({ ...kept.settings, _version: version });
-        } else {
-            // This route fetched the response itself, so the route that keeps Welcome closed was skipped.
-            const settings = JSON.parse(data.settings);
-            applyWelcomeSettings(settings);
-            data.settings = JSON.stringify(settings);
-        }
-        for (const [name, preset] of kept.presets) {
-            // The server sends each preset as the text of its file.
-            const index = data.openai_setting_names.indexOf(name);
-            if (index >= 0) {
-                data.openai_settings[index] = JSON.stringify(preset);
-            } else {
-                data.openai_setting_names.push(name);
-                data.openai_settings.push(JSON.stringify(preset));
-            }
-        }
-        return route.fulfill({ json: data });
     });
     return kept;
 }

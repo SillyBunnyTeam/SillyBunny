@@ -1,18 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 // The overlays are measured and queried the moment they open. The app turns its own reduced-motion setting on from
 // this media query at boot, so the result does not depend on what the server's saved settings hold.
 test.use({ reducedMotion: 'reduce' });
-
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -32,7 +27,7 @@ function chatFixtures(currentChatId) {
 }
 
 async function prepareChat(page) {
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     await page.evaluate(() => window.toastr?.remove());
     const context = await page.evaluate(() => {
         const app = window.SillyTavern.getContext();
@@ -612,9 +607,7 @@ async function prepareCharacterList(page) {
         settingsSaves.push(payload);
         return route.fulfill({ json: { result: 'ok', version: (payload._version ?? 0) + 1 } });
     });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60_000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(async () => {
         const app = await import('/script.js');
         const state = await import('/scripts/sillybunny-character-list-state.js');

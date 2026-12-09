@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { assetRouteRegex, matchesAssetPath } from './helpers/frontend-asset-url.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 // The page's own requests are the subject, so no service worker may answer them.
 test.use({ serviceWorkers: 'block' });
 
 test('the sheets of the Characters list are requested while its module is still loading', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
 
     let releaseModule;
     const moduleHeld = new Promise(resolve => { releaseModule = resolve; });

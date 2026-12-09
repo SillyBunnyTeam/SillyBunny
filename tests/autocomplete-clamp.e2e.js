@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
@@ -44,7 +42,7 @@ for (const [name, place] of [
 ]) {
     test(`an autocomplete list that opens at ${name} stays inside the window, below its field`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 700 });
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'stubbed' });
         // The first list loads the clamp, which then clamps that list too.
         const list = await openListAt(page, place);
         await expect.poll(async () => {
@@ -60,7 +58,7 @@ for (const [name, place] of [
 
 test('a list that fits is left where the widget put it, and a later open is clamped again', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 800 });
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     const roomy = await openListAt(page, 'left: 100px; top: 100px');
     await expect(roomy).toBeVisible();
     await expect.poll(async () => (await boxes(page, roomy)).bottom).toBeLessThanOrEqual(800);

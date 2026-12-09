@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { keepSavesInPage } from '../helpers/saves-in-page.js';
+import { bootApp } from '../support/app/boot.js';
+import { openPage } from '../support/app/open.js';
 
 const fixture = fs.readFileSync(new URL('./controls.html', import.meta.url), 'utf8');
 const themes = {
@@ -482,20 +484,12 @@ test('banner: one title and one button, placed by the space, revealed with the t
 });
 
 test('application shell baseline and reduced motion', async ({ page }, testInfo) => {
-    await keepSavesInPage(page);
+    const kept = await keepSavesInPage(page);
     // Quick Image Gen can start its first settings sync before the page's settings are ready, which is frequent on
     // WebKit. The sync confirmation then times out, and its warnings stay until dismissed and cover #sb-settings-close
-    // on a phone. The toasts are hidden as protectMaintainerServer hides them.
-    await page.addInitScript(() => {
-        document.addEventListener('DOMContentLoaded', () => {
-            const style = document.createElement('style');
-            style.textContent = ':is(#toast-container, #sb-toast-overlay) { display: none !important; }';
-            document.head.append(style);
-        }, { once: true });
-    });
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'presets'));
+    // on a phone. The stubbed writes of bootApp() hide the toasts.
+    await bootApp(page, { writes: 'stubbed', settings: kept.replay });
+    await openPage(page, 'left:prompting');
     const settingsPage = page.locator('#sb-settings-page');
     await expect(settingsPage).toBeVisible();
     await expect(settingsPage).not.toHaveAttribute('hidden');

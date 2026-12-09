@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
 });
 

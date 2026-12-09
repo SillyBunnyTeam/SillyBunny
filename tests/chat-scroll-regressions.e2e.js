@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openPage } from './support/app/open.js';
 import {
     getChatScrollSnapshot,
     getMessageOffsetTop,
@@ -30,7 +31,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('issue 167 chat scroll regressions', () => {
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
     });
 
     test('long chat initial render lands near the latest message', async ({ page }) => {
@@ -303,12 +304,12 @@ test.describe('issue 167 chat scroll regressions', () => {
 
 test.describe('chat under the settings page', () => {
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
         await installSyntheticLongChat(page, { messageCount: 48 });
     });
 
     async function openSettingsPage(page) {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+        await openPage(page, 'left:connections');
         await expect(page.locator('#sb-settings-page')).toBeVisible();
         await expect.poll(() => page.evaluate(() => document.getElementById('sb-settings-page').getAnimations().length)).toBe(0);
     }
@@ -374,7 +375,7 @@ test.describe('issue 167 mobile chat scroll regressions', () => {
     });
 
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
     });
 
     test('streaming update does not yank a manually scrolled-up mobile chat', async ({ page }) => {

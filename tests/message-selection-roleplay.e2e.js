@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { expectOpenFocus } from './helpers/touch-focus.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * Roleplay's "Delete messages" is the selection mode of the conversation timeline on the chat's message rows
@@ -50,8 +50,7 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
         }
         return route.continue();
     });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'real' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
     await page.evaluate(async () => {
         const context = window.SillyTavern.getContext();

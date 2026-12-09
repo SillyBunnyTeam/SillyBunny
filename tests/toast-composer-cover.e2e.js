@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 const STAY = { timeOut: 0, extendedTimeOut: 0 };
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
@@ -19,9 +19,7 @@ async function clearMessages(page) {
 /** A chat, with the toasts and the notifications at the bottom centre, where the composer is the bar that they sit above. */
 async function openChat(page, viewport, position = 'toast-bottom-center') {
     await page.setViewportSize(viewport);
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
     await selectSampleCharacter(page);
     await page.evaluate(async (where) => {

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { APP_URL, dismissOpenDialogIfPresent, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -72,7 +73,7 @@ async function openChat(page) {
  */
 async function connectFakeModel(page, baseUrl) {
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     await page.locator('#main_api').selectOption('openai');
     await page.locator('#chat_completion_source').selectOption('custom');
     await page.locator('#custom_api_url_text').fill(baseUrl);

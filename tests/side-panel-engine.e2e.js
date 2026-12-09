@@ -1,7 +1,6 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- viewport mode selects docked or sheet-specific geometry assertions. */
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 const VIEWPORTS = [
     { width: 1920, height: 1080, expectedMode: 'docked' },
@@ -15,9 +14,8 @@ const VIEWPORTS = [
 ];
 
 async function boot(page, viewport) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
 }
 
 for (const viewport of VIEWPORTS) {

@@ -3,6 +3,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -79,7 +80,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         // Backend -> Connections -> Select picker
         await page.locator('#sb-left-shell-toggle').tap();
         await expect(page.locator('#sb-settings-page')).toBeVisible();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+        await openPage(page, 'left:connections');
         const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
         await expect(pickerTrigger).toBeVisible();
         await pickerTrigger.tap();
@@ -96,7 +97,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         await clearFocusLog(page);
 
         // Prompt Editor -> open first prompt item
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+        await openPage(page, 'left:editor');
         const promptRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
         await expect(promptRow).toBeVisible();
         await promptRow.tap();
@@ -105,7 +106,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         expect(await readFocusLog(page)).toEqual([]);
 
         // Persona Editor -> open first persona item
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+        await openPage(page, 'characters:persona');
         const personaRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
         await expect(personaRow).toBeVisible();
         await personaRow.tap();
@@ -117,7 +118,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         // Focusing a field manually then switching tabs blurs it so the keyboard dismisses.
         await personaName.tap();
         await expect(personaName).toBeFocused();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+        await openPage(page, 'right:appearance');
         await expect(personaName).not.toBeFocused();
         expect(await isTextFocused(page)).toBe(false);
 
@@ -138,7 +139,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
         await clearFocusLog(page);
 
         // Open first character chat.
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
         await expect(firstCharacter).toBeVisible();
         await firstCharacter.tap();
@@ -220,7 +221,7 @@ test.describe('desktop fine-pointer devices preserve keyboard auto-focus', () =>
 
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
 
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+        await openPage(page, 'left:connections');
         const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
         await expect(pickerTrigger).toBeVisible();
         await pickerTrigger.click();

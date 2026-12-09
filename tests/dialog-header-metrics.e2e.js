@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 // One header bar for the Dialog and Window tiers, whether the frame comes from openDialog or from a Popup, so that the
 // headers of sibling dialogs agree in height, padding, gap and alignment (floating and as a bottom sheet).
-
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
 
 const OPEN = {
     async dialog(page) {
@@ -40,8 +35,7 @@ const OPEN = {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`Dialog and Window headers share one height, padding, gap and alignment at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await page.goto('/');
-        await waitForAppReady(page);
+        await bootApp(page, { writes: 'stubbed' });
         const metrics = {};
         for (const [kind, open] of Object.entries(OPEN)) {
             await open(page);

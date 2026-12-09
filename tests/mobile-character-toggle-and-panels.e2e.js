@@ -1,26 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 async function boot(page, viewport) {
-    await protectMaintainerServer(page);
     // Opening a character with an embedded lorebook asks to import it, and that popup covers the shell. Settings
     // saves are stubbed, so the once-only "seen" flag never persists on a fresh data root.
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.power_user.world_import_dialog = false;
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.power_user.world_import_dialog = false;
+        },
+    });
 }
 
 async function waitForCharacterPanelAnimations(page) {
@@ -230,7 +221,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 const app = await import('/script.js');
                 app.setCharacterId(undefined);
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
+            await openPage(page, 'characters:editor');
             const panel = page.locator('#right-nav-panel');
             const empty = page.locator('#sb_character_editor_empty');
             await expect(panel).toHaveAttribute('data-menu-type', 'editor_empty');
@@ -282,7 +273,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 const app = await import('/script.js');
                 app.setCharacterId(undefined);
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
+            await openPage(page, 'characters:editor');
             await waitForCharacterPanelAnimations(page);
             await page.locator('#sb_character_empty_browse').click();
             const create = page.locator('.sb-character-list[data-mounted="true"] .sb-character-list__header [data-action-id="new"]');
