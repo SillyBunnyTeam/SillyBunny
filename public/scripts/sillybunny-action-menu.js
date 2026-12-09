@@ -784,6 +784,18 @@ function handlePointerDownCapture(event) {
     closeActionMenu();
 }
 
+/**
+ * Safari does not focus a button that is pressed: it moves the focus to the nearest focusable ancestor, which the focus-out
+ * rule reads as a move out of the popover and closes it. The click that follows then opens it again. Cancelling the press
+ * keeps the focus where it is, and the click of the trigger closes the popover.
+ */
+function handleMouseDownCapture(event) {
+    const target = event.target instanceof Node ? event.target : null;
+    if (open?.kind === 'popover' && !open.point && target && open.trigger?.contains(target)) {
+        event.preventDefault();
+    }
+}
+
 function handleScrollIntent(event) {
     if (open?.kind !== 'popover') {
         return;
@@ -831,6 +843,7 @@ function initialize() {
     mobileQuery ??= window.matchMedia(MENU_SHEET_QUERY);
     mobileQuery.addEventListener('change', handleLayoutChange);
     window.addEventListener('pointerdown', handlePointerDownCapture, true);
+    window.addEventListener('mousedown', handleMouseDownCapture, true);
     window.addEventListener('wheel', handleScrollIntent, { capture: true, passive: true });
     window.addEventListener('touchmove', handleScrollIntent, { capture: true, passive: true });
     window.addEventListener('keydown', handleScrollIntent, { capture: true, passive: true });
