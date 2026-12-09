@@ -94,6 +94,26 @@ describe('bundled webfonts', () => {
         expect(urls.filter(url => !/\?v=[\w.-]+$/.test(url))).toEqual([]);
     });
 
+    // A page links a font sheet and may preload a font file of it. When the family changes, the key of the
+    // sheet, of the preload and of every font URL inside the sheet must change together.
+    describe.each(['index.html', 'login.html'])('%s font links', (page) => {
+        const html = readFileSync(fileURLToPath(new URL(`../../public/${page}`, import.meta.url)), 'utf8');
+        const links = [...html.matchAll(/(?:href|data-sb-href)="webfonts\/([^/"]+)\/([^"?]+)(?:\?v=([\w.-]+))?"/g)]
+            .map(match => ({ family: match[1], file: match[2], key: match[3] }))
+            .filter(link => keyedFamilies.includes(link.family));
+
+        test('finds the font links that this suite guards', () => {
+            expect(links.length).toBeGreaterThan(0);
+        });
+
+        test.each(links.map(link => [`${link.family}/${link.file}`, link]))('%s has the key of the font URLs in its stylesheet', (_name, link) => {
+            const keys = new Set(readFontUrls(path.join(webfontsRoot, link.family, 'stylesheet.css')).map(url => url.match(/\?v=([\w.-]+)$/)?.[1]));
+
+            expect(keys.size).toBe(1);
+            expect(link.key).toBe([...keys][0]);
+        });
+    });
+
     describe.each(Object.entries(PRESET_FAMILIES))('%s preset', (directory, preset) => {
         const directoryPath = path.join(webfontsRoot, directory);
 
