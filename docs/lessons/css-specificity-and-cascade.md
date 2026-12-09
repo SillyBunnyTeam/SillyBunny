@@ -48,7 +48,7 @@
 
 - **Rule:** A rule that sets `pointer-events: auto` on `label` in the open right panel (`#right-nav-panel.openDrawer`) excludes `.ds-row-entry__title`. Keep the `label:not(.ds-row-entry__title)` selector in `sillybunny-mobile-shell.css`.
 - **Why:** The floating title of an entry row has `pointer-events: none` so that taps reach its field. A blanket `label` rule outranks it, and the title takes the taps meant for an empty field.
-- **Guard:** none: no spec taps a floating title in the mobile right panel (the audit surface that clicked `#tagInput` at 390×844 is gone)
+- **Guard:** `tests/mobile-character-toggle-and-panels.e2e.js` (`a tap on the title of an entry row reaches its field`, at 390px; the rows of the character editor only)
 
 ## Textarea sizing in dialog rows
 
