@@ -87,7 +87,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | Start servers, pick a config, use the size matrix or a performance budget: `tests/e2e-servers.js`, `tests/playwright*.config.js`, `tests/helpers/matrix.js` | [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) |
 | Stub or save settings, chats, a Welcome flag or the data root: `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
 | Wait, poll, use timers, the Playwright clock or animation: `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/settled-read.js`, `tests/helpers/page-clock.js` | [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) |
-| Run in WebKit or Firefox, emulate a phone, a keyboard or forced colours: `tests/helpers/browser-neutral.js`, `tests/mobile-*.e2e.js` | [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) |
+| Run in WebKit or Firefox, emulate a phone, a keyboard or forced colours: `tests/helpers/browser-neutral.js`, `tests/support/engines.js`, `tests/mobile-*.e2e.js` | [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) |
 | Write a locator, a `page.route()` stub or an assertion on a record: `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js` | [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) |
 | Test a browser module with Jest, a module mock, jsdom or a VM context: `tests/util/script-harness.js`, `tests/util/tabs-harness.js` | [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) |
 | Test a server route, a file cache, git, a started server, Windows or Android: `tests/util/character-router-harness.js`, `tests/util/platform-capabilities.js` | [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) |
@@ -138,7 +138,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (11): shared data root, save stubs, seen flags
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (17): polling, timers, clocks, animation waits
-- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
+- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (17): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android

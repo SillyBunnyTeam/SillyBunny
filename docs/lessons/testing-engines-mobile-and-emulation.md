@@ -10,9 +10,9 @@
 
 ## A spec runs in WebKit and Firefox by its tag
 
-- **Rule:** Wrap the tests of a spec that WebKit and Firefox must run in `inEngines()` (`tests/support/engines.js`), with a comment that says what differs per engine. Give a test that one engine cannot run `{ tag: '@no-firefox' }` or `'@no-webkit'` and a comment that names the engine behaviour. Never put a tag in a title.
-- **Why:** The configs select by `grep` on `@engines` and drop the other tag. A misspelt tag drops a test from both engines without a message, and a title that changes breaks the lists that tools keep.
-- **Guard:** GUARD-6 in `tests/eslint-support-guards.cjs` rejects an unknown tag, and `tests/e2e-smoke-config.test.js` checks the greps and the comments.
+- **Rule:** Put the tests of a spec for WebKit and Firefox in `inEngines()` (`tests/support/engines.js`). Give a test that one engine cannot run `{ tag: '@no-firefox' }` or `'@no-webkit'` and a comment that names the engine behaviour. Never tag a title.
+- **Why:** The configs select by `grep`, so a misspelt tag drops a test from both engines without a message.
+- **Guard:** GUARD-6 in `tests/eslint-support-guards.cjs` rejects an unknown tag, and `tests/e2e-smoke-config.test.js` checks the comments.
 
 ## Features that Playwright cannot emulate in an engine
 
