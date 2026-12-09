@@ -6,7 +6,7 @@
 
 - **Rule:** A `GENERATION_STARTED` listener returns at once when its third argument (`isDryRun`) is true. A dry run changes no generation state.
 - **Why:** Prompt Manager starts dry runs from its own timers after `CHAT_LOADED`. A listener that refreshes the generation UI then reaches `showSwipeButtons()`, which adds `.fade` to every rendered message just after a redisplay.
-- **Guard:** partial: `tests/in-chat-agents-generation-ui-wiring.test.js` (a dry-run start leaves the send-form state; a real start clears it; the in-chat-agents listener only), `tests/chat-scroll-regressions.e2e.js` (no `.fade` after a dry run following a redisplay; the symptom only)
+- **Guard:** partial: `tests/in-chat-agents-generation-ui-wiring.test.js` (a dry-run start leaves the send-form state; a real start clears it; the in-chat-agents listener only), `tests/unit/generation-started-dry-run.test.js` (every file that listens is listed; four listeners are checked), `tests/chat-scroll-regressions.e2e.js` (no `.fade` after a dry run following a redisplay). Input History ignores the argument.
 
 ## A background request that changes the response length
 
