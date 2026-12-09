@@ -70,8 +70,8 @@
 
 ## The last route that a page registers runs first
 
-- **Rule:** Register a route that patches one file after the spec's catch-all route, and call `route.fallback()` to pass a request on. A route that stubs a module URL matches the URL that the page requests.
-- **Why:** `route.continue()` does not fall through to earlier routes, so the later handler hides the earlier one. A stub that never matches leaves the test asserting nothing.
+- **Rule:** Register a route that patches one file after the spec's catch-all route, and call `route.fallback()` to pass a request on. A catch-all page route of a spec with stubbed writes ends in `fallback()`, never `continue()`.
+- **Why:** `route.continue()` does not fall through to earlier routes. It also skips the context routes that answer the writes, so the saves of the spec reach the server and every later spec boots with them.
 - **Guard:** none: no test covers it.
 
 ## Stubbing a module URL

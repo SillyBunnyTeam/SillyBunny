@@ -18,7 +18,8 @@ const expectedShellTabs = {
 test.beforeEach(async ({ page, baseURL }) => {
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        return url.origin === baseURL ? route.continue() : route.abort();
+        // fallback(), not continue(): continue() sends the request to the server and skips the write stubs of protectMaintainerServer().
+        return url.origin === baseURL ? route.fallback() : route.abort();
     });
     await protectMaintainerServer(page);
 });

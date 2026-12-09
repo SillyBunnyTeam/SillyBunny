@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -26,13 +25,8 @@ const PAGES = [
 async function loadApp(page, baseURL) {
     const origin = new URL(baseURL).origin;
     await page.route('**/*', route => (new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()));
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-        },
-    });
+    // openSettingsPage() sets the backend source in the UI, and a real save of it would reach every later spec of the worker.
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 async function openSettingsPage(page, { shell, tab, api, source, built }) {
