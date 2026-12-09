@@ -6,13 +6,13 @@
 
 - **Rule:** Key every toast rule on `#sb-toast-overlay > .sb-form-toast` or `#toast-container > .sb-form-notification`, never on `.toast`. Style a toast, or a button inside one, in no surface sheet.
 - **Why:** A call can replace `toastClass` (`/echo cssClass=foo`), and the toast then loses its style and shows toastr's PNG icon.
-- **Guard:** partial: `tests/toast-sheet-css.test.js` (`are keyed on the marker of the form…` scans `sillybunny-theme.css`; `no surface styles a toast or a button inside one` scans the Home and Tabs sheets only).
+- **Guard:** `tests/toast-sheet-css.test.js` (`are keyed on the marker of the form…` scans `sillybunny-theme.css`; `no surface styles a toast or a button inside one` scans every other app and bundled extension sheet).
 
 ## Properties that the toast measure reads
 
 - **Rule:** No toast rule puts `!important` on `width`, `min-width`, `max-width`, `position` or `white-space`. `classifyToast()` measures the one-line width in a hidden `.sb-toast-measure` clone under the toast's own CSS.
 - **Why:** The clone's rule stops winning, and one message takes a different form in different windows.
-- **Guard:** partial: `tests/toast-sheet-css.test.js` (`no toast rule is important on what the measuring rule sets…`) scans `sillybunny-theme.css` only.
+- **Guard:** partial: `tests/toast-sheet-css.test.js` (`no toast rule is important on what the measuring rule sets…`) scans `sillybunny-theme.css`; no other app sheet may style a toast.
 
 ## Notification that stays until dismissed
 

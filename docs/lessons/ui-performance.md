@@ -42,7 +42,7 @@
 
 - **Rule:** Do not root a `:has()` rule at `body`, `html` or `:root`, and do not match a button through an attribute selector inside one. Use a sibling `~` selector from a body-level node, or a marker that script sets (`markButtons()` in `sillybunny-toast-form.js` does).
 - **Why:** Each DOM insertion or attribute write then restyles the whole document, and streaming in a long chat slows to seconds per round.
-- **Guard:** partial: `tests/css-has-scope.test.js` (scans stylesheet files, not CSS that script injects; allows no document-wide rule), `tests/has-scope.e2e.js`, `tests/toast-sheet-css.test.js` (no toast rule matches a button through `:has()`)
+- **Guard:** partial: `tests/css-has-scope.test.js` (the stylesheets and the strings of every script; allows no document-wide rule), `tests/has-scope.e2e.js`, `tests/toast-sheet-css.test.js` (no toast rule matches a button through `:has()`)
 
 ## Render skipping on the chat column
 

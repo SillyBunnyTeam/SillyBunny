@@ -16,6 +16,26 @@ const DOCUMENT_WIDE_HAS_ALLOWED = Object.freeze([]);
 
 const DOCUMENT_ROOT_HAS = /(^|[\s>+~(])(?:html|body|:root)(?:\.[\w-]+|\[[^\]]*\]|:not\([^)]*\))*:has\(/;
 
+/** The same selector as above where it sits in a string of a script (after a quote or a backtick) instead of a stylesheet. */
+const DOCUMENT_ROOT_HAS_IN_SCRIPT = new RegExp(DOCUMENT_ROOT_HAS.source.replace('[\\s>+~(]', '[\\s>+~(\'"`]'));
+
+/** Every script of the app and its bundled extensions: script-set CSS and selectors live there, outside the stylesheets. */
+function listScripts() {
+    const files = ['script.js'];
+    const walk = directory => {
+        for (const entry of readdirSync(path.join(publicRoot, directory), { withFileTypes: true })) {
+            const relative = `${directory}/${entry.name}`;
+            if (entry.isDirectory()) {
+                if (entry.name !== 'third-party') walk(relative);
+            } else if (entry.name.endsWith('.js')) {
+                files.push(relative);
+            }
+        }
+    };
+    walk('scripts');
+    return files;
+}
+
 function listStylesheets() {
     const files = ['style.css'];
     for (const name of readdirSync(path.join(publicRoot, 'css'))) {
@@ -84,6 +104,21 @@ describe('document-wide :has() selectors', () => {
 
     test('no stylesheet asks :has() for an open dialog', () => {
         const offenders = listStylesheets().filter(file => /:has\(\s*(?:>\s*)?dialog\[open\]/.test(readFileSync(path.join(publicRoot, file), 'utf8')));
+        expect(offenders).toEqual([]);
+    });
+
+    test('no script writes one into a style element, a rule or a query', () => {
+        const scripts = listScripts();
+        expect(scripts).toContain('script.js');
+        expect(scripts).toContain('scripts/sillybunny-color-picker.js');
+        expect(scripts).not.toContain('scripts/extensions/third-party/ChatCompletionTabs/index.js');
+        expect(DOCUMENT_ROOT_HAS_IN_SCRIPT.test('`body:has(.a) .b`')).toBe(true);
+        expect(DOCUMENT_ROOT_HAS_IN_SCRIPT.test('\'.panel:has(.a)\'')).toBe(false);
+
+        const offenders = scripts.flatMap(file => readFileSync(path.join(publicRoot, file), 'utf8').split('\n')
+            .map((line, index) => ({ line, number: index + 1 }))
+            .filter(({ line }) => line.includes(':has(') && DOCUMENT_ROOT_HAS_IN_SCRIPT.test(line))
+            .map(({ line, number }) => `${file}:${number}: ${line.trim()}`));
         expect(offenders).toEqual([]);
     });
 

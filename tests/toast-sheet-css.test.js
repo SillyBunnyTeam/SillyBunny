@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { BUTTON_SELECTOR, TOAST_BUTTON_CLASS, TOAST_BUTTON_HOLDER_CLASS, classifyToast, markButtons } from '../public/scripts/sillybunny-toast-form.js';
@@ -181,8 +181,19 @@ describe('the toast layer', () => {
     });
 
     test('no surface styles a toast or a button inside one: the two forms own every container and button', () => {
-        expect(read('public', 'css', 'sillybunny-home.css')).not.toMatch(/sbHomeToast/);
-        expect(read('public', 'css', 'sillybunny-tabs.css')).not.toMatch(/sb-draft-toast|#toast-container|#sb-toast-overlay/);
+        // The theme sheet owns the two forms, toastr's sheet is the library's, and the other two are upstream's own placement of
+        // the container (`style.css` restyles it, `popup.css` keeps it inside a popup).
+        const OWNERS = new Set(['css/sillybunny-theme.css', 'css/toastr.min.css', 'css/popup.css', 'style.css']);
+        const STYLES_A_TOAST = /#toast-container|#sb-toast-overlay|\.sb-form-toast|\.sb-form-notification|\.toast-message|sbHomeToast|sb-draft-toast/;
+        const sheets = ['style.css', ...readdirSync(path.join(repoRoot, 'public', 'css')).filter(name => name.endsWith('.css')).map(name => `css/${name}`)];
+        for (const extension of readdirSync(path.join(repoRoot, 'public', 'scripts', 'extensions'), { withFileTypes: true })) {
+            const sheet = `scripts/extensions/${extension.name}/style.css`;
+            if (extension.isDirectory() && extension.name !== 'third-party' && existsSync(path.join(repoRoot, 'public', sheet))) sheets.push(sheet);
+        }
+        expect(sheets).toContain('css/sillybunny-home.css');
+        expect(sheets).toContain('scripts/extensions/in-chat-agents/style.css');
+        const offenders = sheets.filter(sheet => !OWNERS.has(sheet) && STYLES_A_TOAST.test(read('public', sheet)));
+        expect(offenders).toEqual([]);
 
         for (const buttonCount of [0, 1, 2]) {
             const toast = document.createElement('div');
