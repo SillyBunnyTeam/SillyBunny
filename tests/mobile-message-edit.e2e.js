@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-async function bootApp(page, baseURL, { persona = null, allowConversationRoutes = false } = {}) {
-    await protectMaintainerServer(page);
+async function bootTouchPage(page, baseURL, { persona = null, allowConversationRoutes = false } = {}) {
     const origin = new URL(baseURL).origin;
-    let settingsVersion = Date.now();
     const readEndpoints = new Set([
         '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
         '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
@@ -25,38 +21,29 @@ async function bootApp(page, baseURL, { persona = null, allowConversationRoutes 
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(ext => !ext.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            if (persona) settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            settings.power_user.auto_save_msg_edits = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
-        if (url.pathname === '/api/settings/save') {
-            return route.fulfill({ json: { result: 'ok', version: ++settingsVersion } });
-        }
         if (url.pathname.startsWith('/api/backends/')) {
             return route.fulfill({ json: { data: [] } });
         }
         if (allowConversationRoutes) {
             if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-                return route.continue();
+                return route.fallback();
             }
             if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
                 return route.fulfill({ json: {} });
             }
         }
-        return route.continue();
+        return route.fallback();
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            if (persona) settings.user_avatar = persona;
+            settings.power_user.auto_connect = false;
+            settings.power_user.auto_save_msg_edits = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     await page.evaluate(() => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     });
@@ -129,7 +116,7 @@ test.describe('mobile inline message editing', () => {
 
     test('frames short and long Roleplay message edits above the keyboard, hides the composer, and respects manual scroll', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
 
         const longReply = Array.from(
             { length: 10 },
@@ -214,7 +201,7 @@ test.describe('mobile inline message editing', () => {
 
     test('handles standalone and dual reasoning edit and Android Back dirty/clean/auto-save flows', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
 
         const messages = [
             ...Array.from({ length: 5 }, (_, i) => ({
@@ -312,7 +299,7 @@ test.describe('mobile inline message editing', () => {
     test('frames Conversation mode inline edit above the keyboard, hides its composer, and supports Android Back discard guard', async ({ page, baseURL }) => {
         test.setTimeout(120000);
         const persona = uniquePersona();
-        await bootApp(page, baseURL, { persona, allowConversationRoutes: true });
+        await bootTouchPage(page, baseURL, { persona, allowConversationRoutes: true });
 
         const avatar = await page.evaluate(() => {
             const character = window.SillyTavern.getContext().characters.find(entry => /Seraphina/.test(entry?.name ?? ''));
@@ -388,7 +375,7 @@ test.describe('desktop inline message editing parity', () => {
 
     test('keeps #form_sheld visible and desktop sizing untouched when editing a message', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await seedRoleplayChat(page, [
             { is_user: false, mes: 'Opening scene in the courtyard.' },
             { is_user: true, mes: 'Desktop reply to edit.' },
