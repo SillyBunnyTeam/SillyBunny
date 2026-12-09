@@ -19,7 +19,7 @@
 import { causeOf } from './keyboard-causes.js';
 import { initKeyboardRecorder, installKeyboardProbe } from './keyboard-probe.js';
 import { isOverlaySurface } from './surface-matrix.js';
-import { bootSurfaceApp, openSurface, rebootSurfaceApp } from './surfaces/boot.js';
+import { bootSurfaceApp, openSurface, readySelectors, rebootSurfaceApp } from './surfaces/boot.js';
 import { backendsOf } from './surfaces/index.js';
 import { OPENERLESS } from './surfaces/openerless.js';
 import { settle } from './surfaces/settle.js';
@@ -27,7 +27,7 @@ import { settle } from './surfaces/settle.js';
 /* eslint-disable no-await-in-loop -- a keyboard walk is sequential by nature: each press depends on where the focus is */
 
 /** The stops of one walk before it is cut. A surface with more is a gap of its own (a long run of Tab stops), and what lies beyond is not judged. */
-export const WALK_LIMIT = 150;
+export const WALK_LIMIT = 60;
 /** The controls that a ring check confirms with pixels, and the presses of an arrow chain. Counts, so that a run is the same every time. */
 const PIXEL_SUSPECTS = 40;
 const ARROW_CHAIN = 80;
@@ -36,8 +36,11 @@ const ESCAPE_PRESSES = 4;
 /** The surface that is the primary menu, and the viewport that has a key board for F10: F10 is probed once, on the page as it boots, and recorded on this surface. */
 const F10_SURFACE = 'menu.home.main';
 const F10_VIEWPORT = '1440x900';
-/** The requests that a key press can wait for: a module, a style, a fetch. A stream or a socket stays open on purpose. */
-const TRACKED_TYPES = new Set(['document', 'stylesheet', 'script', 'image', 'font', 'xhr', 'fetch']);
+/**
+ * The requests that a key press can wait for: a module, a style, a font. A fetch or a stream is not waited for: a surface that is loading holds its
+ * request on purpose, and what a surface fetches is waited for through its own ready check.
+ */
+const TRACKED_TYPES = new Set(['document', 'stylesheet', 'script', 'font']);
 const TYPE_AHEAD = /^menu\.(?:autocomplete|select2)\./;
 /** A tooltip carries no control and no essential information (`DESIGN.md`, Tooltips), so no keyboard rule applies to it. */
 const NOT_INTERACTIVE = /^menu\.tooltip\./;
@@ -69,7 +72,16 @@ export function trackPending(page) {
 export async function quiet(page, pending, before = new Set()) {
     const open = () => [...pending].filter(request => !before.has(request));
     for (;;) {
-        await settle(page);
+        try {
+            await settle(page);
+        } catch (error) {
+            // A key can make the page load another one (a Welcome page that goes on, a reload): the next step opens the surface again.
+            if (/Execution context was destroyed|navigation/.test(error.message)) {
+                await page.waitForLoadState('load');
+                return;
+            }
+            throw error;
+        }
         if (open().length === 0) {
             return;
         }
@@ -127,13 +139,14 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     };
 
     /**
-     * The control that a user opened the surface with: the last click or Return or Space on a visible control outside it. A trusted event is
-     * preferred; a click that a step made through the DOM on a visible control counts when no trusted one did, because the control is the same
-     * (a click on a text field is the app's own focus timer and does not count).
+     * The control that a user opened the surface with: the last click or Return or Space on a control outside it that was shown when it was
+     * pressed. A trusted event is preferred; a click that a step made through the DOM on a shown control counts when no trusted one did,
+     * because the control is the same (a click on a text field is the app's own focus timer and does not count). A control that is gone now
+     * (a menu item) is the opener, and is not focusable, so no focus returns to it.
      */
     const findOpener = () => ev(() => {
         const kb = window.__kb;
-        const candidates = window.__kbActions.filter(action => action.target instanceof Element && !kb.root.contains(action.target) && kb.isVisible(action.target));
+        const candidates = window.__kbActions.filter(action => action.visible && action.target instanceof Element && !kb.root.contains(action.target));
         const last = candidates.filter(action => action.trusted).at(-1)
             ?? candidates.filter(action => action.kind === 'click' && !action.target.matches('input, textarea, select, [contenteditable]')).at(-1);
         if (!last) {
@@ -141,7 +154,13 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         }
         const control = last.target.closest('button, a, [role="button"], [tabindex], .menu_button, .interactable, summary, input, label') ?? last.target;
         // A secondary click opens a context menu, whose key is Shift+F10 (or the Menu key); anything else is opened with Return.
-        return { ...kb.describe(control), focusable: control.tabIndex >= 0, native: control.matches('button, a[href], summary, input'), via: last.kind === 'contextmenu' ? 'contextmenu' : 'activate' };
+        return {
+            ...kb.describe(control),
+            focusable: control.isConnected && control.tabIndex >= 0 && kb.isVisible(control),
+            native: control.matches('button, a[href], summary, input'),
+            via: last.kind === 'contextmenu' ? 'contextmenu' : 'activate',
+            trusted: last.trusted,
+        };
     });
     let opener = null;
     async function open() {
@@ -158,7 +177,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         await rebootSurfaceApp(page, { variant });
         await open();
     }
-    const stillOpen = () => ev(() => window.__kb.rootVisible());
+    /** Whether the root is shown; a page that is gone (it navigated) has no probe, and the surface is not open. */
+    const stillOpen = () => ev(() => window.__kb?.rootVisible() ?? false).catch(() => false);
 
     /** The part of the escape check that needs the opener: where the focus went after the surface closed. */
     const focusAfterClose = () => ev(openerId => {
@@ -199,6 +219,10 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         if (!await page.locator(rootSelector).first().isVisible()) {
             return false;
         }
+        // The surface's own ready check says when what it shows is there (a dialog that fetches its rows).
+        for (const selector of readySelectors(surface, { stateId, backend, viewport })) {
+            await page.locator(selector).first().waitFor({ state: 'visible' });
+        }
         const handle = await page.locator(rootSelector).first().elementHandle();
         await ev(element => window.__kb.setRoot(element), handle);
         await handle.dispose();
@@ -235,6 +259,10 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         await open();
     }
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
+    if (NOT_INTERACTIVE.test(surface.id)) {
+        note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
+        return { observations, notes, judged };
+    }
     // An overlay opens from a control that a user clicks or presses, or the registry says why not: the focus goes back to that control.
     if (overlay) {
         const reason = OPENERLESS[`${surface.id}${stateId ? `~${stateId}` : ''}`];
@@ -244,10 +272,6 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         if (opener && reason) {
             throw new Error(`${label}: the open step reaches ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).`);
         }
-    }
-    if (NOT_INTERACTIVE.test(surface.id)) {
-        note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
-        return { observations, notes, judged };
     }
 
     // ---- escape: Esc closes the overlay and the focus goes back to the opener ----------------------------------------------------------------
@@ -260,13 +284,17 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             gap('escape', 'no-close', rootDescription);
         } else {
             if (opener?.focusable) {
-                const where = await focusAfterClose();
+                // A click that a step made through the DOM does not focus the control, as a user's click does, so the focus return is judged for a trusted opener.
+                const where = opener.trusted ? await focusAfterClose() : 'not-judged';
                 if (where === 'body') {
                     gap('escape', 'focus-lost', opener);
                 } else if (where === 'elsewhere') {
                     gap('escape', 'focus-elsewhere', opener);
                 }
                 if (where !== 'opener-gone') {
+                    if (where === 'not-judged') {
+                        note('escape: the open step clicked the opener through the DOM, which does not focus it as a click does, so "the focus goes back to the opener" is not judged');
+                    }
                     step('keyboard open');
                     if (!await openFromOpener()) {
                         gap(opener.via === 'contextmenu' ? 'menu' : 'reach', opener.via === 'contextmenu' ? 'shift-f10' : 'no-keyboard-open', opener, { native: opener.native });

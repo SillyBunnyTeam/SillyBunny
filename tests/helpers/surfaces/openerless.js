@@ -25,9 +25,9 @@ export const OPENERLESS = Object.freeze(Object.fromEntries([
         'status.settings.search-no-match',
     ]),
     ...reasons(HIDDEN_CONTROL, [
-        'chat.conversation.details', 'dialog.dialog.connection-profile-create', 'dialog.dialog.connection-profile-delete-all', 'dialog.dialog.connection-profile-edit',
+        'dialog.dialog.connection-profile-create', 'dialog.dialog.connection-profile-delete-all', 'dialog.dialog.connection-profile-edit',
         'dialog.dialog.connection-profile-folders', 'dialog.dialog.connection-profile-view', 'dialog.dialog.custom-css-assistant', 'dialog.dialog.embedded-lorebook-import',
-        'dialog.dialog.lorebook-persona', 'dialog.dialog.lorebook-sorting', 'dialog.dialog.persona-create', 'dialog.dialog.switch-branch', 'dialog.dialog.tts-voices',
+        'dialog.dialog.lorebook-persona', 'dialog.dialog.lorebook-sorting', 'dialog.dialog.persona-create', 'dialog.dialog.tts-voices',
         'dialog.window.api-key-manager', 'dialog.window.assets-browser', 'dialog.window.comfy-workflow-editor', 'dialog.window.custom-endpoint-parameters', 'dialog.window.data-maid',
         'dialog.window.debug-menu', 'dialog.window.debugger-report', 'dialog.window.maximized-editor', 'dialog.window.prompt-inspector', 'dialog.window.regex-debugger',
         'dialog.window.regex-editor', 'dialog.window.sampler-select', 'dialog.window.secrets-view', 'dialog.window.token-counter', 'panel.moving.group-members-popout',

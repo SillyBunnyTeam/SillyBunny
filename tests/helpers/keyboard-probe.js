@@ -17,7 +17,10 @@ export function initKeyboardRecorder() {
     window.__kbActions = [];
     window.__kbCtx = { lastContext: null, lastKey: null };
     const remember = (kind, event) => {
-        window.__kbActions.push({ kind, target: event.target, trusted: event.isTrusted });
+        // Whether the control was shown when it was pressed: a menu item is gone once its menu closed, and a hidden control is no opener.
+        const target = event.target;
+        const visible = target instanceof Element && target.getClientRects().length > 0 && getComputedStyle(target).visibility !== 'hidden';
+        window.__kbActions.push({ kind, target, trusted: event.isTrusted, visible });
         if (window.__kbActions.length > 300) {
             window.__kbActions.shift();
         }
@@ -526,9 +529,11 @@ export function installKeyboardProbe() {
         const out = { a: null, b: null, c: null };
         // A group container or a splitter takes the focus to hold its arrow keys, and Return and Space do nothing on it.
         const NOT_ACTIVATED = '.ui-sortable, [class*="sortable"], [role="list"], [role="listbox"], [role="menu"], [role="group"], [role="grid"], [role="tree"], [role="toolbar"], [role="tablist"], [role="separator"], [role="slider"], [role="scrollbar"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], input[type="range"], input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], textarea, select';
+        // A focusable scroll region (a log, a preview) takes the focus so that the arrow keys scroll it, and Return and Space do nothing on it.
+        const scrollRegion = element => element.matches('pre, [role="log"]') || (['auto', 'scroll'].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 1);
         const safe = element => {
             const name = nameOf(element);
-            return !UNSAFE.test(name) && !element.matches(NOT_ACTIVATED) && !element.matches('[data-response], .popup-controls *, .sb-dialog__responses *, [class*="danger"], [class*="destructive"], [class*="delete"], [class*="trash"], [class*="remove"]');
+            return !UNSAFE.test(name) && !element.matches(NOT_ACTIVATED) && !scrollRegion(element) && !element.matches('[data-response], .popup-controls *, .sb-dialog__responses *, [class*="danger"], [class*="destructive"], [class*="delete"], [class*="trash"], [class*="remove"]');
         };
         const stops = kb.collect().map(candidate => els[candidate.id]).filter(element => element.tabIndex >= 0 && !element.closest('[inert]'));
         const rank = element => {
