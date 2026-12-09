@@ -2987,24 +2987,20 @@ describe('PR 8 observer firewalls', () => {
         dom.document.body.appendChild(sendForm);
 
         const setIntervalSpy = jest.spyOn(globalThis, 'setInterval').mockImplementation(() => 123);
-        const clearIntervalSpy = jest.spyOn(globalThis, 'clearInterval').mockImplementation(() => {});
         jest.spyOn(globalThis, 'setTimeout').mockImplementation(() => 456);
         jest.spyOn(console, 'error').mockImplementation(() => {});
 
         const gg = await import('../../public/scripts/extensions/guided-generations/index.js');
         await gg.init();
 
-        // No 500ms flush guide setInterval polling.
-        const flushIntervals = setIntervalSpy.mock.calls.filter(([, delay]) => delay === 500);
-        expect(flushIntervals).toHaveLength(0);
+        expect(setIntervalSpy).not.toHaveBeenCalled();
 
         // documentElement observer must not include 'style' in attributeFilter.
         const docElObs = dom.observers.find(obs => obs.targets.some(t => t.target === dom.document.documentElement));
         expect(docElObs).toBeDefined();
         expect(docElObs.targets[0].options.attributeFilter).not.toContain('style');
 
-        // qrObserver must observe #send_form with subtree: false, stop qrPollTimer once integrated,
-        // and stay attached so a recreated #qr--bar re-integrates cleanly.
+        // qrObserver must observe #send_form with subtree: false and stay attached so recreated #qr--bar instances re-integrate cleanly.
         const qrObs = dom.observers.find(obs => obs.targets.some(t => t.target === sendForm));
         expect(qrObs).toBeDefined();
         expect(qrObs.targets[0].options).toEqual({ childList: true, subtree: false });
@@ -3016,7 +3012,6 @@ describe('PR 8 observer firewalls', () => {
         await dom.flushMicrotasks();
 
         expect(qrBar.parentElement.id).toBe('gg-qr-container');
-        expect(clearIntervalSpy).toHaveBeenCalledWith(123);
         expect(qrObs.active).toBe(true);
 
         // Simulate Quick Reply destroying and recreating #qr--bar (e.g., character switch or popout toggle).

@@ -660,6 +660,8 @@ export async function importTabsModule(options = {}) {
             initializeToastMotion: jest.fn(),
         },
         'scripts/sillybunny-character-list-state.js': {
+            buildGroupMemberIndex: jest.fn(),
+            resolveGroupRowData: jest.fn(),
             registerCharacterListSortAccessors: jest.fn(),
             registerCharacterListStateRenderer: jest.fn(),
             switchCharacterListView: jest.fn(async () => {}),
@@ -739,7 +741,6 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-editor/list-shell.js': {
             LIST_EDITOR_STYLESHEET: { href: '', id: '' },
             EDITOR_CHROME_STYLESHEET: { href: '', id: '' },
-            loadEditorChromeStyles: jest.fn(async () => {}),
             loadListEditorStyles: jest.fn(async () => {}),
             holdEditorsUntilStyled: jest.fn(async () => {}),
             isListEditorCollapsed: jest.fn(() => false),

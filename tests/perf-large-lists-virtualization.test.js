@@ -214,7 +214,10 @@ await jest.unstable_mockModule('../public/scripts/tags.js', () => ({
     getTagsList: () => [],
 }));
 
+const realCharacterListState = await import('../public/scripts/sillybunny-character-list-state.js');
 await jest.unstable_mockModule('../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: realCharacterListState.buildGroupMemberIndex,
+    resolveGroupRowData: realCharacterListState.resolveGroupRowData,
     getCharacterListView: () => charModel?.view ?? 'characters',
     registerCharacterListStateRenderer: fn => { charStateRenderer = fn; },
     getListPage: view => charPages[view],
@@ -974,6 +977,66 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             let expectedPaddingTop = 0;
             for (let i = 0; i < firstId; i++) expectedPaddingTop += heightForChid(i);
             expect(block.style.paddingTop).toBe(`${expectedPaddingTop}px`);
+
+            offsetHeightSpy.mockRestore();
+        });
+
+        test('prunes measuredHeights for removed rows while retaining filtered live rows', async () => {
+            setupCharacterListDom();
+            const entities = seedCharacters(120);
+            charSizes.characters = 120;
+            charModel = {
+                view: 'characters',
+                entities,
+                sourceCount: 120,
+                hasAnyFilter: false,
+                folderOpen: false,
+                fullRefresh: false,
+                pageLoaded: jest.fn(),
+            };
+
+            const MEASURED_ROW_HEIGHT = 84;
+            const DEFAULT_ROW_HEIGHT = 56;
+            const offsetHeightSpy = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
+                const chidAttr = this.getAttribute?.('chid');
+                if (chidAttr !== null && chidAttr !== undefined && chidAttr !== '') {
+                    return MEASURED_ROW_HEIGHT;
+                }
+                return 0;
+            });
+
+            charMounted = await mountCharacterList(undefined, { render: false });
+            jest.spyOn(charMounted.section, 'getClientRects').mockReturnValue([{}]);
+            const box = charMounted.section.querySelector('.sb-character-list__box');
+            const block = document.getElementById('rm_print_characters_block');
+            Object.defineProperty(box, 'clientHeight', { configurable: true, value: 480 });
+            await charRenderer.render(charModel);
+
+            await charRenderer.render({
+                ...charModel,
+                entities: entities.slice(1),
+                hasAnyFilter: true,
+            });
+            await charRenderer.render(charModel);
+            box.scrollTop = 1800;
+            box.dispatchEvent(new Event('scroll'));
+            const firstIdAfterFilter = Number(block.querySelector(':scope > .ds-entity-row').getAttribute('chid'));
+            expect(firstIdAfterFilter).toBeGreaterThan(0);
+            expect(block.style.paddingTop).toBe(`${firstIdAfterFilter * MEASURED_ROW_HEIGHT}px`);
+
+            const removed = charLibrary.shift();
+            await charRenderer.render({
+                ...charModel,
+                entities: entities.slice(1),
+                sourceCount: 119,
+            });
+            charLibrary.unshift(removed);
+            await charRenderer.render(charModel);
+            box.scrollTop = 1800;
+            box.dispatchEvent(new Event('scroll'));
+            const firstIdAfterDelete = Number(block.querySelector(':scope > .ds-entity-row').getAttribute('chid'));
+            expect(firstIdAfterDelete).toBeGreaterThan(0);
+            expect(block.style.paddingTop).toBe(`${DEFAULT_ROW_HEIGHT + (firstIdAfterDelete - 1) * MEASURED_ROW_HEIGHT}px`);
 
             offsetHeightSpy.mockRestore();
         });
