@@ -123,6 +123,18 @@ describe('chat ids', () => {
         }
     });
 
+    test('the random part of a generated id has at least 48 bits, so that two chats in one millisecond rarely share an id', () => {
+        // A chat that is created over a file that is there already is refused, so the width keeps that rare. 20000 draws
+        // in one millisecond collide about once in a million runs at 48 bits, and in about one run in twenty at 32 bits.
+        const now = 1700000000000;
+        const ids = new Set(Array.from({ length: 20000 }, () => createChatId(now)));
+        const randomParts = [...ids].map(id => id.slice(`chat_${now}_`.length));
+
+        expect(ids.size).toBe(20000);
+        expect(Math.min(...randomParts.map(part => part.length))).toBe(12);
+        expect(createChatId()).toMatch(/^chat_\d+_[0-9a-f]{12}$/);
+    });
+
     test('a generated id carries the time and the random part it is given', () => {
         expect(createChatId(1700000000123, 'abcdef')).toBe('chat_1700000000123_abcdef');
     });
