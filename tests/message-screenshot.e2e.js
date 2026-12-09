@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
-const APP_URL = process.env.SILLYBUNNY_TEST_BASE_URL || '/';
-
-test.beforeEach(({ page }) => keepWelcomeClosed(page.context()));
+// The spec has no write guard, so the writes are real. With real writes bootApp() leaves Welcome to the account, so the
+// settings keep it closed.
+const BOOT = { writes: 'real', settings: settings => applyWelcomeSettings(settings) };
 
 async function installScreenshotMessage(page, messageText) {
     await page.evaluate(async (text) => {
@@ -342,9 +342,7 @@ test.describe('desktop message screenshots', () => {
     test.setTimeout(120000);
 
     test('copies the downloaded PNG for single, range, and wand screenshots', async ({ page }) => {
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'clipboard screenshot');
         await installClipboardProbe(page);
 
@@ -357,9 +355,7 @@ test.describe('desktop message screenshots', () => {
 
     for (const mode of ['denied', 'unavailable']) {
         test(`still downloads when clipboard access is ${mode}`, async ({ page }) => {
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, BOOT);
             await installScreenshotMessage(page, 'clipboard fallback');
             await installClipboardProbe(page, mode);
 
@@ -374,9 +370,7 @@ test.describe('desktop message screenshots', () => {
     test('does not copy or download an invalid or cancelled selection', async ({ page }) => {
         const downloads = [];
         page.on('download', download => downloads.push(download));
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'cancelled clipboard screenshot');
         await installClipboardProbe(page);
         await page.locator('#chat .mes').first().locator('.mes_screenshot').dispatchEvent('click');
@@ -394,9 +388,7 @@ test.describe('desktop message screenshots', () => {
         const pageErrors = [];
         page.on('download', download => downloads.push(download));
         page.on('pageerror', error => pageErrors.push(error.message));
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'clipboard screenshot retry');
         await installClipboardProbe(page);
         await page.addScriptTag({ url: '/lib/html2canvas.min.js' });
@@ -421,9 +413,7 @@ test.describe('desktop message screenshots', () => {
     });
 
     test('never holds two screenshot forms when reopened while the first dialog is closing', async ({ page }) => {
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'reopen while closing');
 
         const result = await page.evaluate(async () => {
@@ -464,9 +454,7 @@ test.describe('desktop message screenshots', () => {
             }
         });
 
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'single screenshot oklch regression');
         await page.evaluate(() => {
             const imageSource = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, 'src');
@@ -520,9 +508,7 @@ test.describe('desktop message screenshots', () => {
         // This limit covers Chromium's larger desktop canvas; WebKit's mobile cap is tested below.
         // eslint-disable-next-line playwright/no-skipped-test
         test.skip(browserName !== 'chromium', 'Windows desktop coverage uses Chromium');
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'desktop screenshot canvas side regression');
         await page.locator('#chat .mes[mesid="0"] .mes_text').evaluate(element => {
             const spacer = document.createElement('div');
@@ -539,9 +525,7 @@ test.describe('desktop message screenshots', () => {
     });
 
     test('completes capture when a cloned image never finishes loading', async ({ page }) => {
-        await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, BOOT);
         await installScreenshotMessage(page, 'hanging desktop clone image regression');
         await installHangingCloneImage(page);
 
@@ -562,9 +546,7 @@ function registerMobileScreenshotTests(profileName, targetBrowserName, useOption
         });
 
         test('copies the downloaded range PNG from a confirmation gesture', async ({ page }) => {
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, BOOT);
             await installScreenshotMessage(page, `${profileName} clipboard screenshot`);
             await installClipboardProbe(page);
 
@@ -574,9 +556,7 @@ function registerMobileScreenshotTests(profileName, targetBrowserName, useOption
         });
 
         test('bounds long screenshot raster memory and canvas side', async ({ page }) => {
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, BOOT);
             await installScreenshotMessage(page, 'mobile screenshot raster budget regression');
             await page.locator('#chat .mes[mesid="0"] .mes_text').evaluate(element => {
                 const originalFetch = window.fetch.bind(window);
@@ -602,9 +582,7 @@ function registerMobileScreenshotTests(profileName, targetBrowserName, useOption
         });
 
         test('completes capture when a cloned image never finishes loading', async ({ page }) => {
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, BOOT);
             await installScreenshotMessage(page, `hanging ${profileName} clone image regression`);
             await installHangingCloneImage(page);
 
@@ -620,9 +598,7 @@ function registerMobileScreenshotTests(profileName, targetBrowserName, useOption
                 }
             });
 
-            await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-            await testSetup.waitForAppReady({ page });
+            await bootApp(page, BOOT);
             await installScreenshotMessage(page, 'stalled mobile screenshot regression');
             await page.evaluate(() => {
                 const imageSource = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, 'src');

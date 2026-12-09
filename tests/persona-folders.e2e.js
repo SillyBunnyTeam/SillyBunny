@@ -1,21 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const sessions = new WeakMap();
 
 test.setTimeout(90000);
 
-async function waitForApp(page) {
-    await waitForAppReady(page, { timeout: 60000 });
-}
-
 // Uploads and deletes are stubbed, so no avatar file is written or removed on the server these tests run against.
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const session = { saved: [], created: new Set() };
     sessions.set(page, session);
     await page.route('**/api/settings/save', route => {
@@ -40,8 +34,7 @@ test.beforeEach(async ({ page }) => {
         session.created.delete(route.request().postDataJSON().avatar);
         return route.fulfill({ json: { result: 'ok' } });
     });
-    await page.goto('/');
-    await waitForApp(page);
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 const savedFolders = page => sessions.get(page).saved.findLast(payload => payload.power_user?.sb_folders)?.power_user.sb_folders;

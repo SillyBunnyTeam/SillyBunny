@@ -1,23 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const sessions = new WeakMap();
 
 test.setTimeout(60000);
 
-async function waitForApp(page) {
-    await waitForAppReady(page, { timeout: 60000 });
-}
-
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const session = { savedSettings: [], createdAvatars: new Set() };
     sessions.set(page, session);
     await page.route('**/api/settings/save', route => {
@@ -44,8 +39,7 @@ test.beforeEach(async ({ page }) => {
         session.createdAvatars.delete(route.request().postDataJSON().avatar);
         return route.fulfill({ json: { result: 'ok' } });
     });
-    await page.goto('/');
-    await waitForApp(page);
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 test.afterEach(async ({ page }) => {
@@ -163,8 +157,7 @@ test.describe('Persona editor', () => {
     test('the list loads in batches behind a Show More row and has no pager', async ({ page }) => {
         const extra = Array.from({ length: 8 }, (_, index) => `sb-page-size-${index}.png`);
         for (const avatar of extra) sessions.get(page).createdAvatars.add(avatar);
-        await page.reload();
-        await waitForApp(page);
+        await reloadApp(page);
         await page.evaluate(async () => (await import('./scripts/util/AccountStorage.js')).accountStorage.setItem('Personas_PerPage', '5'));
         const editor = await openList(page);
         const total = await page.evaluate(async () => (await (await fetch('/api/avatars/get', { method: 'POST', headers: (await import('./script.js')).getRequestHeaders() })).json()).length);
@@ -393,8 +386,7 @@ test.describe('Persona editor', () => {
             return personaDraftKey(id);
         }, persona.avatarId);
         await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key))?.snapshot?.draft?.description, draftKey)).toBe(draftText);
-        await page.reload();
-        await waitForApp(page);
+        await reloadApp(page);
         const reopened = await openPersona(page, persona.avatarId);
         await showToasts(page);
         const restore = page.getByRole('button', { name: 'Restore', exact: true });

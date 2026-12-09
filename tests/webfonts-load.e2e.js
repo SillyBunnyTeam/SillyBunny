@@ -1,12 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
 
-const STARTUP_TIMEOUT = 30_000;
 const FONT_REJECTED = /OTS parsing error|Failed to decode downloaded font/;
 const FAMILIES = ['AdwaitaMono', 'AdwaitaSans'];
 // Nothing links the preset stylesheets from index.html, so the test injects each one itself.
@@ -28,14 +27,12 @@ function readServedFontUrls(family) {
 // OTS only runs when a browser decodes the font, so a wrong container or a rejected glyph table
 // shows up here and not in the signature check of tests/unit/webfonts-format.test.js.
 test('bundled Adwaita fonts pass browser decoding', async ({ page }) => {
-    await protectMaintainerServer(page);
     const rejections = [];
     page.on('console', message => {
         if (FONT_REJECTED.test(message.text())) rejections.push(message.text());
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#chat')).toBeAttached({ timeout: STARTUP_TIMEOUT });
+    await bootApp(page, { writes: 'stubbed' });
 
     const urls = FAMILIES.flatMap(readServedFontUrls);
     expect(urls.length).toBeGreaterThan(0);
@@ -60,7 +57,6 @@ test('bundled Adwaita fonts pass browser decoding', async ({ page }) => {
 
 for (const { directory, family } of PRESETS) {
     test(`bundled ${family} preset loads upright and italic without a console error`, async ({ page }) => {
-        await protectMaintainerServer(page);
         const consoleErrors = [];
         // The app keeps making unrelated requests while it starts, and a loaded server answers
         // some of them with an error. Only an error that names a font file counts here.
@@ -69,8 +65,7 @@ for (const { directory, family } of PRESETS) {
             if (message.type() === 'error' && namesFont) consoleErrors.push(message.text());
         });
 
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('#chat')).toBeAttached({ timeout: STARTUP_TIMEOUT });
+        await bootApp(page, { writes: 'stubbed' });
 
         const faces = await page.evaluate(async ({ href, name }) => {
             await new Promise((resolve, reject) => {
