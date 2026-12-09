@@ -1,9 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 import { agentFixture } from './fixtures/in-chat-agents-editor.js';
 import { openAgentList, openPromptList, openWorldInfoEntries } from './helpers/surfaces/list-steps.js';
 
@@ -25,21 +22,20 @@ const CASES = [
 
 let agentCount = 0;
 
+/** Lists the book of the test and, when the test asks for agents, that many in-chat agents. */
+const withBookAndAgents = (settings, answer) => {
+    answer.world_names = [BOOK];
+    if (agentCount) {
+        answer.inChatAgents = Array.from({ length: agentCount }, (_, index) => agentFixture({ id: `frame-agent-${index}`, name: `Frame agent ${index}`, description: 'Frame', tags: [] }));
+    }
+};
+
 test.beforeEach(async ({ page }) => {
     agentCount = 0;
-    await protectMaintainerServer(page);
     const entries = Object.fromEntries(Array.from({ length: ENTRY_COUNT }, (_, uid) => [uid, {
         uid, comment: `Frame entry ${uid}`, key: [`k${uid}`], keysecondary: [], content: `Entry ${uid}`, constant: false, vectorized: false,
         selective: true, order: 100, position: 0, disable: false, displayIndex: uid,
     }]));
-    await page.route('**/api/settings/get', async route => {
-        const payload = await fetchJsonOrSkip(route);
-        if (!payload) return;
-        const settings = JSON.parse(payload.settings);
-        applyWelcomeSettings(settings);
-        const inChatAgents = Array.from({ length: agentCount }, (_, index) => agentFixture({ id: `frame-agent-${index}`, name: `Frame agent ${index}`, description: 'Frame', tags: [] }));
-        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings), world_names: [BOOK], ...(agentCount ? { inChatAgents } : {}) } });
-    });
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
         const buffer = route.request().postDataBuffer();
@@ -82,8 +78,7 @@ function frameOf({ card, row }) {
 for (const { name, width, height } of CASES) {
     test(`the prompt list stands in the frame of the World Info list, ${name}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
-        await page.goto('/');
-        await waitForAppReady(page, { timeout: 60000 });
+        await bootApp(page, { writes: 'stubbed', settings: withBookAndAgents });
 
         await openWorldInfoEntries(page, BOOK);
         const worldInfo = await page.evaluate(frameOf, { card: '#WorldInfo .sb-wi-editor', row: '.sb-wi-row' });
@@ -134,8 +129,7 @@ for (const { name, width, height, agents } of CASES) {
     test(`the Agents list stands in the frame of the World Info list, ${name}`, async ({ page }) => {
         agentCount = agents;
         await page.setViewportSize({ width, height });
-        await page.goto('/');
-        await waitForAppReady(page, { timeout: 60000 });
+        await bootApp(page, { writes: 'stubbed', settings: withBookAndAgents });
 
         await openWorldInfoEntries(page, BOOK);
         const worldInfo = await page.evaluate(frameOf, { card: '#WorldInfo .sb-wi-editor', row: '.sb-wi-row' });
@@ -158,8 +152,7 @@ for (const { name, width, height, agents } of CASES) {
     test(`an open agent stands in the frame of an open World Info entry, ${name}`, async ({ page }) => {
         agentCount = agents;
         await page.setViewportSize({ width, height });
-        await page.goto('/');
-        await waitForAppReady(page, { timeout: 60000 });
+        await bootApp(page, { writes: 'stubbed', settings: withBookAndAgents });
 
         await openWorldInfoEntries(page, BOOK);
         await page.locator('#WorldInfo .sb-wi-row').first().click();

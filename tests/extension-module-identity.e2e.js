@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { matchesAssetPath, normalizeAssetPathname } from './helpers/frontend-asset-url.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
@@ -9,21 +9,10 @@ const PROVIDER = 'OpenAI Compatible';
 const MODEL = 'sb-module-identity-model';
 
 /**
- * Keeps the settings of this page in this page: the server's copy never changes.
+ * Keeps the settings that this page saves in this page: the server's copy never changes.
  * @param {import('@playwright/test').Page} page
- * @param {(settings: any) => void} [change] Edits the settings that the server sends
  */
-async function isolateSettings(page, change) {
-    await page.route('**/api/settings/get', async route => {
-        const response = await route.fetch();
-        const body = await response.json();
-        if (change) {
-            const settings = JSON.parse(body.settings);
-            change(settings);
-            body.settings = JSON.stringify(settings);
-        }
-        await route.fulfill({ response, json: body });
-    });
+async function isolateSettingsSaves(page) {
     await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok' } }));
 }
 
@@ -68,9 +57,9 @@ test('a TTS provider setting is saved by the one tts/index.js module @smoke', as
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const requested = recordScriptRequests(page);
-    await isolateSettings(page);
+    await isolateSettingsSaves(page);
 
-    await testSetup.awaitST({ page });
+    await bootApp(page, { writes: 'real' });
     // The Extensions page shows each extension as a row that opens its settings page, and the provider select is a
     // select row that picks through the shared picker, so the provider is chosen there and not on the native select.
     await openPage(page, 'right:extensions');
@@ -109,14 +98,17 @@ test('no bundled extension module loads under two URLs', async ({ page }) => {
     const requested = recordScriptRequests(page);
     // Every bundled extension is on. An opt-in extension starts off on the first boot of a profile,
     // so the settings also say that this boot is not its first.
-    await isolateSettings(page, settings => {
-        settings.extension_settings ??= {};
-        settings.extension_settings.disabledExtensions = [];
-        settings.extension_settings.lockedExtensionsUnlockApplied = true;
-        settings.extension_settings.bundledOptInProcessedExtensions = ['sillybunny-debugger'];
-    });
+    await isolateSettingsSaves(page);
 
-    await testSetup.awaitST({ page });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings) => {
+            settings.extension_settings ??= {};
+            settings.extension_settings.disabledExtensions = [];
+            settings.extension_settings.lockedExtensionsUnlockApplied = true;
+            settings.extension_settings.bundledOptInProcessedExtensions = ['sillybunny-debugger'];
+        },
+    });
     const bundled = await page.evaluate(async () => {
         const response = await fetch('/api/extensions/discover');
         const extensions = await response.json();
