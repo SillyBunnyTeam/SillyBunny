@@ -1,0 +1,64 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import { bootApp } from './support/app/boot.js';
+
+const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
+
+const VIEWPORTS = [
+    { name: 'desktop 1440x900', viewport: { width: 1440, height: 900 } },
+    { name: 'phone 390x844', viewport: { width: 390, height: 844 } },
+];
+
+/** The sheets that the markup of `index.html` links, and the sheets that those import, as paths under `public/`. */
+function readStaticStylesheets() {
+    const known = new Set();
+    const visit = file => {
+        if (known.has(file)) return;
+        known.add(file);
+        // The server writes `css/user.css` itself, so a checkout may not have it.
+        if (!existsSync(path.join(publicRoot, file))) return;
+        const source = readFileSync(path.join(publicRoot, file), 'utf8');
+        for (const [, specifier] of source.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;?]+)/gi)) {
+            visit(specifier.startsWith('/') ? specifier.slice(1) : path.posix.join(path.posix.dirname(file), specifier));
+        }
+    };
+    const html = readFileSync(path.join(publicRoot, 'index.html'), 'utf8');
+    for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) {
+        if (!/\brel="stylesheet"/.test(tag)) continue;
+        const href = /\bhref="([^"?]+)/.exec(tag)?.[1];
+        if (href) visit(href);
+    }
+    return known;
+}
+
+/**
+ * Sheets that the app requests before `load` although the markup does not link them. The rule is that none is (a sheet
+ * that script requests that early delays `load` and the start of the app: docs/lessons/stylesheet-loading.md). The
+ * banner of the MovingUI off-screen warning is created when the document is ready and loads the editor shell sheet; the
+ * entry stays until that call waits for the panel that shows the banner. Do not add to this list.
+ */
+const KNOWN_EARLY_SHEETS = new Set(['css/sillybunny-editor-shell.css']);
+
+for (const { name, viewport } of VIEWPORTS) {
+    test.describe(`at ${name}`, () => {
+        test.use({ viewport });
+
+        test('a start-up module requests no stylesheet before load that the markup does not link', async ({ page }) => {
+            const earlySheets = [];
+            let loaded = false;
+            page.on('request', request => {
+                const { pathname } = new URL(request.url());
+                if (!loaded && pathname.endsWith('.css')) earlySheets.push(pathname.slice(1));
+            });
+            page.on('load', () => { loaded = true; });
+            await bootApp(page, { writes: 'stubbed' });
+            await page.waitForLoadState('load');
+
+            const linked = readStaticStylesheets();
+            const unlinked = earlySheets.filter(sheet => !linked.has(sheet) && !KNOWN_EARLY_SHEETS.has(sheet));
+            expect(unlinked, 'a script asked for these sheets before the load event; load them when their surface opens').toEqual([]);
+        });
+    });
+}

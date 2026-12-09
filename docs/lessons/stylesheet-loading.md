@@ -6,7 +6,7 @@
 
 - **Rule:** `script.js` waits for `DOMContentLoaded`, never for `load`. `performance-loader.js` activates deferred sheets from the `sb-app-ready` or `sb-welcome-shown` mark, or from a 3 s timer that starts at `load`. A start-up module must not call `SillyBunnyLoadStylesheet` or `loadStylesheetAsync()` before `load`.
 - **Why:** An activated sheet delays `load` and the service worker registration that follows it. A slow sheet then holds the start of the app.
-- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"); no test finds an early call in a start-up module
+- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"), `tests/settings-style-guards.e2e.js` (no sheet that the markup does not link is requested before `load`; `KNOWN_EARLY_SHEETS` holds the editor shell sheet, which the MovingUI banner requests at start)
 
 ## Panel sheets belong to their surface
 
