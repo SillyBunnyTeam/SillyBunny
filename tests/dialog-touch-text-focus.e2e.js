@@ -61,7 +61,9 @@ inEngines(() => {
         });
     }
 
-    test('the registry has surfaces for a phone, and every excuse names a surface that is in it', () => {
+    // The file's contexts are `isMobile`, which Firefox refuses, so this test cannot start there either.
+
+    test('the registry has surfaces for a phone, and every excuse names a surface that is in it', { tag: '@no-firefox' }, () => {
         expect(CHECKED.length).toBeGreaterThan(10);
         expect(Object.keys(TYPES_ON_OPEN).filter(id => !SURFACES.some(surface => surface.id === id))).toEqual([]);
     });
