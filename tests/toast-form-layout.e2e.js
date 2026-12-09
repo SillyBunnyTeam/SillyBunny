@@ -2,18 +2,16 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/toast-forms-fixture.js', import.meta.url));
 
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
     await page.evaluate(() => window.toastr.clear());
     await page.addScriptTag({ content: await readFile(FIXTURE, 'utf8') });

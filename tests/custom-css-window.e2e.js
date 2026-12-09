@@ -1,15 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { TOAST_MESSAGE_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 // Customize > Appearance: Custom CSS is a row of the UI Theme group that opens a Window with the editor, and
 // "Reset Theme to Default Libadwaita Dark" asks first and then restores the shipped theme and the look settings beside it.
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
@@ -88,26 +84,19 @@ async function loadSettings(page, baseURL, { powerUser = {}, editSavedLibadwaita
         themeSaves.push(route.request().postDataJSON());
         return route.fulfill({ json: { result: 'ok' } });
     });
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        Object.assign(settings.power_user, powerUser);
-        if (editSavedLibadwaita) {
-            // The server never overwrites an edited copy of a bundled theme, so a user's "Libadwaita" can differ from the shipped file.
-            data.themes = data.themes.map(theme => theme.name === 'Libadwaita Dark'
-                ? { ...theme, quote_text_color: 'rgba(200, 0, 0, 1)', main_text_color: 'rgba(9, 9, 9, 1)', custom_css: '.edited { color: red; }' }
-                : theme);
-        }
-        data.request_compression = { ...data.request_compression, enabled: false };
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ response, json: data });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            Object.assign(settings.power_user, powerUser);
+            if (editSavedLibadwaita) {
+                // The server never overwrites an edited copy of a bundled theme, so a user's "Libadwaita" can differ from the shipped file.
+                answer.themes = answer.themes.map(theme => theme.name === 'Libadwaita Dark'
+                    ? { ...theme, quote_text_color: 'rgba(200, 0, 0, 1)', main_text_color: 'rgba(9, 9, 9, 1)', custom_css: '.edited { color: red; }' }
+                    : theme);
+            }
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
     return { saved, themeSaves };
 }
 

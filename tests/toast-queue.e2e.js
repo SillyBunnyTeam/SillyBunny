@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
 });
 

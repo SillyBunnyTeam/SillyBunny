@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { activateButton } from './helpers/browser-neutral.js';
 import { openMenuItem } from './helpers/chats-archive.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -41,7 +40,6 @@ test.beforeEach(async ({ page, baseURL }) => {
         }
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
     await page.route(/\/api\/(?:characters\/all|groups\/all|chats\/(?:group\/)?get|in-chat-agents\/groups\/list)$/, route => route.fulfill({ json: [] }));
     await page.route('**/api/backgrounds/all', route => route.fulfill({ json: { images: [], config: {} } }));
@@ -53,8 +51,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     await page.addInitScript(() => {
         window.SillyBunnyClearFrontendCache = async () => true;
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

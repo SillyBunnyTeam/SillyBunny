@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 // A default-size Popup with long content must scroll on desktop. Before the SillyBunny dialog frame,
 // popup.css clipped .popup-content (overflow: hidden above 1000px), so the last rows were unreachable.
 
 async function openCreateProfile(page, viewport) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(async () => {
         const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
         const content = document.createElement('div');

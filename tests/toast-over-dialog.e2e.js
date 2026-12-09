@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * While a modal dialog is open, a toast shows at its place in the window, above the dialog and its dimming, whatever kind of
@@ -76,9 +76,7 @@ const OPENERS = {
 /** A chat, so that the composer is there, with the toasts and the notifications at the positions of the test. */
 async function openChat(page, viewport, { toast = 'toast-bottom-center', notification = 'toast-bottom-center' } = {}) {
     await page.setViewportSize(viewport);
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
     await selectSampleCharacter(page);
     await page.evaluate(async ([toastPosition, notificationPosition]) => {
