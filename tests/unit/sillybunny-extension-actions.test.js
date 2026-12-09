@@ -73,6 +73,29 @@ test('ignores unrelated <small class="extensions_info"> elements earlier in the 
     expect(secondRow.querySelector('.sb-extension-actions-menu')).not.toBeNull();
 });
 
+// A watcher on the whole document runs for every change of the page, chat streaming included.
+test('watches its own container and no wider node, so a row outside the manager is left alone', async () => {
+    const observe = jest.spyOn(MutationObserver.prototype, 'observe');
+    document.body.innerHTML = `
+        <div class="extensions_info">
+            <div class="extension_block"><div class="extension_actions"><button type="button" title="Update"></button></div></div>
+        </div>
+    `;
+    const container = document.querySelector('div.extensions_info');
+
+    document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-open'));
+
+    expect(observe.mock.calls.map(([target]) => target)).toEqual([container]);
+
+    const outside = document.createElement('div');
+    outside.className = 'extension_block';
+    outside.innerHTML = '<div class="extension_actions"><button type="button" title="Elsewhere"></button></div>';
+    document.body.append(outside);
+    await flushMicrotasks();
+
+    expect(outside.classList.contains('sb-extension-actions-collapsed')).toBe(false);
+});
+
 test('binds to the container provided in sillybunny:extensions-manager-open detail and ignores unrelated close events', async () => {
     const firstManager = document.createElement('div');
     firstManager.className = 'extensions_info';

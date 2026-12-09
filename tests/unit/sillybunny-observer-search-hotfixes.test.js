@@ -116,16 +116,11 @@ describe('Slice 1B observer scoping and leak fixes', () => {
         expect(button.getAttribute('role')).toBe('button');
     });
 
-    test('extension actions do not observe document.body and message actions omit legacy delete-count observer', () => {
-        const extActions = readRepoFile('public', 'scripts', 'sillybunny-extension-actions.js');
+    // The extension actions' own container is watched in `sillybunny-extension-actions.test.js`, and the search index and the
+    // scrollbar probe of the tabs module in `sillybunny-tabs-search-index.test.js`.
+    test('message actions omit the legacy delete-count observer', () => {
         const msgActions = readRepoFile('public', 'scripts', 'sillybunny-message-actions.js');
-        const tabsJs = readRepoFile('public', 'scripts', 'sillybunny-tabs.js');
-
-        expect(extActions).not.toContain('rowObserver.observe(document.body');
-        expect(extActions).toContain('rowObserver.observe(container');
         expect(msgActions).not.toContain('initializeDeleteCount');
-        expect(tabsJs).toContain('if (isActive) tabState.searchIndex = null;');
-        expect(tabsJs).toContain('ensureClassicScrollbarsSynced();');
     });
 
     test('foldSearchText ASCII fast path matches Unicode folding semantics', () => {
