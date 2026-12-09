@@ -189,11 +189,12 @@ async function waitUntilReady(page) {
  * The page's settings answer is the real one, patched. Before `settings` runs, `backend` is applied and, with
  * `writes: 'stubbed'`, the first run is ended and Welcome is closed (see `writes` and `firstRun`).
  *
- * Must run inside a test, because the guard of the writes names the running test in the settings audit log.
+ * It also runs outside a test (the server prime does); the settings audit log then has no test name.
  * @param {import('@playwright/test').Page} page
  * @param {object} options
  * @param {'stubbed' | 'real'} options.writes No default. `'stubbed'` answers every request that writes settings, chats,
- *   characters, presets, secrets or agents without sending it to the server, and gives the page conversations of its own;
+ *   characters, presets, secrets or agents without sending it to the server, hides toasts (`showToasts()` of
+ *   `helpers/maintainer-server.js` shows them again), and gives the page conversations of its own;
  *   the settings answer then says that the first run is over, because no save can store its end. `'real'` lets writes reach
  *   the account of the worker, and leaves the account's own first-run state.
  * @param {'openai' | 'textgenerationwebui' | 'novel' | 'koboldhorde' | 'kobold'} [options.backend] The `main_api` of the
