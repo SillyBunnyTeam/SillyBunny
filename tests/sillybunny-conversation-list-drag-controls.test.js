@@ -147,6 +147,70 @@ describe('conversation-list-drag regressions', () => {
         expect(onDrop).not.toHaveBeenCalled();
     });
 
+    describe('the click after a gesture', () => {
+        let clickHandler;
+
+        beforeEach(() => {
+            // jsdom marks every script-made event untrusted and cannot forge the flag, so the swallow's own capture
+            // listener on the window gets a stand-in for a trusted click.
+            const add = window.addEventListener.bind(window);
+            jest.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+                if (type === 'click') clickHandler = listener;
+                return add(type, listener, options);
+            });
+        });
+
+        function click({ isTrusted = true } = {}) {
+            const event = { isTrusted, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() { this.stopped = true; } };
+            clickHandler(event);
+            return { prevented: event.defaultPrevented, stopped: event.stopped };
+        }
+        const SWALLOWED = { prevented: true, stopped: true };
+        const PASSES = { prevented: false, stopped: false };
+
+        function drag(row) {
+            row.dispatchEvent(pointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 10, clientY: 10 }));
+            window.dispatchEvent(pointerEvent('pointermove', { pointerType: 'mouse', clientX: 40, clientY: 10 }));
+        }
+        const release = () => window.dispatchEvent(pointerEvent('pointerup', { pointerType: 'mouse', clientX: 40, clientY: 10 }));
+
+        test('is swallowed once after a drop, and passes again once the swallow time is over', () => {
+            const { row } = buildList({ canDrag: () => true });
+            drag(row);
+            release();
+
+            expect(click()).toEqual(SWALLOWED);
+            expect(click()).toEqual(PASSES);
+
+            drag(row);
+            release();
+            jest.advanceTimersByTime(1000);
+            expect(click()).toEqual(PASSES);
+        });
+
+        test('is swallowed after Escape cancelled the drag and the press then ended', () => {
+            const { row, onDragEnd, announce } = buildList({ canDrag: () => true });
+            drag(row);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            expect(announce).toHaveBeenCalledWith('Move cancelled.');
+            expect(onDragEnd).toHaveBeenCalledTimes(1);
+            expect(click()).toEqual(PASSES);
+
+            release();
+
+            expect(click()).toEqual(SWALLOWED);
+        });
+
+        test('is left alone when no gesture ran, and a click that a script makes is never swallowed', () => {
+            const { row } = buildList({ canDrag: () => true });
+            expect(click()).toEqual(PASSES);
+
+            drag(row);
+            release();
+            expect(click({ isTrusted: false })).toEqual(PASSES);
+        });
+    });
+
     test('registers non-passive touchmove on the list rather than document', () => {
         const docAddSpy = jest.spyOn(document, 'addEventListener');
         const list = document.createElement('div');
