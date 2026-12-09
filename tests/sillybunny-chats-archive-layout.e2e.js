@@ -321,8 +321,6 @@ inEngines(() => {
     });
 
     test.describe('when the archive code cannot be fetched', () => {
-    // The service worker would answer the module request itself, so Playwright could not fail it.
-        test.use({ serviceWorkers: 'block' });
 
         test('one explanation shows, the button stays usable, and the next open retries', async ({ page }) => {
             await bootArchive(page, { width: 1440, height: 900 }, { fixture: bigFixture() });

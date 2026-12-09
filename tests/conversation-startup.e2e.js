@@ -4,7 +4,7 @@ import { seedConversation } from './helpers/conversation-seed.js';
 import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
 import { reloadApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120000 });
 
 const MODULES = '/scripts/sillybunny-conversation/';

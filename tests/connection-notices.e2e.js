@@ -53,7 +53,7 @@ async function openEmptyKeyField(page, options) {
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test.describe(`${viewport.width}px`, () => {
-        test.use({ viewport, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+        test.use({ viewport, contextOptions: { reducedMotion: 'reduce' } });
 
         // Enter starts a new line on a phone, so the Send button test covers it there.
         if (viewport.width >= 620) {

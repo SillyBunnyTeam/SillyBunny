@@ -9,7 +9,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { openPage } from './support/app/open.js';
 import { reloadApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const MODEL = 'stub-model';

@@ -9,7 +9,6 @@ import { pauseClockSoon } from './helpers/page-clock.js';
  * `art-pixel-evenness.e2e.js`, because Playwright's `deviceScaleFactor` is not a real screen.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 120_000 });
 
 const STARTUP_TIMEOUT = 30_000;

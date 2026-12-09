@@ -10,7 +10,7 @@ import { TOAST_SELECTOR } from './helpers/toasts.js';
 import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;

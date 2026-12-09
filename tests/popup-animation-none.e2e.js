@@ -3,7 +3,6 @@ import { MOTION } from './helpers/dialog-opening.js';
 import { bootMiscDialogs, MISC_VIEWPORTS } from './helpers/misc-dialogs.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block' });
 
 // The theme's exit animation lasts 200ms. WebKit does not report the end of the 0ms backdrop animation of a popup with no animation, so
 // there the dialog waited for the 200ms one. Chromium and Firefox hide that wait. Time is measured instead of frames, because

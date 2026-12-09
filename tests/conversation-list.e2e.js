@@ -23,7 +23,7 @@ import { OPEN_PICKER_POPOVER, openPicker } from './helpers/open-picker.js';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
 
 const FAVORITES = `${SECTION}[data-section="favorites"]`;

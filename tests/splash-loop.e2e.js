@@ -9,7 +9,6 @@ import { stubWrites } from './support/app/writes.js';
  * leaves alone. The sizes of the stills come from the table in the shipped script, so a new still needs no change here.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 20_000;

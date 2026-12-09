@@ -9,7 +9,7 @@ import { bootApp } from './support/app/boot.js';
 // whatever the silence, and with it on a group writes once after the patience and no more than its maximum. The guards
 // against a chat that was emptied or deleted are tested with the switch on, because with it off nothing is sent. The
 // controls prove that the harness can see what the other tests say must not happen.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';

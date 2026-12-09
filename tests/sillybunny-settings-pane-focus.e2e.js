@@ -6,7 +6,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function loadApp(page, baseURL, { viewport }) {
     const origin = new URL(baseURL).origin;

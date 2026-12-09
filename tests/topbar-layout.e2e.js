@@ -7,7 +7,7 @@ import { reloadApp } from './support/app/boot.js';
 // in the icons-only mode (the setting turns the labels off, nothing else), on desktop and on phones.
 // Run with: SILLYBUNNY_TEST_BASE_URL=http://127.0.0.1:<port> npx playwright test topbar-layout.e2e.js
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const LONG_TITLE = 'A very long custom top bar label for testing';

@@ -15,7 +15,7 @@ async function bootHome(page) {
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test.describe(`${viewport.width}px`, () => {
-        test.use({ viewport, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+        test.use({ viewport, contextOptions: { reducedMotion: 'reduce' } });
 
         // The narrowed :has() rules name these places by direct relation, so each must stay a direct child.
         test('the places the narrowed :has() rules rely on stay where the rules look for them', async ({ page }) => {

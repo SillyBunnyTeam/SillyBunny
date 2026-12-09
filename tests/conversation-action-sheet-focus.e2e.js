@@ -6,7 +6,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 
 // The message trigger these tests press exists for a touch screen; a mouse at the same width gets the hover toolbar.
-test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } });
 
 const MESSAGE_TEXT = 'A disposable message for sheet focus checks.';
 

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { WELCOME_SELECTOR, answerFirstRunWelcome, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTER_PRESETS = ['Quick Anime (free)', 'Photoreal (free)', 'Chat Scene (LLM prompt)'];

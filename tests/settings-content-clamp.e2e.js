@@ -13,7 +13,7 @@ import { inEngines } from './support/engines.js';
 // tightening threshold at 2/3 of the maximum), and a Window has a 1440sp ceiling. `sp` is a pixel times the text size
 // (--fontScale). A desktop switch (Customize > Interface > Desktop) turns the clamps and the ceiling off; the sidebar rule stays.
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const SWITCH = '#sb-desktop-content-clamp-input';

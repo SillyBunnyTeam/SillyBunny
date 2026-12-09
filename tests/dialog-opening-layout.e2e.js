@@ -15,7 +15,6 @@ import { inEngines } from './support/engines.js';
  * that changes its layout in `onOpen` still looks correct.
  */
 test.setTimeout(240000);
-test.use({ serviceWorkers: 'block' });
 
 // The shape of the rule in the Moonlit Echoes theme: `all` also animates `flex-grow` and `width`.
 const THEME_TRANSITION = '.menu_button { transition: all 0.5s ease; }';

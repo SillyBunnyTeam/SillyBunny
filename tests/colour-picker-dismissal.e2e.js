@@ -18,7 +18,7 @@ import { inEngines } from './support/engines.js';
 // the tag manager). A press, a drag or a field inside it is not a press outside the surface that it was opened from, and
 // the picker goes only when the surface does or when the user presses outside both.
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
 
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));

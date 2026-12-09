@@ -17,7 +17,6 @@ import { stubWrites } from './support/app/writes.js';
  * do on a screen of that scale, and the first assertion of each test fails loudly when the launch did not take.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 180_000 });
 
 const STARTUP_TIMEOUT = 30_000;

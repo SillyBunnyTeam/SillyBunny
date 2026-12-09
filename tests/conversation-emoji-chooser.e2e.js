@@ -4,7 +4,6 @@ import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const ENTRY = '#sb_conversation_input';
 const EMOJI_BUTTON = '#sb_conversation_emoji';

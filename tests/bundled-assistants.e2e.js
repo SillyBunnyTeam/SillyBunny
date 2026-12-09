@@ -5,7 +5,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1440, height: 900 } });
+test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 90_000 });
 
 const REISEN = 'default_AssistantReisen.png';

@@ -14,8 +14,6 @@ import { inEngines } from './support/engines.js';
  * tests/unit/support-app-boot.test.js and tests/unit/support-app-open.test.js.
  */
 
-// The settings route and the write stubs only see the requests of a page when no service worker answers them first.
-test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
 
 const MARKER_KEY = 'sbSupportModulesMarker';

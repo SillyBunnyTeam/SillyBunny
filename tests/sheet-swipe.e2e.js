@@ -10,7 +10,7 @@ import { inEngines } from './support/engines.js';
  * shared grab handle, follows the finger, and closes through its normal close path on a long swipe.
  */
 
-test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+test.use({ viewport: { width: 390, height: 844 } });
 test.describe.configure({ timeout: 90_000 });
 
 async function bootSheetApp(page) {

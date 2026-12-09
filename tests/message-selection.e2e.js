@@ -10,7 +10,7 @@ import { bootApp } from './support/app/boot.js';
  * takes the same mode (sillybunny-editor/message-selection.js) and is in message-selection-roleplay.e2e.js.
  */
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const ROW = '.sb-conversation-message[data-message-id]';
 const CHECKED = '.sb-conversation-message.is-selection-selected';

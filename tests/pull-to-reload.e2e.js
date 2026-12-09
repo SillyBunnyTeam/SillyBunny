@@ -12,7 +12,7 @@ import { openPage } from './support/app/open.js';
 // Pull to Reload: a deliberate pull on a page at its top reloads, and nothing else does. The touches are real, sent through
 // the DevTools protocol, so Chromium decides what scrolls and what the page sees.
 test.skip(({ browserName }) => browserName !== 'chromium', 'Input.dispatchTouchEvent is a Chrome DevTools Protocol command');
-test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 test.describe.configure({ timeout: 120_000 });
 
 const X = 195;

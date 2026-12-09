@@ -11,7 +11,6 @@ import { openPage } from './support/app/open.js';
 // routes are the server's own, so an imported file is written to and removed from the throwaway server's `user/files`.
 
 test.setTimeout(90_000);
-test.use({ serviceWorkers: 'block' });
 
 const FONT_REJECTED = /OTS parsing error|Failed to decode downloaded font/;
 const ROW = '[data-sb-editor-field="google-font-preset"]';

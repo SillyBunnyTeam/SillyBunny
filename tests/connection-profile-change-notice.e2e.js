@@ -12,7 +12,7 @@ import { openPage } from './support/app/open.js';
 // silent scripted switches, the "Also sets" card line, and the id-keyed View popup.
 // Run it against an isolated server through an out-of-repo config (absolute testDir, channel 'msedge', baseURL of
 // that server). Such a config resolves '@playwright/test' from its own folder, so set NODE_PATH=<repo>/tests/node_modules.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 // Silent windows without a pending settle move this clock instead of waiting in real time. It runs at real speed
 // otherwise. One test loads the app twice, so the clock is installed once per test, not in loadApp().

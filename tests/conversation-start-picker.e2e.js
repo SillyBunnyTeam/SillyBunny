@@ -5,7 +5,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 
 const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';
 const COMPOSER = '#sb_conversation_input';

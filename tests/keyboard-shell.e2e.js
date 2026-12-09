@@ -6,7 +6,7 @@ import { openPage } from './support/app/open.js';
 // Keyboard order of the shell: what a full-screen page covers, how its sidebar tabs move, and where Escape goes.
 // Every step is a key press; the pointer only opens the page where the test is about the toggle.
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(120000);
 
 const VIEWPORTS = [

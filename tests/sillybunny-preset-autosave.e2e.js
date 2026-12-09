@@ -5,7 +5,7 @@ import { toastWithText } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const USER_PRESET = 'SB Autosave Test';
 const SECOND_PRESET = 'SB Autosave Second';

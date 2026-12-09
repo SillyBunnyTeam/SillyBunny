@@ -3,7 +3,6 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block' });
 test.setTimeout(90000);
 
 const READ_ONLY_POSTS = new Set([

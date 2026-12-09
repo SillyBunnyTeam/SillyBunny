@@ -10,7 +10,7 @@ import {
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-test.use({ serviceWorkers: 'block', screenshot: 'off', video: 'off', trace: 'off' });
+test.use({ screenshot: 'off', video: 'off', trace: 'off' });
 
 async function openWindow(page, selector) {
     const popup = page.locator('dialog.popup[open]').last();

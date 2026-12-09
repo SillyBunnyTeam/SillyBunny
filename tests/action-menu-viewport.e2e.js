@@ -10,7 +10,6 @@ import { bootApp } from './support/app/boot.js';
  * sheet on a phone. A popover stays inside the viewport and scrolls its rows; a closed sheet leaves nothing behind.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;

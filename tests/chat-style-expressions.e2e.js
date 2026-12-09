@@ -11,7 +11,7 @@ import { bootApp } from './support/app/boot.js';
  * Character expressions in the picture slot of the Echo, Whisper and Ripple chat styles. The sprites are the packs of
  * the bundled assistants, read through the real server, so it needs a data root that was seeded from the bundled content.
  */
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;

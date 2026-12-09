@@ -23,7 +23,7 @@ import { installSlideProbe } from './helpers/slide-frames.js';
  * the limit applies to, and it absorbs those and the occasional restyle of an unrelated periodic job (toast, picker
  * refresh). The trace is a smoke test because a count of 4 against 5 is noisy.
  */
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'no-preference' } });
+test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 test.describe.configure({ timeout: 180_000 });
 
 const HOST = 'dialog.sb-dialog-host:not([closing])';

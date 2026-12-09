@@ -9,7 +9,6 @@ import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-test.use({ serviceWorkers: 'block' });
 
 async function openExtensionsManager(page) {
     await openPage(page, 'right:extensions');

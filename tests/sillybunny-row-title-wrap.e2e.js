@@ -5,7 +5,7 @@ import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
 // A phone has a coarse pointer, whose info button is the larger one: the title shares its row with a 44px button.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, hasTouch: true, isMobile: true });
+test.use({ contextOptions: { reducedMotion: 'reduce' }, hasTouch: true, isMobile: true });
 
 async function loadApp(page, baseURL, { viewport }) {
     const origin = new URL(baseURL).origin;

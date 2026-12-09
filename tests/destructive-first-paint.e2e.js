@@ -4,8 +4,6 @@ import { bootWindowDialogs, openApiKeyManager, WINDOW_VIEWPORTS } from './helper
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-// Playwright's `page.route` does not see requests that the app's service worker handles.
-test.use({ serviceWorkers: 'block' });
 
 inEngines(() => {
 // A destructive confirmation must show its OK button in the destructive colour from the first frame.

@@ -14,7 +14,7 @@ import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
  * the pixels. `art-pixel-evenness.e2e.js` does that on a browser that runs at the real scale.
  */
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const STARTUP_TIMEOUT = 30_000;

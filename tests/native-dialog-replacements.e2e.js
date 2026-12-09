@@ -5,7 +5,7 @@ import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const readOnlyPosts = new Set([
     '/api/settings/get', '/api/presets/defaults', '/api/avatars/get',

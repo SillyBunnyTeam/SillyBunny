@@ -5,7 +5,6 @@ import { bootApp } from './support/app/boot.js';
 import { openPicker } from './helpers/open-picker.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const DOCS_HOST = 'https://horde-docs.invalid';
 const DOCS_URL = `${DOCS_HOST}/models/with-link?tab=details`;

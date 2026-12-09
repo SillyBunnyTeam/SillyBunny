@@ -7,7 +7,7 @@ import {
 // padding is a percentage of the container of that box, which has no scrollbar, so a column that is centred by padding would
 // sit half a scrollbar off the centre of the pane. Playwright hides the scrollbars of headless Chromium, so this spec starts
 // it with them.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+test.use({ contextOptions: { reducedMotion: 'reduce' }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 test.describe.configure({ timeout: 120_000 });
 
 for (const [width, height] of [[1440, 900], [3440, 1440]]) {

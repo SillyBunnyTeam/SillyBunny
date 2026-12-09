@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { bootConversationPage, getCharacterAvatars, patchConversation } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 120000 });
 
 const MODE_BUTTON = '#sb-mode-toggle';

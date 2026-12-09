@@ -4,7 +4,6 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { openPage } from './support/app/open.js';
 
 test.setTimeout(90000);
-test.use({ serviceWorkers: 'block' });
 
 for (const viewport of MISC_VIEWPORTS) {
     test(`the Extensions manager with no installed extension shows the empty status page at ${viewport.width}px`, async ({ page }) => {

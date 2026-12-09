@@ -6,7 +6,7 @@ import { bootApp } from './support/app/boot.js';
 // End-to-end coverage for switching between duplicate connection profiles with distinct API keys and models:
 // LinkAPI (key-scoped dynamic models, custom/bracket-tagged IDs, region, CMRS), plus <select>-backed providers
 // (Claude, Groq, OpenRouter) under realistic status-check latency and offline failures.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 function waitForProfileLoaded(page, name) {
     return page.evaluate(name => new Promise(resolve => {

@@ -24,7 +24,7 @@ import {
 } from './helpers/conversation-list-steps.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
 
 const ALL_NAMES = ['Assistant Reisen', 'Seraphina', 'Weekend plans', 'Assistant Tewi', 'Study group'];

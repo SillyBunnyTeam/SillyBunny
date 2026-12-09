@@ -12,8 +12,6 @@ import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-// Playwright's `page.route` does not see requests that the app's service worker handles.
-test.use({ serviceWorkers: 'block' });
 
 // The frame adapters rebuild the Popup's content. That has to be done before the first paint: the opening animation
 // runs for a while, and a dialog that is adapted only when it ends shows the upstream form first.

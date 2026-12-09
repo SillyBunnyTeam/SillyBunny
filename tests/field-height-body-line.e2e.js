@@ -3,7 +3,7 @@ import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const VIEWPORTS = [
     { name: 'desktop 1440x900', options: { viewport: { width: 1440, height: 900 } }, counters: ['Desktop Button Size', 'Bottom Bar Size'] },

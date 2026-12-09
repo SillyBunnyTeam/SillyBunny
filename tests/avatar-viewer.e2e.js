@@ -5,7 +5,7 @@ import { openDetailsApp, seedAndOpen } from './helpers/conversation-details.js';
 
 // One avatar viewer serves roleplay and conversation mode: the same window, in the same place, under the same key, so that a
 // position that Moving UI saved in one mode is the position in the other.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const ZOOMED = '.zoomed_avatar[forChar]';

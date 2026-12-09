@@ -7,7 +7,7 @@ import { inEngines } from './support/engines.js';
 // Bulk actions on the Chats, Media, Files and Pinned pages of the details window: selection mode on the window's own header,
 // an action bar under the page, Select All over every item, and what each action does to the stored conversation. What a page
 // changes is read back from the server, not from the page.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const DAY = Date.UTC(2026, 8, 30, 12, 0, 0);

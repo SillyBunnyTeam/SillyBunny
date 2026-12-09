@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { bootUtilityDialogs, UTILITY_VIEWPORTS } from './helpers/utility-dialogs.js';
 
 test.setTimeout(90000);
-test.use({ serviceWorkers: 'block' });
 
 const automation = ['preventAutoExecute', 'isHidden', 'executeOnStartup', 'executeOnUser', 'executeOnAi', 'executeOnChatChange', 'executeOnNewChat', 'executeOnGroupMemberDraft', 'executeBeforeGeneration'];
 

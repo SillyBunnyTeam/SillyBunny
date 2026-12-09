@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
 
 const FONT_REJECTED = /OTS parsing error|Failed to decode downloaded font/;

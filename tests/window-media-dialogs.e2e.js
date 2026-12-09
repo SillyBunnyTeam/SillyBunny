@@ -14,7 +14,7 @@ const ASSET_LIST_URL = 'https://assets.example.test/characters.json';
 const WORKFLOW_NAME = 'Window Media Fixture.json';
 
 test.setTimeout(180000);
-test.use({ serviceWorkers: 'block', hasTouch: true, screenshot: 'off', video: 'off', trace: 'off' });
+test.use({ hasTouch: true, screenshot: 'off', video: 'off', trace: 'off' });
 
 function json(route, value) {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });

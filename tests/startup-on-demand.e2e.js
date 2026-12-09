@@ -16,7 +16,6 @@ const readOnlyPosts = new Set([
     '/api/server-admin/install-type', '/api/server-admin/config/get',
     '/api/server-admin/config/thumbnail-settings/get',
 ]);
-test.use({ serviceWorkers: 'block' });
 
 test.beforeEach(async ({ page, baseURL }) => {
     const origin = new URL(baseURL).origin;

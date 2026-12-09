@@ -3,7 +3,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
 
 const OLD_URL = 'http://127.0.0.1:5001';

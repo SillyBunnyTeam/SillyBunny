@@ -5,7 +5,6 @@ import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const MODEL = 'fake-stream-model';
 const CHUNKS = Array.from({ length: 20 }, (_, index) => `word${index} `);

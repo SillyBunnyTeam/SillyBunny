@@ -4,9 +4,6 @@ import { bootUtilityDialogs, expectUtilityFrame, openUtilityDialog, UTILITY_VIEW
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-// Playwright's `page.route` does not see requests that the app's service worker handles, so the worker is blocked
-// to keep every stub in effect.
-test.use({ serviceWorkers: 'block' });
 
 // Only Transfer removes the reply from its source set.
 const SOURCE_REPLIES_LEFT = { Transfer: 0, Copy: 1, 'Shift+Enter': 1 };

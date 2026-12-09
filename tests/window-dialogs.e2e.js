@@ -10,7 +10,6 @@ import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js'
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
-test.use({ serviceWorkers: 'block' });
 
 async function readExtensions(page) {
     return page.evaluate(async () => {

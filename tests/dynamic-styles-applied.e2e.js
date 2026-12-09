@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { inEngines } from './support/engines.js';
 
-// The sheet is answered by the route, so no request reaches a service worker's cache.
-test.use({ serviceWorkers: 'block' });
 
 const PAGE_PATH = '/sb-dynamic-styles-probe.html';
 const SHEET_PATH = '/sb-dynamic-styles-probe/';

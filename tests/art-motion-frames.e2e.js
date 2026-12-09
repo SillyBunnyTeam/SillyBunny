@@ -12,7 +12,6 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
  * figures blink, so a new set of frames needs no change here.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 120_000 });
 
 const VIEWPORTS = [

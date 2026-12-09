@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-test.use({ serviceWorkers: 'block' });
 
 const USERS = [
     { handle: 'kb-user', name: 'Keyboard User', created: 1, avatar: '/img/ai4.png', password: true },

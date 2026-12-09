@@ -4,7 +4,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function bootTouchPage(page, baseURL, { persona = null, allowConversationRoutes = false } = {}) {
     const origin = new URL(baseURL).origin;

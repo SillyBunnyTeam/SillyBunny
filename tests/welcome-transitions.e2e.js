@@ -5,7 +5,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { waitForQuietFrames } from './helpers/quiet-frames.js';
 import { inEngines } from './support/engines.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'no-preference' } });
+test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 test.describe.configure({ timeout: 120_000 });
 
 const HOST = 'dialog.sb-dialog-host:not([closing])';
