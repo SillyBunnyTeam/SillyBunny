@@ -796,6 +796,55 @@ describe('owned host generation flow in script.js', () => {
         expect(requests[0].body).toMatchObject({ max_length: 512, max_context_length: 32768 });
     });
 
+    // The workers of AI Horde refuse a request whose length is above their limit, whoever asks. A length at or below the
+    // limit, and every length while response auto-adjust is off, reaches Horde as the caller wrote it.
+    describe.each([
+        [true, 256, 256],
+        [true, 512, 512],
+        [true, 1024, 512],
+        [true, 8000, 512],
+        [true, 32000, 512],
+        [false, 256, 256],
+        [false, 1024, 1024],
+        [false, 32000, 32000],
+    ])('generateRaw with response auto-adjust %s on a worker limit of 512 tokens', (autoAdjust, responseLength, expectedLength) => {
+        const setup = () => {
+            const adjustHordeGenerationParams = jest.fn(async (_context, length) => ({ maxContextLength: 4096, maxLength: autoAdjust ? Math.min(length, 512) : length }));
+            return makeRuntime({
+                api: 'koboldhorde',
+                hordeMocks: { horde_settings: { auto_adjust_context_length: true, auto_adjust_response_length: autoAdjust }, adjustHordeGenerationParams },
+            });
+        };
+
+        test(`sends ${expectedLength} for a responseLength of ${responseLength}`, async () => {
+            const { script, requests } = await setup();
+            await script.generateRaw({ prompt: 'helper', responseLength });
+            expect(requests[0].body).toMatchObject({ max_length: expectedLength, max_context_length: 4096 });
+            expect(script.amount_gen).toBe(8192);
+        });
+    });
+
+    test('generateRaw floors an explicit AI Horde responseLength at MIN_LENGTH when the workers allow less', async () => {
+        const adjustHordeGenerationParams = jest.fn(async () => ({ maxContextLength: 4096, maxLength: 0 }));
+        const { script, requests } = await makeRuntime({
+            api: 'koboldhorde',
+            hordeMocks: { horde_settings: { auto_adjust_response_length: true }, adjustHordeGenerationParams },
+        });
+        await script.generateRaw({ prompt: 'helper', responseLength: 2000 });
+        expect(requests[0].body).toMatchObject({ max_length: 16 });
+    });
+
+    test('generateRaw keeps an explicit AI Horde responseLength when the workers cannot be read', async () => {
+        const adjustHordeGenerationParams = jest.fn(async () => { throw new SyntaxError('Unexpected token'); });
+        const { script, requests } = await makeRuntime({
+            api: 'koboldhorde',
+            hordeMocks: { horde_settings: { auto_adjust_response_length: true }, adjustHordeGenerationParams },
+        });
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        await script.generateRaw({ prompt: 'helper', responseLength: 2000 });
+        expect(requests[0].body).toMatchObject({ max_length: 2000 });
+    });
+
     test.each([
         ['a whole reply', {}],
         ['a streamed reply', { api: 'textgenerationwebui', stream: true }],

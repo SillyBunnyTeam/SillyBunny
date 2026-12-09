@@ -528,7 +528,11 @@ function openConversationMainMenu(trigger) {
  * @param {Event|null} [event]
  */
 /** The actions that write to, or start work in, the conversation that the state selects, which is not the one on screen while the composer is held. */
-const ACTIONS_ON_THE_CONVERSATION_ON_SCREEN = new Set(['new-chat', 'quick-selfie', 'quick-remind', 'quick-summarize', 'force-response']);
+const ACTIONS_ON_THE_CONVERSATION_ON_SCREEN = new Set([
+    'new-chat', 'quick-selfie', 'quick-remind', 'quick-summarize', 'force-response',
+    // A message is looked up in the selected conversation, so the one that the user clicked is not found there.
+    'edit-message', 'toggle-message-pin', 'react-message', 'branch-from-message', 'regenerate-message', 'delete-message', 'generate-selfie-command',
+]);
 
 export async function runConversationAction(action, data = {}, target = null, event = null) {
     if (ACTIONS_ON_THE_CONVERSATION_ON_SCREEN.has(action) && isComposerHeld()) {

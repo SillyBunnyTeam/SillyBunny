@@ -17,6 +17,14 @@ const quickConversationSelfie = jest.fn();
 const quickConversationSummarize = jest.fn();
 const processSendQueue = jest.fn();
 const scheduleInterfaceRefresh = jest.fn();
+const editConversationMessage = jest.fn();
+const toggleConversationMessagePin = jest.fn();
+const reactConversationMessage = jest.fn();
+const branchConversationFromMessage = jest.fn();
+const regenerateConversationMessage = jest.fn();
+const deleteConversationMessage = jest.fn();
+const generateConversationSelfieFromMessageCommand = jest.fn();
+const confirmMessageDeletion = jest.fn(async () => true);
 let composerHeld = false;
 let currentAvatar = null;
 
@@ -33,7 +41,7 @@ await jest.unstable_mockModule('../public/scripts/RossAscends-mods.js', () => ({
 await jest.unstable_mockModule('../public/scripts/utils.js', () => ({ debounce: fn => fn, flashHighlight: jest.fn() }));
 await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'u.png' }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-action-menu.js', () => ({ closeActionMenu, openActionMenu }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmMessageDeletion: jest.fn(async () => false) }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmMessageDeletion }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-motion.js', () => ({
     MOTION_EASE_OUT_CUBIC: 'ease',
     MOTION_FAST: 150,
@@ -79,7 +87,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
     renameConversationChat: jest.fn(),
     setActiveConversationChat: jest.fn(),
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/generation.js', () => ({ editConversationMessage: jest.fn() }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/generation.js', () => ({ editConversationMessage }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/interface.js', () => ({
     getConversationListEntries: () => [],
     handleCharacterMessagePolish: jest.fn(),
@@ -166,25 +174,25 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/messag
     openConversationMessageMenuAt: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/timeline-render.js', () => ({
-    branchConversationFromMessage: jest.fn(),
+    branchConversationFromMessage,
     clearConversationReplyTarget: jest.fn(),
     copyConversationMessage: jest.fn(),
-    deleteConversationMessage: jest.fn(),
+    deleteConversationMessage,
     ensureConversationChrome: jest.fn(),
-    generateConversationSelfieFromMessageCommand: jest.fn(),
+    generateConversationSelfieFromMessageCommand,
     quickConversationReminder,
     quickConversationSelfie,
     quickConversationSummarize,
-    regenerateConversationMessage: jest.fn(),
+    regenerateConversationMessage,
     replyToConversationMessage: jest.fn(),
     speakConversationMessage: jest.fn(),
-    toggleConversationMessagePin: jest.fn(),
+    toggleConversationMessagePin,
     toggleConversationSearchBar: jest.fn(),
     updateConversationSearchQuery: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/reactions-ui.js', () => ({
     openReactionChooser: jest.fn(),
-    reactConversationMessage: jest.fn(),
+    reactConversationMessage,
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/details/styles.js', () => ({
     ensureDetailsStyles: jest.fn(async () => undefined),
@@ -341,6 +349,13 @@ describe('chrome.js and pickers.js regressions', () => {
             ['quick-remind', quickConversationReminder],
             ['quick-summarize', quickConversationSummarize],
             ['force-response', processSendQueue],
+            ['edit-message', editConversationMessage],
+            ['toggle-message-pin', toggleConversationMessagePin],
+            ['react-message', reactConversationMessage],
+            ['branch-from-message', branchConversationFromMessage],
+            ['regenerate-message', regenerateConversationMessage],
+            ['delete-message', deleteConversationMessage],
+            ['generate-selfie-command', generateConversationSelfieFromMessageCommand],
         ];
 
         beforeEach(() => {
@@ -354,7 +369,7 @@ describe('chrome.js and pickers.js regressions', () => {
         test.each(ACTIONS)('%s runs while the screen shows the selected conversation', async (action, target) => {
             currentAvatar = 'char.png';
 
-            await runConversationAction(action);
+            await runConversationAction(action, { messageId: 'm1' });
 
             expect(target).toHaveBeenCalledTimes(1);
         });
@@ -363,10 +378,19 @@ describe('chrome.js and pickers.js regressions', () => {
             currentAvatar = 'char.png';
             composerHeld = true;
 
-            await runConversationAction(action);
+            await runConversationAction(action, { messageId: 'm1' });
 
             expect(target).not.toHaveBeenCalled();
             expect(scheduleInterfaceRefresh).toHaveBeenCalledTimes(1);
+        });
+
+        test('delete-message does not ask for a confirmation while the composer is held', async () => {
+            currentAvatar = 'char.png';
+            composerHeld = true;
+
+            await runConversationAction('delete-message', { messageId: 'm1' });
+
+            expect(confirmMessageDeletion).not.toHaveBeenCalled();
         });
     });
 });

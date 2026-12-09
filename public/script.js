@@ -4294,6 +4294,8 @@ export async function reloadCurrentChatUnsafe() {
     const targetChatId = getCurrentChatId();
     const targetChid = this_chid;
     const targetGroup = selected_group;
+    // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
+    const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
@@ -4332,7 +4334,7 @@ export async function reloadCurrentChatUnsafe() {
             // SillyBunny: abort can yield to navigation; never save another chat under this target.
             if (
                 shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-                this_chid !== targetChid ||
+                isReloadCharacterChanged() ||
                 selected_group !== targetGroup
             ) {
                 console.warn('Chat target changed during generation abort. Discarding reload.');
@@ -4400,7 +4402,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate full target identity after flush and before any fetch or mutation
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during flush. Discarding reload.');
@@ -4465,7 +4467,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate that user is still on the same chat BEFORE mutating globals or clearing DOM
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during reload fetch. Discarding reload.');
@@ -8050,22 +8052,24 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         let rawMaxContext = max_context;
         let adjustedHordeMaxLength = null;
         const shouldAdjustHordeContext = api === 'koboldhorde' && horde_settings.auto_adjust_context_length;
-        const shouldAdjustHordeResponse = api === 'koboldhorde' && !responseLengthCustomized && horde_settings.auto_adjust_response_length;
+        const shouldAdjustHordeResponse = api === 'koboldhorde' && horde_settings.auto_adjust_response_length;
         if (shouldAdjustHordeContext || shouldAdjustHordeResponse) {
+            // SillyBunny: an explicit length is lowered to the workers' cap as an omitted one is, because Horde refuses a request above it.
+            const hordeResponseLength = shouldAdjustHordeResponse && responseLengthCustomized ? responseLength : amount_gen;
             try {
-                const adjustedParams = await adjustHordeGenerationParams(max_context, amount_gen);
+                const adjustedParams = await adjustHordeGenerationParams(max_context, hordeResponseLength);
                 if (shouldAdjustHordeContext && Number.isFinite(adjustedParams?.maxContextLength)) {
                     rawMaxContext = adjustedParams.maxContextLength;
                 }
                 if (shouldAdjustHordeResponse && Number.isFinite(adjustedParams?.maxLength)) {
-                    adjustedHordeMaxLength = Math.max(Math.min(Number(amount_gen), adjustedParams.maxLength), MIN_LENGTH);
+                    adjustedHordeMaxLength = Math.max(Math.min(Number(hordeResponseLength), adjustedParams.maxLength), MIN_LENGTH);
                 }
             } catch (error) {
                 console.warn('[Horde] Could not read the workers, so the raw request keeps the configured lengths.', error);
             }
         }
         if (responseLengthCustomized) {
-            responseLengthOverride = TempResponseLength.save(api, responseLength);
+            responseLengthOverride = TempResponseLength.save(api, adjustedHordeMaxLength ?? responseLength);
         }
         /** @type {object|any[]} */
         let generateData = {};

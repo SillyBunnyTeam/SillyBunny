@@ -87,7 +87,7 @@ export function startConversationAutoWorker() {
     conversationState.autoWorkerStarted = true;
 }
 
-export async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+export async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId(), validateTarget = null } = {}) {
     if (!settings.image_gen_enabled || !settings.spontaneous_selfies || getImageCooldownRemainingSeconds(avatar, settings, Date.now(), { chatId, groupId, personaId }) > 0) {
         return;
     }
@@ -100,7 +100,8 @@ export async function maybeGenerateSpontaneousImage(settings, avatar = getCurren
         avatar,
     );
     const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character });
-    if (imageUrl) {
+    // The picture takes long, and the chat can be deleted meanwhile; a new chat with the same id must not receive it.
+    if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
         markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
         await appendConversationMessage('Snapped something for you.', {
             name: charName,
@@ -253,7 +254,7 @@ export async function sendAutomaticMessage({ origin, anchorAvatar, speaker, grou
             return 'failed';
         }
         if (spontaneousImage && isAnchor && validateTarget()) {
-            await maybeGenerateSpontaneousImage(settings, anchorAvatar, scope);
+            await maybeGenerateSpontaneousImage(settings, anchorAvatar, { ...scope, validateTarget });
         }
         return 'posted';
     } catch (error) {
