@@ -126,10 +126,16 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         observations.push({ ...observation, cause: causeOf(observation) });
     };
 
-    /** The control that a user opened the surface with: the last trusted click or Return or Space on a visible control outside it. */
+    /**
+     * The control that a user opened the surface with: the last click or Return or Space on a visible control outside it. A trusted event is
+     * preferred; a click that a step made through the DOM on a visible control counts when no trusted one did, because the control is the same
+     * (a click on a text field is the app's own focus timer and does not count).
+     */
     const findOpener = () => ev(() => {
         const kb = window.__kb;
-        const last = window.__kbActions.filter(action => action.trusted && action.target instanceof Element && !kb.root.contains(action.target) && kb.isVisible(action.target)).at(-1);
+        const candidates = window.__kbActions.filter(action => action.target instanceof Element && !kb.root.contains(action.target) && kb.isVisible(action.target));
+        const last = candidates.filter(action => action.trusted).at(-1)
+            ?? candidates.filter(action => action.kind === 'click' && !action.target.matches('input, textarea, select, [contenteditable]')).at(-1);
         if (!last) {
             return null;
         }
@@ -233,10 +239,10 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     if (overlay) {
         const reason = OPENERLESS[`${surface.id}${stateId ? `~${stateId}` : ''}`];
         if (!opener && !reason) {
-            throw new Error(`${label}: no trusted click or key of the open step reached a control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`);
+            throw new Error(`${label}: no click or key of the open step reached a visible control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`);
         }
         if (opener && reason) {
-            throw new Error(`${label}: the open step clicks ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).`);
+            throw new Error(`${label}: the open step reaches ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).`);
         }
     }
     if (NOT_INTERACTIVE.test(surface.id)) {

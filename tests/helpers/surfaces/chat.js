@@ -585,9 +585,9 @@ export const surfaces = [
                     await showAuditConversationSections(page);
                 },
                 ready: [
-                    '#sb_conversation_list_items [data-section="favorites"] .sb-conversation-list-item:nth-of-type(2)',
-                    `#sb_conversation_list_items [data-section="folder:${AUDIT_FOLDERS[0].id}"] .sb-conversation-list-item:nth-of-type(2)`,
-                    '#sb_conversation_list_items [data-section="conversations"] .sb-conversation-list-item:nth-of-type(2)',
+                    '#sb_conversation_list_items [data-section="favorites"] .sb-conversation-list-row:nth-child(2)',
+                    `#sb_conversation_list_items [data-section="folder:${AUDIT_FOLDERS[0].id}"] .sb-conversation-list-row:nth-child(2)`,
+                    '#sb_conversation_list_items [data-section="conversations"] .sb-conversation-list-row:nth-child(2)',
                 ],
             },
             {

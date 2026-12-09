@@ -621,7 +621,7 @@ export function installKeyboardProbe() {
         }
         // The rows of the Conversation list move by pointer between its sections and within one.
         for (const section of kb.root.querySelectorAll('[data-section]')) {
-            add([...section.querySelectorAll('.sb-conversation-list-item')].find(isVisible), null);
+            add([...section.querySelectorAll('.sb-conversation-list-row')].find(isVisible), null);
         }
         for (const container of kb.root.querySelectorAll('.ui-sortable, [class*="sortable"]')) {
             add([...container.children].find(child => isVisible(child) && !child.matches('[class*="header"], header, h1, h2, h3')), null);
@@ -630,7 +630,7 @@ export function installKeyboardProbe() {
             const focusables = [handle, row, ...row.querySelectorAll('*')].filter(element => element && element.tabIndex >= 0 && isVisible(element) && !element.matches(':disabled'));
             const target = handle && handle.tabIndex >= 0 ? handle : row.tabIndex >= 0 ? row : focusables[0] ?? null;
             // A row of a roving list has tabindex=-1 and takes the focus by script: the arrow keys reach it.
-            const scriptFocus = row.tabIndex === -1 && row.hasAttribute('tabindex') ? row : null;
+            const scriptFocus = row.tabIndex === -1 && row.hasAttribute('tabindex') ? row : [...row.querySelectorAll('[tabindex="-1"]')].find(isVisible) ?? null;
             return {
                 row: describe(row),
                 handle: handle ? describe(handle) : null,
