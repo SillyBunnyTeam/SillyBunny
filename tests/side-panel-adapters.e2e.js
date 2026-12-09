@@ -411,8 +411,12 @@ async function boot(page, viewport, { motion = false } = {}) {
     await page.setViewportSize(viewport);
     await openQuietChatForSmoke(page, {
         writes: 'stubbed',
-        // The test data turns the reduced-motion setting on, which would skip the sheet spring.
-        settings: motion ? (settings) => { settings.power_user.reduced_motion = false; } : undefined,
+        settings: (settings) => {
+            // A saved Visual Novel mode puts the last chat row of the sidebar panel at 844×390 outside its scroller.
+            settings.power_user.waifuMode = false;
+            // The test data turns the reduced-motion setting on, which would skip the sheet spring.
+            if (motion) settings.power_user.reduced_motion = false;
+        },
     });
     await page.route('**/api/characters/chats', route => route.fulfill({ json: RECENT_CHAT_FIXTURES }));
     // The shell keeps the chat list it has read until an event says that the chats changed, and a character that has a
