@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { unzipSync } from 'fflate';
 import yauzl from 'yauzl';
 
 import { DEFAULT_USER } from '../src/constants.js';
@@ -14,8 +15,9 @@ const SOURCE_HANDLE = 'backup-source';
 // A Linux file name can hold a backslash or a colon. Windows cannot create these files, so there is nothing to back up there.
 const describeWhereNamesAllowed = process.platform === 'win32' ? describe.skip : describe;
 
-// Names that archiver cleaned when it wrote the backup. The restore reader (yauzl) refuses the whole archive for an
-// entry that keeps a backslash, a drive prefix or a leading slash or `..`.
+// File names that need normalization before entering a backup ZIP. The restore reader (yauzl) refuses the whole archive
+// for an entry that keeps a backslash, a drive prefix, a leading slash, or a `..` segment; secrets excluded after
+// normalization must also stay out.
 const ODD_FILES = {
     'settings.json': '{"theme":"bunny"}',
     '..\\top-dotdot.json': '{"odd":"dotdot"}',
@@ -23,6 +25,11 @@ const ODD_FILES = {
     'C:drive.json': '{"odd":"drive"}',
     '..\\characters\\hero.json': '{"odd":"hero"}',
     'chats/back\\slash.json': '{"odd":"slash"}',
+    'chats/foo\\..\\bar.json': '{"odd":"resolved-dotdot"}',
+    '\\..': '{"odd":"dropped-root-dotdot"}',
+    'foo\\..': '{"odd":"dropped-sub-dotdot"}',
+    'a\\..\\secrets.json': '{"api_key":"must-exclude-dotdot-secret"}',
+    '.\\secrets.json': '{"api_key":"must-exclude-dot-secret"}',
 };
 
 let harness;
@@ -85,7 +92,7 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
     test.each([
         ['streaming path', undefined],
         ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
-    ])('is written with the names archiver gave them and restores: %s', async (_label, options) => {
+    ])('is written with yauzl-safe normalized names and restores: %s', async (_label, options) => {
         writeSourceFolder();
 
         const zipBuffer = await backupSourceFolder(options);
@@ -93,11 +100,18 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         expect(await listEntryNames(zipBuffer)).toEqual([
             'characters/hero.json',
             'chats/back/slash.json',
+            'chats/bar.json',
             'drive.json',
             'leading-backslash.json',
             'settings.json',
             'top-dotdot.json',
         ]);
+        const unzipped = unzipSync(new Uint8Array(zipBuffer));
+        for (const payload of Object.values(unzipped)) {
+            const text = Buffer.from(payload).toString('utf8');
+            expect(text).not.toContain('must-exclude-dotdot-secret');
+            expect(text).not.toContain('must-exclude-dot-secret');
+        }
 
         const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
 
@@ -105,5 +119,7 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         expect(JSON.parse(fs.readFileSync(path.join(targetRoot, 'settings.json'), 'utf8'))).toEqual({ theme: 'bunny' });
         expect(JSON.parse(fs.readFileSync(path.join(targetRoot, 'characters', 'hero.json'), 'utf8'))).toEqual({ odd: 'hero' });
         expect(JSON.parse(fs.readFileSync(path.join(targetRoot, 'chats', 'back', 'slash.json'), 'utf8'))).toEqual({ odd: 'slash' });
+        expect(JSON.parse(fs.readFileSync(path.join(targetRoot, 'chats', 'bar.json'), 'utf8'))).toEqual({ odd: 'resolved-dotdot' });
+        expect(fs.existsSync(path.join(targetRoot, 'secrets.json'))).toBe(false);
     });
 });

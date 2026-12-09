@@ -1334,6 +1334,17 @@ function getBackupEntryName(relativePosixPath) {
 }
 
 /**
+ * Returns true for filesystem errors caused by a path vanishing or turning into a non-directory or symlink during backup traversal or file open.
+ * @param {unknown} error Caught filesystem error
+ * @returns {boolean} True when the entry should be skipped rather than aborting the backup
+ */
+function isTransientBackupPathError(error) {
+    const code = /** @type {{ code?: string } | null | undefined} */ (error)?.code;
+    // ELOOP is what O_NOFOLLOW or a symlink loop reports; FreeBSD reports EMLINK.
+    return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' || code === 'EMLINK';
+}
+
+/**
  * Walks a resolved user root directory without following symlinks and yields its regular files in a stable order.
  * A folder with nothing in it is yielded as a directory entry (`directory: true`, name ending in `/`), because no file would otherwise recreate it.
  * The `entryName` of each entry is the cleaned name that the ZIP gets, which can differ from the path on disk (see getZipEntryName()).
@@ -1347,20 +1358,37 @@ async function* walkBackupFiles(resolvedRoot) {
      * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>}
      */
     async function* walk(currentDir, relativePrefix) {
-        const dirents = await fs.promises.readdir(currentDir, { withFileTypes: true });
+        // SillyBunny: skip subdirectories that vanish or turn into non-directories or symlinks between listing and reading so backup export does not abort on concurrent folder changes.
+        let dirStat = null;
+        if (relativePrefix) {
+            try {
+                dirStat = await fs.promises.lstat(currentDir);
+            } catch (error) {
+                if (isTransientBackupPathError(error)) {
+                    return;
+                }
+                throw error;
+            }
+            if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+                return;
+            }
+        }
+
+        let dirents;
+        try {
+            dirents = await fs.promises.readdir(currentDir, { withFileTypes: true });
+        } catch (error) {
+            if (relativePrefix && isTransientBackupPathError(error)) {
+                return;
+            }
+            throw error;
+        }
         dirents.sort((a, b) => a.name.localeCompare(b.name));
 
-        if (dirents.length === 0 && relativePrefix) {
+        if (dirents.length === 0 && relativePrefix && dirStat) {
             const directoryName = getBackupEntryName(`${relativePrefix}/`);
             if (directoryName) {
-                try {
-                    const directoryStat = await fs.promises.lstat(currentDir);
-                    yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: directoryStat.mtime, mode: directoryStat.mode };
-                } catch (error) {
-                    if (error?.code !== 'ENOENT') {
-                        throw error;
-                    }
-                }
+                yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: dirStat.mtime, mode: dirStat.mode };
             }
             return;
         }
@@ -1392,7 +1420,7 @@ async function* walkBackupFiles(resolvedRoot) {
                 try {
                     stat = await fs.promises.lstat(absolutePath);
                 } catch (error) {
-                    if (error?.code === 'ENOENT') {
+                    if (isTransientBackupPathError(error)) {
                         continue;
                     }
                     throw error;
@@ -1634,7 +1662,7 @@ async function openBackupFile(absolutePath) {
         try {
             pathStat = await fs.promises.lstat(absolutePath);
         } catch (error) {
-            if (error?.code === 'ENOENT') {
+            if (isTransientBackupPathError(error)) {
                 return null;
             }
             throw error;
@@ -1647,8 +1675,7 @@ async function openBackupFile(absolutePath) {
         try {
             fileHandle = await fs.promises.open(absolutePath, fs.constants.O_RDONLY | O_NOFOLLOW);
         } catch (error) {
-            // ELOOP is what O_NOFOLLOW reports for a symlink; FreeBSD reports EMLINK.
-            if (error?.code === 'ENOENT' || error?.code === 'ELOOP' || error?.code === 'EMLINK') {
+            if (isTransientBackupPathError(error)) {
                 return null;
             }
             throw error;
@@ -1707,25 +1734,29 @@ function waitForWritableDrain(writable, isAborted) {
 }
 
 /**
- * Streams a single opened file handle into an fflate ZIP entry while honoring downstream backpressure.
+ * Streams a single opened file handle into an fflate ZIP entry while honoring downstream backpressure
+ * and aborting before an entry can wrap 32-bit ZIP32 sizes.
  * @param {object} options Stream options
  * @param {fs.promises.FileHandle} options.fileHandle Opened regular file handle
  * @param {import('fflate').ZipPassThrough | NativeDeflateZipEntry} options.entry Target fflate ZIP entry (stored as is, or deflated by native zlib)
  * @param {import('node:stream').Writable} options.writable Target HTTP response or writable stream
+ * @param {number} [options.maxFileBytes=ZIP32_MAX_FILE_BYTES] Exclusive ZIP32 byte limit enforced on compressed output (deflated entries) and raw bytes (stored entries)
  * @param {() => boolean} options.isAborted Returns true when aborted
  * @param {() => boolean} options.consumeDrainFlag Consumes and returns whether downstream asked for backpressure
  * @param {(stream: { destroy: () => unknown } | null) => void} options.setActiveStream Tracks what to destroy when the backup is aborted
  * @returns {Promise<void>}
  */
-async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, consumeDrainFlag, setActiveStream }) {
+async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileBytes = ZIP32_MAX_FILE_BYTES, isAborted, consumeDrainFlag, setActiveStream }) {
     const readStream = fileHandle.createReadStream({
         highWaterMark: BACKUP_STREAM_HIGH_WATER_MARK,
         autoClose: true,
     });
     setActiveStream(readStream);
 
+    let entryFinished = false;
     try {
         if (entry instanceof NativeDeflateZipEntry) {
+            let compressedBytes = 0;
             const compressedChunks = entry.start(readStream);
             // Destroying the entry destroys the source and the compressor together.
             setActiveStream(entry);
@@ -1734,7 +1765,16 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
                     return;
                 }
 
+                // SillyBunny: abort before compressed output reaches ZIP32's 32-bit field limit because fflate wraps sizes silently instead of switching to ZIP64.
+                compressedBytes += compressed.byteLength;
+                if (compressedBytes >= maxFileBytes) {
+                    throw new Error(`Backup entry ${JSON.stringify(entry.filename)} exceeded the ZIP32 compressed size limit during archiving.`);
+                }
+
                 entry.ondata?.(null, compressed, false);
+                if (isAborted()) {
+                    return;
+                }
                 if (consumeDrainFlag()) {
                     await waitForWritableDrain(writable, isAborted);
                 }
@@ -1745,12 +1785,17 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
             }
 
             entry.finish();
+            entryFinished = true;
+            if (isAborted()) {
+                return;
+            }
             if (consumeDrainFlag()) {
                 await waitForWritableDrain(writable, isAborted);
             }
             return;
         }
 
+        let streamedBytes = 0;
         for await (const chunk of readStream) {
             if (isAborted()) {
                 return;
@@ -1759,7 +1804,15 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
             const bytes = chunk instanceof Uint8Array
                 ? new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)
                 : Buffer.from(chunk);
+            // SillyBunny: abort before a growing stored file wraps ZIP32's 32-bit entry size header.
+            streamedBytes += bytes.byteLength;
+            if (streamedBytes >= maxFileBytes) {
+                throw new Error(`Backup entry ${JSON.stringify(entry.filename)} grew past the ZIP32 size limit while reading.`);
+            }
             entry.push(bytes, false);
+            if (isAborted()) {
+                return;
+            }
 
             if (consumeDrainFlag()) {
                 await waitForWritableDrain(writable, isAborted);
@@ -1771,6 +1824,9 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
         }
 
         entry.push(EMPTY_ZIP_CHUNK, true);
+        if (isAborted()) {
+            return;
+        }
         if (consumeDrainFlag()) {
             await waitForWritableDrain(writable, isAborted);
         }
@@ -1781,6 +1837,9 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
         throw error;
     } finally {
         setActiveStream(null);
+        if (entry instanceof NativeDeflateZipEntry && !entryFinished) {
+            entry.destroy();
+        }
         if (!readStream.destroyed) {
             readStream.destroy();
         }
@@ -1793,7 +1852,7 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, isAborted, 
  * @param {string} handle User handle
  * @param {import('express').Response} response Express response object to write to
  * @param {object} [options] Optional internal overrides (used by tests)
- * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback
+ * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback and streaming ZIP32 bounds
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Loader override for optional `archiver` ZIP64 fallback
  * @returns {Promise<void>} Promise that resolves when the archive is created
  */
@@ -1816,6 +1875,7 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
     }
 
     const { files } = collected;
+    const maxFileBytes = zip64Thresholds?.maxFileBytes ?? ZIP32_MAX_FILE_BYTES;
     const { Zip, ZipPassThrough } = await loadFflate();
 
     const timestamp = generateTimestamp();
@@ -1834,8 +1894,10 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
 
     const zip = new Zip((err, chunk, final) => {
         if (err) {
-            streamError = err;
-            aborted = true;
+            if (!aborted) {
+                streamError = err;
+                aborted = true;
+            }
             return;
         }
 
@@ -1844,6 +1906,12 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
         }
 
         if (chunk && chunk.byteLength > 0) {
+            // SillyBunny: stop before cumulative archive data reaches ZIP32's 32-bit offset ceiling so central-directory offsets never wrap.
+            if (!final && totalBytes + chunk.byteLength >= maxFileBytes) {
+                streamError = new Error('Backup archive grew past the ZIP32 offset limit during archiving.');
+                aborted = true;
+                return;
+            }
             totalBytes += chunk.byteLength;
             if (!response.write(chunk)) {
                 needsDrain = true;
@@ -1892,6 +1960,9 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
                 Object.assign(directoryEntry, getZipUnixAttributes(file.mode ?? 0o755, true));
                 zip.add(directoryEntry);
                 directoryEntry.push(EMPTY_ZIP_CHUNK, true);
+                if (streamError) {
+                    throw streamError;
+                }
                 if (consumeDrainFlag()) {
                     await waitForWritableDrain(response, isAborted);
                 }
@@ -1906,8 +1977,13 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
 
             let streamStarted = false;
             try {
-                if (fdStat.size >= ZIP32_MAX_FILE_BYTES) {
-                    throw new Error(`Backup entry "${file.entryName}" grew past the 4 GiB ZIP32 limit during archiving.`);
+                // SillyBunny: stop cleanly if the client disconnected while openBackupFile() was in flight so zip.add() is never called on a terminated Zip.
+                if (isAborted()) {
+                    break;
+                }
+
+                if (fdStat.size >= maxFileBytes) {
+                    throw new Error(`Backup entry ${JSON.stringify(file.entryName)} grew past the ZIP32 size limit during archiving.`);
                 }
 
                 const ext = path.extname(file.entryName).toLowerCase();
@@ -1919,10 +1995,17 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
                     Object.assign(entry, getZipUnixAttributes(fdStat.mode));
                 } else {
                     // Native zlib deflates compressible data several times faster than fflate's JavaScript deflate at the same level.
-                    entry = new NativeDeflateZipEntry(file.entryName, { mtime, mode: fdStat.mode });
+                    entry = new NativeDeflateZipEntry(file.entryName, {
+                        mtime,
+                        mode: fdStat.mode,
+                        maxUncompressedBytes: maxFileBytes,
+                    });
                 }
 
                 zip.add(entry);
+                if (streamError) {
+                    throw streamError;
+                }
                 if (consumeDrainFlag()) {
                     await waitForWritableDrain(response, isAborted);
                 }
@@ -1932,6 +2015,7 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
                     fileHandle,
                     entry,
                     writable: response,
+                    maxFileBytes,
                     isAborted,
                     consumeDrainFlag,
                     setActiveStream: (stream) => {
