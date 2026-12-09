@@ -301,3 +301,42 @@ describe('prompt manager lifecycle behaviour', () => {
         expect(document.querySelector('.pm-list-header')?.textContent).toBe('Fresh List');
     });
 });
+
+describe('prompt manager legacy list markup', () => {
+    // The Prompt Editor works through the PromptManager object, and preset-manager.js and extensions read these nodes.
+    test('builds upstream\'s rows, with every id, class and data-pm attribute that readers use, inside the old container', async () => {
+        waitUntilConditionMock.mockReset().mockImplementation(async () => true);
+        renderTemplateMock.mockReset().mockImplementation(async name => {
+            if (name === 'promptManagerHeader') return '<div class="pm-header">Header</div><ul id="completion_prompt_manager_list"></ul>';
+            if (name === 'promptManagerListHeader') return '<li class="pm-list-header">List Header</li>';
+            return '';
+        });
+        const { manager } = createMountedManager();
+
+        manager.render(false);
+        await flushAsync();
+
+        const list = document.querySelector('#completion_prompt_manager > #completion_prompt_manager_list');
+        expect(list).not.toBeNull();
+        const main = list.querySelector('li.completion_prompt_manager_prompt[data-pm-identifier="main"]');
+        expect(main).not.toBeNull();
+        expect(main.querySelector(':scope > .drag-handle')).not.toBeNull();
+        expect(main.querySelector(':scope > .completion_prompt_manager_prompt_name[data-pm-name="Main Prompt"]')).not.toBeNull();
+        expect(main.querySelector('.prompt_manager_prompt_controls .prompt-manager-edit-action')).not.toBeNull();
+        expect(main.querySelector('.prompt_manager_prompt_controls .prompt-manager-toggle-action')).not.toBeNull();
+        expect(main.querySelector(':scope > .prompt_manager_prompt_tokens[data-pm-tokens]')).not.toBeNull();
+        const runtime = list.querySelector('li[data-pm-identifier="sillybunnyRuntimeAgents"][data-pm-runtime="true"]');
+        expect(runtime?.classList.contains('completion_prompt_manager_prompt')).toBe(true);
+        expect(runtime.querySelector('.completion_prompt_manager_prompt_name[data-pm-name="Agents"] .prompt-manager-inspect-action')).not.toBeNull();
+    });
+
+    test('the page keeps the legacy Editor fields, one of each, for the readers that look them up', () => {
+        const page = new DOMParser().parseFromString(readFileSync(resolvePublic('index.html'), 'utf8'), 'text/html');
+
+        for (const id of ['sysprompt_content', 'InstructSequencesColumn', 'context_story_string']) {
+            expect(page.querySelectorAll(`#${id}`)).toHaveLength(1);
+        }
+        expect(page.querySelector('textarea#sysprompt_content')).not.toBeNull();
+        expect(page.querySelector('textarea#context_story_string')).not.toBeNull();
+    });
+});
