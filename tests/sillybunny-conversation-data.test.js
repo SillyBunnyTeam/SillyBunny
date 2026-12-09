@@ -644,6 +644,55 @@ describe('saving messages', () => {
         secondData.destroy();
     });
 
+    // The save that finally goes through must still carry allowShrink, or the server refuses the edit as destructive.
+    test.each([
+        ['the reload answers 4xx', { reload: () => ({ status: 400, json: { error: 'bad_chat' } }) }],
+        ['the reload answers 5xx', { reload: () => ({ status: 503, json: { error: 'busy' } }), retriesLater: true }],
+    ])('the later save still carries allowShrink when a rebase cannot reload the chat and %s', async (_name, { reload, retriesLater = false }) => {
+        let getCalls = 0;
+        let saveSucceeds = false;
+        const scripted = scriptedAdapter((path) => {
+            if (path === '/list') {
+                return { status: 200, json: { conversations: [{ id: 'conv_1_direct01', kind: 'direct', personaId: PERSONA, characters: ['Nova.png'], extras: [], settings: {}, activeChatId: 'main', chats: [{ id: 'main', name: 'Main', createdAt: 1, readThrough: '' }], reminders: [], createdAt: 1, updatedAt: 1 }], problems: [] } };
+            }
+            if (path === '/chat/get') {
+                getCalls++;
+                return getCalls === 1
+                    ? { status: 200, json: { chat: [header({ integrity: 's0' }), message('m1', 'one')] } }
+                    : reload();
+            }
+            if (path === '/chat/save') {
+                return saveSucceeds ? { status: 200, json: { integrity: 'saved-slug' } } : { status: 409, json: { error: 'integrity' } };
+            }
+            return { status: 200, json: { version: 1, characters: {} } };
+        });
+        data = createConversationData(scripted);
+        data.subscribe(event => events.push(event));
+        await data.start();
+        await data.loadChat(ADDRESS);
+
+        data.commitChat(ADDRESS, (draft) => {
+            draft.messages.push(message('m2', 'two'));
+        }, { shrink: true });
+        await data.flush();
+        expect(data.hasPendingWrites()).toBe(true);
+        saveSucceeds = true;
+        if (retriesLater) {
+            await settle();
+            await scripted.clock.advance(RETRY_DELAYS_MS[0]);
+            await settle();
+        } else {
+            data.commitChat(ADDRESS, (draft) => {
+                draft.messages.push(message('m3', 'three'));
+            });
+            await data.flush();
+        }
+
+        const saves = scripted.callsTo('/chat/save');
+        expect(saves.at(-1).body.allowShrink).toBe(true);
+        expect(data.hasPendingWrites()).toBe(false);
+    });
+
     test('retries via scheduleRetry when /chat/get returns 5xx during a rebase', async () => {
         let getCalls = 0;
         let saveCalls = 0;
