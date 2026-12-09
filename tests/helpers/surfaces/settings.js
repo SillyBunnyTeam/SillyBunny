@@ -13,7 +13,8 @@
 import { viewportById } from '../surface-matrix.js';
 import { FIXTURES } from './fixture-data.js';
 import { BACKENDS, DEFAULT_BACKEND } from './schema.js';
-import { chooseMenuItem, expandAll, openCharactersTab, openExtensionsList, openSettingsTab, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { chooseMenuItem, expandAll, openExtensionsList, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const BACKEND_IDS = Object.keys(BACKENDS);
 /** The Presets page differs between sources only by a toggle, so it keeps the four backends and not the extra Text Completion sources. */
@@ -78,7 +79,7 @@ function shellPage({ id, title, shell, tab, sources, upstreamMarkup = false, bac
             if (backends) {
                 await selectBackend(page, ctx.backend ?? DEFAULT_BACKEND);
             }
-            await openSettingsTab(page, { shell, tab });
+            await openPage(page, `${shell}:${tab}`);
         },
         states: [
             { id: 'expanded', open: page => expandAll(page, `${root} .sb-shell-panel-scroller`) },
@@ -142,7 +143,7 @@ function characterShellPane({ id, title, tab, host, trigger, root, back, ready, 
         root: `${host} ${root}`,
         ...(ready && { ready }),
         async open(page) {
-            await openCharactersTab(page, tab);
+            await openPage(page, `characters:${tab}`);
             await page.locator(`${host} ${trigger}`).waitFor({ state: 'visible' });
             await chooseMenuItem(page, `${host} ${trigger}`, 'Global Settings');
             await page.locator(`${host} ${root}`).waitFor({ state: 'visible' });
@@ -326,7 +327,7 @@ export const surfaces = [
         root: '#sb_character_import_content',
         ready: ['#sb_character_import_drop', '#sb_character_import_urls', '#sb_character_import_url_action'],
         async open(page) {
-            await openCharactersTab(page, 'import');
+            await openPage(page, 'characters:import');
             await page.locator('#sb_character_import_panel[data-mounted="true"]').waitFor();
             await page.locator('#sb_character_import_content').waitFor({ state: 'visible' });
             await settle(page);

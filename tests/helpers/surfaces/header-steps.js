@@ -5,7 +5,8 @@
  */
 
 import { FIXTURES } from './fixture-data.js';
-import { chooseMenuItem, openCharactersTab, openSettingsTab, settle } from './steps.js';
+import { chooseMenuItem, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 export const shown = (page, selector) => page.locator(selector).first().waitFor({ state: 'visible' });
 export const gone = (page, selector) => page.locator(selector).first().waitFor({ state: 'hidden' });
@@ -73,7 +74,7 @@ export async function leaveSelection(page, cancel) {
 export const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
 
 export async function openCharacterList(page) {
-    await openCharactersTab(page, 'characters');
+    await openPage(page, 'characters:characters');
     await shown(page, CHARACTER_LIST);
     await settle(page);
 }
@@ -173,13 +174,13 @@ export const enterWorldInfoSelection = page => enterSelection(page, {
 // ---------------------------------------------------------------------------------------------------------------------
 
 export async function openPersonaList(page) {
-    await openCharactersTab(page, 'persona');
+    await openPage(page, 'characters:persona');
     await shown(page, '#PersonaManagement .sb-persona-list-header');
     await settle(page);
 }
 
 export async function openPersonaDetail(page) {
-    await openCharactersTab(page, 'persona');
+    await openPage(page, 'characters:persona');
     await page.evaluate(async avatarId => {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
         if (!await openPersonaEditor({ avatarId })) {
@@ -193,7 +194,7 @@ export async function openPersonaDetail(page) {
 /** Opens a pane of the Characters shell that its list menu leads to. */
 export function openGlobalSettingsPane({ tab, host, trigger, root }) {
     return async page => {
-        await openCharactersTab(page, tab);
+        await openPage(page, `characters:${tab}`);
         await shown(page, `${host} ${trigger}`);
         await chooseMenuItem(page, `${host} ${trigger}`, 'Global Settings');
         await shown(page, `${host} ${root}`);
@@ -208,7 +209,7 @@ export function openGlobalSettingsPane({ tab, host, trigger, root }) {
 export const PROMPT_ROW = '.sb-prompt-row[data-prompt-id="main"]';
 
 export async function openPromptList(page) {
-    await openSettingsTab(page, { shell: 'left', tab: 'editor' });
+    await openPage(page, 'left:editor');
     await leaveDetail(page, '.sb-prompt-detail .sb-prompt-detail-header [aria-label="Back to Prompt List"]');
     await shown(page, '.sb-prompt-editor .sb-prompt-list-header');
     await settle(page);
@@ -228,7 +229,7 @@ export async function openPromptDetail(page) {
 export const AGENTS = '.ica-agents-editor';
 
 export async function openAgentList(page) {
-    await openSettingsTab(page, { shell: 'left', tab: 'agents' });
+    await openPage(page, 'left:agents');
     await leaveDetail(page, `${AGENTS} .ica-agent-detail .sb-persona-detail-back`);
     await shown(page, `${AGENTS} .sb-list-header`);
     await settle(page);

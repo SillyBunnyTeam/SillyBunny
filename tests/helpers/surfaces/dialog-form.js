@@ -12,7 +12,8 @@
 import { FIXTURES } from './fixture-data.js';
 import { closeDialogs, closeFrame, closeMenus, DIALOG_FRAME, oncePerPage, openAuditChat, settleFrame, WINDOW_FRAME, within } from './dialog-steps.js';
 import { openCharacterEditor } from './header-steps.js';
-import { chooseMenuItem, openExtensionsList, openSettingsTab, selectBackend } from './steps.js';
+import { chooseMenuItem, openExtensionsList, selectBackend } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const ADAPTERS = `${SCRIPTS}/sillybunny-editor/adapters`;
@@ -64,7 +65,7 @@ async function choosePresetMenuItem(page, { backend, item }) {
     await closeDialogs(page);
     await closeMenus(page);
     await selectBackend(page, backend);
-    await openSettingsTab(page, { shell: 'left', tab: 'prompting' });
+    await openPage(page, 'left:prompting');
     await page.locator('[data-sb-panel="prompting"] [data-sb-preset-row]:visible').getByRole('button', { name: 'Preset Menu', exact: true }).click();
     await page.locator('.sb-action-menu[role="menu"]').getByRole('menuitem', { name: item, exact: true }).click();
 }

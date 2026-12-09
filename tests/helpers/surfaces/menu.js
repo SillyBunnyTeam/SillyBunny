@@ -14,7 +14,8 @@ import {
 } from './menu-steps.js';
 import { FIXTURES } from './fixture-data.js';
 import { characterSearch, openSearch } from './list-steps.js';
-import { openCharactersTab, openSettingsTab, selectBackend, settle } from './steps.js';
+import { selectBackend, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const ARCHIVE = `${SCRIPTS}/extensions/sillybunny-chats-archive/src/ui`;
@@ -285,7 +286,7 @@ export const surfaces = [
         needs: ['persona'],
         sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
         async open(page) {
-            await openCharactersTab(page, 'persona');
+            await openPage(page, 'characters:persona');
             await openFrom(page, '#PersonaManagement .sb-persona-list-menu');
         },
     }),
@@ -331,7 +332,7 @@ export const surfaces = [
         needs: ['persona'],
         sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
         async open(page) {
-            await openCharactersTab(page, 'persona');
+            await openPage(page, 'characters:persona');
             await openFrom(page, '#PersonaManagement .sb-persona-row-menu');
         },
     }),
@@ -364,7 +365,7 @@ export const surfaces = [
         needs: ['lorebook'],
         sources: [`${SCRIPTS}/sillybunny-world-info-editor.js`, PICKER],
         async open(page) {
-            await openCharactersTab(page, 'world-info');
+            await openPage(page, 'characters:world-info');
             await openFrom(page, '#WorldInfo .sb-wi-book-switcher', PICKER_ROOT);
         },
     }),
@@ -477,7 +478,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-editor/select-row.js`, `${SCRIPTS}/sillybunny-tabs.js`, PICKER],
         async open(page) {
             await selectBackend(page, 'chat-completion');
-            await openSettingsTab(page, { shell: 'left', tab: 'prompting' });
+            await openPage(page, 'left:prompting');
             await openFrom(page, '[data-sb-panel="prompting"] [data-sb-preset-row] .ds-select-row__trigger', PICKER_ROOT);
         },
     }),
@@ -488,7 +489,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-editor/select-row.js`, `${SCRIPTS}/sillybunny-tabs.js`, ACTION_MENU],
         async open(page) {
             await selectBackend(page, 'chat-completion');
-            await openSettingsTab(page, { shell: 'left', tab: 'prompting' });
+            await openPage(page, 'left:prompting');
             await openFrom(page, '[data-sb-panel="prompting"] [data-sb-preset-row] .ds-select-row__menu');
         },
     }),
@@ -498,7 +499,7 @@ export const surfaces = [
         needs: ['connection-profile'],
         sources: [`${SCRIPTS}/sillybunny-connections-panel.js`, ACTION_MENU],
         async open(page) {
-            await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+            await openPage(page, 'left:connections');
             await openFrom(page, '.sb-connections-panel .ds-profile-row .ds-select-row__menu');
         },
     }),
@@ -509,7 +510,7 @@ export const surfaces = [
         needs: ['connection-profile'],
         sources: [`${SCRIPTS}/sillybunny-connections-panel.js`, `${SCRIPTS}/sillybunny-editor/select-row.js`, PICKER],
         async open(page) {
-            await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+            await openPage(page, 'left:connections');
             await openFrom(page, '.sb-connections-panel .ds-profile-row .ds-select-row__trigger', PICKER_ROOT);
         },
     }),
@@ -583,7 +584,7 @@ export const surfaces = [
         viewports: SMALL_VIEWPORTS,
         sources: [`${SCRIPTS}/sillybunny-extension-actions.js`, ACTION_MENU],
         async open(page) {
-            await openSettingsTab(page, { shell: 'right', tab: 'extensions' });
+            await openPage(page, 'right:extensions');
             await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
             await page.locator('#extensions_details').waitFor({ state: 'visible' });
             // A click of Playwright would scroll the button into view, and with it the page behind the Window.
@@ -840,7 +841,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-connections-form.js`, `${SCRIPTS}/sillybunny-editor/select-row.js`, PICKER],
         async open(page) {
             await selectBackend(page, 'chat-completion');
-            await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+            await openPage(page, 'left:connections');
             await openFrom(page, MODEL_ROW_TRIGGER, PICKER_ROOT);
         },
         states: [{
@@ -1035,7 +1036,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/server-history.js`],
         async open(page) {
             await selectBackend(page, 'text-completion');
-            await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+            await openPage(page, 'left:connections');
             await page.locator('#textgenerationwebui_api_url_text').click();
             // The blocks of the chosen backend are shown after the page, and they move the field. The list is see-through, so the
             // page behind it is part of what a capture compares, and the field must be raised from a page that has stopped moving.

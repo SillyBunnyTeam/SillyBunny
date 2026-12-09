@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openReadyChat } from './chat-scroll-regression-helpers.js';
-import { openSettingsTab } from './helpers/surfaces/steps.js';
+import { openPage } from './support/app/open.js';
 
 // Auto-fix Markdown off: it removes the spaces inside nested emphasis before either engine sees the text.
 const NESTED_EMPHASIS = '*one **two *three* two** one*';
@@ -76,7 +76,7 @@ async function serveProfile(page, { engine, autoFix, text }) {
  * @param {import('@playwright/test').Page} page
  */
 async function openEngineRow(page) {
-    await openSettingsTab(page, { shell: 'right', tab: 'messages' });
+    await openPage(page, 'right:messages');
     const group = page.locator('[data-sb-category="message-display"]');
     await expect(group.getByRole('heading', { name: 'Message Display' })).toBeVisible();
     const choice = group.getByRole('radiogroup', { name: 'Markdown Engine' });

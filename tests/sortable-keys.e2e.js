@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { selectBackend, openSettingsTab, settle } from './helpers/surfaces/steps.js';
+import { selectBackend, settle } from './helpers/surfaces/steps.js';
+import { openPage } from './support/app/open.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -54,7 +55,7 @@ async function loadSettings(page, baseURL) {
 
 /** Opens the Sampling page and the drawer that holds `list`. */
 async function showList(page, list) {
-    await openSettingsTab(page, { shell: 'left', tab: 'sampling' });
+    await openPage(page, 'left:sampling');
     await page.locator(list).first().evaluate(node => {
         const drawer = node.closest('.inline-drawer');
         const content = drawer?.querySelector(':scope > .inline-drawer-content');

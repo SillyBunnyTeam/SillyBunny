@@ -16,7 +16,8 @@ import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openAuditChat as openAuditChatAfterFocus } from './dialog-steps.js';
 import { closeSidePanelById, MOBILE_LAYOUT_VIEWPORTS, openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, openCharactersTab, openSettingsTab, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { chooseMenuItem, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const NO_MATCH = 'zz no such entry';
@@ -283,7 +284,7 @@ const importLoading = status({
     async open(page) {
         // A held answer keeps the import running, which is when the results show their loading page.
         await page.route('**/api/content/importUUID', () => new Promise(() => {}));
-        await openCharactersTab(page, 'import');
+        await openPage(page, 'characters:import');
         await page.locator('#sb_character_import_panel[data-mounted="true"]').waitFor();
         await page.locator('#sb_character_import_content').waitFor({ state: 'visible' });
         await page.evaluate(async () => {
@@ -307,7 +308,7 @@ const personaEmpty = status({
     root: personaStatus,
     async open(page) {
         await page.route('**/api/avatars/get', route => route.fulfill({ json: [] }));
-        await openCharactersTab(page, 'persona');
+        await openPage(page, 'characters:persona');
         await page.evaluate(async () => (await import('/scripts/personas.js')).getUserAvatars(true));
         await page.locator(personaStatus).waitFor({ state: 'visible' });
         await settle(page);
@@ -323,7 +324,7 @@ const personaNoResults = status({
     root: personaStatus,
     ready: `${PERSONAS} .sb-persona-search`,
     async open(page) {
-        await openCharactersTab(page, 'persona');
+        await openPage(page, 'characters:persona');
         await page.locator(`${PERSONAS} .sb-persona-list-body`).waitFor({ state: 'visible' });
         await typeInto(page, `${PERSONAS} button[aria-label="Search"]`, `${PERSONAS} .sb-persona-search`, NO_MATCH);
         await page.locator(personaStatus).waitFor({ state: 'visible' });
@@ -350,7 +351,7 @@ const worldInfoPick = status({
     component: 'shared',
     root: worldInfoStatus,
     async open(page) {
-        await openCharactersTab(page, 'world-info');
+        await openPage(page, 'characters:world-info');
         await page.locator(worldInfoStatus).waitFor({ state: 'visible' });
         await settle(page);
     },
@@ -394,7 +395,7 @@ const worldInfoSettingsStatus = `${WORLD_INFO} .sb-wi-settings .sb-wi-settings-e
 
 /** Opens World Info Global Settings from the book menu. */
 async function openWorldInfoSettings(page) {
-    await openCharactersTab(page, 'world-info');
+    await openPage(page, 'characters:world-info');
     await page.locator(`${WORLD_INFO} .sb-wi-book-actions`).waitFor({ state: 'visible' });
     await chooseMenuItem(page, `${WORLD_INFO} .sb-wi-book-actions`, 'Global Settings');
     await page.locator(`${WORLD_INFO} .sb-wi-settings`).waitFor({ state: 'visible' });
@@ -762,7 +763,7 @@ async function showAgents(page, names) {
         store.setGlobalSettings({ enabled: true, separateRecentChats: false });
         (await import('/scripts/extensions/in-chat-agents/ui/agent-list.js')).refreshAgentsPanels();
     }, names);
-    await openSettingsTab(page, { shell: 'left', tab: 'agents' });
+    await openPage(page, 'left:agents');
     await page.locator(AGENTS).waitFor({ state: 'visible' });
 }
 
@@ -925,7 +926,7 @@ const promptsNoResults = status({
     root: '.sb-prompt-editor .sb-prompt-list-body > .sb-status-page',
     ready: '.sb-prompt-editor .sb-prompt-list-body > .sb-status-page',
     async open(page) {
-        await openSettingsTab(page, { shell: 'left', tab: 'editor' });
+        await openPage(page, 'left:editor');
         await page.locator('.sb-prompt-editor').waitFor({ state: 'visible' });
         await typeInto(page, '.sb-prompt-editor button[aria-label="Search Prompts"]', '.sb-prompt-editor input[aria-label="Search Prompts"]', NO_MATCH);
         await page.locator('.sb-prompt-editor .sb-prompt-list-body > .sb-status-page').waitFor({ state: 'visible' });
@@ -1048,7 +1049,7 @@ const samplingUnavailable = status({
     ready: '#sb-sampling-openai [data-sb-sampling-placeholder]',
     async open(page, ctx = {}) {
         await selectBackend(page, ctx.backend ?? 'chat-completion');
-        await openSettingsTab(page, { shell: 'left', tab: 'sampling' });
+        await openPage(page, 'left:sampling');
         await selectLogitBiasPreset(page);
         const row = page.locator('#sb-sampling-openai [data-sb-sampling-placeholder]').first();
         await row.scrollIntoViewIfNeeded();
@@ -1410,7 +1411,7 @@ const logsEmpty = status({
     masks: ['[data-sb-panel="logs"] .sb-console-log-note'],
     async open(page) {
         await page.route('**/api/server-admin/logs', route => route.fulfill({ json: { entries: [], latestId: 0, totalBuffered: 0, captureStartedAt: 0 } }));
-        await openSettingsTab(page, { shell: 'right', tab: 'logs' });
+        await openPage(page, 'right:logs');
         // The page shows its first answer once the status pill has left "Loading".
         await page.locator('[data-sb-panel="logs"] .sb-server-pill:has-text("Live")').first().waitFor({ state: 'visible' });
         await reveal(page, LOGS_EMPTY);
@@ -1429,7 +1430,7 @@ const backgroundsChatEmpty = status({
     async open(page) {
         // The Chat tab lists the backgrounds that the open chat has saved, and no chat is open here; the list is cleared anyway.
         await page.evaluate(() => { delete window.SillyTavern.getContext().chatMetadata.chat_backgrounds; });
-        await openSettingsTab(page, { shell: 'right', tab: 'appearance' });
+        await openPage(page, 'right:appearance');
         await page.locator('#bg_tabs a[href="#bg_chat_tab"]').click();
         await reveal(page, BACKGROUNDS_HINT);
         await settle(page);
@@ -1524,7 +1525,7 @@ const connectionFoldersEmpty = status({
     overlay: true,
     root: CM_FOLDERS_EMPTY,
     async open(page) {
-        await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+        await openPage(page, 'left:connections');
         // The folders are kept in the account settings, so the page's copy of them is emptied.
         await page.evaluate(() => { window.SillyTavern.getContext().extensionSettings.connectionManager.folders = []; });
         await page.locator('#manage_profile_folders').dispatchEvent('click');
@@ -1547,7 +1548,7 @@ const modelPickerEmpty = status({
     root: MODEL_PICKER_EMPTY,
     async open(page) {
         await selectBackend(page, 'chat-completion');
-        await openSettingsTab(page, { shell: 'left', tab: 'connections' });
+        await openPage(page, 'left:connections');
         // The select has lost its options, as one does while the model list loads; the row's own picker opens from its trigger, on a phone too.
         await page.evaluate(() => {
             const select = document.getElementById('model_openrouter_select');
