@@ -39,7 +39,8 @@ ARG APP_HOME
 
 # Install system dependencies
 # "Don't rely on the base image for tools; if you call it, you install it." ;)
-RUN apk add --no-cache gcompat tini git git-lfs nodejs npm su-exec shadow dos2unix
+# SillyBunny: bash runs scripts/sync-quick-image-gen.sh for the manual extension sync, and the Alpine base has none.
+RUN apk add --no-cache gcompat tini git git-lfs nodejs npm su-exec shadow dos2unix bash
 
 # Create app directory and set ownership
 WORKDIR ${APP_HOME}

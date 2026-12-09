@@ -69,6 +69,9 @@ const getPngFileName = fileName => fileName.toLowerCase().endsWith('.png')
 export const sanitiseFilenameForWindows = (filename) => process.platform === 'win32'
     ? sanitize(filename, { replacement: sanitizeSafeCharacterReplacements }) || 'character'
     : filename;
+// SillyBunny: a backslash is a plain name character on POSIX, so a card file that exists with one stays listed and usable.
+// A request cannot name a new card with a backslash, because only a file that already exists passes. Windows has no such file.
+const isExistingBackslashCard = (directory, avatar) => path.sep === '/' && fs.existsSync(path.join(directory, avatar));
 // SillyBunny: reject dot stems such as ..png and ...png so avatar names stay direct PNG children of directory.
 /**
  * Resolves a character avatar file name to a direct PNG child inside the characters directory.
@@ -82,7 +85,7 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
         || !avatar
         || avatar.includes('\0')
         || avatar.includes('/')
-        || avatar.includes('\\')
+        || (avatar.includes('\\') && !isExistingBackslashCard(directory, avatar))
         || path.basename(avatar) !== avatar
         || path.extname(avatar).toLowerCase() !== '.png'
     ) {

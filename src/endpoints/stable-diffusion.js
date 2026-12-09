@@ -18,7 +18,7 @@ import { getPollinationsImageModels } from '../../public/scripts/image-model-cat
 // SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
 import { downloadProviderImage } from '../provider-image-download.js';
 // SillyBunny: validate provider model paths and account segments before building outbound API URLs.
-import { encodeSafePathSegment, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
+import { encodeSafePathSegment, isProviderJobUrl, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
 
 /**
  * Gets the comfy workflows.
@@ -500,8 +500,7 @@ comfy.post('/vaes', async (request, response) => {
 comfy.post('/workflows', async (request, response) => {
     try {
         const data = getComfyWorkflows(request.user.directories);
-        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
-        return response.json(data);
+        return response.send(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -527,8 +526,7 @@ comfy.post('/save-workflow', async (request, response) => {
         const filePath = path.join(request.user.directories.comfyWorkflows, sanitize(String(request.body.file_name)));
         writeFileAtomicSync(filePath, request.body.workflow, 'utf8');
         const data = getComfyWorkflows(request.user.directories);
-        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
-        return response.json(data);
+        return response.send(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -1628,6 +1626,12 @@ bfl.post('/generate', async (request, response) => {
         const { id } = taskData;
         const pollingUrl = taskData.polling_url ?? `https://api.bfl.ai/v1/get_result?id=${id}`;
 
+        // SillyBunny: the polling URL is remote data and each poll carries the API key, so only a bfl.ai host gets a request.
+        if (!isProviderJobUrl(pollingUrl, 'bfl.ai')) {
+            console.warn('BFL returned a polling URL on another host.');
+            return response.sendStatus(500);
+        }
+
         const MAX_ATTEMPTS = 100;
         for (let i = 0; i < MAX_ATTEMPTS; i++) {
             await delay(2500);
@@ -1772,6 +1776,12 @@ falai.post('/generate', async (request, response) => {
         const taskData = await result.json();
         const { status_url } = taskData;
 
+        // SillyBunny: the status and response URLs are remote data and each request to them carries the API key, so only the queue host gets a request.
+        if (!isProviderJobUrl(status_url, 'queue.fal.run')) {
+            console.warn('FAL.AI returned a status URL on another host.');
+            return response.sendStatus(500);
+        }
+
         const MAX_ATTEMPTS = 100;
         for (let i = 0; i < MAX_ATTEMPTS; i++) {
             await delay(2500);
@@ -1796,6 +1806,11 @@ falai.post('/generate', async (request, response) => {
             }
 
             if (statusData?.status === 'COMPLETED') {
+                if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {
+                    console.warn('FAL.AI returned a response URL on another host.');
+                    return response.sendStatus(500);
+                }
+
                 const resultFetch = await fetch(statusData?.response_url, {
                     method: 'GET',
                     headers: {
@@ -1826,11 +1841,11 @@ falai.post('/generate', async (request, response) => {
         return response.sendStatus(504);
     } catch (error) {
         console.error(error);
-        // SillyBunny: set an explicit text/plain or JSON content type so upstream error details are never rendered as HTML.
-        const payload = error.cause || error.message;
+        // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML. An Error cause is a network failure with an address in it, so only the message of the error goes to the client.
+        const payload = error.cause instanceof Error ? error.message : (error.cause || error.message);
         return typeof payload === 'string'
             ? response.status(500).type('text/plain').send(payload)
-            : response.status(500).json(payload);
+            : response.status(500).send(payload);
     }
 });
 
@@ -1980,6 +1995,10 @@ aimlapi.post('/generate-image', async (req, res) => {
 });
 
 const zai = express.Router();
+
+// The video travels to the client as one base64 string, so the bound keeps that string below the V8 string limit.
+const ZAI_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+const ZAI_VIDEO_TIMEOUT_MS = 120_000;
 
 zai.post('/generate', async (request, response) => {
     try {
@@ -2141,15 +2160,14 @@ zai.post('/generate-video', async (request, response) => {
                     return response.sendStatus(500);
                 }
 
-                const contentResponse = await fetch(url);
-                if (!contentResponse.ok) {
-                    const text = await contentResponse.text();
-                    console.warn('Z.AI video content fetch failed', contentResponse.statusText, text);
-                    return response.status(500).send(text);
+                // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch(), with limits that fit a video.
+                try {
+                    const content = await downloadProviderImage(url, { maxBytes: ZAI_VIDEO_MAX_BYTES, timeoutMs: ZAI_VIDEO_TIMEOUT_MS });
+                    return response.send({ format: 'mp4', video: content.toString('base64') });
+                } catch (error) {
+                    console.warn('Z.AI video download failed.', error.message);
+                    return response.sendStatus(500);
                 }
-
-                const contentBuffer = await contentResponse.arrayBuffer();
-                return response.send({ format: 'mp4', video: Buffer.from(contentBuffer).toString('base64') });
             }
         }
         console.warn('Z.AI video was not available after multiple attempts.');

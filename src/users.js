@@ -1352,6 +1352,22 @@ function isTransientBackupPathError(error) {
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
 async function* walkBackupFiles(resolvedRoot) {
+    // SillyBunny: two files can clean to one ZIP name (`chats/foo\..\bar.json` and `chats/bar.json`), and the restore would let the second overwrite the first without a message.
+    const emittedNames = new Set();
+    /**
+     * @param {string} entryName Path of the file on disk, relative to the root
+     * @param {string} archiveName Cleaned name that the ZIP gets
+     * @returns {boolean} False when an earlier entry already has the name
+     */
+    const claimArchiveName = (entryName, archiveName) => {
+        if (emittedNames.has(archiveName)) {
+            console.warn(`Backup skipped "${entryName}": another file already has the name "${archiveName}" inside the ZIP.`);
+            return false;
+        }
+        emittedNames.add(archiveName);
+        return true;
+    };
+
     /**
      * @param {string} currentDir
      * @param {string} relativePrefix
@@ -1426,6 +1442,9 @@ async function* walkBackupFiles(resolvedRoot) {
                     throw error;
                 }
                 if (stat.isSymbolicLink() || !stat.isFile()) {
+                    continue;
+                }
+                if (!claimArchiveName(entryName, archiveName)) {
                     continue;
                 }
                 yield { absolutePath, entryName: archiveName, size: stat.size };
@@ -1740,20 +1759,19 @@ function waitForWritableDrain(writable, isAborted) {
  * @param {fs.promises.FileHandle} options.fileHandle Opened regular file handle
  * @param {import('fflate').ZipPassThrough | NativeDeflateZipEntry} options.entry Target fflate ZIP entry (stored as is, or deflated by native zlib)
  * @param {import('node:stream').Writable} options.writable Target HTTP response or writable stream
- * @param {number} [options.maxFileBytes=ZIP32_MAX_FILE_BYTES] Exclusive ZIP32 byte limit enforced on compressed output (deflated entries) and raw bytes (stored entries)
+ * @param {number} options.maxFileBytes Exclusive ZIP32 byte limit enforced on compressed output (deflated entries) and raw bytes (stored entries)
  * @param {() => boolean} options.isAborted Returns true when aborted
  * @param {() => boolean} options.consumeDrainFlag Consumes and returns whether downstream asked for backpressure
  * @param {(stream: { destroy: () => unknown } | null) => void} options.setActiveStream Tracks what to destroy when the backup is aborted
  * @returns {Promise<void>}
  */
-async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileBytes = ZIP32_MAX_FILE_BYTES, isAborted, consumeDrainFlag, setActiveStream }) {
+async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileBytes, isAborted, consumeDrainFlag, setActiveStream }) {
     const readStream = fileHandle.createReadStream({
         highWaterMark: BACKUP_STREAM_HIGH_WATER_MARK,
         autoClose: true,
     });
     setActiveStream(readStream);
 
-    let entryFinished = false;
     try {
         if (entry instanceof NativeDeflateZipEntry) {
             let compressedBytes = 0;
@@ -1785,7 +1803,6 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileByte
             }
 
             entry.finish();
-            entryFinished = true;
             if (isAborted()) {
                 return;
             }
@@ -1837,9 +1854,6 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileByte
         throw error;
     } finally {
         setActiveStream(null);
-        if (entry instanceof NativeDeflateZipEntry && !entryFinished) {
-            entry.destroy();
-        }
         if (!readStream.destroyed) {
             readStream.destroy();
         }
@@ -1852,7 +1866,7 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileByte
  * @param {string} handle User handle
  * @param {import('express').Response} response Express response object to write to
  * @param {object} [options] Optional internal overrides (used by tests)
- * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback and streaming ZIP32 bounds
+ * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback and streaming ZIP32 bounds. `maxFileBytes` bounds one file, one compressed entry and the cumulative archive offset, because all three are 32-bit fields.
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Loader override for optional `archiver` ZIP64 fallback
  * @returns {Promise<void>} Promise that resolves when the archive is created
  */

@@ -122,4 +122,32 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         expect(JSON.parse(fs.readFileSync(path.join(targetRoot, 'chats', 'bar.json'), 'utf8'))).toEqual({ odd: 'resolved-dotdot' });
         expect(fs.existsSync(path.join(targetRoot, 'secrets.json'))).toBe(false);
     });
+
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('writes one entry for two files that clean to the same name, and says which file was skipped: %s', async (_label, options) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'bar.json'), '{"odd":"real-file"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'foo\\..\\bar.json'), '{"odd":"resolved-dotdot"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'x\\y.json'), '{"odd":"backslash"}');
+        fs.mkdirSync(path.join(sourceRoot, 'chats', 'x'), { recursive: true });
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'x', 'y.json'), '{"odd":"real-nested"}');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+        try {
+            const zipBuffer = await backupSourceFolder(options);
+
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/bar.json', 'chats/x/y.json']);
+            const unzipped = unzipSync(new Uint8Array(zipBuffer));
+            expect(JSON.parse(Buffer.from(unzipped['chats/bar.json']).toString('utf8'))).toEqual({ odd: 'real-file' });
+            expect(JSON.parse(Buffer.from(unzipped['chats/x/y.json']).toString('utf8'))).toEqual({ odd: 'real-nested' });
+            const warnings = warn.mock.calls.map(call => String(call[0]));
+            expect(warnings.some(text => text.includes('foo\\..\\bar.json') && text.includes('chats/bar.json'))).toBe(true);
+            expect(warnings.some(text => text.includes('x\\y.json') && text.includes('chats/x/y.json'))).toBe(true);
+        } finally {
+            warn.mockRestore();
+        }
+    });
 });

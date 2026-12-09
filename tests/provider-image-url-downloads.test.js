@@ -189,6 +189,178 @@ describe('Image URLs that a provider returns are downloaded through the image do
         });
     });
 
+    describe('job URLs that a provider returns receive the API key only on the provider host', () => {
+        const falBody = { prompt: 'a rabbit', model: 'flux/schnell', width: 512, height: 512 };
+        const bflBody = { prompt: 'a rabbit', model: 'flux-dev', width: 512, height: 512 };
+
+        /**
+         * Lists the requests that went to a host.
+         * @param {string} host Host name
+         * @returns {string[]} Requested URLs
+         */
+        function requestsTo(host) {
+            return fetchMock.mock.calls.map(call => String(call[0])).filter(url => new URL(url).hostname === host);
+        }
+
+        test.each([
+            'https://attacker.example/status',
+            'http://queue.fal.run/fal-ai/flux/requests/job-1/status',
+            'https://queue.fal.run.attacker.example/status',
+            'https://user:pass@queue.fal.run/fal-ai/flux/requests/job-1/status',
+            'https://127.0.0.1/status',
+        ])('fal.ai does not poll the status URL %s', async (statusUrl) => {
+            fetchMock.mockResolvedValueOnce(jsonResponse({ status_url: statusUrl }));
+
+            const response = await post('/falai/generate', falBody);
+
+            expect(response.status).toBe(500);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        test('fal.ai does not fetch a response URL on another host', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1/status' }))
+                .mockResolvedValueOnce(jsonResponse({ status: 'COMPLETED', response_url: 'https://attacker.example/result' }));
+
+            const response = await post('/falai/generate', falBody);
+
+            expect(response.status).toBe(500);
+            expect(requestsTo('attacker.example')).toEqual([]);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        });
+
+        test('fal.ai sends the key to its own queue host', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1/status' }))
+                .mockResolvedValueOnce(jsonResponse({ status: 'IN_QUEUE' }))
+                .mockResolvedValueOnce(jsonResponse({ status: 'COMPLETED', response_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1' }))
+                .mockResolvedValueOnce(jsonResponse({ images: [{ url: 'https://cdn.example.com/out.png' }] }))
+                .mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post('/falai/generate', falBody);
+
+            expect(response.status).toBe(200);
+            expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe(`Key ${API_KEY}`);
+            expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe(`Key ${API_KEY}`);
+        });
+
+        test.each([
+            'https://attacker.example/v1/get_result?id=job-1',
+            'http://api.bfl.ai/v1/get_result?id=job-1',
+            'https://api.bfl.ai.attacker.example/v1/get_result?id=job-1',
+            'https://notbfl.ai/v1/get_result?id=job-1',
+            'https://user:pass@api.bfl.ai/v1/get_result?id=job-1',
+        ])('BFL does not poll the polling URL %s', async (pollingUrl) => {
+            fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'job-1', polling_url: pollingUrl }));
+
+            const response = await post('/bfl/generate', bflBody);
+
+            expect(response.status).toBe(500);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        test.each(['api.bfl.ai', 'api.eu.bfl.ai', 'api.us.bfl.ai'])('BFL sends the key to the polling URL on %s', async (host) => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ id: 'job-1', polling_url: `https://${host}/v1/get_result?id=job-1` }))
+                .mockResolvedValueOnce(jsonResponse({ status: 'Ready', result: { sample: 'https://cdn.example.com/out.png' } }))
+                .mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post('/bfl/generate', bflBody);
+
+            expect(response.status).toBe(200);
+            expect(String(fetchMock.mock.calls[1][0])).toBe(`https://${host}/v1/get_result?id=job-1`);
+            expect(fetchMock.mock.calls[1][1].headers['x-key']).toBe(API_KEY);
+        });
+    });
+
+    describe('fal.ai error answer', () => {
+        test('does not forward the details of a network error to the client', async () => {
+            const networkError = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:443'), { code: 'ECONNREFUSED', address: '10.0.0.5', port: 443 });
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1/status' }))
+                .mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: networkError }));
+
+            const response = await post('/falai/generate', { prompt: 'a rabbit', model: 'flux/schnell', width: 512, height: 512 });
+            const text = await response.text();
+
+            expect(response.status).toBe(500);
+            expect(text).not.toContain('10.0.0.5');
+            expect(text).not.toContain('ECONNREFUSED');
+        });
+
+        test('still forwards the status object of a failed job', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ status_url: 'https://queue.fal.run/fal-ai/flux/requests/job-1/status' }))
+                .mockResolvedValueOnce(jsonResponse({ status: 'FAILED', error: 'bad prompt' }));
+
+            const response = await post('/falai/generate', { prompt: 'a rabbit', model: 'flux/schnell', width: 512, height: 512 });
+
+            expect(response.status).toBe(500);
+            expect(await response.json()).toEqual({ status: 'FAILED', error: 'bad prompt' });
+        });
+    });
+
+    describe('Z.AI video', () => {
+        const videoBody = { prompt: 'a rabbit', model: 'cogvideox-3', quality: 'speed', size: '1280x720' };
+
+        /**
+         * Queues the generation answer and a finished job that names a video URL.
+         * @param {string} url Video URL
+         */
+        function enqueueVideoJob(url) {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ id: 'job-1' }))
+                .mockResolvedValueOnce(jsonResponse({ task_status: 'SUCCESS', video_result: [{ url }] }));
+        }
+
+        test('downloads the returned video through the strict agent without any API key', async () => {
+            enqueueVideoJob('https://cdn.z.ai/out/video.mp4');
+            fetchMock.mockResolvedValueOnce(imageResponse(Buffer.from([7, 8, 9])));
+
+            const response = await post('/zai/generate-video', videoBody);
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ format: 'mp4', video: 'BwgJ' });
+            expectStrictDownload(fetchMock.mock.calls[2], 'https://cdn.z.ai/out/video.mp4');
+        });
+
+        test('refuses a returned video URL that is not HTTPS without requesting it', async () => {
+            enqueueVideoJob('http://127.0.0.1:8000/internal.mp4');
+
+            const response = await post('/zai/generate-video', videoBody);
+
+            expect(response.status).toBe(500);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        });
+
+        test('does not send the text of a failed download to the client', async () => {
+            enqueueVideoJob('https://cdn.z.ai/out/video.mp4');
+            fetchMock.mockResolvedValueOnce({
+                ...imageResponse(Buffer.alloc(0)),
+                ok: false,
+                status: 403,
+                text: async () => 'secret text from the remote host',
+            });
+
+            const response = await post('/zai/generate-video', videoBody);
+
+            expect(response.status).toBe(500);
+            expect(await response.text()).not.toContain('secret text');
+        });
+
+        test('accepts a video larger than the image limit', async () => {
+            enqueueVideoJob('https://cdn.z.ai/out/video.mp4');
+            const size = 26 * 1024 * 1024;
+            fetchMock.mockResolvedValueOnce(imageResponse(Buffer.alloc(size, 1)));
+
+            const response = await post('/zai/generate-video', videoBody);
+            const json = /** @type {any} */ (await response.json());
+
+            expect(response.status).toBe(200);
+            expect(Buffer.from(json.video, 'base64')).toHaveLength(size);
+        });
+    });
+
     describe('Z.AI', () => {
         const zaiBody = { prompt: 'a rabbit', model: 'cogview-4', quality: 'standard', size: '1024x1024' };
 

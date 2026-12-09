@@ -470,6 +470,71 @@ describe('client XSS and selector hardening', () => {
         expect(callGenericPopup.mock.calls[1][0]).toContain('&lt;svg onload=1&gt;');
     });
 
+    test('a script that fails on the chat input shows its error text as text in the toast and in the details popup', async () => {
+        mountTagTemplates();
+        const callGenericPopup = jest.fn();
+        class FakeExecutionError extends Error {
+            constructor(message, line, column, hint) {
+                super(message);
+                this.line = line;
+                this.column = column;
+                this.hint = hint;
+            }
+        }
+
+        const loaded = await importScriptModule({
+            keepReal: ['scripts/utils.js', 'scripts/slash-commands.js', 'scripts/tags.js', 'scripts/filters.js'],
+            mocks: createSlashCommandSupportMocks({
+                'scripts/popup.js': base => ({
+                    ...base,
+                    callGenericPopup,
+                }),
+                'scripts/slash-commands/SlashCommandParser.js': {
+                    SlashCommandParser: class {
+                        static commands = {};
+                        static addCommand = jest.fn();
+                        static addCommandObject = jest.fn();
+                        getHelpString() {
+                            return '';
+                        }
+                        parse() {
+                            return {
+                                scope: {},
+                                execute: async () => {
+                                    throw new FakeExecutionError('quoted <img src=x onerror="globalThis.__stscriptXss = 1">', 3, 4, '/echo <b>bad</b> <svg onload="globalThis.__stscriptXss = 1">');
+                                },
+                            };
+                        }
+                    },
+                },
+                'scripts/slash-commands/SlashCommandExecutionError.js': {
+                    SlashCommandExecutionError: FakeExecutionError,
+                },
+            }),
+        });
+        activeCleanups.push(loaded.cleanup);
+        document.body.insertAdjacentHTML('beforeend', '<form id="form_sheld"><textarea id="send_textarea"></textarea></form>');
+
+        const { executeSlashCommandsOnChatInput } = await import(pub('scripts/slash-commands.js'));
+        await executeSlashCommandsOnChatInput('/failing');
+
+        expect(loaded.toastr.error).toHaveBeenCalledTimes(1);
+        const [toastHtml, , toastOptions] = loaded.toastr.error.mock.calls[0];
+        toastOptions.onclick();
+        const popupHtml = callGenericPopup.mock.calls[0][0];
+
+        // What the page does with the string: toastr and the popup both put it in a node as markup.
+        for (const html of [toastHtml, popupHtml]) {
+            const container = document.createElement('div');
+            container.innerHTML = html;
+            expect(container.querySelector('img, b, svg, script, [onerror], [onload]')).toBeNull();
+            expect(container.textContent).toContain('<img src=x onerror="globalThis.__stscriptXss = 1">');
+            expect(container.textContent).toContain('<b>bad</b>');
+        }
+        expect(globalThis.__stscriptXss).toBeUndefined();
+        document.querySelector('#form_sheld')?.remove();
+    });
+
     test('tags.js escapes dynamic IDs and avoids jQuery HTML parsing in addTagsToEntity and removeTagFromEntity', async () => {
         const hostileGroup = 'grp"><img class="injected-xss" src=x onerror=1>';
         const hostileTagId = 'tag"><img class="injected-xss" src=x onerror=1>';
@@ -686,11 +751,12 @@ describe('ReDoS hardening', () => {
         );
         expect(normal).toBe('Hi  Aster and Kai! [stay brief] {{// trailing unclosed');
 
-        const adversarial = '{{//'.repeat(5000);
+        // An unclosed comment macro on every position: a lazy regex scans to the end from each one, so the cost grows with the square of the length.
+        const adversarial = '{{//'.repeat(50_000);
         const start = performance.now();
         const result = compileGeechanPrompt({ geechan_chatroom_prompt: adversarial }, 'Aster', 'Kai');
         const elapsedMs = performance.now() - start;
         expect(result).toBe(adversarial);
-        expect(elapsedMs).toBeLessThan(50);
+        expect(elapsedMs).toBeLessThan(500);
     });
 });

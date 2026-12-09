@@ -14,6 +14,12 @@
 - **Why:** A model ID or description breaks out of its attribute or loads an image.
 - **Guard:** `tests/unit/select2-model-templates.test.js`
 
+## A toast or popup built from a template escapes each field
+
+- **Rule:** A string that goes to `toastr` with `escapeHtml: false`, or to `callGenericPopup()` as HTML, passes every interpolated field through `escapeHtml()`: an STscript error message, line, column and hint hold script text. Search for each such call, not for one site.
+- **Why:** toastr and the popup parse the string, so `<img onerror=…>` in a script line becomes an element.
+- **Guard:** `tests/security-client-hardening.test.js` (the parser, execution and chat-input sites)
+
 ## User text in a font stylesheet
 
 - **Rule:** Pass every font family name that reaches CSS through `cssString()` in `public/scripts/sillybunny-fonts.js`, and build `--mainFontFamily` with `buildFontStack()`. `normalizeFonts()` drops a saved entry whose file is not `/user/files/sb-font-<12 hex>.<ext>`, so a hand-edited settings file cannot reach a stylesheet or a delete request.

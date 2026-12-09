@@ -38,6 +38,12 @@
 - **Why:** A bare `fetch(url)` follows redirects to any address and reads any size. On Bun `node-fetch` ignores `agent`, so an `https://127.0.0.1` download would open a connection.
 - **Guard:** `tests/provider-image-download.test.js` (agent, manual redirects, no credentials; three redirects; size; time; loopback refused), `tests/nanogpt-image-generation.test.js` (the route sends no API key), `tests/provider-image-url-downloads.test.js` (TogetherAI, BFL, fal.ai, AI/ML API and Z.AI use the helper).
 
+## A job URL from a provider's answer receives the key only on the provider's host
+
+- **Rule:** Before a request that carries the API key, check a status, polling or response URL that a provider's answer names with `isProviderJobUrl(url, domain)`. On another host, make no request.
+- **Why:** An answer from a hostile or hijacked service names any address, and the request would send the key there.
+- **Guard:** `tests/provider-image-url-downloads.test.js` (fal.ai and BFL)
+
 ## Provider URL segments and Bun-safe untrusted fetches
 
 - **Rule:** Validate caller regions, subdomains, and path segments with `src/provider-url-validation.js` before interpolating into provider URLs. Fetch untrusted URLs through `fetchUntrustedUrl()`, which refuses private addresses. Only a host from `whitelistImportDomains`, checked on every hop, passes `allowPrivateAddresses: true`.

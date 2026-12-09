@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 543,
+    "totalErrors": 524,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -22,7 +22,7 @@
         "src/chat-recovery.js": {
             "TS18046": 4,
             "TS18047": 4,
-            "TS18048": 5,
+            "TS18048": 3,
             "TS2322": 3,
             "TS2339": 5,
             "TS2345": 1,
@@ -84,7 +84,7 @@
         "src/endpoints/characters.js": {
             "TS2322": 1,
             "TS2339": 6,
-            "TS2345": 4,
+            "TS2345": 1,
             "TS2554": 1
         },
         "src/endpoints/chat-archive.js": {
@@ -168,9 +168,6 @@
         "src/image-file-type.js": {
             "TS18048": 1
         },
-        "src/jimp-safe.js": {
-            "TS2339": 11
-        },
         "src/loopback-request.js": {
             "TS2345": 1
         },
@@ -180,7 +177,7 @@
             "TS2339": 11,
             "TS2345": 3,
             "TS2349": 1,
-            "TS2554": 9,
+            "TS2554": 8,
             "TS2769": 1
         },
         "src/middleware/sessionAuth.js": {
@@ -279,8 +276,6 @@
         "src/transformers-image.js": {
             "TS2345": 1,
             "TS2365": 1,
-            "TS2416": 1,
-            "TS2739": 1,
             "TS2769": 1
         },
         "src/users.js": {

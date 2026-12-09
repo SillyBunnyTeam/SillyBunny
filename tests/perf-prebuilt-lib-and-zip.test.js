@@ -1836,6 +1836,39 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         })).rejects.toThrow(/compressed size limit/);
     });
 
+    test('rejects a stored file that grew past maxFileBytes before it was opened, before an entry is added', async () => {
+        const handle = `zip-grow-before-open-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'characters/growing.png': Buffer.alloc(32 * 1024, 0x89),
+        });
+        const realVictimPath = path.join(fs.realpathSync(userRoot), 'characters', 'growing.png');
+
+        // The folder walk saw a small file, so the archive is not sent to the ZIP64 path; the file grows before the open.
+        const realOpen = fs.promises.open;
+        let appended = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            if (!appended && path.resolve(String(targetPath)) === realVictimPath) {
+                appended = true;
+                fs.appendFileSync(realVictimPath, Buffer.alloc(128 * 1024, 0x50));
+            }
+            return realOpen(targetPath, ...rest);
+        });
+
+        const chunks = [];
+        const output = new PassThrough();
+        output.on('data', chunk => chunks.push(chunk));
+        try {
+            await expect(createBackupArchive(handle, output, {
+                zip64Thresholds: { maxFileBytes: 128 * 1024 },
+            })).rejects.toThrow(/ZIP32 size limit during archiving/);
+        } finally {
+            openSpy.mockRestore();
+        }
+        expect(appended).toBe(true);
+        expect(Buffer.concat(chunks).byteLength).toBe(0);
+    });
+
     test.each([
         ['stored entry', 'characters/second.png', 11],
         ['deflated entry', 'chats/second.bin', 12],

@@ -449,7 +449,8 @@ router.post('/caption-image', async (request, response) => {
         });
 
         if (!result.ok) {
-            const error = await result.json();
+            // SillyBunny: an error body is not always JSON (a gateway sends HTML), so read it as text.
+            const error = await result.text();
             console.error(`${apiName} API returned error: ${result.status} ${result.statusText}`, error);
             return response.status(500).send({ error: true });
         }
