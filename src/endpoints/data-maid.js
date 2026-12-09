@@ -641,6 +641,11 @@ export class DataMaidService {
                 }
                 knownFileFullPaths.add(path.normalize(path.join(this.directories.root, file)));
             });
+            // SillyBunny: without readable settings, or with a saved font list of the wrong type, every font file stays known.
+            const savedFonts = settings ? settings.power_user?.sb_fonts ?? [] : null;
+            const savedFontFiles = Array.isArray(savedFonts)
+                ? new Set(savedFonts.map(font => font?.file).filter(file => typeof file === 'string').map(file => path.basename(file)))
+                : null;
             const files = await fs.promises.readdir(this.directories.files, { withFileTypes: true });
             for (const file of files) {
                 // SillyBunny: Chat Archive organization metadata is app state, not a loose upload.
@@ -648,7 +653,7 @@ export class DataMaidService {
                     continue;
                 }
                 // SillyBunny: imported fonts are listed in settings.json, not referenced by chats, so they would look loose.
-                if (file.name.startsWith('sb-font-')) {
+                if (file.name.startsWith('sb-font-') && (!savedFontFiles || savedFontFiles.has(file.name))) {
                     continue;
                 }
                 const filePath = path.join(this.directories.files, file.name);
