@@ -255,6 +255,24 @@ test.beforeEach(async ({ page, baseURL }) => {
     await interceptWrites(page, baseURL);
 });
 
+/**
+ * What the composer does to a fixed descendant: its container and containment, and where a `position: fixed` box at the top left
+ * of the viewport lands inside it. A container or layout containment makes the composer the containing block of its fixed
+ * descendants, so a menu sheet would stop sticking to the viewport.
+ */
+async function readComposerContainment(page) {
+    return page.evaluate(() => {
+        const composer = document.getElementById('form_sheld');
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position: fixed; top: 0; left: 0; width: 8px; height: 8px;';
+        composer.append(probe);
+        const { top, left } = probe.getBoundingClientRect();
+        probe.remove();
+        const { containerType, contain } = getComputedStyle(composer);
+        return { containerType, contain, top, left };
+    });
+}
+
 test.describe('mobile shell smoke at iPhone 390x844', () => {
     test.use({
         viewport: { width: 390, height: 844 },
@@ -273,6 +291,16 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         const overflow = await getDocumentOverflow(page);
         expect(overflow.horizontal).toBeLessThanOrEqual(1);
         expect(overflow.vertical).toBeLessThanOrEqual(1);
+    });
+
+    test('the composer is no container and has no layout containment, so a fixed menu sheet keeps the viewport', async ({ page }) => {
+        await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
+
+        const composer = await readComposerContainment(page);
+
+        expect(composer.containerType).toBe('normal');
+        expect(composer.contain).not.toMatch(/layout|strict|content/);
+        expect([composer.top, composer.left]).toEqual([0, 0]);
     });
 
     test('settings page opens without off-canvas document overflow @smoke', async ({ page }, testInfo) => {
@@ -916,6 +944,15 @@ test.describe('compact desktop smoke at 820x1180', () => {
         isMobile: true,
         hasTouch: true,
         userAgent: IPAD_USER_AGENT,
+    });
+
+    test('the composer is the container of its own bar outside the mobile layout, which is the condition that the phone layout leaves out', async ({ page }) => {
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+        await expect(page.locator('html')).not.toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
+
+        const composer = await readComposerContainment(page);
+
+        expect(composer.containerType).toBe('inline-size');
     });
 
     test('mobile chrome stays dormant in the 769-1000px band', async ({ page }) => {
