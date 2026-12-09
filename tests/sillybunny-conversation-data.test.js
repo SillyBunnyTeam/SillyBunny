@@ -481,6 +481,50 @@ describe('saving messages', () => {
         expect(loadStoredChat(server.user, 'conv_1_direct01', 'main')[1].mes).toBe('edited in the other tab');
     });
 
+    // A rebase puts every message of the server's copy back, so the save after it is never a shrink and needs no allowShrink.
+    describe('a declared shrink that meets a stale slug', () => {
+        const LONG = { id: 'conv_4_longchat1', characters: ['Nova.png'], chats: [{ id: 'main', messages: Array.from({ length: 12 }, (_, index) => `message ${index}`) }] };
+        const LONG_ADDRESS = { conversationId: 'conv_4_longchat1', chatId: 'main' };
+
+        async function deleteMostWhileAnotherTabSaved() {
+            await started([LONG]);
+            await data.loadChat(LONG_ADDRESS);
+            const stored = loadStoredChat(server.user, 'conv_4_longchat1', 'main');
+            await saveStoredChat(server.user, 'conv_4_longchat1', 'main', [...stored, message('main-99', 'from another tab')]);
+
+            data.commitChat(LONG_ADDRESS, (draft) => {
+                draft.messages.splice(2);
+            }, { shrink: true });
+            await data.flush();
+        }
+
+        test('is merged with the server copy and saved, not refused as destructive', async () => {
+            await deleteMostWhileAnotherTabSaved();
+
+            const onDisk = loadStoredChat(server.user, 'conv_4_longchat1', 'main');
+            expect(onDisk).toHaveLength(14);
+            expect(onDisk.some(item => item.mes === 'from another tab')).toBe(true);
+            expect(events.some(event => event.type === 'error')).toBe(false);
+            expect(events.find(event => event.type === 'conflict')).toMatchObject({ lostDeletes: 10 });
+            expect(data.chat(LONG_ADDRESS).messages).toHaveLength(13);
+            expect(data.hasPendingWrites()).toBe(false);
+        });
+
+        test('leaves the later save without allowShrink: a delete that is not declared is still refused', async () => {
+            await deleteMostWhileAnotherTabSaved();
+            const savesBefore = adapter.callsTo('/chat/save').length;
+
+            data.commitChat(LONG_ADDRESS, (draft) => {
+                draft.messages.splice(2);
+            });
+            await data.flush();
+
+            expect(adapter.callsTo('/chat/save').slice(savesBefore).map(call => call.body.allowShrink)).toEqual([undefined]);
+            expect(loadStoredChat(server.user, 'conv_4_longchat1', 'main')).toHaveLength(14);
+            expect(events.some(event => event.type === 'error' && event.code === 'destructive')).toBe(true);
+        });
+    });
+
     test('drops the conversation from the cache and says so when the server no longer has it', async () => {
         await started([DIRECT]);
         await data.loadChat(ADDRESS);
