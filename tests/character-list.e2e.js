@@ -1615,7 +1615,7 @@ test.describe('tag strips of the Characters list when a web font arrives late', 
             await route.fallback();
         });
         await bootApp(page, { writes: 'stubbed' });
-        await page.addStyleTag({ content: `@font-face { font-family: 'QaLate'; src: url('/webfonts/NotoSans/NotoSans-Regular.woff2') format('woff2'); font-display: swap; size-adjust: 60%; }
+        await page.addStyleTag({ content: `@font-face { font-family: 'QaLate'; src: url('/webfonts/NotoSans/NotoSans-Regular.woff2') format('woff2'); font-display: swap; size-adjust: 35%; }
             .ds-entity-row__tags > .tag { font-family: QaLate, monospace !important; font-size: 12px !important; }` });
         await page.evaluate(async () => {
             const app = await import('/script.js');
