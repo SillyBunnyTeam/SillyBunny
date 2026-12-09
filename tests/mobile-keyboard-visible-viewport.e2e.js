@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * One source of truth for the part of the page that the on-screen keyboard leaves visible
@@ -30,10 +29,7 @@ const KEYBOARD_INSET = '--sb-keyboard-inset';
 const readRootProperty = (page, name) => page.evaluate(property => document.documentElement.style.getPropertyValue(property), name);
 
 async function boot(page) {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await page.waitForFunction('document.getElementById("preloader") === null', undefined, { timeout: 60_000 });
-    await waitForAppReady(page);
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 /** What the Android shell bridge does for the page: a frozen host handle, and the inset in CSS pixels per frame. */

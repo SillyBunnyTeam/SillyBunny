@@ -1,7 +1,6 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The mode of a width (docked or sheet) selects which geometry is asserted. */
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 // A docked panel has one rule at every width above the phone layout, 1280px included: the chat keeps its Page Width,
 // moves only as far as the panels need, and the panels become a sheet only when the chat would be under 360px.
@@ -35,11 +34,10 @@ function expectedLayout({ width, pageWidth, sides }) {
 }
 
 async function boot(page, { width, height = 900, pageWidth, sides, home = false }) {
-    await protectMaintainerServer(page);
     // A context that sets its own size (`test.use`) keeps it: Firefox never settles a resize before the first navigation in a mobile context.
     const size = page.viewportSize();
     if (size?.width !== width || size?.height !== height) await page.setViewportSize({ width, height });
-    await openQuietChatForSmoke(page, { selectCharacter: !home });
+    await openQuietChatForSmoke(page, { selectCharacter: !home, writes: 'stubbed' });
     if (home) await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on');
     await page.addStyleTag({ content: '#sheld { transition: none !important; }' });
     await page.evaluate(async ({ pageWidth, sides }) => {
