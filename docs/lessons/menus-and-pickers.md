@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -37,3 +37,9 @@
 - **Rule:** Open a custom menu on `contextmenu` only after a mouse `pointerdown`, and let `event.pointerType` only veto. Read the user's selection at `pointerdown` (`rememberPointerDown()` in `sillybunny-message-actions.js`), not at `contextmenu`. Keep the browser menu on links, media, fields and a selection that did not change.
 - **Why:** Browsers clear or replace the selection before `contextmenu`, and a touch or pen long press sends `contextmenu` while it selects text.
 - **Guard:** partial: `tests/sillybunny-message-actions-context-menu.test.js` simulates the Chromium and Safari orders; real macOS, Safari, Windows and Firefox on a Mac were not run.
+
+## A document listener behind a control that stops its click
+
+- **Rule:** A listener on `document` that must see every click (an outside-click close, a history clear) takes it in the capture phase: `addEventListener('click', handler, true)`. Settings tabs, select rows, dialog buttons, sheets and the chat chip call `stopPropagation()`, so a bubble-phase listener never gets their clicks.
+- **Why:** The open search, the persona menu and the navigation history stayed after a click on such a control.
+- **Guard:** partial: `tests/topbar-layout.e2e.js` (the search), `tests/persona-picker-dismiss.e2e.js`, `tests/unit/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.

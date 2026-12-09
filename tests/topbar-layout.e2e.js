@@ -440,6 +440,45 @@ test.describe('top bar on a desktop window', () => {
         await expect(page.locator('#sb-home-toggle')).toHaveAttribute('aria-current', 'page');
     });
 
+    test('closes an open search on a click of a control that stops its click from bubbling', async ({ page }) => {
+        await bootBar(page, {});
+        await page.locator('#sb-left-shell-toggle').click();
+        await expect(page.locator('#sb-settings-page')).toBeVisible();
+
+        const toggle = page.locator('#sb-topbar-search-toggle');
+        for (const [name, control] of [
+            ['a settings tab', page.locator('button[data-sb-settings-tab][aria-selected="false"]').first()],
+            ['a select row', page.locator('#sb-settings-page .ds-select-row__trigger:visible').first()],
+        ]) {
+            await toggle.click();
+            await expect(toggle).toHaveClass(/\bis-open\b/);
+            await control.click();
+            await expect(toggle, `after a click of ${name}`).not.toHaveClass(/\bis-open\b/);
+        }
+    });
+
+    test('Escape closes the dialog over an open search first, then the search', async ({ page }) => {
+        await bootBar(page, {});
+        const toggle = page.locator('#sb-topbar-search-toggle');
+        await toggle.click();
+        await expect(toggle).toHaveClass(/\bis-open\b/);
+
+        await page.evaluate(async () => {
+            const { callGenericPopup, POPUP_TYPE } = await import('/scripts/popup.js');
+            void callGenericPopup('A dialog over the search', POPUP_TYPE.TEXT);
+        });
+        const dialog = page.locator('dialog[open]:not([closing])');
+        await expect(dialog).toHaveCount(1);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.closest('dialog[open]') !== null)).toBe(true);
+
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(toggle).toHaveClass(/\bis-open\b/);
+
+        await page.keyboard.press('Escape');
+        await expect(toggle).not.toHaveClass(/\bis-open\b/);
+    });
+
     test('moves Quick Access into an overflow menu once the icons-only bar does not fit', async ({ page }) => {
         await bootBar(page, { slots: FILLED_SLOTS, iconsOnly: true });
         // Three adopted extension buttons with a text label: they keep their place, so the room they

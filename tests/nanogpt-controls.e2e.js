@@ -4,6 +4,7 @@ import { APP_URL, dismissOpenDialogIfPresent, waitForAnimationFrames } from './c
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { expectOpenFocus } from './helpers/touch-focus.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -139,7 +140,7 @@ async function openPicker(page, mobile, id) {
 
 async function closePicker(page, mobile, id) {
     const menu = pickerSurface(page, mobile);
-    await expect(menu.locator('.sb-picker__search')).toBeFocused();
+    await expectOpenFocus(page, menu.locator('.sb-picker__search'), menu.locator('.sb-action-sheet-title'));
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(rowTrigger(page, id)).toHaveAttribute('aria-expanded', 'false');

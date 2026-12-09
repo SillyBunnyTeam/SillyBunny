@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { testSetup } from './frontent-test-utils.js';
 import { gunzipSync } from 'node:zlib';
+import { expectOpenFocus } from '../helpers/touch-focus.js';
 
 test.describe('World Info sorting controls', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -69,7 +70,7 @@ test.describe('World Info sorting controls', () => {
             const step = page.locator('#wi_sort_step');
             const ascending = page.locator('#wi_sort_ascending');
             const popup = page.locator('.popup').filter({ has: start });
-            await expect(start).toBeFocused();
+            await expectOpenFocus(page, start, popup.locator('.popup-button-ok'));
             await start.fill('0');
             await step.fill('5');
             await ascending.check();

@@ -157,8 +157,9 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
             if (routing || !(event.target instanceof Element) || !event.target.closest(selector)) return;
             clear();
         };
-        document.addEventListener('click', onClick);
-        return () => document.removeEventListener('click', onClick);
+        // Capture phase: a tab button stops its click from bubbling to keep upstream's document handlers away.
+        document.addEventListener('click', onClick, true);
+        return () => document.removeEventListener('click', onClick, true);
     }
 
     return {

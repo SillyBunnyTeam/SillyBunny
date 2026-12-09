@@ -72,6 +72,21 @@ describe('action menu optional sections', () => {
         expect(input.getAttribute('aria-labelledby')).toBe(label.id);
     });
 
+    test('a popover titled by its own field focuses that field on a touch device, in the call that opens it', () => {
+        mobileMatches = true;
+        const button = trigger();
+        const content = document.createElement('form');
+        const label = document.createElement('strong');
+        const input = document.createElement('input');
+        content.append(label, input);
+        window.requestAnimationFrame.mockImplementation(() => 1);
+
+        openPopover({ trigger: button, content, title: 'Create', titleLabel: label, titleInput: input, initialFocus: () => input });
+
+        expect(document.querySelector('.sb-action-sheet')).not.toBeNull();
+        expect(document.activeElement).toBe(input);
+    });
+
     test('a trigger that is not tracked keeps its own aria-expanded and gets no aria-controls, while a menu and a popover are open and after', () => {
         const heading = trigger();
         heading.setAttribute('aria-expanded', 'true');

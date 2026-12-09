@@ -12,7 +12,7 @@ import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sil
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
-import { focusAutoTarget, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 /** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
 export const MOBILE_QUERY = MENU_SHEET_QUERY;
@@ -649,6 +649,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
             setTriggerExpanded(trigger, true);
         }
         frame.controller.open();
+        focusPromptField(frame.element, titleInput, initialFocus);
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
     }
 
@@ -678,10 +679,19 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         easing: MOTION_EASE_OUT_CUBIC,
         styles: { 'transform-origin': origin },
     });
+    focusPromptField(popover, titleInput, initialFocus);
     requestAnimationFrame(() => {
-        if (open?.popover === popover) focusAutoTarget(initialFocus?.(), { fallback: popover });
+        if (open?.popover === popover && !popover.contains(document.activeElement)) focusAutoTarget(initialFocus?.(), { fallback: popover });
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
+}
+
+/**
+ * A popover titled by its own field is a one-field prompt, such as a name. The tap that opened it asks to type, so on a
+ * touch device the field takes the focus here, in the tap, and the frame step that follows leaves it there.
+ */
+function focusPromptField(root, titleInput, initialFocus) {
+    if (titleInput) focusOnlyTextEntry(root, initialFocus?.());
 }
 
 export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {

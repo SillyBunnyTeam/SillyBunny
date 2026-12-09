@@ -66,6 +66,34 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
+describe('sheet opening focus', () => {
+    test('keeps a focus that the opener placed inside the sheet during the tap', () => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => frames.push(callback));
+        const { controller, sheet, initialFocus } = makeSheet();
+        const field = document.createElement('input');
+        sheet.append(field);
+
+        controller.open();
+        field.focus();
+        for (const frame of frames) frame(0);
+
+        expect(document.activeElement).toBe(field);
+        expect(document.activeElement).not.toBe(initialFocus);
+    });
+
+    test('focuses the initial target when nothing inside the sheet has the focus', () => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => frames.push(callback));
+        const { controller, initialFocus } = makeSheet();
+
+        controller.open();
+        for (const frame of frames) frame(0);
+
+        expect(document.activeElement).toBe(initialFocus);
+    });
+});
+
 describe('sheet exit after a swipe', () => {
     test('starts the exit from the dragged position and clears the inline drag state', () => {
         const { controller, sheet, backdrop } = makeSheet();

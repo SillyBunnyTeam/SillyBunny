@@ -6953,6 +6953,7 @@ function buildUniversalSearchRow() {
     });
 
     if (!sbState.universalSearch.dismissBound) {
+        // Capture phase: settings tabs, select rows and sheets stop their clicks from bubbling to the document.
         document.addEventListener('click', event => {
             const s = getUniversalSearchState();
             if (!s.expanded || !(s.root instanceof HTMLElement)) return;
@@ -6960,10 +6961,12 @@ function buildUniversalSearchRow() {
             if (target instanceof Element && target.closest('[data-sb-universal-search-trigger="true"]')) return;
             if (target instanceof Node && s.root.contains(target)) return;
             setUniversalSearchOpenState(false);
-        });
+        }, true);
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
             const s = getUniversalSearchState();
+            // A modal dialog is above the search, so Escape closes the dialog first.
+            if (document.querySelector('dialog:modal') && !(event.target instanceof Node && s.root?.contains(event.target))) return;
             if (s.expanded || event.target === s.input) {
                 event.preventDefault();
                 clearUniversalSearch({ blur: true });
@@ -10042,13 +10045,14 @@ function buildBottomChatBar() {
     // Close persona picker when clicking outside
     const bottomChatBarState = getBottomChatBarState();
     if (!bottomChatBarState.outsideClickBound) {
+        // Capture phase: the chat chip and other controls stop their clicks from bubbling to the document.
         document.addEventListener('click', (e) => {
             const picker = document.getElementById('sb-persona-picker');
             // Only a click of the user dismisses the menu: the app clicks the message box itself a moment after a chat loads.
             if (e.isTrusted && picker && !picker.contains(e.target) && e.target !== bottomChatBarState.personaBubble) {
                 picker.remove();
             }
-        });
+        }, true);
         bottomChatBarState.outsideClickBound = true;
     }
 
