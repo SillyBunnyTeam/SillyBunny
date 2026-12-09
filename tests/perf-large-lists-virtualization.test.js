@@ -590,11 +590,11 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
                 expect(target.isConnected).toBe(true);
                 expect(row.isConnected).toBe(true);
 
-                // Drop the row in front of uid 5, as the sortable moves the node.
+                // Drop the row in front of uid 5, as the sortable moves the node. The widget calls stop right after update, in one task.
                 entryBox.insertBefore(row, target);
                 fake.options.update();
-                await settle();
                 fake.options.stop();
+                await settle();
                 press(row, 'pointerup');
                 // The page is rendered again from the saved book once the save has returned.
                 await wiReorder.mock.results.at(-1).value;

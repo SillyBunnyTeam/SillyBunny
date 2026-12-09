@@ -979,33 +979,36 @@ export function mountWorldInfoEditor(container) {
                 dragging = true;
                 dragReordered = false;
             },
-            update: () => run(async () => {
+            update: () => {
+                // The sortable calls stop() right after this and before run() starts its body, and stop() must know of the drop.
                 dragReordered = true;
-                if (dragBook !== state) return;
-                const domIds = [...entryBox.children].map(row => row.dataset.uid);
-                const pageSlice = pagination.slice(entries);
-                const ids = pageSlice.length > WI_VIRTUAL_THRESHOLD
-                    ? [
-                        ...pageSlice.slice(0, virtualStart).map(entry => String(entry.uid)),
-                        ...domIds,
-                        ...pageSlice.slice(virtualEnd).map(entry => String(entry.uid)),
-                    ]
-                    : domIds;
-                const previousOrder = heldOrder;
-                if (heldOrder) {
-                    const pageIds = new Set(pageSlice.map(entry => String(entry.uid)));
-                    let next = 0;
-                    heldOrder = heldOrder.map(uid => pageIds.has(String(uid)) ? ids[next++] : uid);
-                }
-                const submittedOrder = heldOrder;
-                const { name, data } = state;
-                const saving = reorder(deps, name, data, ids);
-                const result = await saving;
-                if (state.data !== data) return;
-                if (!result.ok && heldOrder === submittedOrder) heldOrder = previousOrder;
-                if (selectedUid() !== null) rebase(selectedUid(), 'displayIndex');
-                await finishListMutation(data, result);
-            }),
+                run(async () => {
+                    if (dragBook !== state) return;
+                    const domIds = [...entryBox.children].map(row => row.dataset.uid);
+                    const pageSlice = pagination.slice(entries);
+                    const ids = pageSlice.length > WI_VIRTUAL_THRESHOLD
+                        ? [
+                            ...pageSlice.slice(0, virtualStart).map(entry => String(entry.uid)),
+                            ...domIds,
+                            ...pageSlice.slice(virtualEnd).map(entry => String(entry.uid)),
+                        ]
+                        : domIds;
+                    const previousOrder = heldOrder;
+                    if (heldOrder) {
+                        const pageIds = new Set(pageSlice.map(entry => String(entry.uid)));
+                        let next = 0;
+                        heldOrder = heldOrder.map(uid => pageIds.has(String(uid)) ? ids[next++] : uid);
+                    }
+                    const submittedOrder = heldOrder;
+                    const { name, data } = state;
+                    const saving = reorder(deps, name, data, ids);
+                    const result = await saving;
+                    if (state.data !== data) return;
+                    if (!result.ok && heldOrder === submittedOrder) heldOrder = previousOrder;
+                    if (selectedUid() !== null) rebase(selectedUid(), 'displayIndex');
+                    await finishListMutation(data, result);
+                });
+            },
             stop: () => {
                 dragging = false;
                 // A drop that changed the order renders from the saved book, which windows the page again. Windowing here
