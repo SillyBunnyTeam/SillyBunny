@@ -31,10 +31,14 @@ function naturalWidth(node, overrides) {
 
 /**
  * Requests the banner sheet. A surface that opens with a banner awaits it first, so the banner is styled in the first
- * frame; a failed load resolves too.
+ * frame; a failed load resolves too. A request that comes before the page's `load` waits for it, because a sheet that
+ * script asks for sooner delays `load` and the start of the app.
  * @returns {Promise<void>}
  */
 export async function loadBannerStyles() {
+    if (document.readyState !== 'complete') {
+        await new Promise(resolve => window.addEventListener('load', () => setTimeout(resolve), { once: true }));
+    }
     try {
         await globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(BANNER_STYLESHEET.href, { id: BANNER_STYLESHEET.id });
     } catch {

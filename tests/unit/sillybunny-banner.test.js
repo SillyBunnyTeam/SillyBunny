@@ -354,4 +354,24 @@ describe('loadBannerStyles', () => {
             else window.SillyBunnyAssets = originalAssets;
         }
     });
+
+    test('asks for nothing before the page has loaded, and asks once it has', async () => {
+        const originalAssets = window.SillyBunnyAssets;
+        const loadStylesheetAsync = jest.fn().mockResolvedValue(undefined);
+        window.SillyBunnyAssets = { loadStylesheetAsync };
+        Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'interactive' });
+        try {
+            const settled = loadBannerStyles();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(loadStylesheetAsync).not.toHaveBeenCalled();
+
+            window.dispatchEvent(new Event('load'));
+            await settled;
+            expect(loadStylesheetAsync).toHaveBeenCalledTimes(1);
+        } finally {
+            delete document.readyState;
+            if (originalAssets === undefined) delete window.SillyBunnyAssets;
+            else window.SillyBunnyAssets = originalAssets;
+        }
+    });
 });

@@ -35,14 +35,6 @@ function readStaticStylesheets() {
     return known;
 }
 
-/**
- * Sheets that the app requests before `load` although the markup does not link them. The rule is that none is (a sheet
- * that script requests that early delays `load` and the start of the app: docs/lessons/stylesheet-loading.md). The
- * banner of the MovingUI off-screen warning is created when the document is ready and loads the editor shell sheet; the
- * entry stays until that call waits for the panel that shows the banner. Do not add to this list.
- */
-const KNOWN_EARLY_SHEETS = new Set(['css/sillybunny-editor-shell.css']);
-
 for (const { name, viewport } of VIEWPORTS) {
     test.describe(`at ${name}`, () => {
         test.use({ viewport });
@@ -59,7 +51,7 @@ for (const { name, viewport } of VIEWPORTS) {
             await page.waitForLoadState('load');
 
             const linked = readStaticStylesheets();
-            const unlinked = earlySheets.filter(sheet => !linked.has(sheet) && !KNOWN_EARLY_SHEETS.has(sheet));
+            const unlinked = earlySheets.filter(sheet => !linked.has(sheet));
             expect(unlinked, 'a script asked for these sheets before the load event; load them when their surface opens').toEqual([]);
         });
 

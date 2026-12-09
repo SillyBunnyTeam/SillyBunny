@@ -59,7 +59,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/css/**`, `public/style.css` | [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md)<br>[CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md)<br>[UI hot paths, long lists and containment](lessons/ui-performance.md) |
 | `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-home/header-fit.js` | [Bars and fit decisions](lessons/bars-and-fit-decisions.md) |
 | `public/scripts/sillybunny-home/**`, `public/css/sillybunny-home.css`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-login-art.js` | [Home page and art in the app](lessons/home-and-art-in-the-app.md) |
-| `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, any toastr call | [Toasts and in-app notifications](lessons/toasts-and-notifications.md) |
+| `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-placement.js`, any toastr call | [Toasts and in-app notifications](lessons/toasts-and-notifications.md) |
 | Any visible label or caption, `public/locales/*.json`, an accessible name or a row role | [Label, copy and button-form checks](lessons/copy-and-label-checks.md)<br>[Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) |
 | `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/popup.js`, `public/css/sillybunny-windows.css` | [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) |
 | `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-message-actions.js`, a menu that opens on a key | [Menus, popovers and pickers](lessons/menus-and-pickers.md) |
@@ -124,7 +124,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (11): Popup adapters, dialog pages, Window rows
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (8): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger
-- [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
+- [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (8): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (14): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (12): row handlers, keyboard moves, editor headers

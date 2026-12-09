@@ -155,9 +155,7 @@ const NO_NAME_INPUT = {
 };
 
 /** Routes that take a name or an id and have no hostile-name row yet, or that nobody has reviewed for one. */
-const NOT_COVERED_YET = {
-    'POST /api/users/create': 'a handle of 300 characters answers 500 after the account is stored, with no folder; the fix is in account code, which is left for the maintainer',
-};
+const NOT_COVERED_YET = {};
 
 const routeFilePath = relative => fileURLToPath(new URL(relative, import.meta.url));
 

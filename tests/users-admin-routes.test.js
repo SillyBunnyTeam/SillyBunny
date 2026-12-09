@@ -228,6 +228,48 @@ describe('POST /api/users/create', () => {
         expect(await harness.account(MEMBER.handle)).toEqual(before);
     });
 
+    // A handle names a folder in the data root, and a file system holds at most 255 bytes in a name. The limit applies to the slug that is stored.
+    test.each([
+        ['letters at the limit', 'a'.repeat(255), 'a'.repeat(255)],
+        ['upper case and punctuation that slugify removes, at the limit', `${'A'.repeat(255)}!!!`, 'a'.repeat(255)],
+        ['accents that slugify folds to one letter each, at the limit', 'é'.repeat(255), 'e'.repeat(255)],
+        ['letters, digits and dashes', 'room-101-b', 'room-101-b'],
+    ])('accepts a handle of %s', async (_title, input, slug) => {
+        const reply = await readReply(await admin.post('/api/users/create', { handle: input, name: 'Long Handle' }));
+
+        expect(reply).toEqual({ status: 200, body: { handle: slug } });
+        expect(await harness.account(slug)).toMatchObject({ handle: slug });
+        expect(fs.existsSync(path.join(harness.userRoot(slug), 'settings.json'))).toBe(true);
+    });
+
+    test.each([
+        ['one letter over the limit', 'a'.repeat(256)],
+        ['300 letters', 'a'.repeat(300)],
+        ['a short text whose slug is over the limit (each ae is two letters)', 'æ'.repeat(128)],
+        ['punctuation that slugify keeps as hyphens between letters, over the limit', `${'a-'.repeat(127)}ab`],
+    ])('answers 400 to a handle of %s and stores no account', async (_title, input) => {
+        const before = (await harness.users.getAllUserHandles()).sort();
+
+        const reply = await readReply(await admin.post('/api/users/create', { handle: input, name: 'Long Handle' }));
+
+        expect(reply).toEqual({ status: 400, body: { error: 'Invalid handle' } });
+        expect((await harness.users.getAllUserHandles()).sort()).toEqual(before);
+        // The same request answers 400 again, not 409 for an account that is not there.
+        expect((await admin.post('/api/users/create', { handle: input, name: 'Long Handle' })).status).toBe(400);
+    });
+
+    test('removes the account when its folder cannot be created', async () => {
+        // A file where the folder belongs makes the folder creation fail for a reason other than the length.
+        fs.writeFileSync(path.join(harness.dataRoot, 'blocked-account'), 'a file');
+
+        const response = await admin.post('/api/users/create', { handle: 'blocked-account', name: 'Blocked' });
+
+        expect(response.status).toBe(500);
+        expect(await harness.account('blocked-account')).toBeUndefined();
+        fs.rmSync(path.join(harness.dataRoot, 'blocked-account'));
+        expect((await admin.post('/api/users/create', { handle: 'blocked-account', name: 'Blocked' })).status).toBe(200);
+    });
+
     test('answers 500 when storage fails', async () => {
         harness.failStorageOnce('setItem');
 

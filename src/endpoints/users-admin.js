@@ -22,6 +22,9 @@ import { conversationIndex } from '../conversation-index.js';
 
 export const router = express.Router();
 
+// SillyBunny: the handle names the account folder, and a file system holds at most 255 bytes in a name (a slug is ASCII, so one byte per character).
+const MAX_HANDLE_LENGTH = 255;
+
 /**
  * Slugifies a given text string.
  * - Converts to lowercase
@@ -188,7 +191,7 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         const handles = await getAllUserHandles();
         const handle = slugify(request.body.handle);
 
-        if (!handle) {
+        if (!handle || handle.length > MAX_HANDLE_LENGTH) {
             console.warn('Create user failed: Invalid handle');
             return response.status(400).json({ error: 'Invalid handle' });
         }
@@ -213,11 +216,17 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
 
         await storage.setItem(toKey(handle), newUser);
 
-        // Create user directories
-        console.info('Creating data directories for', newUser.handle);
-        await ensurePublicDirectoriesExist();
-        const directories = getUserDirectories(newUser.handle);
-        await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        // SillyBunny: an account whose folder was never made would answer 409 to a second create, so it is removed again.
+        try {
+            // Create user directories
+            console.info('Creating data directories for', newUser.handle);
+            await ensurePublicDirectoriesExist();
+            const directories = getUserDirectories(newUser.handle);
+            await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        } catch (error) {
+            await storage.removeItem(toKey(handle));
+            throw error;
+        }
         return response.json({ handle: newUser.handle });
     } catch (error) {
         console.error('User create failed:', error);

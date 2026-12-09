@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/toast-sheet-css.test.js`, `tests/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/toast-sheet-css.test.js`, `tests/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -43,3 +43,9 @@
 - **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function.
 - **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs.
 - **Guard:** partial: `tests/unit/sillybunny-prompt-editor.test.js`, `tests/sillybunny-connection-notices.test.js` and `tests/unit/connection-profile-update-undo.test.js` each cover one toast. `public/scripts/extensions/connection-manager/profile-kept-notices.js` makes the call and no test asserts it. `public/scripts/sillybunny-editor/chrome.js` (the draft recovery toast) passes its own `onHidden` without the call, and importing `popup.js` there would load it into every editor unit test.
+
+## A new composer is a bar for the toasts
+
+- **Rule:** Add the id of a composer that a new style or page draws at the foot of the window to `COMPOSER_IDS` in `public/scripts/sillybunny-toast-placement.js`. Do not import the mode's own constants there.
+- **Why:** A bottom toast sits above the composers on that list only, and covers any other one.
+- **Guard:** partial: `tests/toast-conversation-composer.e2e.js` (the Conversation composer at the six positions, both widths). A new composer has no test.
