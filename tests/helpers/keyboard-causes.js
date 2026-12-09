@@ -9,6 +9,7 @@
  * @property {boolean} [native] The control is a native button, link, input, select, textarea or summary.
  * @property {string} [controlKind] How the probe found the control: `native`, `role`, `class`, `tabindex`, `tabindex-1` or `pointer`.
  * @property {string} [why] For an unreached control: `tabindex=-1`, `not-focusable` or `focusable-but-not-reached`.
+ * @property {boolean} [beyondTrap] Tab is stuck on a control of the surface, and this control lies beyond it.
  *
  * @typedef {object} GapObservation
  * @property {string} surface
@@ -40,11 +41,21 @@ export function causeOf(gap) {
     if (check === 'reach' && kind === 'trap' && /qr--modal-message/.test(target)) {
         return 'K-4';
     }
+    // The controls beyond a trap are unreached because of it.
+    if (check === 'reach' && (kind === 'unreached' || kind === 'asymmetric') && hints.beyondTrap && surface.endsWith('quick-reply-editor')) {
+        return 'K-4';
+    }
+    if (check === 'reach' && kind === 'asymmetric' && /qr--modal-message/.test(target)) {
+        return 'K-4';
+    }
     if (check === 'reach' && kind === 'too-many-stops') {
         return 'K-3';
     }
     if (check === 'reach' && kind === 'no-initial-focus' && surface.startsWith('dialog.')) {
         return 'K-5';
+    }
+    if (check === 'reach' && kind === 'no-keyboard-open' && hints.native === false) {
+        return 'K-2';
     }
     if (check === 'reach' && kind === 'no-arrow-keys') {
         return 'K-8';

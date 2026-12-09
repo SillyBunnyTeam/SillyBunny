@@ -7,7 +7,7 @@
  * adapter restyles) and `C` (untouched upstream surfaces and bundled extensions). Classes A and B must shrink to nothing, so an update never
  * adds to them unless it is told to.
  *
- * A record is one gap of one control at one viewport: the surface, the viewport, the check that found it, the kind of gap, and the control's
+ * A record is one gap of one control at one viewport: the surface (and its registry state, when a state was open), the viewport, the check that found it, the kind of gap, and the control's
  * stable description (a selector that drops positions and counters). `name` is the control's accessible name, kept to read the file by and not
  * compared. `cause` names the shared cause (`K-1` to `K-13` of `decisions.md`) when the classifier knows it, so that one fix removes one
  * group of records. A record that stands for several controls with the same description carries their `count`.
@@ -28,7 +28,7 @@ export const OWN_CLASSES = Object.freeze(['A', 'B']);
 
 /** The six checks of the audit, and the kinds of gap that each reports. */
 export const KINDS = Object.freeze({
-    reach: ['unreached', 'trap', 'too-many-stops', 'asymmetric', 'no-initial-focus', 'no-arrow-keys'],
+    reach: ['unreached', 'trap', 'too-many-stops', 'asymmetric', 'no-initial-focus', 'no-arrow-keys', 'no-keyboard-open'],
     ring: ['no-ring', 'two-rings'],
     activate: ['enter', 'space'],
     escape: ['no-close', 'focus-lost', 'focus-elsewhere'],
@@ -59,6 +59,7 @@ export function normaliseName(name) {
 /**
  * @typedef {object} Observation One control with a gap, at one viewport, as the probe saw it.
  * @property {string} surface
+ * @property {string} [state] The registry state that was open on top of the surface, absent for the surface as found.
  * @property {'A' | 'B' | 'C'} owner
  * @property {string} viewport
  * @property {string} check One of `CHECKS`.
@@ -69,6 +70,7 @@ export function normaliseName(name) {
  *
  * @typedef {object} BaselineRecord
  * @property {string} surface
+ * @property {string} [state]
  * @property {string} viewport
  * @property {string} check
  * @property {string} kind
@@ -78,7 +80,7 @@ export function normaliseName(name) {
  * @property {number} [count] How many controls share the description, when more than one.
  *
  * @typedef {{ A: BaselineRecord[], B: BaselineRecord[], C: BaselineRecord[] }} Sections
- * @typedef {{ surface: string, viewport: string }} Unit A surface at a viewport that the run judged.
+ * @typedef {{ surface: string, state?: string, viewport: string }} Unit A surface, or one state of it, at a viewport that the run judged.
  */
 
 /**
@@ -87,10 +89,10 @@ export function normaliseName(name) {
  * @returns {string}
  */
 export function recordKey(record) {
-    return JSON.stringify([record.surface, record.viewport, record.check, record.kind, record.target]);
+    return JSON.stringify([record.surface, record.state ?? '', record.viewport, record.check, record.kind, record.target]);
 }
 
-const unitKey = unit => JSON.stringify([unit.surface, unit.viewport]);
+const unitKey = unit => JSON.stringify([unit.surface, unit.state ?? '', unit.viewport]);
 const compareRecords = (first, second) => {
     const [a, b] = [recordKey(first), recordKey(second)];
     return a < b ? -1 : a > b ? 1 : 0;
@@ -107,7 +109,7 @@ export function buildRecords(observations) {
     for (const observation of observations) {
         const target = normaliseTarget(observation.target);
         const key = `${observation.owner}${recordKey({ ...observation, target })}`;
-        const group = groups.get(key) ?? { owner: observation.owner, record: { surface: observation.surface, viewport: observation.viewport, check: observation.check, kind: observation.kind, target }, names: [], causes: new Set(), count: 0 };
+        const group = groups.get(key) ?? { owner: observation.owner, record: { surface: observation.surface, ...(observation.state && { state: observation.state }), viewport: observation.viewport, check: observation.check, kind: observation.kind, target }, names: [], causes: new Set(), count: 0 };
         group.count++;
         if (observation.name) {
             group.names.push(normaliseName(observation.name));
@@ -200,7 +202,7 @@ export function ownAdditions(comparison) {
  * @returns {string}
  */
 export function describeRecord(record) {
-    return `${record.surface} at ${record.viewport}: ${record.check}/${record.kind} ${record.target}${record.name ? ` "${record.name}"` : ''}${record.count ? ` (${record.count} controls)` : ''}${record.cause ? ` [${record.cause}]` : ''}`;
+    return `${record.surface}${record.state ? ` state ${record.state}` : ''} at ${record.viewport}: ${record.check}/${record.kind} ${record.target}${record.name ? ` "${record.name}"` : ''}${record.count ? ` (${record.count} controls)` : ''}${record.cause ? ` [${record.cause}]` : ''}`;
 }
 
 const MAX_LISTED = 25;
@@ -263,6 +265,9 @@ export function validateBaseline(baseline) {
             }
             if (!CHECKS.includes(record.check) || !KINDS[record.check].includes(record.kind)) {
                 problems.push(`${where}: "${record.check}/${record.kind}" is not a known check and kind.`);
+            }
+            if (record.state !== undefined && !text(record.state)) {
+                problems.push(`${where}: state must be a non-empty string when present.`);
             }
             if (record.cause !== undefined && !/^K-\d{1,2}$/.test(record.cause)) {
                 problems.push(`${where}: cause must look like K-1 when present.`);

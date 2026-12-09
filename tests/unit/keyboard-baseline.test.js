@@ -133,6 +133,27 @@ describe('compareToBaseline', () => {
     });
 });
 
+describe('a registry state', () => {
+    test('is part of the key, so a gap of the surface and one of its state are two records', () => {
+        expect(recordKey(record({ state: 'search-open' }))).not.toBe(recordKey(record()));
+        const built = buildRecords([observation(), observation({ state: 'search-open' })]);
+        expect(built.A.map(item => item.state)).toEqual([undefined, 'search-open']);
+    });
+
+    test('a run of the surface leaves the records of its states alone, and the other way round', () => {
+        const baseline = sections({ A: [record(), record({ state: 'search-open' })] });
+        const plain = compare(sections(), baseline, [{ surface: 'menu.composer.options', viewport: '1440x900' }]);
+        expect(plain.fixed.map(item => item.record.state)).toEqual([undefined]);
+        const stateRun = compare(sections(), baseline, [{ surface: 'menu.composer.options', state: 'search-open', viewport: '1440x900' }]);
+        expect(stateRun.fixed.map(item => item.record.state)).toEqual(['search-open']);
+    });
+
+    test('names its state in the message and is checked by the validator', () => {
+        expect(formatComparison(compare(buildRecords([observation({ state: 'search-open' })]), sections())).join('\n')).toContain('menu.composer.options state search-open at 1440x900');
+        expect(validateBaseline({ version: 1, A: [record({ state: '' })], B: [], C: [] }).join('\n')).toContain('state must be a non-empty string');
+    });
+});
+
 describe('formatBaseline', () => {
     test('writes one record per line in key order, the same bytes for the same records', () => {
         const baseline = { version: 1, ...buildRecords([observation({ target: 'a#b' }), observation({ target: 'a#a' }), observation({ owner: 'C', surface: 'x.y' })]) };
