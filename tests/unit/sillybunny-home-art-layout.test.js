@@ -13,6 +13,7 @@ import {
     createHeroArt,
     FIGURE_GAP,
     isFigureShown,
+    layoutArtNow,
     maxBannerRows,
     measureArtPanel,
     MIN_SMALLER_STEP_UNIT,
@@ -799,6 +800,37 @@ describe('createArtPanel', () => {
         host.append(panel);
 
         expect([panel.dataset.sbArtMode, host.dataset.sbArtMode]).toEqual(['panel', 'panel']);
+    });
+
+    test('measures every panel before it writes the mode of any, so one panel does not restyle the document under the next', () => {
+        window.innerHeight = 2000;
+        const panels = [];
+        // Each read of a host's width records the modes that both panels have at that moment.
+        const seenAtRead = [];
+        const hosts = [0, 1].map(() => {
+            const state = { width: 1200 };
+            const host = document.createElement('div');
+            Object.defineProperty(host, 'clientWidth', { get: () => {
+                seenAtRead.push(panels.map(panel => panel.dataset.sbArtMode));
+                return state.width;
+            } });
+            return Object.assign(host, { state });
+        });
+        for (const host of hosts) {
+            const { panel } = createArtPanel(['gs-reisen']);
+            panels.push(panel);
+            host.append(panel);
+            document.body.append(host);
+        }
+        expect(panels.map(panel => panel.dataset.sbArtMode)).toEqual(['panel', 'panel']);
+        seenAtRead.length = 0;
+        hosts.forEach(host => { host.state.width = 300; });
+
+        layoutArtNow();
+
+        expect(panels.map(panel => panel.dataset.sbArtMode)).toEqual(['banner', 'banner']);
+        expect(seenAtRead.length).toBeGreaterThanOrEqual(2);
+        expect(seenAtRead.filter(modes => modes.join() !== 'panel,panel')).toEqual([]);
     });
 
     test('defines its element once, however many panels are made', () => {
