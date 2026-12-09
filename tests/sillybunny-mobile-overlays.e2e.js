@@ -214,6 +214,7 @@ async function mountColorPicker(page) {
             contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
         });
     });
+    // A page of its own that serves the colour picker's files, not the app.
     await page.goto('http://colors.test/');
     await page.evaluate(() => customElements.whenDefined('toolcool-color-picker'));
     await page.evaluate(async () => {
