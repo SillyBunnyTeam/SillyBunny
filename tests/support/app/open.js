@@ -40,7 +40,9 @@ function resolvePage(id) {
  * "Settled" means: the settings page that hosts every page is open and has no animation of its own (it scales in when it
  * opens, and a click on a control during that moment is retried against a moving box, which scrolls the panel); a settings
  * page has its panel shown and built (an on-demand module marks it `aria-busy` until it has built it) and scrolled to the
- * top; and no animation that has an end runs inside it.
+ * top; and no animation that has an end runs inside it. A tab of the Characters shell is settled when the shell has finished
+ * revealing it (the promise that `openTab` returns) and the host has stopped animating. Its caller settles the part that it
+ * reads, because the host also holds every control of the other pages, and those run transitions of their own.
  *
  * Opening a page of a shell that is already open switches the page in place, with no animation to wait for.
  * @param {import('@playwright/test').Page} page A page that `bootApp()` started.
@@ -54,7 +56,6 @@ export async function openPage(page, id) {
     await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
     if (shell === 'characters') {
         await waitForPageOpened(page, id);
-        await settle(page, { root: '#sb-settings-page' });
         return;
     }
     // A phone shows the sidebar first, and the click is what shows the page. It is a DOM click, because the sidebar can be

@@ -173,12 +173,15 @@ test.describe('bootApp', () => {
 
 test.describe('openPage', () => {
     test('returns only after the opening animation of the settings page has ended', async ({ page }) => {
+        // The page scales in for a quarter of a second, which the steps before the end of `openPage()` can outlast on a quiet
+        // machine. A slower animation makes a return that does not wait for the end show.
         await page.addInitScript(() => {
             window.__pageAnimations = 0;
             const animate = Element.prototype.animate;
-            Element.prototype.animate = function (...args) {
-                if (this.id === 'sb-settings-page') window.__pageAnimations++;
-                return animate.apply(this, args);
+            Element.prototype.animate = function (keyframes, options) {
+                if (this.id !== 'sb-settings-page') return animate.call(this, keyframes, options);
+                window.__pageAnimations++;
+                return animate.call(this, keyframes, { ...options, duration: 2500 });
             };
         });
         await bootApp(page, { writes: 'stubbed', settings: (settings) => { settings.power_user.reduced_motion = false; } });
