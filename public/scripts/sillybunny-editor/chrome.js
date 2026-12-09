@@ -7,6 +7,7 @@
 
 /* global moment */
 import { openActionMenu, closeActionMenu, isActionMenuOpen } from '../sillybunny-action-menu.js';
+import { fixToastrForDialogs } from '../popup.js';
 import { t } from '../i18n.js';
 import { animateIn, animateOut, MOTION_EASE_OUT_QUAD, MOTION_FAST, prefersReducedMotion } from '../sillybunny-motion.js';
 
@@ -552,6 +553,8 @@ export function showDraftRecoveryToast(draft, actions, owner = null) {
         closeButton: true,
         escapeHtml: false,
         onHidden: () => {
+            // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+            fixToastrForDialogs();
             if (recoveryToast !== toast) return;
             recoveryToast = null;
             recoveryToastOwner = null;

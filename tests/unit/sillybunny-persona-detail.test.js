@@ -31,6 +31,7 @@ const openPicker = jest.fn(() => ({ close: pickerClose }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, closePicker: jest.fn(), isPickerOpen: () => false }));
 const popupShow = jest.fn();
 await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+    fixToastrForDialogs: jest.fn(),
     POPUP_TYPE: { CONFIRM: 'confirm' },
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
     Popup: jest.fn().mockImplementation(function () {

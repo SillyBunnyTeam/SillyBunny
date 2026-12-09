@@ -43,6 +43,7 @@ await jest.unstable_mockModule('../../public/scripts/util/AccountStorage.js', ()
     accountStorage: { getItem: () => null, setItem: jest.fn(), removeItem: jest.fn() },
 }));
 await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+    fixToastrForDialogs: jest.fn(),
     Popup: jest.fn(),
     POPUP_TYPE: { CONFIRM: 1 },
     POPUP_RESULT: { AFFIRMATIVE: 1 },

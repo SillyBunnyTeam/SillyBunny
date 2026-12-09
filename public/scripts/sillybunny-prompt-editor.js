@@ -3,7 +3,7 @@ import { createPromptEditorModel, PROMPT_EDITOR_UTILITY_FIELDS as UTILITY_FIELDS
 import { promptManager } from './openai.js';
 import { openActionMenu, openPopover, closeActionMenu } from './sillybunny-action-menu.js';
 import { play, MOTION_FAST } from './sillybunny-motion.js';
-import { Popup } from './popup.js';
+import { Popup, fixToastrForDialogs } from './popup.js';
 import { confirmDestructiveAction, confirmVerb } from './sillybunny-delete-confirm.js';
 import { getTokenCountAsync, getTokenizerModel } from './tokenizers.js';
 import { t, translate } from './i18n.js';
@@ -498,6 +498,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             escapeHtml: false,
             onHidden: () => {
                 if (activeToast === shown) activeToast = null;
+                // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+                fixToastrForDialogs();
             },
         });
         activeToast = shown;
