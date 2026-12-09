@@ -1,12 +1,12 @@
 # Testing: state that specs share through one server
 
-**Read this when you change:** `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/app-ready.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/app-ready.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## A spec must not save into the shared data root
 
-- **Rule:** A spec that changes settings, presets, keys or chats uses `protectMaintainerServer()` and lets through only the one real route that it needs. `keepSavesInPage()` replays the spec's own saves on the next read, so a save, reload and check spec still works.
+- **Rule:** A spec that changes settings, presets, keys or chats starts with `bootApp(page, { writes: 'stubbed' })` and lets through only the one real route that it needs. `keepSavesInPage()` replays the spec's own saves on the next read, so a save and reload spec works.
 - **Why:** A saved fake connection, key or option reaches every later boot on that server, and real saves at the same time meet the settings conflict prompt.
-- **Guard:** none: a spec that skips the helpers passes alone. `SILLYBUNNY_SETTINGS_AUDIT` makes `protectMaintainerServer()` log each settings save.
+- **Guard:** none: a spec that skips the helpers passes alone. `SILLYBUNNY_SETTINGS_AUDIT` makes the stubbed writes log each settings save.
 
 ## Pages that write one chat file
 
@@ -22,13 +22,13 @@
 
 ## A save stub answers like the server
 
-- **Rule:** Answer `/api/settings/save` with a `version` above the `_version` that the page sent, as `keepSavesInPage()` and `protectMaintainerServer()` do. A plain stub answers `{ version: ++settingsVersion }`.
+- **Rule:** Answer `/api/settings/save` with a `version` above the `_version` that the page sent, as `keepSavesInPage()` and the stubbed writes of `bootApp()` do. A plain stub answers `{ version: ++settingsVersion }`.
 - **Why:** An answer of `{}` makes `saveSettingsInner()` throw "Settings save returned an invalid version token". The error toast stays until dismissed and covers the control that a touch test presses.
 - **Guard:** none: `public/script.js` is the throw. A spec with its own `{}` stub fails only under load.
 
 ## A stubbed save never stores a "seen" flag
 
-- **Rule:** Where a spec stubs the settings save, serve the flag in the `/api/settings/get` answer: `power_user.world_import_dialog = false` for a bundled character with a lorebook, `applyWelcomeSettings()` or `keepWelcomeClosed()` for Welcome. A fresh-root boot uses `testSetup.waitForAppReady({ page })`, which answers first-run Welcome. `waitForAppReady()` of `tests/helpers/app-ready.js` does not.
+- **Rule:** Where a spec stubs the settings save, serve the flag in the `/api/settings/get` answer: `power_user.world_import_dialog = false` for a bundled character with a lorebook, `applyWelcomeSettings()` for Welcome. `bootApp(page, { writes: 'stubbed' })` closes Welcome in its settings answer, and `bootApp()` answers a first-run Welcome that opens anyway. `waitForAppReady()` of `tests/helpers/app-ready.js` does not.
 - **Why:** The prompt returns on every boot and covers the editor or the page.
 - **Guard:** partial: `tests/unit/welcome-helper-coverage.test.js` fails a file that serves `firstRun: false` without a Welcome helper. Other flags have no guard.
 
@@ -58,7 +58,7 @@
 
 ## Specs that share one server
 
-- **Rule:** All specs of a run share one server. Use `protectMaintainerServer()`, which installs `isolateConversations()`. A spec that answers `/api/settings/get` itself sets `uniquePersona()` as `settings.user_avatar`. Seed through the routes (`seedConversation()`). Call `conversationData.flush()` before a spec counts writes.
+- **Rule:** All specs of a run share one server. Use `bootApp(page, { writes: 'stubbed' })`, which installs `isolateConversations()`. A spec that answers `/api/settings/get` itself sets `uniquePersona()` as `settings.user_avatar`. Seed through the routes (`seedConversation()`). Call `conversationData.flush()` before a spec counts writes.
 - **Why:** Another spec's conversations change a count (Recent Chats on Home), and a debounced write lands in a count of writes.
 - **Guard:** none: the helpers apply the rule, and no test fails when a spec skips them.
 

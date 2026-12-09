@@ -22,7 +22,7 @@
 
 ## One server serves one main thread
 
-- **Rule:** Give a start-up wait an explicit timeout (`waitForAppReady({ timeout })`, or a `timeout` on the `#preloader` check), and set a test timeout on a long boot journey. Leave the worker and server counts to `e2e`.
+- **Rule:** Give a start-up wait an explicit timeout (`bootApp({ timeout })` or a `timeout` on a `#preloader` check), and set a test timeout on a long boot journey. Leave the worker and server counts to `e2e`.
 - **Why:** All workers share one server, so app start slows as workers rise. A check on the 5 s `expect` default passes at 4 workers and fails at 8 or more.
 - **Guard:** none: `getDefaultWorkers()` caps one server at 16 workers (`tests/e2e-servers.test.js`), and a slow host still shows the failure.
 
