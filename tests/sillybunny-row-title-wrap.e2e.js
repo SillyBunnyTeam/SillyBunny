@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { openPage } from './support/app/open.js';
+import { bootApp } from './support/app/boot.js';
 
 // A phone has a coarse pointer, whose info button is the larger one: the title shares its row with a 44px button.
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, hasTouch: true, isMobile: true });
@@ -25,17 +25,6 @@ async function loadApp(page, baseURL, { viewport }) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
@@ -43,8 +32,15 @@ async function loadApp(page, baseURL, { viewport }) {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.power_user.auto_connect = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
