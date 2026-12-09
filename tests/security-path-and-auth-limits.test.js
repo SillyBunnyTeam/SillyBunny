@@ -482,6 +482,27 @@ describe('account rate limits and admin slugify', () => {
         expect((await readReply(blocked)).status).toBe(429);
     });
 
+    test('POST /api/users/recover-step2 locks out after exactly MAX_ATTEMPTS probes, and not before', async () => {
+        const issuer = harness.client(ownAddress());
+        expect((await issuer.post('/api/users/recover-step1', { handle: MEMBER.handle })).status).toBe(204);
+        const code = lastLoggedCode();
+
+        const lockedOut = harness.client(ownAddress());
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            await readReply(await lockedOut.post('/api/users/recover-step2', { handle: 'no-such-user', code: '000000' }));
+        }
+        const afterMaxAttempts = await lockedOut.post('/api/users/recover-step2', { handle: MEMBER.handle, code, newPassword: 'new-password' });
+
+        const oneAttemptLeft = harness.client(ownAddress());
+        for (let attempt = 0; attempt < MAX_ATTEMPTS - 1; attempt++) {
+            await readReply(await oneAttemptLeft.post('/api/users/recover-step2', { handle: 'no-such-user', code: '000000' }));
+        }
+        const lastAllowed = await oneAttemptLeft.post('/api/users/recover-step2', { handle: MEMBER.handle, code, newPassword: 'new-password' });
+
+        expect((await readReply(afterMaxAttempts)).status).toBe(429);
+        expect((await readReply(lastAllowed)).status).toBe(204);
+    });
+
     test('POST /api/users/reset-step2 and /reset-step1 lock out immediately after MAX_ATTEMPTS wrong codes even for the right code', async () => {
         const client = await harness.loginAs(OPEN_MEMBER, ownAddress());
         expect((await client.post('/api/users/reset-step1')).status).toBe(204);
