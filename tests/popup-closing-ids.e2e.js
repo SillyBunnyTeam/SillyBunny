@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 // A closing Popup stays in the document until its exit animation ends. A Popup that holds the same ids and opens in
 // that time must wait for it, or the document holds every id of the form twice.
@@ -8,9 +7,7 @@ import { waitForAppReady } from './helpers/app-ready.js';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test('a Popup whose content repeats the ids of a closing Popup opens after the closing one is gone', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 
     const report = await page.evaluate(async () => {
         const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
@@ -59,9 +56,7 @@ test('a Popup whose content repeats the ids of a closing Popup opens after the c
 });
 
 test('a closing Popup whose onClose waits for a Popup with its ids does not hold that Popup for ever', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 
     const report = await page.evaluate(async () => {
         const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
@@ -91,9 +86,7 @@ test('a closing Popup whose onClose waits for a Popup with its ids does not hold
 });
 
 test('a Popup with other ids opens at once while another closes', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 
     const report = await page.evaluate(async () => {
         const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
@@ -119,9 +112,7 @@ test('a Popup with other ids opens at once while another closes', async ({ page 
 });
 
 test('a closing dialog stays modal until it is removed, so the page behind it stays inert', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 
     const report = await page.evaluate(async () => {
         const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');

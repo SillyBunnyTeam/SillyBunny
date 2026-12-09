@@ -1,15 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 // The case boots the whole app, which can use most of the default 30 s when several workers share one server.
 test.describe.configure({ timeout: 60_000 });
 
 test('the persona menu ignores a click that the app dispatches and closes on a click outside', async ({ page }) => {
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     const picker = page.locator('#sb-persona-picker');
 
     await page.locator('#sb-persona-bubble').click();
@@ -27,7 +25,7 @@ test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('the persona menu closes on a tap of the chat chip, which stops its click from bubbling', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'stubbed' });
         const picker = page.locator('#sb-persona-picker');
 
         await page.locator('#sb-persona-bubble').tap();
@@ -39,7 +37,7 @@ test.describe('on a phone', () => {
 });
 
 test('Escape closes the persona menu whether the focus is in it or has been moved to the message box', async ({ page }) => {
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     const picker = page.locator('#sb-persona-picker');
 
     await page.locator('#sb-persona-bubble').click();
@@ -57,7 +55,7 @@ test('Escape closes the persona menu whether the focus is in it or has been move
 });
 
 test('the persona menu stays shown, in place, while a persona event renders it again', async ({ page }) => {
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
     const picker = page.locator('#sb-persona-picker');
     await page.locator('#sb-persona-bubble').click();
     await expect(picker).toBeVisible();
