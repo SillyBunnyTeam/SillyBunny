@@ -2528,9 +2528,8 @@ router.post('/bias', async function (request, response) {
         const model = getTokenizerModel(String(request.query.model || ''));
 
         // no bias for claude
-        // SillyBunny: send bias maps with response.json to enforce an application/json content type.
         if (model == 'claude') {
-            return response.json(result);
+            return response.send(result);
         }
 
         let encodeFunction;
@@ -2540,7 +2539,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.error('Tokenizer not initialized:', model);
-                return response.json({});
+                return response.send({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encodeIds(text));
         } else if (webTokenizers.includes(model)) {
@@ -2548,7 +2547,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.warn('Tokenizer not initialized:', model);
-                return response.json({});
+                return response.send({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encode(text));
         } else {
@@ -2597,10 +2596,10 @@ router.post('/bias', async function (request, response) {
 
         // not needed for cached tokenizers
         //tokenizer.free();
-        return response.json(result);
+        return response.send(result);
     } catch (error) {
         console.error(error);
-        return response.json({});
+        return response.send({});
     }
 });
 

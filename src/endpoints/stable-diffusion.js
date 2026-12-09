@@ -500,8 +500,7 @@ comfy.post('/vaes', async (request, response) => {
 comfy.post('/workflows', async (request, response) => {
     try {
         const data = getComfyWorkflows(request.user.directories);
-        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
-        return response.json(data);
+        return response.send(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -527,8 +526,7 @@ comfy.post('/save-workflow', async (request, response) => {
         const filePath = path.join(request.user.directories.comfyWorkflows, sanitize(String(request.body.file_name)));
         writeFileAtomicSync(filePath, request.body.workflow, 'utf8');
         const data = getComfyWorkflows(request.user.directories);
-        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
-        return response.json(data);
+        return response.send(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -1843,12 +1841,11 @@ falai.post('/generate', async (request, response) => {
         return response.sendStatus(504);
     } catch (error) {
         console.error(error);
-        // SillyBunny: set an explicit text/plain or JSON content type so upstream error details are never rendered as HTML.
-        // An Error cause is a network failure with an address in it, so only the message of the error goes to the client.
+        // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML. An Error cause is a network failure with an address in it, so only the message of the error goes to the client.
         const payload = error.cause instanceof Error ? error.message : (error.cause || error.message);
         return typeof payload === 'string'
             ? response.status(500).type('text/plain').send(payload)
-            : response.status(500).json(payload);
+            : response.status(500).send(payload);
     }
 });
 

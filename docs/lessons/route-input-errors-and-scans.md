@@ -92,8 +92,8 @@
 - **Why:** `sanitize('...png')` keeps `...png`, so dropping `.png` yields `..` and `isPathUnderParent()` also accepts the parent directory itself for `.`.
 - **Guard:** `tests/security-path-and-auth-limits.test.js`, `tests/hostile-file-names-characters.test.js`, `tests/hostile-file-names-chats.test.js`
 
-## Plain-text and JSON replies set their content type
+## A string reply sets its content type
 
-- **Rule:** Send string filenames and error messages with `response.type('text/plain').send(...)`, and send JSON objects or arrays with `response.json(...)`.
-- **Why:** Express sends strings as `text/html` by default, so reflected text renders as HTML while global CSP stays off.
+- **Rule:** Send a string body that holds a file name or an error message with `response.type('text/plain').send(...)`. An object or an array needs no call, because `send()` sends it as JSON already.
+- **Why:** Express sends a string as `text/html` by default, so reflected text renders as HTML while global CSP stays off.
 - **Guard:** `tests/security-server-hardening.test.js`, `tests/security-path-and-auth-limits.test.js`
