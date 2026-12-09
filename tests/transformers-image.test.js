@@ -87,3 +87,59 @@ describe('getRawImage', () => {
         expect(blue).toBeCloseTo(-1);
     });
 });
+
+describe('the decoded image under the browser code path', () => {
+    const RED = [255, 0, 0, 255];
+    const GREEN = [0, 255, 0, 255];
+    const BLUE = [0, 0, 255, 255];
+    const WHITE = [255, 255, 255, 255];
+    const BLACK = [0, 0, 0, 255];
+    const NONE = [0, 0, 0, 0];
+    const read = async image => ({ size: [image.width, image.height, image.channels], pixels: Array.from(image.data) });
+
+    test('crop() keeps the pixels inside the bounds', async () => {
+        const image = await getRawImage(PNG_3X2);
+
+        expect(await read(await image.crop([1, 0, 2, 1]))).toEqual({
+            size: [2, 2, 4],
+            pixels: [...GREEN, ...BLUE, ...BLACK, ...[0, 0, 255, 128]],
+        });
+        expect((await image.crop([0, 0, 2, 1])).data).toBe(image.data);
+    });
+
+    test('center_crop() cuts the middle, and pads with transparent black when the target is larger', async () => {
+        const image = await getRawImage(PNG_3X2);
+
+        expect(await read(await image.center_crop(1, 1))).toEqual({ size: [1, 1, 4], pixels: GREEN });
+        expect(await read(await image.center_crop(5, 4))).toEqual({
+            size: [5, 4, 4],
+            pixels: [
+                ...NONE, ...NONE, ...NONE, ...NONE, ...NONE,
+                ...NONE, ...RED, ...GREEN, ...BLUE, ...NONE,
+                ...NONE, ...WHITE, ...BLACK, ...[0, 0, 255, 128], ...NONE,
+                ...NONE, ...NONE, ...NONE, ...NONE, ...NONE,
+            ],
+        });
+    });
+
+    test('pad() adds transparent black at the given sides, and keeps the channel count', async () => {
+        const image = await getRawImage(PNG_3X2);
+
+        expect(await read(await image.pad([1, 0, 0, 1]))).toEqual({
+            size: [4, 3, 4],
+            pixels: [
+                ...NONE, ...RED, ...GREEN, ...BLUE,
+                ...NONE, ...WHITE, ...BLACK, ...[0, 0, 255, 128],
+                ...NONE, ...NONE, ...NONE, ...NONE,
+            ],
+        });
+        expect(await read(await image.convert(3).crop([0, 0, 1, 1]))).toEqual({
+            size: [2, 2, 3],
+            pixels: [255, 0, 0, 0, 255, 0, 255, 255, 255, 0, 0, 0],
+        });
+        expect(await read(await image.convert(3).pad([0, 1, 0, 0]))).toEqual({
+            size: [4, 2, 3],
+            pixels: [255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 0, 0, 0],
+        });
+    });
+});
