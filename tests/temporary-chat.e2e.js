@@ -3,12 +3,10 @@ import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { TC_COPY } from './helpers/copy-temporary-chat.js';
 import { makeCharacterCard } from './helpers/assistant-library.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { testSetup } from './frontend/frontent-test-utils.js';
 import { DESKTOP, LANDSCAPE_PHONE, matrixViewports, PHONE } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -109,21 +107,6 @@ async function boot(page, { extensionSettings = null, theme = null } = {}) {
         }
     });
 
-    await protectMaintainerServer(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.extension_settings = settings.extension_settings || {};
-        Object.assign(settings.extension_settings, extensionSettings ?? {});
-        if (theme) {
-            const { name, ...palette } = data.themes.find(entry => entry.name === theme);
-            settings.power_user = { ...settings.power_user, ...palette, theme: name };
-        }
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     // The list is what the server really holds, and the page never writes the file a temporary chat would need.
     await page.route('**/api/chats/recent', async (route) => {
         const data = await fetchJsonOrSkip(route);
@@ -146,7 +129,18 @@ async function boot(page, { extensionSettings = null, theme = null } = {}) {
         return route.fulfill({ json: { id: 'stub', object: 'chat.completion', model: MODEL, choices: [{ index: 0, message: { role: 'assistant', content: REPLY }, finish_reason: 'stop' }] } });
     });
 
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, {
+        selectCharacter: false,
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            settings.extension_settings = settings.extension_settings || {};
+            Object.assign(settings.extension_settings, extensionSettings ?? {});
+            if (theme) {
+                const { name, ...palette } = answer.themes.find(entry => entry.name === theme);
+                settings.power_user = { ...settings.power_user, ...palette, theme: name };
+            }
+        },
+    });
     await dismissOpenDialogIfPresent(page);
     await spyOnToasts(page);
     return { requests, settingsSaves, generations, recentChats, since: 0, settingsSince: 0 };

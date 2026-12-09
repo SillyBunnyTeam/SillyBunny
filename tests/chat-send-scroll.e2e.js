@@ -13,7 +13,7 @@ async function submitChatInput(page) {
 
 test.describe('chat send scroll', () => {
     test('scrolls to the latest user message immediately after send', async ({ page }) => {
-        await openReadyChat(page, { chatSaveDelayMs: 1200 });
+        await openReadyChat(page, { chatSaveDelayMs: 1200, writes: 'real' });
 
         await installSyntheticLongChat(page, { messageCount: 12 });
 
