@@ -4009,6 +4009,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/translate.js` - failed Lingva answer
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/translate.js` [`/lingva`] |
+| Area | Translate backend: `POST /api/translate/lingva`. |
+| Divergence reason | Upstream reads the body of a failed Lingva answer as text and then as JSON, so the second read throws `body used already` and the log shows a translation error. |
+| Target seam | `POST /api/translate/lingva`. |
+| Adapter shape | After the failed answer is logged, the route answers 500 and does not read the body again, as `/yandex` and `/onering` do. |
+| Protecting tests | `tests/lower-risk-translate-contract.test.js` (`reads a failed answer once`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-translate-contract`. |
+| Rollback path | Remove the `return response.sendStatus(500)` line. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |
