@@ -206,7 +206,8 @@ describe('conversation index', () => {
         index.close();
 
         const previous = new SqliteCache(PREVIOUS_VERSION);
-        expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toBeUndefined();
+        // A raw read answers undefined on Node.js and null on Bun when there is no row.
+        expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toBeFalsy();
         previous.use(statements => statements.set.run(...getFileKey(filePath), ...getFileStamp(stat), 'm1', 4, 6, 'from the older server', 1, 'user', 1));
         expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toMatchObject({ preview: 'from the older server' });
         previous.close();
