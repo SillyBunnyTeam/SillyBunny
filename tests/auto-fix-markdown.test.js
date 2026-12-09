@@ -86,6 +86,33 @@ const keptTexts = [
     'Run `ls *.md` or `echo "hi` now.',
     'snake_case_file and other_one',
     '\\* not emphasis \\*',
+    // A blank to fill in is not a mark.
+    'Name: ___ Age: ___',
+    'Name: ___ Age: ____ City: _____ done',
+    // Code in a quote stays code.
+    '> ```js\n> a * b * c\n> ```',
+    '> > ```\n> > a * b * c\n> > ```',
+    '>```\n>a * b * c\n>```',
+    '> ```\n> a * b * c\n>\n> d * e * f\n> ```',
+    '> ```\n> a * b * c\n\n  ',
+    // An escaped mark is not a mark, also for the display pass.
+    'She said \\*hi',
+    '*She said \\*hi*',
+    'Say \\*hi\\* and \\\\*there*',
+    // Ordinary text that the fixes must not touch.
+    '*a*',
+    '**b**',
+    '_c_',
+    '__d__',
+    '* item',
+    '***',
+    '___',
+    '---',
+    '*She waves.* "Hello there," she says.',
+    '"Hi!" *waves* "Bye!"',
+    '*\u5979\u7b11\u4e86\u3002*\u201c\u4f60\u597d\u201d',
+    '\u8fd9\u662f*\u5f3a\u8c03*\u6587\u5b57\u548c_\u4e0b\u5212\u7ebf_\u6587\u5b57',
+    '\u4f60_\u597d_\u5417',
 ];
 
 const fixedTexts = [
@@ -99,6 +126,17 @@ const fixedTexts = [
     ['file_name and _ spaced _', 'file_name and _spaced_'],
     ['*She smiles *"Hello there."', '*She smiles*"Hello there."'],
     ['*She smiles *, then waves.', '*She smiles*, then waves.'],
+];
+
+const fixedAfterQuotedCode = [
+    // The quote ends the fence, so the text after it is prose again.
+    ['> ```\n> a * b * c\nThe *end * now', '> ```\n> a * b * c\nThe *end* now'],
+    ['> ```\n> a * b * c\n> ```\nThe *end * now', '> ```\n> a * b * c\n> ```\nThe *end* now'],
+    ['> She *waves * now', '> She *waves* now'],
+    // A fence in a quote does not make a fence of the same text outside it.
+    ['> ```\n> x\n> ```\n* a * b *', '> ```\n> x\n> ```\n*a* b *'],
+    // An unquoted fence is not closed by a quoted line.
+    ['```\n> ```\na * b * c\n```', '```\n> ```\na * b * c\n```'],
 ];
 
 const ordinaryTexts = [
@@ -134,7 +172,7 @@ const ordinaryTexts = [
 ];
 
 function generateTexts(count, seed) {
-    const tokens = ['*', '**', '***', '_', '__', ' ', '  ', '\t', '\u00a0', '\u3000', 'a', 'word', 'snake_case', '`', '```', '~~~', '\\', '"', '-', '\n', '\r\n', '.'];
+    const tokens = ['*', '**', '***', '_', '__', ' ', '  ', '\t', '\u00a0', '\u3000', 'a', 'word', 'snake_case', '`', '```', '~~~', '\\', '"', '-', '\n', '\r\n', '.', '> ', '___'];
     let state = seed;
     const next = () => {
         state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -173,6 +211,38 @@ describe('autoFixMarkdown', () => {
     test.each(fixedTexts)('removes the spaces inside a broken pair in %j', (text, fixed) => {
         expect(autoFixMarkdown(text, false)).toBe(fixed);
         expect(autoFixMarkdown(text, true)).toBe(fixed);
+    });
+
+    test.each(fixedAfterQuotedCode)('handles a quote and a fence in %j', (text, fixed) => {
+        expect(autoFixMarkdown(text, false)).toBe(fixed);
+    });
+
+    test('a run of three or more underscores is never a pair mark', () => {
+        expect(autoFixMarkdown('Name: ___ Age: ___', false)).toBe('Name: ___ Age: ___');
+        expect(autoFixMarkdown('Name: ___ and _ italic _ and ___ Age', false)).toBe('Name: ___ and _italic_ and ___ Age');
+        expect(autoFixMarkdown('__ bold __ then ___ blank ___', false)).toBe('__bold__ then ___ blank ___');
+    });
+
+    test('keeps the escaped * out of the count that closes a line for display', () => {
+        expect(autoFixMarkdown('She said \\*hi', true)).toBe('She said \\*hi');
+        expect(autoFixMarkdown('*She said \\*hi', true)).toBe('*She said \\*hi*');
+        expect(autoFixMarkdown('She said \\\\*hi', true)).toBe('She said \\\\*hi*');
+    });
+
+    // The results below are what upstream SillyTavern gives or the file's own line-by-line design, and they are pinned so that a change is deliberate.
+    test('pins a bulleted line with a second * as a broken pair', () => {
+        expect(autoFixMarkdown('* 5 * 3 = 15', false)).toBe('*5* 3 = 15');
+        expect(autoFixMarkdown('* 5 * 3 = 15', true)).toBe('*5* 3 = 15');
+    });
+
+    test('pins marks that span lines: the spacing fix and the display pass work on one line', () => {
+        expect(autoFixMarkdown('*one\ntwo *', false)).toBe('*one\ntwo *');
+        expect(autoFixMarkdown('*one\ntwo *', true)).toBe('*one*\ntwo **');
+    });
+
+    test('pins an indented block as prose', () => {
+        expect(autoFixMarkdown('    int a * b * c;', false)).toBe('    int a *b* c;');
+        expect(autoFixMarkdown('Text\n\n    ```\n    a * b * c\n    ```', false)).toBe('Text\n\n    ```\n    a * b * c\n    ```');
     });
 
     test('closes an unpaired * or " only for display', () => {
