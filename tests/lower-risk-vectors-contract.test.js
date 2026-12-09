@@ -33,6 +33,25 @@ const { router: openAiRouter } = await import('../src/endpoints/openai.js');
 const { router: openRouterRouter } = await import('../src/endpoints/openrouter.js');
 const { SECRET_KEYS } = await import('../src/endpoints/secrets.js');
 
+const { default: express } = await import('express');
+
+// Counts how often the route reads an embedding out of the `embeddings` map that the client sends.
+let embeddingLookups = 0;
+const embeddingLookupCounter = express.Router();
+embeddingLookupCounter.use((req, _res, next) => {
+    if (req.body?.embeddings && typeof req.body.embeddings === 'object') {
+        req.body.embeddings = new Proxy(req.body.embeddings, {
+            get(target, key, receiver) {
+                if (Object.hasOwn(target, key)) {
+                    embeddingLookups++;
+                }
+                return Reflect.get(target, key, receiver);
+            },
+        });
+    }
+    next();
+});
+
 const ALL_VECTOR_SECRETS = {
     [SECRET_KEYS.OPENAI]: 'test-openai-key',
     [SECRET_KEYS.TOGETHERAI]: 'test-together-key',
@@ -533,6 +552,7 @@ describe('Vectors endpoint contract matrix', () => {
         fakeServer = await createFakeUpstreamServer();
         app = await startContractApp({
             routes: [
+                ['/api/vector', embeddingLookupCounter],
                 ['/api/vector', vectorsRouter],
                 ['/api/openai', openAiRouter],
                 ['/api/openrouter', openRouterRouter],
@@ -631,10 +651,6 @@ describe('Vectors endpoint contract matrix', () => {
         if (provider.secretKey) {
             test('returns 500 when API key is missing', async () => {
                 app.clearSecrets();
-                // Google AI Studio sends an empty x-goog-api-key header upstream instead of rejecting missing keys locally.
-                if (provider.name === 'palm-makersuite') {
-                    fakeServer.enqueue(jsonReply({ error: { message: 'API key missing' } }, 401));
-                }
 
                 const res = await app.postJson('/api/vector/insert', {
                     collectionId: `nokey-${provider.name}`,
@@ -644,8 +660,7 @@ describe('Vectors endpoint contract matrix', () => {
                 });
 
                 expect(res.status).toBe(500);
-                expect(fakeServer.requests).toHaveLength(provider.name === 'palm-makersuite' ? 1 : 0);
-                expect(fakeServer.requests[0]?.headers['x-goog-api-key'] ?? '').toBe('');
+                expect(fakeServer.requests).toHaveLength(0);
             });
         }
     });
@@ -684,6 +699,27 @@ describe('Vectors endpoint contract matrix', () => {
             expect(queryRes.json.hashes).toEqual([11]);
             expect(queryRes.json.metadata).toEqual([{ hash: 11, text: 'first chunk', index: 0 }]);
             expect(fakeServer.requests).toHaveLength(0);
+        });
+    });
+
+    describe('inline local vector sources with more than one batch', () => {
+        test.each(['webllm', 'koboldcpp'])('%s reads the embedding of each inserted text once', async (source) => {
+            const texts = Array.from({ length: 12 }, (_, i) => `chunk ${i}`);
+            const embeddings = Object.fromEntries(texts.map((text, i) => [text, [i + 1, 1, 0]]));
+            embeddingLookups = 0;
+
+            const insertRes = await app.postJson('/api/vector/insert', {
+                collectionId: `inline-batches-${source}`,
+                source,
+                model: 'local-embed',
+                embeddings,
+                items: texts.map((text, index) => ({ hash: 100 + index, text, index })),
+            });
+
+            expect(insertRes.status).toBe(200);
+            expect(embeddingLookups).toBe(texts.length);
+            const listRes = await app.postJson('/api/vector/list', { collectionId: `inline-batches-${source}`, source, model: 'local-embed', embeddings });
+            expect(listRes.json).toHaveLength(texts.length);
         });
     });
 

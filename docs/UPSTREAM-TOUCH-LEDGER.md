@@ -4039,6 +4039,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/vectors.js` - batches of the webllm and koboldcpp sources
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/vectors.js` [`getBatchVector()`] |
+| Area | Vector backend: embeddings of the inline webllm and koboldcpp sources. |
+| Divergence reason | Upstream adds the embeddings of all texts in every batch of ten, so an insert of more than ten items collects `texts.length` entries for each batch. |
+| Target seam | `POST /api/vector/insert` with `source` webllm or koboldcpp. |
+| Adapter shape | The two cases map the current batch, as the other sources do. |
+| Protecting tests | `tests/lower-risk-vectors-contract.test.js` (`inline local vector sources with more than one batch`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-vectors-contract`. |
+| Rollback path | Map `texts` again in both cases. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |
