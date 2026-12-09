@@ -17139,12 +17139,14 @@ async function openCharacterWorldPopup() {
     const popup = new Popup(template, POPUP_TYPE.TEXT, '', {
         // SillyBunny: adopt both selects before the existing desktop Select2 initialization.
         ...lorebookSelectOptions(template[0], { character: true }),
+        // SillyBunny: the handlers bind in onOpening, so a pick made during the opening animation is saved.
+        onOpening: function () {
+            primarySelect.on('change', handlePrimaryWorldSelect);
+            extrasSelect.on('change', handleExtrasWorldSelect);
+        },
         // SillyBunny: Select2 stays in onOpen. The shared select row hides its container, so starting it late paints nothing.
         onOpen: function (popup) {
             const popupDialog = $(popup.dlg);
-
-            primarySelect.on('change', handlePrimaryWorldSelect);
-            extrasSelect.on('change', handleExtrasWorldSelect);
 
             // Not needed on mobile.
             if (!isMobile()) {
@@ -19402,7 +19404,8 @@ jQuery(async function () {
                 // SillyBunny: deleting the current chat makes the new-chat action destructive.
                 const result = await Popup.show.confirm(t`Start new chat?`, await renderTemplateAsync('newChatConfirm'), {
                     okButton: t`Start`,
-                    onOpen: popup => {
+                    // SillyBunny: bound in onOpening, so a tick during the opening animation turns OK red at once.
+                    onOpening: popup => {
                         const checkbox = popup.dlg.querySelector('#del_chat_checkbox');
                         if (!(checkbox instanceof HTMLInputElement)) return;
                         const syncDestructiveState = () => {

@@ -597,11 +597,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Preset import, export and deletion; lorebook import, sorting and assignment. |
 | Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js` (`presetChoicesOptions`, `embeddedLorebookOptions`, `lorebookSortingOptions`, `lorebookSelectOptions`). |
-| Adapter shape | Each caller spreads an adapter options function into its Popup. Native choices are prepared before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move into the content in `onOpening` without changing `inputResults`. Lorebook selects are mirrored; desktop Select2 initialisation stays. Final preset deletion defaults to Cancel. `script.js` still sets up Select2 in `onOpen`; the shared row hides its container. Writes, sorting, imports and persistence stay upstream. |
-| Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/sillybunny-preset-autosave.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
+| Adapter shape | Each caller spreads an adapter options function into its Popup. Native choices are prepared before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move into the content in `onOpening` without changing `inputResults`. Lorebook selects are mirrored; desktop Select2 initialisation stays. Final preset deletion defaults to Cancel. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the shared row hides its container. Writes, sorting, imports and persistence stay upstream. |
+| Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/popup-opening-listeners.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-04: `tests/preset-lorebook-dialogs.e2e.js` and the preset and lorebook checks of `tests/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove the Cancel default on final preset deletion. Drop `tests/unit/preset-lorebook-dialogs.test.js` and `tests/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-09, select handlers bind in `onOpening`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
@@ -638,15 +638,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [character deletion confirmation]; `public/scripts/user.js` [user deletion confirmation] |
-| Area | Character and user deletion confirmations. |
+| File | `public/script.js` [character deletion confirmation; new-chat confirmation]; `public/scripts/user.js` [user deletion confirmation] |
+| Area | Character and user deletion confirmations; the new-chat confirmation. |
 | Divergence reason | Upstream confirms character and user deletion with the affirmative response as the default. SillyBunny makes Cancel the default and marks the delete button destructive, so a stray Return cannot delete. |
 | Target seam | `public/scripts/sillybunny-editor/popup-frame.js`. |
-| Adapter shape | The marked confirmations pass `defaultResult: POPUP_RESULT.NEGATIVE` and an `onOpening` that adds `is-destructive` to `okButton`. |
-| Protecting tests | `tests/unit/popup-contract.test.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
+| Adapter shape | The marked confirmations pass `defaultResult: POPUP_RESULT.NEGATIVE` and an `onOpening` that adds `is-destructive` to `okButton`. The new-chat confirmation does it in `onOpening` while its checkbox is ticked. |
+| Protecting tests | `tests/unit/popup-contract.test.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/popup-opening-listeners.e2e.js`. |
 | Validation | Root lint, full Jest, Chromium dialog-tier and mobile template checks. |
 | Rollback path | Remove the `defaultResult: POPUP_RESULT.NEGATIVE` option and the `is-destructive` `onOpening` callback from the marked confirmations. Update the destructive-default cases in `tests/sillybunny-dialog-tiers.e2e.js` and `tests/unit/popup-contract.test.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-09, new-chat confirmation binds in `onOpening`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/RossAscends-mods.js` and `public/style.css` - chat render lifecycle
