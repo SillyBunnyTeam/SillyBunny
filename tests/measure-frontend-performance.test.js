@@ -1,6 +1,8 @@
 /* global globalThis */
 import { describe, expect, test } from '@jest/globals';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,6 +37,7 @@ import {
     summarizeRequests,
     waitForAppReady,
 } from '../scripts/measure-frontend-performance.js';
+import { createDirectoryLink } from './util/platform-capabilities.js';
 
 function createScrollMeasurementPage(scroller) {
     return {
@@ -874,5 +877,25 @@ describe('runtime regression measurement helpers and budget preset', () => {
             },
         };
         expect(collectBudgetFailures(passing, budget)).toEqual([]);
+    });
+});
+
+describe('the script started through a directory link', () => {
+    test('still runs, so a bad profile name is reported', () => {
+        const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+        const linkRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-perf-link-'));
+        try {
+            createDirectoryLink(path.join(repoRoot, 'scripts'), path.join(linkRoot, 'scripts-link'));
+
+            const result = spawnSync(process.execPath, [path.join(linkRoot, 'scripts-link', 'measure-frontend-performance.js')], {
+                encoding: 'utf8',
+                env: { ...process.env, SILLYBUNNY_PERF_PROFILES: 'no-such-profile' },
+            });
+
+            expect(result.stderr).toContain('Unknown performance profile(s): no-such-profile');
+            expect(result.status).toBe(1);
+        } finally {
+            fs.rmSync(linkRoot, { recursive: true, force: true });
+        }
     });
 });
