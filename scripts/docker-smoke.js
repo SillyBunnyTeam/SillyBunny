@@ -59,6 +59,8 @@ export const REQUIRED_IMAGE_COMMANDS = Object.freeze([
     Object.freeze({ command: 'usermod', source: 'apk', apkPackage: 'shadow' }),
     // Updates the bun group GID in PUID/PGID mode.
     Object.freeze({ command: 'groupmod', source: 'apk', apkPackage: 'shadow' }),
+    // Runs the Quick Image Gen sync script (`scripts/sync-quick-image-gen.sh`) for manual extension sync.
+    Object.freeze({ command: 'bash', source: 'apk', apkPackage: 'bash' }),
     // Interprets docker-entrypoint.sh and package scripts.
     Object.freeze({ command: 'sh', source: 'base-image' }),
 ]);
