@@ -603,6 +603,20 @@ describe('Speech and TTS endpoint contract matrix', () => {
     });
 
     describe('MiniMax TTS (/api/minimax/generate-voice)', () => {
+        test.each([
+            ['a gateway page that is not JSON', htmlErrorReply(502, 'Gateway down for maintenance'), 'Gateway down for maintenance'],
+            ['a JSON error with a message', jsonReply({ error: { message: 'Rate limited' } }, 429), 'Rate limited'],
+            ['a MiniMax authentication code', jsonReply({ base_resp: { status_code: 1004, status_msg: 'auth failed' } }, 401), 'Authentication failed'],
+            ['an empty body', textReply('', 500), 'HTTP 500'],
+        ])('reports the HTTP error of %s to the client', async (_label, errorReply, expectedFragment) => {
+            fakeServer.enqueue(errorReply);
+
+            const res = await app.postJson('/api/minimax/generate-voice', { text: 'Hi', voiceId: 'v1' });
+
+            expect(res.status).toBe(500);
+            expect(res.json.error).toContain(expectedFragment);
+        });
+
         test('decodes hex audio payload and supports URL-based audio fallback', async () => {
             const expectedBytes = Buffer.from([0x49, 0x44, 0x33, 0x01, 0x02]);
             fakeServer.enqueue(

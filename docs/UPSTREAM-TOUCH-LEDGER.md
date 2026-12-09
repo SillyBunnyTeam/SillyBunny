@@ -4024,6 +4024,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/minimax.js` - error body of a failed MiniMax TTS request
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/minimax.js` [`/generate-voice` error branch] |
+| Area | MiniMax TTS backend: error answers of `POST /api/minimax/generate-voice`. |
+| Divergence reason | Upstream reads the error body with `json()` and, when that fails, with `text()`. The body is already consumed, so a body that is not JSON always ends as `Unable to read error details`. |
+| Target seam | `POST /api/minimax/generate-voice` with a failed MiniMax answer. |
+| Adapter shape | The route reads the error body once as text, parses it with `tryParse()`, and keeps the JSON and text messages of the earlier branches. |
+| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`reports the HTTP error of`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
+| Rollback path | Restore the `json()` then `text()` reads. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |
