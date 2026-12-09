@@ -3728,15 +3728,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/server-startup.js` [`lazyRouter` and the `app.use()` mounts that call it]; `src/plugin-loader.js` [reserved-name constants, `updatePlugins`] |
+| File | `src/server-startup.js` [`lazyRouter` and the `app.use()` mounts that call it]; `src/plugin-loader.js` [reserved-name constants, `updatePlugins`, `initPlugin()` record of the plugin folder] |
 | Area | Server startup memory and router initialisation. |
 | Divergence reason | Upstream imports every non-boot Express router at cold start, which adds idle memory and start-up time on low-memory devices. |
 | Target seam | `lazyRouter()` (also exported as `createLazyRouter`) in `src/server-startup.js`; deferred `simple-git` and `command-exists` imports in `updatePlugins()` in `src/plugin-loader.js`. |
-| Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. |
+| Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. `initPlugin()` records the plugin folder with `fs.realpathSync.native()`, as the plugin manager does. |
 | Protecting tests | `tests/perf-memory-media-platform.test.js` (`createLazyRouter` defers loading; answers through `next(error)`); `tests/plugin-loader.test.js`; `tests/conversation-mode-scoped-profile.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, focused Jest suites, Bun and Node.js direct and supervised boot smokes (`/version`, `/`, `/style.css`). |
-| Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`. Mount paths and plugin contracts stay the same. |
-| Last reviewed | 2026-11-26, Wave-2 Track B (`perf/pr16-memory-media-platform`). |
+| Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`, and `fs.realpathSync()` in `initPlugin()`. Mount paths and plugin contracts stay the same. |
+| Last reviewed | 2026-12-09, plugin folder uses the native resolver. |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/groups.js`, `src/endpoints/sprites.js`, and `src/endpoints/assets.js` - bounded file-stamp read caches
