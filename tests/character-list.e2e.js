@@ -169,8 +169,10 @@ for (const { label, width, reducedMotion, appReducedMotion = false } of [
                     tags.tag_map[character.avatar] = index % 2 ? [] : definitions.map(tag => tag.id);
                 }
                 window.__sbFirstOpenFrames = [];
+                // The sampling starts with the click that opens the list and ends on the state that the click produces: the
+                // settings page is open with no opening class, and the list has been painted for a few frames. A window of
+                // fixed length would depend on when the click lands.
                 window.__sbFirstOpenDone = new Promise(resolve => {
-                    const start = performance.now();
                     const sample = () => {
                         const page = document.getElementById('sb-settings-page');
                         const panes = ['sb-settings-sidebar', 'sb-settings-content'].map(id => document.getElementById(id));
@@ -194,13 +196,16 @@ for (const { label, width, reducedMotion, appReducedMotion = false } of [
                             strips: visible ? [...section.querySelectorAll('.ds-entity-row__tags')].slice(0, 2).map(strip => ({ wrap: getComputedStyle(strip).flexWrap, overflow: getComputedStyle(strip).overflowX })) : [],
                             styled: visible ? ['deferred-entity-list-css', 'deferred-editor-shell-css', 'deferred-character-list-css'].every(id => Boolean(document.getElementById(id)?.sheet)) : null,
                         });
-                        if (performance.now() - start < 1600) requestAnimationFrame(sample);
-                        else resolve();
+                        const painted = window.__sbFirstOpenFrames.filter(frame => frame.visible).length;
+                        const opened = !page.hidden && !page.classList.contains('sb-settings-page--opening');
+                        if (opened && painted >= 3) resolve();
+                        else requestAnimationFrame(sample);
                     };
-                    requestAnimationFrame(sample);
+                    document.getElementById('sb-character-toggle').addEventListener('click', () => requestAnimationFrame(sample), { once: true, capture: true });
                 });
             }, appReducedMotion);
             await page.locator('#sb-character-toggle').click();
+            await expect(list(page)).toBeVisible();
             await page.evaluate(() => window.__sbFirstOpenDone);
             const frames = await page.evaluate(() => window.__sbFirstOpenFrames);
             await test.info().attach('first-open-frames', { body: JSON.stringify(frames), contentType: 'application/json' });
