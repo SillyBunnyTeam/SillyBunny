@@ -837,8 +837,13 @@ together.post('/generate', async (request, response) => {
         let b64_json = choice.b64_json;
 
         if (!b64_json) {
-            const buffer = await (await fetch(choice.url)).arrayBuffer();
-            b64_json = Buffer.from(buffer).toString('base64');
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+            try {
+                b64_json = (await downloadProviderImage(choice.url)).toString('base64');
+            } catch (error) {
+                console.warn('TogetherAI image download failed.', error.message);
+                return response.status(500).send(`TogetherAI ${error.message}.`);
+            }
         }
 
         return response.send({ format: 'jpg', data: b64_json });
@@ -1635,10 +1640,14 @@ bfl.post('/generate', async (request, response) => {
 
             if (statusData?.status === 'Ready') {
                 const { sample } = statusData.result;
-                const fetchResult = await fetch(sample);
-                const fetchData = await fetchResult.arrayBuffer();
-                const image = Buffer.from(fetchData).toString('base64');
-                return response.send({ image: image });
+                // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+                try {
+                    const image = (await downloadProviderImage(sample)).toString('base64');
+                    return response.send({ image: image });
+                } catch (error) {
+                    console.warn('BFL image download failed.', error.message);
+                    return response.status(500).send(`BFL ${error.message}.`);
+                }
             }
 
             throw new Error('BFL failed to generate image.', { cause: statusData });
@@ -1782,15 +1791,14 @@ falai.post('/generate', async (request, response) => {
                     throw new Error('FAL.AI failed to generate image.', { cause: `${resultData.detail[0].loc[1]}: ${resultData.detail[0].msg}` });
                 }
 
-                const imageFetch = await fetch(resultData?.images[0].url, {
-                    headers: {
-                        'Authorization': `Key ${key}`,
-                    },
-                });
-
-                const fetchData = await imageFetch.arrayBuffer();
-                const image = Buffer.from(fetchData).toString('base64');
-                return response.send({ image: image });
+                // SillyBunny: the URL is remote data on fal's public CDN, so downloadProviderImage() replaces upstream's bare fetch() and the key is not sent to it.
+                try {
+                    const image = (await downloadProviderImage(resultData?.images[0].url)).toString('base64');
+                    return response.send({ image: image });
+                } catch (error) {
+                    console.warn('FAL.AI image download failed.', error.message);
+                    return response.status(500).type('text/plain').send(`FAL.AI ${error.message}.`);
+                }
             }
 
             throw new Error('FAL.AI failed to generate image.', { cause: statusData });
@@ -1932,10 +1940,13 @@ aimlapi.post('/generate-image', async (req, res) => {
         if (imgObj.b64_json || imgObj.base64) {
             base64 = imgObj.b64_json || imgObj.base64;
         } else if (imgObj.url) {
-            const blobRes = await fetch(imgObj.url);
-            if (!blobRes.ok) throw new Error('Failed to fetch image URL');
-            const buffer = await blobRes.arrayBuffer();
-            base64 = Buffer.from(buffer).toString('base64');
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+            try {
+                base64 = (await downloadProviderImage(imgObj.url)).toString('base64');
+            } catch (error) {
+                console.warn('AI/ML API image download failed.', error.message);
+                return res.status(500).send(`AI/ML API ${error.message}.`);
+            }
         } else {
             throw new Error('Unsupported image format');
         }
@@ -1998,21 +2009,23 @@ zai.post('/generate', async (request, response) => {
         }
 
         for (let attempt = 0; attempt < 5; attempt++) {
-            const imageResponse = await fetch(url);
-            if (!imageResponse.ok) {
+            let buffer;
+            try {
+                // SillyBunny: a redirect from the allowed host is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+                buffer = await downloadProviderImage(url.toString());
+            } catch (error) {
                 // Sometimes the URL is valid but the image isn't immediately available
-                if (imageResponse.status === 404) {
+                if (error.status === 404) {
                     console.info('Z.AI image not found yet, retrying...', { attempt: attempt + 1 });
                     await delay(1000);
                     continue;
                 }
 
-                console.warn('Z.AI image fetch returned an error. Status:', imageResponse.status, imageResponse.statusText);
-                return response.sendStatus(500);
+                console.warn('Z.AI image download failed.', error.message);
+                return response.status(500).send(`Z.AI ${error.message}.`);
             }
 
-            const buffer = await imageResponse.arrayBuffer();
-            const image = Buffer.from(buffer).toString('base64');
+            const image = buffer.toString('base64');
             const format = path.extname(url.pathname).substring(1).toLowerCase() || 'png';
 
             return response.send({ image, format });

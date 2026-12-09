@@ -3904,19 +3904,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-28, PR #1053 review. |
 | Owner | Server and data compatibility integrator. |
 
-### `src/endpoints/stable-diffusion.js` - NanoGPT URL image download and upstream error forwarding
+### `src/endpoints/stable-diffusion.js` - provider image URL downloads and upstream error forwarding
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/stable-diffusion.js` [`nanogpt.post('/generate')`, `downloadProviderImage` import] |
-| Area | Image Generation backend: `POST /api/sd/nanogpt/generate`. |
-| Divergence reason | Early port of upstream SillyTavern PR #6107, adapted. Upstream downloads the returned URL with a bare `fetch(choice.url)`. SillyBunny treats the URL as remote data: HTTPS only, no credentials, every redirect checked, no API key sent, 30 s and 25 MiB limits. |
+| File | `src/endpoints/stable-diffusion.js` [`nanogpt`, `together`, `bfl`, `falai`, `aimlapi` and `zai` image download, `downloadProviderImage` import] |
+| Area | Image Generation backend: image URLs that NanoGPT, TogetherAI, BFL, fal.ai, AI/ML API and Z.AI return. |
+| Divergence reason | Early port of upstream SillyTavern PR #6107, adapted. Upstream downloads the returned URL with a bare `fetch()`. SillyBunny treats the URL as remote data: HTTPS only, no credentials, every redirect checked, no API key sent, 30 s and 25 MiB limits. |
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
-| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `NanoGPT <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL and fal.ai handlers keep a bare `fetch()`, as upstream does. |
-| Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
+| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. |
+| Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-url-downloads.test.js` (other routes); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
 | Validation | No date recorded: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-download`, `stable-diffusion`, `external-media-import`, `private-request-filter`; hand check on Node.js and Bun. |
-| Rollback path | Restore upstream's block (bare `fetch(choice.url)`, `sendStatus(500)`), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
-| Last reviewed | 2026-11-28, PR #1061 review. |
+| Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and image-generation provider integrator. |
 
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID

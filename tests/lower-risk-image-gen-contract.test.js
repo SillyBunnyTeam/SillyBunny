@@ -40,6 +40,13 @@ await jest.unstable_mockModule('../src/util.js', () => ({
     delay: () => Promise.resolve(),
 }));
 
+// The image download helper refuses loopback addresses, and the network guard serves every CDN host from a loopback fake server.
+const actualPrivateRequestFilter = await import('../src/private-request-filter.js');
+await jest.unstable_mockModule('../src/private-request-filter.js', () => ({
+    ...actualPrivateRequestFilter,
+    getUntrustedRequestAgent: () => undefined,
+}));
+
 const contractConfig = await initContractConfig('sillybunny-image-gen-cfg-');
 
 const { router: sdRouter } = await import('../src/endpoints/stable-diffusion.js');
