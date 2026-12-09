@@ -3994,6 +3994,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/files.js` - missing fileName of the sanitize route
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/files.js` [`/sanitize-filename`] |
+| Area | Data Bank files backend: `POST /api/files/sanitize-filename`. |
+| Divergence reason | Upstream turns `request.body.fileName` into text before it checks for an empty value, so a missing name becomes the text `undefined` and the route answers 200. |
+| Target seam | `POST /api/files/sanitize-filename`. |
+| Adapter shape | The route answers 400 `No fileName specified` for a missing, null or empty `fileName` before it converts the value to text. |
+| Protecting tests | `tests/data-bank-files-contract.test.js` (`POST /api/files/sanitize-filename`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `data-bank-files-contract`. |
+| Rollback path | Restore `String(request.body.fileName)` before the empty check. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

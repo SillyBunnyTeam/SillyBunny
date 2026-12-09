@@ -13,10 +13,12 @@ export const router = express.Router();
 
 router.post('/sanitize-filename', async (request, response) => {
     try {
-        const fileName = String(request.body.fileName);
-        if (!fileName) {
+        // SillyBunny: check the raw value first, because String(undefined) is the non-empty text `undefined`.
+        if (!request.body.fileName) {
             return response.status(400).send('No fileName specified');
         }
+
+        const fileName = String(request.body.fileName);
 
         const sanitizedFilename = sanitize(fileName);
         return response.send({ fileName: sanitizedFilename });
