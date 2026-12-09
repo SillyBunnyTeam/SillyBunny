@@ -529,6 +529,43 @@ describe('a pick in a multiple picker', () => {
         expect(footerDisabled).toHaveBeenCalled();
     });
 
+    test('changes the text of the count in place, and leaves the node alone when the text is the same', () => {
+        const { surface, list } = pickerWithSelection();
+        const count = surface.querySelector('.sb-picker__count');
+        const text = count.firstChild;
+        const observer = new MutationObserver(() => {});
+        observer.observe(count, { childList: true, characterData: true, subtree: true });
+
+        shownOptions(list)[0].click();
+        expect(count.textContent).toBe('1 selected');
+        expect(count.firstChild).toBe(text);
+        expect(observer.takeRecords().map(record => record.type)).toEqual(['characterData']);
+
+        // A pick that ends at the same count, and a render that nothing changed, write nothing.
+        shownOptions(list)[0].click();
+        shownOptions(list)[0].click();
+        expect(observer.takeRecords().map(record => record.type)).toEqual(['characterData', 'characterData']);
+        const input = surface.querySelector('input');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(observer.takeRecords()).toEqual([]);
+        observer.disconnect();
+    });
+
+    test('a count text that stays the same is not written again by a pick', () => {
+        const { surface, list } = pickerWithSelection({ selectionCount: () => 'Pick some' });
+        const count = surface.querySelector('.sb-picker__count');
+        const text = count.firstChild;
+        const observer = new MutationObserver(() => {});
+        observer.observe(count, { childList: true, characterData: true, subtree: true });
+
+        shownOptions(list)[0].click();
+        shownOptions(list)[1].click();
+
+        expect(observer.takeRecords()).toEqual([]);
+        expect(count.firstChild).toBe(text);
+        observer.disconnect();
+    });
+
     test('dims and disables a row by the state it has now: a disabled item that is selected can still be removed', () => {
         const { list, selected } = pickerWithSelection({ items: [{ value: 'a', label: 'Alpha', disabled: true }, { value: 'b', label: 'Beta' }] });
         const [alpha] = shownOptions(list);
