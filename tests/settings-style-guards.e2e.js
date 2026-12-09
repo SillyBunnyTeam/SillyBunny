@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -59,6 +61,53 @@ for (const { name, viewport } of VIEWPORTS) {
             const linked = readStaticStylesheets();
             const unlinked = earlySheets.filter(sheet => !linked.has(sheet) && !KNOWN_EARLY_SHEETS.has(sheet));
             expect(unlinked, 'a script asked for these sheets before the load event; load them when their surface opens').toEqual([]);
+        });
+
+        test('the search entry of the sidebar draws one focus ring, round the entry and none on its input', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            await openPage(page, 'right:interface');
+            await showSettingsSidebar(page);
+            const toggle = page.locator('#sb-settings-search-toggle');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            const entry = page.locator('#sb-settings-search-row .sb-search-entry');
+            const input = entry.locator('input');
+            await expect(input).toBeVisible();
+
+            const ringOf = node => node.evaluate(element => {
+                const style = getComputedStyle(element);
+                return { shadow: style.boxShadow, outline: style.outlineStyle };
+            });
+            await input.focus();
+            await expect.poll(async () => (await ringOf(entry)).shadow).toContain('inset');
+            expect(await ringOf(input)).toEqual({ shadow: 'none', outline: 'none' });
+
+            await input.blur();
+            await expect.poll(async () => (await ringOf(entry)).shadow).not.toContain('inset');
+        });
+
+        test('a row that a search filters out is not displayed', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            await openPage(page, 'right:messages');
+            await showSettingsSidebar(page);
+            const toggle = page.locator('#sb-settings-search-toggle');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            await page.locator('#sb-settings-search-input').fill('smooth streaming');
+
+            const panel = page.locator('[data-sb-panel="messages"]');
+            await expect(panel.locator('.sb-settings-row--filtered').first()).toBeAttached();
+            const displays = await panel.locator('.sb-settings-row--filtered').evaluateAll(rows => rows.map(row => getComputedStyle(row).display));
+            expect(displays.length).toBeGreaterThan(0);
+            expect([...new Set(displays)]).toEqual(['none']);
+        });
+
+        test('the Miscellaneous group of the Interface page is a column, not display: contents', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            await openPage(page, 'right:interface');
+            const group = page.locator('[data-sb-panel="interface"] [name="MiscellaneousToggles"]');
+            await expect(group).toBeAttached();
+            expect(await group.evaluate(node => { const style = getComputedStyle(node); return [style.display, style.flexDirection]; })).toEqual(['flex', 'column']);
         });
     });
 }
