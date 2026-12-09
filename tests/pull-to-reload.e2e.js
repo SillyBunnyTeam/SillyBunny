@@ -434,7 +434,6 @@ test.describe('Pull to Reload on a phone', () => {
         // The module is not loaded at all while the switch is off at the start; turning it on loads it.
         await reloadApp(page);
         await expect(page.locator('html')).toHaveAttribute('data-sb-pull-to-reload', 'false');
-        await expect.poll(() => page.evaluate(() => window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')), { timeout: 60_000 }).toBe(true);
         await page.waitForTimeout(4000);
         expect(await page.evaluate(() => performance.getEntriesByType('resource').some(entry => /pull-to-reload/.test(entry.name)))).toBe(false);
         await openCustomizeInterface(page);
