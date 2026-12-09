@@ -3979,6 +3979,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/google.js` - missing Google AI Studio key and non-JSON TTS errors
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/google.js` [`getGoogleApiConfig()` Google AI Studio branch, `/generate-native-tts` error branch] |
+| Area | Google backend: key check for AI Studio requests and TTS error answers. |
+| Divergence reason | Upstream sends a Google AI Studio request with no key, or with the header `undefined`, and throws from `JSON.parse()` on a TTS error body that is not JSON, which hides the upstream status. |
+| Target seam | `getGoogleApiConfig()`; `POST /api/google/generate-native-tts`. |
+| Adapter shape | `getGoogleApiConfig()` throws when no key is stored and no reverse proxy is set, as chat completions answer 400 for it, and sets `x-goog-api-key` only when a key exists. The TTS route parses the error body with `tryParse()` and keeps the upstream status. |
+| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`Gemini /generate-native-tts` cases). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`, `lower-risk-image-gen-contract`, `provider-contract-chat-completions`. |
+| Rollback path | Remove the key check and the `if (apiKey)` guard, and restore `JSON.parse(errorText)`. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

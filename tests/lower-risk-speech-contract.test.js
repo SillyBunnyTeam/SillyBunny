@@ -8,6 +8,7 @@ import {
     binaryReply,
     createFakeUpstreamServer,
     createLoopbackNetworkGuard,
+    htmlErrorReply,
     initContractConfig,
     jsonReply,
     startContractApp,
@@ -518,7 +519,40 @@ describe('Speech and TTS endpoint contract matrix', () => {
             const authRes = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
             expect(authRes.status).toBe(401);
             expect(authRes.json).toEqual({ error: 'Bad key' });
-            // Omit non-JSON error coverage until /generate-native-tts handles non-JSON bodies without throwing from JSON.parse.
+        });
+
+        test('Gemini /generate-native-tts keeps the upstream status and answers with a message when the error body is not JSON', async () => {
+            fakeServer.enqueue(htmlErrorReply(502, '<html><body>Bad Gateway</body></html>'));
+
+            const res = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
+
+            expect(res.status).toBe(502);
+            expect(res.json).toEqual({ error: 'TTS generation failed.' });
+        });
+
+        test('Gemini /generate-native-tts sends no request when the Google AI Studio key is missing', async () => {
+            app.resetUser({});
+
+            const res = await app.postJson('/api/google/generate-native-tts', { text: 'Hi', voice: 'Zephyr', model: 'gemini-2.5-flash-preview-tts' });
+
+            expect(res.status).toBe(500);
+            expect(fakeServer.requests).toHaveLength(0);
+        });
+
+        test('Gemini /generate-native-tts sends a reverse proxy request without a key header when the proxy has no password', async () => {
+            app.resetUser({});
+            fakeServer.enqueue(jsonReply({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/mpeg', data: SAMPLE_AUDIO_BUFFER.toString('base64') } }] } }] }));
+
+            const res = await app.postJson('/api/google/generate-native-tts', {
+                text: 'Hi',
+                voice: 'Zephyr',
+                model: 'gemini-2.5-flash-preview-tts',
+                reverse_proxy: 'https://proxy.example.com',
+            });
+
+            expect(res.status).toBe(200);
+            expect(fakeServer.requests).toHaveLength(1);
+            expect(fakeServer.requests[0].headers).not.toHaveProperty('x-goog-api-key');
         });
     });
 
