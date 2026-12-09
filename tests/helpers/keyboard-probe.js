@@ -619,6 +619,10 @@ export function installKeyboardProbe() {
         for (const handle of kb.root.querySelectorAll(HANDLES)) {
             add(handle.parentElement?.closest('.ds-entity-row, li, tr, [data-id], .qr--ctxItem, .qr--set-item, [draggable="true"], [class*="-row"]:not([class*="__"])') ?? handle, handle);
         }
+        // The rows of the Conversation list move by pointer between its sections and within one.
+        for (const section of kb.root.querySelectorAll('[data-section]')) {
+            add([...section.querySelectorAll('.sb-conversation-list-item')].find(isVisible), null);
+        }
         for (const container of kb.root.querySelectorAll('.ui-sortable, [class*="sortable"]')) {
             add([...container.children].find(child => isVisible(child) && !child.matches('[class*="header"], header, h1, h2, h3')), null);
         }

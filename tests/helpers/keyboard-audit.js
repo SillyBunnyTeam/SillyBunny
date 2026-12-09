@@ -21,6 +21,7 @@ import { initKeyboardRecorder, installKeyboardProbe } from './keyboard-probe.js'
 import { isOverlaySurface } from './surface-matrix.js';
 import { bootSurfaceApp, openSurface, rebootSurfaceApp } from './surfaces/boot.js';
 import { backendsOf } from './surfaces/index.js';
+import { OPENERLESS } from './surfaces/openerless.js';
 import { settle } from './surfaces/settle.js';
 
 /* eslint-disable no-await-in-loop -- a keyboard walk is sequential by nature: each press depends on where the focus is */
@@ -228,6 +229,16 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         await open();
     }
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
+    // An overlay opens from a control that a user clicks or presses, or the registry says why not: the focus goes back to that control.
+    if (overlay) {
+        const reason = OPENERLESS[`${surface.id}${stateId ? `~${stateId}` : ''}`];
+        if (!opener && !reason) {
+            throw new Error(`${label}: no trusted click or key of the open step reached a control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`);
+        }
+        if (opener && reason) {
+            throw new Error(`${label}: the open step clicks ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).`);
+        }
+    }
     if (NOT_INTERACTIVE.test(surface.id)) {
         note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
         return { observations, notes, judged };
@@ -239,9 +250,6 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     if (overlay) {
         step('escape');
         judged.escape = true;
-        if (!opener) {
-            note('escape: no trusted click or key opened the surface, so "the focus goes back to the opener" is not judged');
-        }
         if (!await escapeFromSurface()) {
             gap('escape', 'no-close', rootDescription);
         } else {
