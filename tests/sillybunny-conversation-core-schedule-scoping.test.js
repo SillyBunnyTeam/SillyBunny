@@ -25,12 +25,14 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
     conversationData: { characterState: avatar => characterStates.get(avatar) ?? {}, patchCharacter },
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/generation.js', () => ({ generateConversationRaw: jest.fn() }));
+const generateConversationRaw = jest.fn();
+await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/generation.js', () => ({ generateConversationRaw }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/shared-helpers.js', () => ({ formatPromptText: value => String(value || '') }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings: () => ({}) }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.js', () => ({ runtimeStatusOverrides }));
 
 const {
+    generateCharacterSchedule,
     getConversationRuntimeStatusKey,
     getCurrentActivityFromSchedule,
     getStoredSchedule,
@@ -52,6 +54,15 @@ describe('Conversation schedule', () => {
 
         expect(patchCharacter).toHaveBeenCalledWith('char.png', { routine: { text: expect.stringContaining('"days":{"0":[],"1":[{"time":"08:00-12:00","activity":"working","status":"dnd"}]') } });
         expect(getStoredSchedule('char.png')).toMatchObject({ generatedAt: 1234, days: { 1: [{ activity: 'working' }] } });
+    });
+
+    test('is asked for with a ceiling on its length, so that the preset can lower it, and not with a length of its own', async () => {
+        generateConversationRaw.mockResolvedValueOnce('{"days":{"1":[{"time":"08:00-12:00","activity":"working","status":"dnd"}]}}');
+
+        await generateCharacterSchedule({ avatar: 'char.png', name: 'Nova' });
+
+        expect(generateConversationRaw.mock.calls[0][0]).toMatchObject({ responseLengthCeiling: expect.any(Number) });
+        expect(generateConversationRaw.mock.calls[0][0]).not.toHaveProperty('responseLength');
     });
 
     test('is the same for every persona, because a character has one routine', () => {

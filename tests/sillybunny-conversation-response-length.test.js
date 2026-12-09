@@ -43,8 +43,7 @@ async function loadProfileLength(mainApi) {
         getPresetManager: apiId => ({ getCompletionPresetByName: name => presets[apiId]?.get(name) }),
     }));
     await jest.unstable_mockModule('../public/scripts/openai.js', () => ({ oai_settings: oaiSettings }));
-    const { getProfileResponseLength } = await import('../public/scripts/sillybunny-conversation/response-length.js');
-    return getProfileResponseLength;
+    return import('../public/scripts/sillybunny-conversation/response-length.js');
 }
 
 function useWorkerLimit(maxLength) {
@@ -120,24 +119,64 @@ describe('Conversation Mode response length for a scoped connection profile', ()
 
     test('is the response length of the preset of a Chat Completion profile', async () => {
         presets.openai.set('Warm', { openai_max_tokens: 700 });
-        const getProfileResponseLength = await loadProfileLength('openai');
+        const { getProfileResponseLength } = await loadProfileLength('openai');
 
         await expect(getProfileResponseLength({ api: 'openai', preset: 'Warm' })).resolves.toBe(700);
     });
 
     test('is the response length of the preset of a Text Completion profile', async () => {
         presets.textgenerationwebui.set('Short', { genamt: 350 });
-        const getProfileResponseLength = await loadProfileLength('openai');
+        const { getProfileResponseLength } = await loadProfileLength('openai');
 
         await expect(getProfileResponseLength({ api: 'ooba', preset: 'Short' })).resolves.toBe(350);
     });
 
     test('is the response length of the active connection for a profile without a preset, or whose preset is gone', async () => {
-        const onChat = await loadProfileLength('openai');
+        const { getProfileResponseLength: onChat } = await loadProfileLength('openai');
         await expect(onChat({ api: 'openai', preset: '' })).resolves.toBe(1200);
         await expect(onChat({ api: 'openai', preset: 'Missing' })).resolves.toBe(1200);
 
-        const onText = await loadProfileLength('textgenerationwebui');
+        const { getProfileResponseLength: onText } = await loadProfileLength('textgenerationwebui');
         await expect(onText({ api: 'ooba', preset: '' })).resolves.toBe(PRESET_RESPONSE_LENGTH);
+    });
+});
+
+describe('Conversation Mode request that names a ceiling for its response length', () => {
+    beforeEach(() => {
+        presets.openai.clear();
+        presets.textgenerationwebui.clear();
+        oaiSettings.openai_max_tokens = 1200;
+    });
+
+    test.each([
+        ['openai', 1200],
+        ['textgenerationwebui', PRESET_RESPONSE_LENGTH],
+        ['kobold', PRESET_RESPONSE_LENGTH],
+        ['koboldhorde', PRESET_RESPONSE_LENGTH],
+    ])('is lowered to the response length of the preset on %s', async (mainApi, presetLength) => {
+        const { capToPresetResponseLength } = await loadProfileLength(mainApi);
+
+        await expect(capToPresetResponseLength(32000)).resolves.toBe(presetLength);
+        await expect(capToPresetResponseLength(8000)).resolves.toBe(presetLength);
+    });
+
+    test('keeps a ceiling that is below the preset', async () => {
+        const { capToPresetResponseLength } = await loadProfileLength('openai');
+
+        await expect(capToPresetResponseLength(300)).resolves.toBe(300);
+    });
+
+    test('is lowered to the preset of the scoped profile, not the active connection', async () => {
+        presets.openai.set('Warm', { openai_max_tokens: 700 });
+        const { capToPresetResponseLength } = await loadProfileLength('textgenerationwebui');
+
+        await expect(capToPresetResponseLength(32000, { api: 'openai', preset: 'Warm' })).resolves.toBe(700);
+    });
+
+    test('keeps the ceiling when no response length of a preset is known', async () => {
+        oaiSettings.openai_max_tokens = 0;
+        const { capToPresetResponseLength } = await loadProfileLength('openai');
+
+        await expect(capToPresetResponseLength(8000)).resolves.toBe(8000);
     });
 });

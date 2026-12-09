@@ -26,7 +26,7 @@ import { buildReplySteps, collectReplyReactions } from './reply-steps.js';
 import { confirmConversationAction } from './dialogs.js';
 import { getConnectionProfiles } from './personas.js';
 import { buildConversationPromptMessages, buildConversationSystemPrompt } from './prompt.js';
-import { getActiveApiResponseLength, getProfileResponseLength } from './response-length.js';
+import { capToPresetResponseLength, getActiveApiResponseLength, getProfileResponseLength } from './response-length.js';
 import { formatPromptText } from './shared-helpers.js';
 import { loadRelatedMemoryChats } from './settings-store.js';
 import { getConversationRuntimeStatusKey, parseDurationToMs } from './schedule.js';
@@ -67,6 +67,7 @@ export { splitMemberChatroomMessages } from './reply-steps.js';
  * no profile is configured, the scoped request path is unavailable, or the
  * profile name cannot be resolved.
  * @param {Object} options - Same option shape as generateRaw (prompt, systemPrompt, responseLength, trimNames, signal, cacheScope), and `commit`.
+ * `responseLengthCeiling` instead of `responseLength` asks for as much as the preset of the connection allows, up to that ceiling.
  * `commit` is `{ createPlan(route), state }` for a reply that the server may write into the chat when this page is gone:
  * `createPlan('profile' | 'raw')` makes the commit plan of the request that the route sends, and `state` is set to what the
  * server answered when the page claimed the reply (`claimed`, `committed`, `unknown`, `missing`), or stays null.
@@ -87,6 +88,10 @@ function markServerOwnedReplyMissingError(error) {
     wrapped.cause = error;
     wrapped.serverOwnedReplyMissing = true;
     return wrapped;
+}
+
+async function getRequestedLength(options, profile) {
+    return options.responseLengthCeiling > 0 ? capToPresetResponseLength(options.responseLengthCeiling, profile) : options.responseLength;
 }
 
 export async function generateConversationRaw(options, settings) {
@@ -125,7 +130,8 @@ export async function generateConversationRaw(options, settings) {
                 try {
                     // A request that names no length asks for the length of the preset of the profile, which is the length
                     // that a normal chat with that profile asks for.
-                    const profileResponseLength = options.responseLength > 0 ? options.responseLength : await getProfileResponseLength(profile);
+                    const requestedLength = await getRequestedLength(options, profile);
+                    const profileResponseLength = requestedLength > 0 ? requestedLength : await getProfileResponseLength(profile);
                     if (commit) {
                         activePlan = commit.createPlan('profile');
                         missingServerReply = false;
@@ -161,7 +167,7 @@ export async function generateConversationRaw(options, settings) {
         missingServerReply = false;
         options = {
             ...options,
-            responseLength: await getActiveApiResponseLength(options.responseLength),
+            responseLength: await getActiveApiResponseLength(await getRequestedLength(options)),
             commit: rawPlan ? { plan: rawPlan, state: null } : null,
         };
 

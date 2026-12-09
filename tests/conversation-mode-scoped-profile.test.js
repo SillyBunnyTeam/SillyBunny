@@ -11,6 +11,7 @@ import {
     CONVERSATION_DETAILS_CLOSE_EVENT,
     DEFAULT_GROUNDED_DIALOGUE_RULES,
     DEFAULT_SETTINGS,
+    MEMORY_SUMMARY_RESPONSE_TOKENS,
     SEND_QUEUE_COALESCE_MS,
 } from '../public/scripts/sillybunny-conversation/constants.js';
 import { buildReplySteps } from '../public/scripts/sillybunny-conversation/reply-steps.js';
@@ -44,6 +45,8 @@ async function importGenerationAndPromptHarness({
     generateRaw = jest.fn(async () => 'Active reply'),
     getProfileResponseLength = jest.fn(async () => 420),
     getActiveApiResponseLength = jest.fn(async len => (len > 0 ? len : 250)),
+    // The preset of the profile allows 420 tokens, and the preset of the active connection 250.
+    capToPresetResponseLength = jest.fn(async (ceiling, profile) => Math.min(ceiling, profile ? 420 : 250)),
     messages = [],
     group = null,
     characters = [
@@ -134,6 +137,7 @@ async function importGenerationAndPromptHarness({
         getUserStatus: jest.fn(() => 'online'),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/response-length.js'), () => ({
+        capToPresetResponseLength,
         getActiveApiResponseLength,
         getProfileResponseLength,
     }));
@@ -185,6 +189,7 @@ async function importGenerationAndPromptHarness({
         generateRaw,
         getProfileResponseLength,
         getActiveApiResponseLength,
+        capToPresetResponseLength,
         saveConversationMemorySummary,
     };
 }
@@ -371,6 +376,48 @@ describe('conversation mode scoped connection profile', () => {
         expect(updated).toBe(true);
         expect(harness.cmrsSendRequest).toHaveBeenCalledTimes(2);
         expect(harness.generateRaw).not.toHaveBeenCalled();
+    });
+
+    test('a request that names a ceiling asks the scoped profile for no more than its preset allows, and for the ceiling when that is lower', async () => {
+        const harness = await importGenerationAndPromptHarness();
+
+        await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 32000 }, { connection_profile: 'Scoped Profile' });
+        await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 100 }, { connection_profile: 'Scoped Profile' });
+
+        expect(harness.capToPresetResponseLength).toHaveBeenNthCalledWith(1, 32000, { id: 'prof-1', name: 'Scoped Profile' });
+        expect(harness.cmrsSendRequest.mock.calls.map(call => call[2])).toEqual([420, 100]);
+        expect(harness.getProfileResponseLength).not.toHaveBeenCalled();
+    });
+
+    test('a request that names a ceiling asks the active API for no more than the preset of the connection allows', async () => {
+        const harness = await importGenerationAndPromptHarness();
+
+        await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 32000 }, { connection_profile: '' });
+
+        expect(harness.cmrsSendRequest).not.toHaveBeenCalled();
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(32000, undefined);
+        expect(harness.getActiveApiResponseLength).toHaveBeenCalledWith(250);
+        expect(harness.generateRaw).toHaveBeenCalledWith(expect.objectContaining({ responseLength: 250 }));
+    });
+
+    test('a request that names a ceiling falls back to the preset of the active connection when the profile fails', async () => {
+        const harness = await importGenerationAndPromptHarness();
+        harness.cmrsSendRequest.mockRejectedValueOnce(new Error('profile down'));
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 32000 }, { connection_profile: 'Scoped Profile' });
+
+        expect(harness.generateRaw).toHaveBeenCalledWith(expect.objectContaining({ responseLength: 250 }));
+    });
+
+    test('the memory summary asks for its ceiling, so that the preset can lower it', async () => {
+        const messages = [{ id: 'u1', role: 'user', name: 'Alex', mes: 'Remember my tea order.' }];
+        const harness = await importGenerationAndPromptHarness({ messages, memoryChat: { messages } });
+
+        await harness.promptMod.updateConversationMemorySummary('alice.png', { force: true });
+
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' });
+        expect(harness.cmrsSendRequest.mock.calls[0][2]).toBe(420);
     });
 
     test('routes explicitly prefixed group replies to the named participant and attaches reply references once per speaker', async () => {

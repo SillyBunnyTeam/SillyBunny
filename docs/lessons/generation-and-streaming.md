@@ -16,8 +16,8 @@
 
 ## A raw request names its own length
 
-- **Rule:** Send every Conversation request through `generateConversationRaw()`, which asks `getActiveApiResponseLength()` for the length. A scoped profile takes `getProfileResponseLength()`: its preset (`openai_max_tokens` or `genamt`), then the active connection.
-- **Why:** `generateRawData()` lowers the length to the workers' caps only when response auto-adjust is on, so with it off AI Horde refuses an explicit length above them. A profile request with no length sends `max_tokens: undefined`, which overrides the preset.
+- **Rule:** Send every Conversation request through `generateConversationRaw()`, which asks `getActiveApiResponseLength()` for the length. A scoped profile takes `getProfileResponseLength()` instead. A request that wants all it can get names `responseLengthCeiling`, which the preset lowers.
+- **Why:** With response auto-adjust off, AI Horde refuses an explicit length above the workers' caps. A profile request with no length sends `max_tokens: undefined`, which overrides the preset.
 - **Guard:** partial: `tests/sillybunny-conversation-response-length.test.js` (Horde lengths, other APIs, scoped profile), `tests/sillybunny-conversation-core-generation-regressions.test.js` (reply names no length), `tests/story-mode-request-controls.test.js` (raw Horde request, with the lengths that other callers pass).
 
 ## A settled block is reused only while it equals the whole-message format
