@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -71,7 +71,6 @@ async function boot(page, baseURL) {
         if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
     await page.route(/\/api\/(?:characters\/all|groups\/all|chats\/(?:group\/)?get|in-chat-agents\/groups\/list)$/, route => route.fulfill({ json: [] }));
     await page.route('**/api/backgrounds/all', route => route.fulfill({ json: { images: [], config: {} } }));
@@ -79,8 +78,7 @@ async function boot(page, baseURL) {
 }
 
 async function open(page, source) {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
     await selectSource(page, source);
 }

@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 // End-to-end coverage for switching between duplicate connection profiles with distinct API keys and models:
 // LinkAPI (key-scoped dynamic models, custom/bracket-tagged IDs, region, CMRS), plus <select>-backed providers
@@ -25,7 +23,6 @@ function waitForProfileLoaded(page, name) {
 async function setupHarness(page, { statusDelayMs = 150, failLinkApiStatus = false } = {}) {
     // Other specs share the server. Without these stubs, the profiles, the keys and the reduced motion that
     // `prefers-reduced-motion: reduce` turns on are saved there, and the specs that read them later fail.
-    await protectMaintainerServer(page);
     const activeSecretByKey = new Map();
     /** @type {Map<string, { id: string, value: string, label: string, active: boolean }[]>} */
     const secrets = new Map();
@@ -107,20 +104,14 @@ async function setupHarness(page, { statusDelayMs = 150, failLinkApiStatus = fal
         await route.fulfill({ json: { ...state, ...Object.fromEntries(secrets) } });
     });
 
-    await page.route('**/api/settings/get', async route => {
-        const resp = await route.fetch();
-        const data = await resp.json();
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.main_api = 'openai';
-        settings.extension_settings.connectionManager = { profiles: [], folders: [], selectedProfile: null };
-        data.settings = JSON.stringify(settings);
-        await route.fulfill({ response: resp, json: data });
-    });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings: (settings) => {
+            settings.extension_settings.connectionManager = { profiles: [], folders: [], selectedProfile: null };
+        },
+    });
 
     const keys = await page.evaluate(async () => {
         const { writeSecret, SECRET_KEYS } = await import('/scripts/secrets.js');
