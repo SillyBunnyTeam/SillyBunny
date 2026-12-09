@@ -403,6 +403,34 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
 }
 
 /*
+ * Below the title the version adds a line to the height of the header, and the hero sits under the header. The line is
+ * rounded up to a whole CSS pixel, so that the hero stays on a whole device pixel; a fractional line would draw it in uneven
+ * blocks. The version is made long enough that the page itself puts it below the title.
+ */
+for (const [scale, width, height] of [[1.1, 1440, 900], [1.5, 1440, 900], [1.75, 1440, 900], [2, 390, 844]]) {
+    test(`the day hero stays even with the version below the title, at ${width}x${height} on a screen of scale ${scale}`, async ({}, testInfo) => {
+        const { browser, page } = await openHero(testInfo, { scale, width, height, hour: 12 });
+        try {
+            const header = page.locator('.welcomePanel .sbHomeHeader');
+            await page.locator('.welcomePanel [data-sb-home-version]').evaluate((version) => { version.textContent = `v2.0.0-${'x'.repeat(80)}`; });
+            await expect.poll(() => header.evaluate(node => node.hasAttribute('data-sb-version-below')), { message: 'the page puts the long version below the title' }).toBe(true);
+            await expect.poll(async () => {
+                const first = JSON.stringify(await readFigures(page, HERO_FIGURES));
+                await page.waitForTimeout(250);
+                return first === JSON.stringify(await readFigures(page, HERO_FIGURES));
+            }, { timeout: 10_000 }).toBe(true);
+
+            const headerHeight = await header.evaluate(node => node.getBoundingClientRect().height);
+            // A layout unit is 1/64 of a device pixel, so a height that is whole in CSS pixels reads up to 0.02 off at a fractional scale.
+            expect(headerHeight, 'the header with the version below it is a whole number of CSS pixels tall').toBeCloseTo(Math.round(headerHeight), 1);
+            await expectEven(page, { scale, step: Math.max(1, Math.round(scale)), expectMode: 'panel', exactStep: width === 1440, readOptions: HERO_FIGURES });
+        } finally {
+            await browser.close();
+        }
+    });
+}
+
+/*
  * A figure that moves is drawn from layers, each a picture of its own at its own place, so the blocks are even only when
  * every layer sits on whole device pixels at the step of the figure. The clock is stopped so that no frame changes under
  * the screenshot, the pictures that show are drawn onto a canvas at the step, and the screenshot has to show every
