@@ -1,7 +1,7 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- A modal and a non-modal surface, and a floating and a sheet layout, take different checks. */
 import { expect, test } from '@playwright/test';
 import { dialog as archiveDialog, isCollapsed, rows, waitForDetail } from './helpers/chats-archive.js';
-import { a11yShot, expectSingleFocusRing, settleTransitions, tabUntil, walkTabOrder } from './helpers/dialog-accessibility.js';
+import { a11yShot, expectSingleFocusRing, labelInNameProblems, settleTransitions, tabUntil, walkTabOrder } from './helpers/dialog-accessibility.js';
 import { openPage } from './support/app/open.js';
 import { DESKTOP, PHONE, SURFACES, TEXT_SCALE, bootHomeWithDeletedReisen, bootMisc, bootMiscWithChat, openArchiveList, pressKey } from './helpers/dialog-accessibility-surfaces.js';
 
@@ -182,6 +182,18 @@ for (const surface of SURFACES) {
                             expect(await dialog.evaluate(node => node.matches(':modal')), `${state.name}: modal`).toBe(true);
                             const unnamed = (await dialog.ariaSnapshot()).split('\n').filter(line => UNNAMED_CONTROL.test(line)).map(line => line.trim());
                             expect.soft(unnamed, `${state.name}: controls without a name`).toEqual([]);
+                        }
+                    });
+                }
+
+                if (surface.structure) {
+                    test('structure: the name of a control that shows text contains that text (Label in Name)', async ({ page, baseURL }) => {
+                        const context = await surface.boot(page, baseURL, viewport, { motion: false });
+                        await surface.open(page, context);
+                        for (const state of surface.states) {
+                            await state.enter(page, context);
+                            await settleTransitions(page);
+                            expect.soft(await labelInNameProblems(page.locator(surface.rootSelector).last()), `${state.name}: controls whose name leaves out their text`).toEqual([]);
                         }
                     });
                 }
