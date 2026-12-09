@@ -4328,7 +4328,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`CUSTOM_MODEL_ICON_PATTERNS`, `doOnboarding()` newline strip]; `public/scripts/utils.js` [`setValueByPath()`, `deleteValueByPath()`, `uuidv4()` CSPRNG fallback]; `public/scripts/openai.js` [`updateVertexAIServiceAccountStatus()`]; `public/scripts/power-user.js` [`applyCustomCSS()` `textContent`]; `public/scripts/slash-commands.js` [parser and execution error escaping]; `public/scripts/tags.js` [`escapeCssAttributeValue()`, `document.querySelectorAll`]; `public/scripts/extensions/expressions/index.js` [delete confirm escape]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [DOM error nodes]; `public/scripts/extensions/regex/index.js` [debugger error and highlight escape]; `public/scripts/extensions/tts/index.js` [voice map name escape]; `public/scripts/extensions/tts/volcengine.js` [delete confirm escape] |
+| File | `public/script.js` [`CUSTOM_MODEL_ICON_PATTERNS`, `doOnboarding()` newline strip]; `public/scripts/utils.js` [`setValueByPath()`, `deleteValueByPath()`, `uuidv4()` CSPRNG fallback]; `public/scripts/openai.js` [`updateVertexAIServiceAccountStatus()`]; `public/scripts/power-user.js` [`applyCustomCSS()` `textContent`]; `public/scripts/slash-commands.js` [parser, execution and chat-input error escaping]; `public/scripts/tags.js` [`escapeCssAttributeValue()`, `document.querySelectorAll`]; `public/scripts/extensions/expressions/index.js` [delete confirm escape]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [DOM error nodes]; `public/scripts/extensions/regex/index.js` [debugger error and highlight escape]; `public/scripts/extensions/tts/index.js` [voice map name escape]; `public/scripts/extensions/tts/volcengine.js` [delete confirm escape] |
 | Area | Browser XSS prevention, prototype-pollution guards, selector escaping, CSPRNG UUID fallback, and ReDoS removal. |
 | Divergence reason | Unescaped speaker names, filenames, Vertex JSON fields, and slash-command or regex errors reached HTML sinks. Dot-path helpers lacked prototype-key guards, `uuidv4()` fell back to `Math.random()` on plain HTTP, and 14 model-icon regexes had exponential backtracking. |
 | Target seam | `escapeHtml()` in `public/scripts/utils.js`; `escapeCssAttributeValue()` in `public/scripts/tags.js`. |
@@ -4336,7 +4336,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/security-client-hardening.test.js` (XSS, prototype pollution, CSPRNG UUID, ReDoS); `tests/script-export-surface.test.js`; `tests/tts-conversation-integration.test.js`; `tests/expressions-macro-parity.test.js`; `tests/unit/sillybunny-character-list-tags.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run build:frontend`, focused and full Jest suites, Chromium E2E smoke. |
 | Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
-| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Client security and UI integrator. |
 
 ## Review Checklist
