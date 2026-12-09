@@ -4,6 +4,7 @@ import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
 import { libadwaitaThemeVariables } from './helpers/libadwaita-theme.js';
+import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 /* eslint-disable playwright/no-wait-for-timeout -- A touch is a timed gesture, and "no reload" can only be shown by waiting. */
@@ -246,7 +247,7 @@ test.describe('Pull to Reload on a phone', () => {
         await boot(page, baseURL);
         const { seraphina } = await getCharacterAvatars(page);
         await seedConversation(page, { avatar: seraphina, chats: [{ messages: [{ role: 'character', mes: 'Hello' }] }] });
-        await page.reload({ waitUntil: 'domcontentloaded' });
+        await reloadApp(page);
         await expect.poll(() => page.evaluate(async () => {
             const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
             return conversationData.status().state;
@@ -431,7 +432,7 @@ test.describe('Pull to Reload on a phone', () => {
 
         // The value survives a reload, which a click on a page does not need the module for.
         // The module is not loaded at all while the switch is off at the start; turning it on loads it.
-        await page.reload({ waitUntil: 'domcontentloaded' });
+        await reloadApp(page);
         await expect(page.locator('html')).toHaveAttribute('data-sb-pull-to-reload', 'false');
         await expect.poll(() => page.evaluate(() => window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')), { timeout: 60_000 }).toBe(true);
         await page.waitForTimeout(4000);
