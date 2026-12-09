@@ -5,7 +5,7 @@ import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR } from './helpers/toasts.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 // Reactions of a conversation: the chips under a message, the two quick emoji and More Reactions of the toolbar, the six and
 // More of the menu and the phone sheet, the list of who reacted, and the old object that the first version stored.
@@ -58,19 +58,6 @@ async function openConversation(page, baseURL, { messages, chooser = false } = {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            settings.power_user.reduced_motion = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             saves.push(request.postDataJSON());
             return route.fulfill({ json: { version: ++settingsVersion } });
@@ -86,8 +73,17 @@ async function openConversation(page, baseURL, { messages, chooser = false } = {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60_000 });
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.user_avatar = persona;
+            settings.power_user.auto_connect = false;
+            settings.power_user.reduced_motion = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     // A toast of the Getting Started steps sits at the top centre of the window, over the messages of a short chat, and takes the pointer
     // that the toolbar needs; the test that reads a toast shows them again.
     await page.addStyleTag({ content: 'html:not([data-qa-show-toasts]) :is(#toast-container, #sb-toast-overlay) { display: none !important; }' });
@@ -457,8 +453,7 @@ test.describe('with a pointer', () => {
         await expect(message.locator(CHIP)).toHaveCount(1);
         expect(await storedReactions(page, chat)).toHaveLength(1);
 
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page, { timeout: 60_000 });
+        await reloadApp(page);
         await page.evaluate(async (id) => {
             document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
             const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
