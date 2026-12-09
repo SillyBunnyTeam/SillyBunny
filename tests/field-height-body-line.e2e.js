@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -25,18 +23,9 @@ const PAGES = [
 
 async function loadApp(page, baseURL) {
     const origin = new URL(baseURL).origin;
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ json: data });
-    });
     await page.route('**/*', route => (new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()));
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
+    // openPage() sets the backend source in the UI, and a real save of it would reach every later spec of the worker.
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 async function openPage(page, { shell, tab, api, source, built }) {
