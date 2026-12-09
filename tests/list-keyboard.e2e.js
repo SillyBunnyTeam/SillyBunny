@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 /* eslint-disable playwright/no-conditional-in-test -- The header shows the Search button at wide widths and folds it into More on a phone. */
 
@@ -59,8 +60,8 @@ async function openCharacters(page, viewport, { grid = false } = {}) {
         power_user.bogus_folders = false;
         power_user.charListGrid = grid;
         document.body.classList.toggle('charListGrid', grid);
-        await window.SillyBunnyShell.openTab('characters', 'characters');
     }, grid);
+    await openPage(page, 'characters:characters');
     await expect(list(page)).toBeVisible();
     await expect(rows(page)).toHaveCount(PAGE_SIZE);
 }

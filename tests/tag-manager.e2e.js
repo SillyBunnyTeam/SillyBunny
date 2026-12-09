@@ -31,8 +31,8 @@ async function prepare(page, width) {
     await page.setViewportSize({ width, height: 1000 });
     await bootApp(page, { writes: 'stubbed' });
     await page.locator('#sb-character-toggle').click();
+    await openPage(page, 'characters:characters');
     await page.evaluate(async () => {
-        await window.SillyBunnyShell.openTab('characters', 'characters');
         const tags = await import('/scripts/tags.js');
         const app = await import('/script.js');
         const { power_user } = await import('/scripts/power-user.js');
