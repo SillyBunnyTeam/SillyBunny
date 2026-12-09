@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { toastWithText } from './helpers/toasts.js';
+import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
 
 const BOOK = 'sb-cross-links-in-memory-book';
 const PERSONA = 'sb-cross-links-persona.png';
@@ -65,7 +66,7 @@ test.afterEach(async ({ page }) => {
 async function openUsedBy(page) {
     await page.locator('#WorldInfo .sb-wi-book-actions').click();
     await page.locator('.sb-action-menu').last().getByRole('menuitem', { name: 'Used By…', exact: true }).click();
-    const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible');
+    const picker = page.locator(`${OPEN_PICKER_POPOVER}, ${OPEN_PICKER_SHEET}`);
     await expect(picker).toBeVisible();
     return picker;
 }

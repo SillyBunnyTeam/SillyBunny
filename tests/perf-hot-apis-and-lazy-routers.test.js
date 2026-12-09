@@ -15,6 +15,7 @@ import PNGtext from 'png-chunk-text';
 import '../src/fetch-patch.js';
 import { RACY_WINDOW_MS } from '../src/file-stamp.js';
 import { setConfigFilePath } from '../src/util.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 import {
     createCardPng,
     createCardTextChunk,
@@ -636,7 +637,7 @@ describe('CharacterIndex bulk query and 200-row batching', () => {
         index.close();
         jest.restoreAllMocks();
         globalThis.DATA_ROOT = defaultDataRoot;
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('setMany stores >450 rows in 200-row batches, skips NUL payloads, and getDirectoryEntries loads all in one query', () => {
@@ -850,7 +851,7 @@ describe('Lock-free read-first reconcileEntityDateAdded', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('skips locking when initialized and all IDs exist or are tombstoned, even if an active lock directory exists', () => {
@@ -902,7 +903,7 @@ describe('calculateChatSize cache invalidation on append', () => {
     });
 
     afterEach(() => {
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('invalidates cached chat size when appending to a chat file even if parent directory mtime is unchanged', async () => {
@@ -992,7 +993,7 @@ describe('/api/characters/all fileStat passthrough, bulk index query, and memory
         }
         characterIndex.close();
         globalThis.DATA_ROOT = defaultDataRoot;
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('uses one getDirectoryEntries query, skips per-card statSync, batches index writes, and populates memoryCache on SQLite hit', async () => {
@@ -1132,7 +1133,7 @@ describe('PR 6 hot APIs: settings cache, ETag, and backup comparison', () => {
             await new Promise(resolve => server.close(resolve));
         }
         if (tempRoot) {
-            fs.rmSync(tempRoot, { recursive: true, force: true });
+            removeTempDir(tempRoot);
         }
     });
 
@@ -1768,7 +1769,7 @@ describe('PR6 hot APIs media & extension optimizations', () => {
         setThumbnailDimensions(originalThumbnailDimensions);
         setThumbnailMobileDimensions(originalMobileThumbnailDimensions);
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     afterAll(async () => {

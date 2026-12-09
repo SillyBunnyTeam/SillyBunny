@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 
 import { createSandboxUser, header, PERSONA } from './util/conversation-store-sandbox.js';
 import { CONVERSATION, TOKEN, chatMessages, plan, settled, startGeneration as startRegistryGeneration } from './util/conversation-reply-fixture.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 const { createConversation, saveChat } = await import('../src/conversation-store.js');
 const journal = await import('../src/generation-journal.js');
@@ -219,7 +220,7 @@ describe('the event stream of the conversations of a user', () => {
                 const theirs = await conversationEvents('page-b', other);
                 expect(await theirs.next()).toEqual([expect.objectContaining({ id: '6'.repeat(32) })]);
             } finally {
-                fs.rmSync(other.directories.root, { recursive: true, force: true });
+                removeTempDir(other.directories.root);
             }
         });
     });
@@ -446,7 +447,7 @@ describe('getLostGenerationsByPrefix', () => {
     afterEach(() => {
         registry.testExports.generations.clear();
         journal.testExports.forgetLoadedJournals();
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTempDir(root);
     });
 
     test('lists the lost entries whose chat key starts with the prefix, and no others', () => {

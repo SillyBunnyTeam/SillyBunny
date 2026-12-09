@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { setConfigFilePath } from '../src/util.js';
 import { canCreateFileSymlinks, nativeTmpDir } from './util/platform-capabilities.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.skip;
 
@@ -106,7 +107,7 @@ describe('Chat Archive endpoint', () => {
         ArchiveMetadataCache.ENTRIES.clear();
         ArchiveReadTokenService.TOKENS.clear();
         DataMaidService.TOKENS.clear();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     afterAll(async () => {
@@ -219,7 +220,7 @@ describe('Chat Archive endpoint', () => {
                 code: 'ARCHIVE_PATH_FORBIDDEN',
             });
         } finally {
-            fs.rmSync(outsideRoot, { recursive: true, force: true });
+            removeTempDir(outsideRoot);
         }
     });
 
@@ -247,7 +248,7 @@ describe('Chat Archive endpoint', () => {
                 code: 'ARCHIVE_PATH_FORBIDDEN',
             });
         } finally {
-            fs.rmSync(outsideRoot, { recursive: true, force: true });
+            removeTempDir(outsideRoot);
         }
     });
 
@@ -264,7 +265,7 @@ describe('Chat Archive endpoint', () => {
                     code: 'ARCHIVE_PATH_FORBIDDEN',
                 });
             } finally {
-                fs.rmSync(outsideRoot, { recursive: true, force: true });
+                removeTempDir(outsideRoot);
             }
         });
     });
@@ -514,7 +515,7 @@ describe('Chat Archive endpoint', () => {
             const token = ArchiveReadTokenService.create('alice', directories.root, [descriptor]);
             expect((await get(`/api/chats/archive/view?token=${token}&hash=${descriptor.hash}`)).status).toBe(403);
         } finally {
-            fs.rmSync(outsideRoot, { recursive: true, force: true });
+            removeTempDir(outsideRoot);
         }
     });
 
@@ -530,7 +531,7 @@ describe('Chat Archive endpoint', () => {
                 const linkedToken = ArchiveReadTokenService.create('alice', directories.root, [linkedDescriptor]);
                 expect((await get(`/api/chats/archive/view?token=${linkedToken}&hash=${linkedDescriptor.hash}`)).status).toBe(403);
             } finally {
-                fs.rmSync(outsideRoot, { recursive: true, force: true });
+                removeTempDir(outsideRoot);
             }
         });
     });

@@ -4,6 +4,7 @@ import { APP_URL, dismissOpenDialogIfPresent } from './chat-scroll-regression-he
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { openPicker } from './helpers/open-picker.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -57,7 +58,7 @@ for (const mobile of [false, true]) {
 
             const trigger = page.locator('[data-sb-editor-field="horde_model"] .ds-select-row__trigger');
             await trigger.click();
-            const surface = page.locator(mobile ? '.sb-picker-sheet' : '.sb-picker');
+            const surface = openPicker(page, mobile);
             await expect(surface).toBeVisible();
             const optionFor = name => surface.getByRole('option').filter({ hasText: name });
             await expect(optionFor('With Link').locator('a')).toHaveCount(1);

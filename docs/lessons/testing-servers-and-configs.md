@@ -58,6 +58,6 @@
 
 ## Idle checks run in a phone context
 
-- **Rule:** Run the idle check behind Settings with `isMobile`, `hasTouch` and a device scale factor, start its sample after `waitForPageQuiet()`, and keep `test.use({ trace: 'off' })` in the file.
+- **Rule:** Run the idle check behind Settings with `isMobile`, `hasTouch` and a device scale factor, start its sample after `waitForPageQuiet()` (`scripts/measure-frontend-performance.js`), and keep `test.use({ trace: 'off' })` in the file.
 - **Why:** A desktop context does not start the Home hero art motion that Settings must pause. A fixed wait measures work that the app starts after it is ready. Trace snapshots add layouts to the sample.
 - **Guard:** `tests/frontend-performance.e2e.js` (the phone context; `trace: 'off'`) hold the setup. No test fails when a later edit removes either.

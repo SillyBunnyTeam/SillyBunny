@@ -38,10 +38,10 @@
 - **Why:** The app focuses the composer and rescrolls on timers after a load. The focus closes a menu that closes on outside focus, and a late timer undoes `scrollIntoView()`.
 - **Guard:** none: the helpers apply it, and `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
 
-## Escape right after an overlay opens
+## Keys right after an overlay opens
 
-- **Rule:** After a click opens a sheet or menu, wait for focus inside it before you press Escape, and for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`).
-- **Why:** Overlays take focus in a `requestAnimationFrame` and handle Escape on themselves, so an early Escape is lost and the open backdrop catches the next click.
+- **Rule:** After a click or a key opens a sheet, menu or picker, wait for focus inside it before you press Escape or the same key again (`escapeOpenMenu()` in `tests/home-layout.e2e.js`), and for its removal before the next click.
+- **Why:** Overlays take focus in a `requestAnimationFrame`, so an early key goes to the trigger or is lost, and the open backdrop catches the next click.
 - **Guard:** none: no test covers it.
 
 ## Waits that an endless animation or a lazy image holds
@@ -79,6 +79,18 @@
 - **Rule:** Before `focus()` or `press()` on a control that a page shows late, wait until it is visible.
 - **Why:** `focus()` on a control with no box does nothing, and `press()` then goes to the element that has focus, such as the shell's Close button.
 - **Guard:** none: `tests/getting-started.e2e.js` waits for the select first.
+
+## A click while a Settings page opens
+
+- **Rule:** Before a test clicks a control of a Settings page that it has just opened, wait until `#sb-settings-page` has lost `sb-settings-page--opening` (`openCustomizeInterface()` in `tests/pull-to-reload.e2e.js`).
+- **Why:** The page scales in, so Playwright finds the control not stable and retries the click with a forced scroll alignment. That leaves the panel scrolled, and a later gesture that needs a page at its top fails.
+- **Guard:** none: most specs call `SillyBunnyShell.openTab()` and act at once.
+
+## Waiting for a settings save
+
+- **Rule:** Wait for the `/api/settings/save` request that carries the value under test: `page.waitForRequest(request => request.url().endsWith('/api/settings/save') && request.postDataJSON()?.… === value)` (`tests/extension-module-identity.e2e.js`).
+- **Why:** An extension queues a debounced save at start-up, and it can reach the server after the wait starts and before the value is typed. The test then reads a save without the value.
+- **Guard:** none: a wait on the URL alone passes on a quiet machine.
 
 ## A journey near its timeout
 

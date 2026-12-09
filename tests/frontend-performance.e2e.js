@@ -8,6 +8,7 @@ import {
     measureIdleActivity,
     measureSettingsInteractions,
     measureStreamingWithReasoning,
+    waitForPageQuiet,
 } from '../scripts/measure-frontend-performance.js';
 
 const coreAssetPaths = [
@@ -59,57 +60,6 @@ async function storeFirstStartState(browser, baseURL) {
     } finally {
         await context.close();
     }
-}
-
-/**
- * Waits until the page has stopped changing: no deferred sheet is waiting for its activation, no webfont is still
- * loading, and nothing in the document has been mutated for `quietMs`. The app starts work after it is ready, and
- * opening a page starts more: the activation of the deferred sheets (a timer that fires late when the machine is busy),
- * deferred webfont swaps, the fit of the Home cards once the fonts arrive, the first build of the page. On a slow
- * machine that work runs for seconds and an idle count that starts after a fixed wait measures it. A page that never
- * becomes quiet is what the idle guard is for, so this fails with its own message instead of measuring.
- * @param {import('@playwright/test').Page} page
- */
-async function waitForPageQuiet(page, { quietMs = 1000, timeout = 20_000 } = {}) {
-    await page.evaluate(({ quiet, limit }) => new Promise((resolve, reject) => {
-        const browserGlobal = globalThis;
-        const started = browserGlobal.performance.now();
-        let lastMutation = started;
-        const noteActivity = () => {
-            lastMutation = browserGlobal.performance.now();
-        };
-        const observer = new browserGlobal.MutationObserver(noteActivity);
-        observer.observe(browserGlobal.document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
-        const fonts = browserGlobal.document.fonts;
-        const fontEvents = ['loading', 'loadingdone', 'loadingerror'];
-        for (const eventName of fontEvents) {
-            fonts?.addEventListener?.(eventName, noteActivity);
-        }
-        const cleanup = () => {
-            observer.disconnect();
-            for (const eventName of fontEvents) {
-                fonts?.removeEventListener?.(eventName, noteActivity);
-            }
-        };
-        const check = () => {
-            const now = browserGlobal.performance.now();
-            const waiting = browserGlobal.document.querySelectorAll('link[data-sb-deferred-style]:not([data-sb-panel-style]):not([data-sb-style-activated])').length;
-            const fontsLoading = fonts?.status === 'loading';
-            if (fontsLoading) {
-                lastMutation = now;
-            }
-            if (waiting === 0 && !fontsLoading && now - lastMutation >= quiet) {
-                cleanup();
-                resolve();
-            } else if (now - started > limit) {
-                cleanup();
-                reject(new Error(`the page behind Settings did not become quiet in ${limit} ms (${waiting} deferred sheets waiting, fonts ${fonts?.status ?? 'unknown'}, last change ${Math.round(now - lastMutation)} ms ago)`));
-            } else {
-                browserGlobal.setTimeout(check, 50);
-            }
-        };
-        check();
-    }), { quiet: quietMs, limit: timeout });
 }
 
 async function waitForResourceStability(page) {
@@ -318,7 +268,7 @@ test.describe('frontend performance smoke', () => {
         }
 
         try {
-            const interaction = await measureSettingsInteractions(page, { cdpSession, idleDurationMs: 1000 });
+            const interaction = await measureSettingsInteractions(page, { cdpSession, idleDurationMs: 1000, beforeIdle: waitForPageQuiet });
             expect(interaction.available).toBe(true);
             expect(interaction.tabsVisited).toEqual(expect.arrayContaining(['extensions', 'editor', 'appearance']));
             expect(interaction.idleBehindSettings?.available).toBe(true);

@@ -1693,6 +1693,8 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
                 await page.clock.setFixedTime(new Date(2026, 9, 30, hours, 0));
                 await renderHome(page, []);
                 await expect(page.locator(`.welcomePanel [data-sb-art-placeholder="${scene}"]`)).toHaveCount(1);
+                // A new hero is sized at the fixed step until its layout pass runs on the next frame, which sets this attribute.
+                await expect(page.locator('.welcomePanel .sbHomeHeroArt')).toHaveAttribute('data-sb-art-fit', /./);
 
                 const band = await page.evaluate(() => {
                     const bandNode = document.querySelector('.welcomePanel [data-sb-home-region="hero"]');

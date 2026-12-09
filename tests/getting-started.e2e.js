@@ -6,7 +6,7 @@ import { installFixtureChats } from './helpers/fixture-chats.js';
 import { captureAccountStorageSaves, gettingStartedValue, savedGettingStarted, stubGettingStarted } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
-import { BUNDLED_THEME_NAMES, GLYPH_CONTRAST, readChipContrast, resolveColor, selectTheme } from './helpers/page-contrast.js';
+import { BUNDLED_THEME_NAMES, GLYPH_CONTRAST, readChipsContrast, resolveColor, selectTheme } from './helpers/page-contrast.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -254,9 +254,11 @@ for (const { name, options, checksColours } of VIEWPORTS) {
                     for (const theme of BUNDLED_THEME_NAMES) {
                         await selectTheme(page, theme);
                         const done = rowOf(host, 'Connect a Model');
-                        readings.push(...await readChipContrast(page, chipOf(done), `${theme}, Done chip`));
-                        readings.push(...await readChipContrast(page, chipOf(rowOf(host, 'Set Up a Preset')), `${theme}, Skipped chip`));
-                        readings.push(...await readChipContrast(page, markOf(done), `${theme}, check of the row`));
+                        readings.push(...await readChipsContrast(page, [
+                            { chip: chipOf(done), where: `${theme}, Done chip` },
+                            { chip: chipOf(rowOf(host, 'Set Up a Preset')), where: `${theme}, Skipped chip` },
+                            { chip: markOf(done), where: `${theme}, check of the row` },
+                        ]));
                     }
 
                     // The text of a chip needs 4.5:1. The check of the row is a glyph, which needs 3:1 (DESIGN.md Contrast Rule), and the Done chip says the same in words.

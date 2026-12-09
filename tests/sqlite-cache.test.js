@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { isBunRuntime } from '../src/runtime.js';
 import { SqliteCache, getCacheDirectory, getFileKey, getFileStamp, hasNulCharacter } from '../src/sqlite-cache.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 const originalDataRoot = globalThis.DATA_ROOT;
 const describeOnBun = isBunRuntime() ? describe : describe.skip;
@@ -57,7 +58,7 @@ describe('sqlite cache', () => {
     afterEach(() => {
         cache.close();
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     test('stores a value and reads it back', () => {

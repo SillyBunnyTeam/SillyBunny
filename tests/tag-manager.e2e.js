@@ -5,6 +5,7 @@ import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js'
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { openPicker } from './helpers/open-picker.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The viewport matrix adds mobile-only sheet gesture assertions. */
 
 const manager = page => page.locator('#tag_view_list');
@@ -501,7 +502,7 @@ for (const width of [1440, 390]) {
             const deleteDialog = page.locator('.sb-dialog-host[role="alertdialog"][open]');
             const mergeRow = deleteDialog.locator('.ds-select-row[data-sb-editor-field="merge_tag_select"]');
             const trigger = mergeRow.locator('.ds-select-row__trigger');
-            const picker = page.locator(width <= 450 ? '.sb-picker-sheet' : '.sb-picker');
+            const picker = openPicker(page, width <= 450);
             await expect(mergeRow.locator('.ds-row-label')).toHaveText('Select tag to merge into');
             await expect(trigger.locator('.ds-select-row__value')).toHaveText('--- None ---');
             await expect(mergeRow.locator('#merge_tag_select')).toHaveAttribute('aria-hidden', 'true');

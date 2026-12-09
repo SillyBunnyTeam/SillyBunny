@@ -1185,6 +1185,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const row = listRows(page, view).last();
             const key = await row.getAttribute('data-sb-list-key');
             await row.evaluate(element => { window.__sbActivationRow = element; });
+            // Playwright scrolls the row in after its stability check. The rows that come near the viewport are drawn on the
+            // next frame, which moves this row between mouse down and mouse up, so the click lands on the list instead.
+            await row.scrollIntoViewIfNeeded();
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             await row.locator('.ch_name').click();
             await waitForChatActivation(page);
             await list(page).locator('.sb-character-list__box').evaluate(box => { box.scrollTop = 0; });

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
+import { openPicker } from './helpers/open-picker.js';
 
 const persistenceRequests = new WeakMap();
 const groupDefinitionKeys = [
@@ -290,7 +291,7 @@ test('candidate and cloned member tag menus use their live upstream filters', as
     await page.evaluate(async () => window.__sbTestTags.printTagFilters(window.__sbTestTags.tag_filter_type.group_candidates_list));
     const candidateButton = page.locator('#rm_group_add_members_header + .rm_tag_controls .sb-tag-filter-menu-button');
     await candidateButton.click();
-    const picker = page.locator('.sb-picker:visible');
+    const picker = openPicker(page);
     const candidateTag = picker.getByRole('option', { name: /^QA tag 0/ });
     await expect(candidateTag).toHaveClass(/is-muted/);
     await candidateTag.click();

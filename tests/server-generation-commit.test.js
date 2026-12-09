@@ -11,6 +11,7 @@ import { setConfigFilePath } from '../src/util.js';
 import { encodeCommitPlan, getMessageIdentity, hashCommitText, normalizeCommitPlan } from '../public/scripts/generation-commit-plan.js';
 import { parseGenerationReply } from '../src/generation-reply-parser.js';
 import * as journal from '../src/generation-journal.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 setConfigFilePath(fileURLToPath(new URL('../default/config.yaml', import.meta.url)));
 
@@ -389,7 +390,7 @@ describe('server-owned generation lifecycle', () => {
         registry.testExports.generations.clear();
         registry.testExports.setTotalBufferedBytes(0);
         journal.testExports.forgetLoadedJournals();
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTempDir(root);
     });
 
     /** What a server restart leaves behind: an empty registry, and journals read fresh from disk. */

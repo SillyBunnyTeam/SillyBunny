@@ -73,61 +73,121 @@ export const BUNDLED_THEME_NAMES = readdirSync(THEMES_DIRECTORY).filter(file => 
  * @param {string} name
  */
 export async function selectTheme(page, name) {
-    await page.evaluate((themeName) => {
+    const applied = await page.evaluate(async (themeName) => {
         const select = document.getElementById('themes');
         if (![...select.options].some(option => option.value === themeName)) throw new Error(`The theme "${themeName}" is not in the list.`);
         window.$(select).val(themeName).trigger('change');
+        const theme = window.SillyTavern.getContext().powerUserSettings.theme;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return theme;
     }, name);
-    expect(await page.evaluate(() => window.SillyTavern.getContext().powerUserSettings.theme)).toBe(name);
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(applied).toBe(name);
 }
 
 /**
- * The contrast of the text of a status chip, and of its check when it has one, against what is painted around it. The fill of
- * the chip is a tint, so it is laid over the pixels above and below the chip, which are the row behind it as rendered.
+ * The contrast of the text of status chips, and of their check when they have one, against what is painted around them.
+ * The fill of a chip is a tint, so it is laid over the pixels above and below the chip, which are the row behind it as
+ * rendered. The chips are read together: one call measures them all, one screenshot per chip is decoded in one call that
+ * also measures them again, which is what a walk over many themes needs to stay within its time.
+ * @param {import('@playwright/test').Page} page
+ * @param {{ chip: import('@playwright/test').Locator, where: string }[]} chips
+ * @returns {Promise<{ where: string, part: 'text' | 'check', ratio: number, floor: number }[]>}
+ */
+export async function readChipsContrast(page, chips) {
+    const nodes = await Promise.all(chips.map(({ chip }) => chip.elementHandle()));
+    try {
+        const measure = () => page.evaluate((elements) => {
+            const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            const resolve = (css) => {
+                context.clearRect(0, 0, 1, 1);
+                context.fillStyle = css;
+                context.fillRect(0, 0, 1, 1);
+                const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+                return { r, g, b, a: a / 255 };
+            };
+            // Like `scrollIntoViewIfNeeded()`: a chip that is already inside the viewport stays where it is.
+            for (const node of elements) {
+                const box = node.getBoundingClientRect();
+                if (box.top < 4 || box.left < 4 || box.bottom > innerHeight - 4 || box.right > innerWidth - 4) {
+                    node.scrollIntoView({ block: 'center', inline: 'center' });
+                }
+            }
+            return elements.map((node) => {
+                const box = node.getBoundingClientRect();
+                const style = getComputedStyle(node);
+                const icon = node.querySelector('i');
+                return {
+                    box: { left: box.left, top: box.top, width: box.width, height: box.height },
+                    background: resolve(style.backgroundColor),
+                    color: resolve(style.color),
+                    checkColor: icon ? resolve(getComputedStyle(icon).color) : null,
+                };
+            });
+        }, nodes);
+        let looks;
+        let clips;
+        let decoded;
+        // A bundled theme may pull a web font, and the text re-wraps when it arrives, which moves a chip between the
+        // measure and the screenshot. A reading counts only when each chip is where it was measured after the screenshot.
+        for (let attempt = 0; ; attempt++) {
+            looks = await measure();
+            clips = looks.map(({ box }) => {
+                const centre = Math.round(box.left + box.width / 2);
+                const above = Math.round(box.top) - 2;
+                const below = Math.round(box.top + box.height) + 2;
+                return { centre, above, below, clip: { x: centre - 1, y: above - 1, width: 2, height: below - above + 2 } };
+            });
+            const pngs = [];
+            for (const { clip } of clips) {
+                pngs.push((await page.screenshot({ clip, scale: 'css', animations: 'disabled' })).toString('base64'));
+            }
+            decoded = await page.evaluate(async ({ images, elements }) => ({
+                pictures: await Promise.all(images.map(async (base64) => {
+                    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+                    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+                    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true });
+                    context.drawImage(bitmap, 0, 0);
+                    return { width: bitmap.width, data: Array.from(context.getImageData(0, 0, bitmap.width, bitmap.height).data) };
+                })),
+                boxes: elements.map((node) => {
+                    const box = node.getBoundingClientRect();
+                    return { left: box.left, top: box.top, width: box.width, height: box.height };
+                }),
+            }), { images: pngs, elements: nodes });
+            if (JSON.stringify(decoded.boxes) === JSON.stringify(looks.map(({ box }) => box))) break;
+            expect(attempt, `${chips.map(({ where }) => where).join(' and ')}: the chips stop moving`).toBeLessThan(10);
+        }
+        return chips.flatMap(({ where }, index) => {
+            const look = looks[index];
+            const { centre, above, below, clip } = clips[index];
+            const picture = decoded.pictures[index];
+            expect(picture.width, 'the screenshot is at CSS pixel scale').toBe(clip.width);
+            const pixelAt = (px, py) => {
+                const offset = ((py - clip.y) * picture.width + (px - clip.x)) * 4;
+                return { r: picture.data[offset], g: picture.data[offset + 1], b: picture.data[offset + 2] };
+            };
+            const parts = [{ part: 'text', color: look.color, floor: TEXT_CONTRAST }];
+            if (look.checkColor) {
+                parts.push({ part: 'check', color: look.checkColor, floor: GLYPH_CONTRAST });
+            }
+            return [pixelAt(centre, above), pixelAt(centre, below)].flatMap((backdrop) => {
+                const fill = over(look.background, backdrop);
+                return parts.map(({ part, color, floor }) => ({ where, part, ratio: contrastOf(over(color, fill), fill), floor }));
+            });
+        });
+    } finally {
+        await Promise.all(nodes.map(node => node.dispose()));
+    }
+}
+
+/**
+ * The contrast of the text of one status chip. See `readChipsContrast`.
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').Locator} chip
  * @param {string} where
- * @returns {Promise<{ where: string, part: 'text' | 'check', ratio: number, floor: number }[]>}
  */
-export async function readChipContrast(page, chip, where) {
-    await chip.scrollIntoViewIfNeeded();
-    const measure = () => chip.evaluate((node) => {
-        const box = node.getBoundingClientRect();
-        const style = getComputedStyle(node);
-        const icon = node.querySelector('i');
-        return {
-            box: { left: box.left, top: box.top, width: box.width, height: box.height },
-            background: style.backgroundColor,
-            color: style.color,
-            checkColor: icon ? getComputedStyle(icon).color : null,
-        };
-    });
-    let look;
-    let x;
-    let above;
-    let below;
-    let pixel;
-    // A bundled theme may pull a web font, and the text re-wraps when it arrives, which moves the chip between the
-    // measure and the screenshot. A reading counts only when the chip is where it was measured after the screenshot.
-    for (let attempt = 0; ; attempt++) {
-        look = await measure();
-        x = Math.round(look.box.left + look.box.width / 2);
-        above = Math.round(look.box.top) - 2;
-        below = Math.round(look.box.top + look.box.height) + 2;
-        pixel = await decodeClip(page, { x: x - 1, y: above - 1, width: 2, height: below - above + 2 });
-        if (JSON.stringify((await measure()).box) === JSON.stringify(look.box)) break;
-        expect(attempt, `${where}: the chip stops moving`).toBeLessThan(10);
-    }
-    const background = await resolveColor(page, look.background);
-    const parts = [{ part: 'text', color: await resolveColor(page, look.color), floor: TEXT_CONTRAST }];
-    if (look.checkColor) {
-        parts.push({ part: 'check', color: await resolveColor(page, look.checkColor), floor: GLYPH_CONTRAST });
-    }
-    return [pixel(x, above), pixel(x, below)].flatMap((backdrop) => {
-        const fill = over(background, backdrop);
-        return parts.map(({ part, color, floor }) => ({ where, part, ratio: contrastOf(over(color, fill), fill), floor }));
-    });
+export function readChipContrast(page, chip, where) {
+    return readChipsContrast(page, [{ chip, where }]);
 }
 
 /**

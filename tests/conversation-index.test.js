@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { ConversationIndex } from '../src/conversation-index.js';
 import { SqliteCache, getFileKey, getFileStamp } from '../src/sqlite-cache.js';
+import { removeTempDir } from './util/remove-temp-dir.js';
 
 const originalDataRoot = globalThis.DATA_ROOT;
 
@@ -28,7 +29,7 @@ describe('conversation index', () => {
     afterEach(() => {
         index.close();
         jest.restoreAllMocks();
-        fs.rmSync(tempRoot, { recursive: true, force: true });
+        removeTempDir(tempRoot);
     });
 
     function chatFile(conversationId, chatId, text = 'one\n') {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { applyLibadwaitaTheme } from './helpers/libadwaita-theme.js';
+import { openPicker } from './helpers/open-picker.js';
 
 const publicRoot = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const indexMarkup = readFileSync(path.join(publicRoot, 'index.html'), 'utf8');
@@ -604,7 +605,7 @@ for (const width of [390, 360]) {
             expect(await shared.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight))).toBeGreaterThan(1);
             expect(await shared.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight))).toBeLessThanOrEqual(2.1);
             await page.locator('[data-sb-editor-field="shared-short-title"] .ds-select-row__trigger').click();
-            await expect(page.locator('.sb-picker-sheet')).toBeVisible();
+            await expect(openPicker(page, true)).toBeVisible();
         });
     });
 }
@@ -644,7 +645,7 @@ for (const width of [1440, 768, 390, 360]) {
             }));
             expect(failures).toEqual([]);
             await page.locator('[data-sb-editor-field="model_openai_select"] .ds-select-row__trigger').click();
-            await expect(page.locator(width <= 768 ? '.sb-picker-sheet' : '.sb-picker')).toBeVisible();
+            await expect(openPicker(page, width <= 768)).toBeVisible();
         });
 
         test('Featherless keeps its original filters usable without clipping', async ({ page }) => {
@@ -672,7 +673,7 @@ test('manual backend and source picks keep the profile, and so do external chang
     const source = id => page.locator(`[data-sb-backend-source="${id}"]`);
     const chooseSource = async (id, label) => {
         await source(id).locator('.ds-select-row__trigger').click();
-        await page.locator('.sb-picker').getByRole('option', { name: label, exact: true }).click();
+        await openPicker(page).getByRole('option', { name: label, exact: true }).click();
     };
 
     await profile.selectOption('fixture');
@@ -859,15 +860,15 @@ test.describe('coarse-pointer status controls', () => {
 test('OpenRouter Authorize stands after the text that mentions it and before the key row', async ({ page }) => {
     await mountConnections(page);
     await page.locator('#chat_completion_source').selectOption('openrouter');
-    const order = await page.evaluate(() => {
+    // The connection groups are shown on the frame after the source changes, and nothing in the page is visible before that.
+    await expect.poll(() => page.evaluate(() => {
         const visible = node => node.getClientRects().length > 0;
         const authorize = [...document.querySelectorAll('#openai_api .sb-connections-status-extra .openrouter_authorize')].find(visible);
         const key = [...document.querySelectorAll('[data-sb-editor-field="api_key_openrouter"]')].find(visible);
         const text = [...document.querySelectorAll('#openai_api .sb-connections-description')].find(node => visible(node) && /Authorize/.test(node.textContent));
         const before = (first, second) => Boolean(first && second && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
         return { textBeforeAuthorize: before(text, authorize), authorizeBeforeKey: before(authorize, key) };
-    });
-    expect(order).toEqual({ textBeforeAuthorize: true, authorizeBeforeKey: true });
+    })).toEqual({ textBeforeAuthorize: true, authorizeBeforeKey: true });
 });
 
 test('the status line is one row, and Authorize is a button row rather than a boxed button', async ({ page }) => {

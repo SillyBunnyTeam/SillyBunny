@@ -86,7 +86,9 @@ test('a TTS provider setting is saved by the one tts/index.js module @smoke', as
 
     const model = page.locator('#openai_compatible_model');
     await expect(model).toBeVisible();
-    const saveRequest = page.waitForRequest(request => request.url().endsWith('/api/settings/save'));
+    // A debounced save that another extension queued at start-up can reach the server first, without the model.
+    const saveRequest = page.waitForRequest(request => request.url().endsWith('/api/settings/save')
+        && request.postDataJSON()?.extension_settings?.tts?.[PROVIDER]?.model === MODEL);
     await model.fill(MODEL);
 
     await expect.poll(() => errors).toEqual([]);
