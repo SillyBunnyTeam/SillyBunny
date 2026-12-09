@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
-import { withoutAssistantAccount } from './helpers/assistant-library.js';
+import { REISEN_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { showToasts } from './helpers/maintainer-server.js';
@@ -8,6 +8,7 @@ import { PHONE, quickOr } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
+import { openChatFromHome } from './support/app/chat.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 
@@ -97,17 +98,7 @@ async function openChatWithToastRecorder(page) {
     });
     const card = page.locator('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]');
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: 30000 });
-    // The card selects the character, which creates its first chat when it has none, and starts a new chat only when
-    // the character already had one. The fixture server has no chat file for this assistant (saves are stubbed), so the
-    // selection is the only load; the greeting is on screen once it has happened.
-    await page.evaluate(async () => {
-        const { eventSource, event_types } = await import('/scripts/events.js');
-        window.homeChatLoads = 0;
-        eventSource.on(event_types.CHAT_LOADED, () => { window.homeChatLoads += 1; });
-    });
-    await card.locator('.sbHomeFootButton').first().click();
-    await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible({ timeout: 30000 });
-    await expect.poll(() => page.evaluate(() => window.homeChatLoads), { timeout: 30000 }).toBeGreaterThanOrEqual(1);
+    await openChatFromHome(page, card.locator('.sbHomeFootButton').first(), { avatar: REISEN_AVATAR });
 }
 
 /** Points the chat at the failing provider through the API path of the row, so that the next message gets the failure. */

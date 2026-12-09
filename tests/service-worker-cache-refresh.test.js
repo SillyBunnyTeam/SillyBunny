@@ -88,7 +88,7 @@ function createFakeCacheStorage(initialCaches = {}) {
     };
 }
 
-function createServiceWorkerSandbox({ initialCaches = {}, fetchImpl = async () => createFakeResponse('fresh') } = {}) {
+function createServiceWorkerSandbox({ initialCaches = {}, fetchImpl = async () => createFakeResponse('fresh'), origin = 'https://sillybunny.local' } = {}) {
     const swSource = readFileSync(swPath, 'utf8');
     const listeners = new Map();
     const skipWaiting = jest.fn(() => Promise.resolve());
@@ -96,7 +96,7 @@ function createServiceWorkerSandbox({ initialCaches = {}, fetchImpl = async () =
     const cacheStorage = createFakeCacheStorage(initialCaches);
 
     const self = {
-        location: { origin: 'https://sillybunny.local' },
+        location: { origin },
         skipWaiting,
         clients: { claim },
         addEventListener: (type, handler) => {
@@ -375,5 +375,101 @@ describe('service worker cache refresh and iOS clear flow (#380)', () => {
             'SillyTavern_TextCompletions',
         ]);
         expect(sessionStorageClear).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('icons and the manifest at the fetch handler of the worker', () => {
+    const publicDir = path.join(repoRoot, 'public');
+    const readPublic = file => readFileSync(path.join(publicDir, file), 'utf8');
+
+    /** The hrefs of the `<link>` tags of a page whose `rel` is `rel`, as paths from the site root. */
+    function linkedPaths(htmlFile, rel) {
+        const doc = new DOMParser().parseFromString(readPublic(htmlFile), 'text/html');
+        return [...doc.querySelectorAll('link[rel]')]
+            .filter(link => link.getAttribute('rel').split(/\s+/).includes(rel))
+            .map(link => new URL(link.getAttribute('href'), 'https://sillybunny.local/').pathname);
+    }
+
+    const manifestPath = linkedPaths('index.html', 'manifest')[0];
+    const manifestIcons = JSON.parse(readPublic('manifest.json')).icons
+        .map(icon => new URL(icon.src, new URL(manifestPath, 'https://sillybunny.local/')).pathname);
+    const iconPaths = [...new Set([
+        ...linkedPaths('index.html', 'icon'),
+        ...linkedPaths('index.html', 'apple-touch-icon'),
+        ...linkedPaths('login.html', 'icon'),
+        ...linkedPaths('login.html', 'apple-touch-icon'),
+        ...manifestIcons,
+    ])].sort();
+
+    function dispatchFetch(sw, url) {
+        const respondWith = jest.fn();
+        const waitUntil = jest.fn();
+        sw.listeners.get('fetch')({ request: { method: 'GET', url }, respondWith, waitUntil });
+        return { respondWith, waitUntil };
+    }
+
+    test('the pages and the manifest name icons, and every one is a file of the app', () => {
+        expect(manifestPath).toBe('/manifest.json');
+        expect(iconPaths.length).toBeGreaterThan(8);
+        const missing = iconPaths.filter(iconPath => {
+            try {
+                readFileSync(path.join(publicDir, iconPath));
+                return false;
+            } catch {
+                return true;
+            }
+        });
+        expect(missing).toEqual([]);
+    });
+
+    test.each(iconPaths)('on a remote host the worker answers %s from the static cache and refreshes it from the network', async (iconPath) => {
+        const url = `https://sillybunny.local${iconPath}`;
+        const sw = createServiceWorkerSandbox({ fetchImpl: async () => createFakeResponse('network-icon') });
+        const staticCache = `${sw.cacheVersion}-static`;
+
+        const first = dispatchFetch(sw, url);
+        expect(first.respondWith).toHaveBeenCalledTimes(1);
+        expect((await first.respondWith.mock.calls[0][0]).body).toBe('network-icon');
+        await Promise.all(first.waitUntil.mock.calls.map(([promise]) => promise));
+        expect(sw.cacheStorage.stores.get(staticCache).get(url).body).toBe('network-icon');
+
+        // A second request is answered at once from the stored copy; the network is asked again to renew it.
+        const calls = sw.fetch.mock.calls.length;
+        sw.cacheStorage.stores.get(staticCache).set(url, createFakeResponse('stored-icon'));
+        const second = dispatchFetch(sw, url);
+        expect((await second.respondWith.mock.calls[0][0]).body).toBe('stored-icon');
+        expect(sw.fetch.mock.calls.length).toBe(calls + 1);
+        await Promise.all(second.waitUntil.mock.calls.map(([promise]) => promise));
+        expect(sw.cacheStorage.stores.get(staticCache).get(url).body).toBe('network-icon');
+        expect([...sw.cacheStorage.stores.keys()]).toEqual([staticCache]);
+    });
+
+    test.each(iconPaths)('on a loopback host the worker lets %s pass', (iconPath) => {
+        for (const origin of ['http://127.0.0.1:8000', 'http://localhost:8000', 'http://[::1]:8000']) {
+            const sw = createServiceWorkerSandbox({ origin });
+            const { respondWith, waitUntil } = dispatchFetch(sw, `${origin}${iconPath}`);
+            expect(respondWith).not.toHaveBeenCalled();
+            expect(waitUntil).not.toHaveBeenCalled();
+            expect(sw.fetch).not.toHaveBeenCalled();
+        }
+    });
+
+    test.each([manifestPath, '/favicon.ico'])('the worker lets %s pass, so the browser asks the server for it', (assetPath) => {
+        const sw = createServiceWorkerSandbox();
+        const { respondWith, waitUntil } = dispatchFetch(sw, `https://sillybunny.local${assetPath}`);
+        expect(respondWith).not.toHaveBeenCalled();
+        expect(waitUntil).not.toHaveBeenCalled();
+        expect(sw.fetch).not.toHaveBeenCalled();
+    });
+
+    test('an icon of another origin or a request that is not a GET passes', () => {
+        const sw = createServiceWorkerSandbox();
+        const iconPath = iconPaths[0];
+        const other = dispatchFetch(sw, `https://cdn.example${iconPath}`);
+        expect(other.respondWith).not.toHaveBeenCalled();
+
+        const respondWith = jest.fn();
+        sw.listeners.get('fetch')({ request: { method: 'POST', url: `https://sillybunny.local${iconPath}` }, respondWith, waitUntil: jest.fn() });
+        expect(respondWith).not.toHaveBeenCalled();
     });
 });

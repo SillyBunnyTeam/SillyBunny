@@ -1,11 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { withoutAssistantAccount } from './helpers/assistant-library.js';
+import { REISEN_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { bootApp } from './support/app/boot.js';
+import { openChatFromHome } from './support/app/chat.js';
 
 /**
  * Character expressions in the picture slot of the Echo, Whisper and Ripple chat styles. The sprites are the packs of
@@ -59,8 +60,8 @@ async function openChat(page, { chatDisplay, withoutSprites = false, hiddenLabel
     });
     const card = page.locator('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]');
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: STARTUP_TIMEOUT });
-    await card.locator('.sbHomeFootButton').first().click();
-    await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible({ timeout: STARTUP_TIMEOUT });
+    await openChatFromHome(page, card.locator('.sbHomeFootButton').first(), { avatar: REISEN_AVATAR, timeout: STARTUP_TIMEOUT });
+    await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
 }
 
 /** Adds one user message and one more message of the character, so there are two of each kind to compare. */

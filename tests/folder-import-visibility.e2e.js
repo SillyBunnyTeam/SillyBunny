@@ -1,23 +1,46 @@
 import { test, expect } from '@playwright/test';
 import { bootApp, waitUntilReady } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { answerFirstRunWelcome } from './helpers/welcome-dialog.js';
+import { SERVER_LIST_VARIABLE, WORKER_HANDLE_VARIABLE, isAccountIsolationEnabled } from './e2e-servers.js';
 
-// The cases need a server with accounts off and one with accounts on, so each case is skipped without its settings:
-// SILLYBUNNY_TEST_BASE_URL for the server with accounts off, and SILLYBUNNY_TEST_ACCOUNTS_URL for the server with accounts on,
-// with SILLYBUNNY_TEST_ADMIN_HANDLE and SILLYBUNNY_TEST_MEMBER_HANDLE, plus their _PASSWORD variables for accounts with a password.
-const accountsUrl = process.env.SILLYBUNNY_TEST_ACCOUNTS_URL;
-const admin = { handle: process.env.SILLYBUNNY_TEST_ADMIN_HANDLE, password: process.env.SILLYBUNNY_TEST_ADMIN_PASSWORD };
-const member = { handle: process.env.SILLYBUNNY_TEST_MEMBER_HANDLE, password: process.env.SILLYBUNNY_TEST_MEMBER_PASSWORD };
+// A managed server has accounts on and gives each worker an admin account, so the admin cases use the session of the worker and the
+// member cases make a member account for the length of the test. A run on a server that has no accounts (an external one, or
+// SILLYBUNNY_TEST_ISOLATE_ACCOUNTS=0) has no admin and no member, so those cases skip there.
+const hasAccounts = Boolean(process.env[SERVER_LIST_VARIABLE]) && isAccountIsolationEnabled(process.env, true);
 
 /**
- * Logs the browser context in through the API, so that the test does not depend on the login page.
- * @param {import('@playwright/test').Page} page Page
- * @param {{handle: string, password?: string}} account Account
+ * Makes the test skip when its server has no accounts.
  */
-async function logIn(page, account) {
-    const { token } = await (await page.request.get('/csrf-token')).json();
-    const response = await page.request.post('/api/users/login', { data: account, headers: { 'X-CSRF-Token': token } });
-    expect(response.status()).toBe(200);
+function requireAccounts() {
+    // eslint-disable-next-line playwright/no-skipped-test -- An admin and a member exist only on a server that has accounts, and a run on an external server or with SILLYBUNNY_TEST_ISOLATE_ACCOUNTS=0 has none.
+    test.skip(!hasAccounts, 'needs a managed server with accounts on');
+}
+
+/**
+ * Runs `body` with a page that is signed in as a member, an account that exists only while it runs. The worker's own admin session
+ * (`request`) makes and removes the account, and the page gets its own browser context so that it does not carry that session.
+ * @param {{ browser: import('@playwright/test').Browser, request: import('@playwright/test').APIRequestContext, baseURL: string }} fixtures
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} body
+ */
+async function asMember({ browser, request, baseURL }, body) {
+    const handle = `member-${process.env[WORKER_HANDLE_VARIABLE]}`;
+    const { token } = await (await request.get('/csrf-token')).json();
+    const headers = { 'X-CSRF-Token': token };
+    const remove = () => request.post('/api/users/delete', { data: { handle, purge: true }, headers });
+    // An account that a worker that crashed left behind would answer 409.
+    await remove();
+    expect((await request.post('/api/users/create', { data: { handle, name: handle, password: '', admin: false }, headers })).status()).toBe(200);
+    const context = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+    try {
+        const { token: memberToken } = await (await context.request.get('/csrf-token')).json();
+        const login = await context.request.post('/api/users/login', { data: { handle, password: '' }, headers: { 'X-CSRF-Token': memberToken } });
+        expect(login.status()).toBe(200);
+        await body(await context.newPage());
+    } finally {
+        await context.close();
+        expect((await remove()).status()).toBe(204);
+    }
 }
 
 /**
@@ -37,15 +60,15 @@ function zipPane(page) {
     return page.locator('#sb-import-card .sb-import-pane', { hasText: 'Import From Backup ZIP' });
 }
 
-// The spec has no write guard, so the writes stay real.
-const startApp = page => bootApp(page, { writes: 'real' });
+// The writes stay real: a member's page saves its settings to the account that the test makes and removes.
+const startApp = (page, options = {}) => bootApp(page, { writes: 'real', ...options });
 
 test.describe('folder import pane, accounts off', () => {
     test('shows the folder import to the single user', async ({ page }) => {
-        await startApp(page);
-        const accountsEnabled = await page.evaluate(async () => (await import('/scripts/user.js')).accountsEnabled);
-        // eslint-disable-next-line playwright/no-skipped-test -- The one server of a run can have accounts on, and this case needs accounts off.
-        test.skip(accountsEnabled, 'the server at SILLYBUNNY_TEST_BASE_URL has accounts on');
+        // A server that has accounts off answers the settings request with `enable_accounts: false`, and that is all the page reads
+        // to decide what a single user sees. The managed server has accounts on, so its answer is made to say so.
+        await startApp(page, { settings: (_settings, answer) => { answer.enable_accounts = false; } });
+        expect(await page.evaluate(async () => (await import('/scripts/user.js')).accountsEnabled)).toBe(false);
 
         await openImportCard(page);
 
@@ -55,12 +78,8 @@ test.describe('folder import pane, accounts off', () => {
 });
 
 test.describe('folder import pane, accounts on', () => {
-    test.use({ baseURL: accountsUrl });
-
     test('shows the folder import to an admin', async ({ page }) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- A default run has one server, and this case needs a second one with accounts on.
-        test.skip(!accountsUrl || !admin.handle, 'needs SILLYBUNNY_TEST_ACCOUNTS_URL and SILLYBUNNY_TEST_ADMIN_HANDLE');
-        await logIn(page, admin);
+        requireAccounts();
         await startApp(page);
 
         await openImportCard(page);
@@ -69,22 +88,20 @@ test.describe('folder import pane, accounts on', () => {
         await expect(zipPane(page)).toBeVisible();
     });
 
-    test('hides the folder import from a member and keeps the backup ZIP import', async ({ page }) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- A default run has one server, and this case needs a second one with accounts on.
-        test.skip(!accountsUrl || !member.handle, 'needs SILLYBUNNY_TEST_ACCOUNTS_URL and SILLYBUNNY_TEST_MEMBER_HANDLE');
-        await logIn(page, member);
-        await startApp(page);
+    test('hides the folder import from a member and keeps the backup ZIP import', async ({ browser, request, baseURL }) => {
+        requireAccounts();
+        await asMember({ browser, request, baseURL }, async (page) => {
+            await startApp(page);
 
-        await openImportCard(page);
+            await openImportCard(page);
 
-        await expect(folderPane(page)).toBeHidden();
-        await expect(zipPane(page)).toBeVisible();
+            await expect(folderPane(page)).toBeHidden();
+            await expect(zipPane(page)).toBeVisible();
+        });
     });
 
     test('shows the folder import to an admin whose user data arrives after the card is built', async ({ page }) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- A default run has one server, and this case needs a second one with accounts on.
-        test.skip(!accountsUrl || !admin.handle, 'needs SILLYBUNNY_TEST_ACCOUNTS_URL and SILLYBUNNY_TEST_ADMIN_HANDLE');
-        await logIn(page, admin);
+        requireAccounts();
         let releaseUserData;
         const userDataReleased = new Promise(resolve => {
             releaseUserData = resolve;
@@ -110,32 +127,34 @@ test.describe('folder import pane, accounts on', () => {
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
     });
 
-    test('hides the folder import from a member whose user data arrives after the card is built', async ({ page }) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- A default run has one server, and this case needs a second one with accounts on.
-        test.skip(!accountsUrl || !member.handle, 'needs SILLYBUNNY_TEST_ACCOUNTS_URL and SILLYBUNNY_TEST_MEMBER_HANDLE');
-        await logIn(page, member);
-        let releaseSettings;
-        const settingsReleased = new Promise(resolve => {
-            releaseSettings = resolve;
-        });
-        await page.route('**/api/settings/get', async route => {
-            await settingsReleased;
-            await route.fallback();
-        });
-        // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
-        const settingsRequested = page.waitForRequest('**/api/settings/get');
-        // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
-        await page.goto('/', { waitUntil: 'commit' });
-        await settingsRequested;
-        await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
-        await openPage(page, 'right:data-security');
-        await expect(page.locator('#sb-import-card')).toBeAttached();
-        expect(await page.evaluate(async () => (await import('/scripts/user.js')).isAdmin())).toBe(true);
-        await expect(folderPane(page)).not.toHaveCSS('display', 'none');
+    test('hides the folder import from a member whose user data arrives after the card is built', async ({ browser, request, baseURL }) => {
+        requireAccounts();
+        await asMember({ browser, request, baseURL }, async (page) => {
+            let releaseSettings;
+            const settingsReleased = new Promise(resolve => {
+                releaseSettings = resolve;
+            });
+            await page.route('**/api/settings/get', async route => {
+                await settingsReleased;
+                await route.fallback();
+            });
+            // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
+            const settingsRequested = page.waitForRequest('**/api/settings/get');
+            // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
+            await page.goto('/', { waitUntil: 'commit' });
+            await settingsRequested;
+            await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
+            await openPage(page, 'right:data-security');
+            await expect(page.locator('#sb-import-card')).toBeAttached();
+            expect(await page.evaluate(async () => (await import('/scripts/user.js')).isAdmin())).toBe(true);
+            await expect(folderPane(page)).not.toHaveCSS('display', 'none');
 
-        releaseSettings();
-        await waitUntilReady(page);
+            releaseSettings();
+            // The member's account is new, so its first run holds the start at Welcome until the dialog is answered.
+            await answerFirstRunWelcome(page);
+            await waitUntilReady(page);
 
-        await expect(folderPane(page)).toHaveCSS('display', 'none');
+            await expect(folderPane(page)).toHaveCSS('display', 'none');
+        });
     });
 });

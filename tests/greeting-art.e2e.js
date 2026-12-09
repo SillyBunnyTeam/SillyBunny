@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { withoutAssistantAccount } from './helpers/assistant-library.js';
+import { REISEN_AVATAR, TEWI_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
@@ -9,6 +9,7 @@ import { sizeFreeTestFor } from './helpers/matrix.js';
 import { contrastOf, decodeClip, GLYPH_CONTRAST } from './helpers/page-contrast.js';
 import { OPENING_HOLD_MS } from '../public/scripts/sillybunny-home/greeting-art-opening.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
+import { openChatFromHome } from './support/app/chat.js';
 
 /**
  * The greeting picture of the bundled assistants, in the real app against the cards that the server seeded. Nothing
@@ -36,6 +37,7 @@ const VIEWPORTS = [
 const FIGURES = '#chat .sbGreetingArt';
 const greetingOf = page => page.locator('#chat .mes[mesid="0"]');
 const cardOf = (page, key) => page.locator(`#chat > .welcomePanel .sbHomeCard[data-sb-home-key="${key}"]`);
+const CARD_AVATARS = { 'assistant-reisen': REISEN_AVATAR, 'assistant-tewi': TEWI_AVATAR };
 const HOME_WAYS = {
     'Start New Chat': card => card.locator('.sbHomeFootButton').nth(0),
     'the card button': card => card.locator('.sbHomeCardOpen'),
@@ -117,11 +119,10 @@ const settleChat = page => page.evaluate(() => new Promise((resolve) => {
     }
 }));
 
-/** Opens a chat from a card on Home and waits for the greeting. */
+/** Opens a chat from a card on Home and waits until that chat is loaded for good and shows its greeting. */
 async function openFromHome(page, key, way) {
-    await HOME_WAYS[way](cardOf(page, key)).click();
+    await openChatFromHome(page, HOME_WAYS[way](cardOf(page, key)), way === 'Temporary Chat' ? { temporary: true } : { avatar: CARD_AVATARS[key] });
     await expect(greetingOf(page)).toBeVisible({ timeout: STARTUP_TIMEOUT });
-    await settleChat(page);
 }
 
 const waitForFrames = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

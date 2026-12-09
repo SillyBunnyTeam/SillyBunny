@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { withoutAssistantAccount } from './helpers/assistant-library.js';
+import { REISEN_AVATAR, TEWI_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { bootApp } from './support/app/boot.js';
+import { openChatFromHome } from './support/app/chat.js';
 
 /**
  * The expression packs of Reisen and Tewi, read through the real server and the real Expressions extension. Like the
@@ -73,8 +74,8 @@ async function openChatWith(page, key) {
     });
     const card = page.locator(`#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-${key}"]`);
     await expect(card.locator('.sbHomeCardOpen')).toBeEnabled({ timeout: STARTUP_TIMEOUT });
-    await card.locator('.sbHomeFootButton').first().click();
-    await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible({ timeout: STARTUP_TIMEOUT });
+    await openChatFromHome(page, card.locator('.sbHomeFootButton').first(), { avatar: { reisen: REISEN_AVATAR, tewi: TEWI_AVATAR }[key], timeout: STARTUP_TIMEOUT });
+    await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
 }
 
 const setExpression = (page, label) => page.evaluate(async (expression) => {
