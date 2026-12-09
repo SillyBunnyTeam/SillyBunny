@@ -13,7 +13,7 @@ import { bootApp, reloadApp } from '../../support/app/boot.js';
 import { applyAnswerFixtures, applySettingsFixtures } from './fixture-data.js';
 import { SERVER_ADMIN_FIXED, SERVER_ADMIN_FIXED_ROUTE } from './server-admin-fixed.js';
 import { seedFailuresOf } from './seed-guard.js';
-import { labelPage, settle } from './steps.js';
+import { labelPage, settle } from './settle.js';
 
 const ARCHIVE_ORGANIZATION_FILE = '_sbca_organization.json';
 

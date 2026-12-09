@@ -77,7 +77,7 @@ async function interceptWrites(page, baseURL) {
         if (['GET', 'HEAD'].includes(request.method())
             || READ_ONLY_POSTS.has(url.pathname)
             || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         // A settings save must return a newer version, or the app shows a save error.
@@ -206,8 +206,8 @@ async function expectNoDocumentOverflow(page) {
     }).toBe('[]');
 }
 
-// A plain open restores the section's saved tab (the content view on phones), which openPage() does not do.
 function openLeftShell(page) {
+    // eslint-disable-next-line no-restricted-syntax -- A plain open restores the section's saved tab (the content view on phones), which openPage() does not do.
     return page.evaluate(() => window.SillyBunnyShell.openTab('left'));
 }
 
@@ -383,7 +383,7 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         });
 
         // Switching sections leaves exactly one active root.
-        // With no tab the shell shows the page that was last shown.
+        // eslint-disable-next-line no-restricted-syntax -- With no tab the shell shows the page that was last shown, which openPage() does not name.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right'));
 
         await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({

@@ -3,8 +3,7 @@ import { WELCOME_COPY } from './helpers/copy-welcome.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings, captureAccountStorageSaves } from './helpers/getting-started-state.js';
 import { IMPORT_PENDING_KEY as IMPORT_PENDING, SEEN_VERSION_KEY as SEEN_VERSION, SHOW_AT_STARTUP_KEY as SHOW_AT_STARTUP } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { bootApp, reloadApp } from './support/app/boot.js';
+import { bootApp, reloadApp, waitUntilReady } from './support/app/boot.js';
 
 /*
  * When Welcome opens at startup, and what it keeps. Each test names the account it boots with. The specs that are
@@ -83,7 +82,7 @@ async function boot(...args) {
 }
 
 // The tests answer Welcome themselves, so bootApp() has returned before the app is ready, and nothing else waits for it.
-const waitForReady = page => waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
+const waitForReady = page => waitUntilReady(page, { timeout: STARTUP_TIMEOUT });
 
 async function expectHome(page) {
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });

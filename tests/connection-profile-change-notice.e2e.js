@@ -130,11 +130,11 @@ async function loadApp(page, { autosave = true, profiles = PROFILES } = {}) {
         if (url.pathname === '/api/settings/save') return route.fulfill({ json: { version: Date.now() } });
         // No backend is ever contacted: every status check reports no connection.
         if (/^\/api\/backends\/[^/]+\/status/.test(url.pathname)) return route.fulfill({ json: { error: true } });
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && url.pathname.startsWith('/api/')) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     // The catch-all above is the write guard, so the writes are the real ones as far as `bootApp()` is concerned.
     await bootApp(page, {

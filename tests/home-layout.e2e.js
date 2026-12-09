@@ -2264,7 +2264,7 @@ test.describe('Home filtered empty state', () => {
         const sheetGate = new Promise((resolve) => { releaseSheet = resolve; });
         await page.route(assetRouteRegex('/css/sillybunny-editor-shell.css'), async (route) => {
             await sheetGate;
-            await route.continue();
+            await route.fallback();
         });
         await bootApp(page, { writes: 'stubbed', settings: settings => applyHomeTestSettings(settings) });
         await expectHome(page);
@@ -2485,7 +2485,7 @@ test.describe('Home while its template loads', () => {
         await page.route('**/scripts/templates/sillybunnyHome.html*', async (route) => {
             templateRequested = true;
             await templateGate;
-            await route.continue();
+            await route.fallback();
         });
 
         // The app is not ready while the template is held, and the test opens a chat in that time, so the boot is awaited after the release.

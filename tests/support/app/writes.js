@@ -21,11 +21,12 @@ import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
 
 /**
  * What a write that reaches the server does to the test: `'fail'` fails the test that made the request, `'report'` adds an
- * annotation `write-escape` to it and prints the request. It is `'report'` while specs that still skip the stubs are being
- * fixed; the one line to change when they are is this one. `SILLYBUNNY_WRITE_ESCAPES=fail` (or `report`) overrides it for one run.
+ * annotation `write-escape` to it and prints the request. The default is `'fail'`. `SILLYBUNNY_WRITE_ESCAPES=report` turns one run
+ * into an audit, which lists every escape of the run in its report (the `write-escape` annotations) and fails none of them; the
+ * proof of this guard in `tests/support-modules.e2e.js` uses it too.
  * @type {'fail' | 'report'}
  */
-const ESCAPED_WRITE = 'report';
+const ESCAPED_WRITE = 'fail';
 
 const stubbedPages = new WeakSet();
 

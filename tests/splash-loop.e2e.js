@@ -91,7 +91,7 @@ async function openSplash(page, { variant = 'both', loops = VARIANTS, failing = 
         localStorage.setItem('sb-splash-character', chosen);
         if (mirrored) localStorage.setItem('sb-reduced-motion', 'true');
     }, { chosen: variant, mirrored: mirror });
-    // The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
+    // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     // Not "visible": a loop that has started hides the still under its first frames.
     const mascot = page.locator('#preloader .sb-boot-mascot');

@@ -34,7 +34,7 @@ async function exerciseUpgrade({ page, baseURL, settings, desktopIconsOnly }) {
     });
 
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
-        ? route.continue()
+        ? route.fallback()
         : route.abort());
     // The spec has no write guard, so the writes are real. With real writes bootApp() leaves the first run and Welcome to the
     // account, so the settings here end the first run and close Welcome.

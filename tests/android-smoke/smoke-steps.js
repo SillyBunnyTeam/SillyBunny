@@ -42,6 +42,7 @@ import {
 } from './smoke-config.js';
 import { dataSafetyVerdict, StepError, STEPS } from './smoke-runner.js';
 import { writeUpdateFixture } from './update-manifest.js';
+// eslint-disable-next-line no-restricted-syntax -- The Android smoke runner needs isLoginPage() for a page that bootApp() does not start.
 import { testSetup } from '../frontend/frontent-test-utils.js';
 
 /**

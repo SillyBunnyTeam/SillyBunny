@@ -105,7 +105,7 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
     await page.route(assetRouteRegex('/scripts/sillybunny-home/bundled-extras-copy.js'), async (route) => {
         const url = new URL(route.request().url());
         if (url.searchParams.has('sb_orig')) {
-            return route.continue();
+            return route.fallback();
         }
         url.searchParams.set('sb_orig', '1');
         const origSpec = JSON.stringify(`${url.pathname}${url.search}`);

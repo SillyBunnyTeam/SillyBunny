@@ -50,11 +50,11 @@ async function loadApp(page, { firstRun = false, autosave = true } = {}) {
             return route.fulfill({ json: { name: body?.name ?? '' } });
         }
         if (url.pathname === '/api/settings/save') return route.fulfill({ json: { version: Date.now() } });
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && url.pathname.startsWith('/api/')) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state.
     // bootApp() answers the Welcome dialog of a first run, so only the init script above can show that it opened.

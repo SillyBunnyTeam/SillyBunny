@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { selectBackend, settle } from './helpers/surfaces/steps.js';
+import { selectBackend } from './helpers/surfaces/steps.js';
+import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
@@ -30,12 +31,12 @@ async function loadSettings(page, baseURL) {
             store.saves++;
             return route.fulfill({ json: { version: ++version } });
         }
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method()) && url.pathname.startsWith('/api/')) {
             return route.fulfill({ json: {} });
         }
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',

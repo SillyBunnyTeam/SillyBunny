@@ -7,7 +7,8 @@
  */
 
 import { openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, isBottomBarChipRow, selectBackend, settle } from './steps.js';
+import { chooseMenuItem, isBottomBarChipRow, selectBackend } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 export const shown = (page, selector) => page.locator(selector).first().waitFor({ state: 'visible' });

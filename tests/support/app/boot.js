@@ -14,7 +14,7 @@ import { hasStubbedWrites, stubWrites } from './writes.js';
 /** The values of `main_api` that the app knows (the options of `#main_api`). */
 const BACKENDS = Object.freeze(['openai', 'textgenerationwebui', 'novel', 'koboldhorde', 'kobold']);
 const WRITES = Object.freeze(['stubbed', 'real']);
-const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'timeout']);
+const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'timeout', 'path']);
 const DEFAULT_TIMEOUT = 60_000;
 
 /**
@@ -28,6 +28,15 @@ const bootedPages = new WeakMap();
 
 /** @param {unknown} value */
 const describeValue = value => (typeof value === 'string' ? `'${value}'` : String(value));
+
+/**
+ * A path is on the origin of the app when it starts with a slash and a base address keeps its origin: `//host/` and `/\\host/`
+ * start with a slash too, and the URL parser reads them as another host.
+ * @param {unknown} path
+ */
+function isPathOfApp(path) {
+    return typeof path === 'string' && path.startsWith('/') && new URL(path, 'http://app.invalid').origin === 'http://app.invalid';
+}
 
 /**
  * Checks the options before anything touches the page, so that a mistake names the option instead of showing as a timeout.
@@ -55,6 +64,9 @@ function validateOptions(options) {
     }
     if (options.timeout !== undefined && !(Number(options.timeout) > 0)) {
         throw new Error(`bootApp() \`timeout\` is a number of milliseconds. Got ${describeValue(options.timeout)}.`);
+    }
+    if (options.path !== undefined && !isPathOfApp(options.path)) {
+        throw new Error(`bootApp() \`path\` is an address on the origin of the app that starts with one slash, such as '/?x=1'. Got ${describeValue(options.path)}.`);
     }
 }
 
@@ -124,18 +136,19 @@ async function signInIfAsked(page) {
 
 /**
  * Reads the state of the start-up from inside the page: `welcome` and `popup` while a dialog of the first run is open,
- * `ready` once the app can take input (or, when the spec keeps Welcome, once Welcome is open), otherwise false.
+ * `ready` once the app can take input (or, when the spec keeps Welcome, once Welcome is open), otherwise false. With `appOnly`
+ * no dialog counts: the state is `ready` once the app has fired `app_ready` and the preloader is gone, whatever is open.
  * A `getContext()` call throws while the app's modules are still initialising, and a `waitForFunction` predicate that throws
  * fails the wait instead of trying again, so a throw means not ready yet.
- * @param {{ answerWelcome: boolean }} options
+ * @param {{ answerWelcome: boolean, appOnly?: boolean }} options
  * @returns {'welcome' | 'popup' | 'ready' | false}
  */
-function readStartupState({ answerWelcome }) {
+function readStartupState({ answerWelcome, appOnly }) {
     // A dialog that is closing keeps `open` until its exit animation ends, and the answer to Welcome ends in that state, so
     // a closing dialog is not an open one. A spec that keeps Welcome is done waiting once the dialog is open, because a first
     // run holds the start-up there.
-    if (document.querySelector('dialog[open]:not([closing]) .sbWelcomeDialog')) return answerWelcome ? 'welcome' : 'ready';
-    if (document.querySelector('dialog[open] .onboarding')) return 'popup';
+    if (!appOnly && document.querySelector('dialog[open]:not([closing]) .sbWelcomeDialog')) return answerWelcome ? 'welcome' : 'ready';
+    if (!appOnly && document.querySelector('dialog[open] .onboarding')) return 'popup';
     let appReady = false;
     try {
         // The emitter records `app_ready` after every listener has finished, so the shell, the extensions and the lists are built.
@@ -149,18 +162,18 @@ function readStartupState({ answerWelcome }) {
 }
 
 /**
- * Waits until the page takes input: the app has fired `app_ready`, the preloader is gone, and no dialog of the first run is
+ * Waits for a load that has started: the app has fired `app_ready`, the preloader is gone, and no dialog of the first run is
  * left open. A Welcome dialog is answered (unless the spec keeps it with `firstRun: 'show'`); the onboarding popup of upstream
  * fails the wait, because answering it would hide a Welcome dialog that did not load.
  * @param {import('@playwright/test').Page} page
+ * @param {{ answerWelcome: boolean, appOnly?: boolean, timeout: number, failure?: Promise<never> }} wait `failure` rejects when the
+ *   settings answer of the load could not be built.
  */
-async function waitUntilReady(page) {
-    const booted = bootedPages.get(page);
-    const failure = booted.failure.promise;
-    const deadline = Date.now() + booted.timeout;
-    const answerWelcome = booted.firstRun !== 'show';
+async function waitForStartup(page, { answerWelcome, appOnly, timeout, failure }) {
+    const deadline = Date.now() + timeout;
+    const args = appOnly ? { answerWelcome, appOnly } : { answerWelcome };
     const next = async () => {
-        const handle = await page.waitForFunction(readStartupState, { answerWelcome }, { timeout: Math.max(1, deadline - Date.now()) });
+        const handle = await page.waitForFunction(readStartupState, args, { timeout: Math.max(1, deadline - Date.now()) });
         try {
             return await handle.jsonValue();
         } finally {
@@ -171,13 +184,34 @@ async function waitUntilReady(page) {
         const pending = next();
         // When the settings function fails first, this wait is left behind and may reject later; nobody reads it then.
         pending.catch(() => {});
-        const state = await Promise.race([pending, failure]);
+        const state = await Promise.race(failure ? [pending, failure] : [pending]);
         if (state === 'ready') return;
         if (state === 'popup') {
             throw new Error('The first run showed the onboarding popup of upstream, so the Welcome dialog did not load.');
         }
         await answerFirstRunWelcome(page);
     }
+}
+
+/**
+ * Waits for the load that `bootApp()` or `reloadApp()` started, with the options of the boot.
+ * @param {import('@playwright/test').Page} page
+ */
+function waitAfterLoad(page) {
+    const booted = bootedPages.get(page);
+    return waitForStartup(page, { answerWelcome: booted.firstRun !== 'show', timeout: booted.timeout, failure: booted.failure.promise });
+}
+
+/**
+ * Waits until the app of a page has fired `app_ready` and the preloader is gone, for a page that a spec loads itself on purpose
+ * (it holds an answer of the start, or reads the page while it starts, so `bootApp()` cannot do the load). It does not answer
+ * a Welcome dialog and does not mind an open one: a spec that tests Welcome answers it, and then waits for the app that
+ * started under it. A page that `bootApp()` started also fails the wait when a settings function throws during the load.
+ * @param {import('@playwright/test').Page} page
+ * @param {{ timeout?: number }} [options] How long the app may take, 60 s without it.
+ */
+export async function waitUntilReady(page, { timeout = DEFAULT_TIMEOUT } = {}) {
+    await waitForStartup(page, { answerWelcome: false, appOnly: true, timeout, failure: bootedPages.get(page)?.failure?.promise });
 }
 
 /**
@@ -210,19 +244,21 @@ async function waitUntilReady(page) {
  *   "Test User" and Show at Startup stays off), and the onboarding popup of upstream fails the boot.
  * @param {number} [options.timeout] How long the boot may take, 60 s without it. A first boot of a server that other servers
  *   boot beside it can need longer.
+ * @param {string} [options.path] The address that the page loads, `/` without it. It is on the origin of the app, for a spec
+ *   about a start with a query string (`/?x=1`).
  */
 export async function bootApp(page, options) {
     validateOptions(options);
-    const { writes, backend, settings, firstRun, timeout = DEFAULT_TIMEOUT } = options;
+    const { writes, backend, settings, firstRun, timeout = DEFAULT_TIMEOUT, path = '/' } = options;
     bootedPages.set(page, { firstRun, timeout, failure: null });
     armFailure(page);
     if (writes === 'stubbed') {
         await stubWrites(page, { titlePath: testTitlePath() });
     }
     await patchSettingsAnswer(page, { firstRun, writes, backend, settings });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
     await signInIfAsked(page);
-    await waitUntilReady(page);
+    await waitAfterLoad(page);
 }
 
 /**
@@ -242,7 +278,7 @@ export async function reloadApp(page) {
     } finally {
         page.off('dialog', leave);
     }
-    await waitUntilReady(page);
+    await waitAfterLoad(page);
 }
 
 /**

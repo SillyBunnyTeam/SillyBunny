@@ -16,7 +16,7 @@ test('the sheets of the Characters list are requested while its module is still 
     });
     await page.route(assetRouteRegex('/scripts/sillybunny-character-list.js'), async route => {
         await moduleHeld;
-        await route.continue();
+        await route.fallback();
     });
 
     await page.locator('#sb-character-toggle').click();

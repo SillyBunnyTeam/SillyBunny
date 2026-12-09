@@ -34,8 +34,8 @@ test.beforeEach(async ({ page, baseURL }) => {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
-        if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.continue();
+        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+        if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.fallback();
         if (request.method() === 'POST' && url.pathname === '/api/settings/save') {
             return route.fulfill({ json: { result: 'ok', version: 2 } });
         }

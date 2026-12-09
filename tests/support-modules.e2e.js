@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { bootApp, reloadApp, writesAreStubbed } from './support/app/boot.js';
+import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 /*
@@ -28,14 +28,15 @@ const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/c
  * because a test that must fail cannot be asserted from inside itself.
  * @param {string} browserName
  * @param {string} outputDir
- * @param {'fail' | 'report'} mode What `SILLYBUNNY_WRITE_ESCAPES` tells the guard to do with a write that reaches the server.
+ * @param {'fail' | 'report'} mode What the guard does with a write that reaches the server: `'fail'` is its default, and `'report'` is
+ *   what `SILLYBUNNY_WRITE_ESCAPES=report` asks for.
  */
 const runWriteEscapeFixture = (browserName, outputDir, mode) => new Promise((resolve, reject) => {
     // The worker's own variables would make the child believe that it runs inside this worker, and the report variables
     // of a wrapper would send the child's report to the file of the run that this test belongs to.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_TEST|TEST_|SILLYBUNNY_|PLAYWRIGHT_(?:JSON|HTML|BLOB))/.test(name)));
     execFile(process.execPath, [playwrightCli, 'test', '-c', FIXTURE_CONFIG, '--reporter=json'], {
-        env: { ...env, SILLYBUNNY_WRITE_ESCAPES: mode, SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
+        env: { ...env, ...(mode === 'report' ? { SILLYBUNNY_WRITE_ESCAPES: 'report' } : {}), SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
         maxBuffer: 16 * 1024 * 1024,
     }, (error, stdout, stderr) => {
         let report;
@@ -206,6 +207,13 @@ test.describe('bootApp', () => {
         expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
     });
 
+    test('path starts the page at an address of the app, with its query string', async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed', path: '/?x=1' });
+
+        expect(new URL(page.url()).search).toBe('?x=1');
+        expect(await page.evaluate(() => Boolean(window.SillyTavern.getContext().eventSource.autoFireLastArgs.has('app_ready')))).toBe(true);
+    });
+
     test('reloadApp loads the page again with the same answers and returns when it takes input', async ({ page }) => {
         await bootApp(page, { writes: 'stubbed', backend: 'novel' });
         await page.evaluate(() => { window.__beforeReload = true; });
@@ -214,6 +222,39 @@ test.describe('bootApp', () => {
 
         expect(await page.evaluate(() => window.__beforeReload)).toBeUndefined();
         expect(await page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('novel');
+    });
+});
+
+test.describe('waitUntilReady', () => {
+    const appHasFired = page => page.evaluate(() => ({
+        ready: Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')),
+        preloader: Boolean(document.getElementById('preloader')),
+    }));
+
+    test('returns when the app of a page that the spec loaded has fired app_ready', async ({ page }) => {
+        await page.goto('/', { waitUntil: 'commit' });
+
+        await waitUntilReady(page);
+
+        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+    });
+
+    test('waits for the app that starts under an open Welcome dialog, and leaves the dialog open', async ({ page }) => {
+        // An account that has finished its first run opens Welcome at startup and goes on starting under it.
+        await bootApp(page, {
+            writes: 'stubbed',
+            firstRun: 'show',
+            settings: (settings) => {
+                settings.firstRun = false;
+                applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
+            },
+        });
+        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
+
+        await waitUntilReady(page);
+
+        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
     });
 });
 

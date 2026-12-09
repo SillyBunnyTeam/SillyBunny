@@ -17,8 +17,8 @@ export async function boot(page, { width, height, fontScale = 1, chatWidth = 55 
     await page.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
-        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
-        if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
+        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+        if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.fallback();
         return route.fulfill({ json: { result: 'ok' } });
     });
     // The route above answers first and also blocks the writes that the stubs of bootApp() do not name.

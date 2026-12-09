@@ -208,15 +208,15 @@ export function densityInitScript(variant) {
  * `SillyBunnyShell.setCompactMode`, which the Compact Mode switch calls, and the `#font_scale` slider), so the values are
  * in the app's state and in its stored settings, and they stay when the app applies its settings again. Each effect is checked afterwards: the `--fontScale` value and the
  * `data-sb-compact-mode` attribute, with the stored compact value.
- * Those handlers save settings, so the page must be guarded first (`protectMaintainerServer()`, which `bootSurfaceApp()` calls).
+ * Those handlers save settings, so the page must have booted with `writes: 'stubbed'`, as `bootSurfaceApp()` does it.
  * @param {import('@playwright/test').Page} page A page whose app has booted.
  * @param {Partial<Variant>} [variant]
  */
 export async function applyVariant(page, variant) {
     // Imported here because the guard module loads Playwright, which the registry (loaded under Jest) must not.
-    const { isMaintainerServerProtected } = await import('./maintainer-server.js');
-    if (!isMaintainerServerProtected(page)) {
-        throw new Error('applyVariant() changes the theme and text size through handlers that save settings. Call protectMaintainerServer(page) from helpers/maintainer-server.js first, or boot with bootSurfaceApp().');
+    const { writesAreStubbed } = await import('../support/app/boot.js');
+    if (!writesAreStubbed(page)) {
+        throw new Error('applyVariant() changes the theme and text size through handlers that save settings. Boot the page with bootApp(page, { writes: \'stubbed\' }) first, or with bootSurfaceApp().');
     }
     const resolved = resolveVariant(variant);
     const viewport = viewportById(resolved.viewport);

@@ -14,7 +14,7 @@ const themes = {
 test.beforeEach(async ({ page, baseURL }) => {
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        return url.origin === baseURL ? route.continue() : route.abort();
+        return url.origin === baseURL ? route.fallback() : route.abort();
     });
 });
 

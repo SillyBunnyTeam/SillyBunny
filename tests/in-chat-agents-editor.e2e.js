@@ -195,6 +195,7 @@ test('q56 real saved long tracker prompt stays useful across phone widths and co
     let createdId = null;
     // The helper's context route fakes agent writes and records them. Only the setup save and its cleanup go to the isolated server; every other write falls through to that recorder.
     let direct = false;
+    // eslint-disable-next-line no-restricted-syntax -- continue() sends the setup save and its cleanup to the server past the recorder of the helper, which fallback() would hand them to; the spec boots with real writes, so no stub is skipped.
     await page.route(url => url.origin === origin && ['/api/in-chat-agents/save', '/api/in-chat-agents/delete'].includes(url.pathname), route => (direct ? route.continue() : route.fallback()));
     const sendDirectly = async action => {
         direct = true;

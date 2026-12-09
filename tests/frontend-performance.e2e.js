@@ -46,7 +46,7 @@ async function storeFirstStartState(browser, baseURL) {
     const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, ...(storageState ? { storageState } : {}) });
     try {
         const page = await context.newPage();
-        // This is a start of the app as it runs by itself, with no route in its way, because its requests are what store the stamp.
+        // eslint-disable-next-line no-restricted-syntax -- This is a start of the app as it runs by itself, with no route in its way, because its requests are what store the stamp.
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await page.waitForLoadState('load', { timeout: 60000 });
         await expect.poll(() => page.evaluate(async () => {
@@ -95,7 +95,7 @@ test.describe('frontend performance smoke', () => {
         await storeFirstStartState(browser, baseURL);
         await page.setViewportSize({ width: 390, height: 844 });
         await page.addInitScript(() => globalThis.performance.setResourceTimingBufferSize(1000));
-        // The test counts the requests of a start, so nothing may add a route or a wait to the start it measures.
+        // eslint-disable-next-line no-restricted-syntax -- The test counts the requests of a start, so nothing may add a route or a wait to the start it measures.
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await page.waitForLoadState('load', { timeout: 60000 });
         await page.waitForFunction(() => {

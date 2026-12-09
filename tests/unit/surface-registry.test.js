@@ -210,7 +210,7 @@ describe('matrix data', () => {
     });
 
     test('a variant is refused on a page that is not guarded against saving settings', async () => {
-        await expect(applyVariant({}, {})).rejects.toThrow(/protectMaintainerServer\(page\).*bootSurfaceApp/);
+        await expect(applyVariant({}, {})).rejects.toThrow(/writes: 'stubbed'.*bootSurfaceApp/);
     });
 
     test('a coarse viewport is a touch context and a fine one is not', () => {

@@ -27,8 +27,9 @@
  */
 
 import { FIXTURES } from './fixture-data.js';
-import { chooseMenuItem, settle } from './steps.js';
-import { waitForAppReady } from '../app-ready.js';
+import { chooseMenuItem } from './steps.js';
+import { settle } from './settle.js';
+import { waitUntilReady } from '../../support/app/boot.js';
 
 const SCRIPTS = 'public/scripts';
 const HOME_SCRIPTS = `${SCRIPTS}/sillybunny-home`;
@@ -1012,8 +1013,7 @@ async function holdSplash(page, variant) {
 async function releaseSplash(page) {
     const gate = splashGates.get(page);
     gate?.release();
-    await waitForAppReady(page, { timeout: 60_000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await waitUntilReady(page);
     if (gate) {
         await page.evaluate((before) => {
             for (const [key, value] of Object.entries(before)) {
@@ -1105,9 +1105,9 @@ async function leaveLogin(page) {
         await page.unroute(LOGIN_PATTERN, stub.handler);
         loginStubs.delete(page);
     }
+    // eslint-disable-next-line no-restricted-syntax -- reloadApp() loads the page that it is on, and this page is on the login page.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60_000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await waitUntilReady(page);
 }
 
 const login = {

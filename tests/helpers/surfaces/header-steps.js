@@ -5,7 +5,8 @@
  */
 
 import { FIXTURES } from './fixture-data.js';
-import { chooseMenuItem, settle } from './steps.js';
+import { chooseMenuItem } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 export const shown = (page, selector) => page.locator(selector).first().waitFor({ state: 'visible' });

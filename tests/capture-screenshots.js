@@ -31,7 +31,8 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
 import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
 import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
-import { settle } from './helpers/surfaces/steps.js';
+import { settle } from './helpers/surfaces/settle.js';
+import { waitUntilReady } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import { PHONE, DESKTOP } from './helpers/matrix.js';
 import { THEMES } from './helpers/surface-matrix.js';
@@ -210,8 +211,8 @@ async function openConversationThread(page, avatar) {
 }
 
 async function openCharacterEditor(page, avatar) {
+    await openPage(page, 'characters:characters');
     await page.evaluate(async (wanted) => {
-        await window.SillyBunnyShell.openTab('characters', 'characters');
         const app = await import('/script.js');
         const index = app.characters.findIndex(character => character.avatar === wanted);
         app.setCharacterId(index);
@@ -343,14 +344,7 @@ async function routeNewUserBoot(page) {
 }
 
 async function waitForApp(page) {
-    await page.waitForFunction(() => {
-        try {
-            return Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'));
-        } catch {
-            return false;
-        }
-    }, null, { timeout: 60_000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await waitUntilReady(page);
     await page.addStyleTag({ content: '*, *::before, *::after { scroll-behavior: auto !important; }' });
 }
 
@@ -444,6 +438,7 @@ async function seedServer(browser, baseURL) {
     await startClockAtFixedTime(context);
     const page = await context.newPage();
     await routeNewUserBoot(page);
+    // eslint-disable-next-line no-restricted-syntax -- A capture script, not a spec: it routes its own answers before the load and waits for the app itself.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForApp(page);
     const content = readChatScripts();
@@ -476,6 +471,7 @@ async function main() {
                 for (const view of views) {
                     const name = `sillybunny-ui-${view.name}-${viewportName}-${tone}`;
                     try {
+                        // eslint-disable-next-line no-restricted-syntax -- A capture script, not a spec: it routes its own answers before the load and waits for the app itself.
                         await page.goto('/', { waitUntil: 'domcontentloaded' });
                         await waitForApp(page);
                         await chooseTheme(page, tone);

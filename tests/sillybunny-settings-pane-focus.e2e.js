@@ -26,12 +26,12 @@ async function loadApp(page, baseURL, { viewport }) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
             return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',
@@ -120,9 +120,9 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
         await page.route(assetRouteRegex('/scripts/sillybunny-appearance.js'), async route => {
             requested++;
             await new Promise(resolve => setTimeout(resolve, 2500));
-            await route.continue();
+            await route.fallback();
         });
-        // openPage() returns once the page is built, and this test needs the page while its module is still loading.
+        // eslint-disable-next-line no-restricted-syntax -- openPage() returns once the page is built, and this test needs the page while its module is still loading.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
         const busy = page.locator('[data-sb-panel="appearance"] [aria-busy="true"], [data-sb-panel="appearance"][aria-busy="true"]');
         await expect(busy.first()).toBeAttached();

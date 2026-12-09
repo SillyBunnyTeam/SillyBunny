@@ -38,7 +38,7 @@ async function routePage(page, baseURL) {
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
         if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.continue();
+            return route.fallback();
         }
         if (url.pathname.startsWith('/api/backends/')) {
             return route.fulfill({ json: { data: [] } });
@@ -46,7 +46,7 @@ async function routePage(page, baseURL) {
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
 }
 

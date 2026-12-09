@@ -59,7 +59,7 @@ async function interceptWrites(page, baseURL) {
         if (['GET', 'HEAD'].includes(request.method())
             || READ_ONLY_POSTS.has(url.pathname)
             || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         if (url.pathname === '/api/settings/save') {
@@ -136,7 +136,7 @@ test.describe('Android APK WebView host bridge', () => {
         });
 
         // 2. Open Settings on mobile (lands in content pane) -> Back #1 returns to sidebar -> dialog -> Back closes dialog -> Back closes Settings.
-        // With no tab the shell shows the page that was last shown, which opens Settings in its content pane on a phone.
+        // eslint-disable-next-line no-restricted-syntax -- With no tab the shell shows the page that was last shown, which opens Settings in its content pane on a phone.
         await page.evaluate(() => window.SillyBunnyShell.openTab('left'));
         const settingsPage = page.locator('#sb-settings-page');
         await expect(settingsPage).not.toHaveAttribute('hidden');

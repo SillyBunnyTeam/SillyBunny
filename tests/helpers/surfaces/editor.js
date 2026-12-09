@@ -21,7 +21,8 @@ import {
     MENU_ROOT, appendToField, clearOverlays, closePopups, discardEdits, gone, leaveDetail, leaveDirtyDetail, renameInHeader,
     scrollSectionIntoView, scrollToTop, settleOverlay, settled, shown, showPreview,
 } from './editor-steps.js';
-import { expandAll, selectBackend, settle } from './steps.js';
+import { expandAll, selectBackend } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';

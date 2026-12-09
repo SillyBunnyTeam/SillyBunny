@@ -240,7 +240,7 @@ async function holdGenerations(page) {
     await page.route('**/api/backends/chat-completions/generate', async (route) => {
         held.push(route.request().url());
         await gate;
-        await route.continue().catch(() => {});
+        await route.fallback().catch(() => {});
     });
     return { held, release };
 }

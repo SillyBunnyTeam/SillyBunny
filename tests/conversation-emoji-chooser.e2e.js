@@ -167,7 +167,7 @@ test.describe('when the table is slow or cannot be loaded', () => {
         });
         await page.route(TABLE, async (route) => {
             await held;
-            await route.continue();
+            await route.fallback();
         });
         await page.locator(EMOJI_BUTTON).click();
         const popover = page.locator(POPOVER);
@@ -191,7 +191,7 @@ test.describe('when the table is slow or cannot be loaded', () => {
         });
         await page.route(TABLE, async (route) => {
             await held;
-            await route.continue();
+            await route.fallback();
         });
         await page.locator(EMOJI_BUTTON).click();
         const popover = page.locator(POPOVER);

@@ -5,7 +5,8 @@
  */
 
 import { FIXTURES } from './fixture-data.js';
-import { selectBackend, settle } from './steps.js';
+import { selectBackend } from './steps.js';
+import { settle } from './settle.js';
 
 /** The viewports where the shell is in its mobile layout (`(max-width: 768px)`), so the phone sheets exist. */
 export const MOBILE_LAYOUT_VIEWPORTS = ['768x1024', '390x844', '360x640', '360x294', '320x568'];

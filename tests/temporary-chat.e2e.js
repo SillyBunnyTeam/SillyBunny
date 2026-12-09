@@ -75,7 +75,7 @@ const ALLOWED_NON_GET_PATHS = new Set([
 
 /**
  * Starts the app as a signed-in user with the sample characters, and records what the page sends.
- * `protectMaintainerServer` stubs the writes it knows, and the routes below stub the rest, so the record is what the
+ * The stubbed writes of `bootApp()` answer the writes it knows, and the routes below stub the rest, so the record is what the
  * page asked for, not what the server did.
  * @param {import('@playwright/test').Page} page Page
  * @param {object} [options] Options

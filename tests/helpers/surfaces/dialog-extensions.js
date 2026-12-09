@@ -10,7 +10,7 @@
 
 import { FIXTURES } from './fixture-data.js';
 import { ALERT_FRAME, closeDialogs, closeFrame, closeMenus, DIALOG_FRAME, oncePerPage, openAuditChat, openAuditGroupChat, settleFrame, WINDOW_FRAME, within } from './dialog-steps.js';
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 
 const EXTENSION = 'public/scripts/extensions/in-chat-agents';
 const AGENTS = '.ica-agents-editor';

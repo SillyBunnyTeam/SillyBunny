@@ -25,8 +25,8 @@ test.beforeEach(async ({ page, baseURL }) => {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
-        if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.continue();
+        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+        if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.fallback();
         return route.abort();
     });
     await page.context().route(/\/api\/(?:characters\/last-chat|quick-replies\/save)$/, route => route.fulfill({ body: 'ok' }));
@@ -129,10 +129,10 @@ test('failed optional import can be retried without reloading the app', async ({
     await page.route(serverToolsScript, async route => {
         attempts += 1;
         if (attempts === 1) await route.abort('failed');
-        else await route.continue();
+        else await route.fallback();
     });
     await openApp(page);
-    // openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
+    // eslint-disable-next-line no-restricted-syntax -- openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
     const panel = page.locator('[data-sb-panel="data-security"]');
     await panel.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -230,7 +230,7 @@ test('failed cleanup import can be retried by opening the tool again', async ({ 
     await page.route(cleanupScript, async route => {
         attempts += 1;
         if (attempts === 1) await route.abort('failed');
-        else await route.continue();
+        else await route.fallback();
     });
     await openApp(page);
     await showToasts(page);

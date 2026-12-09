@@ -10,7 +10,7 @@
 
 import { hasCoarsePointer } from '../coarse-pointer.js';
 import { FIXTURES } from './fixture-data.js';
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 
 /** The frame of a tier, in both forms: the section of an `openDialog` host, and the `dialog` of a framed Popup. */
 const frameOf = tier => `dialog.sb-dialog-host:not([closing]) section.sb-dialog--${tier}, dialog.popup.sb-dialog--${tier}[open]:not([closing]):not([data-sb-covered])`;

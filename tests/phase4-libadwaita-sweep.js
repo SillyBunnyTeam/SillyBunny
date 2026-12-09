@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 import { chromium } from 'playwright';
 import { auditLibadwaita, LIBADWAITA_AUDIT_ALLOWLIST } from './helpers/libadwaita-audit.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { waitUntilReady } from './support/app/boot.js';
 
 const baseURL = process.env.SILLYBUNNY_TEST_BASE_URL || 'http://127.0.0.1:4444';
 const outputPath = process.env.PHASE4_AUDIT_OUTPUT || '/tmp/opencode/phase4-libadwaita-audit.json';
@@ -203,7 +203,7 @@ async function mockWritesBeforeNavigation(page, origin) {
         }
 
         if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         if (writeMethods.has(request.method())) {
@@ -213,7 +213,7 @@ async function mockWritesBeforeNavigation(page, origin) {
             }
             return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
         }
-        return route.continue();
+        return route.fallback();
     });
 }
 
@@ -241,6 +241,7 @@ async function setTheme(page, theme) {
 }
 
 async function openSettingsTab(page, tab) {
+    // eslint-disable-next-line no-restricted-syntax -- A maintenance script, not a spec: it waits for each panel itself.
     await page.evaluate(({ shell, id }) => window.SillyBunnyShell.openTab(shell, id), { shell: tab.shell, id: tab.id });
     const button = page.locator(`button[data-sb-settings-tab="${tab.id}"]`);
     await button.evaluate(element => element.click());
@@ -298,7 +299,7 @@ async function main() {
         // Route every possible write before page.goto so startup cannot persist fixture changes.
         await mockWritesBeforeNavigation(page, parsedBaseURL.origin);
         await page.goto(baseURL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await waitForAppReady(page, { timeout: 60000 });
+        await waitUntilReady(page);
 
         for (const theme of themes) {
             for (const viewport of viewports) {

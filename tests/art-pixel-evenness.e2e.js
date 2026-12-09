@@ -300,7 +300,7 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
                     await route.fallback();
                 });
                 await page.addInitScript(() => localStorage.setItem('sb-splash-character', 'both'));
-                // The splash is read while the boot is held, so the page is not started through bootApp(), which waits for the app.
+                // eslint-disable-next-line no-restricted-syntax -- The splash is read while the boot is held, so the page is not started through bootApp(), which waits for the app.
                 await page.goto('/', { waitUntil: 'domcontentloaded' });
                 const mascot = page.locator('#preloader .sb-boot-mascot');
                 await expect(mascot).toBeVisible({ timeout: STARTUP_TIMEOUT });

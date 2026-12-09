@@ -27,10 +27,10 @@ async function openChatCompletionSource(page, baseURL) {
         if (url.pathname === '/api/settings/save') return route.fulfill({ json: { result: 'ok', version: ++version } });
         if (url.pathname === '/api/secrets/read') return route.fulfill({ json: {} });
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (READ_ONLY_POSTS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (READ_ONLY_POSTS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',

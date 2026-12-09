@@ -34,7 +34,7 @@ import {
     openConversation, openConversationDetailsAt, openConversationPicker, setConversationConnection, showConversationPage,
 } from './chat-conversation-steps.js';
 import { AUDIT_FOLDERS, openLegacyToggle, PICKER_ROOT, showAuditConversationFolders } from './menu-steps.js';
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 import { viewportById, viewportsFor } from '../surface-matrix.js';
 import { TOAST_SELECTOR } from '../toasts.js';
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
+import { waitUntilReady } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import {
     INSET, PREFERENCE_PAGES, boot, openCharacterEditor, openCharactersTab, openHosted, preferenceContent, readFrame, readPage,
@@ -407,7 +408,7 @@ test.describe('Limit Content Width', () => {
         // The test reads the page at DOMContentLoaded, before the app builds anything, which reloadApp() would wait past.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(page.locator('html')).toHaveAttribute('data-sb-content-clamp', 'off');
-        await page.waitForFunction(() => !document.getElementById('preloader'));
+        await waitUntilReady(page);
         await openHosted(page, 'right', 'interface');
         await expect(page.locator(SWITCH)).not.toBeChecked();
         await page.locator(SWITCH).evaluate(input => input.closest('.ds-row').click());

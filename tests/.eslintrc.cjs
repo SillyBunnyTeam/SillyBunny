@@ -24,6 +24,12 @@ module.exports = {
             plugins: ['playwright'],
             extends: ['plugin:playwright/recommended'],
         },
+        {
+            // SillyBunny: the guards that keep the old forms of starting the app and answering a route out of the specs. They are
+            // an override here, after the rules above, because a rule of an extended config would lose to them.
+            files: ['**/*.js'],
+            extends: ['./eslint-support-guards.cjs'],
+        },
     ],
     ignorePatterns: [
         '*.min.js',

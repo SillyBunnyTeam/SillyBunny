@@ -10,7 +10,8 @@
 import { FIXTURES } from './fixture-data.js';
 import { stubAccounts } from './dialog-form.js';
 import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus, oncePerPage, openAuditChat, settleFrame, waitForChatQuiet, WINDOW_FRAME, within } from './dialog-steps.js';
-import { isBottomBarChipRow, selectBackend, settle } from './steps.js';
+import { isBottomBarChipRow, selectBackend } from './steps.js';
+import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
 const ADAPTERS = `${SCRIPTS}/sillybunny-editor/adapters`;

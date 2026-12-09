@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { bootApp } from './support/app/boot.js';
+import { bootApp, waitUntilReady } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // The cases need a server with accounts off and one with accounts on, so each case is skipped without its settings:
@@ -92,11 +91,11 @@ test.describe('folder import pane, accounts on', () => {
         });
         await page.route('**/api/users/me', async route => {
             await userDataReleased;
-            await route.continue();
+            await route.fallback();
         });
         // The client asks for /api/users/me after it turns the account controls on, so isAdmin() is false from then until the answer.
         const userDataRequested = page.waitForRequest('**/api/users/me');
-        // The test holds the answer of /api/users/me while it reads the page, so the boot cannot be waited for yet.
+        // eslint-disable-next-line no-restricted-syntax -- The test holds the answer of /api/users/me while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await userDataRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
@@ -106,9 +105,7 @@ test.describe('folder import pane, accounts on', () => {
         await expect(folderPane(page)).toHaveCSS('display', 'none');
 
         releaseUserData();
-        await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        // bootApp() did not start this page, so it cannot wait for the app.
-        await waitForAppReady(page);
+        await waitUntilReady(page);
 
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
     });
@@ -123,11 +120,11 @@ test.describe('folder import pane, accounts on', () => {
         });
         await page.route('**/api/settings/get', async route => {
             await settingsReleased;
-            await route.continue();
+            await route.fallback();
         });
         // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
         const settingsRequested = page.waitForRequest('**/api/settings/get');
-        // The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
+        // eslint-disable-next-line no-restricted-syntax -- The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await settingsRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
@@ -137,9 +134,7 @@ test.describe('folder import pane, accounts on', () => {
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
 
         releaseSettings();
-        await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        // bootApp() did not start this page, so it cannot wait for the app.
-        await waitForAppReady(page);
+        await waitUntilReady(page);
 
         await expect(folderPane(page)).toHaveCSS('display', 'none');
     });

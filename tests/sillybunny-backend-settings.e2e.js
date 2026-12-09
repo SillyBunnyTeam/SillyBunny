@@ -55,7 +55,7 @@ async function loadSettings(page, baseURL, settingsStore) {
         if (url.pathname === '/api/presets/save') {
             return route.fulfill({ json: { name: route.request().postDataJSON()?.name ?? '' } });
         }
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method()) && url.pathname.startsWith('/api/')) {
             return route.fulfill({ json: {} });
         }
@@ -63,7 +63,7 @@ async function loadSettings(page, baseURL, settingsStore) {
         if (/^\/api\/.*\/(save|delete|create|edit|rename|update|import|upload|restore|duplicate|write|set)$/.test(url.pathname)) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
     // and the settings here end the first run and close Welcome.

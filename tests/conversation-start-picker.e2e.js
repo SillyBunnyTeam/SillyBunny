@@ -36,11 +36,11 @@ async function boot(page, baseURL, { stylesheetDelay = 0 } = {}) {
         }
         if (matchesAssetPath(url.pathname, '/css/sillybunny-conversation.css') && stylesheetDelay) {
             await new Promise(resolve => setTimeout(resolve, stylesheetDelay));
-            return route.continue();
+            return route.fallback();
         }
         // The conversations are on the server of the test, which each test empties after the page has loaded.
         if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.continue();
+            return route.fallback();
         }
         if (url.pathname.startsWith('/api/backends/')) {
             return route.fulfill({ json: { data: [] } });
@@ -48,7 +48,7 @@ async function boot(page, baseURL, { stylesheetDelay = 0 } = {}) {
         if (url.pathname.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method())) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
 
     await bootApp(page, {

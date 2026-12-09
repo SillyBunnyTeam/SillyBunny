@@ -30,7 +30,7 @@ import {
     openSidePanelById,
     waitForPanelToSettle,
 } from './panel-steps.js';
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
 const SIDE_PANELS_SOURCES = [`${SCRIPTS}/sillybunny-editor/side-panel.js`, `${SCRIPTS}/sillybunny-editor/adapters/side-panels.js`];

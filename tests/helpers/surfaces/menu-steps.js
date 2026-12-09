@@ -9,7 +9,8 @@
 import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openPersonaEditorEntry } from './panel-steps.js';
-import { isBottomBarChipRow, selectBackend, settle } from './steps.js';
+import { isBottomBarChipRow, selectBackend } from './steps.js';
+import { settle } from './settle.js';
 
 /** An action menu or a popover: the popover on a desktop window, the sheet under the overlay breakpoint. */
 export const MENU_ROOT = '.sb-action-popover, .sb-action-sheet:not([hidden])';

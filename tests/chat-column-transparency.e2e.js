@@ -72,14 +72,14 @@ async function bootWithGuardedWrites(page) {
             return route.fulfill({ json: { result: 'ok', version: settingsVersion } });
         }
         if (READ_ONLY_POST_ENDPOINTS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
         const isWriteMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method());
         const isWriteEndpoint = /^\/api\/.*\/(save|delete|create|edit|rename|update|import|upload|restore|duplicate|write|set)(?:\/|$)/i.test(url.pathname);
         if (isWriteMethod || isWriteEndpoint) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     await page.route('**/api/savesettings**', route => route.fulfill({ json: { result: 'ok' } }));
     // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,

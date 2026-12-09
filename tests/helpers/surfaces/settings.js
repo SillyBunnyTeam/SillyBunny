@@ -13,7 +13,8 @@
 import { viewportById } from '../surface-matrix.js';
 import { FIXTURES } from './fixture-data.js';
 import { BACKENDS, DEFAULT_BACKEND } from './schema.js';
-import { chooseMenuItem, expandAll, openExtensionsList, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { chooseMenuItem, expandAll, openExtensionsList, selectBackend, selectLogitBiasPreset } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 const BACKEND_IDS = Object.keys(BACKENDS);

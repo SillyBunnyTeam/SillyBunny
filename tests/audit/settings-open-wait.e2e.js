@@ -3,7 +3,7 @@ import { assetRouteRegex } from '../helpers/frontend-asset-url.js';
 import { variantContextOptions } from '../helpers/surface-matrix.js';
 import { bootSurfaceApp } from '../helpers/surfaces/boot.js';
 import { surfaceById } from '../helpers/surfaces/index.js';
-import { labelPage } from '../helpers/surfaces/steps.js';
+import { labelPage } from '../helpers/surfaces/settle.js';
 
 // F-304: the open step of a settings page returns once the page is built. The modules that build Appearance, Formatting,
 // Presets, Sampling, Data & Security and Logs load on demand, and a loaded machine makes the import slow, so these tests
@@ -91,7 +91,7 @@ for (const { id, shell, tab } of HELD_PAGES) {
             await route.fallback();
         });
         await bootSurfaceApp(page, baseURL, { needs: surfaceById(id).needs });
-        // The first act after the boot: no step waits for the page.
+        // eslint-disable-next-line no-restricted-syntax -- The first act after the boot: no step waits for the page.
         await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
         await expect(page.locator(panel)).toHaveAttribute('aria-hidden', 'false');
 
@@ -111,6 +111,7 @@ test('a page whose module cannot load shows the error page and no toast, keeps i
     let failing = true;
     await page.route(HELD_MODULES, route => (failing ? route.abort('connectionreset') : route.fallback()));
     await bootSurfaceApp(page, baseURL, { needs: surfaceById('settings.backend.presets').needs });
+    // eslint-disable-next-line no-restricted-syntax -- The page is opened while its modules fail to load, so it is never built and openPage() would wait for it.
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
 
     const panel = '[data-sb-panel="prompting"]';

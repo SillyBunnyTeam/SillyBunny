@@ -48,7 +48,7 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
             saves.push(JSON.parse(route.request().postData() ?? '{}'));
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, { writes: 'real' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));

@@ -25,11 +25,10 @@ function recordDocumentRequests(page) {
     return state;
 }
 
-/** Boots the app past first run, which is when `initBackgrounds()` runs, then loads `path`: `bootApp()` itself loads `/`, and a query string is a load of its own. */
+/** Boots the app past first run, which is when `initBackgrounds()` runs, at `path`. */
 async function openApp(page, path) {
     const documentRequests = recordDocumentRequests(page);
-    await bootApp(page, { writes: 'stubbed' });
-    if (path !== '/') await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await bootApp(page, { writes: 'stubbed', path });
     await expect(page.locator('#bg_tabs.ui-tabs')).toBeAttached({ timeout: STARTUP_TIMEOUT });
     return documentRequests;
 }

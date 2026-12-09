@@ -13,7 +13,7 @@ import { FIXTURES } from './fixture-data.js';
 import { AVATAR_IMAGE_URL, sentences } from './need-kit.js';
 import { closeOverlays, dismissDialogs } from './menu-steps.js';
 import { setExpandMessageActions, stopGeneration, waitForStill } from './chat-steps.js';
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 
 const START = Date.UTC(2026, 0, 1, 12, 0, 0);
 const MINUTE = 60_000;
