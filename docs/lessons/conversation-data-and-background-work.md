@@ -48,7 +48,7 @@
 
 - **Rule:** Detect that a chat was read with `conversationData.onChatRead()`, not with `chat` events. Do not refresh the whole interface for a `chat` event with `local: true`.
 - **Why:** `emit()` merges events by type in one tick, so a load can vanish behind another event. A full refresh drops the writer's pending timeline render.
-- **Guard:** partial: `tests/sillybunny-conversation-data-reload.test.js` (`onChatRead`). The `local` rule has none: `tests/conversation-action-sheet-focus.e2e.js` is the nearest and does not assert it.
+- **Guard:** `tests/sillybunny-conversation-data-reload.test.js` (`onChatRead`), `tests/sillybunny-conversation-data.test.js` (a writer's event carries `local`), `tests/sillybunny-conversation-persona-runtime.test.js` (a `local` chat event draws nothing).
 
 ## Writers of automatic messages and a deleted target
 
