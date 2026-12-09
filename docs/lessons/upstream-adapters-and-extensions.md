@@ -84,4 +84,4 @@
 
 - **Rule:** `chat-style-sprites.js` sets only `data-sb-expression` and `--sb-message-expression`. It never calls `validateImages()` or `drawSpritesList()`.
 - **Why:** The two calls redraw the sprite list of the settings page, which is not part of a message.
-- **Guard:** partial: `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style). No test covers the two calls.
+- **Guard:** `tests/unit/chat-style-sprites.test.js` (the module names neither call), `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style).

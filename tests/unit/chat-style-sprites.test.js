@@ -5,6 +5,7 @@ import {
     pickSprite,
     resolveMessageFolder,
 } from '../../public/scripts/extensions/expressions/chat-style-sprites.js';
+import { readClientModule } from '../util/load-declarations.js';
 
 const LABELS = ['neutral', 'joy', 'anger', 'custom-wink'];
 
@@ -12,6 +13,29 @@ const LABELS = ['neutral', 'joy', 'anger', 'custom-wink'];
 const group = (label, ...srcs) => ({ label, files: srcs.map(imageSrc => ({ imageSrc })) });
 
 describe('chat style sprites', () => {
+    describe('what the module leaves to the settings page', () => {
+        /** Every identifier of the module: a call, a property of the host, or an import. Comments are not read. */
+        const names = new Set();
+        const collect = (node) => {
+            if (!node || typeof node.type !== 'string') {
+                return;
+            }
+            if (node.type === 'Identifier') {
+                names.add(node.name);
+            }
+            Object.values(node).forEach(value => (Array.isArray(value) ? value : [value]).forEach(child => child && typeof child === 'object' && collect(child)));
+        };
+        collect(readClientModule('scripts/extensions/expressions/chat-style-sprites.js').ast);
+
+        test.each(['validateImages', 'drawSpritesList'])('never names %s(), which redraws the sprite list of the settings page', (name) => {
+            expect(names.has(name)).toBe(false);
+        });
+
+        test('reads its names from the syntax tree', () => {
+            expect(names.has('initChatStyleSprites')).toBe(true);
+        });
+    });
+
     describe('getFolderKey', () => {
         test('takes the first path segment', () => {
             expect(getFolderKey('Seraphina/casual')).toBe('Seraphina');
