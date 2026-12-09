@@ -450,7 +450,9 @@ test.describe('top bar on a desktop window', () => {
             ['a settings tab', page.locator('button[data-sb-settings-tab][aria-selected="false"]').first()],
             ['a select row', page.locator('#sb-settings-page .ds-select-row__trigger:visible').first()],
         ]) {
-            await toggle.click();
+            // The toggle drops a click that comes within its own debounce window of its last one, and a test is fast enough to
+            // click it again inside that window. The shortcut opens the same search without the window.
+            await page.keyboard.press('ControlOrMeta+f');
             await expect(toggle).toHaveClass(/\bis-open\b/);
             await control.click();
             await expect(toggle, `after a click of ${name}`).not.toHaveClass(/\bis-open\b/);
