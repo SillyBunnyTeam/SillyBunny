@@ -46,9 +46,9 @@
 
 ## Restoring a list search without `hidden`
 
-- **Rule:** A list that sets `closeEmptyOnBlur` on `createListSearch` restores its saved query or closed state with `search.open(query, { focus: false, animate: false })` or `search.close({ focus: false, animate: false })`. Never write `searchField.hidden` for that.
+- **Rule:** A list that sets `closeEmptyOnBlur` on `createListSearch` restores its saved query with `search.setQuery(query, { notify: false })` and its open or closed state with `search.open({ focus: false, animate: false })` or `search.close({ focus: false, animate: false })`. Never write `searchField.hidden` for that.
 - **Why:** `animate: false` hides the field at once, so a blur-close cannot race the restore after a view switch.
-- **Guard:** partial: `tests/unit/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`); no test fails on a caller that writes `hidden`
+- **Guard:** partial: `tests/unit/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`), `tests/unit/sillybunny-world-info-editor.test.js` (World Info only); no test fails on another caller that writes `hidden`
 
 ## Header icon controls and the editors' button rules
 

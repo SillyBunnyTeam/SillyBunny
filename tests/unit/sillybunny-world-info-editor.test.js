@@ -330,6 +330,28 @@ describe('World Info shell', () => {
         expect(adapter.captureState()).toEqual(snapshot);
     });
 
+    test('restoring an open search opens its field for assistive technology, and restoring a closed one closes it', async () => {
+        await mount({ name: 'Book A', data: book(25) });
+        const field = document.querySelector('.sb-wi-search-field');
+        const toggle = document.querySelector('[data-action-id="search"]');
+        const snapshot = { name: 'Book A', query: '', searchOpen: false, page: 1, scrollTop: 0 };
+        expect(field.hidden).toBe(true);
+
+        await adapter.restoreState({ ...snapshot, query: 'Entry', searchOpen: true }, () => true);
+        expect(field.hidden).toBe(false);
+        expect(field.inert).toBe(false);
+        expect(field.getAttribute('aria-hidden')).toBe('false');
+        expect(field.dataset.state).toBe('open');
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+        await adapter.restoreState(snapshot, () => true);
+        expect(field.hidden).toBe(true);
+        expect(field.inert).toBe(true);
+        expect(field.getAttribute('aria-hidden')).toBe('true');
+        expect(field.dataset.state).toBe('closed');
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
     test('Used by collects primary, extra and persona links with stable ids and primary precedence', () => {
         const characterList = [
             { avatar: 'both.png', name: 'Both', data: { extensions: { world: 'Book A' } } },

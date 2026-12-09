@@ -1314,8 +1314,8 @@ export function mountWorldInfoEditor(container) {
         async restoreState(snapshot, isCurrent = () => true) {
             if (!snapshot || destroyed || !isCurrent() || snapshot.name !== state.name) return false;
             searchControl.setQuery(snapshot.query, { notify: false });
-            searchField.hidden = !snapshot.searchOpen;
-            searchButton.setAttribute('aria-expanded', String(snapshot.searchOpen));
+            if (snapshot.searchOpen) searchControl.open({ focus: false, animate: false });
+            else searchControl.close({ focus: false, animate: false });
             if (transport('world_info_search')) transport('world_info_search').value = snapshot.query;
             worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, snapshot.query, true);
             heldOrder = null;
