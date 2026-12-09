@@ -100,8 +100,52 @@ function isStylesheetLoaded(link) {
 }
 
 /**
- * Loads a stylesheet from script, so it is never part of the parser-blocking path. The promise resolves on the link's
- * `load` event, when the sheet's rules apply.
+ * Whether the engine applies no stylesheet while another stylesheet link is still loading. Only WebKit (Safari, and every
+ * browser on iOS) does: Chromium and Firefox apply each sheet when it loads. Apple's engine reports itself as the vendor.
+ * @returns {boolean}
+ */
+function holdsSheetsWhileOneLoads() {
+    return /^Apple/.test(globalThis.navigator?.vendor ?? '');
+}
+
+/**
+ * Resolves when no stylesheet link that this module or the deferred activation started is still loading.
+ * SillyBunny: WebKit applies no stylesheet while another stylesheet link of the document is still loading, whatever
+ * the other link is (in the head or the body, inserted by the parser or by script). The `load` event of a sheet fires
+ * before its rules are in effect then, and a caller that measures its content on that event measures it unstyled. A
+ * link is awaited at most once, so a link whose own marking listener has not run yet cannot make the wait endless.
+ * The other engines apply each sheet at its own `load`, so a caller there does not wait for an unrelated sheet.
+ * @returns {Promise<void>}
+ */
+async function whenNoStylesheetLoading() {
+    if (!holdsSheetsWhileOneLoads()) return;
+    const awaited = new Set();
+    for (;;) {
+        const loading = Array.from(document.querySelectorAll('link[rel~="stylesheet"][data-sb-style-state="loading"]'))
+            .filter(link => !awaited.has(link));
+        if (loading.length === 0) return;
+        loading.forEach(link => awaited.add(link));
+        await Promise.all(loading.map(link => new Promise((resolve) => {
+            link.addEventListener('load', resolve, { once: true });
+            link.addEventListener('error', resolve, { once: true });
+        })));
+    }
+}
+
+/**
+ * @param {Promise<HTMLLinkElement>} loaded A promise that resolves with the link when its load event has fired.
+ * @returns {Promise<HTMLLinkElement>} The same link, once the sheet is in effect.
+ */
+async function whenApplied(loaded) {
+    const link = await loaded;
+    await whenNoStylesheetLoading();
+    return link;
+}
+
+/**
+ * Loads a stylesheet from script, so it is never part of the parser-blocking path. The promise resolves when the
+ * sheet's rules apply: after the link's `load` event, and in WebKit once no other stylesheet is loading (see
+ * `whenNoStylesheetLoading()`).
  *
  * SillyBunny: the link carries its final `media` from the first request and is never switched afterwards. WebKit restarts
  * the load of a `<link>` whose `media` attribute changes (`HTMLLinkElement::attributeChanged` calls `process()`), so a link
@@ -145,9 +189,9 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
             existing.media = media;
             const loading = waitForStylesheetLink(existing);
             existing.rel = 'stylesheet';
-            return loading;
+            return whenApplied(loading);
         }
-        return waitForStylesheetLink(existing);
+        return whenApplied(waitForStylesheetLink(existing));
     }
 
     if (asyncStylesheetPromises.has(absoluteHref)) {
@@ -192,7 +236,7 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
         if (isStylesheetLoaded(stylesheet)) {
             finish();
         }
-    }).catch(error => {
+    }).then(whenApplied).catch(error => {
         if (asyncStylesheetPromises.get(absoluteHref) === promise) asyncStylesheetPromises.delete(absoluteHref);
         throw error;
     });

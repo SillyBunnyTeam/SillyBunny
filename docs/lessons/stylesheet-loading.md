@@ -26,6 +26,12 @@
 - **Why:** WebKit restarts the load when `media` changes. The promise then resolves before the rules apply, and a window that measures its content reads an unstyled page.
 - **Guard:** partial: `tests/dynamic-styles-applied.e2e.js` (the loader paths; in the WebKit config; not run on a real Safari or iOS device)
 
+## A sheet is in effect when `loadStylesheetAsync()` resolves, not at its `load` event
+
+- **Rule:** Wait for the promise of `loadStylesheetAsync()` before you measure content that the sheet styles. Do not read layout from the `load` event of your own `<link>`.
+- **Why:** WebKit applies no sheet while any other stylesheet link is still loading, so a sheet's `load` event fires before its rules are in effect there. In WebKit the promise also waits for the other links that are loading.
+- **Guard:** `tests/dynamic-styles-applied.e2e.js` (the loader paths, with a second sheet held in flight; in the WebKit config)
+
 ## Rows that need a stylesheet that loads late
 
 - **Rule:** A page that builds `createButtonRow()` or `createRow({ activatable: true })` before the deferred `css/sillybunny-editor-shell.css` has loaded needs its own pointer, hover, press, focus and chevron rules. The Presets page keeps them in `sillybunny-tabs.css` under `.sb-prompting-panel`.

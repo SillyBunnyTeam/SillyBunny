@@ -40,7 +40,7 @@
 
 ## A key press or a fill right after an overlay opens
 
-- **Rule:** After a click or key opens a sheet, menu, picker or panel, wait for focus inside it before Escape, a row focus or a `fill()`, and for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`, `waitForMenuFocus()` in `tests/helpers/dialog-accessibility-surfaces.js`, `waitForPanelFocus()` in `tests/side-panel-adapters.e2e.js`).
+- **Rule:** After a click or key opens a sheet, menu, picker or panel, call `waitForFocusInside()` (`tests/helpers/overlay-focus.js`) before Escape, a row focus or a `fill()`, and wait for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`).
 - **Why:** An overlay takes focus in a `requestAnimationFrame`, also from a row or field focused earlier. An early key goes astray, and the open backdrop catches the next click.
 - **Guard:** partial: `tests/dialogs-accessibility.e2e.js` and `tests/side-panel-adapters.e2e.js` wait; another spec can repeat the mistake.
 

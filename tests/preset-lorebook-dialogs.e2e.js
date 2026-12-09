@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bootPresetLorebookDialogs, openPresetLorebookDialog, PL_VIEWPORTS } from './helpers/preset-lorebook-dialogs.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { showToasts } from './helpers/maintainer-server.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
 
@@ -313,6 +314,7 @@ for (const viewport of PL_VIEWPORTS) {
                 await expect(picker.getByRole('option', { name: /World Info not found/ })).toHaveCount(0);
                 await picker.getByRole('option', { name: 'Book 6', exact: true }).click();
                 await picker.getByRole('option', { name: 'Book 7', exact: true }).click();
+                await waitForFocusInside(page, '.sb-picker, .sb-picker-sheet');
                 await page.keyboard.press('Escape');
                 expect(await popup.locator('.character_extra_world_info_selector').evaluate(select => [...select.selectedOptions].map(option => option.textContent))).toEqual(['Book 6', 'Book 7']);
                 await expect.poll(() => state.settings.some(settings => settings.world_info_settings?.world_info?.charLore?.some(item => item.extraBooks.includes('Book 6') && item.extraBooks.includes('Book 7')))).toBe(true);

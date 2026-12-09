@@ -1,6 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 
@@ -73,6 +74,7 @@ async function openView(page, view) {
 async function addTag(page, boxSelector, listSelector, name) {
     await page.locator(`${boxSelector} .sb-tag-field .ds-select-row__trigger`).click();
     const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
+    await waitForFocusInside(page, '.sb-picker, .sb-picker-sheet');
     await picker.locator('.sb-picker__search').fill(name);
     const create = picker.getByRole('option', { name: `Create Tag ${name}`, exact: true });
     await expect(create).toBeVisible();
@@ -91,6 +93,7 @@ async function removeTag(page, boxSelector, name) {
     await page.locator(`${boxSelector} .sb-tag-field .ds-select-row__trigger`).click();
     const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
     await picker.getByRole('option', { name, exact: true }).click();
+    await waitForFocusInside(page, '.sb-picker, .sb-picker-sheet');
     await page.keyboard.press('Escape');
 }
 

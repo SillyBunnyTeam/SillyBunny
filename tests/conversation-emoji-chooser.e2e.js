@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { alternatingMessages, resetConversations, seedConversation } from './helpers/conversation-seed.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 
 test.use({ serviceWorkers: 'block' });
@@ -195,6 +196,9 @@ test.describe('when the table is slow or cannot be loaded', () => {
         await page.locator(EMOJI_BUTTON).click();
         const popover = page.locator(POPOVER);
         await expect(popover.locator('.sb-status-page[data-state="loading"]')).toBeVisible();
+        // The popover moves the focus from the button to its search field in an animation frame. A key before that frame goes to the button,
+        // and the space of the text presses it again.
+        await waitForFocusInside(page, POPOVER);
         await page.keyboard.type('waving hand');
         await expect(popover.locator(SEARCH)).toHaveValue('waving hand');
         await expect(popover.locator(LIVE)).toHaveText('');

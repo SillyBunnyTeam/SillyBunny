@@ -7,6 +7,7 @@ import { visiblePageClose } from './helpers/dialog-pages.js';
 import { PINNED_ASSISTANT_ACCOUNT } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
+import { expectDialogAnimated, watchDialogAnimations } from './helpers/animation-watch.js';
 import { copiedText, trackClipboard } from './helpers/browser-neutral.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
@@ -383,14 +384,6 @@ async function useMotion(page) {
         applyHomeTestSettings(settings);
         return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
     });
-}
-
-const runningAnimations = host => surface(host).evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
-
-/** Waits on the surface's own animations: they start, then end. */
-async function expectSurfaceAnimates(host) {
-    await expect.poll(() => runningAnimations(host)).toBeGreaterThan(0);
-    await expect.poll(() => runningAnimations(host)).toBe(0);
 }
 
 for (const { name, sheet, options } of VIEWPORTS) {
@@ -1830,6 +1823,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const answered = new Promise((resolve) => {
                     answer = resolve;
                 });
+                // The window gives up on the server after a deadline and shows Unknown. The route is held for as long as the
+                // test needs to look at the stand-in, which a loaded machine stretches past that deadline, so the deadline is off.
+                await page.evaluate(() => { AbortSignal.timeout = () => new AbortController().signal; });
                 await page.route('**/version', async (route) => {
                     await answered;
                     await route.continue();
@@ -2580,6 +2576,7 @@ test.describe('Home windows with motion on a phone', () => {
         await useMotion(page);
         await openQuietChatForSmoke(page, { selectCharacter: false });
         await expectHome(page);
+        await watchDialogAnimations(page);
     });
 
     test('motion is really on', async ({ page }) => {
@@ -2594,15 +2591,15 @@ test.describe('Home windows with motion on a phone', () => {
     test('Welcome slides one page in and back out', async ({ page }) => {
         const host = await openFromMenu(page, 'Show Welcome');
         const title = shownPage(host).locator('.sb-dialog__title');
-        await expect.poll(() => runningAnimations(host)).toBe(0);
+        await expectDialogAnimated(page);
 
         await shownPage(host).getByRole('button', { name: 'Next', exact: true }).click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Your Persona');
         await expect(host.locator('.sb-dialog__page.is-leaving')).toHaveCount(0);
 
         await shownPage(host).getByRole('button', { name: 'Back', exact: true }).click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Welcome');
         await expect(host.locator('.sb-dialog__page')).toHaveCount(1);
     });
@@ -2611,24 +2608,24 @@ test.describe('Home windows with motion on a phone', () => {
         const host = await openFromMenu(page, 'Help');
         const title = shownPage(host).locator('.sb-dialog__title');
         const section = rowByLabel(helpSidebar(host), 'Troubleshooting');
-        await expect.poll(() => runningAnimations(host)).toBe(0);
+        await expectDialogAnimated(page);
 
         await section.click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Troubleshooting');
 
         await rowByLabel(shownPage(host), 'Fix a Connection Problem').click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Fix a Connection Problem');
         await expect(host.locator('.sb-dialog__page')).toHaveCount(3);
 
         await shownPage(host).getByRole('button', { name: 'Troubleshooting', exact: true }).click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Troubleshooting');
         await expect(host.locator('.sb-dialog__page')).toHaveCount(2);
 
         await shownPage(host).getByRole('button', { name: 'Back', exact: true }).click();
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
         await expect(title).toHaveText('Help');
         await expect(host.locator('.sb-dialog__page')).toHaveCount(1);
         await expect(section).toBeFocused();
@@ -2639,7 +2636,7 @@ test.describe('Home windows with motion on a phone', () => {
         await rowByLabel(helpSidebar(host), 'Models and Connections').click();
         await rowByLabel(shownPage(host), 'Connect to a Model').click();
         await expect(shownPage(host).locator('.sb-dialog__title')).toHaveText('Connect to a Model');
-        await expectSurfaceAnimates(host);
+        await expectDialogAnimated(page);
 
         await rowByLabel(shownPage(host).getByRole('group', { name: 'See Also' }), 'Choose a Preset').click();
 

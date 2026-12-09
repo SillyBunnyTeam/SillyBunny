@@ -84,3 +84,66 @@ describe('dynamic-styles loadStylesheetAsync adopts deferred placeholders in pla
         await loading;
     });
 });
+
+describe('dynamic-styles loadStylesheetAsync resolves once no other sheet is loading', () => {
+    beforeEach(buildHead);
+
+    // The loader keeps the promise of each href, so every test asks for hrefs of its own.
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const settled = async (promise) => {
+        let state = 'pending';
+        promise.then(() => { state = 'resolved'; }, () => { state = 'rejected'; });
+        await flush();
+        return state;
+    };
+
+    test('waits for a sheet that started loading first, whichever sheet loads first', async () => {
+        const slow = loadStylesheetAsync('css/slow-sheet.css', { id: 'slow-sheet' });
+        const fast = loadStylesheetAsync('css/fast-sheet.css', { id: 'fast-sheet' });
+
+        document.getElementById('fast-sheet').dispatchEvent(new Event('load'));
+        expect(await settled(fast)).toBe('pending');
+
+        document.getElementById('slow-sheet').dispatchEvent(new Event('load'));
+        await expect(fast).resolves.toBe(document.getElementById('fast-sheet'));
+        await expect(slow).resolves.toBe(document.getElementById('slow-sheet'));
+    });
+
+    test('waits for a placeholder that the deferred activation started', async () => {
+        const placeholder = byCase('raw');
+        placeholder.dataset.sbStyleState = 'loading';
+        placeholder.rel = 'stylesheet';
+        const fast = loadStylesheetAsync('css/fast-after-placeholder.css', { id: 'fast-after-placeholder' });
+
+        document.getElementById('fast-after-placeholder').dispatchEvent(new Event('load'));
+        expect(await settled(fast)).toBe('pending');
+
+        placeholder.dispatchEvent(new Event('load'));
+        await expect(fast).resolves.toBe(document.getElementById('fast-after-placeholder'));
+    });
+
+    test('does not wait for an unrelated sheet in an engine that applies each sheet at its own load', async () => {
+        const vendor = Object.getOwnPropertyDescriptor(Navigator.prototype, 'vendor');
+        Object.defineProperty(Navigator.prototype, 'vendor', { configurable: true, get: () => 'Google Inc.' });
+        try {
+            void loadStylesheetAsync('css/other-engine-slow.css', { id: 'other-engine-slow' }).catch(() => {});
+            const fast = loadStylesheetAsync('css/other-engine-fast.css', { id: 'other-engine-fast' });
+
+            document.getElementById('other-engine-fast').dispatchEvent(new Event('load'));
+
+            await expect(fast).resolves.toBe(document.getElementById('other-engine-fast'));
+        } finally {
+            Object.defineProperty(Navigator.prototype, 'vendor', vendor);
+        }
+    });
+
+    test('does not wait for a sheet that failed to load', async () => {
+        void loadStylesheetAsync('css/broken-sheet.css', { id: 'broken-sheet' }).catch(() => {});
+        const fast = loadStylesheetAsync('css/fast-after-error.css', { id: 'fast-after-error' });
+
+        document.getElementById('broken-sheet').dispatchEvent(new Event('error'));
+        document.getElementById('fast-after-error').dispatchEvent(new Event('load'));
+
+        await expect(fast).resolves.toBe(document.getElementById('fast-after-error'));
+    });
+});

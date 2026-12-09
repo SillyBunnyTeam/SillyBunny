@@ -592,9 +592,9 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 getAttribute(name) { return this.attributes.get(name) ?? null; }
                 setAttribute(name, value) { this.attributes.set(name, String(value)); }
                 hasAttribute(name) { return this.attributes.has(name); }
-                addEventListener(type, fn) { this.listeners.set(type, fn); }
-                removeEventListener(type, fn) { if (this.listeners.get(type) === fn) this.listeners.delete(type); }
-                dispatch(type) { this.listeners.get(type)?.({ type }); }
+                addEventListener(type, fn) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
+                removeEventListener(type, fn) { this.listeners.set(type, (this.listeners.get(type) ?? []).filter(listener => listener !== fn)); }
+                dispatch(type) { [...(this.listeners.get(type) ?? [])].forEach(fn => fn({ type })); }
                 remove() { this.isConnected = false; }
             }
 
@@ -622,7 +622,10 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                     appendChild: node => { headChildren.push(node); return node; },
                 },
                 getElementById: id => headChildren.find(link => link.id === id) ?? null,
-                querySelectorAll: () => headChildren,
+                // The loader asks for the links that are still loading; every other query takes the whole head.
+                querySelectorAll: selector => (selector.includes('data-sb-style-state="loading"')
+                    ? headChildren.filter(link => link.dataset.sbStyleState === 'loading' && link.relList.contains('stylesheet'))
+                    : headChildren),
                 createElement: () => new FakeLinkElement(),
             };
             const context = vm.createContext({

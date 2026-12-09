@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -354,6 +355,8 @@ for (const viewport of VIEWPORTS) {
             });
             await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
             await expect(page.locator('#rm_ch_create_block.sb-active-right-menu')).toBeVisible();
+            // The editor takes the focus into `#right-nav-panel` in an animation frame, which would move it out of the search field during the fill.
+            await waitForFocusInside(page, '#right-nav-panel');
             const input = await openSidebarSearch(page, 'characters', 'editor');
             await input.fill('Description');
             await expect(tabState(page, 'editor')).not.toHaveClass(/sb-settings-tab--filtered/);

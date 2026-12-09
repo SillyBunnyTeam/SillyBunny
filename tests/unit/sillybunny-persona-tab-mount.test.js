@@ -125,6 +125,14 @@ async function bootPersonaTabShell({ useRealDynamicStyles = false, listAvatarsIm
     };
 }
 
+/**
+ * In a browser every sheet that started loading ends with a load or an error event, and `loadStylesheetAsync()` waits for
+ * all of them. The tab also starts a sheet of its own that the Persona test never answers, so the test ends them all.
+ */
+function finishLoadingSheets() {
+    document.querySelectorAll('link[data-sb-style-state="loading"]').forEach(link => link.dispatchEvent(new Event('load')));
+}
+
 describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', () => {
     test('rejects readiness failures, warns, clears its cached promise, and mounts cleanly on retry', async () => {
         const failure = new Error('Persona readiness failed');
@@ -173,7 +181,7 @@ describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', ()
         for (const [id, link] of [...originalLinks].filter(([id]) => id !== failedId)) {
             expect(document.getElementById(id)).toBe(link);
         }
-        retryLink.dispatchEvent(new Event('load'));
+        finishLoadingSheets();
         await retryAttempt;
         expect(document.querySelector('#PersonaManagement .sb-persona-editor').hidden).toBe(false);
     });
@@ -201,7 +209,7 @@ describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', ()
         const retryLink = document.getElementById(failedId);
         expect(retryLink).not.toBeNull();
         expect(retryLink).not.toBe(failedLink);
-        retryLink.dispatchEvent(new Event('load'));
+        finishLoadingSheets();
         await expect(retrying).resolves.toBe(true);
         expect(mountDetail).toHaveBeenCalledTimes(1);
     });

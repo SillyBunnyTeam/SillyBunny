@@ -19,6 +19,7 @@ import {
     waitForDetail,
 } from './chats-archive.js';
 import { installProbes, settleTransitions } from './dialog-accessibility.js';
+import { waitForFocusInside } from './overlay-focus.js';
 import { applyHomeTestSettings } from './getting-started-state.js';
 import { protectMaintainerServer } from './maintainer-server.js';
 import { LANDSCAPE_PHONE, SHEET_BOUNDARY_PHONE } from './matrix.js';
@@ -250,20 +251,11 @@ async function openCharacterList(page) {
     await expect(page.locator('.sb-character-list [data-action-id="more"]')).toBeVisible();
 }
 
-/**
- * Waits until the focus is inside the menu that a key press just opened. A menu moves the focus into itself one frame
- * after it is in the page, and that step takes the focus back from a row that was focused earlier: Enter then reaches
- * the menu or another row. WebKit can run that frame late, between a test's `focus()` and its key.
- */
-async function waitForMenuFocus(page, menuSelector) {
-    await expect.poll(() => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), menuSelector)).toBe(true);
-}
-
 /** Chooses a row of the action menu that the opener just pressed, with Enter on the row. */
 async function chooseMenuItem(page, name) {
     const item = page.getByRole('menuitem', { name, exact: true });
     await expect(item).toBeVisible();
-    await waitForMenuFocus(page, '.sb-action-popover, .sb-action-sheet:not([hidden])');
+    await waitForFocusInside(page, '.sb-action-popover, .sb-action-sheet:not([hidden])');
     await item.focus();
     await pressKey(page, 'Enter');
 }
@@ -696,7 +688,7 @@ export const SURFACES = [
             await pressKey(page, 'Enter');
             const opener = page.locator('#option_toggle_AN');
             await expect(opener).toBeVisible();
-            await waitForMenuFocus(page, '#options');
+            await waitForFocusInside(page, '#options');
             await opener.focus();
             await pressKey(page, 'Enter');
             await expect(sidePanel(page)).toBeVisible();

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import {
     bootWindowContentDialogs, CUSTOM_BODY_YAML, EXPOSED_SECRET_SENTINEL, expectDialogFrame, expectWindowFrame,
     interceptExposedSecretViewer, openAccountProfile, openAdminPanel, SNAPSHOT_FIXTURE,
@@ -79,6 +80,9 @@ async function openCharacterEditor(page) {
         app.select_selected_character(0);
     });
     await expect(page.locator('#sb_character_editor_header')).toBeVisible();
+    // The editor takes the focus into `#right-nav-panel` in an animation frame (`focusUiSurface()` in `script.js`), also from a
+    // field that a test is filling by then. A `fill()` that comes before that frame can lose its text.
+    await waitForFocusInside(page, '#right-nav-panel');
 }
 
 async function openConnectionsPanel(page) {

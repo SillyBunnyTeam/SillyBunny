@@ -70,9 +70,16 @@ function walkSurface(page, surface) {
         : walkTabOrder(page, surface.rootSelector, { untilOutside: true });
 }
 
+/** The walk that a surface's stops are read from: at least one stop inside it, and each shows one focus indicator. */
+function expectFocusIndicators(stops) {
+    expect.soft(insideOnly(stops).length, 'focusable stops').toBeGreaterThan(0);
+    expect.soft(focusProblems(stops)).toEqual([]);
+}
+
 /**
  * A modal holds the focus when no stop lies outside it and the walk passes its last control. A browser with controls
  * wraps the focus through them, and one without keeps it on the last control, so a wrap is not required.
+ * @returns The forward walk, whose stops carry the focus indicator fields.
  */
 async function expectTabStaysInside(page, surface) {
     const forward = await walkSurface(page, surface);
@@ -83,6 +90,7 @@ async function expectTabStaysInside(page, surface) {
     expect(outsideLabels(backward.stops), 'Shift+Tab reached the page behind').toEqual([]);
     expect(backward.wrapped || backward.stuck, 'Shift+Tab ends inside the modal').toBe(true);
     expect(backward.reachedFirst, 'Shift+Tab reaches the first control of the modal').toBe(true);
+    return forward;
 }
 
 /** A non-modal surface lets the focus go on: Tab reaches an element outside it, or the walk stays on the last control of the page, where nothing follows. */
@@ -121,13 +129,15 @@ for (const surface of SURFACES) {
             const size = `${viewport.width}×${viewport.height}`;
 
             test.describe(size, () => {
-                test('keyboard: opens with focus inside, and Tab and Shift+Tab stay inside a modal', async ({ page, baseURL }) => {
+                // The walk of the focus indicators shares this test's page and its forward walk: a test of its own would boot the page again for the same Tab stops.
+                test('keyboard: opens with focus inside, every Tab stop shows a focus indicator, and Tab and Shift+Tab stay inside a modal', async ({ page, baseURL }) => {
                     const context = await surface.boot(page, baseURL, viewport, { motion: false });
                     await surface.open(page, context);
                     const initial = await focusStateOf(page, surface);
                     expect.soft(initial.inside, `initial focus is ${initial.label ?? 'the document'}`).toBe(true);
                     if (!surface.modal) {
                         const forward = await walkSurface(page, surface);
+                        expectFocusIndicators(forward.stops);
                         expect(await tabLeavesOrPageEnds(page, forward), 'Tab leaves a non-modal panel, or ends on the last control of the page').toBe(true);
                         // A page has a document stop after its last control, so the first Shift+Tab can land on the document.
                         const stepsBack = surface.hasEscape === false ? 2 : 1;
@@ -139,21 +149,13 @@ for (const surface of SURFACES) {
                         expect(returned, 'Shift+Tab returns into the panel').toBe(true);
                         return;
                     }
-                    await expectTabStaysInside(page, surface);
+                    expectFocusIndicators((await expectTabStaysInside(page, surface)).stops);
                     if (surface.pushPage) {
                         await surface.pushPage(page, context);
                         const onPage = await focusStateOf(page, surface);
                         expect.soft(onPage.inside, `focus after the page is pushed is ${onPage.label ?? 'the document'}`).toBe(true);
                         await expectTabStaysInside(page, surface);
                     }
-                });
-
-                test('keyboard: every Tab stop shows a focus indicator', async ({ page, baseURL }) => {
-                    const context = await surface.boot(page, baseURL, viewport, { motion: false });
-                    await surface.open(page, context);
-                    const { stops } = await walkSurface(page, surface);
-                    expect(insideOnly(stops).length, 'focusable stops').toBeGreaterThan(0);
-                    expect(focusProblems(stops)).toEqual([]);
                 });
 
                 if (surface.hasEscape !== false) {

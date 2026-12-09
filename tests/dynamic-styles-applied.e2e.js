@@ -65,3 +65,42 @@ for (const { name, markup } of SOURCES) {
         expect(outcomes.every(outcome => outcome.inDocument)).toBe(true);
     });
 }
+
+// WebKit applies no stylesheet while another stylesheet link of the document is still loading, so a sheet whose own
+// `load` event has fired is not in effect yet. A Window that locked its height to rows that this sheet styles read the
+// unstyled rows then, and stayed too tall.
+for (const { name, markup } of SOURCES) {
+    test(`a sheet that loadStylesheetAsync() has resolved applies while another sheet is still loading, from ${name}`, async ({ page }) => {
+        let releaseSlowSheet;
+        const slowSheetHeld = new Promise((resolve) => { releaseSlowSheet = resolve; });
+        await page.route(`**${SHEET_PATH}slow.css`, async (route) => {
+            await slowSheetHeld;
+            await route.fulfill({ contentType: 'text/css', headers: { 'cache-control': 'no-store' }, body: '.slow { padding-left: 1px; }' });
+        });
+
+        await page.evaluate(async ({ sheetPath, markupSource }) => {
+            const { loadStylesheetAsync } = await import('/scripts/dynamic-styles.js');
+            const makeMarkup = markupSource ? new Function('href', `return (${markupSource})(href);`) : null;
+            const fastHref = `${sheetPath}fast.css`;
+            if (makeMarkup) document.head.insertAdjacentHTML('beforeend', makeMarkup(fastHref));
+            const probe = document.createElement('div');
+            probe.className = 'fast';
+            document.body.append(probe);
+            const state = { fastLoaded: false, paddingAtResolve: null };
+            window.__stylesheetRace = state;
+            // The held sheet is requested first, as a second caller that loads while the first is in flight.
+            void loadStylesheetAsync(`${sheetPath}slow.css`).catch(() => {});
+            const fast = loadStylesheetAsync(fastHref);
+            const fastLink = [...document.querySelectorAll('link')].find(link => link.getAttribute('href')?.endsWith('fast.css') || link.getAttribute('data-sb-href')?.endsWith('fast.css'));
+            fastLink.addEventListener('load', () => { state.fastLoaded = true; });
+            // Read in the task that the promise resolved in: a caller that measures after it has no frame to wait for.
+            window.__stylesheetRace.resolved = fast.then(() => { state.paddingAtResolve = getComputedStyle(probe).paddingLeft; });
+        }, { sheetPath: SHEET_PATH, markupSource: markup ? markup.toString() : null });
+
+        await page.waitForFunction(() => window.__stylesheetRace.fastLoaded);
+        releaseSlowSheet();
+        await page.evaluate(() => window.__stylesheetRace.resolved);
+
+        expect(await page.evaluate(() => window.__stylesheetRace.paddingAtResolve)).toBe(PADDING);
+    });
+}
