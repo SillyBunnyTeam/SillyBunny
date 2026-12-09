@@ -942,9 +942,6 @@ router.post('/report', async (req, res) => {
 
         return res.json({ report, token });
     } catch (error) {
-        if (DataMaidService.isCurrentReportGeneration(handle, reportGeneration)) {
-            DataMaidService.revokeTokensForHandle(handle);
-        }
         console.error('[Data Maid] Error generating data maid report:', error);
         return res.sendStatus(500);
     } finally {

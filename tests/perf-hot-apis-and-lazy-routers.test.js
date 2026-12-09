@@ -2177,6 +2177,50 @@ describe('PR6 hot APIs media & extension optimizations', () => {
             });
         });
 
+        test('POST /api/backgrounds/all logs the failed index write once, skips the queue while it keeps failing, and recovers after a write succeeds', async () => {
+            const postBackgrounds = () => fetch(`${baseUrl}/api/backgrounds/all`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}',
+            });
+            fs.writeFileSync(path.join(directories.backgrounds, 'first.png'), STATIC_PNG);
+            const indexPath = path.join(tempRoot, 'image-metadata.json');
+            // A directory in place of the index fails the write on POSIX and on Windows without relying on chmod.
+            fs.mkdirSync(indexPath, { recursive: true });
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => { });
+            const persistWarnings = () => warnSpy.mock.calls.filter(([message]) => String(message).startsWith('[Backgrounds] Failed to persist'));
+            const queueWarnings = () => warnSpy.mock.calls.filter(([message]) => String(message).startsWith('[ImageMetadata]'));
+
+            try {
+                for (let i = 0; i < 3; i++) {
+                    expect((await postBackgrounds()).status).toBe(200);
+                    await queueMetadataGeneration(tempRoot, [], 'bg');
+                }
+                expect(persistWarnings()).toHaveLength(1);
+                // The queue would decode the image and fail to save its result, so it must not run.
+                expect(queueWarnings()).toHaveLength(0);
+
+                fs.rmSync(indexPath, { recursive: true, force: true });
+                expect((await postBackgrounds()).status).toBe(200);
+                await queueMetadataGeneration(tempRoot, [], 'bg');
+                const entry = (await readMetadataIndexCached(tempRoot)).images['backgrounds/first.png'];
+                expect(typeof entry.addedTimestamp).toBe('number');
+                expect(typeof entry.hash).toBe('string');
+                expect(persistWarnings()).toHaveLength(1);
+
+                // A later failure is a new failure state, so it is logged again.
+                fs.rmSync(indexPath);
+                fs.mkdirSync(indexPath);
+                fs.writeFileSync(path.join(directories.backgrounds, 'second.png'), STATIC_PNG);
+                expect((await postBackgrounds()).status).toBe(200);
+                await queueMetadataGeneration(tempRoot, [], 'bg');
+                expect(persistWarnings()).toHaveLength(2);
+            } finally {
+                warnSpy.mockRestore();
+                fs.rmSync(indexPath, { recursive: true, force: true });
+            }
+        });
+
         test('detects APNG, GIF, animated WebP, and static formats from header bytes alone', async () => {
             expect(isAnimatedImageHeader(STATIC_PNG)).toBe(false);
             expect(isAnimatedImageHeader(FAKE_APNG)).toBe(true);

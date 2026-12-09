@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/chat-io-fastpath.js`.
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/chat-io-fastpath.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`).
 
 ## Server-written replies and the page's own save
 
@@ -31,3 +31,9 @@
 - **Rule:** Arm a chat I/O fault only through `armChatIoFault()` in `src/chat-io-fastpath.js`, called by the test's child process. Add no environment variable or setting that arms a fault.
 - **Why:** A production server that reads such a variable can stop in the middle of a chat write.
 - **Guard:** partial: `tests/chat-save-fastpath-differential.test.js` (a save completes with the old fault variables set). A variable with a new name is not covered.
+
+## A prune right after a backup write keeps the file it wrote
+
+- **Rule:** Pass `{ preserveFilePath: backupFile }` to every `pruneBackupsByPrefix()` and `removeOldRegularChatBackups()` call that runs right after a backup write (`src/endpoints/chats.js`). Build `backupFile` from the directory that the prune lists, because the match is by resolved path.
+- **Why:** The prune sorts by modification time. With a coarse clock, or a file system that refuses timestamp updates, the new backup ties with its peers or trails them, and the prune deletes it.
+- **Guard:** `tests/chat-backup-ring-prune.test.js` (each of the five prune calls in `backupChat()` and `backupChatPreWrite()` fails a test without the option)

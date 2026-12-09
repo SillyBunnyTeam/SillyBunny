@@ -6,7 +6,7 @@
 
 - **Rule:** A cache that validates a file by its stat uses `src/file-stamp.js` (inode, size, `mtimeNs`, `ctimeNs`, `settled`) and `isFileStampCurrent()`. Take the stamp before the read. A stamp is not current while the newer of mtime and ctime is within `RACY_WINDOW_MS`. The chat caches do the same with `isStatTupleRacy()`.
 - **Why:** A same-size rewrite in one clock tick keeps `(mtimeMs, size)`, and the cache serves the old content.
-- **Guard:** partial: `tests/file-stamp-caches.test.js`, `tests/secrets-cache.test.js`, `tests/chat-save-fastpath-differential.test.js`. Nothing finds a new cache that keys on stat fields directly.
+- **Guard:** partial: `tests/file-stamp-caches.test.js`, `tests/secrets-cache.test.js`, `tests/chat-save-fastpath-differential.test.js`. `src/character-index.js` and `src/frontend-assets.js` still key on `(mtimeMs, size)`, and nothing finds a new cache that keys on stat fields directly.
 
 ## A lock is keyed by the file you pass
 

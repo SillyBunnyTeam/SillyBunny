@@ -1,6 +1,8 @@
 /* global globalThis */
 import { jest } from '@jest/globals';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -17,14 +19,17 @@ const realUsers = await import('../../src/users.js');
  * Loads `src/server-main.js` with startup side effects stubbed so tests can exercise its
  * real Express routes and process signal handlers without binding a production port or
  * mutating the repository data directory.
- * @returns {Promise<{ app: import('express').Express, signalHandlers: Map<string, Function[]>, cleanup: () => void }>}
+ * @param {{ cliArgs?: Record<string, unknown> }} [options] Command line arguments that replace the defaults of the harness.
+ * @returns {Promise<{ app: import('express').Express, signalHandlers: Map<string, Function[]>, requestProxyInit: import('@jest/globals').jest.Mock, privateRequestFilterInit: import('@jest/globals').jest.Mock, cleanup: () => void }>}
  */
-export async function bootServerMainHarness() {
+export async function bootServerMainHarness({ cliArgs = {} } = {}) {
     jest.resetModules();
 
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-server-main-'));
     const previousDataRoot = globalThis.DATA_ROOT;
     const previousCliArgs = globalThis.COMMAND_LINE_ARGS;
+    const previousHttpAgent = http.globalAgent;
+    const previousHttpsAgent = https.globalAgent;
 
     globalThis.DATA_ROOT = tempRoot;
     globalThis.COMMAND_LINE_ARGS = {
@@ -58,6 +63,7 @@ export async function bootServerMainHarness() {
         getIPv6ListenUrl: () => new URL('http://[::1]:0/'),
         getBrowserLaunchHostname: async () => '127.0.0.1',
         getBrowserLaunchUrl: () => new URL('http://127.0.0.1:0/'),
+        ...cliArgs,
     };
 
     const { setConfigFilePath } = await import('../../src/util.js');
@@ -149,11 +155,13 @@ export async function bootServerMainHarness() {
     }));
     const { serverEvents, EVENT_NAMES } = await import('../../src/server-events.js');
     serverEvents.once(EVENT_NAMES.SERVER_STARTED, () => startupDone.resolve());
+    const requestProxyInit = jest.fn();
+    const privateRequestFilterInit = jest.fn();
     await jest.unstable_mockModule(src('request-proxy.js'), () => ({
-        default: jest.fn(),
+        default: requestProxyInit,
     }));
     await jest.unstable_mockModule(src('private-request-filter.js'), () => ({
-        default: jest.fn(),
+        default: privateRequestFilterInit,
     }));
 
     const signalHandlers = new Map();
@@ -187,7 +195,12 @@ export async function bootServerMainHarness() {
     return {
         app: capturedApp,
         signalHandlers,
+        requestProxyInit,
+        privateRequestFilterInit,
         cleanup: () => {
+            // server-main replaces the process-wide agents, so a later test must not inherit them.
+            http.globalAgent = previousHttpAgent;
+            https.globalAgent = previousHttpsAgent;
             globalThis.DATA_ROOT = previousDataRoot;
             globalThis.COMMAND_LINE_ARGS = previousCliArgs;
             fs.rmSync(tempRoot, { recursive: true, force: true });

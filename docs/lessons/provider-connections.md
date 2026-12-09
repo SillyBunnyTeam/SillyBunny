@@ -48,7 +48,7 @@
 
 - **Rule:** Build the global HTTP and HTTPS agents from `cliArgs.enableKeepAlive` (`src/server-main.js`), which merges the command line and config.yaml. Do not parse `process.argv` for the option. Give a pooled socket an idle timeout below 5 s (`src/outbound-keep-alive.js`).
 - **Why:** A parse of `process.argv` misses `--enableKeepAlive false`, `--enable-keep-alive=false` and the config key. A chat completion that reuses a socket the peer just closed fails with `ECONNRESET` and is not retried.
-- **Guard:** partial: `tests/outbound-keep-alive.test.js` tests the agent options (on only when asked, idle timeout under 5 s, a free socket closes); no test asserts that `server-main.js` passes `cliArgs.enableKeepAlive`.
+- **Guard:** `tests/outbound-keep-alive.test.js` (agent options: on only when asked, idle timeout under 5 s, a free socket closes), `tests/server-main-keep-alive-wiring.test.js` (`server-main.js` passes `cliArgs.enableKeepAlive` to the global agents, the private request filter and the request proxy)
 
 ## ProxyAgent and agent-base pooling traps
 

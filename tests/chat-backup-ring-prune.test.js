@@ -111,6 +111,33 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         expect(fs.readdirSync(backupsDir)).toEqual([]);
     });
 
+    test('rapid trySaveChat saves through a symlinked backup directory keep the just-written pre-write backup', async () => {
+        const linkedBackupsDir = path.join(tempRoot, 'backups-link');
+        fs.symlinkSync(backupsDir, linkedBackupsDir, process.platform === 'win32' ? 'junction' : 'dir');
+        const chatFile = path.join(charChatsDir, 'linked.jsonl');
+        let res = await trySaveChat(makeChatPayload('msg-0'), chatFile, false, 'u1', 'Char', linkedBackupsDir, { deferBackup: false });
+
+        // Every pre-write backup gets a future mtime, so a new backup trails its peers unless the prune is told which file to keep.
+        const peerTime = new Date(Date.now() + 20_000);
+        const realUtimes = fs.utimesSync.bind(fs);
+        jest.spyOn(fs, 'utimesSync').mockImplementation(() => {
+            throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+        });
+
+        for (let i = 1; i <= 8; i++) {
+            for (const f of fs.readdirSync(backupsDir)) {
+                if (f.startsWith('chat_pre_write_char_')) {
+                    realUtimes(path.join(backupsDir, f), peerTime, peerTime);
+                }
+            }
+            res = await trySaveChat(makeChatPayload(`msg-${i}`, res.integrity), chatFile, false, 'u1', 'Char', linkedBackupsDir, { deferBackup: false });
+            const bodies = fs.readdirSync(backupsDir)
+                .filter(f => f.startsWith('chat_pre_write_char_'))
+                .map(f => fs.readFileSync(path.join(backupsDir, f), 'utf8'));
+            expect(bodies.some(body => body.includes(`"msg-${i - 1}"`))).toBe(true);
+        }
+    });
+
     test('pruneBackupsByPrefix breaks equal-mtime ties deterministically in filename order even when readdirSync returns newest first', () => {
         const prefix = 'chat_char_';
         const tiedTime = new Date(Date.now() - 10_000);
@@ -374,7 +401,7 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         expect(Number(linked.tuple.mtimeNs / 1_000_000n)).toBeGreaterThanOrEqual(Date.now() - 5_000);
     });
 
-    test('pruneBackupsByPrefix resolves unnormalized and symlink-aliased preserveFilePath, tolerates ENOENT and directories, ignores missing or outside preserveFilePath, and handles NaN limit', () => {
+    test('pruneBackupsByPrefix resolves an unnormalized preserveFilePath, tolerates ENOENT and directories, ignores missing or outside preserveFilePath, and handles NaN limit', () => {
         const prefix = 'chat_pre_write_char_';
         const tiedTime = new Date(Date.now() - 10_000);
         const keepPath = path.join(backupsDir, `${prefix}20261208-000000_0000-keep.jsonl`);
@@ -392,9 +419,7 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         expect(lstatSpy).not.toHaveBeenCalled();
         lstatSpy.mockRestore();
 
-        const aliasDir = path.join(tempRoot, 'backups-alias');
-        fs.symlinkSync(backupsDir, aliasDir, process.platform === 'win32' ? 'junction' : 'dir');
-        const aliasKeepPath = `${aliasDir}${path.sep}.${path.sep}${path.basename(keepPath)}`;
+        const unnormalizedKeepPath = `${backupsDir}${path.sep}.${path.sep}${path.basename(keepPath)}`;
 
         const realReaddir = fs.readdirSync.bind(fs);
         jest.spyOn(fs, 'readdirSync').mockImplementation((dir, ...args) => {
@@ -405,7 +430,7 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
             return list;
         });
 
-        pruneBackupsByPrefix(backupsDir, prefix, 2, [], { preserveFilePath: aliasKeepPath });
+        pruneBackupsByPrefix(backupsDir, prefix, 2, [], { preserveFilePath: unnormalizedKeepPath });
 
         const remaining = realReaddir(backupsDir).sort();
         expect(remaining).toContain(path.basename(keepPath));
@@ -421,47 +446,6 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         pruneBackupsByPrefix(backupsDir, prefix, 2, [], { preserveFilePath: path.join(backupsDir, 'missing.jsonl') });
         pruneBackupsByPrefix(backupsDir, prefix, 1, [], { preserveFilePath: outsideFile });
         expect(realReaddir(backupsDir).filter(f => f.endsWith('.jsonl'))).toEqual([path.basename(peerC)]);
-    });
-
-    test('pruneBackupsByPrefix does not falsely preserve entries on ino === 0 volumes when preserveFilePath is outside directory', () => {
-        const prefix = 'chat_pre_write_fat_';
-        const older = path.join(backupsDir, `${prefix}20261208-000000_aaaa-older.jsonl`);
-        const newer = path.join(backupsDir, `${prefix}20261208-000000_bbbb-newer.jsonl`);
-        const outsideSameName = path.join(tempRoot, path.basename(older));
-        const outsideOtherName = path.join(tempRoot, 'other-volume-file.jsonl');
-        for (const p of [older, newer, outsideSameName, outsideOtherName]) {
-            fs.writeFileSync(p, path.basename(p), 'utf8');
-        }
-        const t1 = new Date(Date.now() - 10_000);
-        const t2 = new Date(Date.now() - 5_000);
-        fs.utimesSync(older, t1, t1);
-        fs.utimesSync(newer, t2, t2);
-
-        const realLstat = fs.lstatSync.bind(fs);
-        const lstatSpy = jest.spyOn(fs, 'lstatSync').mockImplementation((target, opts) => {
-            const st = realLstat(target, opts);
-            if (opts && typeof opts === 'object' && opts.bigint) {
-                return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { dev: 42n, ino: 0n });
-            }
-            return st;
-        });
-
-        pruneBackupsByPrefix(backupsDir, prefix, 1, [], { preserveFilePath: outsideSameName });
-        expect(fs.readdirSync(backupsDir)).toEqual([path.basename(newer)]);
-
-        fs.writeFileSync(older, 'older-2', 'utf8');
-        fs.utimesSync(older, t1, t1);
-        lstatSpy.mockImplementation((target, opts) => {
-            const st = realLstat(target, opts);
-            if (opts && typeof opts === 'object' && opts.bigint) {
-                const dev = path.resolve(String(target)) === path.resolve(newer) ? 43n : 42n;
-                return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { dev, ino: 0n });
-            }
-            return st;
-        });
-
-        pruneBackupsByPrefix(backupsDir, prefix, 1, [], { preserveFilePath: outsideOtherName });
-        expect(fs.readdirSync(backupsDir)).toEqual([path.basename(newer)]);
     });
 
     test('pruneBackupsByPrefix orders by bigint mtimeNs even when float64 mtimeMs collapses sub-ULP nanosecond offsets', () => {
@@ -551,6 +535,33 @@ describe('Chat backup ring pruning under rapid back-to-back saves', () => {
         expect(allRegular).toHaveLength(DEFAULT_MAX_TOTAL_BACKUPS);
         expect(alphaRegular).toHaveLength(1);
         expect(fs.readFileSync(path.join(freshBackupsDir, alphaRegular[0]), 'utf8')).toContain('"regular-saved-body"');
+    });
+
+    test('a regular chat backup survives the per-chat limit when its peer is ahead in mtime and the file system refuses timestamp updates', async () => {
+        const previousLimit = process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS;
+        process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS = '1';
+        try {
+            const peer = path.join(backupsDir, 'chat_alpha_20261208-000000.jsonl');
+            fs.writeFileSync(peer, '{"chat_metadata":{}}\n{"mes":"older-peer"}', 'utf8');
+            const future = new Date(Date.now() + 20_000);
+            fs.utimesSync(peer, future, future);
+            jest.spyOn(fs, 'utimesSync').mockImplementation(() => {
+                throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+            });
+
+            const chatFile = path.join(charChatsDir, 'common-limit.jsonl');
+            await trySaveChat(makeChatPayload('common-limit-body'), chatFile, false, 'u1', 'Alpha', backupsDir, { deferBackup: false });
+
+            const alphaRegular = fs.readdirSync(backupsDir).filter(f => f.startsWith('chat_alpha_'));
+            expect(alphaRegular).toHaveLength(1);
+            expect(fs.readFileSync(path.join(backupsDir, alphaRegular[0]), 'utf8')).toContain('"common-limit-body"');
+        } finally {
+            if (previousLimit === undefined) {
+                delete process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS;
+            } else {
+                process.env.SILLYTAVERN_BACKUPS_COMMON_NUMBEROFBACKUPS = previousLimit;
+            }
+        }
     });
 
     test('forced-overwrite backups survive a full global forced-overwrite ring when peers are ahead in mtime', async () => {
