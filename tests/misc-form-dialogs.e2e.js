@@ -193,6 +193,15 @@ for (const viewport of MISC_VIEWPORTS) {
         expect((await downloaded).suggestedFilename()).toContain('messages-0-1');
     });
 
+    test(`Screenshot range rows show the allowed range of message IDs as their subtitle at ${size}`, async ({ page }) => {
+        await bootMiscDialogs(page, viewport);
+        const popup = await openMiscDialog(page, 'screenshot');
+
+        // The fixture chat has two messages, so the IDs run from 0 to 1. The fields take the range from their tooltip.
+        await expect(popup.locator('.ds-row:has(#message_screenshot_start_id) .ds-row-subtitle')).toHaveText('0-1');
+        await expect(popup.locator('.ds-row:has(#message_screenshot_end_id) .ds-row-subtitle')).toHaveText('0-1');
+    });
+
     test(`Install Extension retains main URL and custom branch inputResults at ${size}`, async ({ page }) => {
         const state = await bootMiscDialogs(page, viewport);
         const popup = await openMiscDialog(page, 'install');
