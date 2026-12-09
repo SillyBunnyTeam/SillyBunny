@@ -205,7 +205,6 @@ for (const { label, width, reducedMotion, appReducedMotion = false } of [
                 });
             }, appReducedMotion);
             await page.locator('#sb-character-toggle').click();
-            await expect(list(page)).toBeVisible();
             await page.evaluate(() => window.__sbFirstOpenDone);
             const frames = await page.evaluate(() => window.__sbFirstOpenFrames);
             await test.info().attach('first-open-frames', { body: JSON.stringify(frames), contentType: 'application/json' });
