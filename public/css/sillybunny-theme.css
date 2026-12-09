@@ -6004,6 +6004,18 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     text-shadow: none;
 }
 
+/* Upstream's `* { text-shadow }` gives every element a halo of the theme's shadow colour. These surfaces draw libadwaita's text, which has none; the chat keeps the halo that a theme sets for its messages. */
+#top-bar,
+#top-bar *,
+#sb-toast-overlay,
+#sb-toast-overlay *,
+#toast-container,
+#toast-container *,
+.welcomePanel,
+.welcomePanel * {
+    text-shadow: none;
+}
+
 /* AdwAlertDialog: 300px preferred, 372px at most (600px with preferWide). */
 .sb-dialog--alert {
     width: max-content;

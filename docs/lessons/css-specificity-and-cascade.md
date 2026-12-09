@@ -97,3 +97,9 @@
 - **Rule:** A surface that shows the output of `messageFormatting()` outside `.mes` sets `content: ''` on `q::before` and `q::after`, as `.sb-conversation-message-text` does in `public/css/sillybunny-conversation.css`.
 - **Why:** The formatter keeps the quote characters inside `<q>`, so the browser's own quote marks double them.
 - **Guard:** partial: `tests/conversation-message-actions.e2e.js` covers the Conversation bubble; a new surface has no guard.
+
+## Resetting `text-shadow` on a surface
+
+- **Rule:** Reset `text-shadow: none` on a surface root and on its descendants (`#top-bar, #top-bar *`), never on the root alone. A new SillyBunny shell surface joins the list in `public/css/sillybunny-theme.css`.
+- **Why:** Upstream's `* { text-shadow }` gives every element its own halo, so an inherited reset loses to it.
+- **Guard:** partial: `tests/shell-text-shadow.e2e.js` (Home, top bar title, toast); a new surface has no guard.
