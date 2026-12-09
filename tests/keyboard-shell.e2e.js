@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
+import { bootApp } from './support/app/boot.js';
 
 // Keyboard order of the shell: what a full-screen page covers, how its sidebar tabs move, and where Escape goes.
 // Every step is a key press; the pointer only opens the page where the test is about the toggle.
@@ -21,10 +20,8 @@ const TOGGLES = [
 ];
 
 async function loadApp(page, viewport) {
-    await protectMaintainerServer(page);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 

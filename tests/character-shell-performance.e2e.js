@@ -1,19 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 test.setTimeout(60000);
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     await page.route(/\/api\/(?:worldinfo|avatars)\/(?:edit|create|delete|upload|save)$/, route => route.abort());
 });
 
 async function prepare(page, width) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 async function settleNavigation(page) {

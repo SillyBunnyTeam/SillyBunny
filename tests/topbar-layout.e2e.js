@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 // The top bar's three tracks, its title, and what it gives up as the width runs out: the title shortens,
 // the labels drop, the title hides, then Quick Access moves into the overflow menu. The bar is the same in the labelled mode and
@@ -32,7 +31,6 @@ const LABELLED_ORDER = {
 };
 
 async function bootBar(page, { longTitle = false, slots = null, iconsOnly = false } = {}) {
-    await protectMaintainerServer(page);
     await page.addInitScript(({ longTitle: long, slots: stored, iconsOnly: icons, title }) => {
         if (long) {
             localStorage.setItem('sb-topbar-label-desktop-parts', JSON.stringify(['custom']));
@@ -47,7 +45,7 @@ async function bootBar(page, { longTitle = false, slots = null, iconsOnly = fals
             localStorage.setItem('sb-mobile-topbar-icons-only', 'true');
         }
     }, { longTitle, slots, iconsOnly, title: LONG_TITLE });
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
     await expect(page.locator('#sb-topbar-inner')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-sb-topbar-icons-only', String(iconsOnly && page.viewportSize().width > 768));
 }

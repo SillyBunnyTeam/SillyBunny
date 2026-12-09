@@ -1,20 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 
 async function bootHome(page) {
-    await protectMaintainerServer(page);
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyHomeTestSettings(settings);
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            applyHomeTestSettings(settings);
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await testSetup.waitForAppReady({ page });
     await expect(page.locator('#chat > .welcomePanel')).toBeVisible({ timeout: 30000 });
 }
 

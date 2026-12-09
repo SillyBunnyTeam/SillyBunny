@@ -1,6 +1,6 @@
 /* eslint-env browser */
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 test.describe('keyboard interactables', () => {
     test.beforeEach(async ({ page }) => {
@@ -17,7 +17,7 @@ test.describe('keyboard interactables', () => {
                 return addEventListener.call(this, type, listener, options);
             };
         });
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'real' });
     });
 
     test('restores the original tabindex after a container is disabled and enabled again', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 const deferredScripts = new Map([
     ['sillybunny-server-tools.js', /\/sillybunny-server-tools(?:-[a-f0-9]{12})?\.js(?:\?[^#]*)?$/],
@@ -28,7 +28,6 @@ test.beforeEach(async ({ page, baseURL }) => {
         if (request.method() === 'POST' && readOnlyPosts.has(url.pathname)) return route.continue();
         return route.abort();
     });
-    await protectMaintainerServer(page);
     await page.context().route(/\/api\/(?:characters\/last-chat|quick-replies\/save)$/, route => route.fulfill({ body: 'ok' }));
     // Status also fetches Git refs and may restore generated install files in the server checkout.
     await page.context().route('**/api/server-admin/status', route => route.fulfill({ json: {} }));
@@ -39,8 +38,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 async function openApp(page) {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
 }
 
