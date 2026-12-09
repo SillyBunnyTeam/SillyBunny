@@ -91,6 +91,7 @@ function topBar({ id, title, iconsOnly, viewports }) {
         ...(viewports ? { viewports } : {}),
         // The top bar is there before `open` runs. Both modes show the page title and the Backend button, so `open` waits for the mode itself.
         ready: [withText('#top-bar #sb-topbar-title', 'Home'), '#top-bar #sb-left-shell-toggle'],
+        readyBeforeOpen: 'the app boots on Home, so the top bar and its title are shown before the step runs; the step sets the icons-only mode',
         open: page => openTopBar(page, { iconsOnly }),
         states: [
             {

@@ -480,6 +480,7 @@ const home = {
     root: HOME,
     open: openHome,
     ready: HOME_SHOWN,
+    readyBeforeOpen: 'the app boots on Home, so the menu button of the Home panel is shown before the step runs',
     states: [
         {
             // The boot of a run shows the tile (its checklist has the character step done, which the character fixture

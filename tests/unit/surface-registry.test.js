@@ -15,6 +15,7 @@ import {
 } from '../helpers/surface-matrix.js';
 import fs from 'node:fs';
 import { assertSeedableServer, seedFailuresOf } from '../helpers/surfaces/seed-guard.js';
+import { expectNotReadyYet } from '../helpers/surfaces/boot.js';
 import {
     applySettingsFixtures,
     FIXTURES,
@@ -388,6 +389,40 @@ describe('the ready field', () => {
         const message = 'ready must be a selector, a non-empty list of selectors, or a function of the context.';
         expect(validateSurfaces([entry({ ready })])).toEqual([`dialog.example.one: ${message}`]);
         expect(validateSurfaces([entry({ states: [{ id: 'more', open: noop, ready }] })])).toEqual([`dialog.example.one: state "more" ${message}`]);
+    });
+});
+
+describe('the ready that is shown before the open step', () => {
+    /** A page whose locators say which selectors are visible. */
+    const pageShowing = shown => ({ locator: selector => ({ first: () => ({ isVisible: async () => shown.includes(selector) }) }) });
+    const surface = (overrides = {}) => entry({ ready: ['.row', '.title'], ...overrides });
+
+    test('a ready that is shown before the step ran fails, and names the selector', async () => {
+        await expect(expectNotReadyYet(pageShowing(['.title']), surface(), {})).rejects.toThrow(/ready "\.title" is shown before the open step ran/);
+    });
+
+    test('a ready that only the open surface shows passes', async () => {
+        await expect(expectNotReadyYet(pageShowing(['.other']), surface(), {})).resolves.toBeUndefined();
+    });
+
+    test('a surface that says why the app shows it at boot is not proved', async () => {
+        await expect(expectNotReadyYet(pageShowing(['.row']), surface({ readyBeforeOpen: 'the app boots on Home' }), {})).resolves.toBeUndefined();
+    });
+
+    test('a ready that is a function of the context is read with it', async () => {
+        const ready = ({ backend }) => `.row-${backend}`;
+        await expect(expectNotReadyYet(pageShowing(['.row-openai']), surface({ ready }), { backend: 'openai' })).rejects.toThrow(/\.row-openai/);
+        await expect(expectNotReadyYet(pageShowing(['.row-openai']), surface({ ready }), { backend: 'kobold' })).resolves.toBeUndefined();
+    });
+
+    test('readyBeforeOpen must be text, and needs a ready to explain', () => {
+        expect(validateSurfaces([entry({ ready: '.row', readyBeforeOpen: 'the app boots on Home' })])).toEqual([]);
+        expect(validateSurfaces([entry({ ready: '.row', readyBeforeOpen: '' })])).toEqual(['dialog.example.one: readyBeforeOpen must say why the ready elements are shown before the open step runs.']);
+        expect(validateSurfaces([entry({ readyBeforeOpen: 'the app boots on Home' })])).toEqual(['dialog.example.one: readyBeforeOpen is only for a surface that has a ready.']);
+    });
+
+    test('the registered surfaces that name it are the ones that the app shows at boot', () => {
+        expect(SURFACES.filter(candidate => candidate.readyBeforeOpen).map(candidate => candidate.id).sort()).toEqual(['header.topbar.icons-only', 'header.topbar.labelled', 'home.home', 'status.home.offline']);
     });
 });
 

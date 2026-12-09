@@ -145,7 +145,7 @@ const COMPONENTS = {
  * the page is `createStatusPage` (`shared`), own markup with its classes (`adapted`), own markup (`own`) or absent (`none`).
  * `upstreamMarkup` marks an A surface whose markup is upstream's.
  */
-function status({ id, title, root, open, close, states, needs = [], sources, owner = 'A', masks, primaryFlow, backends, component, ready, overlay, viewports, upstreamMarkup }) {
+function status({ id, title, root, open, close, states, needs = [], sources, owner = 'A', masks, primaryFlow, backends, component, ready, readyBeforeOpen, overlay, viewports, upstreamMarkup }) {
     if (!(component in COMPONENTS)) {
         throw new Error(`status.${id}: component must be one of ${Object.keys(COMPONENTS).join(', ')}.`);
     }
@@ -156,6 +156,7 @@ function status({ id, title, root, open, close, states, needs = [], sources, own
         title: `${title} [${COMPONENTS[component]}]`,
         root,
         ...(ready && { ready }),
+        ...(readyBeforeOpen && { readyBeforeOpen }),
         open,
         ...(close && { close }),
         ...(states && { states }),
@@ -1133,6 +1134,7 @@ const homeOffline = status({
     component: 'own',
     root: `${HOME} .sbHomeCards`,
     ready: `${HOME} .sbHomeCardConnect`,
+    readyBeforeOpen: 'the audit boot connects no model, so the assistant cards show their connect state before the step renders Home again',
     async open(page) {
         await renderHome(page, []);
         await page.locator(`${HOME} .sbHomeCardConnect`).first().waitFor({ state: 'visible' });

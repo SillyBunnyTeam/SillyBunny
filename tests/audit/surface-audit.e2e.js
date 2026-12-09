@@ -29,7 +29,8 @@ import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../helpers/parity/inde
 //
 //   smoke   The surface opens, with each of its backends and states, at 1440x900 and 390x844: the root is visible, has a box, lies in the
 //           viewport and shows a control, a sized image, video or canvas, or text, and every element that the surface's (or state's) `ready`
-//           names is visible and in the viewport. A backend's plain open is closed again (`close`), and the root must be gone.
+//           names is visible and in the viewport. A backend's plain open is closed again (`close`), and the root must be gone. On the first
+//           open of a boot, no element of the surface's `ready` may be shown before the open step runs (`expectNotReadyYet`).
 //   parity  The parts of the surface that its family's rules (`helpers/parity/`) name are measured at the plain open of the first backend and
 //           compared with the family's canonical values. A difference passes only when `fixtures/parity-allowlist.json` lists that value of that
 //           cell, and an entry whose difference no longer occurs fails ("remove this entry").
@@ -587,7 +588,9 @@ for (const { candidate: plan } of heaviestFirst) {
         async function runPass(page, cell) {
             const { viewport, theme, pass } = cell;
             const { checks } = pass;
-            for (const unit of pass.units) {
+            for (const [position, unit] of pass.units.entries()) {
+                // The first unit of a boot opens on a page that nothing has opened anything on, so that is where `ready` can be proved to differ from the open step.
+                const provesReady = checks.smoke && position === 0 && unit.state === undefined;
                 const smokeLabel = unit.state ? `${surface.id} state ${unit.state}` : unit.backend ? `${surface.id} [${unit.backend}]` : surface.id;
                 const axeLabel = `${theme.id} ${viewport} ${unit.state ? `state ${unit.state}` : `surface${unit.backend ? ` [${unit.backend}]` : ''}`}`;
                 const options = { stateId: unit.state, backend: unit.backend, viewport };
@@ -602,7 +605,7 @@ for (const { candidate: plan } of heaviestFirst) {
                         let root;
                         step(`open ${axeLabel}`);
                         try {
-                            root = await openSurface(page, surface, options);
+                            root = await openSurface(page, surface, isFirst && provesReady ? { ...options, proveReady: true } : options);
                             out.opened = true;
                             if (isFirst && VANISH?.id === surface.id && unit.state === undefined) {
                                 await page.locator(root).first().evaluate((element, ms) => { setTimeout(() => element.remove(), ms); }, VANISH.ms);

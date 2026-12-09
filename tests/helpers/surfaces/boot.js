@@ -91,17 +91,45 @@ export async function rebootSurfaceApp(page, { variant } = {}) {
 }
 
 /**
- * Opens a surface, and one of its states when `stateId` is given (the surface is opened first, as the registry
- * defines states to open on top of it). Returns the root selector to measure.
+ * Fails when an element that the surface's `ready` names is already shown in the booted page, before the open step ran: such a
+ * `ready` is true without the surface, so it proves nothing about the open step. A surface that names its reason in `readyBeforeOpen`
+ * (the app boots on it) is not proved.
  * @param {import('@playwright/test').Page} page
  * @param {import('./index.js').Surface} surface
- * @param {{ stateId?: string, backend?: string, viewport?: string }} [options]
+ * @param {{ backend?: string, viewport?: string }} ctx
+ */
+export async function expectNotReadyYet(page, surface, ctx) {
+    if (surface.readyBeforeOpen) {
+        return;
+    }
+    const early = [];
+    for (const selector of readySelectors(surface, ctx)) {
+        if (await page.locator(selector).first().isVisible()) {
+            early.push(selector);
+        }
+    }
+    if (early.length) {
+        throw new Error(`${surface.id}: ready ${early.map(selector => `"${selector}"`).join(', ')} is shown before the open step ran, so it does not prove that the step worked. Name an element that only the open surface shows, or say in readyBeforeOpen why the app shows it at boot.`);
+    }
+}
+
+/**
+ * Opens a surface, and one of its states when `stateId` is given (the surface is opened first, as the registry
+ * defines states to open on top of it). Returns the root selector to measure. With `proveReady` the page must not
+ * show the surface's `ready` elements before the open step runs (use it on a page that no earlier step has opened
+ * anything on).
+ * @param {import('@playwright/test').Page} page
+ * @param {import('./index.js').Surface} surface
+ * @param {{ stateId?: string, backend?: string, viewport?: string, proveReady?: boolean }} [options]
  * @returns {Promise<string>}
  */
-export async function openSurface(page, surface, { stateId, backend, viewport } = {}) {
+export async function openSurface(page, surface, { stateId, backend, viewport, proveReady = false } = {}) {
     const ctx = { backend, viewport };
     const label = [surface.id, backend && `[${backend}]`, stateId && `state ${stateId}`].filter(Boolean).join(' ');
     labelPage(page, label);
+    if (proveReady) {
+        await expectNotReadyYet(page, surface, ctx);
+    }
     await surface.open(page, ctx);
     if (stateId === undefined) {
         await settle(page, { root: surface.root });
