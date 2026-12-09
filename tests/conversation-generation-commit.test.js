@@ -326,7 +326,7 @@ describe('commitGenerationReply for a conversation', () => {
         await commitGenerationReply(user, plan(), REPLY, CONTEXT);
 
         const cached = conversationIndex.get(chatFile(), fs.statSync(chatFile()), '');
-        expect(cached).toEqual({ messageCount: 4, lastMessageAt: FINISHED.getTime(), preview: 'Hello there. Nova: a second line, left raw.', unread: 2, lastMessageRole: 'character', hasUserMessage: true });
+        expect(cached).toEqual({ messageCount: 4, lastMessageAt: FINISHED.getTime(), preview: 'Hello there. Nova: a second line, left raw.', previewKind: '', unread: 2, lastMessageRole: 'character', hasUserMessage: true });
         const listed = listConversations(user).conversations[0];
         expect(listed.chats.find(item => item.id === 'main')).toMatchObject({ messageCount: 4, lastMessageRole: 'character' });
         expect(listed.preview).toContain('Hello there.');

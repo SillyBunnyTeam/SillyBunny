@@ -49,3 +49,16 @@ export async function getProfileResponseLength(profile) {
     const activeLength = Number(main_api === 'openai' ? oai_settings.openai_max_tokens : amount_gen);
     return activeLength > 0 ? activeLength : undefined;
 }
+
+/**
+ * The length of a request that wants as much as it can get, such as a summary: the ceiling that it names, lowered to the
+ * response length of the preset, so that no API is asked for more than a normal chat reply asks for. The preset is the
+ * one of the scoped profile, or the one of the active connection when the request has no profile.
+ * @param {number} ceiling Tokens that the request would ask for at most
+ * @param {{ api?: string, preset?: string }} [profile]
+ * @returns {Promise<number>}
+ */
+export async function capToPresetResponseLength(ceiling, profile) {
+    const presetLength = await getProfileResponseLength(profile);
+    return presetLength > 0 ? Math.min(ceiling, presetLength) : ceiling;
+}

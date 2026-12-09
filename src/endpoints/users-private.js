@@ -801,10 +801,12 @@ async function importZipContents(zipFilePath, targetRoot) {
                         return;
                     }
 
+                    // SillyBunny: write the entry to a temporary file and rename it over the destination when it is complete, so an entry that fails part way leaves the file it would replace as it was. The temporary name is short, so that it fits where the destination name is near the length limit.
+                    const temporaryPath = path.join(path.dirname(destinationPath), `.import-${crypto.randomBytes(8).toString('hex')}.partial`);
                     // createWriteStream() can throw, and a throw in this yauzl callback reaches no route handler, so Node would end the server.
                     let writeStream;
                     try {
-                        writeStream = fs.createWriteStream(destinationPath);
+                        writeStream = fs.createWriteStream(temporaryPath, { flags: 'wx' });
                     } catch (writeError) {
                         // The stream of a stored ZIP entry emits an error when it is destroyed.
                         readStream.on('error', () => { });
@@ -813,20 +815,14 @@ async function importZipContents(zipFilePath, targetRoot) {
                         return;
                     }
 
-                    let opened = false;
-                    writeStream.once('open', () => {
-                        opened = true;
-                    });
                     pipeline(readStream, writeStream)
+                        .then(() => fsPromises.rename(temporaryPath, destinationPath))
                         .then(() => {
                             importedFiles++;
                             zipfile.readEntry();
                         })
                         .catch(async pipelineError => {
-                            // Opening the file emptied it, so a file that stopped part of the way is removed.
-                            if (opened) {
-                                await fsPromises.rm(destinationPath, { force: true }).catch(() => { });
-                            }
+                            await fsPromises.rm(temporaryPath, { force: true }).catch(() => { });
                             finalize(pipelineError);
                         });
                 });

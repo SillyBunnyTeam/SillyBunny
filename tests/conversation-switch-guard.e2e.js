@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { NEW_MENU, bootConversationPage, getCharacterAvatars, rowNamed } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
+import { reloadApp } from './support/app/boot.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
@@ -270,5 +271,19 @@ test.describe('a switch to another conversation', () => {
 
         await expectDrawn(page, 'Seraphina');
         await expect(page.locator(COMPOSER)).toHaveValue('');
+    });
+
+    test('a draft typed in a conversation is back in it after the page is reloaded', async ({ page, baseURL }) => {
+        const { seraphina, tewi } = await bootWith(page, baseURL, ['seraphina', 'tewi']);
+        await openConnected(page, seraphina);
+        await typeIntoComposer(page, DRAFT);
+
+        await reloadApp(page);
+        await openConnected(page, tewi);
+        await expect(page.locator(COMPOSER)).toHaveValue('');
+        await selectCharacter(page, 'Seraphina');
+
+        await expectDrawn(page, 'Seraphina');
+        await expect(page.locator(COMPOSER)).toHaveValue(DRAFT);
     });
 });

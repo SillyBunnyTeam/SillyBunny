@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import { createConversationData } from '../public/scripts/sillybunny-conversation/conversation-data.js';
-import { PERSONA, seedConversations, startConversationServer } from './util/conversation-data-fixture.js';
+import { line, PERSONA, seedConversations, startConversationServer } from './util/conversation-data-fixture.js';
 import { createCharacterRoster } from './util/character-roster.js';
 
 const extensionSettings = {};
@@ -166,6 +166,31 @@ describe('conversations as the rest of the mode reads them', () => {
 
         expect(getActiveConversationChat('Nova.png', { groupId: '' })).toMatchObject({ loaded: true, messageCount: 2, preview: 'hi' });
         expect(getActiveConversationChat('Nova.png', { groupId: '' }).messages.map(item => item.mes)).toEqual(['hello', 'hi']);
+    });
+});
+
+describe('the preview of a chat whose last message holds only an attachment', () => {
+    const attachment = (id, extra, minute) => ({ record: { ...line(id, '', { minute, user: true }), extra } });
+
+    test.each([
+        ['a picture', { media: [{ url: 'u/a.png', type: 'image' }] }, 'image'],
+        ['a video', { media: [{ url: 'u/a.mp4', type: 'video' }] }, 'video'],
+        ['a sound', { media: [{ url: 'u/a.mp3', type: 'audio' }] }, 'audio'],
+        ['a file', { files: [{ url: 'u/a.pdf', name: 'a.pdf' }] }, 'file'],
+    ])('has a word of its own for %s, and the kind comes from the list that the server sent', async (_name, extra, kind) => {
+        await startData([{ ...DIRECT, chats: [{ id: 'main', name: 'Main', messages: ['hello', attachment('att', extra, 5)] }] }]);
+
+        expect(data.get('conv_1_direct01').chats[0]).toMatchObject({ preview: '', previewKind: kind });
+        const { preview } = getActiveConversationChat('Nova.png', { groupId: '' });
+        expect(preview).toBeTruthy();
+        expect(preview).not.toBe('Conversation ready');
+    });
+
+    test('is the text when the message has text, and the words of an empty chat when there is no message', async () => {
+        await startData([DIRECT, { ...DIRECT, id: 'conv_2_empty0001', characters: ['Orion.png'], chats: [{ id: 'main', name: 'Main', messages: [] }] }]);
+
+        expect(getActiveConversationChat('Nova.png', { groupId: '' }).preview).toBe('hi');
+        expect(getActiveConversationChat('Orion.png', { groupId: '' }).preview).toBe('Conversation ready');
     });
 });
 

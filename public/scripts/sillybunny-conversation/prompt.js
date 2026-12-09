@@ -415,7 +415,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
         const response = await generateConversationRaw({
             prompt,
             systemPrompt: 'You maintain a concise private DM memory summary for realistic ongoing chat continuity.',
-            responseLength: MEMORY_SUMMARY_RESPONSE_TOKENS,
+            responseLengthCeiling: MEMORY_SUMMARY_RESPONSE_TOKENS,
             trimNames: false,
             cacheScope: 'conversation-mode-memory',
         }, settings);

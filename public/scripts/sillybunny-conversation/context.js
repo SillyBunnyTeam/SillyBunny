@@ -337,6 +337,14 @@ export function clearLegacyConversationUnreadStorage() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Chats of a conversation
 
+// TODO(copy): what the list shows for a chat whose last message holds only an attachment, by the kind of attachment.
+const PREVIEW_KIND_LABELS = Object.freeze({
+    image: 'TODO(copy)',
+    video: 'TODO(copy)',
+    audio: 'TODO(copy)',
+    file: 'TODO(copy)',
+});
+
 function toChatHandle(view, entry) {
     const loaded = conversationData.chat({ conversationId: view.id, chatId: entry.id });
     const memory = loaded?.header?.chat_metadata?.sb_conversation ?? {};
@@ -345,7 +353,7 @@ function toChatHandle(view, entry) {
         name: entry.name || (entry.id === DEFAULT_CHAT_ID ? 'Main' : 'Conversation'),
         messages: loaded?.messages ?? EMPTY_MESSAGES,
         loaded: Boolean(loaded),
-        preview: entry.preview || 'Conversation ready',
+        preview: entry.preview || PREVIEW_KIND_LABELS[entry.previewKind] || 'Conversation ready',
         unread: entry.unread ?? 0,
         messageCount: entry.messageCount ?? 0,
         lastMessageRole: entry.lastMessageRole ?? '',

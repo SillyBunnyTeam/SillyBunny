@@ -44,6 +44,16 @@ async function createCorruptZip() {
     return zip;
 }
 
+/** Builds a backup ZIP in which the entry `corrupt` does not inflate. */
+async function createZipWithCorruptEntry(entries, corrupt) {
+    const zip = await createZip(entries);
+    // The first occurrence of the name is in the local header of the entry, which starts 30 bytes before it.
+    const localHeader = zip.indexOf(Buffer.from(corrupt)) - 30;
+    const dataStart = localHeader + 30 + zip.readUInt16LE(localHeader + 26) + zip.readUInt16LE(localHeader + 28);
+    zip.fill(0xff, dataStart, dataStart + 8);
+    return zip;
+}
+
 async function importZip(zip) {
     return await readReply(await member.upload('/api/users/import-sillytavern/zip', 'backup.zip', zip));
 }
@@ -124,6 +134,59 @@ describe('POST /api/users/import-sillytavern/zip, failures', () => {
         expect(archives.filter(zipfile => zipfile.isOpen)).toEqual([]);
     });
 
+    test.each([
+        ['the first entry', 0],
+        ['a middle entry', 1],
+        ['the last entry', 2],
+    ])('keeps the file that %s replaces as it was when that entry does not inflate, and the files that were written before it', async (_title, failing) => {
+        const names = ['settings.json', CHAT, 'characters/Probe.png'];
+        const existing = Object.fromEntries(names.map(name => [name, `existing ${name}`]));
+        for (const [name, content] of Object.entries(existing)) {
+            fs.mkdirSync(path.dirname(memberFile(name)), { recursive: true });
+            fs.writeFileSync(memberFile(name), content);
+        }
+        const archive = Object.fromEntries(names.map(name => [name, `${name}:`.padEnd(5000, 'x')]));
+
+        const reply = await importZip(await createZipWithCorruptEntry(archive, names[failing]));
+
+        expect(reply.status).toBe(400);
+        names.forEach((name, index) => {
+            const expected = index < failing ? archive[name] : existing[name];
+            expect(fs.readFileSync(memberFile(name), 'utf8')).toBe(expected);
+        });
+    });
+
+    test('leaves no partial file next to the file of a failed entry', async () => {
+        fs.mkdirSync(path.dirname(memberFile(CHAT)), { recursive: true });
+        fs.writeFileSync(memberFile(CHAT), 'existing chat');
+
+        await importZip(await createCorruptZip());
+
+        expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
+    });
+
+    test('replaces a file with the entry that has its name, and leaves no other file next to it', async () => {
+        fs.mkdirSync(path.dirname(memberFile(CHAT)), { recursive: true });
+        fs.writeFileSync(memberFile(CHAT), 'existing chat');
+
+        const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+        expect(reply).toMatchObject({ status: 200, body: { importedFiles: 2 } });
+        expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('from the archive');
+        expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
+    });
+
+    test('imports again after a failed import, and the file that the failed import left alone is replaced', async () => {
+        fs.mkdirSync(path.dirname(memberFile(CHAT)), { recursive: true });
+        fs.writeFileSync(memberFile(CHAT), 'existing chat');
+        expect((await importZip(await createCorruptZip())).status).toBe(400);
+
+        const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'second try' }));
+
+        expect(reply.status).toBe(200);
+        expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('second try');
+    });
+
     test('answers 500 without a server path when the server cannot write a file', async () => {
         fs.mkdirSync(harness.userRoot(OPEN_MEMBER.handle), { recursive: true });
         fs.writeFileSync(memberFile('chats'), 'a file where the chats folder belongs');
@@ -136,7 +199,7 @@ describe('POST /api/users/import-sillytavern/zip, failures', () => {
     test('answers, and keeps answering, when opening a file throws', async () => {
         const createWriteStream = fs.createWriteStream;
         spies.push(jest.spyOn(fs, 'createWriteStream').mockImplementation((target, ...args) => {
-            if (String(target).endsWith('chat.jsonl')) {
+            if (path.dirname(String(target)).endsWith('Probe')) {
                 throw Object.assign(new TypeError('The argument \'path\' is not valid.'), { code: 'ERR_INVALID_ARG_VALUE' });
             }
             return createWriteStream(target, ...args);

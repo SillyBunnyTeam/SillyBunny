@@ -204,7 +204,7 @@ export async function generateCharacterSchedule(character, { groupId = getConver
     const response = await generateConversationRaw({
         prompt: promptParts.join('\n\n'),
         systemPrompt,
-        responseLength: SCHEDULE_GENERATION_RESPONSE_TOKENS,
+        responseLengthCeiling: SCHEDULE_GENERATION_RESPONSE_TOKENS,
         trimNames: false,
         cacheScope: 'conversation-mode-schedule',
     }, settings);

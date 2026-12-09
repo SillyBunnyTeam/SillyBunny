@@ -148,6 +148,8 @@ describe('conversation prompt captured identity', () => {
 
         expect(generateConversationRaw).toHaveBeenCalledTimes(1);
         expect(generateConversationRaw.mock.calls[0][0].prompt).toContain('Captured User');
+        expect(generateConversationRaw.mock.calls[0][0]).toMatchObject({ responseLengthCeiling: expect.any(Number) });
+        expect(generateConversationRaw.mock.calls[0][0]).not.toHaveProperty('responseLength');
         expect(saveConversationMemorySummary).toHaveBeenCalledWith('char.png', 'new branch summary', 24, {
             chatId: 'branch-a',
             groupId: '',

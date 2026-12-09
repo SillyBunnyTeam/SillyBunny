@@ -18,6 +18,7 @@ const worldInfo = { before: 'Lore before.', after: '', authorsNoteBefore: '', au
 const getConversationWorldInfo = jest.fn(async () => worldInfo);
 const getActiveApiResponseLength = jest.fn(async responseLength => responseLength);
 const getProfileResponseLength = jest.fn(async () => 700);
+const capToPresetResponseLength = jest.fn(async ceiling => Math.min(ceiling, 512));
 const getConnectionProfiles = jest.fn(() => []);
 const registerGenerationCommitPlan = jest.fn();
 const settleGenerationCommit = jest.fn(async () => null);
@@ -33,7 +34,7 @@ await jest.unstable_mockModule('../public/script.js', () => ({
     generateRaw,
     main_api: currentMainApi,
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/response-length.js', () => ({ getActiveApiResponseLength, getProfileResponseLength }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/response-length.js', () => ({ capToPresetResponseLength, getActiveApiResponseLength, getProfileResponseLength }));
 await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/llm-utils.js', () => ({
     extractProfileResponseText: value => String(value || ''),
 }));

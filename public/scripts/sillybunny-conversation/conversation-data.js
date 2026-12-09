@@ -31,8 +31,8 @@ import { getReminderState } from './reminders.js';
 import { summarizeChat } from './conversation-summary.js';
 
 export const CHAT_STATE_FIELDS = Object.freeze(['readThrough', 'lastActivity', 'followupCount', 'lastAutoMessageAt', 'sessionMarkers']);
-const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'unread', 'lastMessageRole', 'hasUserMessage']);
-const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
+const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'previewKind', 'unread', 'lastMessageRole', 'hasUserMessage']);
+const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
 
 export const FREQUENT_DELAY_MS = 400;
 export const FREQUENT_MAX_WAIT_MS = 3000;
@@ -323,11 +323,12 @@ export function createConversationData(adapter) {
 
     function recomputeAggregates(view) {
         const chats = view.chats ?? [];
-        const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', lastMessageRole: '' });
+        const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', previewKind: '', lastMessageRole: '' });
         view.messageCount = chats.reduce((sum, entry) => sum + (entry.messageCount ?? 0), 0);
         view.unread = chats.reduce((sum, entry) => sum + (entry.unread ?? 0), 0);
         view.lastMessageAt = latest.lastMessageAt ?? 0;
         view.preview = latest.preview ?? '';
+        view.previewKind = latest.previewKind ?? '';
         view.lastMessageRole = latest.lastMessageRole ?? '';
         view.hasUserMessage = chats.some(entry => entry.hasUserMessage);
     }
