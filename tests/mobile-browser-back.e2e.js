@@ -1,16 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 /* eslint-disable playwright/no-conditional-in-test -- Chromium and WebKit differ in which mechanism the page picks. */
 
 // Back in a mobile browser tab: one Back closes the top layer, and Back at the root leaves the page. The browser
 // has either a CloseWatcher (Chromium for Android) or only the history sentinel (Safari on iOS, Firefox for Android).
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
 
 test.use({
     serviceWorkers: 'block',
@@ -55,17 +49,6 @@ async function interceptWrites(page, baseURL) {
 
         if (url.origin !== origin) {
             return route.abort();
-        }
-
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route, undefined, { retryOnce: true });
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
         }
 
         if (['GET', 'HEAD'].includes(request.method())
@@ -116,7 +99,12 @@ async function boot(page, baseURL, { closeWatcher }) {
     }, { keepCloseWatcher: closeWatcher });
     await interceptWrites(page, baseURL);
     await page.goto('about:blank');
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.power_user.auto_connect = false;
+        },
+    });
     await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget));
     await page.evaluate(() => {
         window.__backTestMarker = 'alive';
@@ -195,6 +183,7 @@ test.describe('history sentinel (no CloseWatcher)', () => {
 
         // A reload keeps the sentinel entry. The new page pops it with history.back(), which must stay inside the
         // document: a second load here would mean the browser treats the entry below as another document.
+        // A second load would come after the first one, and reloadApp() waits for app_ready, so it would take a second load that arrives before then for the first.
         await page.reload();
         await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget));
         await page.evaluate(() => {

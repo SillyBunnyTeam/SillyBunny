@@ -3,9 +3,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SHELL_BRIDGE_SCRIPT = readFileSync(
@@ -36,10 +33,6 @@ const READ_ONLY_POSTS = new Set([
     '/api/users/me',
 ]);
 
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
-
 test.use({
     serviceWorkers: 'block',
     viewport: { width: 390, height: 844 },
@@ -61,17 +54,6 @@ async function interceptWrites(page, baseURL) {
 
         if (url.origin !== origin) {
             return route.abort();
-        }
-
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route, undefined, { retryOnce: true });
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
         }
 
         if (['GET', 'HEAD'].includes(request.method())
@@ -118,9 +100,12 @@ async function installAndroidHostHarness(page) {
 async function bootAppWithAndroidHost(page, baseURL) {
     await installAndroidHostHarness(page);
     await interceptWrites(page, baseURL);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget && window.SillyBunnyShell?.handleBackGesture));
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.power_user.auto_connect = false;
+        },
+    });
 }
 
 test.describe('Android APK WebView host bridge', () => {
@@ -151,6 +136,7 @@ test.describe('Android APK WebView host bridge', () => {
         });
 
         // 2. Open Settings on mobile (lands in content pane) -> Back #1 returns to sidebar -> dialog -> Back closes dialog -> Back closes Settings.
+        // With no tab the shell shows the page that was last shown, which opens Settings in its content pane on a phone.
         await page.evaluate(() => window.SillyBunnyShell.openTab('left'));
         const settingsPage = page.locator('#sb-settings-page');
         await expect(settingsPage).not.toHaveAttribute('hidden');

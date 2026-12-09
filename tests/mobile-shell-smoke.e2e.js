@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { openPage } from './support/app/open.js';
-
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 // Mobile shell smoke pack: pins the open/close contracts of the SillyBunny
 // mobile shell (settings page, section navigation, character panel) so shell refactors have a net.
@@ -58,6 +53,14 @@ const READ_ONLY_POSTS = new Set([
     '/api/users/me',
 ]);
 
+// The catch-all below answers first, so it still answers every write; the stubs of bootApp() keep what it lets through.
+const SMOKE_BOOT = {
+    writes: 'stubbed',
+    settings: (settings) => {
+        settings.power_user.auto_connect = false;
+    },
+};
+
 async function interceptWrites(page, baseURL) {
     const origin = new URL(baseURL).origin;
     let settingsVersion = Date.now();
@@ -69,18 +72,6 @@ async function interceptWrites(page, baseURL) {
 
         if (url.origin !== origin) {
             return route.abort();
-        }
-
-        if (url.pathname === '/api/settings/get') {
-            // One retry: the fetch can land on a keep-alive socket the server just closed.
-            const data = await fetchJsonOrSkip(route, undefined, { retryOnce: true });
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
         }
 
         if (['GET', 'HEAD'].includes(request.method())
@@ -215,7 +206,7 @@ async function expectNoDocumentOverflow(page) {
     }).toBe('[]');
 }
 
-// A plain open restores the section's saved tab (the content view on phones).
+// A plain open restores the section's saved tab (the content view on phones), which openPage() does not do.
 function openLeftShell(page) {
     return page.evaluate(() => window.SillyBunnyShell.openTab('left'));
 }
@@ -273,7 +264,7 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
     });
 
     test.beforeEach(async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
         await clearToasts(page);
         await waitForAnimationFrames(page, 3);
     });
@@ -392,6 +383,7 @@ test.describe('mobile shell smoke at iPhone 390x844', () => {
         });
 
         // Switching sections leaves exactly one active root.
+        // With no tab the shell shows the page that was last shown.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right'));
 
         await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
@@ -851,7 +843,7 @@ test.describe('mobile shell smoke at narrow 320x568', () => {
     });
 
     test('composer fits and the send target keeps its current floor', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, SMOKE_BOOT);
 
         // Compact mode and connection state come from the linked user profile;
         // normalize both so this measures the stylesheet contract, not the
@@ -891,7 +883,7 @@ test.describe('mobile shell smoke at tablet 768x1024', () => {
     });
 
     test('mobile shell stays active at the 768px boundary', async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
 
         await expect.poll(() => getIsMobileShellViewport(page)).toBe(true);
 
@@ -927,7 +919,7 @@ test.describe('compact desktop smoke at 820x1180', () => {
     });
 
     test('mobile chrome stays dormant in the 769-1000px band', async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
 
         await expect.poll(() => getIsMobileShellViewport(page)).toBe(false);
 
@@ -950,7 +942,7 @@ test.describe('desktop MovingUI containment at 1264x800', () => {
     test.use({ viewport: { width: 1264, height: 800 } });
 
     test('MovingUI cannot drag or resize registered side panels', async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
         const original = await page.evaluate(async () => {
             const powerUserModule = await import('/scripts/power-user.js');
             await window.SillyBunnySidePanels.openSidePanel('floatingPrompt');
@@ -1008,7 +1000,7 @@ test.describe('desktop MovingUI containment at 1264x800', () => {
     });
 
     test('contains corrupt persisted panel geometry before it can enlarge the document', async ({ page }) => {
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
         await openPage(page, 'left:prompting');
         await waitForAnimationFrames(page, 2);
 
@@ -1081,7 +1073,7 @@ test.describe('desktop Escape at 1264x800', () => {
     test.use({ viewport: { width: 1264, height: 800 } });
 
     test('Escape closes one surface at a time, including floating portraits', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, SMOKE_BOOT);
         await clearToasts(page);
         const settingsPage = page.locator('#sb-settings-page');
         const search = page.locator('#sb-universal-search');
