@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { seedConversation } from './helpers/conversation-seed.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 // A reply that a page started is the server's once the page closes: the server writes it into the chat as one pending
 // message, and the next page that loads the chat splits it into bubbles. These tests close a page in the middle of a
@@ -86,21 +86,16 @@ test.afterEach(async () => {
  * @returns {Promise<string[]>} The avatars of the first three characters of the library.
  */
 async function openApp(page, { clockAt, route } = {}) {
-    await protectMaintainerServer(page);
-    await page.route('**/api/settings/get', async (settingsRoute) => {
-        const response = await settingsRoute.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await settingsRoute.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await route?.(page);
     if (clockAt) {
         await page.clock.install({ time: new Date(clockAt) });
     }
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.user_avatar = persona;
+        },
+    });
     await showToasts(page);
     const avatars = await page.evaluate(async (base) => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());

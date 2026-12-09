@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { openDetails, openDetailsApp, readStored, seedAndOpen, shownPage } from './helpers/conversation-details.js';
 import { seedConversation } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 // A character reacts when it replies: the reply carries [react: <emoji>], which is taken out of the text and shown as a
 // reaction under the message of the user that the reply answers. The tests answer from a fake model, on the path where
@@ -81,17 +80,12 @@ test.afterEach(async () => {
  * @returns {Promise<{ avatar: string, name: string }[]>} The first three characters of the library.
  */
 async function openApp(page) {
-    await protectMaintainerServer(page);
-    await page.route('**/api/settings/get', async (settingsRoute) => {
-        const response = await settingsRoute.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.user_avatar = persona;
-        await settingsRoute.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.user_avatar = persona;
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60_000 });
-    await waitForAppReady(page);
     const characters = await page.evaluate(async (base) => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const script = await import('/script.js');
