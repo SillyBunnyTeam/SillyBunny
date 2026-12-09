@@ -3297,11 +3297,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | `POST /api/characters/delete` and `POST /api/characters/rename`: what each does to the user's conversation folders. |
 | Divergence reason | A conversation names its characters by avatar file. Upstream's routes change the card, its chats, backups and thumbnail only, so a conversation would keep a gone or old file name. SillyBunny deletes the conversations of a card deleted with its chats, and rewrites the avatar file name on rename. |
 | Target seam | `src/conversation-cleanup.js` (`deleteConversationsOfCharacter()`, `renameCharacterInConversations()`), built on `src/conversation-store.js`. |
-| Adapter shape | One import. In `/rename`, one `await renameCharacterInConversations()` after the card is renamed and before the answer. In `/delete`, one `deleteConversationsOfCharacter()` call after the card and its metadata go, only when `delete_chats` is true. Each call answers a count and never throws. |
+| Adapter shape | Two imports. In `/rename`, one `ensureMigrated()` call before the card file changes its name, so that conversations still in `settings.json` are in the store, and one `await renameCharacterInConversations()` after the card is renamed and before the answer. In `/delete`, one `deleteConversationsOfCharacter()` call after the card and its metadata go, only when `delete_chats` is true. Each call answers a count and never throws. |
 | Protecting tests | `tests/conversation-cleanup-routes.test.js` (real routes); `tests/conversation-cleanup.test.js`; `tests/character-route-inputs.test.js` (route guards). |
 | Validation | 2026-11-25: root lint; `npm run test:unit` in `tests/`; `e2e-related --run e58d6e751`; `bun server.js` and `node server.js` with `curl` to `/rename` and `/delete`; each route test fails with its call removed. |
-| Rollback path | Remove the import, the `/rename` call, and the `/delete` call with its `delete_chats` condition. Deleted cards leave their conversation folders on disk, and renamed cards leave the old file name in conversations. No stored data changes. |
-| Last reviewed | 2026-11-25, conversation mode rework, task 3A. |
+| Rollback path | Remove the imports, the two `/rename` calls, and the `/delete` call with its `delete_chats` condition. Deleted cards leave their conversation folders on disk, and renamed cards leave the old file name in conversations. No stored data changes. |
+| Last reviewed | 2026-12-09, migration runs before a card rename. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/avatars.js` - conversations of a deleted persona
