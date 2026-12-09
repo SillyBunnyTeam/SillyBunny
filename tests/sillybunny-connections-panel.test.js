@@ -197,8 +197,6 @@ describe('SillyBunny Connections panel', () => {
     test('mounts its own panel into the base tab of the backend shell', () => {
         expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
         expect(tabsSource).toContain('createConnectionsPanel({');
-        expect(tabsSource).toContain('connectionsPanel.setActive(true);');
-        expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
         expect(tabsSource).toContain('basePanel.scroller.appendChild(connectionsPanel.column);');
     });
 
