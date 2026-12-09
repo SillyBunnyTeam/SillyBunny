@@ -20,6 +20,24 @@ describe('card script sandbox wrapper', () => {
         expect(srcdoc).toContain('<p>Hello</p>');
     });
 
+    test('lets a card script send nothing out and load nothing from the network', () => {
+        const directives = new Map(CARD_SCRIPT_SANDBOX_CSP.split(';')
+            .map(directive => directive.trim().split(/\s+/))
+            .map(([name, ...sources]) => [name, sources]));
+
+        expect(directives.get('default-src')).toEqual(['\'none\'']);
+        expect(directives.get('connect-src')).toEqual(['\'none\'']);
+        expect(directives.get('form-action')).toEqual(['\'none\'']);
+        expect(directives.get('base-uri')).toEqual(['\'none\'']);
+        expect(directives.get('script-src')).toEqual(['\'unsafe-inline\'']);
+        expect(directives.has('frame-src')).toBe(false);
+        expect(directives.has('child-src')).toBe(false);
+        for (const [name, sources] of directives) {
+            expect({ name, sources: sources.filter(source => source === '*' || source.includes('//') || source === '\'unsafe-eval\'') })
+                .toEqual({ name, sources: [] });
+        }
+    });
+
     test('installs only a sandbox-local triggerSlash postMessage bridge', () => {
         const srcdoc = buildSandboxDocument({
             html: '<script>triggerSlash("/echo hello")</script>',
