@@ -1,6 +1,6 @@
 # Testing: waits, timers, clocks and animation
 
-**Read this when you change:** `tests/.eslintrc.cjs`, `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/.eslintrc.cjs`, `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/support/app/chat.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## Predicates of `waitForFunction()`
 
@@ -16,9 +16,9 @@
 
 ## A chat open can load the chat twice
 
-- **Rule:** After a Home card or a Recent Chats entry opens a chat, poll until `getCurrentChatId()` is the requested chat, or count `chatLoaded` events from before the click (`openChatWithToastRecorder()` in `tests/request-errors.e2e.js`). Do not read once or send at once.
-- **Why:** `openRecentCharacterChat()` and `openRoleplayChat()` select the character first, so a default chat is current for a moment. A second load can end a generation that the test started.
-- **Guard:** none: `tests/home-mode-memory.e2e.js` polls; other specs that send after an open may race.
+- **Rule:** Open a chat from a Home card with `openChatFromHome()` (`tests/support/app/chat.js`) and send after it returns. For a Recent Chats entry, poll `getCurrentChatId()` until it is the requested chat.
+- **Why:** A character that has a chat file loads it, then a new chat. The greeting shows before a load ends, and a message sent then makes the new chat skip its first-message events.
+- **Guard:** partial: `tests/unit/support-app-chat.test.js`, `tests/support-modules.e2e.js` (a held second load). Used by `request-errors`, `greeting-art` and the two sprite specs; `connection-notices` still waits for the greeting.
 
 ## Races with app timers
 
