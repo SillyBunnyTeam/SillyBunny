@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
+import { bootApp } from './support/app/boot.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The viewport matrix adds mobile-only sheet gesture assertions. */
 
 const manager = page => page.locator('#tag_view_list');
@@ -13,7 +12,6 @@ const row = (page, id) => manager(page).locator(`.tag_view_item[id="${id}"]`);
 const fixtureTag = 'qa-tag-alpha';
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const data = {
         name: 'QA tag character', description: '', personality: '', scenario: '', first_mes: 'QA', mes_example: '',
         creator_notes: '', system_prompt: '', post_history_instructions: '', alternate_greetings: [], tags: [],
@@ -30,9 +28,7 @@ test.beforeEach(async ({ page }) => {
 
 async function prepare(page, width) {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.locator('#sb-character-toggle').click();
     await page.evaluate(async () => {
         await window.SillyBunnyShell.openTab('characters', 'characters');

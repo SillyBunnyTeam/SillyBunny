@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { scanStable } from './helpers/axe-scan.js';
+import { bootApp } from './support/app/boot.js';
 
 // The Backgrounds gallery's folders. Backgrounds and folders are made on the server the test runs against, with names that
 // start with PREFIX, and removed again after each test.
@@ -69,9 +68,7 @@ const stored = page => page.evaluate(async () => structuredClone((await import('
 const currentBackground = page => page.evaluate(async () => (await import('./scripts/backgrounds.js')).background_settings.name);
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60_000 });
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 test.afterEach(async ({ page }) => {
