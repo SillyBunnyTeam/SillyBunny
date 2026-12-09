@@ -181,6 +181,72 @@ test.describe('STscript parser fixes', () => {
         expect.soft(await nameAt(page, '/stp-plain key="{{user}}"', 20)).toEqual({ name: 'user', start: 18 });
     });
 
+    test('macros in unquoted, list and rest values are indexed where they are', async ({ page }) => {
+        const scripts = [
+            '/stp-plain {{user}} tail',
+            '/stp-plain head {{user}}',
+            '/stp-plain key={{user}} tail',
+            '/stp-plain {{user}} \\| tail {{char}}',
+            '/stp-plain \u65e5\u672c {{user}} \ud83d\ude00 {{char}}',
+            '/stp-split [a {{user}}] b',
+            '/stp-split [{{user}} \\| a] {{char}}',
+            '/stp-split1 a b {{char}}',
+            '/stp-split1 a {{user}} \\| b {{char}}',
+            '/stp-plain "a" {{user}}',
+        ];
+        const results = await parse(page, scripts.map(script => ({ script, positions: true })));
+        const spans = (script, names) => names.map((name) => {
+            const start = script.indexOf(`{{${name}}}`);
+            return { name, start, end: start + name.length + 4 };
+        });
+
+        expect.soft(results.map(result => result.index.macros)).toEqual([
+            spans(scripts[0], ['user']),
+            spans(scripts[1], ['user']),
+            spans(scripts[2], ['user']),
+            spans(scripts[3], ['user', 'char']),
+            spans(scripts[4], ['user', 'char']),
+            spans(scripts[5], ['user']),
+            spans(scripts[6], ['user', 'char']),
+            spans(scripts[7], ['char']),
+            spans(scripts[8], ['user', 'char']),
+            spans(scripts[9], ['user']),
+        ]);
+    });
+
+    test('with REPLACE_GETVAR on, macros and getvar steps keep their source positions', async ({ page }) => {
+        const scripts = [
+            '/stp-plain {{getvar::x}} {{user}}',
+            '/stp-plain "{{getvar::x}} {{user}}" tail',
+            '/stp-split [{{getvar::x}} {{user}}] b',
+            '/stp-split1 a {{getvar::x}} {{char}}',
+            '/stp-plain \u65e5\u672c {{getvar::x}} {{user}}',
+        ];
+        const results = await parse(page, scripts.map(script => ({ script, positions: true, flags: { REPLACE_GETVAR: true } })));
+        const spans = (script, ...macros) => macros.map((macro) => {
+            const start = script.indexOf(macro);
+            return { name: macro.slice(2, -2).split('::')[0], start, end: start + macro.length };
+        });
+        const steps = result => result.tree.executors
+            .filter(executor => executor.name !== 'stp-plain' && !executor.name.startsWith('stp-split'))
+            .map(executor => [executor.name, executor.pos.start, executor.pos.end]);
+        const stepSpan = (script) => {
+            const start = script.indexOf('{{getvar::x}}');
+            return ['let', 'getvar', 'let', 'return'].map(name => [name, start, start + '{{getvar::x}}'.length]);
+        };
+
+        expect.soft(results.map(result => result.index.macros)).toEqual([
+            spans(scripts[0], '{{getvar::x}}', '{{user}}'),
+            spans(scripts[1], '{{getvar::x}}', '{{user}}'),
+            spans(scripts[2], '{{getvar::x}}', '{{user}}'),
+            spans(scripts[3], '{{getvar::x}}', '{{char}}'),
+            spans(scripts[4], '{{getvar::x}}', '{{user}}'),
+        ]);
+        // The rest of a split-count command does not replace getvar, so it has no steps to place.
+        const withSteps = [0, 1, 2, 4];
+        expect.soft(withSteps.map(index => steps(results[index]))).toEqual(withSteps.map(index => stepSpan(scripts[index])));
+    });
+
     test('an unknown command error points at the command name', async ({ page }) => {
         const results = await parse(page, [
             { script: '/nosuch some args' },
