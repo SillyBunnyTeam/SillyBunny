@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
+import { scriptFiles } from '../helpers/script-scan.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const UPSTREAM_ORIGIN = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/upstream-origin-public-files.json'), 'utf8')));
@@ -144,6 +145,38 @@ describe('upstream confirms read no "Yes"', () => {
             .flatMap(findUnlabelledConfirms)
             .filter(site => !NO_YES_ALLOWLIST.some(allowed => allowed.file === site.file && allowed.firstArgument === site.firstArgument));
         expect(unlabelled).toEqual([]);
+    });
+});
+
+describe('SillyBunny confirms read no "Yes"', () => {
+    test('every CONFIRM call in a script that this repository wrote sets its response', () => {
+        const unlabelled = scriptFiles()
+            .filter(file => !UPSTREAM_ORIGIN.has(file))
+            .flatMap(findUnlabelledConfirms)
+            .map(site => `${site.file}:${site.line} ${site.firstArgument.slice(0, 40)}`);
+        expect({
+            use: 'Name the confirm button with okButton: confirmVerb(t`Delete`, { destructive: true }) from public/scripts/sillybunny-delete-confirm.js, or okButton: t`...`. A confirm with no okButton shows "Yes".',
+            unlabelled,
+        }).toEqual({ use: expect.any(String), unlabelled: [] });
+    });
+
+    test('the finder sees a confirm that has no response, in a call and in a Popup', () => {
+        const probe = (code) => {
+            const file = path.join(ROOT, 'tests/unit/.confirm-probe.js');
+            fs.writeFileSync(file, code);
+            try {
+                return findUnlabelledConfirms(path.relative(ROOT, file));
+            } finally {
+                fs.rmSync(file);
+            }
+        };
+
+        expect(probe('callGenericPopup(text, POPUP_TYPE.CONFIRM, "", { wide: true });')).toHaveLength(1);
+        expect(probe('callGenericPopup(text, POPUP_TYPE.CONFIRM);')).toHaveLength(1);
+        expect(probe('new Popup(text, POPUP_TYPE.CONFIRM, "");')).toHaveLength(1);
+        expect(probe('Popup.show.confirm(title, text);')).toHaveLength(1);
+        expect(probe('callGenericPopup(text, POPUP_TYPE.CONFIRM, "", { okButton: t`Delete` });')).toHaveLength(0);
+        expect(probe('callGenericPopup(text, POPUP_TYPE.CONFIRM, "", { ...confirmVerb(t`Delete`) });')).toHaveLength(0);
     });
 });
 

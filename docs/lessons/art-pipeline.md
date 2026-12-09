@@ -24,10 +24,10 @@
 
 - **Rule:** Change `LOOP_SCRIPT_VERSION` in `public/scripts/sillybunny-splash.js` whenever `public/scripts/sillybunny-splash-loop.js` changes. The frames and the manifest take their key from `ART_VERSION`, not from it.
 - **Why:** The loop script is injected, not named in `index.html`, so `bump` does not see it, and users keep the old script.
-- **Guard:** none: `tests/unit/sillybunny-splash-loop.test.js` only checks that the injected `src` uses the constant.
+- **Guard:** `tests/unit/sillybunny-splash-loop.test.js` (a changed loop script with the same key fails; the key and the hash are in `tests/fixtures/splash-loop-script.json`)
 
 ## Measurements that the derive does not give
 
 - **Rule:** The app holds art numbers by hand: `PIXEL_ART` and `HERO_CENTRE` (`public/scripts/sillybunny-home/art-sources.js`), `ART` (`sillybunny-splash.js`) and `cardFraming` (`sillybunny-home/assistant-registry.js`). When a picture is redrawn, update them, and measure `HERO_CENTRE`, the `chin` row and the card faces again.
 - **Why:** An old size draws the new file stretched into the old box, and a stale centre or zoom leaves the hero or a card off balance.
-- **Guard:** partial: `tests/unit/sillybunny-home-art-sources.test.js` (size and grid of each Home picture), `tests/unit/sillybunny-splash.test.js` (splash size and manifest); `tests/home-assistants.e2e.js` holds the zoom values, not the faces; `HERO_CENTRE` has none, because the Home hero spec reads the same table.
+- **Guard:** partial: `tests/unit/sillybunny-home-art-sources.test.js` (size and grid of each Home picture), `scripts/art/test/hero-centre.test.js` (`HERO_CENTRE` against the opacity of each hero picture), `tests/unit/sillybunny-splash.test.js` (splash size and manifest). The card faces have no guard.

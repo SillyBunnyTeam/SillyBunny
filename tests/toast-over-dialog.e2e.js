@@ -424,3 +424,58 @@ test.describe('a toast while a dialog opens and closes', () => {
         });
     }
 });
+
+/*
+ * An extension can give the dialog a transform, which makes the dialog the containing block of the strips of the toasts
+ * (`position: fixed` is then placed from the dialog and not from the window). A dialog that moves by translation and lets its
+ * overflow show gets its offsets written to the strips, so that they stay at the window; a dialog that clips its overflow
+ * keeps them inside itself, where a viewer can read them. The page has to show that, not only the stylesheet that says it.
+ */
+test.describe('a toast in a dialog that an extension moves with a transform at 1440px', () => {
+    const moveDialog = (page, overflow) => page.evaluate((value) => {
+        const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+        dialog.style.transform = 'translate(20px, 20px)';
+        if (value) dialog.style.overflow = value;
+    }, overflow);
+
+    for (const kind of ['frame', 'raw']) {
+        test(`${kind} that shows its overflow: the strips of the toasts stay at the window, 24px from its edge and centred on it`, async ({ page }) => {
+            await openChat(page, DESKTOP);
+            await openDialog(page, kind);
+            await moveDialog(page, 'visible');
+
+            await showToast(page);
+
+            // The offsets are rounded to whole pixels, and a dialog that an extension centres can lie on a half pixel, so the place is within 1px.
+            await expect.poll(async () => {
+                const where = await measure(page);
+                return Math.max(Math.abs(where.toast - 24), Math.abs(where.overlay));
+            }, { message: 'the toast is 24px from the window edge and its strip is at the edge' }).toBeLessThanOrEqual(1);
+            const where = await measure(page);
+            expect(Math.abs(where.toastCentre - where.windowCentre), 'centred on the window').toBeLessThanOrEqual(1);
+            const strips = await page.evaluate(() => ['#sb-toast-overlay', '#toast-container'].map(selector => document.querySelector(selector)?.getBoundingClientRect()).filter(Boolean)
+                .map(({ left, right, top, bottom }) => left >= -1 && right <= innerWidth + 1 && top >= -1 && bottom <= innerHeight + 1));
+            expect(strips.length).toBeGreaterThan(0);
+            expect(strips, 'every strip is inside the window').toEqual(strips.map(() => true));
+            expect(await reachable(page)).toEqual({ reachable: true, inert: false, inDialog: true });
+            await closeDialog(page);
+        });
+    }
+
+    test('raw that clips its overflow: the strip stays inside the dialog, which is inside the window', async ({ page }) => {
+        await openChat(page, DESKTOP);
+        await openDialog(page, 'raw');
+        await moveDialog(page, '');
+
+        await showToast(page);
+
+        const boxes = await page.evaluate(() => {
+            const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+            const strip = document.getElementById('sb-toast-overlay').getBoundingClientRect();
+            const frame = dialog.getBoundingClientRect();
+            return { overflow: getComputedStyle(dialog).overflow, inDialog: strip.left >= frame.left && strip.right <= frame.right && strip.top >= frame.top && strip.bottom <= frame.bottom, dialogInWindow: frame.right <= innerWidth && frame.bottom <= innerHeight };
+        });
+        expect(boxes).toEqual({ overflow: 'auto', inDialog: true, dialogInWindow: true });
+        await closeDialog(page);
+    });
+});

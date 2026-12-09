@@ -6,7 +6,7 @@
 
 - **Rule:** A block above pixel art keeps a whole-pixel height. The Home header rounds the version line up with `round(up, …, 1px)` in `--sb-home-version-line`.
 - **Why:** A fractional offset above the hero draws its art pixels in blocks of uneven size.
-- **Guard:** partial: `tests/art-pixel-evenness.e2e.js` (hero even at 390×844 and at scales 1 to 3). It does not force the version below the title, so a fractional line there is not proved to fail.
+- **Guard:** `tests/art-pixel-evenness.e2e.js` (`the day hero stays even with the version below the title`, scales 1.1 to 2; Chromium only, so the fallback of a browser without `round()` is not covered)
 
 ## A Home render does not wait for the server
 

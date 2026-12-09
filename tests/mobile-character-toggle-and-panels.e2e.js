@@ -284,3 +284,34 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         });
     });
 }
+
+test.describe('floating entry titles in the open right panel at 390px', () => {
+    test.use({ hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+
+    test('a tap on the title of an entry row reaches its field, because the title takes no pointer events', async ({ page }) => {
+        await boot(page, { width: 390, height: 844 });
+        await page.evaluate(async () => {
+            const context = window.SillyTavern.getContext();
+            if (!context.characters.length) await context.getCharacters();
+            await context.selectCharacterById(context.characters.findIndex(character => /Seraphina/.test(character?.name ?? '')), { switchMenu: false });
+        });
+        await openPage(page, 'characters:editor');
+        await waitForCharacterPanelAnimations(page);
+        const titles = page.locator('#right-nav-panel.openDrawer .ds-row-entry__title');
+        await expect(titles.first()).toBeVisible();
+
+        // The first rows of the editor are the name and the nickname, which are inside the viewport.
+        const hit = await titles.evaluateAll(labels => labels.filter((label) => {
+            const box = label.getBoundingClientRect();
+            return label.getClientRects().length > 0 && box.top >= 0 && box.bottom <= innerHeight;
+        }).map((label) => {
+            const box = label.getBoundingClientRect();
+            const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            return { field: label.htmlFor, pointerEvents: getComputedStyle(label).pointerEvents, hit: target?.id };
+        }));
+
+        expect(hit.length, 'two titles are on screen').toBeGreaterThanOrEqual(2);
+        expect(hit.map(({ pointerEvents }) => pointerEvents), 'the titles let the tap through').toEqual(hit.map(() => 'none'));
+        expect(hit.map(({ hit: target }) => target), 'and the element at the centre of each title is its field').toEqual(hit.map(({ field }) => field));
+    });
+});

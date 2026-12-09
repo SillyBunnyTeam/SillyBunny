@@ -51,6 +51,24 @@ async function bootBar(page, { longTitle = false, slots = null, iconsOnly = fals
     await expect(page.locator('html')).toHaveAttribute('data-sb-topbar-icons-only', String(iconsOnly && page.viewportSize().width > 768));
 }
 
+/**
+ * How the bar is built: what sits directly in it, and the controls of its groups that take no room although they are drawn. The
+ * fit of the bar observes `:scope > .sb-topbar-group > *`, so a control that is not a child of a group is never fitted, and a
+ * control that is hidden with a zero width instead of `display: none` still counts as a child that fills a slot.
+ */
+async function readBarStructure(page) {
+    return page.evaluate(() => {
+        const bar = document.getElementById('sb-topbar-inner');
+        const groups = [...bar.querySelectorAll(':scope > .sb-topbar-group')];
+        return {
+            direct: [...bar.children].map(element => element.className),
+            hiddenByWidth: groups.flatMap(group => [...group.children])
+                .filter(control => getComputedStyle(control).display !== 'none' && control.getBoundingClientRect().width === 0)
+                .map(control => control.id || control.className),
+        };
+    });
+}
+
 async function setIconsOnly(page, iconsOnly) {
     await page.evaluate(value => {
         window.SillyBunnyShell.setTopbarIconsOnly('desktop', value);
@@ -278,6 +296,17 @@ test.describe('top bar on a desktop window', () => {
                 right: [...document.querySelectorAll('#sb-topbar-inner > .sb-topbar-group-right > *')].map(element => element.id),
             }));
             expect(order, `iconsOnly ${iconsOnly}`).toEqual(LABELLED_ORDER);
+        }
+    });
+
+    test('builds the bar of two groups and the title, and hides a control with display none and not with zero width', async ({ page }) => {
+        await bootBar(page, {});
+        for (const iconsOnly of [false, true]) {
+            await setIconsOnly(page, iconsOnly);
+            expect(await readBarStructure(page), `iconsOnly ${iconsOnly}`).toEqual({
+                direct: ['sb-topbar-group sb-topbar-group-left', 'sb-topbar-brand', 'sb-topbar-group sb-topbar-group-right'],
+                hiddenByWidth: [],
+            });
         }
     });
 
@@ -597,6 +626,15 @@ test.describe('top bar on a phone', () => {
             expect(bar.title).toBe(true);
         });
     }
+
+    test('builds the bar of two groups and the title, and hides a control with display none and not with zero width', async ({ page }) => {
+        await bootBar(page, {});
+
+        expect(await readBarStructure(page)).toEqual({
+            direct: ['sb-topbar-group sb-topbar-group-left', 'sb-topbar-brand', 'sb-topbar-group sb-topbar-group-right'],
+            hiddenByWidth: [],
+        });
+    });
 
     test('draws the same bar whichever icons-only value an earlier build stored for phones', async ({ page }) => {
         const readBar = () => page.evaluate(() => ({

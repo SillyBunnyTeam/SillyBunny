@@ -242,6 +242,51 @@ async function openScraperNotepad(page, manager) {
 for (const viewport of WINDOW_VIEWPORTS) {
     const size = `${viewport.width}×${viewport.height}`;
 
+    test(`Data Bank Window opens only after its row stylesheet applies, so its rows are styled in the first frame at ${size}`, async ({ page }) => {
+        await bootWindowDialogs(page, viewport);
+        let release = () => {};
+        const held = new Promise((resolve) => { release = resolve; });
+        let seen = () => {};
+        const requested = new Promise((resolve) => { seen = resolve; });
+        await page.route('**/css/sillybunny-entity-list.css*', async (route) => {
+            seen();
+            await held;
+            await route.fallback();
+        });
+        // The sheet is the manager's own request: nothing that starts the app has loaded it.
+        await expect(page.locator('#deferred-entity-list-css')).toHaveCount(0);
+        // The first frame in which a dialog is open, and what its rows look like then.
+        await page.evaluate(() => {
+            window.__dataBankFirstDialog = null;
+            new MutationObserver(() => {
+                const dialog = document.querySelector('dialog.popup[open]');
+                if (!dialog || window.__dataBankFirstDialog) return;
+                const link = document.getElementById('deferred-entity-list-css');
+                const row = dialog.querySelector('.attachmentListItem');
+                window.__dataBankFirstDialog = { sheetApplied: Boolean(link?.sheet), rowDisplay: row && getComputedStyle(row).display, rowClass: row?.className };
+            }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+        });
+        const verified = page.waitForResponse('**/api/files/verify');
+
+        await page.locator('#manageAttachments').dispatchEvent('click');
+        await requested;
+        await verified;
+        // The attachments are verified and drawn while the sheet is held, and the Window would open in the next turns of the page.
+        await page.evaluate(() => new Promise((resolve) => {
+            let frames = 0;
+            const tick = () => (++frames >= 20 ? resolve() : requestAnimationFrame(tick));
+            tick();
+        }));
+        await expect(page.locator('dialog.popup[open]'), 'no Window opens while its row sheet is held').toHaveCount(0);
+
+        release();
+        const manager = await currentPopup(page, '.dataBankAttachments');
+        await expect(manager.locator('.attachmentListItem').first()).toBeVisible();
+        const first = await page.evaluate(() => window.__dataBankFirstDialog);
+        expect(first, 'the Window was open in its first frame with the sheet applied').toMatchObject({ sheetApplied: true });
+        expect(first.rowClass).toContain('ds-entity-row');
+    });
+
     test(`Data Bank Window reaches last actions, toggles :has() bulk mode and accepts a .popup file drop at ${size}`, async ({ page, browserName }) => {
         const state = await bootWindowDialogs(page, viewport);
         const manager = await openDataBank(page);

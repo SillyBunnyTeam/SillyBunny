@@ -2,7 +2,8 @@ import { describe, expect, test } from '@jest/globals';
 import { parse } from '@adobe/css-tools';
 import { readdirSync, readFileSync } from 'node:fs';
 
-import { colourOf, contrastRatio, displayed, paint } from './helpers/css-colour.js';
+import { colourOf, contrastRatio, createScope, displayed, paint } from './helpers/css-colour.js';
+import { parseScript, readScript } from './helpers/script-scan.js';
 import { rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
 
 // The text of Conversation Mode on every bundled theme, read from the stylesheets and the theme files without a browser:
@@ -21,9 +22,7 @@ const FLOOR_OF = Object.freeze({ 'pressed reaction chip ring': NON_TEXT_CONTRAST
 /**
  * The pairs that fail on the theme tokens as they are. The gap is in `--sb-input-placeholder` (the body colour at 78% over
  * the theme's tint), which every list of the app uses or, with `--sb-muted-fg`, a weaker one; no rule of the mode can
- * raise it without a token of its own, which is a change of the shared tokens for the maintainers to decide. The count on
- * Accent is the same kind of gap: `--sb-on-solid-accent` on `--sb-accent` is under 4.5:1 in the light themes that are listed,
- * and it is the pair that the unread counts of the list use too. The test
+ * raise it without a token of its own, which is a change of the shared tokens for the maintainers to decide. The test
  * stays green and lists them: a pair that stops failing makes its theme's test fail until the theme is taken out here,
  * and a new failure fails until it is fixed or added.
  */
@@ -103,25 +102,6 @@ const BELOW_THE_FLOOR = {
         'Sonokai Maia Light',
         'Tokyo Night Day',
     ],
-    'unread count on Accent': [
-        'Catppuccin Latte',
-        'Dracula Light',
-        'Everforest Light',
-        'Gruvbox Light',
-        'Hacker-Terminal-Light',
-        'Libadwaita Light',
-        'Nord Light',
-        'Rosé Pine Dawn',
-        'Solarized Light',
-        'Sonokai Andromeda Light',
-        'Sonokai Atlantis Light',
-        'Sonokai Default Light',
-        'Sonokai Espresso Light',
-        'Sonokai Maia Light',
-        'Sonokai Shusia Light',
-        'Tokyo Night Day',
-        'Verdant Light',
-    ],
     'details secondary text on a row': [
         'Cerulean',
         'Dracula Light',
@@ -152,6 +132,31 @@ const BELOW_THE_FLOOR = {
     ],
 };
 
+/** The functions of `power-user.js` that choose the ink of a solid Accent fill, and the one that sets it on the root element. */
+const ACCENT_INK_FUNCTIONS = ['parseColorChannels', 'getRelativeLuminance', 'getRelativeLuminanceFromChannels', 'getContrastRatioFromLuminance', 'mixColorChannels', 'getContrastAwareInk', 'applyAccentContrastPalette'];
+
+/**
+ * `--sb-on-solid-accent` as the page paints it. The stylesheet gives the token a default (`--sb-on-accent`), but the page sets
+ * it inline on the root element from the theme's colours, to black or white, whichever is the stronger on the Accent fill
+ * (`applyAccentContrastPalette` in `power-user.js`). The functions are run as the source has them, with the theme's colours
+ * and a root element that records its custom properties, so that a change of the choice changes the result here.
+ */
+function paintedSolidAccentInk(theme) {
+    const source = readScript('public/scripts/power-user.js');
+    const code = parseScript(source).body
+        .filter(node => node.type === 'FunctionDeclaration' && ACCENT_INK_FUNCTIONS.includes(node.id.name))
+        .map(node => source.slice(node.start, node.end));
+    expect(code).toHaveLength(ACCENT_INK_FUNCTIONS.length);
+    const properties = new Map();
+    const documentElement = { style: { setProperty: (name, value) => properties.set(name, value) } };
+    const apply = new Function('power_user', 'document', `${code.join('\n')}\nreturn applyAccentContrastPalette;`)(
+        { quote_text_color: theme.quote_text_color, main_text_color: theme.main_text_color },
+        { documentElement },
+    );
+    apply();
+    return colourOf(properties.get('--sb-on-solid-accent'), createScope(new Map()));
+}
+
 /** The pairs of a theme: [name, ratio]. The selected row is the one at rest, which stays for as long as its conversation is open; a hover or a press is a passing state. */
 function pairsOf(theme) {
     const root = rootScopeOf(theme);
@@ -164,7 +169,7 @@ function pairsOf(theme) {
     const windowLayer = displayed(token('--sb-layer-window'));
     const row = paint(token('--sb-card-fill'), windowLayer);
     const accent = displayed(token('--sb-accent'));
-    const onAccent = token('--sb-on-solid-accent');
+    const onAccent = paintedSolidAccentInk(theme);
     const ratio = (colour, surface) => contrastRatio(paint(colour, surface), surface);
     const chipTint = percent => paint(colourOf(`color-mix(in srgb, var(--sb-accent) ${percent}%, transparent)`, root), view);
     return [

@@ -12,7 +12,7 @@
 
 - **Rule:** The mode publishes its unread count on the root element (`data-sb-conversation-unread`, `data-sb-conversation-unread-name`, event `sb:conversation-unread-changed`). The bar draws it. `sillybunny-tabs.js` imports `constants.js` and `state.js` of the mode only, never `notifications.js`.
 - **Why:** An import of `notifications.js` puts the whole mode into the import graph of the bar, which loads at start-up.
-- **Guard:** none: no test reads the imports of `sillybunny-tabs.js`. `tests/sillybunny-conversation-startup.test.js` checks only the entry of the mode and the message-actions module.
+- **Guard:** `tests/sillybunny-conversation-startup.test.js` (the imports of `sillybunny-tabs.js` and `sillybunny-tabs/` into the mode are `constants.js` and `state.js`)
 
 ## Status pages built at startup
 

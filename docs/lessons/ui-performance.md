@@ -60,7 +60,7 @@
 
 - **Rule:** Give `#form_sheld`, or any ancestor of a fixed menu sheet, a `container` or `contain: layout` only while `data-sb-mobile-ui-mode` is not `mobile`. The rule at `public/css/sillybunny-tabs.css` for `container: sb-composer / inline-size` states that condition.
 - **Why:** Layout containment makes the ancestor the containing block of its fixed descendants, so the menu sheets stop sticking to the viewport.
-- **Guard:** none: no test names `sb-composer`.
+- **Guard:** `tests/mobile-shell-smoke.e2e.js` (`the composer is no container and has no layout containment, so a fixed menu sheet keeps the viewport`, in Chromium; WebKit unchecked). A containment on an ancestor of the composer is not checked.
 
 ## Writes inside a long list
 

@@ -1595,3 +1595,60 @@ test.describe('touch selection', () => {
         }
     });
 });
+
+/*
+ * The chips of a row are fitted with the font that is loaded when the strip is measured. A font that arrives later changes
+ * their widths and not the strip's, so the strips are fitted again when the fonts finish loading. The chips here take a web
+ * font that is held, in a size that is narrower than the fallback, so the strip has room for one more chip when it arrives.
+ */
+test.describe('tag strips of the Characters list when a web font arrives late', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+
+    test('are fitted again for the font that arrives, and show no chip that is cut', async ({ page }) => {
+        let release = () => {};
+        const held = new Promise((resolve) => { release = resolve; });
+        let seen = () => {};
+        const requested = new Promise((resolve) => { seen = resolve; });
+        await page.route('**/webfonts/NotoSans/NotoSans-Regular.woff2*', async (route) => {
+            seen();
+            await held;
+            await route.fallback();
+        });
+        await bootApp(page, { writes: 'stubbed' });
+        await page.addStyleTag({ content: `@font-face { font-family: 'QaLate'; src: url('/webfonts/NotoSans/NotoSans-Regular.woff2') format('woff2'); font-display: swap; size-adjust: 35%; }
+            .ds-entity-row__tags > .tag { font-family: QaLate, monospace !important; font-size: 12px !important; }` });
+        await page.evaluate(async () => {
+            const app = await import('/script.js');
+            const tags = await import('/scripts/tags.js');
+            const definitions = Array.from({ length: 6 }, (_, index) => ({ id: `qa-late-${index}`, name: `QA tag ${index}` }));
+            tags.tags.push(...definitions);
+            for (const character of app.characters) tags.tag_map[character.avatar] = definitions.map(tag => tag.id);
+        });
+        await page.locator('#sb-character-toggle').click();
+        await expect(page.locator('.sb-character-list[data-mounted="true"] .ds-entity-row__tags').first()).toBeVisible();
+        const readStrips = () => page.evaluate(() => [...document.querySelectorAll('.sb-character-list[data-mounted="true"] .ds-entity-row__tags')].slice(0, 6).map((strip) => {
+            const box = strip.getBoundingClientRect();
+            const chips = [...strip.querySelectorAll(':scope > .tag:not([hidden])')];
+            return { shown: chips.filter(chip => !chip.classList.contains('sb-tag-overflow')).length, cut: chips.filter(chip => chip.getBoundingClientRect().right > box.right + 0.5).length };
+        }));
+        const frames = count => page.evaluate(wanted => new Promise((resolve) => {
+            let seenFrames = 0;
+            const tick = () => (++seenFrames >= wanted ? resolve() : requestAnimationFrame(tick));
+            tick();
+        }), count);
+
+        await requested;
+        const before = await readStrips();
+        expect(before.length, 'the list shows strips').toBeGreaterThan(0);
+        release();
+        await expect.poll(() => page.evaluate(() => document.fonts.check('12px QaLate')), { message: 'the held font has loaded' }).toBe(true);
+        await frames(2);
+        const after = await readStrips();
+        await frames(2);
+        const later = await readStrips();
+
+        expect(after.map(strip => strip.shown > before[0].shown), 'every strip has room for another chip in the narrower font').toEqual(after.map(() => true));
+        expect(after.map(strip => strip.cut), 'no chip is cut').toEqual(after.map(() => 0));
+        expect(later, 'a second capture of the strips is the same').toEqual(after);
+    });
+});
