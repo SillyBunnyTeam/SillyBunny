@@ -327,6 +327,16 @@ describe('cross-platform launcher static and line-ending contracts', () => {
         expect(startNodeBatSource).toContain('else if exist "!_common_rel!\\packed-refs"');
     });
 
+    test('the three launchers stamp the same files for a warm boot, so a file that one of them misses is not served stale there', () => {
+        // Only the Windows job runs the batch files; this reads the lists they hold, so Linux sees one launcher drift from the others.
+        const batList = source => source.match(/for %%P in \(((?:"[^"]+"\s*)+)\) do \(/)[1].match(/"([^"]+)"/g).map(item => item.slice(1, -1).replaceAll('\\', '/'));
+        const shList = startShSource.match(/for path_item in \\\n((?:\s+[\w./-]+ \\\n)+\s+[\w./-]+); do/)[1].split(/\s*\\\n\s*/).map(item => item.trim()).filter(Boolean);
+
+        expect(shList).toContain('config.yaml');
+        expect(batList(startBatSource)).toEqual(shList);
+        expect(batList(startNodeBatSource)).toEqual(shList);
+    });
+
     test('start.sh gates install-prerequisites.sh, invokes server-init.js directly, and avoids exec on the server loop', () => {
         expect(startShSource).not.toContain('"$PACKAGE_MANAGER_CMD" run init');
         expect(startShSource).toContain('"$RUNTIME_CMD" "$SCRIPT_DIR/src/server-init.js"');
