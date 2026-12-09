@@ -146,7 +146,7 @@ function runGitCommand(baseDir, args) {
     });
 }
 
-// Expose explicit cache invalidation and bump a generation counter so in-flight calls cannot repopulate stale entries.
+// Bump a generation counter so in-flight calls cannot repopulate stale entries.
 export function invalidateVersionCache() {
     versionCacheGeneration += 1;
     VERSION_CACHE.clear();
