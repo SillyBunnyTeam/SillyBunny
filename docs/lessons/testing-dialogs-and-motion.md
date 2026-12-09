@@ -38,6 +38,12 @@
 - **Why:** With reduced motion, `onOpen` runs in the same task as `show()`, so the jump never shows. The first Popup of a page can open without its animation in WebKit.
 - **Guard:** `tests/helpers/dialog-opening.js` (`installOpeningSampler` fails when `body.reduced-motion` is set). The helper `bootMiscDialogs` in `tests/helpers/misc-dialogs.js` defaults to `reducedMotion: 'reduce'`.
 
+## A sample inside the opening phase cannot wait for a frame
+
+- **Rule:** To record a Popup while it opens, sample in the end of its opening phase: `startPaintProbe()` wraps `removeAttribute('opening')` on the dialog. Do not count on the first `requestAnimationFrame` coming inside the phase.
+- **Why:** `runAfterAnimation` ends the phase with a 500 ms timer, whether the animation ran or not. Under load WebKit can delay the first frame past that.
+- **Guard:** partial: `tests/utility-dialog-first-paint.e2e.js`, which fails when the first sample is not opening; only a late first frame shows the case.
+
 ## Layout transitions in specs
 
 - **Rule:** To prove that a resize starts no transition, count `transitionrun` events on the element, as `tests/chat-column-resize.e2e.js` does. Do not read a box two frames later.
