@@ -522,6 +522,22 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
         return ttls;
     }
 
+    /** The marker of every block of the prompt, in order, as text; null for a block that has none. */
+    function markerSnapshot({ tools, systemPrompt, messages }) {
+        const blocks = [
+            ...tools,
+            ...systemPrompt,
+            ...messages.flatMap(message => (Array.isArray(message.content) ? message.content : [])),
+        ];
+        return blocks.map(block => (block.cache_control ? JSON.stringify(block.cache_control) : null));
+    }
+
+    /** A marker that the request had before the code ran is still on its block, unchanged. */
+    function expectExistingMarkersStay(snapshotBefore, snapshotAfter) {
+        const changed = snapshotBefore.flatMap((marker, index) => (marker !== null && snapshotAfter[index] !== marker ? [{ index, before: marker, after: snapshotAfter[index] }] : []));
+        expect(changed).toEqual([]);
+    }
+
     function checkInvariants(before, after, tally) {
         tally.total += 1;
         if (hasLongBeforeShort(before)) {
@@ -538,13 +554,14 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
         }
     }
 
-    test('native Claude never puts a 5m marker before a 1h marker and never adds one past four', () => {
+    test('native Claude never puts a 5m marker before a 1h marker, never adds one past four and never removes or changes one', () => {
         const random = createRandom(12345);
         const tally = { total: 0, placed: 0 };
 
         for (let i = 0; i < ITERATIONS; i++) {
             const payload = buildPayload(random);
             const before = markerTtls(payload);
+            const snapshotBefore = markerSnapshot(payload);
             promptCaching.applyClaudeRequestCaching({
                 requestBody: { type: 'normal' },
                 systemPrompt: payload.systemPrompt,
@@ -556,12 +573,13 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
                 config: payload.config,
             });
             checkInvariants(before, markerTtls(payload), tally);
+            expectExistingMarkersStay(snapshotBefore, markerSnapshot(payload));
         }
 
         expect(tally.placed).toBeGreaterThan(ITERATIONS / 4);
     });
 
-    test('OpenRouter Claude keeps the same two invariants on OpenAI-style messages', async () => {
+    test('OpenRouter Claude keeps the same invariants on OpenAI-style messages', async () => {
         const random = createRandom(67890);
         const tally = { total: 0, placed: 0 };
 
@@ -574,10 +592,12 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
             messages.push(...payload.messages);
             const readTtls = () => markerTtls({ tools: payload.tools, systemPrompt: [], messages, useSystemPrompt: false });
             const before = readTtls();
+            const snapshotBefore = markerSnapshot({ tools: payload.tools, systemPrompt: [], messages });
             const requestBody = { type: 'normal', model: 'anthropic/claude-sonnet-4.5', messages, tools: payload.tools.length > 0 ? payload.tools : undefined };
 
             await promptCaching.applyOpenRouterRequestCaching({ requestBody, bodyParams: {}, tools: requestBody.tools, config: payload.config });
             checkInvariants(before, readTtls(), tally);
+            expectExistingMarkersStay(snapshotBefore, markerSnapshot({ tools: payload.tools, systemPrompt: [], messages }));
         }
 
         expect(tally.placed).toBeGreaterThan(ITERATIONS / 4);
