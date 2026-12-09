@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { bootApp, reloadApp, writesAreStubbed } from './support/app/boot.js';
+import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 /*
@@ -206,6 +206,13 @@ test.describe('bootApp', () => {
         expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
     });
 
+    test('path starts the page at an address of the app, with its query string', async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed', path: '/?x=1' });
+
+        expect(new URL(page.url()).search).toBe('?x=1');
+        expect(await page.evaluate(() => Boolean(window.SillyTavern.getContext().eventSource.autoFireLastArgs.has('app_ready')))).toBe(true);
+    });
+
     test('reloadApp loads the page again with the same answers and returns when it takes input', async ({ page }) => {
         await bootApp(page, { writes: 'stubbed', backend: 'novel' });
         await page.evaluate(() => { window.__beforeReload = true; });
@@ -214,6 +221,38 @@ test.describe('bootApp', () => {
 
         expect(await page.evaluate(() => window.__beforeReload)).toBeUndefined();
         expect(await page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('novel');
+    });
+});
+
+test.describe('waitUntilReady', () => {
+    const appHasFired = page => page.evaluate(() => ({
+        ready: Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')),
+        preloader: Boolean(document.getElementById('preloader')),
+    }));
+
+    test('returns when the app of a page that the spec loaded has fired app_ready', async ({ page }) => {
+        await page.goto('/', { waitUntil: 'commit' });
+
+        await waitUntilReady(page);
+
+        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+    });
+
+    test('waits for the app that starts under an open Welcome dialog, and leaves the dialog open', async ({ page }) => {
+        await bootApp(page, {
+            writes: 'stubbed',
+            firstRun: 'show',
+            settings: (settings) => {
+                settings.firstRun = true;
+                applyWelcomeSettings(settings, { welcome: 'never-seen' });
+            },
+        });
+        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
+
+        await waitUntilReady(page);
+
+        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
     });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { bootApp, reloadApp, writesAreStubbed } from '../support/app/boot.js';
+import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from '../support/app/boot.js';
 import { SEEN_VERSION_KEY, SHOW_AT_STARTUP_KEY } from '../helpers/welcome-dialog.js';
 import { createFakeContext, createFakePage } from '../util/fake-page.js';
 
@@ -39,12 +39,30 @@ describe('bootApp() options', () => {
         ['settings that is a patch object', { writes: 'stubbed', settings: { main_api: 'openai' } }, /`settings` is a function/],
         ['settings with a list that holds a non-function', { writes: 'stubbed', settings: [() => {}, { main_api: 'openai' }] }, /`settings` is a function/],
         ['a timeout that is not a number', { writes: 'stubbed', timeout: 'soon' }, /`timeout` is a number of milliseconds/],
+        ['a path of another origin', { writes: 'stubbed', path: 'http://other.test/' }, /`path` is an address on the origin of the app.*Got 'http:\/\/other\.test\/'/],
+        ['a path of no origin that starts with two slashes', { writes: 'stubbed', path: '//other.test/' }, /`path` is an address on the origin of the app.*Got '\/\/other\.test\/'/],
+        ['a path whose backslash makes it another host', { writes: 'stubbed', path: '/\\other.test/' }, /`path` is an address on the origin of the app/],
+        ['a path that is only a query', { writes: 'stubbed', path: '?x=1' }, /`path` is an address on the origin of the app.*Got '\?x=1'/],
+        ['a path that is not a string', { writes: 'stubbed', path: 1 }, /`path` is an address on the origin of the app.*Got 1/],
     ])('refuses %s before it touches the page', async (_label, options, message) => {
         const page = createFakePage();
 
         await expect(bootApp(page, options)).rejects.toThrow(message);
         expect(page.calls).toEqual([]);
         expect(await page.send(SETTINGS_URL)).toEqual({ type: 'unanswered' });
+    });
+});
+
+describe('the start path', () => {
+    test('loads the page at the path, and at / without one', async () => {
+        const plain = createFakePage();
+        const withQuery = createFakePage();
+
+        await bootApp(plain, { writes: 'real' });
+        await bootApp(withQuery, { writes: 'real', path: '/?x=1' });
+
+        expect(plain.calls.find(([name]) => name === 'goto')).toEqual(['goto', '/', { waitUntil: 'domcontentloaded' }]);
+        expect(withQuery.calls.find(([name]) => name === 'goto')).toEqual(['goto', '/?x=1', { waitUntil: 'domcontentloaded' }]);
     });
 });
 
@@ -328,6 +346,55 @@ describe('the steps of a boot', () => {
         expect(page.calls.map(([name]) => name)).toEqual(['goto', 'waitForFunction', 'reload', 'waitForFunction']);
         expect(page.calls.at(-1)[2]).toEqual({ answerWelcome: false });
         expect(page.listeners.get('dialog')).toEqual([]);
+    });
+
+    describe('waitUntilReady()', () => {
+        test('waits once, within the timeout, for a page that bootApp() did not start, and leaves reloadApp() refusing it', async () => {
+            const page = createFakePage({ startupStates: [false, 'ready'] });
+
+            await waitUntilReady(page, { timeout: 5000 });
+
+            const waits = page.calls.filter(([name]) => name === 'waitForFunction');
+            expect(waits).toHaveLength(1);
+            expect(waits[0][3].timeout).toBeLessThanOrEqual(5000);
+            await expect(reloadApp(page)).rejects.toThrow('needs a page that bootApp() started');
+        });
+
+        test('takes 60 s without a timeout, as bootApp() does', async () => {
+            const page = createFakePage();
+
+            await waitUntilReady(page);
+
+            const [[,,, options]] = page.calls;
+            expect(options.timeout).toBeGreaterThan(55_000);
+            expect(options.timeout).toBeLessThanOrEqual(60_000);
+        });
+
+        test('waits for the app also while Welcome is open, and does not answer it', async () => {
+            const page = createFakePage();
+            await bootApp(page, { writes: 'stubbed', firstRun: 'show' });
+
+            await waitUntilReady(page);
+
+            const [, last] = page.calls.filter(([name]) => name === 'waitForFunction');
+            expect(last[2]).toEqual({ answerWelcome: false, appOnly: true });
+            expect(page.calls.map(([name]) => name)).toEqual(['goto', 'waitForFunction', 'waitForFunction']);
+        });
+
+        test('fails with the message of a settings function that throws during a load of the spec', async () => {
+            let failNow = false;
+            const page = createFakePage({
+                server: () => ({ json: freshAnswer() }),
+                startupStates: ['ready', 'hang'],
+                onLoad: async (loading) => { await loading.send(SETTINGS_URL); },
+            });
+            await bootApp(page, { writes: 'stubbed', settings: () => { if (failNow) throw new Error('no such preset'); } });
+
+            failNow = true;
+            await page.goto('/');
+
+            await expect(waitUntilReady(page)).rejects.toThrow('The settings answer of the boot could not be built: no such preset');
+        });
     });
 
     test('reloadApp() refuses a page that bootApp() did not start', async () => {
