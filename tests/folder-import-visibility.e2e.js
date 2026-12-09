@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { bootApp } from './support/app/boot.js';
+import { bootApp, waitUntilReady } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // The cases need a server with accounts off and one with accounts on, so each case is skipped without its settings:
@@ -106,9 +105,7 @@ test.describe('folder import pane, accounts on', () => {
         await expect(folderPane(page)).toHaveCSS('display', 'none');
 
         releaseUserData();
-        await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        // bootApp() did not start this page, so it cannot wait for the app.
-        await waitForAppReady(page);
+        await waitUntilReady(page);
 
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
     });
@@ -137,9 +134,7 @@ test.describe('folder import pane, accounts on', () => {
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
 
         releaseSettings();
-        await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        // bootApp() did not start this page, so it cannot wait for the app.
-        await waitForAppReady(page);
+        await waitUntilReady(page);
 
         await expect(folderPane(page)).toHaveCSS('display', 'none');
     });
