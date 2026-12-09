@@ -13393,7 +13393,7 @@ export function changeMainAPI(api = null) {
 
     main_api = selectedVal;
     setOnlineStatus('no_connection');
-    setStatusCheckPending(false); // SillyBunny: the change handler has cancelled any check in flight, and a Chat Completion check that was superseded returns without ending its state.
+    stopStatusLoading(); // SillyBunny: the change handler has cancelled any check in flight, and a Chat Completion check that was superseded returns without ending its loading state. The new API starts its own check.
 
     if (main_api == 'koboldhorde') {
         setStatusCheckPending(true); // SillyBunny: the Horde check never calls `startStatusLoading`, but it ends in `resultCheckStatus`.

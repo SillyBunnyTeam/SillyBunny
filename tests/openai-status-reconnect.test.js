@@ -13,6 +13,9 @@ const RECONNECT_DOM = `
     <select id="main_api">
         <option value="openai" selected>openai</option>
         <option value="textgenerationwebui">textgenerationwebui</option>
+        <option value="kobold">kobold</option>
+        <option value="koboldhorde">koboldhorde</option>
+        <option value="novel">novel</option>
     </select>
     <button id="api_button_openai" class="api_button"></button>
     <div class="api_loading" style="display:none"></div>
@@ -497,6 +500,27 @@ describe('Chat Completion reconnect status ownership', () => {
         harness.$('#linkapi_model_id').val('lb-target').trigger('input');
         expect(harness.openai.oai_settings.linkapi_model).toBe('lb-target');
         expect(document.getElementById('model_linkapi_select').value).toBe('lb-target');
+    });
+});
+
+describe('the #main_api change handler cancels a pending check', () => {
+    test.each(['textgenerationwebui', 'kobold', 'novel', 'koboldhorde', 'openai'])('a pending Chat Completion check ends its loading state when the API changes to %s', async (api) => {
+        const harness = await createReconnectHarness();
+        const request = deferred();
+        harness.fetchMock.mockReturnValueOnce(request.promise);
+        const pending = harness.connect();
+        expect(harness.isLoading()).toBe(true);
+
+        const { signal } = harness.fetchMock.mock.calls[0][1];
+
+        harness.$('#main_api').val(api).trigger('change');
+        request.reject(signal.reason);
+        await pending;
+
+        expect(signal.aborted).toBe(true);
+        expect(harness.script.online_status).toBe('no_connection');
+        expect(harness.isLoading()).toBe(false);
+        expect(harness.isConnectDisabled()).toBe(false);
     });
 });
 
