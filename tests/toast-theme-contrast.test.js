@@ -18,8 +18,8 @@ const themeNamed = (name) => themes.find(theme => theme.name === name);
  * The toast is drawn in the colours of the in-app notification (T1 of the decision log, DESIGN.md Toasts, Surface), on the
  * same layer, in the same ink, with the same links and the same fill under a button, so it fails where the notification
  * does and for the same cause. Every case left here is a colour that is GNOME Shell's (the fill of a button is the ink at
- * 10%) or the theme's own (a link is its accent), and a fix needs a value that is neither, which is a deviation of DESIGN.md
- * for the maintainers to decide.
+ * 10%) or the theme's own (a link is its accent), and a fix needs a value that is neither, which is a deviation of DESIGN.md.
+ * The maintainers decided to keep these cases as they are.
  */
 const KNOWN_FAILURES = [
     {
