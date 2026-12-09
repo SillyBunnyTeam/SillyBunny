@@ -36,7 +36,7 @@
 
 - **Rule:** Pass `timeout: 0` in the options of a `node-fetch` call to a provider that can stay silent for minutes, such as long thinking or a slow prompt pass. The Mistral, Cohere, generateContent, Interactions and KoboldCpp generation requests in `src/endpoints/backends/chat-completions.js` do.
 - **Why:** Bun ends a fetch with `TimeoutError` after a fixed time without bytes, also in the middle of a stream. Node.js has no such limit.
-- **Guard:** partial: `tests/google-model-request.test.js`, `tests/gemini-interactions.test.js`, `tests/koboldcpp-chat.test.js`; Mistral and Cohere have no test.
+- **Guard:** partial: `tests/provider-contract-request-timeout.test.js` (Mistral and Cohere, streamed and not), `tests/gemini-interactions.test.js`, `tests/koboldcpp-chat.test.js`; a new provider that can stay silent is not found.
 
 ## Stopping a fetch under Bun
 
