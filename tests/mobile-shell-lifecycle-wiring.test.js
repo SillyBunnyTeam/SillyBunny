@@ -476,6 +476,21 @@ describe('mobile shell lifecycle wiring', () => {
         expect(bubbledEscapes).toHaveLength(3);
     });
 
+    test('the Characters panel has no mode toggle: an element with that id is left alone', async () => {
+        loaded = await importTabsModule({ mobile: false });
+        const stray = document.createElement('div');
+        stray.id = 'sb_character_mode_toggle';
+        stray.innerHTML = '<button data-sb-character-mode="conversation"></button>';
+        document.body.append(stray);
+
+        loaded.shell.openTab('characters', 'characters');
+        window.dispatchEvent(new CustomEvent('sb:conversation-workspace-state-changed', { detail: { open: true } }));
+
+        expect(stray.dataset.sbBound).toBeUndefined();
+        expect(stray.dataset.activeMode).toBeUndefined();
+        expect(stray.querySelector('button').hasAttribute('aria-checked')).toBe(false);
+    });
+
     test('Escape inside the settings page closes it, unless a composition or another handler took the key', async () => {
         loaded = await importTabsModule({ mobile: false });
         loaded.shell.openTab('left', 'connections');

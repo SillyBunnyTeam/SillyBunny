@@ -6252,33 +6252,12 @@ function preserveCharacterImportTab() {
     syncCharacterTitlebarVisibility();
 }
 
-function syncCharacterModeToggle() {
-    const toggle = document.getElementById('sb_character_mode_toggle');
-
-    if (!(toggle instanceof HTMLElement)) {
-        return;
-    }
-
-    const activeMode = conversationState.conversationWorkspaceOpen ? 'conversation' : 'roleplay';
-    toggle.dataset.activeMode = activeMode;
-    toggle.querySelectorAll('[data-sb-character-mode]').forEach((button) => {
-        if (!(button instanceof HTMLButtonElement)) {
-            return;
-        }
-
-        const isActive = button.dataset.sbCharacterMode === activeMode;
-        button.classList.toggle('is-active', isActive);
-        button.setAttribute('aria-checked', String(isActive));
-    });
-}
-
 function setCharacterShellMode(mode) {
     const normalizedMode = mode === 'conversation' ? 'conversation' : 'roleplay';
     const isConversationMode = normalizedMode === 'conversation';
     const mobileViewport = isMobileViewport();
 
     if (conversationState.conversationWorkspaceOpen === isConversationMode) {
-        syncCharacterModeToggle();
         if (mobileViewport) {
             closeCharacterPanel();
         }
@@ -6296,8 +6275,6 @@ function setCharacterShellMode(mode) {
         window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
         recordRoleplayIfChatShown();
     }
-
-    syncCharacterModeToggle();
 
     if (mobileViewport) {
         closeCharacterPanel();
@@ -6388,8 +6365,6 @@ function syncCharacterShellTabs(activeTab = null) {
     if (menuType === 'characters' || menuType === 'groups') {
         syncCharacterListControls(menuType);
     }
-
-    syncCharacterModeToggle();
 
     panel?.querySelectorAll('[data-sb-character-tab]').forEach(tab => {
         if (!(tab instanceof HTMLElement)) {
@@ -9388,19 +9363,6 @@ function injectCharacterDrawerControls() {
     getCharacterPanel()?.classList.add('sb-character-drawer-root');
     bindCharacterDrawerEscapeHandler();
     bindCreatorNotesFullscreen();
-
-    const modeToggle = document.getElementById('sb_character_mode_toggle');
-    if (modeToggle instanceof HTMLElement && modeToggle.dataset.sbBound !== 'true') {
-        // SillyBunny: the Characters panel has no mode toggle. This binding is a no-op guard so upstream code paths that call
-        // injectCharacterDrawerControls don't error when the element is absent.
-        modeToggle.dataset.sbBound = 'true';
-    }
-
-    if (document.documentElement.dataset.sbCharacterModeStateBound !== 'true') {
-        document.documentElement.dataset.sbCharacterModeStateBound = 'true';
-        window.addEventListener('sb:conversation-workspace-state-changed', syncCharacterModeToggle);
-    }
-    syncCharacterModeToggle();
 
     const charactersTab = document.getElementById('sb_character_tab_characters');
     if (charactersTab instanceof HTMLButtonElement && charactersTab.dataset.sbBound !== 'true') {
