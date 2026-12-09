@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
@@ -9,18 +7,6 @@ test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;
 const PANEL_IDS = ['bg_global_tab', 'bg_chat_tab'];
-
-/** Boots the app past first run, which is when `initBackgrounds()` runs. */
-async function skipFirstRun(page) {
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
-}
 
 /**
  * Records every request that is not a navigation and that asks for the app document.
@@ -39,11 +25,11 @@ function recordDocumentRequests(page) {
     return state;
 }
 
+/** Boots the app past first run, which is when `initBackgrounds()` runs, then loads `path`: `bootApp()` itself loads `/`, and a query string is a load of its own. */
 async function openApp(page, path) {
-    await protectMaintainerServer(page);
-    await skipFirstRun(page);
     const documentRequests = recordDocumentRequests(page);
-    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await bootApp(page, { writes: 'stubbed' });
+    if (path !== '/') await page.goto(path, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#bg_tabs.ui-tabs')).toBeAttached({ timeout: STARTUP_TIMEOUT });
     return documentRequests;
 }
