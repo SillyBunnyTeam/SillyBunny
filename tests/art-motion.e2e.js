@@ -5,6 +5,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
+import { stubWrites } from './support/app/writes.js';
 
 /*
  * The player of the idle motion of the art, in a real browser. The scene here is a fixture: two figures on a backdrop,
@@ -61,6 +62,7 @@ const MANIFEST = {
 
 /** Opens the bare page with the clock installed, serving the fixture pictures. `requests` collects what the player asks for. */
 async function openFixturePage(page, { failing = [] } = {}) {
+    await stubWrites(page, { titlePath: test.info().titlePath });
     const requests = [];
     await page.route('**/__art-motion-fixture', route => route.fulfill({ contentType: 'text/html', body: PAGE }));
     await page.route('**/img/sillybunny/fixture-*.png*', (route) => {
