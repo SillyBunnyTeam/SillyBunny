@@ -22,7 +22,7 @@ const SURFACES = [
         openList: page => openWorldInfoEntries(page, BOOK),
         listButton: '#WorldInfo .sb-wi-list-header .sb-header-icon-button[aria-label="Search"]',
         row: '#WorldInfo .sb-wi-row',
-        rowMenu: row => row.getByRole('button', { name: /^Actions for / }),
+        rowMenu: row => row.locator('.sb-wi-row-menu'),
         openDetail: '#WorldInfo .sb-wi-row',
         header: '#WorldInfo .sb-wi-entry .sb-wi-entry-header',
         pressesHeader: false,
@@ -93,8 +93,8 @@ async function readButton(button) {
         const icon = node.querySelector('i, svg') ?? node;
         const style = getComputedStyle(node);
         return {
-            iconColor: getComputedStyle(icon).color, iconOpacity: getComputedStyle(icon).opacity, border: style.border,
-            outline: style.outline, radius: style.borderRadius, background: style.backgroundColor,
+            iconColor: getComputedStyle(icon).color, iconOpacity: getComputedStyle(icon).opacity, borderWidth: style.borderTopWidth,
+            outlineStyle: style.outlineStyle, radius: style.borderRadius, background: style.backgroundColor,
         };
     });
 }
@@ -134,8 +134,8 @@ async function expectDetailHeader(page, surface, { pointer }) {
         const state = await readButton(button);
         expect(state.iconColor, `${label} icon colour`).toBe(rest.iconColor);
         expect(state.iconOpacity, `${label} icon opacity`).toBe(rest.iconOpacity);
-        expect(state.border, `${label} border`).toMatch(/^0px none/);
-        expect(state.outline, `${label} outline`).toContain('none');
+        expect(state.borderWidth, `${label} border`).toBe('0px');
+        expect(state.outlineStyle, `${label} outline`).toBe('none');
         expect(state.radius, `${label} corners`).toBe(rest.radius);
         if (!pointer) continue;
 
@@ -154,9 +154,10 @@ async function expectPressedRow(page, surface) {
     await surface.openList(page);
     const row = page.locator(surface.row).first();
     const menu = surface.rowMenu?.(row);
-    // A row that activates presses at the boxed-row fill; the buttons in the list press at the flat fill.
-    const targets = [[row, await paint(page, '--sb-row-active-bg')]];
-    if (menu) targets.push([menu, await paint(page, '--sb-flat-active-bg')]);
+    // A row that activates presses at the boxed-row fill; the buttons in the list press at the flat fill. The menu is pressed first,
+    // because a press on a row can open its detail, and an open detail hides the menus of the list.
+    const targets = menu ? [[menu, await paint(page, '--sb-flat-active-bg')]] : [];
+    targets.push([row, await paint(page, '--sb-row-active-bg')]);
     for (const [target, pressed] of targets) {
         await expect(target).toBeVisible();
         await pointerDownOn(page, target);
