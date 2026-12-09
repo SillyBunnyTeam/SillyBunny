@@ -1,14 +1,7 @@
 /** Rows that mirror a native <select> through the shared picker (AdwComboRow). Labels arrive translated. */
 import { closePicker, isPickerOpen, openPicker } from './picker.js';
 import { renderDetails } from './option-details.js';
-import { createRow } from './rows.js';
-
-/**
- * Elements inside a row that act on their own. An extension's action beside a select is often a `div.menu_button`, so the
- * list includes the legacy button classes and roles. A click on one must not also open the picker: the picker takes the
- * focus, which moves it away from whatever the action opened (a confirmation dialog).
- */
-const OWN_CONTROL_SELECTOR = 'button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button';
+import { createRow, OWN_CONTROL_SELECTOR } from './rows.js';
 
 let nextId = 0;
 

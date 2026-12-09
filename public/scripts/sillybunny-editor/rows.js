@@ -663,10 +663,17 @@ export function createEntryEditIcon() {
     return icon;
 }
 
+/**
+ * Elements inside a row that act on their own. An extension's action beside a field or a select is often a `div.menu_button`,
+ * so the list includes the legacy button classes and roles. A click on one must not also move the focus into the row: the
+ * focus belongs to whatever the action opened (a confirmation dialog).
+ */
+export const OWN_CONTROL_SELECTOR = 'button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button';
+
 /** Pressing an entry row anywhere but on one of its own controls starts editing, as AdwEntryRow does. */
 function focusOnPress(row, control) {
     row.addEventListener('click', event => {
-        if (event.defaultPrevented || !(event.target instanceof Element) || event.target.closest('input, select, textarea, button, a, [role="button"], .menu_button')) return;
+        if (event.defaultPrevented || !(event.target instanceof Element) || event.target.closest(OWN_CONTROL_SELECTOR)) return;
         control.focus();
     });
 }

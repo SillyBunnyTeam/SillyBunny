@@ -4,9 +4,9 @@
 
 ## Row-background click handlers
 
-- **Rule:** A click handler on a row's background must return for every control the row holds. `OWN_CONTROL_SELECTOR` in `select-row.js` lists `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`, and a handled (`defaultPrevented`) click. Give a new row-background handler the same list; `focusOnPress()` in `rows.js` lists fewer.
+- **Rule:** A click handler on a row's background must return for every control the row holds: `event.target.closest(OWN_CONTROL_SELECTOR)` (exported by `rows.js`, `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`) and a handled (`defaultPrevented`) click. Use that list in a new row-background handler; do not write another.
 - **Why:** Extension actions are often `div.menu_button`. A click on SpeechT5's delete opened its alert and then the picker, which took focus from Cancel.
-- **Guard:** partial: `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`); `focusOnPress()` has no test for `.right_menu_button`
+- **Guard:** `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`, and the same for `right_menu_button`)
 
 ## Re-render between mousedown and mouseup
 
