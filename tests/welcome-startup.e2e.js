@@ -2,10 +2,9 @@ import { expect, test } from '@playwright/test';
 import { WELCOME_COPY } from './helpers/copy-welcome.js';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { applyHomeTestSettings, captureAccountStorageSaves } from './helpers/getting-started-state.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { IMPORT_PENDING_KEY as IMPORT_PENDING, SEEN_VERSION_KEY as SEEN_VERSION, SHOW_AT_STARTUP_KEY as SHOW_AT_STARTUP } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 /*
  * When Welcome opens at startup, and what it keeps. Each test names the account it boots with. The specs that are
@@ -33,33 +32,11 @@ const next = host => shownPage(host).getByRole('button', { name: 'Next', exact: 
  *   `multiUserAdmin` turns accounts on and says whether the logged-in account is an admin.
  */
 async function boot(page, { firstRun = false, showAtStartup = null, seen = true, importPending = false, withoutQuickImageGenSettings = false, defaultPersona = false, multiUserAdmin = null } = {}) {
-    await protectMaintainerServer(page);
     const accounts = multiUserAdmin === null ? {} : { enable_accounts: true };
     if (multiUserAdmin !== null) {
         await page.route('**/api/users/me', route => route.fulfill({ json: { handle: 'qa-account', name: 'QA Account', admin: multiUserAdmin } }));
     }
-    /** @type {Awaited<ReturnType<typeof captureAccountStorageSaves>>} */
-    let captured;
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        if (captured.payload) {
-            return route.fulfill({ json: { ...data, ...accounts, settings: JSON.stringify(captured.payload) } });
-        }
-        const settings = JSON.parse(data.settings);
-        // A first run has no stored checklist, which is how Getting Started tells it from an old account.
-        applyHomeTestSettings(settings, { firstRun, value: firstRun ? null : undefined, welcome: 'never-seen' });
-        if (showAtStartup !== null) settings.accountStorage[SHOW_AT_STARTUP] = showAtStartup;
-        if (seen) settings.accountStorage[SEEN_VERSION] = '1.0.0';
-        if (withoutQuickImageGenSettings) delete settings.extension_settings['quick-image-gen'];
-        if (defaultPersona) {
-            settings.username = 'User';
-            settings.power_user.personas = defaultPersona === true ? {} : { [settings.user_avatar]: 'User' };
-            settings.power_user.persona_descriptions = defaultPersona === true ? {} : { [settings.user_avatar]: { description: defaultPersona.description, position: 0 } };
-        }
-        return route.fulfill({ json: { ...data, ...accounts, settings: JSON.stringify(settings) } });
-    });
-    captured = await captureAccountStorageSaves(page);
+    const captured = await captureAccountStorageSaves(page);
     if (importPending) {
         // A reload keeps the session storage, so the marker is planted once, as the page that imported would have left it.
         await page.addInitScript((key) => {
@@ -69,10 +46,34 @@ async function boot(page, { firstRun = false, showAtStartup = null, seen = true,
             }
         }, IMPORT_PENDING);
     }
-    await page.goto('/');
+    // Welcome is what the spec tests, so bootApp() leaves it open and returns once it is open, or once the app is ready.
+    await bootApp(page, {
+        writes: 'stubbed',
+        firstRun: 'show',
+        settings: (settings, answer) => {
+            Object.assign(answer, accounts);
+            if (captured.payload) {
+                // Once the app has saved, a boot is served what it saved, as the server would.
+                for (const key of Object.keys(settings)) delete settings[key];
+                Object.assign(settings, structuredClone(captured.payload));
+                return;
+            }
+            // A first run has no stored checklist, which is how Getting Started tells it from an old account.
+            applyHomeTestSettings(settings, { firstRun, value: firstRun ? null : undefined, welcome: 'never-seen' });
+            if (showAtStartup !== null) settings.accountStorage[SHOW_AT_STARTUP] = showAtStartup;
+            if (seen) settings.accountStorage[SEEN_VERSION] = '1.0.0';
+            if (withoutQuickImageGenSettings) delete settings.extension_settings['quick-image-gen'];
+            if (defaultPersona) {
+                settings.username = 'User';
+                settings.power_user.personas = defaultPersona === true ? {} : { [settings.user_avatar]: 'User' };
+                settings.power_user.persona_descriptions = defaultPersona === true ? {} : { [settings.user_avatar]: { description: defaultPersona.description, position: 0 } };
+            }
+        },
+    });
     return captured;
 }
 
+// The tests answer Welcome themselves, so bootApp() has returned before the app is ready, and nothing else waits for it.
 const waitForReady = page => waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
 
 async function expectHome(page) {
@@ -216,7 +217,7 @@ test.describe('a first run, once the persona has a name', () => {
         await nameThePersona(host);
         await expect.poll(() => captured.payload?.username, { timeout: 15_000 }).toBe('Ada Lovelace');
 
-        await page.reload();
+        await reloadApp(page);
 
         await expectNoWelcome(page);
         expect(await page.evaluate(async () => (await import('/script.js')).name1)).toBe('Ada Lovelace');
@@ -229,7 +230,7 @@ test.describe('a first run, once the persona has a name', () => {
         await next(host).click();
         await shownPage(host).getByRole('textbox', { name: 'Your Name' }).fill('Ada');
 
-        await page.reload();
+        await reloadApp(page);
 
         await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
         await expect(shownPage(host).getByRole('button', { name: 'Close', exact: true })).toBeHidden();
@@ -460,7 +461,7 @@ test.describe('an existing account whose persona is still the default', () => {
         await expect.poll(() => captured.payload?.username, { timeout: 15_000 }).toBe('Ada Lovelace');
         expect(Object.values(captured.payload.power_user.personas)).toContain('Ada Lovelace');
 
-        await page.reload();
+        await reloadApp(page);
         await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
         await next(host).click();
         await expect(nameField(host)).toHaveCount(0);
