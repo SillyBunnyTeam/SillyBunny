@@ -1536,8 +1536,8 @@ function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
         return null;
     }
 
-    // SillyBunny: strip the first .png occurrence to preserve upstream dotted-card chat folder names.
-    const characterName = avatarUrl.replace(/\.png/i, '');
+    // SillyBunny: strip the first lower-case .png occurrence, as upstream does, so dotted card names such as Dr.PNG Special.png keep their chat folder.
+    const characterName = avatarUrl.replace('.png', '');
     if (!characterName || characterName === '.' || characterName === '..' || path.basename(characterName) !== characterName) {
         return null;
     }
@@ -1614,8 +1614,8 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     return createCharacterChatTarget({
         chatsDirectory: request.user.directories.chats,
         backupDirectory: request.user.directories.backups,
-        // SillyBunny: strip the first .png occurrence so recovery targets match resolveCharacterChatsDirectory for dotted card names.
-        owner: String(request.body.avatar_url).replace(/\.png/i, ''),
+        // SillyBunny: strip the first lower-case .png occurrence so recovery targets match resolveCharacterChatsDirectory for dotted card names.
+        owner: String(request.body.avatar_url).replace('.png', ''),
         filename: fileName,
         maxRecoveryStates: maxTotalChatBackups,
     });

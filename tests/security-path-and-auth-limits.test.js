@@ -320,6 +320,36 @@ describe('character and chat dot-stem path containment and create content type',
         expect(fs.existsSync(splitDir)).toBe(false);
     });
 
+    test.each([
+        ['Dr.PNG Special.png', 'Dr.PNG Special'],
+        ['Dr.Png Special.png', 'Dr.Png Special'],
+        ['x.Png.png', 'x.Png'],
+    ])('a card file named %j lists and reads its chat from the folder %j', async (avatar, folder) => {
+        fs.writeFileSync(path.join(directories.characters, avatar), CARD_BYTES);
+        fs.mkdirSync(path.join(directories.chats, folder), { recursive: true });
+        fs.writeFileSync(path.join(directories.chats, folder, 'c1.jsonl'), CHAT_CONTENT);
+
+        const listReply = await postJson('/api/characters/chats', { avatar_url: avatar, simple: true });
+        expect(listReply.status).toBe(200);
+        expect(JSON.parse(listReply.text).map(entry => entry.file_name)).toEqual(['c1.jsonl']);
+
+        const getReply = await postJson('/api/chats/get', { avatar_url: avatar, file_name: 'c1' });
+        expect(getReply.status).toBe(200);
+        expect(JSON.parse(getReply.text)).toHaveLength(2);
+
+        const saveReply = await postJson('/api/chats/save', {
+            avatar_url: avatar,
+            file_name: 'c2',
+            chat: [
+                { user_name: 'User', character_name: 'Seed', create_date: '2026-01-01', chat_metadata: {} },
+                { name: 'Seed', mes: 'saved', is_user: false, send_date: '2026-01-01' },
+            ],
+        });
+        expect(saveReply.status).toBe(200);
+        expect(fs.existsSync(path.join(directories.chats, folder, 'c2.jsonl'))).toBe(true);
+        expect(fs.readdirSync(directories.chats).sort()).toEqual(['chats-root-leak.jsonl', folder, 'seed'].sort());
+    });
+
     test('creating and renaming dotted card names keeps character chats discoverable under one folder', async () => {
         const createForm = new FormData();
         createForm.set('ch_name', 'Carol.png.backup');

@@ -89,7 +89,7 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
     }
 
     const stem = avatar.slice(0, -'.png'.length);
-    const ownerStem = avatar.replace(/\.png/i, '');
+    const ownerStem = avatar.replace('.png', '');
     if (!stem || stem === '.' || stem === '..' || !ownerStem || ownerStem === '.' || ownerStem === '..') {
         return null;
     }
@@ -140,8 +140,8 @@ const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
         return null;
     }
 
-    // SillyBunny: strip the first .png occurrence to preserve upstream dotted-card chat folder names such as Alice.png.backup.png -> Alice.backup.png.
-    return resolveDirectChildDirectory(chatsRoot, avatarOrStem.replace(/\.png/i, ''));
+    // SillyBunny: strip the first lower-case .png occurrence, as upstream does, so the chat folder name matches for Alice.png.backup.png -> Alice.backup.png and Dr.PNG Special.png -> Dr.PNG Special.
+    return resolveDirectChildDirectory(chatsRoot, avatarOrStem.replace('.png', ''));
 };
 const getEntityDateAddedRoot = directories => directories.root || path.dirname(directories.characters);
 const getCharacterDateAddedFallback = stat => [stat.ctimeMs, stat.birthtimeMs, stat.mtimeMs]
