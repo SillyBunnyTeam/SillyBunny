@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { q56Screenshot } from './helpers/q56-review.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION_TONES } from './helpers/selection-forms.js';
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const list = page => page.locator('.sb-character-list[data-mounted="true"]');
 const listRows = (page, view) => list(page).locator(view === 'groups' ? '.group_select' : '.character_select');
@@ -19,7 +19,6 @@ const selectionLayout = {
 };
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const characters = Array.from({ length: 28 }, (_, index) => {
         const name = `QA character ${String(index).padStart(2, '0')}`;
         const data = {
@@ -65,9 +64,7 @@ test.beforeEach(async ({ page }) => {
 
 test('Start new chat reflects current-chat deletion in its destructive response and Return default', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    await waitForAppReady(page);
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(async () => {
         const app = await import('/script.js');
         const id = app.characters.findIndex(character => character.avatar === 'qa-list-character-0.png');
@@ -116,7 +113,7 @@ test.afterEach(async ({ page }) => {
 });
 
 async function showView(page, view) {
-    await page.evaluate(async view => { await window.SillyBunnyShell.openTab('characters', view); }, view);
+    await openPage(page, `characters:${view}`);
     await expect(list(page)).toBeVisible();
     await expect(list(page)).toHaveAttribute('data-view', view);
     await expect.poll(() => page.evaluate(async () => (await import('/script.js')).menu_type)).toBe('characters');
@@ -125,9 +122,7 @@ async function showView(page, view) {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`Groups filter toolbar avoids extra vertical padding at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await page.goto('/');
-        await waitForAppReady(page);
-        await page.waitForFunction(() => !document.getElementById('preloader'));
+        await bootApp(page, { writes: 'stubbed' });
         await showView(page, 'groups');
 
         const filterRow = page.locator('.sb-character-list__filters');
@@ -154,9 +149,7 @@ for (const { label, width, reducedMotion, appReducedMotion = false } of [
 
         test('first visible frames have settled panes, header actions and single-line rows', async ({ page }) => {
             await page.emulateMedia({ reducedMotion });
-            await page.goto('/');
-            await waitForAppReady(page);
-            await page.waitForFunction(() => !document.getElementById('preloader'));
+            await bootApp(page, { writes: 'stubbed' });
             await page.evaluate(async appReducedMotion => {
                 const app = await import('/script.js');
                 const { power_user } = await import('/scripts/power-user.js');
@@ -240,9 +233,7 @@ for (const { label, width, reducedMotion, appReducedMotion = false } of [
 
 async function prepareList(page, viewport) {
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await waitForAppReady(page);
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await showView(page, 'characters');
     await page.evaluate(async () => {
@@ -745,7 +736,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
         await expect(list(page).locator('.is-selection-selected')).toHaveCount(0);
         await expect(list(page).locator('.bulk_select_checkbox')).toHaveCount(0);
         for (const tab of ['characters', 'groups', 'editor', 'world-info', 'persona', 'import']) {
-            await page.evaluate(async tab => { await window.SillyBunnyShell.openTab('characters', tab); }, tab);
+            await openPage(page, `characters:${tab}`);
             await expect(page.locator('#CharListButtonAndHotSwaps')).toBeHidden();
         }
     });
@@ -1280,15 +1271,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await listRows(page, view).last().locator('.ch_name').click();
                 await expect(list(page)).toBeHidden();
                 await expect.poll(() => requested).toBe(true);
-                await page.evaluate(async ({ shell, tab }) => {
-                    await window.SillyBunnyShell.openTab(shell, tab);
+                await openPage(page, `${shell}:${tab}`);
+                await page.evaluate(() => {
                     window.__sbFailureReopens = 0;
                     const openTab = window.SillyBunnyShell.openTab;
                     window.SillyBunnyShell.openTab = (...args) => {
                         window.__sbFailureReopens++;
                         return openTab(...args);
                     };
-                }, { shell, tab });
+                });
                 const selected = page.locator(`#sb-settings-tab-list [data-sb-settings-tab="${tab}"]`);
                 await expect(selected).toHaveAttribute('aria-selected', 'true');
                 const destinationFocus = page.locator('#sb-settings-page :is(#sb-settings-sidebar, #sb-settings-content):not([inert]) button:visible').first();
