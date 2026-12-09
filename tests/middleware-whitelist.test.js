@@ -339,6 +339,25 @@ describe('whitelist middleware', () => {
             expect((await callMiddleware(middleware, fromAddress(UNLISTED))).status).toBe(403);
         });
 
+        test('resolves the host names once when the middleware is built twice', async () => {
+            await resetServerModules({
+                SILLYTAVERN_WHITELIST: JSON.stringify([]),
+                SILLYTAVERN_ENABLEFORWARDEDWHITELIST: 'false',
+                SILLYTAVERN_WHITELISTDOCKERHOSTS: 'true',
+            });
+            const { default: getWhitelistMiddleware } = await import('../src/middleware/whitelist.js');
+            const info = jest.spyOn(console, 'info');
+
+            const first = await getWhitelistMiddleware();
+            const second = await getWhitelistMiddleware();
+
+            expect(lookup.mock.calls.map(([hostname]) => hostname)).toEqual(['host.docker.internal', 'gateway.docker.internal']);
+            expect(info).toHaveBeenCalledTimes(2);
+            for (const middleware of [first, second]) {
+                expect((await callMiddleware(middleware, fromAddress(DOCKER_HOST))).passed).toBe(true);
+            }
+        });
+
         test('warns about a host name that does not resolve and keeps the other address', async () => {
             lookup.mockImplementationOnce(async () => {
                 throw new Error('lookup failed');
