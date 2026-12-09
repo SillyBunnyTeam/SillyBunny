@@ -1227,11 +1227,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Generation lifecycle: raw requests to AI Horde. |
 | Divergence reason | `Generate()` lowers the AI Horde context and response length to the selected workers' caps when auto-adjust is on, but upstream's `generateRawData()` sends `max_context` and `amount_gen` as they are. A Horde worker takes only requests whose limits fit, so a raw request could match no worker. |
 | Target seam | None yet. |
-| Adapter shape | One awaited call in a `try` block before the temporary response length is saved, because `adjustHordeGenerationParams()` shows its response length argument in the Horde settings. Finite worker caps apply; the response length stays between `MIN_LENGTH` and `amount_gen`; configured values stay when the call throws. Both request shapes take the result. |
-| Protecting tests | `tests/story-mode-request-controls.test.js` (five `generateRaw` AI Horde cases: context, response length, `MIN_LENGTH` floor, unreadable workers, explicit `responseLength`). |
-| Validation | 2026-12-06: root and `tests/` lint, `tests/story-mode-request-controls.test.js`. |
+| Adapter shape | One awaited call in a `try` block before the temporary response length is saved, because `adjustHordeGenerationParams()` shows its response length argument in the Horde settings. Finite worker caps apply; the response length stays between `MIN_LENGTH` and `amount_gen`, or the explicit `responseLength` when response auto-adjust is on, and `TempResponseLength.save()` stores that length; configured values stay when the call throws. Both request shapes take the result. |
+| Protecting tests | `tests/story-mode-request-controls.test.js` (`generateRaw` AI Horde cases: context, response length, `MIN_LENGTH` floor, unreadable workers, explicit `responseLength` with and without auto-adjust). |
+| Validation | 2026-12-09: root and `tests/` lint, `tests/story-mode-request-controls.test.js`. |
 | Rollback path | Send `amount_gen` and `max_context` in both request shapes again, and remove `rawMaxLength`, `rawMaxContext` and the `adjustHordeGenerationParams()` call. Drop the added Horde tests and the `hordeMocks` option of `makeRuntime()`. No saved data changes. |
-| Last reviewed | 2026-12-06, branch `fix/chat-completion-default-lengths`. |
+| Last reviewed | 2026-12-09, phase 5 conversation defects. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - a chat reload keeps its group target while the speaking member changes
