@@ -24,7 +24,7 @@
 
 - **Rule:** `onRemoval(listener)` fires before the request that removes a conversation or chat, and again when the cache loses it. A listener accepts the same target twice. An automatic path checks the conversation id with `createTargetCheck()`, not the chat id alone.
 - **Why:** A new conversation of the same character also starts with the chat id `main`, so a reply to a deleted conversation would land in the new one.
-- **Guard:** partial: `tests/sillybunny-conversation-deletion-guards.test.js` (queue, generations, target check), `tests/sillybunny-conversation-core-data-regressions.test.js` (a deleted chat names no address). No test makes a new conversation with the same chat id.
+- **Guard:** `tests/sillybunny-conversation-deletion-guards.test.js` (queue, generations, target check, two conversations with the chat id `main`), `tests/sillybunny-conversation-core-data-regressions.test.js` (a deleted chat names no address).
 
 ## A reply landed by two tabs
 

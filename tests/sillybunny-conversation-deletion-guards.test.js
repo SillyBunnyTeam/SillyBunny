@@ -154,6 +154,36 @@ describe('a reply that finds its target', () => {
     });
 });
 
+describe('two conversations of one character, which both have the chat id main', () => {
+    const chat = { id: 'main', hasUserMessage: true };
+
+    test('the check of a reply for the deleted conversation stays false when the new conversation holds a chat with the same id', () => {
+        const conversations = new Map([['conv_old', { id: 'conv_old', chats: [chat] }]]);
+        const check = createTargetCheck(id => conversations.get(id) ?? null, { conversationId: 'conv_old', chatId: 'main' }, { needsUserMessage: true });
+        expect(check()).toBe(true);
+
+        conversations.delete('conv_old');
+        conversations.set('conv_new', { id: 'conv_new', chats: [chat] });
+
+        expect(check()).toBe(false);
+    });
+
+    test('the removal of the chat of one of them cancels and drops the replies of that one only', () => {
+        const listeners = [];
+        const targets = createGenerationTargets();
+        const old = targets.begin({ conversationId: 'conv_old', chatId: 'main' });
+        const fresh = targets.begin({ conversationId: 'conv_new', chatId: 'main' });
+        const queue = [item('conv_old', 'main', { force: true }), item('conv_new', 'main', { force: true })];
+        installRemovalEffects({ onRemoval: (listener) => { listeners.push(listener); return () => {}; }, queue, targets });
+
+        listeners[0]({ conversationId: 'conv_old', chatId: 'main' });
+        listeners[0]({ conversationId: 'conv_old' });
+
+        expect([old.signal.aborted, fresh.signal.aborted]).toEqual([true, false]);
+        expect(queue).toEqual([item('conv_new', 'main', { force: true })]);
+    });
+});
+
 describe('installing the effects of a removal', () => {
     test('cancels the replies in progress and empties the queue of the target when the data module announces it', () => {
         const listeners = [];
