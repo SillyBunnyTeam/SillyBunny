@@ -122,14 +122,17 @@ async function signInIfAsked(page) {
 
 /**
  * Reads the state of the start-up from inside the page: `welcome` and `popup` while a dialog of the first run is open,
- * `ready` once the app can take input, otherwise false.
+ * `ready` once the app can take input (or, when the spec keeps Welcome, once Welcome is open), otherwise false.
  * A `getContext()` call throws while the app's modules are still initialising, and a `waitForFunction` predicate that throws
  * fails the wait instead of trying again, so a throw means not ready yet.
  * @param {{ answerWelcome: boolean }} options
  * @returns {'welcome' | 'popup' | 'ready' | false}
  */
 function readStartupState({ answerWelcome }) {
-    if (answerWelcome && document.querySelector('dialog[open] .sbWelcomeDialog')) return 'welcome';
+    // A dialog that is closing keeps `open` until its exit animation ends, and the answer to Welcome ends in that state, so
+    // a closing dialog is not an open one. A spec that keeps Welcome is done waiting once the dialog is open, because a first
+    // run holds the start-up there.
+    if (document.querySelector('dialog[open]:not([closing]) .sbWelcomeDialog')) return answerWelcome ? 'welcome' : 'ready';
     if (document.querySelector('dialog[open] .onboarding')) return 'popup';
     let appReady = false;
     try {
