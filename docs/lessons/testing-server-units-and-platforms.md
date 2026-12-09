@@ -60,7 +60,7 @@
 
 - **Rule:** Derive the repository root from the location of the file (`path.dirname(fileURLToPath(import.meta.url))`), never from `process.cwd()`. Do not rely on `afterAll()` to restore a directory that the file changed with `process.chdir()`.
 - **Why:** Jest runs a hook only for a `describe` block that has an enabled test. When every block is skipped on a platform, `afterAll()` never runs, and other files in the same worker see another `process.cwd()`.
-- **Guard:** none: `tests/bump-version.test.js` follows the rule. Files that call `process.chdir()` (`tests/file-stamp-caches.test.js`) were not checked.
+- **Guard:** none: each file that calls `process.chdir()` restores it today, in a hook, a `finally` or a harness method. No test scans for a new one.
 
 ## Teardown of a server that a test starts
 
