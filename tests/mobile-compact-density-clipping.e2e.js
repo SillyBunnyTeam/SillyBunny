@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { resetConversations, seedConversation, alternatingMessages } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { openPage } from './support/app/open.js';
 
 // Compact Mode on a phone shrinks rows and bars, and a bar that fixed its height cut the text that no longer fitted: the title of
@@ -66,9 +65,8 @@ for (const width of [360, 390]) {
 
         test('the header bar of a settings page holds its title and description in Compact Mode', async ({ page }) => {
             page.setDefaultTimeout(15_000);
-            await protectMaintainerServer(page);
             await page.addInitScript(() => localStorage.setItem('sb-compact-mode', 'true'));
-            await openQuietChatForSmoke(page);
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
             await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', 'true');
 
             let wrapped = 0;
@@ -109,9 +107,8 @@ for (const width of [360, 390]) {
 
         test('the settings sidebar header holds its title in Compact Mode', async ({ page }) => {
             page.setDefaultTimeout(15_000);
-            await protectMaintainerServer(page);
             await page.addInitScript(() => localStorage.setItem('sb-compact-mode', 'true'));
-            await openQuietChatForSmoke(page);
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
             await openPage(page, 'left:connections');
             await page.evaluate(() => document.getElementById('sb-settings-back').click());
             await expect(page.locator('#sb-settings-page')).not.toHaveClass(/sb-settings-page--content/);
@@ -149,9 +146,8 @@ for (const width of [360, 390]) {
         for (const compact of [false, true]) {
             test(`${compact ? 'Compact' : 'normal'} density: a select row keeps the whole of a short value`, async ({ page }) => {
                 page.setDefaultTimeout(15_000);
-                await protectMaintainerServer(page);
                 await page.addInitScript(value => localStorage.setItem('sb-compact-mode', value), String(compact));
-                await openQuietChatForSmoke(page);
+                await openQuietChatForSmoke(page, { writes: 'stubbed' });
                 await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(compact));
 
                 for (const [shell, tab, rows] of SELECT_ROW_VALUES) {
@@ -174,9 +170,8 @@ for (const width of [360, 390]) {
             if (width >= LABEL_FITS_FROM) {
                 test(`${compact ? 'Compact' : 'normal'} density: the default title of the top bar is not cut`, async ({ page }) => {
                     page.setDefaultTimeout(15_000);
-                    await protectMaintainerServer(page);
                     await page.addInitScript(value => localStorage.setItem('sb-compact-mode', value), String(compact));
-                    await openQuietChatForSmoke(page, { selectCharacter: false });
+                    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
                     await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(compact));
                     // The Conversation workspace is where the bar shows the default label: no character is open there.
                     const avatar = await page.evaluate(() => window.SillyTavern.getContext().characters[0].avatar);
