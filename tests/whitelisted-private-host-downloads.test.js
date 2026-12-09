@@ -18,6 +18,12 @@ const configPath = path.join(tempRoot, 'config.yaml');
 fs.writeFileSync(configPath, fs.readFileSync(path.join(repoRoot, 'default', 'config.yaml'), 'utf8'));
 setConfigFilePath(configPath);
 
+// fetchUntrustedUrl() imports its helpers at the same moment on its first call. Jest's module linker can fail that with
+// "request for 'node:net' can not be resolved ... that is not linked" when the helpers share a dependency, so a test
+// loads them one after the other first and the call finds them in the registry.
+await import('node-fetch');
+await import('../src/external-media-import.js');
+await import('../src/private-request-filter.js');
 const { fetchUntrustedUrl } = await import('../src/provider-url-validation.js');
 const { router: assetsRouter } = await import('../src/endpoints/assets.js');
 const { router: contentRouter } = await import('../src/endpoints/content-manager.js');
