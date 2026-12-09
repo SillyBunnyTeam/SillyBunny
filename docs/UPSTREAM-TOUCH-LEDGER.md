@@ -3934,6 +3934,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and image-generation provider integrator. |
 
+### `src/endpoints/backends/text-completions.js` - Ollama stream framing and error answers
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/text-completions.js` [`parseOllamaStream()`, Ollama streaming branch of `handleTextCompletionsGenerate()`] |
+| Area | Text Completion backend: Ollama streaming generation. |
+| Divergence reason | Upstream parses the whole receive buffer as one JSON value, so two lines in one chunk stop the stream, and it parses an error answer as a generation. SillyBunny frames by newline and relays an error answer. |
+| Target seam | `POST /api/backends/text-completions/generate` with `api_type` Ollama and `stream`; `forwardFetchResponse()` in `src/util.js`. |
+| Adapter shape | `parseOllamaStream()` splits the buffer on newlines, writes each complete line, and keeps the tail until it completes. A non-OK Ollama answer goes through `forwardFetchResponse()`, as for the other stream sources. |
+| Protecting tests | `tests/provider-contract-text-completions.test.js` (error cases, `Ollama NDJSON framing`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-text-completions`. |
+| Rollback path | Restore the single `JSON.parse(partialData)` loop and remove the `stream.ok` check before `parseOllamaStream()`. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

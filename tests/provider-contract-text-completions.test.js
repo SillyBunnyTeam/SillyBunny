@@ -339,11 +339,6 @@ function assertTextgenMalformedStreamError(streamResponse) {
 }
 
 async function runTextgenStreamErrorCheck(row, upstream, app, status, errorPayload, expectedFragment) {
-    if (row.isOllama) {
-        // Omit Ollama streaming error assertions until parseOllamaStream inspects jsonStream.ok before emitting SSE.
-        return;
-    }
-
     upstream.reset();
     upstream.replyJson(status, errorPayload);
     const streamResponse = await app.postJson(
@@ -354,11 +349,6 @@ async function runTextgenStreamErrorCheck(row, upstream, app, status, errorPaylo
 }
 
 async function runTextgenMalformedStreamErrorCheck(row, upstream, app, rawHtml) {
-    if (row.isOllama) {
-        // Omit Ollama malformed streaming error assertions until parseOllamaStream inspects jsonStream.ok before emitting SSE.
-        return;
-    }
-
     upstream.reset();
     upstream.replyText(502, rawHtml, { 'Content-Type': 'text/html' });
     const streamResponse = await app.postJson(
@@ -558,6 +548,43 @@ describe('Text Completion provider contract matrix', () => {
             expect(upstream.requests[0].pathname).toBe(row.statusPath);
             row.assertHeaders(upstream.requests[0]);
             expect(response.json?.result).toBe(row.type === TEXTGEN_TYPES.HUGGINGFACE ? 'Valid' : row.model);
+        });
+    });
+
+    describe('Ollama NDJSON framing', () => {
+        const ollamaRow = TEXTGEN_CONTRACTS.find(row => row.isOllama);
+
+        /**
+         * Streams NDJSON chunks through the route and returns the generated texts in order.
+         * @param {string[]} chunks Raw chunks as the upstream writes them
+         * @returns {Promise<string[]>} Text of every SSE event
+         */
+        async function streamedTexts(chunks) {
+            upstream.replyStream(chunks, { contentType: 'application/x-ndjson', chunkDelayMs: 15 });
+            const response = await app.postJson(GENERATE_ROUTE, buildPayload(ollamaRow, upstream.url, { stream: true }));
+            expect(response.status).toBe(200);
+            expect(response.text).toContain('data: [DONE]');
+            return parseSseDataObjects(response.text).map(event => event.choices[0].text);
+        }
+
+        test('relays every line of a chunk that holds several lines', async () => {
+            const texts = await streamedTexts([
+                '{"response":"a","done":false}\n',
+                '{"response":"b","done":false}\n{"response":"c","done":false}\n',
+                '{"response":"d","done":true}\n',
+            ]);
+
+            expect(texts).toEqual(['a', 'b', 'c', 'd']);
+        });
+
+        test('joins a line that arrives in two chunks', async () => {
+            const texts = await streamedTexts([
+                '{"response":"a","done":false}\n{"respo',
+                'nse":"b","done":false}\n',
+                '{"response":"c","done":true}',
+            ]);
+
+            expect(texts).toEqual(['a', 'b', 'c']);
         });
     });
 
