@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from '../helpers/maintainer-server.js';
 import { keepSavesInPage } from '../helpers/saves-in-page.js';
+import { bootApp, reloadApp } from '../support/app/boot.js';
 
 const layerTwoControls = [
     '#sb-left-shell-toggle',
@@ -18,15 +18,13 @@ const expectedShellTabs = {
 test.beforeEach(async ({ page, baseURL }) => {
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        // fallback(), not continue(): continue() sends the request to the server and skips the write stubs of protectMaintainerServer().
+        // fallback(), not continue(): continue() sends the request to the server and skips the write stubs of bootApp().
         return url.origin === baseURL ? route.fallback() : route.abort();
     });
-    await protectMaintainerServer(page);
 });
 
 test('preserves Layer 2 controls, labels, settings tabs, and settings focus', async ({ page, isMobile }) => {
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    await bootApp(page, { writes: 'stubbed' });
 
     const controls = page.locator(layerTwoControls.join(', '));
     await expect(controls).toHaveCount(layerTwoControls.length);
@@ -99,9 +97,8 @@ test('preserves Layer 2 controls, labels, settings tabs, and settings focus', as
 
 test('desktop Characters settings page opens from its top-bar trigger', async ({ page, isMobile }) => {
     test.skip(isMobile, 'The trigger-origin animation is desktop-only.');
-    await keepSavesInPage(page);
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    const kept = await keepSavesInPage(page);
+    await bootApp(page, { writes: 'stubbed', settings: kept.replay });
 
     await page.evaluate(() => document.body.classList.remove('reduced-motion'));
 
@@ -121,9 +118,8 @@ test('desktop Characters settings page opens from its top-bar trigger', async ({
 
 test('mobile Characters Show More stays in the shared list footer, with no pager, after Home navigation', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'The mobile character toolbar layout is mobile-only.');
-    await keepSavesInPage(page);
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    const kept = await keepSavesInPage(page);
+    await bootApp(page, { writes: 'stubbed', settings: kept.replay });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 
     await page.locator('#sb-home-toggle').click();
@@ -169,8 +165,7 @@ test('mobile Characters Show More stays in the shared list footer, with no pager
 
 test('mobile top-bar shell triggers open the settings page with motion', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Mobile shell motion is mobile-only.');
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => document.body.classList.remove('reduced-motion'));
 
@@ -222,8 +217,7 @@ test('mobile top-bar shell triggers open the settings page with motion', async (
 
 test('settings page opens with sidebar tabs and switches content', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Mobile settings navigation is mobile-only.');
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
 
     const settingsPage = page.locator('#sb-settings-page');
@@ -277,14 +271,12 @@ test('settings page opens with sidebar tabs and switches content', async ({ page
     await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
     await expect(page.locator('#sb-settings-content-title')).toContainText('Connections');
 
-    await page.reload();
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    await reloadApp(page);
 });
 
 test('mobile settings page and chat tools use WAAPI motion with reduced-motion fallback', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Mobile motion is mobile-only.');
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => document.body.classList.remove('reduced-motion'));
 

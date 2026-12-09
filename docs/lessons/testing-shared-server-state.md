@@ -1,6 +1,6 @@
 # Testing: state that specs share through one server
 
-**Read this when you change:** `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/app-ready.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## A spec must not save into the shared data root
 
@@ -28,7 +28,7 @@
 
 ## A stubbed save never stores a "seen" flag
 
-- **Rule:** Where a spec stubs the settings save, serve the flag in the `/api/settings/get` answer: `power_user.world_import_dialog = false` for a bundled character with a lorebook, `applyWelcomeSettings()` for Welcome. `bootApp(page, { writes: 'stubbed' })` closes Welcome in its settings answer, and `bootApp()` answers a first-run Welcome that opens anyway. `waitForAppReady()` of `tests/helpers/app-ready.js` does not.
+- **Rule:** Where a spec stubs the settings save, serve the flag in the `/api/settings/get` answer: `power_user.world_import_dialog = false` for a bundled character with a lorebook, `applyWelcomeSettings()` for Welcome. `bootApp(page, { writes: 'stubbed' })` closes Welcome in its settings answer, and `bootApp()` answers a first-run Welcome that opens anyway. `waitUntilReady()` waits for the app and answers nothing.
 - **Why:** The prompt returns on every boot and covers the editor or the page.
 - **Guard:** partial: `tests/unit/welcome-helper-coverage.test.js` fails a file that serves `firstRun: false` without a Welcome helper. Other flags have no guard.
 

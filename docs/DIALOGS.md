@@ -371,9 +371,8 @@ From `sillybunny-editor/breakpoints.js`. The conditions themselves are design ru
   Commands). With `SILLYBUNNY_TEST_BASE_URL` set it uses that server instead, and it refuses
   `http://127.0.0.1:4444`, the default address of a normal install, outside CI unless
   `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1`. Never run a spec against a server that holds real data.
-- Start the app with `bootApp(page, { writes: 'stubbed' })` from `tests/support/app/boot.js`
-  (`protectMaintainerServer(page)` of `tests/helpers/maintainer-server.js` installs the same answers). It
-  stubs settings, chat, character, group, preset, secret and agent writes and hides toasts
+- Start the app with `bootApp(page, { writes: 'stubbed' })` from `tests/support/app/boot.js`.
+  It stubs settings, chat, character, group, preset, secret and agent writes and hides toasts
   (`showToasts(page)` shows them again). Add your own `page.route` for any other write or
   destructive endpoint, and assert that Cancel never reaches it. The stubs are routes of the context, so a
   route of the page answers before them, whether you add it before or after the boot. End a catch-all

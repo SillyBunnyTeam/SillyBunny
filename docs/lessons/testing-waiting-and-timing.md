@@ -1,6 +1,6 @@
 # Testing: waits, timers, clocks and animation
 
-**Read this when you change:** `tests/.eslintrc.cjs`, `tests/helpers/app-ready.js`, `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/.eslintrc.cjs`, `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/quiet-frames.js`, `tests/helpers/page-clock.js`, `tests/helpers/settled-read.js`, `tests/helpers/surfaces/steps.js`, `tests/helpers/surfaces/home.js`, `tests/helpers/surfaces/chat-steps.js`, `tests/helpers/conversation-list-steps.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## Predicates of `waitForFunction()`
 
@@ -12,7 +12,7 @@
 
 - **Rule:** Poll a value that a frame, an observer or a lazy builder settles: `expect.poll()`, `expect(...).toPass()` or `settledRead()` (`tests/helpers/settled-read.js`). This covers row lists, a page's groups, observer counts, fitted box heights, `scrollLeft`, a fill under a transition, and the current chat.
 - **Why:** A one-shot read passes on a quiet machine and fails under load. A Tab walk on a page that is still `aria-busy` runs past the last control.
-- **Guard:** none: `expectNames()` and `expectHeadingLabels()` in `tests/helpers/conversation-list-steps.js` wait for the Conversation list, and a spec that reloads waits for `reloadApp()` or `waitForAppReady()` first; a one-shot read still passes on a quiet machine.
+- **Guard:** none: `expectNames()` and `expectHeadingLabels()` in `tests/helpers/conversation-list-steps.js` wait for the Conversation list, and a spec that reloads waits for `reloadApp()` or `waitUntilReady()` first; a one-shot read still passes on a quiet machine.
 
 ## A chat open can load the chat twice
 

@@ -50,7 +50,7 @@ export async function bootUtilityDialogs(page, viewport, bootOptions = {}) {
     });
     await page.route('**/api/sd/**', route => route.fulfill({ status: 400, body: 'Image generation disabled in dialog tests' }));
     const misc = await bootMiscDialogs(page, viewport, bootOptions);
-    // protectMaintainerServer's default secret stub is registered by bootMiscDialogs; override it last.
+    // The secret stub of bootApp()'s stubbed writes is in place after bootMiscDialogs; this route answers before it.
     await page.route('**/api/secrets/write', route => {
         state.secrets.push(payload(route.request()));
         return route.fulfill({ json: { id: 'utility-secret' } });

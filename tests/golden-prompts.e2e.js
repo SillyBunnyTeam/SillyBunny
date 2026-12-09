@@ -616,7 +616,7 @@ async function bootGoldenPage(page, config) {
             return route.fallback();
         });
 
-        // Registered after protectMaintainerServer so this fixture handler wins via Playwright LIFO routing.
+        // A route of the page answers before the stubbed writes of bootApp(), which are routes of the context.
         await page.route('**/api/chats/group/get', (route) => {
             const body = route.request().postDataJSON();
             if (body?.id === group.chat_id) {
