@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const character = {
@@ -64,19 +63,12 @@ test.describe('character list and editor header icon parity', () => {
     test.setTimeout(90000);
 
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
         await page.route('**/api/characters/all', route => route.fulfill({ json: [character] }));
         await page.route('**/api/characters/chats', route => route.fulfill({ json: {} }));
         await page.route('**/api/chats/get', route => route.fulfill({ json: [] }));
         await page.route('**/api/groups/all', route => route.fulfill({ json: [] }));
-        await page.route('**/api/settings/get', async route => {
-            const settings = await fetchJsonOrSkip(route);
-            if (!settings) return;
-            return route.fulfill({ json: { ...settings, world_names: [worldInfoBook] } });
-        });
         await page.route('**/api/worldinfo/get', route => route.fulfill({ json: { entries: { 0: { uid: 0, comment: 'Header Icon Entry', key: [], content: '', order: 100 } } } }));
-        await page.goto('/');
-        await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
+        await bootApp(page, { writes: 'stubbed', settings: (settings, answer) => { answer.world_names = [worldInfoBook]; } });
         await openPage(page, 'characters:characters');
         await expect(page.locator('.sb-character-list[data-view="characters"]')).toBeVisible();
         await waitForAnimations(page);
@@ -186,8 +178,8 @@ test.describe('character list and editor header icon parity', () => {
                 await expect.poll(() => readHeaderHover(button)).toEqual({ backgroundColor: hoverFill, borderRadius: archiveRadius });
             }
 
+            await openPage(page, 'characters:world-info');
             await page.evaluate(async name => {
-                await window.SillyBunnyShell.openTab('characters', 'world-info');
                 const { openWorldInfoEditor } = await import('./scripts/world-info.js');
                 await openWorldInfoEditor(name);
             }, worldInfoBook);
@@ -244,8 +236,8 @@ test.describe('character list and editor header icon parity', () => {
                     const { power_user } = await import('./scripts/power-user.js');
                     power_user.personas = {};
                     power_user.persona_descriptions = {};
-                    await window.SillyBunnyShell.openTab('characters', 'persona');
                 });
+                await openPage(page, 'characters:persona');
                 const createButton = page.locator('#PersonaManagement .sb-status-page__action.is-suggested');
                 await expect(createButton).toHaveText('New');
                 await expect(createButton).toBeVisible();
@@ -261,18 +253,11 @@ test.describe('hidden spin icons', () => {
     test.setTimeout(90000);
 
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
-        // A saved Reduced Motion setting removes every animation, which would hide the defect.
-        await page.route('**/api/settings/get', async route => {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            settings.power_user.reduced_motion = false;
-            return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+        await bootApp(page, {
+            writes: 'stubbed',
+            // A saved Reduced Motion setting removes every animation, which would hide the defect.
+            settings: (settings) => { settings.power_user.reduced_motion = false; },
         });
-        await page.goto('/');
-        await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
     });
 
     const runningSpins = (page, selector) => page.locator(selector).evaluate(node => node.getAnimations().filter(animation => animation.playState === 'running').length);

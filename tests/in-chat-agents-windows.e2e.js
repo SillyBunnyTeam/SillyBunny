@@ -7,6 +7,7 @@ test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } 
 
 async function setupWindowSurface(page, baseURL, width) {
     const driver = await openEditorAgents(page, baseURL, width);
+    // openEditorAgents() boots the app in a helper that other specs share, so the writes of this page are stubbed after it.
     await protectMaintainerServer(page);
     await page.route(/\/api\/.*(?:generate|completion|chat\/completions?)/i, route => route.abort());
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });

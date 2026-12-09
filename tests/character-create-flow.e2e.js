@@ -1,9 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 function makeCharacter(avatar, name, nickname = '') {
@@ -24,16 +22,12 @@ function requestJson(request) {
     return JSON.parse(decoded.toString());
 }
 
+/** The new row flashes only when motion is on, and the shared data root may have saved reduced motion. */
+const withMotion = (settings) => {
+    settings.power_user.reduced_motion = false;
+};
+
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-    // The new row flashes only when motion is on, and the shared data root may have saved reduced motion.
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     const characters = [
         makeCharacter('qa-character-a.png', 'QA Character A', 'Ally'),
         makeCharacter('qa-character-b.png', 'QA Character B'),
@@ -56,7 +50,7 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/groups/edit', route => route.fulfill({ json: {} }));
     await page.route('**/api/chats/group/info', route => route.fulfill({ json: {} }));
     await page.route('**/api/chats/group/get', route => route.fulfill({ json: [] }));
-    // Register after protectMaintainerServer so create requests only update these in-memory fixtures.
+    // A page route answers before the write stubs of bootApp(), so create requests only update these in-memory fixtures.
     await page.route('**/api/characters/create', async route => {
         characters.push(makeCharacter('qa-created-character.png', 'QA Created Character'));
         await route.fulfill({ status: 200, body: 'qa-created-character.png' });
@@ -64,9 +58,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openView(page, view) {
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed', settings: withMotion });
     await openPage(page, `characters:${view}`);
     await expect(page.locator('.sb-character-list[data-mounted="true"]')).toHaveAttribute('data-view', view);
 }

@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { dismissOpenDialogIfPresent } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR } from './helpers/toasts.js';
-import { keepWelcomeClosed } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -59,10 +58,7 @@ async function openSettings(page, baseURL) {
         return route.fallback();
     });
 
-    await keepWelcomeClosed(page.context());
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, { writes: 'stubbed' });
     await dismissOpenDialogIfPresent(page);
     await expect.poll(() => page.evaluate(async () => (await import('/script.js')).settingsReady), { timeout: 60000 }).toBe(true);
     await page.waitForFunction(() => typeof window.SillyTavern?.getContext === 'function');
@@ -375,7 +371,8 @@ async function showPathfinderWindow(page, width) {
 for (const width of [1440, 390]) {
     test(`${width}px Pathfinder editor keeps its existing Close result in a scrollable Window`, async ({ page, baseURL }) => {
         const state = await openSettings(page, baseURL);
-        await protectMaintainerServer(page);
+        // The test dismisses the notifications that it meets, so they have to show.
+        await showToasts(page);
         const dialog = await showPathfinderWindow(page, width);
         await expect(dialog.locator('.sb-dialog__title')).toHaveText('Pathfinder');
         await expect(dialog.locator('.popup-button-close')).toBeVisible();
@@ -405,7 +402,6 @@ for (const width of [1440, 390]) {
     });
 
     test(`${width}px Pathfinder editor stays open when a save fails during Close, then closes on the next Close`, async ({ page, baseURL }) => {
-        await protectMaintainerServer(page);
         const state = await openSettings(page, baseURL);
         const dialog = await showPathfinderWindow(page, width);
         const savedSettings = () => page.evaluate(async () => JSON.stringify((await import('/scripts/extensions/in-chat-agents/agent-store.js')).getAgentById('pf-e2e-agent').settings));
@@ -434,7 +430,6 @@ for (const width of [1440, 390]) {
     });
 
     test(`${width}px Pathfinder editor closes once a pending save succeeds during Close`, async ({ page, baseURL }) => {
-        await protectMaintainerServer(page);
         const state = await openSettings(page, baseURL);
         const dialog = await showPathfinderWindow(page, width);
 

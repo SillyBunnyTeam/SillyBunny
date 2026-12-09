@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { motionOn, startPaintProbe, stopPaintProbe, warmUpPopups } from './helpers/first-paint-probe.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { bootConnectionDialogs } from './helpers/connection-manager-dialogs.js';
 import { bootMiscDialogs, openMiscDialog } from './helpers/misc-dialogs.js';
 import { bootPresetLorebookDialogs, openPresetLorebookDialog } from './helpers/preset-lorebook-dialogs.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootWindowContentDialogs, openAdminPanel } from './helpers/window-content-dialogs.js';
 import { bootWindowDialogs } from './helpers/window-dialogs.js';
 import { bootWindowToolsDialogs } from './helpers/window-tools-dialogs.js';
 import { bootUtilityDialogs, triggerUtilityDialog, UTILITY_VIEWPORTS } from './helpers/utility-dialogs.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.setTimeout(90000);
@@ -124,16 +123,10 @@ for (const viewport of UTILITY_VIEWPORTS) {
 async function bootSwipePicker(page, viewport) {
     let settingsVersion = Date.now();
     await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++settingsVersion } }));
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.world_import_dialog = false;
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
     await page.route('**/api/chats/save', route => route.fulfill({ json: { integrity: 'first-paint-test' } }));
     await page.setViewportSize(viewport);
-    await testSetup.awaitST({ page });
+    // The saves above are this boot's write guard, so the writes are real to bootApp().
+    await bootApp(page, { writes: 'real', settings: (settings) => { settings.power_user.world_import_dialog = false; } });
 }
 
 async function openSwipePicker(page) {

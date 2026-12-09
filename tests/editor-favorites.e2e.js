@@ -1,9 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const CARD = 'qa-favorite-card.png';
@@ -32,7 +30,6 @@ function makeCharacter(avatar, name) {
 
 /** Serves cards and one group from memory. Every write is recorded and, as on a server, changes what the next read returns. */
 async function bootFixtures(page) {
-    await protectMaintainerServer(page);
     const characters = [
         makeCharacter(CARD, 'QA Favorite Card'),
         makeCharacter('qa-other-card.png', 'QA Other Card'),
@@ -46,14 +43,6 @@ async function bootFixtures(page) {
     }];
     const writes = { favorites: [], cardEdits: [], groupEdits: [], created: [] };
 
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = { ...JSON.parse(data.settings), firstRun: false };
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ json: data });
-    });
     await page.route('**/api/characters/all', route => route.fulfill({ json: characters }));
     await page.route('**/api/characters/get', route => {
         const payload = requestJson(route.request());
@@ -96,9 +85,7 @@ async function showList(page, view) {
 }
 
 async function bootList(page, view) {
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, { writes: 'stubbed' });
     await showToasts(page);
     await showList(page, view);
 }

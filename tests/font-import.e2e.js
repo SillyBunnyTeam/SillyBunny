@@ -2,10 +2,9 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { buildFontTables } from './helpers/font-fixtures.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { showToasts } from './helpers/maintainer-server.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // Importing fonts in Font Settings. The fonts are built from bytes in this file; nothing is downloaded. The upload and delete
@@ -19,20 +18,20 @@ const ROW = '[data-sb-editor-field="google-font-preset"]';
 const NOT_READABLE = { platform: 2 };
 
 /**
- * Serves the saved fonts back after a reload: saves are stubbed, so the last saved `power_user` fields are written into the next
- * settings response. `initial` edits the first response, for a test that starts from stored settings.
+ * Keeps the saved fonts for the next read of the settings: saves are stubbed, so the last saved `power_user` fields are written
+ * into the next settings response by `state.patch`, which `boot()` passes to `bootApp()`. `initial` edits the first response,
+ * for a test that starts from stored settings.
  */
 async function routeSettings(page, initial = () => {}) {
-    const state = { saved: [], power: null };
-    await page.route('**/api/settings/get', async route => {
-        const payload = await fetchJsonOrSkip(route);
-        if (!payload) return;
-        const settings = JSON.parse(payload.settings);
-        settings.power_user ??= {};
-        if (state.power) Object.assign(settings.power_user, state.power);
-        else initial(settings);
-        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings) } });
-    });
+    const state = {
+        saved: [],
+        power: null,
+        patch(settings) {
+            settings.power_user ??= {};
+            if (state.power) Object.assign(settings.power_user, state.power);
+            else initial(settings);
+        },
+    };
     await page.route('**/api/settings/save', route => {
         const request = route.request();
         const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(request.postDataBuffer()) : request.postDataBuffer();
@@ -76,10 +75,7 @@ function presetFiles(directory) {
     return { upright: urls.find(url => !/italic/i.test(url)), italic: urls.find(url => /italic/i.test(url)) };
 }
 
-async function boot(page) {
-    await page.goto('/');
-    await waitForAppReady(page);
-}
+const boot = (page, state) => bootApp(page, { writes: 'stubbed', settings: state.patch });
 
 async function openFontRow(page) {
     await openPage(page, 'right:appearance');
@@ -129,10 +125,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     test.describe(`Font import at ${viewport.width}px`, () => {
         test.use({ viewport, hasTouch: viewport.width === 390, isMobile: viewport.width === 390 });
 
-        test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
-        });
-
         test('an imported font is listed, applied, kept over a reload and removed while it is in use', async ({ page }) => {
             const rejected = [];
             page.on('console', message => {
@@ -140,7 +132,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             });
             const state = await routeSettings(page);
             await interceptGoogle(page);
-            await boot(page);
+            await boot(page, state);
             const row = await openFontRow(page);
             await expect(trigger(row)).toHaveText('Default (none)');
             expect(await openMenu(page, row)).toBeTruthy();
@@ -166,8 +158,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             // Saves are debounced and stubbed, so the reload waits for the one that holds the choice.
             await expect.poll(() => state.saved.at(-1)?.power_user?.google_font).toBe('Sweep Test Face');
 
-            await page.reload();
-            await waitForAppReady(page);
+            await reloadApp(page);
             expect(await power(page)).toMatchObject({ choice: 'Sweep Test Face', fonts: [stored] });
             await expect.poll(() => familyOf(page)).toContain('Sweep Test Face');
             expect((await fontLoads(page, 'Sweep Test Face')).check).toBe(true);
@@ -198,8 +189,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         });
 
         test('a file whose family cannot be read is named in a dialog that opens with the file name\'s guess', async ({ page }) => {
-            await routeSettings(page);
-            await boot(page);
+            const state = await routeSettings(page);
+            await boot(page, state);
             const row = await openFontRow(page);
             const uploads = [];
             page.on('request', request => { if (request.url().endsWith('/api/files/upload')) uploads.push(request.url()); });
@@ -261,8 +252,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         });
 
         test('a file that fails the checks is named in an error and nothing is uploaded', async ({ page }) => {
-            await routeSettings(page);
-            await boot(page);
+            const state = await routeSettings(page);
+            await boot(page, state);
             await openFontRow(page);
             await showToasts(page);
             const uploads = [];
@@ -275,8 +266,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
         test('a saved Google Fonts name stays applied and listed under its own group until another font is picked', async ({ page }) => {
             const googleRequests = await interceptGoogle(page);
-            await routeSettings(page, settings => { settings.power_user.google_font = 'Lobster Two'; });
-            await boot(page);
+            const state = await routeSettings(page, settings => { settings.power_user.google_font = 'Lobster Two'; });
+            await boot(page, state);
             // A name that is not a preset still asks Google for its stylesheet, and nothing else.
             await expect.poll(() => googleRequests.length).toBeGreaterThan(0);
             expect(googleRequests.every(url => /^https:\/\/fonts\.googleapis\.com\/css2\?family=Lobster%20Two[:&]/.test(url))).toBe(true);
@@ -305,7 +296,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         test('a name that differs from a preset only by case becomes the preset and makes no Google request', async ({ page }) => {
             const googleRequests = await interceptGoogle(page);
             const state = await routeSettings(page, settings => { settings.power_user.google_font = 'public SANS'; });
-            await boot(page);
+            await boot(page, state);
             await expect.poll(async () => (await power(page)).choice).toBe('Public Sans');
             await expect.poll(() => state.saved.at(-1)?.power_user?.google_font).toBe('Public Sans');
             await expect(page.locator('#sb-preset-font-style')).toHaveAttribute('href', /PublicSans/);
@@ -324,7 +315,6 @@ function definePresetTest(viewport, preset) {
         test.use({ viewport, hasTouch: viewport.width === 390, isMobile: viewport.width === 390 });
 
         test('is requested from the app only when chosen, applied with its stack and kept over a reload', async ({ page, browserName }) => {
-            await protectMaintainerServer(page);
             const files = presetFiles(preset.directory);
             expect(files.upright).toBeTruthy();
             expect(files.italic).toBeTruthy();
@@ -337,7 +327,7 @@ function definePresetTest(viewport, preset) {
             });
             const external = await interceptGoogle(page);
             const state = await routeSettings(page);
-            await boot(page);
+            await boot(page, state);
             const origin = new URL(page.url()).origin;
             const row = await openFontRow(page);
             await page.evaluate(() => document.fonts.ready);
@@ -364,8 +354,7 @@ function definePresetTest(viewport, preset) {
             await expect(page.locator('#sb-preset-font-style')).toHaveAttribute('href', new RegExp(`^webfonts/${preset.directory}/stylesheet\\.css\\?v=`));
             await expect.poll(() => state.saved.at(-1)?.power_user?.google_font).toBe(preset.name);
 
-            await page.reload();
-            await waitForAppReady(page);
+            await reloadApp(page);
             await expect.poll(() => familyOf(page)).toBe(unquoted(stack));
             await expect.poll(() => page.evaluate(name => document.fonts.load(`16px '${name}'`, 'abc').then(() => document.fonts.check(`16px '${name}'`)), preset.name)).toBe(true);
             await expect(trigger(await openFontRow(page))).toHaveText(preset.name);
@@ -379,10 +368,9 @@ for (const preset of PRESETS) definePresetTest({ width: 1440, height: 900 }, pre
 definePresetTest({ width: 390, height: 844 }, PRESETS[3]);
 
 test('switching presets leaves one preset link, and Default leaves none', async ({ page }) => {
-    await protectMaintainerServer(page);
     await interceptGoogle(page);
-    await routeSettings(page);
-    await boot(page);
+    const state = await routeSettings(page);
+    await boot(page, state);
     const row = await openFontRow(page);
     const links = () => page.locator('link#sb-preset-font-style');
     await choose(page, row, 'Inter');
@@ -404,9 +392,8 @@ test.describe('the Preset row at 1440px', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('shows its subtitle on one line, as the select rows beside it do', async ({ page }) => {
-        await protectMaintainerServer(page);
-        await routeSettings(page);
-        await boot(page);
+        const state = await routeSettings(page);
+        await boot(page, state);
         const row = await openFontRow(page);
         const geometry = await row.evaluate(node => {
             const subtitle = node.querySelector('.ds-row-text > .ds-row-subtitle');
@@ -427,14 +414,13 @@ test.describe('the Preset row at 1440px', () => {
 });
 
 test('default settings load no fonts module and request no font, preset or Google file at startup', async ({ page }) => {
-    await protectMaintainerServer(page);
-    await routeSettings(page, settings => {
+    const state = await routeSettings(page, settings => {
         settings.power_user.google_font = '';
         settings.power_user.sb_fonts = [];
     });
     const requests = [];
     page.on('request', request => requests.push(new URL(request.url()).pathname + new URL(request.url()).hostname));
-    await boot(page);
+    await boot(page, state);
     await openFontRow(page);
     await page.waitForTimeout(1500);
     const unwanted = requests.filter(url => /sillybunny-fonts\.js|\/webfonts\/(?:Inter|JetBrainsMono|Roboto|PublicSans|SourceSerif4)\/|googleapis|gstatic|\/user\/files\/sb-font-/.test(url));

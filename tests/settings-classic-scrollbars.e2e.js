@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import {
     PREFERENCE_PAGES, boot, openCharactersTab, openHosted, preferenceContent, readPage, readPreferencePage, readWidePages,
 } from './helpers/settings-page-frames.js';
@@ -10,7 +9,6 @@ import {
 // it with them.
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 test.describe.configure({ timeout: 120_000 });
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 for (const [width, height] of [[1440, 900], [3440, 1440]]) {
     test(`a column is centred in its pane within 1px, and loses no more than the scrollbar, at ${width}px`, async ({ page }) => {

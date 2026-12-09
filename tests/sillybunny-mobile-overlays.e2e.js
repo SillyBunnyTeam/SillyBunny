@@ -3,9 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 const publicRoot = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -19,22 +18,6 @@ const layouts = [
 ];
 
 test.describe.configure({ timeout: 90_000 });
-
-async function waitForApp(page) {
-    await waitForAppReady(page, { timeout: 60_000 });
-}
-
-async function useChatCompletionSettings(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.main_api = 'openai';
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ response, json: data });
-    });
-}
 
 async function openPersonaEntry(page) {
     await page.evaluate(async () => {
@@ -55,6 +38,11 @@ async function openPromptEntry(page) {
     return editor;
 }
 
+/** The settings answer lists the book of `installWorldInfoFixture()`. */
+const listWorldBook = (settings, answer) => {
+    answer.world_names = [WORLD_BOOK];
+};
+
 async function installWorldInfoFixture(page) {
     const entry = (uid, comment) => ({
         uid,
@@ -71,11 +59,6 @@ async function installWorldInfoFixture(page) {
         displayIndex: uid,
     });
     const book = { entries: { 0: entry(0, 'Alpha'), 1: entry(1, 'Beta') } };
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        return route.fulfill({ response: fetched.response, json: { ...fetched.body, world_names: [WORLD_BOOK] } });
-    });
     await page.route('**/api/worldinfo/**', route => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
         if (endpoint === 'get') return route.fulfill({ json: book });
@@ -116,9 +99,7 @@ for (const layout of layouts) {
         });
 
         test('persona properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await protectMaintainerServer(page);
-            await page.goto('/');
-            await waitForApp(page);
+            await bootApp(page, { writes: 'stubbed' });
             const entry = await openPersonaEntry(page);
             const summary = entry.locator('.sb-persona-property-summary');
             if (!(await summary.isVisible())) {
@@ -146,10 +127,7 @@ for (const layout of layouts) {
         });
 
         test('Prompt properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await protectMaintainerServer(page);
-            await useChatCompletionSettings(page);
-            await page.goto('/');
-            await waitForApp(page);
+            await bootApp(page, { writes: 'stubbed', backend: 'openai' });
             const editor = await openPromptEntry(page);
             const summary = editor.locator('.sb-prompt-property-summary');
             if (!(await summary.isVisible())) {
@@ -171,10 +149,8 @@ for (const layout of layouts) {
         });
 
         test('World Info properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await protectMaintainerServer(page);
             await installWorldInfoFixture(page);
-            await page.goto('/');
-            await waitForApp(page);
+            await bootApp(page, { writes: 'stubbed', settings: listWorldBook });
             const entry = await openWorldInfoEntry(page);
             const summary = entry.locator('.sb-wi-property-summary');
             if (!(await summary.isVisible())) {
@@ -238,6 +214,7 @@ async function mountColorPicker(page) {
             contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
         });
     });
+    // A page of its own that serves the colour picker's files, not the app.
     await page.goto('http://colors.test/');
     await page.evaluate(() => customElements.whenDefined('toolcool-color-picker'));
     await page.evaluate(async () => {
@@ -281,8 +258,7 @@ for (const layout of layouts.filter(({ width }) => width <= 768)) {
         });
 
         test('bottom chat actions keep their input paths', async ({ page }) => {
-            await protectMaintainerServer(page);
-            await openQuietChatForSmoke(page);
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
 
             const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
             await expect(chip).toBeVisible();

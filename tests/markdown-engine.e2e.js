@@ -20,7 +20,8 @@ test.describe.configure({ mode: 'parallel' });
 /**
  * Serves the profile of one test: the saved engine (none, as for a profile from before the setting existed), the
  * Auto-fix Markdown choice and one chat message. Saves are answered here and kept, so the run leaves the server's
- * settings as they were and a reload reads back what the page saved.
+ * settings as they were and a reload reads back what the page saved. `profile.patch` is the `settings` of the boot that
+ * puts the profile into the answer of the settings read.
  * @param {import('@playwright/test').Page} page
  * @param {{ engine?: string, autoFix: boolean, text: string }} profile
  */
@@ -29,22 +30,15 @@ async function serveProfile(page, { engine, autoFix, text }) {
         /** @type {Array<string | undefined>} */
         saved: [],
         persisted: engine,
-    };
-    await page.route('**/api/settings/get', async (route) => {
-        const response = await route.fetch();
-        const data = await response.json();
-        if (typeof data.settings === 'string') {
-            const settings = JSON.parse(data.settings);
+        patch(settings) {
             settings.power_user = { ...settings.power_user, auto_fix_generated_markdown: autoFix };
             if (state.persisted === undefined) {
                 delete settings.power_user.markdown_engine;
             } else {
                 settings.power_user.markdown_engine = state.persisted;
             }
-            data.settings = JSON.stringify(settings);
-        }
-        await route.fulfill({ response, json: data });
-    });
+        },
+    };
     let settingsVersion = Date.now();
     await page.route('**/api/settings/save', async (route) => {
         const saved = JSON.parse(route.request().postData() ?? '{}').power_user?.markdown_engine;
@@ -70,6 +64,12 @@ async function serveProfile(page, { engine, autoFix, text }) {
     });
     return state;
 }
+
+/**
+ * The options of the boot of a profile. The spec's own save route keeps the settings away from the server, so writes are real.
+ * @param {Awaited<ReturnType<typeof serveProfile>>} profile
+ */
+const bootOptions = profile => ({ writes: 'real', settings: profile.patch });
 
 /**
  * Opens Customize ▸ Messages and returns the toggle row of the Message Display group, found by its title.
@@ -140,7 +140,7 @@ for (const viewport of VIEWPORTS) {
 
         test('a profile without a saved choice starts on markdown-it, and each choice re-renders the open chat, is saved and survives a reload', async ({ page }) => {
             const profile = await serveProfile(page, { autoFix: false, text: NESTED_EMPHASIS });
-            await openReadyChat(page);
+            await openReadyChat(page, bootOptions(profile));
 
             let row = await openEngineRow(page);
             await expect(row.markdownIt).toBeChecked();
@@ -156,7 +156,7 @@ for (const viewport of VIEWPORTS) {
             await expect.poll(() => storedEngine(page)).toBe('showdown');
             await expect.poll(() => profile.saved.at(-1)).toBe('showdown');
 
-            await openReadyChat(page);
+            await openReadyChat(page, bootOptions(profile));
             row = await openEngineRow(page);
             await expect(row.showdown).toBeChecked();
             expect(await storedEngine(page)).toBe('showdown');
@@ -169,7 +169,7 @@ for (const viewport of VIEWPORTS) {
             await expectNestedEmphasisFor(page, 'markdown-it');
             await expect.poll(() => profile.saved.at(-1)).toBe('markdown-it');
 
-            await openReadyChat(page);
+            await openReadyChat(page, bootOptions(profile));
             row = await openEngineRow(page);
             await expect(row.markdownIt).toBeChecked();
             expect(await storedEngine(page)).toBe('markdown-it');
@@ -178,7 +178,7 @@ for (const viewport of VIEWPORTS) {
 
         test('the keyboard moves the choice with the arrow keys', async ({ page }) => {
             const profile = await serveProfile(page, { autoFix: false, text: NESTED_EMPHASIS });
-            await openReadyChat(page);
+            await openReadyChat(page, bootOptions(profile));
             const row = await openEngineRow(page);
 
             await row.markdownIt.focus();
@@ -195,8 +195,8 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('with Auto-fix Markdown on, which is the default, the two engines still render the same text differently', async ({ page }) => {
-            await serveProfile(page, { autoFix: true, text: TRIPLE_EMPHASIS });
-            await openReadyChat(page);
+            const profile = await serveProfile(page, { autoFix: true, text: TRIPLE_EMPHASIS });
+            await openReadyChat(page, bootOptions(profile));
             expect(await page.evaluate(() => window.SillyTavern.getContext().powerUserSettings.auto_fix_generated_markdown)).toBe(true);
 
             const row = await openEngineRow(page);
@@ -214,8 +214,8 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('a settings file that names Showdown loads as Showdown', async ({ page }) => {
-            await serveProfile(page, { engine: 'showdown', autoFix: false, text: NESTED_EMPHASIS });
-            await openReadyChat(page);
+            const profile = await serveProfile(page, { engine: 'showdown', autoFix: false, text: NESTED_EMPHASIS });
+            await openReadyChat(page, bootOptions(profile));
 
             const row = await openEngineRow(page);
             await expect(row.showdown).toBeChecked();
@@ -224,8 +224,8 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('a settings file with an unknown engine name loads as markdown-it', async ({ page }) => {
-            await serveProfile(page, { engine: 'marked', autoFix: false, text: NESTED_EMPHASIS });
-            await openReadyChat(page);
+            const profile = await serveProfile(page, { engine: 'marked', autoFix: false, text: NESTED_EMPHASIS });
+            await openReadyChat(page, bootOptions(profile));
 
             const row = await openEngineRow(page);
             await expect(row.markdownIt).toBeChecked();
@@ -236,10 +236,10 @@ for (const viewport of VIEWPORTS) {
 
 test.describe('Showdown converter methods while markdown-it renders', () => {
     test('an extension that calls the Showdown converter does not throw, and each method warns once', async ({ page }) => {
-        await serveProfile(page, { autoFix: false, text: NESTED_EMPHASIS });
+        const profile = await serveProfile(page, { autoFix: false, text: NESTED_EMPHASIS });
         const warnings = [];
         page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-        await openReadyChat(page);
+        await openReadyChat(page, bootOptions(profile));
 
         const result = await page.evaluate(async () => {
             const { converter } = await import('/script.js');
