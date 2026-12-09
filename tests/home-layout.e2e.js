@@ -9,6 +9,7 @@ import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { HOME_COPY } from './helpers/copy-home.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { DESKTOP, GEOMETRY_ONLY_SIZES, matrixViewports, PHONE, sizeFreeTestFor, SMALL_PHONE } from './helpers/matrix.js';
 import { HOME_LOGO, expectRealLogo } from './helpers/logo.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -50,13 +51,11 @@ const ART_VISIBILITY = {
 };
 const LOGO = '.welcomePanel .sbHomeLogo';
 
-/** A menu takes its focus in an animation frame, and its Escape handler lives inside it, so an earlier Escape is lost. */
-const FOCUSED_MENU = `${OPEN_ACTION_SHEET}:focus-within, .sb-action-popover:focus-within`;
 const ANY_MENU_PART = '.sb-action-sheet, .sb-action-sheet-backdrop, .sb-action-popover';
 
-/** Closes the open menu with Escape once it holds focus, and waits until nothing of it is left to catch a click. */
+/** Closes the open menu with Escape once it holds focus (its Escape handler lives inside it), and waits until nothing of it is left to catch a click. */
 async function escapeOpenMenu(page) {
-    await expect(page.locator(FOCUSED_MENU)).toHaveCount(1);
+    await waitForFocusInside(page, `${OPEN_ACTION_SHEET}, .sb-action-popover`);
     await page.keyboard.press('Escape');
     await expect(page.locator(ANY_MENU_PART)).toHaveCount(0);
 }
