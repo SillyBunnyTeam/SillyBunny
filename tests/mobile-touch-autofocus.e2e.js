@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-async function bootApp(page, baseURL) {
-    await protectMaintainerServer(page);
+async function bootTouchPage(page, baseURL) {
     const origin = new URL(baseURL).origin;
-    let version = Date.now();
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -20,25 +16,16 @@ async function bootApp(page, baseURL) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(ext => !ext.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && url.pathname === '/api/settings/save') {
-            return route.fulfill({ json: { version: ++version } });
-        }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            settings.power_user.auto_connect = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     await page.evaluate(() => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const NON_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
@@ -72,7 +59,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
 
     test('switching tabs, pickers, list editors, and settings search keeps text inputs unfocused until tapped', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
 
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
         await clearFocusLog(page);
@@ -135,7 +122,7 @@ test.describe('mobile touch devices never auto-focus text inputs on tab or scree
 
     test('opening chat, side panels, Conversation Mode, Popup.show.input, and openDialog skips text autofocus', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await clearFocusLog(page);
 
         // Open first character chat.
@@ -217,7 +204,7 @@ test.describe('desktop fine-pointer devices preserve keyboard auto-focus', () =>
 
     test('pickers, Popup.show.input, openDialog, and Settings Search still auto-focus on desktop', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
 
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
 

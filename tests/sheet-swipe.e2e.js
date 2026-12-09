@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { uniquePersona } from './helpers/conversation-seed.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { restoreAnimationSpeed, slowAnimations } from './helpers/animation-speed.js';
-import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * Every overlay bottom sheet that a sheet controller or the Conversation workspace builds has the
@@ -14,34 +12,14 @@ import { waitForAppReady } from './helpers/app-ready.js';
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
 test.describe.configure({ timeout: 90_000 });
 
-async function waitForApp(page) {
-    await waitForAppReady(page, { timeout: 60_000 });
-}
-
-// The test data turns the reduced-motion setting on, which would skip every spring.
-async function useMotion(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.power_user.reduced_motion = false;
-        return route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
-    });
-}
-
-async function bootApp(page) {
-    await protectMaintainerServer(page);
-    await useMotion(page);
-    await page.goto('/');
-    await waitForApp(page);
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+async function bootSheetApp(page) {
+    // The test data turns the reduced-motion setting on, which would skip every spring.
+    await bootApp(page, { writes: 'stubbed', settings: settings => { settings.power_user.reduced_motion = false; } });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
 async function bootConversation(page, baseURL) {
     const origin = new URL(baseURL).origin;
-    await protectMaintainerServer(page);
     const persona = uniquePersona();
     const readEndpoints = new Set([
         '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
@@ -56,12 +34,15 @@ async function bootConversation(page, baseURL) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
+        // The conversations are on the server of the test; this spec opens the workspace without one.
+        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) return route.continue();
+        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
+        return route.continue();
+    });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
             // This page sees only its own conversations, because the server's user is shared with the specs that run beside this one.
             settings.user_avatar = persona;
             settings.power_user.auto_connect = false;
@@ -69,18 +50,9 @@ async function bootConversation(page, baseURL) {
             // Visual Novel mode moves #sheld below the fold on a phone, which puts the sheet's handle
             // outside the viewport. WebKit does not deliver mouse events there, Chromium does.
             settings.power_user.waifuMode = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
-        // The conversations are on the server of the test; this spec opens the workspace without one.
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) return route.continue();
-        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
-        return route.continue();
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForApp(page);
     await page.evaluate(async () => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
@@ -111,7 +83,7 @@ async function addTrigger(page) {
 const SURFACES = [
     {
         name: 'picker sheet',
-        boot: bootApp,
+        boot: bootSheetApp,
         exitContinuesFromDrag: true,
         async open(page) {
             await addTrigger(page);
@@ -136,7 +108,7 @@ const SURFACES = [
     },
     {
         name: 'menu sheet',
-        boot: bootApp,
+        boot: bootSheetApp,
         exitContinuesFromDrag: true,
         async open(page) {
             await addTrigger(page);
@@ -160,7 +132,7 @@ const SURFACES = [
     },
     {
         name: 'popover form sheet',
-        boot: bootApp,
+        boot: bootSheetApp,
         exitContinuesFromDrag: true,
         async open(page) {
             await addTrigger(page);
@@ -208,7 +180,7 @@ const SURFACES = [
     },
     {
         name: 'agent property sheet',
-        boot: bootApp,
+        boot: bootSheetApp,
         exitContinuesFromDrag: true,
         async open(page) {
             await page.evaluate(async () => {
