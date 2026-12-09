@@ -8807,7 +8807,7 @@ function revealSearchMatch(shellKey, match) {
     }, 40);
 }
 
-function setActiveTab(shellKey, tabId) {
+function setActiveTab(shellKey, tabId, { preload = true } = {}) {
     const shellState = getShellState(shellKey);
     const shellConfig = getShellConfig(shellKey);
 
@@ -8826,7 +8826,9 @@ function setActiveTab(shellKey, tabId) {
         blurActiveTextEntry();
     }
 
-    preloadPanelStylesheets(shellKey, tabId);
+    if (preload) {
+        preloadPanelStylesheets(shellKey, tabId);
+    }
 
     const previousTab = shellState.tabs.get(shellState.activeTabId);
     shellState.activeTabId = tabId;
@@ -9190,7 +9192,13 @@ function buildShell(shellKey) {
 
     const storedTabId = migrateTabId(shellKey, migrateLegacyWorldInfoRoute(safeGetItem(shellConfig.storageKey)));
     const nextActiveTab = shellState.tabs.has(storedTabId) ? storedTabId : shellConfig.defaultTabId;
-    setActiveTab(shellKey, nextActiveTab);
+    // SillyBunny: the sheets of the tab that the page starts on wait for `load`, because a sheet that script asks for sooner delays `load` and the start of the app.
+    setActiveTab(shellKey, nextActiveTab, { preload: false });
+    if (document.readyState === 'complete') {
+        preloadPanelStylesheets(shellKey, nextActiveTab);
+    } else {
+        window.addEventListener('load', () => setTimeout(preloadPanelStylesheets, 0, shellKey, nextActiveTab), { once: true });
+    }
 }
 
 function registerShellTab(shellKey, tabConfig, panelBundle, explicitSearchRoot = null) {
