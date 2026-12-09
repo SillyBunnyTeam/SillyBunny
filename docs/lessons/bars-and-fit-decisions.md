@@ -30,7 +30,7 @@
 
 - **Rule:** Add a top bar control as a child of a `.sb-topbar-group`, because the fit observes `:scope > .sb-topbar-group > *`. Hide it with `display: none`, not with zero width.
 - **Why:** An unobserved control queues no fit when its size changes. A control with zero width still adds its gap to the group.
-- **Guard:** none: `tests/topbar-layout.e2e.js` checks widths, not how a new control is added. No test reproduces the gap.
+- **Guard:** `tests/topbar-layout.e2e.js` (`builds the bar of two groups and the title, and hides a control with display none and not with zero width`; desktop and phone). No test reproduces the fit that a stray control skips.
 
 ## Upstream `.menu_button` width in a bar
 
